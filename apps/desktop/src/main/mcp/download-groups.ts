@@ -1,4 +1,5 @@
 import type { OnlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
+import { sanitizeOutput } from '@vidbee/task-queue-legacy'
 import {
   type DownloadPlatformCount,
   listDownloadPlatformCounts,
@@ -11,9 +12,11 @@ import {
 } from '@vidbee/ui/lib/saved-social-profile-groups'
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
+import { indexFailures } from '../../renderer/src/lib/DownloadNotices.model'
 import type { DownloadHistoryItem, DownloadItem } from '../../shared/types'
 import { downloadEngine } from '../lib/download-facade'
 import { historyManager } from '../lib/history-manager'
+import { publicReason } from './public-text'
 
 export type LibraryDownload = DownloadItem | DownloadHistoryItem
 export const downloadOrigins = ['manual', 'agent', 'subscription'] as const
@@ -143,4 +146,37 @@ export function groupPosts(group: DownloadGroup) {
     }
   }
   return [...MutableHashMap.values(posts)]
+}
+
+/** Why downloads of a group failed or wait. `key` and `parts` name it to the queue. */
+interface GroupProblem {
+  cause: string
+  failed: number
+  waiting: number
+  error?: string
+  key: string
+  parts: string[]
+}
+
+/** The reasons that the window shows as notices under the header of a group, waiting ones first. */
+export function groupProblems(group: Pick<DownloadGroup, 'downloads'>): GroupProblem[] {
+  const problems = MutableHashMap.empty<string, GroupProblem & { latest: number }>()
+  const records = group.downloads.map((item) => ({ ...item, createdAt: item.createdAt ?? 0 }))
+  for (const entry of indexFailures({ records }).causes) {
+    // A header can stand for several batches, and each of them stops on its own.
+    const known = Option.getOrUndefined(MutableHashMap.get(problems, entry.key))
+    const newest = known && known.latest >= entry.latest ? known : entry
+    MutableHashMap.set(problems, entry.key, {
+      key: entry.key,
+      cause: sanitizeOutput(entry.key),
+      failed: (known?.failed ?? 0) + entry.failed,
+      waiting: (known?.waiting ?? 0) + entry.paused,
+      latest: newest.latest,
+      error: newest === entry ? publicReason(entry.detail) : known?.error,
+      parts: [...(known?.parts ?? []), entry.group]
+    })
+  }
+  return [...MutableHashMap.values(problems)]
+    .map(({ latest: _latest, ...problem }) => problem)
+    .toSorted((left, right) => right.waiting - left.waiting || right.failed - left.failed)
 }

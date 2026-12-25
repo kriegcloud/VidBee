@@ -60,6 +60,10 @@ export const parityTable: Record<string, Route> = {
     'manage_task action=retry ids groupId',
     'uses the present cookies, proxy and sign-in, and updates a finished collection'
   ),
+  'DownloadGroups.Resume': tool(
+    'manage_task action=resume groupId cause list_download_groups',
+    'problems in the list are the notices under a group; hiding one only concerns the window'
+  ),
   'Downloads.CancelDownload': tool('cancel_download'),
   'Downloads.CancelAllDownloads': tool('cancel_all_downloads'),
   'Downloads.GetVideoInfo': tool('get_video_info url'),

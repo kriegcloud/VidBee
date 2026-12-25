@@ -1226,22 +1226,42 @@ const shiftSharedQueueSite = shiftSite([
   [mappingDialogSite, 506, 1604, 2],
   [mappingDialogSite, 1798, 99_999, -2],
 ]);
+// 2026-12-25 (download-failure-notices): failed downloads show in the list and no longer raise a
+// toast, so the event hook loses its toast and cookie prompt code, and the list, its rows and the
+// main process gain imports. The existing calls did not change.
+const shiftFailureNoticeSite = shiftSite([
+  [mainSite, 60, 1121, 5],
+  [mainSite, 1166, 99_999, 10],
+  [downloadItemSite, 60, 99_999, 1],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 96, 99_999, 6],
+  [mappingHistorySite, 86, 202, 2],
+  [mappingHistorySite, 203, 268, 9],
+  [mappingHistorySite, 269, 99_999, 1],
+  [`${rendererRoot}hooks/use-download-events.ts`, 26, 164, -7],
+  [`${rendererRoot}hooks/use-download-events.ts`, 208, 99_999, -38],
+  [`${rendererRoot}lib/map-auto-download.ts`, 97, 97, 7],
+  [`${rendererRoot}lib/map-auto-download.ts`, 107, 145, 5],
+  [`${rendererRoot}lib/map-auto-download.ts`, 146, 163, 6],
+  [`${rendererRoot}lib/map-auto-download.ts`, 164, 173, 4],
+]);
 // 2026-12-25 (feat/mcp-account): the settings page imports the shared file name preview, and the
 // account panel listens for tasks that an agent stopped. The existing calls did not change.
 const shiftAccountToolsSite = shiftSite([
   [`${rendererRoot}pages/SettingsScreen.tsx`, 39, 1053, 1],
-  [`${rendererRoot}components/settings/AccountPanel.tsx`, 536, 99_999, 2],
+  [`${rendererRoot}components/settings/AccountPanel.tsx`, 535, 99_999, 2],
 ]);
 // 2026-12-25 (feat/mcp-events): the main process records changes for agents. The sends did not change.
 const shiftEventLogSite = shiftSite([
-  [mainSite, 1, 439, 4],
-  [mainSite, 440, 458, 5],
-  [mainSite, 459, 517, 7],
-  [mainSite, 518, 538, 13],
-  [mainSite, 539, 873, 14],
-  [mainSite, 874, 877, 16],
-  [mainSite, 878, 1175, 20],
-  [mainSite, 1176, 99_999, 25],
+  [mainSite, 29, 46, 2],
+  [mainSite, 47, 57, 3],
+  [mainSite, 58, 444, 4],
+  [mainSite, 445, 462, 5],
+  [mainSite, 464, 522, 7],
+  [mainSite, 523, 543, 13],
+  [mainSite, 544, 878, 14],
+  [mainSite, 879, 882, 16],
+  [mainSite, 883, 1185, 20],
+  [mainSite, 1186, 99_999, 25],
 ]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
@@ -1272,7 +1292,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 147, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 153, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
@@ -1307,6 +1327,11 @@ const mappingQueueRendererSites = [
   { procedure: "History.GetHistoryById", site: anchor(mappingHistorySite, 562, "invoke") },
   { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 518, "invoke") },
   { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 567, "invoke") },
+  // 2026-12-25 (download-failure-notices): the notice opens the site for its browser check.
+  {
+    procedure: "Files.OpenExternal",
+    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 79, "invoke"),
+  },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.
   { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 39, "invoke") },
@@ -1666,16 +1691,20 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               ...expectedRow,
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(
-                A.map(expectedRow.producer, (site) => shiftEventLogSite(shiftPartySite(shiftMappingQueueSite(site))))
+                A.map(expectedRow.producer, (site) =>
+                  shiftEventLogSite(shiftFailureNoticeSite(shiftPartySite(shiftMappingQueueSite(site))))
+                )
               ),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
                   shiftAccountToolsSite(
-                    shiftSharedQueueSite(
-                      shiftPartyLinkSite(
-                        shiftGroupSelectionSite(
-                          shiftThumbnailSite(
-                            shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                    shiftFailureNoticeSite(
+                      shiftSharedQueueSite(
+                        shiftPartyLinkSite(
+                          shiftGroupSelectionSite(
+                            shiftThumbnailSite(
+                              shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                            )
                           )
                         )
                       )

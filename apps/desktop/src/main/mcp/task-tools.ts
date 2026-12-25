@@ -8,6 +8,7 @@ import { resolveSubtitleLanguages } from '@vidbee/downloader-core/subtitle-langu
 import { ListInputSchema, sanitizeOutput, type Task } from '@vidbee/task-queue-legacy'
 import { resolveDownloadPlatform } from '@vidbee/ui/lib/download-platform'
 import { getDownloadQueueProgress } from '@vidbee/ui/lib/download-queue-progress'
+import * as Effect from 'effect/Effect'
 import { z } from 'zod'
 import { agentSettingsSchema } from '../../compatibility/shared/agent-settings'
 import { agentTaskParameters } from '../../compatibility/shared/agent-task'
@@ -22,6 +23,7 @@ import { createAgentTask, getAgentTask, manageAgentTask } from '../lib/agent-man
 import { downloadEngine, downloadGroupKey, prepareDownloadTaskInput } from '../lib/download-facade'
 import { hydrateDownloadMetadata } from '../lib/download-metadata'
 import { historyManager } from '../lib/history-manager'
+import { resumeFailedGroups } from '../lib/legacy/FailurePause.driver'
 import { subtitleDownloadSchema } from '../lib/subtitle-download'
 import { getDesktopTaskQueue } from '../lib/task-queue-host'
 import { settingsManager } from '../settings.compatibility'
@@ -32,6 +34,7 @@ import {
   downloadOrigins,
   groupDownloads,
   groupPosts,
+  groupProblems,
   libraryDownloads,
   matchesDownloadFilters
 } from './download-groups'
@@ -44,6 +47,7 @@ const GALLERY_REPEATS =
   'Posts that go through the gallery downloader are the exception: those of X, Reddit, TikTok, Threads, Pinterest, VSCO, LinkedIn and VK, Facebook photos, and Instagram posts other than reels. They get a new task each time, which keeps files already in its folder instead of fetching them again; search list_download_history for the post first to avoid a second task.'
 
 const MAX_RETRIES = 100
+const MAX_PROBLEMS = 10
 const groupId = z.string().min(1).max(300)
 const downloadFilters = {
   site: z.string().min(1).max(253).optional(),
@@ -124,6 +128,7 @@ export function mcpTask(task: Readonly<Task>) {
     url: task.input.url,
     title: task.input.title,
     status: task.status,
+    statusReason: task.statusReason ? sanitizeOutput(task.statusReason) : null,
     progress: task.progress,
     attempt: task.attempt,
     maxAttempts: task.maxAttempts,
@@ -306,32 +311,71 @@ function savedCommand(task: Readonly<Task>) {
 const manageTaskSchema = z.object({
   id: mcpId.optional(),
   ids: z.array(mcpId).min(1).max(MAX_RETRIES).optional().describe('Only for retry.'),
-  groupId: groupId.optional().describe('Only for retry.'),
+  groupId: groupId.optional().describe('Only for retry and resume.'),
+  cause: z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe('Only for resume with groupId: one cause from problems in list_download_groups.'),
   action: z.enum(['pause', 'resume', 'cancel', 'retry', 'remove', 'rename', 'rename_file']),
   name: z.string().min(1).max(200).optional()
 })
 
-/** The failed downloads that the window retries with the button of a group. */
-async function failedInGroup(groupId: string) {
+async function findGroup(groupId: string) {
   const groups = await groupDownloads(libraryDownloads())
   const group = groups.find((entry) => entry.groupId === groupId)
   if (!group) {
     throw new Error('No download group has this groupId. Read list_download_groups again.')
   }
-  return group.downloads.filter((item) => item.status === 'error').map((item) => item.id)
+  return group
 }
 
-/** Act on one task, or retry several with a result for each. */
+/** The failed downloads that the window retries with the button of a group. */
+const failedInGroup = async (groupId: string) =>
+  (await findGroup(groupId)).downloads
+    .filter((item) => item.status === 'error')
+    .map((item) => item.id)
+
+/** Start a stopped group again like the Resume button of its notice. */
+async function resumeGroup(groupId: string, cause: string | undefined) {
+  const problems = groupProblems(await findGroup(groupId)).filter((problem) =>
+    cause === undefined ? problem.waiting > 0 : problem.cause === cause
+  )
+  if (!problems.length) {
+    throw new Error(
+      cause === undefined
+        ? 'No download of this group waits after repeated failures. Use retry for its failed ones, and resume with id for one that was paused by hand.'
+        : 'No download of this group failed or waits for this cause. Read problems in list_download_groups again.'
+    )
+  }
+  const results: { cause: string; resumed: number }[] = []
+  for (const problem of problems) {
+    const resumed = await Effect.runPromise(resumeFailedGroups(problem.parts, problem.key))
+    results.push({ cause: problem.cause, resumed })
+  }
+  return { results }
+}
+
+/** Act on one task, retry several with a result for each, or resume a group. */
 async function manageTasks(input: z.output<typeof manageTaskSchema>, signal: AbortSignal) {
-  const { id, ids, groupId, action, name } = input
+  const { id, ids, groupId, cause, action, name } = input
   if ([id, ids, groupId].filter((target) => target !== undefined).length !== 1) {
     throw new Error('Pass exactly one of id, ids and groupId')
+  }
+  if (cause !== undefined && !(groupId !== undefined && action === 'resume')) {
+    throw new Error('cause only works with action resume and groupId')
   }
   if (id !== undefined) {
     return await manageAgentTask({ id, action, name })
   }
+  if (groupId !== undefined && action === 'resume') {
+    return await resumeGroup(groupId, cause)
+  }
   if (action !== 'retry') {
-    throw new Error('ids and groupId only work with action retry. Pass id for other actions.')
+    throw new Error(
+      'ids only works with action retry, and groupId with retry or resume. Pass id for other actions.'
+    )
   }
   const targets = ids ?? (groupId === undefined ? [] : await failedInGroup(groupId))
   const results: Record<string, unknown>[] = []
@@ -364,7 +408,7 @@ export function createMcpTaskTools() {
     ),
     defineMcpTool(
       'get_task',
-      'Read one task, local output paths, progress, retry state, child tasks and sanitized failure logs. output.cookieSources names the sign-ins the download used, such as a browser or a cookies file; without it none was recorded. ytDlpCommand is the yt-dlp command as the window shows it, with sign-ins replaced; Desktop keeps it only for some older downloads, and ytDlpCommandNote says why it is missing. A download that is still reading its page has only status=starting, and one that failed there status=failed with its error.',
+      'Read one task, local output paths, progress, retry state, child tasks and sanitized failure logs. statusReason says why a paused task waits: user for a person or an agent, repeated-failure: and the cause when its group stopped after several failures in a row (see list_download_groups). output.cookieSources names the sign-ins the download used, such as a browser or a cookies file; without it none was recorded. ytDlpCommand is the yt-dlp command as the window shows it, with sign-ins replaced; Desktop keeps it only for some older downloads, and ytDlpCommandNote says why it is missing. A download that is still reading its page has only status=starting, and one that failed there status=failed with its error.',
       z.object({ id: mcpId }),
       async ({ id }) => {
         const detail = await getAgentTask(id)
@@ -432,7 +476,7 @@ export function createMcpTaskTools() {
     ),
     defineMcpTool(
       'manage_task',
-      `Pause, resume, cancel, retry, remove history, rename title, or rename a completed media file. Inspect get_task before retrying. retry starts a failed or cancelled task again with the present sign-in, cookies and proxy of the settings, so fix those first. On a completed task of kind social-media (a profile, album or other collection) retry fetches what is new since then: task is the new task and updateOf the old id. remove retains physical files; name is required for renames. Every action takes id. Only retry also takes, instead of id, up to ${MAX_RETRIES} ids, or a groupId from list_download_groups to retry its failed downloads but not its cancelled ones. The answer then has results with a task or an error for each id, and remaining counts failed downloads of the group left for another call.`,
+      `Pause, resume, cancel, retry, remove history, rename title, or rename a completed media file. Inspect get_task before retrying. retry starts a failed or cancelled task again with the present sign-in, cookies and proxy of the settings, so fix those first. On a completed task of kind social-media (a profile, album or other collection) retry fetches what is new since then: task is the new task and updateOf the old id. remove retains physical files; name is required for renames. Every action takes id. retry also takes, instead of id, up to ${MAX_RETRIES} ids, or a groupId from list_download_groups to retry its failed downloads but not its cancelled ones. The answer then has results with a task or an error for each id, and remaining counts failed downloads of the group left for another call. After five failures in a row for one cause, such as a missing sign-in, the rest of a group waits as paused: remove the cause, then use resume with its groupId. That continues the waiting downloads with the present sign-in and proxy and retries those that failed for the same cause; results has the number for each cause.`,
       manageTaskSchema,
       manageTasks,
       { destructiveHint: true }
@@ -498,7 +542,7 @@ export function createMcpTaskTools() {
     ),
     defineMcpTool(
       'list_download_groups',
-      'List the groups of the download list as the window shows them, newest first, with the count of each state. kind is profile (all posts of one creator), batch (links or a selection started together) or playlist. counts names the states pending, downloading, processing, completed, error (failed) and cancelled, and total adds them up; size is the length of the playlist, which can be more. sites lists every site in the download list with its key and count, for the site filter here and in list_download_history. With groupId the answer is that group with a page of its posts: each has url, counts and the downloads saved from it. Single downloads outside any group are missing here; read list_download_history or list_tasks for them. To retry the failed ones of a group pass its groupId to manage_task.',
+      'List the groups of the download list as the window shows them, newest first, with the count of each state. kind is profile (all posts of one creator), batch (links or a selection started together) or playlist. counts names the states pending, downloading, processing, completed, error (failed) and cancelled, and total adds them up; size is the length of the playlist, which can be more. problems says why downloads of the group stopped, up to 10 causes: failed counts those that failed for it, waiting those that are paused since because five failed in a row, and error is the latest message. cause browser-check needs a person to pass a check on the site in a browser, cookies a valid sign-in, rate-limit time. Start such a group again with manage_task action=resume and its groupId. sites lists every site in the download list with its key and count, for the site filter here and in list_download_history. With groupId the answer is that group with a page of its posts: each has url, counts and the downloads saved from it. Single downloads outside any group are missing here; read list_download_history or list_tasks for them. To retry the failed ones of a group pass its groupId to manage_task.',
       z.object({
         groupId: groupId.optional(),
         ...downloadFilters,
@@ -515,6 +559,9 @@ export function createMcpTaskTools() {
           site: resolveDownloadPlatform(members[0].url).key,
           total: members.length,
           counts: countStatuses(members),
+          problems: groupProblems({ downloads: members })
+            .slice(0, MAX_PROBLEMS)
+            .map(({ cause, failed, waiting, error }) => ({ cause, failed, waiting, error })),
           newestAt: members[0].createdAt
         }))
         if (!groupId) {

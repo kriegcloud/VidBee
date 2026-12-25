@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
 import { FILENAME_STYLE_PREVIEWS, FILENAME_STYLES } from '@vidbee/downloader-core/filename-style'
 import de from '@vidbee/i18n/locales/de'

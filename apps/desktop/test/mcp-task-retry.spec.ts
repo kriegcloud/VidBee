@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest'
-import { beforeEach, describe, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   queue: { get: vi.fn(), retryManual: vi.fn(), list: vi.fn(), getTaskLog: vi.fn() },
@@ -40,6 +40,7 @@ vi.mock('../src/main/lib/download-metadata', () => ({ hydrateDownloadMetadata: v
 vi.mock('../src/main/lib/agent-capability-host', () => ({ inspectAgentEngine: vi.fn() }))
 vi.mock('../src/main/lib/parties/PartyOperations', () => ({ partyOperations: {} }))
 
+import { startFailurePause } from '../src/main/lib/legacy/FailurePause.driver'
 import { createMcpTaskTools } from '../src/main/mcp/task-tools'
 
 const tools = createMcpTaskTools()
@@ -169,6 +170,125 @@ describe('Retry through MCP', () => {
       await expect(invoke('manage_task', input)).rejects.toThrow()
     }
     expect(mocks.retryDownload).not.toHaveBeenCalled()
+  })
+})
+
+describe('Resuming a group through MCP', () => {
+  const check = 'ERROR: ChallengeError: Cloudflare challenge at https://x.com/a?token=hidden-value'
+  const member = (id: string, batchId: string, status: string, error?: string, reason?: string) => {
+    const { input, ...rest } = task(id, 'video', status)
+    return {
+      ...rest,
+      parentId: null,
+      input: { ...input, options: { batchId } },
+      statusReason: reason ?? null,
+      lastError: error ? { rawMessage: error } : null
+    }
+  }
+  const row = ({ id, input, status, statusReason, lastError }: ReturnType<typeof member>) => ({
+    id,
+    url,
+    batchId: input.options.batchId,
+    status: status === 'failed' ? 'error' : 'pending',
+    internalStatus: status,
+    statusReason,
+    error: lastError?.rawMessage,
+    createdAt: 1
+  })
+  const options = { settings: { cookiesPath: 'present' } }
+  let stop = () => {}
+
+  const start = (members: ReturnType<typeof member>[]) => {
+    const queue = {
+      get: (id: string) => members.find((entry) => entry.id === id),
+      list: ({ status }: { status?: string }) => ({
+        tasks: members.filter((entry) => entry.status === status),
+        nextCursor: null
+      }),
+      on: () => () => {},
+      pause: vi.fn(),
+      resume: vi.fn().mockResolvedValue(undefined),
+      retryManual: vi.fn().mockResolvedValue(undefined)
+    }
+    stop = startFailurePause({ announce: vi.fn(), options: () => options, queue: queue as never })
+    mocks.history.mockReturnValue(members.filter(({ status }) => status === 'failed').map(row))
+    mocks.active.mockReturnValue(members.filter(({ status }) => status === 'paused').map(row))
+    return queue
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    mocks.profiles.mockReturnValue([])
+    mocks.queue.list.mockReturnValue({ tasks: [], nextCursor: null })
+  })
+  afterEach(() => stop())
+
+  it('continues what waits and retries what failed for the same cause', async () => {
+    const queue = start([
+      member('failed', 'one', 'failed', check),
+      member('gone', 'one', 'failed', 'ERROR: video unavailable'),
+      member('cookies', 'one', 'failed', 'ERROR: login required'),
+      member('waits', 'one', 'paused', undefined, 'repeated-failure:browser-check'),
+      member('by hand', 'one', 'paused', undefined, 'user'),
+      member('elsewhere', 'two', 'paused', undefined, 'repeated-failure:browser-check')
+    ])
+    const list = await invoke('list_download_groups', { groupId: 'one' })
+    expect(list).toMatchObject({
+      group: {
+        problems: [
+          { cause: 'browser-check', failed: 1, waiting: 1 },
+          { cause: 'cookies', failed: 1, waiting: 0, error: 'ERROR: login required' }
+        ]
+      }
+    })
+    expect(JSON.stringify(list)).toContain('Cloudflare challenge')
+    expect(JSON.stringify(list)).not.toContain('hidden-value')
+
+    expect(await invoke('manage_task', { groupId: 'one', action: 'resume' })).toEqual({
+      results: [{ cause: 'browser-check', resumed: 2 }]
+    })
+    expect(queue.resume.mock.calls).toEqual([['waits', options]])
+    expect(queue.retryManual.mock.calls).toEqual([['failed', options]])
+
+    expect(
+      await invoke('manage_task', { groupId: 'one', action: 'resume', cause: 'cookies' })
+    ).toEqual({ results: [{ cause: 'cookies', resumed: 1 }] })
+    expect(queue.retryManual).toHaveBeenLastCalledWith('cookies', options)
+  })
+
+  it('takes every batch under the header of a mapped profile', async () => {
+    mocks.profiles.mockReturnValue([
+      { platform: 'x', owner: 'Test', categories: { media: { items: [{ url }] } } }
+    ])
+    const queue = start([
+      member('a', 'one', 'paused', undefined, 'repeated-failure:cookies'),
+      member('b', 'two', 'paused', undefined, 'repeated-failure:cookies')
+    ])
+    expect(
+      await invoke('manage_task', { groupId: 'saved-social-profile:x:test', action: 'resume' })
+    ).toEqual({ results: [{ cause: 'cookies', resumed: 2 }] })
+    expect(queue.resume.mock.calls.map(([id]) => id)).toEqual(['a', 'b'])
+  })
+
+  it('says what to do when nothing waits, and refuses a cause without its group', async () => {
+    start([member('failed', 'one', 'failed', check)])
+    const input = { groupId: 'one', action: 'resume' }
+    await expect(invoke('manage_task', input)).rejects.toThrow(/Use retry/)
+    await expect(invoke('manage_task', { ...input, cause: 'network' })).rejects.toThrow(/problems/)
+    for (const refused of [
+      { id: 'failed', action: 'resume', cause: 'cookies' },
+      { groupId: 'one', action: 'retry', cause: 'cookies' },
+      { ids: ['failed'], action: 'resume' }
+    ]) {
+      await expect(invoke('manage_task', refused)).rejects.toThrow(/only works/)
+    }
+  })
+
+  it('says why a task waits', async () => {
+    has(member('waits', 'one', 'paused', undefined, 'repeated-failure:cookies'))
+    expect(await invoke('get_task', { id: 'waits' })).toMatchObject({
+      statusReason: 'repeated-failure:cookies'
+    })
   })
 })
 
