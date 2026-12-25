@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { TaskCreationMetadata } from '@vidbee/task-queue-legacy'
-import { isMediaTaskKind, sanitizeOutput } from '@vidbee/task-queue-legacy'
+import { isMediaTaskKind, removeSignIns, sanitizeOutput } from '@vidbee/task-queue-legacy'
 import { agentSettingsSchema, agentTtsModelSchema } from '../../compatibility/shared/agent-settings'
 import { AI_PROVIDER_PRESETS } from '../../compatibility/shared/ai-presets'
 import { mediaTransformSchema } from '../../compatibility/shared/media-transform'
@@ -40,14 +40,29 @@ function publicEndpoint(value: string): string {
   }
 }
 
+/** The saved proxy as yt-dlp reads it: an address without a scheme is an HTTP proxy. */
+function savedProxy(): string {
+  const { proxy } = settingsManager.getAll()
+  return !proxy || proxy.includes('://') ? proxy : `http://${proxy}`
+}
+
+/** Whether the saved proxy has a sign-in. Agents read its address without it. */
+function proxyHasSignIn(): boolean {
+  const proxy = URL.parse(savedProxy())
+  return Boolean(proxy?.username || proxy?.password)
+}
+
 /** Read only declared public settings, masking proxy credentials before model access. */
-export function getAgentSettings(): { settings: Record<string, unknown> } {
+export function getAgentSettings(): {
+  settings: Record<string, unknown>
+  proxyHasSignIn: boolean
+} {
   const all = settingsManager.getAll()
   const settings = Object.fromEntries(
     Object.keys(agentSettingsSchema.shape).map((key) => [key, all[key as keyof typeof all]])
   )
-  settings.proxy = publicEndpoint(all.proxy)
-  return { settings }
+  settings.proxy = publicEndpoint(savedProxy())
+  return { settings, proxyHasSignIn: proxyHasSignIn() }
 }
 
 /** List local TTS capabilities or persist the requested default for future dubbing calls. */
@@ -150,11 +165,19 @@ export async function updateAgentSettings(
       )
     }
   }
-  updateDesktopSettings(patch)
-  const { settings } = getAgentSettings()
+  // An agent that writes back the address it read does not mean to remove the sign-in.
+  const keepsProxy =
+    patch.proxy &&
+    proxyHasSignIn() &&
+    new URL(patch.proxy).href === removeSignIns(publicEndpoint(savedProxy()))
+  const { proxy: _proxy, ...others } = patch
+  const changes = keepsProxy ? others : patch
+  updateDesktopSettings(changes)
+  const { settings, ...signIn } = getAgentSettings()
   return {
-    updated: Object.keys(patch),
-    settings: Object.fromEntries(Object.keys(patch).map((key) => [key, settings[key]]))
+    updated: Object.keys(changes),
+    settings: Object.fromEntries(Object.keys(patch).map((key) => [key, settings[key]])),
+    ...(patch.proxy === undefined ? {} : signIn)
   }
 }
 

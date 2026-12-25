@@ -64,7 +64,12 @@ memoryModule.loaded = true
 load.cache[storePath] = memoryModule
 
 export const electronMock = {
-  app: { getPath: () => aiHost.root, isPackaged: false, once: () => undefined },
+  app: {
+    getAppPath: () => fileURLToPath(new URL('..', import.meta.url)),
+    getPath: () => aiHost.root,
+    isPackaged: false,
+    once: () => undefined
+  },
   BrowserWindow: {
     getAllWindows: () => [
       {

@@ -15,6 +15,7 @@ const CLEARABLE_FIELDS = [
   'thinkingLevels',
   'defaultThinkingLevel'
 ] as const
+export type ClearableField = (typeof CLEARABLE_FIELDS)[number]
 
 /** The AI settings input of agents. It extends the frozen shared contract, so old calls stay valid. */
 export const agentAiInputSchema = agentAiSettingsSchema.extend({

@@ -7,7 +7,7 @@ import type { AiProviderPresetId } from '../../shared/ai-types'
 import { scopedLoggers } from '../utils/logger'
 import type { CatalogModelOption } from './ai-model'
 import { aiStore } from './ai-store'
-import { readCliProxyToken } from './cliproxy'
+import { hideApiKey, readCliProxyToken } from './cliproxy'
 
 const log = scopedLoggers.ai
 const REMOTE_MODELS_TIMEOUT_MS = 15_000
@@ -88,7 +88,7 @@ export async function fetchRemoteProviderModels(
     log.info('ai remote models loaded', { presetId: input.presetId, count: models.length })
     return { error: null, models }
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'unknown'
+    const message = hideApiKey(error instanceof Error ? error.message : 'unknown', apiKey)
     log.warn('ai remote models failed', { presetId: input.presetId, error: message })
     return { error: message, models: [] }
   }

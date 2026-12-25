@@ -61,6 +61,12 @@ async function allSubscriptionItems(offset: number, limit: number) {
   }
 }
 
+/** The entries of one subscription, with the same page fields as the list of all. */
+async function subscriptionItems(subscriptionId: string, offset: number, limit: number) {
+  const page = await getDesktopSubscriptions().itemsList({ subscriptionId, offset, limit })
+  return { ...page, nextOffset: offset + limit < page.total ? offset + limit : null }
+}
+
 /** Expose subscription discovery, validation, configuration, refresh and item admission. */
 export function createMcpSubscriptionTools() {
   return [
@@ -123,7 +129,7 @@ export function createMcpSubscriptionTools() {
       ({ subscriptionId, offset, limit }) =>
         subscriptionId === undefined
           ? allSubscriptionItems(offset, limit)
-          : getDesktopSubscriptions().itemsList({ subscriptionId, offset, limit }),
+          : subscriptionItems(subscriptionId, offset, limit),
       { readOnlyHint: true, idempotentHint: true }
     ),
     defineMcpTool(

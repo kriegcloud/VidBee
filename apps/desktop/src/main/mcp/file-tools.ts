@@ -224,14 +224,14 @@ async function deletionPlan(downloadIds: readonly string[]) {
       const keptFiles: string[] = []
       const missingFiles: string[] = []
       // Two selected items can name the same file. The first one deletes it for both.
-      let shared = 0
+      const shared: string[] = []
       for (const file of listed) {
         if (HashSet.has(kept, file)) {
           keptFiles.push(file)
           continue
         }
         if (MutableHashSet.has(taken, file)) {
-          shared += 1
+          shared.push(file)
           continue
         }
         try {
@@ -244,7 +244,7 @@ async function deletionPlan(downloadIds: readonly string[]) {
           missingFiles.push(file)
         }
       }
-      if (files.length + shared === 0) {
+      if (files.length + shared.length === 0) {
         throw new Error(
           `${keptFiles.length > 0 ? 'Another library item or a running download uses these files, or may use them because its list of files is incomplete' : 'The files are no longer on disk'}, so there is nothing to delete. To remove only the record, call remove_download_history_item.`
         )
@@ -254,6 +254,7 @@ async function deletionPlan(downloadIds: readonly string[]) {
       return {
         item,
         files,
+        shared,
         summary: {
           files: files.map(({ filePath, bytes }) => ({ filePath, bytes })),
           totalBytes: files.reduce((sum, file) => sum + file.bytes, 0),
@@ -278,8 +279,14 @@ type PlannedDeletion = Awaited<ReturnType<typeof deletionPlan>>['downloads'][num
 const mainFile = ({ item, files }: PlannedDeletion) =>
   files.find((file) => file.filePath === item.filePath) ?? files[0]
 
-/** Delete the previewed files. One that is left keeps the record, so that a second call can finish. */
-async function removeAll(files: PlannedDeletion['files']) {
+/**
+ * Delete the previewed files. One that is left keeps the record, so that a second call can finish.
+ * `left` collects these files for the other selected downloads that share them.
+ */
+async function removeAll(
+  { files, shared }: PlannedDeletion,
+  left: MutableHashSet.MutableHashSet<string>
+) {
   const missing: string[] = []
   const failed: string[] = []
   for (const { filePath, revision } of files) {
@@ -288,25 +295,30 @@ async function removeAll(files: PlannedDeletion['files']) {
     } catch (error) {
       if (isMissing(error)) {
         missing.push(filePath)
-      } else if (files.length === 1) {
-        throw error
-      } else {
-        failed.push(`${filePath}: ${error instanceof Error ? error.message : 'Unknown error.'}`)
+        continue
       }
+      MutableHashSet.add(left, filePath)
+      if (files.length + shared.length === 1) {
+        throw error
+      }
+      failed.push(`${filePath}: ${error instanceof Error ? error.message : 'Unknown error.'}`)
     }
   }
   const deletedCount = files.length - missing.length - failed.length
+  const sharedLeft = shared.filter((file) => MutableHashSet.has(left, file))
+  failed.push(...sharedLeft.map((file) => `${file}: Could not be deleted with another download.`))
   if (failed.length > 0) {
     throw new Error(
-      `Deleted ${deletedCount} of ${files.length} files. History retained. Preview deletion again to delete the rest. Not deleted: ${failed.slice(0, 10).join('; ')}${failed.length > 10 ? `; and ${failed.length - 10} more` : ''}`
+      `Deleted ${deletedCount} of ${files.length + sharedLeft.length} files. History retained. Preview deletion again to delete the rest. Not deleted: ${failed.slice(0, 10).join('; ')}${failed.length > 10 ? `; and ${failed.length - 10} more` : ''}`
     )
   }
   return { deletedCount, missing }
 }
 
 /** Delete the files of one item, then its record. A failure keeps the record. */
-async function deleteDownload({ item, files, summary }: PlannedDeletion) {
-  const { deletedCount, missing } = await removeAll(files)
+async function deleteDownload(planned: PlannedDeletion, left = MutableHashSet.empty<string>()) {
+  const { item, summary } = planned
+  const { deletedCount, missing } = await removeAll(planned, left)
   const historyRemoved = await historyManager.removeHistoryItem(item.id).catch(() => false)
   return {
     deletedCount,
@@ -479,13 +491,14 @@ export function createMcpFileTools() {
           return { fileDeleted: result.deletedCount > 0, ...result }
         }
         const downloads: object[] = []
+        const left = MutableHashSet.empty<string>()
         let deletedCount = 0
         for (const planned of plan.downloads) {
           const downloadId = planned.item.id
           try {
             // A cancelled call leaves the rest alone and still reports what is gone.
             signal.throwIfAborted()
-            const result = await deleteDownload(planned)
+            const result = await deleteDownload(planned, left)
             deletedCount += result.deletedCount
             downloads.push({ downloadId, ...result })
           } catch (error) {

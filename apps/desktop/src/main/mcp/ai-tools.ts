@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { z } from 'zod'
+import { flattenErrorMessage } from '../../compatibility/shared/ai-run'
 import {
   AGENT_MAX_MESSAGE_IMAGES,
   AGENT_THINKING_LEVELS,
@@ -20,6 +21,7 @@ import {
   getAgentThinkingOptions,
   openAgentThread,
   readAgentEvents,
+  readAgentThinkingOptions,
   removeAgentImage,
   renameAgentThread,
   selectAgentBranch,
@@ -95,6 +97,19 @@ function threadStatus(thread: AgentThread) {
   }
 }
 
+/** Read the active model for images. Its fallback says "no images", which would hide the reason. */
+async function imageModelOptions() {
+  try {
+    return await readAgentThinkingOptions()
+  } catch (cause) {
+    const error = flattenErrorMessage(cause) || 'unknown error'
+    const usingCloud = !aiStore.getSnapshot().activeProviderId
+    throw new Error(
+      `Nothing was sent: the active model could not be checked for images (${mcpAiError(error)}). ${mcpAiFailure({ error, usingCloud }).nextStep}`
+    )
+  }
+}
+
 /**
  * Take the thinking level that the window would use: the given one, else the saved one while the
  * model supports it, else the default of the model. Images need a model that can read them.
@@ -108,7 +123,7 @@ async function modelChoice(
   if (!(saved || hasImages)) {
     return level
   }
-  const options = await getAgentThinkingOptions()
+  const options = await (hasImages ? imageModelOptions() : getAgentThinkingOptions())
   if (hasImages && !options.vision) {
     throw new Error(
       'The active model cannot read images. Choose another model with manage_ai_settings, or send without imageIds.'
@@ -568,7 +583,7 @@ export function createMcpAiTools() {
           thinking: _thinking,
           ...snapshot
         } = stopPromptRun(downloadId, promptId)
-        return snapshot
+        return { ...snapshot, error: mcpAiError(snapshot.error) }
       }
     )
   ]

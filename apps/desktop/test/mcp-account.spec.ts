@@ -13,7 +13,9 @@ const account = vi.hoisted(() => ({
   getDesktopGiftedCreditRecords: vi.fn()
 }))
 const send = vi.hoisted(() => vi.fn())
+const recordDesktopEvent = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/lib/auth-client', () => account)
+vi.mock('../src/main/lib/legacy/DesktopEventLog.entry', () => ({ recordDesktopEvent }))
 vi.mock('electron', () => ({
   BrowserWindow: {
     getAllWindows: () => [
@@ -143,7 +145,7 @@ describe('MCP account', () => {
     await expect(invoke('list_ai_credit_history', { cursor: 'receipt' })).rejects.toThrow()
   })
 
-  it('cancels only a confirmed task that the window can cancel, then tells the window', async () => {
+  it('cancels only a confirmed task that the window can cancel, then tells the window and agents', async () => {
     const cancel = (requestId: string, confirm: unknown = true) =>
       invoke('cancel_ai_credit_reservation', { requestId, confirm })
     await expect(cancel('running', false)).rejects.toThrow()
@@ -153,6 +155,7 @@ describe('MCP account', () => {
     account.cancelDesktopAiReservation.mockRejectedValueOnce(new Error('offline'))
     await expect(cancel('running')).rejects.toThrow('offline')
     expect(send).not.toHaveBeenCalled()
+    expect(recordDesktopEvent).not.toHaveBeenCalled()
 
     account.cancelDesktopAiReservation.mockClear()
     expect(await cancel('running')).toMatchObject({
@@ -163,6 +166,7 @@ describe('MCP account', () => {
     })
     expect(account.cancelDesktopAiReservation).toHaveBeenCalledExactlyOnceWith('running')
     expect(send).toHaveBeenCalledExactlyOnceWith('account:tasks-changed')
+    expect(recordDesktopEvent).toHaveBeenCalledExactlyOnceWith({ kind: 'creditsChanged' })
   })
 
   it('reports a finished cancellation even when the new balance cannot be read', async () => {

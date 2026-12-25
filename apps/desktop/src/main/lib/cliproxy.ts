@@ -3,8 +3,21 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 
+/** Replace the API key of a request in a text that came back from it, such as a provider error. */
+export const hideApiKey = (text: string, apiKey = ''): string =>
+  apiKey.trim() ? text.replaceAll(apiKey.trim(), '<redacted>') : text
+
 /** Read the workstation proxy credential only in the main process, without persisting it. */
 export function readCliProxyToken(env = process.env, home = homedir()): string {
+  const token = findCliProxyToken(env, home)
+  // A header cannot carry such a token, and the error of the request would repeat it.
+  if (/[\s\p{Cc}]/u.test(token)) {
+    throw new Error('The CLIProxyAPI client token contains whitespace or control characters')
+  }
+  return token
+}
+
+function findCliProxyToken(env: NodeJS.ProcessEnv, home: string): string {
   const explicit = env.VIDBEE_PROXY_API_KEY?.trim()
   if (explicit) {
     return explicit

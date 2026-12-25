@@ -153,11 +153,114 @@ describe('the parity check', () => {
     ['a name from a list', "for (const name of ['a.b']) { add(name, run) }", 'add(name)'],
     ['a handler that is passed on', "['a.b'].forEach(add)", 'passes add'],
     ['an ipcMain that is passed on', 'install(ipcMain)', 'passes ipcMain'],
+    [
+      'an Electron that is taken apart',
+      "import * as electron from 'electron'\nconst { ipcMain: main } = electron\nmain.handle('x.y', run)",
+      'loads electron'
+    ],
+    [
+      'an Electron that is passed on',
+      "import electron from 'electron/main'\ninstall(electron)",
+      'loads electron'
+    ],
     ['a method without a group', 'class Loose { @IpcMethod() run() {} }', '@IpcMethod run']
   ])('reports %s, which it cannot read', (_name, text, expression) => {
     const problems = check({}, changed('src/main/services.ts', text))
     expect(problems).toHaveLength(1)
     expect(problems[0]).toContain('src/main/services.ts:')
+    expect(problems[0]).toContain('cannot read')
+    expect(problems[0]).toContain(expression)
+  })
+
+  const wrapper = 'export const publish = (channel: string) => window.webContents.send(channel)'
+  const page = 'src/main/page.ts'
+  it.each([
+    [
+      'an ipcMain with another name',
+      [[page, "import { ipcMain as main } from 'electron'\nmain.handle('x.y', run)"]],
+      'x.y'
+    ],
+    [
+      'an ipcMain of electron/main',
+      [[page, "import { ipcMain as main } from 'electron/main'\nmain.handle('x.y', run)"]],
+      'x.y'
+    ],
+    [
+      'an ipcRenderer with another name',
+      [[page, "import { ipcRenderer as bus } from 'electron'\nbus.on('x.y', run)"]],
+      'x.y'
+    ],
+    [
+      'a wrapper in an index file',
+      [
+        ['src/main/lib/bus/index.ts', wrapper],
+        [page, "import { publish } from './lib/bus'\npublish('x.y')"]
+      ],
+      'x.y'
+    ],
+    [
+      'a wrapper that another file exports again',
+      [
+        ['src/main/lib/pub.ts', wrapper],
+        ['src/main/lib/all.ts', "export * from './pub'"],
+        ['src/main/lib/named.ts', "export { publish as tell } from './all'"],
+        [page, "import { tell } from '@main/lib/named'\ntell('x.y')"]
+      ],
+      'x.y'
+    ],
+    [
+      'a wrapper of a whole module',
+      [
+        ['src/main/lib/pub.ts', wrapper],
+        [page, "import * as pub from './lib/pub'\npub.publish('x.y')"]
+      ],
+      'x.y'
+    ],
+    [
+      'a wrapper that is loaded later',
+      [
+        ['src/main/lib/pub.ts', wrapper],
+        [
+          page,
+          "const run = async () => { const { publish: tell } = await import('./lib/pub'); tell('x.y') }"
+        ]
+      ],
+      'x.y'
+    ],
+    [
+      'a default export with another name',
+      [
+        ['src/main/lib/pub.ts', `${wrapper}\nexport default publish`],
+        [page, "import tell from './lib/pub'\ntell('x.y')"]
+      ],
+      'x.y'
+    ]
+  ])('follows %s', (_name, files, key) => {
+    const problems = check({}, [...app, ...files.map(([file = '', text = '']) => ({ file, text }))])
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toContain(`${key} (${page}:`)
+    expect(problems[0]).toContain('has no agent tool')
+  })
+
+  it.each([
+    ['a loaded module', "(await import('./lib/pub')).publish('x.y')", 'loads src/main/lib/pub'],
+    [
+      'a module that is passed on',
+      "import * as pub from './lib/pub'\nconst { publish } = pub",
+      'loads src/main/lib/pub'
+    ],
+    [
+      'a path that it does not know',
+      "import { publish } from '~/lib/pub'\npublish('x.y')",
+      'calls publish'
+    ]
+  ])('reports a wrapper behind %s, which it cannot follow', (_name, text, expression) => {
+    const problems = check({}, [
+      ...app,
+      { file: 'src/main/lib/pub.ts', text: wrapper },
+      { file: page, text }
+    ])
+    expect(problems).toHaveLength(1)
     expect(problems[0]).toContain('cannot read')
     expect(problems[0]).toContain(expression)
   })

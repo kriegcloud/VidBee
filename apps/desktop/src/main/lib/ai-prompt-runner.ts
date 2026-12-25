@@ -28,6 +28,7 @@ import { scopedLoggers } from '../utils/logger'
 import { createVidbeeCloudModel, resolvePiModel } from './ai-model'
 import { loadPersistedPromptRun, savePersistedPromptRun } from './ai-prompt-store'
 import { aiStore } from './ai-store'
+import { hideApiKey } from './cliproxy'
 import { loadCloudModels } from './cloud-models'
 import { recordDesktopEvent } from './legacy/DesktopEventLog.entry'
 
@@ -640,6 +641,7 @@ const cloudNetworkResponse = (detail: string): Response =>
  * @param deps Test doubles and fan-out.
  * @param abortCompletion Optional Cloud cancel that must finish before shutdown.
  * @param viaCloud True when this run uses VidBee Cloud instead of a local key.
+ * @param apiKey Key of the provider, hidden in its errors.
  */
 const startAgentPromptRun = (
   input: AiPromptRunInput,
@@ -647,7 +649,8 @@ const startAgentPromptRun = (
   agent: PromptAgentLike,
   deps: PromptRunDeps,
   abortCompletion?: () => Promise<void>,
-  viaCloud = false
+  viaCloud = false,
+  apiKey?: string
 ): AiPromptRunSnapshot => {
   const key = promptRunKey(input.downloadId, input.promptId)
   const previous = runs.get(key)
@@ -800,6 +803,8 @@ const startAgentPromptRun = (
           })
           return
         }
+        // The provider can repeat the key, and this text is stored and shown.
+        const error = formatAiPromptError(hideApiKey(message, apiKey), run.viaCloud)
         const retryDelayMs = AI_PROMPT_RECOVERY_DELAYS_MS[attempt]
         if (retryDelayMs !== undefined && agent.recover && isRecoverableAiPromptError(message)) {
           emit(
@@ -808,7 +813,7 @@ const startAgentPromptRun = (
               recovery: {
                 attempt: attempt + 1,
                 maxAttempts: AI_PROMPT_RECOVERY_DELAYS_MS.length,
-                error: formatAiPromptError(message, run.viaCloud)
+                error
               },
               updatedAt: deps.now()
             },
@@ -822,7 +827,7 @@ const startAgentPromptRun = (
             attempt: attempt + 1,
             maxAttempts: AI_PROMPT_RECOVERY_DELAYS_MS.length,
             retryDelayMs,
-            error: formatAiPromptError(message, run.viaCloud),
+            error,
             outputCharacters: prefix.length
           })
           await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
@@ -831,7 +836,6 @@ const startAgentPromptRun = (
           }
           continue
         }
-        const error = formatAiPromptError(message, run.viaCloud)
         const errorCode = classifyAiPromptError(message, !run.snapshot.text.trim())
         emit(
           {
@@ -1102,5 +1106,5 @@ export const startPromptRun = (
       active.provider.presetId === 'cliproxy' ? 'medium' : 'max'
     )
   })
-  return startAgentPromptRun(input, transcriptText, agent, deps)
+  return startAgentPromptRun(input, transcriptText, agent, deps, undefined, false, active.apiKey)
 }

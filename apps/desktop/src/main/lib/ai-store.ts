@@ -56,7 +56,7 @@ interface StoredAiState {
 
 const log = scopedLoggers.ai
 
-const PRESET_NAMES: Record<AiProviderPresetId, string> = {
+export const PRESET_NAMES: Record<AiProviderPresetId, string> = {
   alibaba: 'Alibaba Cloud',
   anthropic: 'Anthropic',
   azure: 'Azure',

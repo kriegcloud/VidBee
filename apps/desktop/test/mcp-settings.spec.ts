@@ -6,6 +6,7 @@ import en from '@vidbee/i18n/locales/en'
 import * as Effect from 'effect/Effect'
 import { beforeEach, describe, expect, vi } from 'vitest'
 import { createMcpSettingsTools } from '../src/main/mcp/settings-tools'
+import { mcpToolResult } from '../src/main/mcp/tool'
 import { settingsStoreLayer } from '../src/main/SettingsStore.driver'
 import { SettingsStore } from '../src/main/SettingsStore.service'
 import { makeSettings } from '../src/main/settings'
@@ -23,6 +24,7 @@ const host = vi.hoisted(() => ({
   reset: vi.fn(),
   update: vi.fn(),
   patch: vi.fn(),
+  read: vi.fn(() => ({ settings: { proxy: 'REDACTED', theme: 'dark' }, proxyHasSignIn: true })),
   getAll: vi.fn(),
   history: vi.fn()
 }))
@@ -51,7 +53,7 @@ vi.mock('../src/main/lib/settings-host', () => ({
   updateDesktopSettings: host.update
 }))
 vi.mock('../src/main/lib/agent-capability-host', () => ({
-  getAgentSettings: () => ({ settings: { proxy: 'REDACTED', theme: 'dark' } }),
+  getAgentSettings: host.read,
   updateAgentSettings: host.patch,
   manageAgentAi: vi.fn()
 }))
@@ -90,7 +92,8 @@ describe('MCP settings', () => {
     host.get.mockReturnValue('ask')
     expect(await invoke('get_setting', { key: 'proxy' })).toEqual({
       key: 'proxy',
-      value: 'REDACTED'
+      value: 'REDACTED',
+      proxyHasSignIn: true
     })
     expect(await invoke('get_setting', { key: 'agentManagementTools' })).toMatchObject({
       value: 'ask'
@@ -120,6 +123,76 @@ describe('MCP settings', () => {
     expect(host.patch).toHaveBeenCalledWith(
       { theme: 'dark' },
       expect.objectContaining({ approvedPath: true })
+    )
+  })
+
+  describe('with a saved proxy', () => {
+    let saved: Record<string, unknown> = {}
+    beforeEach(async () => {
+      const real = await vi.importActual<typeof import('../src/main/lib/agent-capability-host')>(
+        '../src/main/lib/agent-capability-host'
+      )
+      host.read.mockImplementation(real.getAgentSettings as typeof host.read)
+      host.patch.mockImplementation(real.updateAgentSettings)
+      host.getAll.mockImplementation(() => saved)
+      host.update.mockImplementation((patch) => {
+        saved = { ...saved, ...patch }
+      })
+    })
+    /** Calls a tool and returns its answer as an agent receives it. */
+    const receive = async (name: string, input: unknown) => {
+      const answer = mcpToolResult(await invoke(name, input))
+      expect(JSON.stringify(answer)).not.toContain('pw-secret')
+      return answer.structuredContent?.result as {
+        settings: Record<string, unknown>
+        proxyHasSignIn?: boolean
+      }
+    }
+
+    it.each([
+      'http://name:pw-secret@proxy.example:8080',
+      'socks5://name:pw-secret@proxy.example:1080',
+      'name:pw-secret@proxy.example:8080'
+    ])('keeps the sign-in of %s when an agent writes back what it read', async (address) => {
+      saved = { ...defaultSettings, proxy: address }
+      const { settings, proxyHasSignIn } = await receive('get_settings', {})
+      const { proxy } = settings
+      expect(proxyHasSignIn).toBe(true)
+      expect(await receive('get_setting', { key: 'proxy' })).toEqual({
+        key: 'proxy',
+        value: proxy,
+        proxyHasSignIn: true
+      })
+      expect(await receive('update_settings', { proxy, theme: 'dark' })).toEqual({
+        updated: ['theme'],
+        settings: { proxy, theme: 'dark' },
+        proxyHasSignIn: true
+      })
+      expect(saved).toMatchObject({ proxy: address, theme: 'dark' })
+    })
+
+    it('takes another address, and can remove only the sign-in', async () => {
+      const address = 'http://name:pw-secret@proxy.example:8080'
+      saved = { ...defaultSettings, proxy: address }
+      const { proxy } = (await receive('get_settings', {})).settings
+      const other = 'http://other.example:8080'
+      expect(await receive('update_settings', { proxy: other })).toMatchObject({
+        updated: ['proxy'],
+        proxyHasSignIn: false
+      })
+      expect(saved.proxy).toBe(other)
+
+      saved = { ...saved, proxy: address }
+      await receive('update_settings', { proxy: '' })
+      await receive('update_settings', { proxy })
+      expect(saved.proxy).toBe(proxy)
+    })
+  })
+
+  it('says that saving a provider selects it while Cloud is in use', () => {
+    const tool = tools.find(({ definition }) => definition.name === 'manage_ai_settings')
+    expect(tool?.definition.description).toContain(
+      'while Cloud is in use, save_provider, add_model and update_provider also select the saved model, and select_provider with id=null goes back to Cloud'
     )
   })
 

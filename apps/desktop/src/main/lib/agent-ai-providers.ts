@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { sanitizeOutput } from '@vidbee/task-queue-legacy'
 import {
+  aiProviderNeedsApiKey,
+  CLIPROXY_BLOCKED_MODEL_ERROR,
   getAiProviderPreset,
+  isAiProviderModelBlocked,
   resolveAiProviderBaseUrl
 } from '../../compatibility/shared/ai-presets'
 import { type AiProviderGroup, groupAiProviders } from '../../shared/ai-provider-groups'
@@ -11,8 +14,9 @@ import type {
   AiProviderWriteInput,
   AiSettingsSnapshot
 } from '../../shared/ai-types'
-import type { AgentAiInput } from './agent-ai-schema'
-import { aiStore } from './ai-store'
+import type { AgentAiInput, ClearableField } from './agent-ai-schema'
+import { lookupCatalogModelCapabilities } from './ai-model'
+import { aiStore, PRESET_NAMES } from './ai-store'
 import { mayReuseSavedKey } from './SavedKeyOrigin.model'
 
 /** Find a saved model or say where its id comes from. */
@@ -108,16 +112,23 @@ function providerDraft(input: AgentAiInput, snapshot: AiSettingsSnapshot) {
   if (both) {
     throw new Error(`Either set or clear ${both}, not both.`)
   }
+  // The saved values describe the saved model. Another model starts with what the catalog knows of it, as in the
+  // provider dialog.
+  const modelId = input.modelId?.trim()
+  const model: Partial<Pick<AiProviderWriteInput, ClearableField>> | null | undefined =
+    !modelId || modelId === existing?.modelId
+      ? existing
+      : lookupCatalogModelCapabilities({ presetId: preset.id, modelId })
   const values = {
-    contextWindow: input.contextWindow ?? existing?.contextWindow,
-    maxTokens: input.maxTokens ?? existing?.maxTokens,
-    vision: input.vision ?? existing?.vision,
-    tools: input.tools ?? existing?.tools,
-    reasoning: input.reasoning ?? existing?.reasoning,
-    thinkingOnly: input.thinkingOnly ?? existing?.thinkingOnly,
-    allowDisableThinking: input.allowDisableThinking ?? existing?.allowDisableThinking,
-    thinkingLevels: input.thinkingLevels ?? existing?.thinkingLevels,
-    defaultThinkingLevel: input.defaultThinkingLevel ?? existing?.defaultThinkingLevel
+    contextWindow: input.contextWindow ?? model?.contextWindow,
+    maxTokens: input.maxTokens ?? model?.maxTokens,
+    vision: input.vision ?? model?.vision,
+    tools: input.tools ?? model?.tools,
+    reasoning: input.reasoning ?? model?.reasoning,
+    thinkingOnly: input.thinkingOnly ?? model?.thinkingOnly,
+    allowDisableThinking: input.allowDisableThinking ?? model?.allowDisableThinking,
+    thinkingLevels: input.thinkingLevels ?? model?.thinkingLevels,
+    defaultThinkingLevel: input.defaultThinkingLevel ?? model?.defaultThinkingLevel
   }
   for (const field of cleared) {
     values[field] = undefined
@@ -174,17 +185,34 @@ export function saveAgentProvider(input: AgentAiInput): string {
       requireSameServer(provider, values.baseUrl)
     }
   }
-  const spread = shares && entry.providers.length > 1
+  // Models from before groupId are held together by their names, so a change of one stamps them all.
+  const spread = entry.providers.length > 1 && (shares || !existing.groupId)
+  const name = input.name?.trim() || entry.name || PRESET_NAMES[values.presetId]
+  if (spread) {
+    // Each model is saved on its own, so find a refusal before the first one is changed.
+    for (const provider of entry.providers) {
+      if (
+        provider.id !== existing.id &&
+        isAiProviderModelBlocked(values.presetId, provider.modelId)
+      ) {
+        throw new Error(CLIPROXY_BLOCKED_MODEL_ERROR)
+      }
+      if (aiProviderNeedsApiKey(values.presetId) && !provider.hasApiKey) {
+        throw new Error('A model of this entry has no saved key, and this preset needs one.')
+      }
+    }
+  }
   const { id } = aiStore.upsertProvider({
     ...values,
+    name,
     modelId,
     id: existing.id,
-    groupId: spread ? entry.id : existing.groupId
+    groupId: entry.id
   })
   if (spread) {
     shareEntryValues(entry, id, {
       baseUrl: values.baseUrl,
-      name: values.name,
+      name,
       presetId: values.presetId
     })
   }
@@ -211,7 +239,7 @@ export function addAgentProviderModel(input: AgentAiInput): string {
   const shared = {
     presetId: source.presetId,
     baseUrl: source.baseUrl,
-    name: entry.name || undefined
+    name: entry.name || PRESET_NAMES[source.presetId]
   }
   const { id } = aiStore.upsertProvider({
     ...values,

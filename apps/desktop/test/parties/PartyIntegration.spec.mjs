@@ -2498,6 +2498,77 @@ it.live('tells an open window about a folder that someone else changed', () =>
   })
 )
 
+it.live('reports each direct change of the library once, and none that failed', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture(undefined, {
+      pick: Effect.sync(() => null),
+      read: () => Effect.die('No picture was chosen')
+    })
+    const photo = f.media('post-1.jpg')
+    f.tasks.set('post', completed('post', stage, photo))
+    const heard = []
+    const folders = { partyId: 'one', general: '/general', directory: null, accounts: [] }
+    f.boot({
+      record: (change) => heard.push(change),
+      folders: {
+        read: () => Effect.succeed(folders),
+        refresh: () => Effect.void,
+        check: () => Effect.void,
+        choose: Effect.sync(() => '/chosen'),
+        change: () => Effect.succeed({ folders, moved: 0, cancelled: false })
+      }
+    })
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: partyId } = await create(call)
+      await linkMedia(call, [partyId], ['post'])
+      await eventually(async () => {
+        expect(paths(await libraryOf(call, partyId))).toEqual([photo])
+      })
+      await settled(call)
+      const changed = { kind: 'partyLibraryChanged', complete: true }
+      const reports = async (name, input) => {
+        heard.length = 0
+        await call(name, input)
+        expect(heard, name).toEqual([changed])
+      }
+      const row = async () => request(partyId, (await libraryOf(call, partyId)).rows[0])
+
+      await reports('Create', { name: 'Southline', kind: 'person', requestId: 'southline' })
+      await reports('Rename', { partyId, name: 'Westline', expectedName: 'Northline' })
+      await reports('Verify', await row())
+      await reports('Judge', {
+        ...(await row()),
+        targetId: partyId,
+        verdict: 'appears',
+        expected: 'unjudged',
+        expectedVersion: 0
+      })
+      await reports('SetReference', { ...(await row()), action: 'add' })
+      await reports('SetPortrait', { partyId, action: 'remove' })
+      await reports('SetFolder', { partyId, action: 'clear' })
+      await reports('SetFolder', { partyId, action: 'choose', moveExisting: false })
+      await reports('SetExcluded', { ...(await row()), excluded: true })
+      await call('SetExcluded', {
+        ...request(partyId, (await call('Exclusions', { partyId })).rows[0]),
+        excluded: false
+      })
+      await reports('UnlinkMedia', await row())
+
+      heard.length = 0
+      await expect(
+        call('Rename', { partyId, name: 'Eastline', expectedName: 'Northline' })
+      ).rejects.toMatchObject(failure('conflict'))
+      // Closing the file dialog changes nothing.
+      expect(await call('SetPortrait', { partyId, action: 'file' })).toBeNull()
+      expect(heard).toEqual([])
+      await refresh(call)
+      expect(heard).toEqual([changed])
+    })
+  })
+)
+
 it.live('links downloads to parties by hand without claiming accounts or appearances', () =>
   Effect.gen(function* () {
     const f = yield* fixture()

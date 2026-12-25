@@ -189,12 +189,19 @@ describe('Subscription entries', () => {
       nextOffset: null
     })
     expect(api.itemsList).not.toHaveBeenCalled()
-    await invoke('list_subscription_items', { subscriptionId: 's' })
+    api.itemsList.mockResolvedValue({ items: [entry('a', 3)], total: 26 })
+    expect(await invoke('list_subscription_items', { subscriptionId: 's' })).toEqual({
+      items: [entry('a', 3)],
+      total: 26,
+      nextOffset: 25
+    })
     expect(api.itemsList).toHaveBeenCalledExactlyOnceWith({
       subscriptionId: 's',
       offset: 0,
       limit: 25
     })
+    const last = { subscriptionId: 's', offset: 25 }
+    expect(await invoke('list_subscription_items', last)).toMatchObject({ nextOffset: null })
   })
 })
 

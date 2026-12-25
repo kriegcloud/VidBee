@@ -78,7 +78,11 @@ export async function downloadGroupResolver() {
     }
     const groupId = item.batchId ?? item.playlistId
     return groupId
-      ? { groupId, kind: item.batchId ? 'batch' : 'playlist', title: item.playlistTitle }
+      ? {
+          groupId,
+          kind: item.batchId ? 'batch' : 'playlist',
+          title: item.batchTitle ?? item.playlistTitle
+        }
       : undefined
   }
 }

@@ -36,7 +36,7 @@ function getSetting(key: SettingKey) {
         })
       )
     default: {
-      // Keep the public projection, especially for the redacted proxy.
+      // Keep the public projection, especially for the proxy without its sign-in.
       const { settings } = getAgentSettings()
       return settings[key] ?? null
     }
@@ -90,16 +90,20 @@ export function createMcpSettingsTools() {
     ),
     defineMcpTool(
       'get_settings',
-      'Read public Desktop preferences. API keys, cookie contents and proxy credentials are never returned.',
+      'Read public Desktop preferences. API keys, cookie contents and proxy credentials are never returned: proxy is shown without its sign-in, and proxyHasSignIn=true means that one is saved.',
       z.object({}),
       getAgentSettings,
       { readOnlyHint: true, idempotentHint: true }
     ),
     defineMcpSchemaTool(
       'get_setting',
-      'Read one Desktop preference. agentManagementTools is read-only. For source removal revisions use get_extension_connection. Proxy credentials stay redacted.',
+      'Read one Desktop preference. agentManagementTools is read-only. For source removal revisions use get_extension_connection. The proxy is shown without its sign-in, and proxyHasSignIn=true then means that one is saved.',
       S.Struct({ key: SettingKey }),
-      ({ key }) => ({ key, value: getSetting(key) }),
+      ({ key }) => ({
+        key,
+        value: getSetting(key),
+        ...(key === 'proxy' ? { proxyHasSignIn: getAgentSettings().proxyHasSignIn } : {})
+      }),
       read
     ),
     defineMcpSchemaTool(
@@ -148,7 +152,7 @@ export function createMcpSettingsTools() {
     ),
     defineMcpTool(
       'update_settings',
-      'Patch declared Desktop preferences, including download/subtitle defaults, language/theme, concurrency and ASR tier. Unspecified fields are preserved. Each field explains its values; the current ones are in get_settings. Paths must be absolute. Browsers and profiles for browserForCookies come from list_installed_browsers and get_browser_profile_path, models for cloudTranscriptionModelId from get_cloud_transcription_models. The ASR tier must be installed: install one with ensure_asr_tier.',
+      'Patch declared Desktop preferences, including download/subtitle defaults, language/theme, concurrency and ASR tier. Unspecified fields are preserved. Each field explains its values; the current ones are in get_settings. Paths must be absolute. Browsers and profiles for browserForCookies come from list_installed_browsers and get_browser_profile_path, models for cloudTranscriptionModelId from get_cloud_transcription_models. The ASR tier must be installed: install one with ensure_asr_tier. Writing back the proxy address as shown keeps its saved sign-in; to remove only the sign-in, clear proxy first and then set the address.',
       agentSettingsSchema,
       (input, signal) => {
         if (input.proxy) {
@@ -170,7 +174,7 @@ export function createMcpSettingsTools() {
     ),
     defineMcpTool(
       'manage_ai_settings',
-      'Manage the AI providers, their models, saved prompts and the TubeAlfred key. Read ids and prompt names from get_ai_settings first. One provider entry can hold several models that share address, name and key; providers with the same groupId are one entry. Reading: catalog lists the provider presets and Cloud models; list_catalog_models lists the known models of a presetId; get_model_capabilities returns context size, vision and thinking values of a presetId and modelId, or null when unknown; list_remote_models asks the provider which models the saved key can use and fails with the reason when the list cannot be read; tubealfred_status checks the TubeAlfred key and its credit balance. Providers: save_provider creates an entry from presetId and modelId; add_model adds modelId to the entry of id; update_provider changes id, and name, baseUrl and presetId then apply to its whole entry; clear empties optional values; test_provider sends one short paid request with the saved values of id, with changed values that are not saved, or with a presetId and modelId; select_provider chooses id, or null for Cloud; select_cloud_model chooses a Cloud modelId. delete_provider deletes one model, or the whole entry with allModels=true, and its saved key goes with it. Prompts are skills: save_prompt writes name, description and content, and saving a built-in one makes a personal copy whose name is returned as savedPromptName; delete_prompt deletes a personal skill and its folder; restore_prompts brings back missing built-in ones. To install skills or change where they appear use manage_ai_skills. Both deletions and remove_tubealfred_key cannot be undone and need confirm=true. Keys are never accepted or returned: the user enters them in Desktop Settings. A saved key, also through copyApiKeyFromId, is only used for the server it was saved for. catalog, select_cloud_model, list_remote_models, test_provider and tubealfred_status use the network.',
+      'Manage the AI providers, their models, saved prompts and the TubeAlfred key. Read ids and prompt names from get_ai_settings first. One provider entry can hold several models that share address, name and key; providers with the same groupId are one entry. Reading: catalog lists the provider presets and Cloud models; list_catalog_models lists the known models of a presetId; get_model_capabilities returns context size, vision and thinking values of a presetId and modelId, or null when unknown; list_remote_models asks the provider which models the saved key can use and fails with the reason when the list cannot be read; tubealfred_status checks the TubeAlfred key and its credit balance. Providers: save_provider creates an entry from presetId and modelId; add_model adds modelId to the entry of id; update_provider changes id, and name, baseUrl and presetId then apply to its whole entry, while a new modelId starts with the values that the catalog knows for it; clear empties optional values; test_provider sends one short paid request with the saved values of id, with changed values that are not saved, or with a presetId and modelId; select_provider chooses id, or null for Cloud; while Cloud is in use, save_provider, add_model and update_provider also select the saved model, and select_provider with id=null goes back to Cloud; select_cloud_model chooses a Cloud modelId. delete_provider deletes one model, or the whole entry with allModels=true, and its saved key goes with it. Prompts are skills: save_prompt writes name, description and content, and saving a built-in one makes a personal copy whose name is returned as savedPromptName; delete_prompt deletes a personal skill and its folder; restore_prompts brings back missing built-in ones. To install skills or change where they appear use manage_ai_skills. Both deletions and remove_tubealfred_key cannot be undone and need confirm=true. Keys are never accepted or returned: the user enters them in Desktop Settings. A saved key, also through copyApiKeyFromId, is only used for the server it was saved for. catalog, select_cloud_model, list_remote_models, test_provider and tubealfred_status use the network.',
       agentAiInputSchema,
       (input) => manageAgentAi(input),
       { destructiveHint: true, openWorldHint: true }

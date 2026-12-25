@@ -560,6 +560,30 @@ describe('deleting several downloads at once', () => {
     expect(await readdir(directory)).toEqual(['b.mp4', 'c.mp4'])
   })
 
+  it('keeps every record that names a shared file which could not be deleted', async () => {
+    const [a, b, c] = records
+    if (!(a && b && c)) {
+      throw new Error('No records')
+    }
+    b.filePath = a.filePath
+    const input = async () => ({
+      downloadIds,
+      revision: (await preview()).revision,
+      confirm: true
+    })
+    files.remove.mockResolvedValueOnce(false)
+    expect(await invoke('delete_download_file', await input())).toMatchObject({
+      deletedCount: 1,
+      downloads: [
+        { downloadId: 'a', historyRemoved: false, error: expect.stringContaining('History') },
+        { downloadId: 'b', historyRemoved: false, error: expect.stringContaining('a.mp4') },
+        { downloadId: 'c', historyRemoved: true }
+      ]
+    })
+    expect(history.removeHistoryItem.mock.calls).toEqual([['c']])
+    expect((await readdir(directory)).sort()).toEqual(['a.mp4', 'b.mp4'])
+  })
+
   it('names every download that is in the way before anything is deleted', async () => {
     const link = path.join(directory, 'link.mp4')
     await symlink(records[0]?.filePath ?? '', link)

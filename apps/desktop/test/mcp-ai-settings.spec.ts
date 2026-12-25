@@ -1,11 +1,29 @@
 import { it } from '@effect/vitest'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, vi } from 'vitest'
+import { AI_CHAT_PROMPT_ID } from '../src/compatibility/shared/ai-prompts'
+import { lookupCatalogModelCapabilities } from '../src/main/lib/ai-model'
 import { createMcpSettingsTools } from '../src/main/mcp/settings-tools'
+import { AGENT_WORKSPACE_ID, type AgentThread } from '../src/shared/agent-chat'
 import { aiHost, savedModel } from './mcp-ai-fixtures'
 
 const host = vi.hoisted(() => ({ broadcast: vi.fn(), cloud: vi.fn() }))
+/** The one conversation that the chat runner keeps. */
+const chat = vi.hoisted(() => ({ thread: undefined as AgentThread | undefined }))
+vi.mock('../src/main/lib/agent-chat-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/main/lib/agent-chat-store')>()),
+  getAgentChatStore: () => ({
+    get: () => chat.thread ?? null,
+    pruneEvents: () => undefined,
+    save: (thread: AgentThread) => {
+      chat.thread = structuredClone(thread)
+      return []
+    }
+  })
+}))
 vi.mock('electron', async () => (await import('./mcp-ai-fixtures')).electronMock)
-vi.mock('../src/main/settings.compatibility', () => ({ settingsManager: {} }))
+vi.mock('../src/main/settings.compatibility', () => ({
+  settingsManager: { getAll: () => ({ downloadPath: aiHost.root }) }
+}))
 vi.mock('../src/main/lib/settings-host', () => ({ broadcastSettingsChanged: host.broadcast }))
 vi.mock('../src/main/lib/cloud-models', () => ({ loadCloudModels: host.cloud }))
 vi.mock('../src/main/lib/database', () => ({}))
@@ -340,6 +358,188 @@ describe('AI providers through MCP', () => {
     expect(url).toMatch(/^https:\/\/ai\.example\.test\/v1\//)
     expect(key).toBe('Bearer invented-key')
     expect(stored()).toEqual(before)
+  })
+})
+
+describe('a change of a model from before groupId', () => {
+  const old = (id: string, modelId: string, name = `Work · ${modelId}`) => ({
+    ...custom,
+    id,
+    modelId,
+    name
+  })
+  const names = () => stored().map(({ groupId, modelId, name }) => [groupId, modelId, name])
+
+  it('keeps the name of the entry when only the address changes', async () => {
+    aiHost.values.set('providers', [old('a', 'gpt-a'), old('b', 'gpt-b')])
+    const baseUrl = 'https://ai.example.test/v2'
+    await call({ action: 'update_provider', id: 'a', baseUrl })
+    expect(stored().map((provider) => provider.baseUrl)).toEqual([baseUrl, baseUrl])
+    expect(names()).toEqual([
+      ['a', 'gpt-a', 'Work'],
+      ['a', 'gpt-b', 'Work']
+    ])
+  })
+
+  it('names an entry after its preset when it has only model names', async () => {
+    aiHost.values.set('providers', [old('a', 'gpt-a', 'gpt-a'), old('b', 'gpt-b', 'gpt-b')])
+    await call({ action: 'add_model', id: 'b', modelId: 'gpt-c' })
+    expect(stored().map((provider) => provider.name)).toEqual(['Custom', 'Custom', 'Custom'])
+    aiHost.values.set('providers', [old('a', 'gpt-a', 'gpt-a'), old('b', 'gpt-b', 'gpt-b')])
+    await call({ action: 'update_provider', id: 'b', baseUrl: 'https://ai.example.test/v2' })
+    expect(stored().map((provider) => provider.name)).toEqual(['Custom', 'Custom'])
+  })
+
+  it.each([{ modelId: 'gpt-c' }, { vision: true }])(
+    'keeps the models together: %o',
+    async (values) => {
+      aiHost.values.set('providers', [old('a', 'gpt-a'), old('b', 'gpt-b')])
+      await call({ action: 'update_provider', id: 'a', ...values })
+      expect(names()).toEqual([
+        ['a', values.modelId ?? 'gpt-a', 'Work'],
+        ['a', 'gpt-b', 'Work']
+      ])
+      await call({ action: 'delete_provider', id: 'b', allModels: true, confirm: true })
+      expect(stored()).toEqual([])
+    }
+  )
+})
+
+describe('update_provider', () => {
+  it('does not keep the values of the old model for another one', async () => {
+    aiHost.values.set('providers', [
+      { ...custom, contextWindow: 1_000_000, vision: true, thinkingLevels: ['high'] }
+    ])
+    await call({ action: 'update_provider', id: 'custom', modelId: 'model-a', maxTokens: 300 })
+    expect(model('custom')).toMatchObject({ contextWindow: 1_000_000, vision: true })
+    await call({ action: 'update_provider', id: 'custom', modelId: 'model-b', maxTokens: 400 })
+    const changed = model('custom')
+    expect(changed).toMatchObject({ modelId: 'model-b', maxTokens: 400 })
+    expect(changed?.contextWindow).toBeUndefined()
+    expect(changed?.vision).toBeUndefined()
+    expect(changed?.thinkingLevels).toBeUndefined()
+  })
+
+  it.each(['add_model', 'update_provider', 'save_provider'])(
+    'fills in what the catalog knows of a new model with %s',
+    async (action) => {
+      aiHost.values.set('providers', [custom])
+      const known = lookupCatalogModelCapabilities({ presetId: 'custom', modelId: 'gpt-4o' })
+      await call({
+        action,
+        ...(action === 'save_provider'
+          ? { presetId: 'custom', baseUrl: custom.baseUrl, copyApiKeyFromId: 'custom' }
+          : { id: 'custom' }),
+        modelId: 'gpt-4o',
+        maxTokens: 400
+      })
+      expect(known?.vision).toBe(true)
+      expect(stored().find(({ modelId }) => modelId === 'gpt-4o')).toMatchObject({
+        contextWindow: known?.contextWindow,
+        maxTokens: 400,
+        reasoning: false,
+        vision: true
+      })
+    }
+  )
+
+  it('changes nothing when one model of the entry refuses the change', async () => {
+    const local = { ...custom, baseUrl: 'http://127.0.0.1:8317/v1', groupId: 'entry' }
+    aiHost.values.set('providers', [
+      { ...local, id: 'a', modelId: 'gpt-a' },
+      { ...local, id: 'b', modelId: 'claude-x' }
+    ])
+    let before = structuredClone(stored())
+    await expect(
+      call({ action: 'update_provider', id: 'a', presetId: 'cliproxy' })
+    ).rejects.toThrow('Claude models are not available')
+    expect(stored()).toEqual(before)
+
+    const shared = { ...openai, presetId: 'custom' as const, groupId: 'entry' }
+    aiHost.values.set('providers', [
+      { ...shared, id: 'a' },
+      { ...shared, id: 'b', modelId: 'other', hasApiKey: false, apiKeySealed: '' }
+    ])
+    before = structuredClone(stored())
+    await expect(call({ action: 'update_provider', id: 'a', presetId: 'openai' })).rejects.toThrow(
+      'no saved key'
+    )
+    expect(stored()).toEqual(before)
+  })
+})
+
+describe('a key that a provider repeats', () => {
+  const refuse = (error: string) =>
+    request.mockImplementation(async () =>
+      Response.json({ error: { message: error } }, { status: 401 })
+    )
+
+  it('is hidden in the errors and the answer of a request', async () => {
+    refuse('Invalid API key: invented-key')
+    const tested = await call({ action: 'test_provider', id: 'custom' })
+    expect(tested).toMatchObject({ test: { ok: false, errorCode: 'auth' } })
+    expect(JSON.stringify(tested)).toContain('Invalid API key: <redacted>')
+    expect(JSON.stringify(tested)).not.toContain('invented-key')
+    request.mockRejectedValue(new Error('Bad header "Bearer invented-key"'))
+    await expect(call({ action: 'list_remote_models', id: 'custom' })).rejects.toThrow(
+      'Bearer <redacted>'
+    )
+    const chunk = {
+      choices: [{ index: 0, delta: { content: 'invented-key' }, finish_reason: 'stop' }]
+    }
+    request.mockImplementation(
+      async () =>
+        new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
+          headers: { 'content-type': 'text/event-stream' }
+        })
+    )
+    expect(await call({ action: 'test_provider', id: 'custom' })).toMatchObject({
+      test: { ok: true, text: '<redacted>' }
+    })
+  })
+
+  it('is hidden in the stored error of a skill run', async () => {
+    refuse('Invalid API key: invented-key')
+    aiHost.values.set('activeProviderId', 'custom')
+    const { getPromptRunSnapshot, startPromptRun } = await import(
+      '../src/main/lib/ai-prompt-runner'
+    )
+    startPromptRun({ downloadId: 'video', promptId: 'overview', transcriptText: 'Hello' })
+    await vi.waitFor(() =>
+      expect(getPromptRunSnapshot('video', 'overview')).toMatchObject({
+        status: 'error',
+        error: expect.stringContaining('Invalid API key: <redacted>')
+      })
+    )
+  })
+
+  it('is hidden in the stored error of a chat run', async () => {
+    refuse('Invalid API key: invented-key')
+    aiHost.values.set('activeProviderId', 'custom')
+    const { sendAgentMessage } = await import('../src/main/lib/agent-chat-runner')
+    const thread = {
+      id: '10000000-0000-4000-8000-000000000001',
+      downloadId: AGENT_WORKSPACE_ID,
+      promptId: AI_CHAT_PROMPT_ID,
+      title: '',
+      leafId: null,
+      seq: 0,
+      createdAt: 1,
+      updatedAt: 1,
+      messages: [],
+      runs: [],
+      artifacts: []
+    }
+    chat.thread = thread
+    sendAgentMessage({
+      threadId: thread.id,
+      downloadId: thread.downloadId,
+      promptId: thread.promptId,
+      text: 'Hello'
+    })
+    // The first run loads the whole agent session.
+    await vi.waitFor(() => expect(chat.thread?.runs[0]?.status).toBe('error'), 30_000)
+    expect(chat.thread?.runs[0]?.error).toContain('Invalid API key: <redacted>')
   })
 })
 

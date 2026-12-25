@@ -11,6 +11,7 @@ import {
   getDesktopInvitedUsers,
   hasDesktopSignIn
 } from '../lib/auth-client'
+import { recordDesktopEvent } from '../lib/legacy/DesktopEventLog.entry'
 import { defineMcpTool } from './tool'
 
 const remoteRead = { readOnlyHint: true, idempotentHint: true, openWorldHint: true }
@@ -39,8 +40,9 @@ function creditAnswer({ credits, reservations }: DesktopAiCreditSnapshot) {
   }
 }
 
-/** Refresh the credits of open windows without taking the user to another page. */
+/** Tell agents, and refresh the credits of open windows without taking the user to another page. */
 function announceTaskChange(): void {
+  recordDesktopEvent({ kind: 'creditsChanged' })
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send('account:tasks-changed')

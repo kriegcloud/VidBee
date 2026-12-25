@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import { parseSync } from 'vite'
 
 export interface SourceFile {
@@ -30,10 +31,22 @@ interface Call {
   source: Source
   start: number
 }
+/** A name that stands for `name` of the module `from`, or of the same file without `from`. */
+interface Link {
+  /** The local or exported name. `*` for `export * from`. */
+  as: string
+  /** `*` for the whole module. */
+  name: string
+  from?: string
+}
 interface Source extends SourceFile {
   calls: Call[]
   strings: Record<string, string[]>
-  imports: Record<string, { name: string; from: string }>
+  links: Link[]
+  /** Names that other modules can use, without those of `export * from`. */
+  exports: string[]
+  /** Modules that are loaded in a way that does not show which names are used. */
+  loaded: { from: string; start: number }[]
   passed: { text: string; start: number }[]
 }
 interface Wrapper {
@@ -41,6 +54,13 @@ interface Wrapper {
   name: string
   index: number
   kind: Kind
+}
+
+/** A name in a module. It has no source when the module is not among the scanned files. */
+interface Target {
+  module: string
+  name: string
+  source?: Source
 }
 
 const isNode = (value: unknown): value is Node =>
@@ -57,7 +77,27 @@ const nameOf = (value: unknown): string | undefined => {
   const name = value.name ?? (value.type === 'Literal' ? value.value : undefined)
   return typeof name === 'string' ? name : undefined
 }
-const baseName = (path: string) => path.replace(/^.*\//, '').replace(/\.[cm]?[jt]sx?$/, '')
+const baseName = (path: string) => path.replace(/^.*\//, '')
+/** The path of a module without its extension, and the folder for an index file. */
+const moduleOf = (path: string) => path.replace(/\.[cm]?[jt]sx?$/, '').replace(/\/index$/, '')
+const aliases: Record<string, string> = {
+  '@main': 'src/main',
+  '@renderer': 'src/renderer/src',
+  '@shared': 'src/shared'
+}
+/** The module that an import names. The name of a package stays as it is. */
+const resolveModule = (file: string, specifier: string) => {
+  const [root = '', ...rest] = specifier.split('/')
+  const path = root.startsWith('.')
+    ? posix.join(posix.dirname(file), specifier)
+    : [aliases[root] ?? root, ...rest].join('/')
+  return moduleOf(path.replace(/\/$/, ''))
+}
+/** Electron has the same names in `electron`, `electron/main`, `electron/renderer` and `electron/common`. */
+const isElectron = (from: string | undefined) =>
+  /^electron(?:\/(?:main|renderer|common))?$/.test(from ?? '')
+/** A link to all of a module. The default export of Electron is the whole module too. */
+const isWhole = ({ from, name }: Link) => name === '*' || (name === 'default' && isElectron(from))
 const isFunction = (node: Node | undefined): node is Node =>
   node !== undefined && /^(?:Arrow)?Function(?:Declaration|Expression)?$/.test(node.type)
 
@@ -103,7 +143,16 @@ const readSource = (
   decorated: Finding[],
   computed: Finding[]
 ): Source => {
-  const source: Source = { calls: [], file, imports: {}, passed: [], strings: {}, text }
+  const source: Source = {
+    calls: [],
+    exports: [],
+    file,
+    links: [],
+    loaded: [],
+    passed: [],
+    strings: {},
+    text
+  }
   const parsed = parseSync(file, text)
   if (parsed.errors.length > 0) {
     throw new Error(`${file} cannot be parsed: ${parsed.errors[0]?.message}`)
@@ -144,6 +193,40 @@ const readSource = (
       }
     }
   }
+  const link = (as: string | undefined, name: string | undefined, from?: string) => {
+    if (as && name) {
+      source.links.push({ as, from, name })
+    }
+  }
+  const exportName = (name: string | undefined) => {
+    if (name) {
+      source.exports.push(name)
+    }
+  }
+  const moduleFrom = (value: unknown) => {
+    const specifier = nameOf(value)
+    return specifier === undefined ? undefined : resolveModule(file, specifier)
+  }
+  const linked: Node[] = []
+  /** Reads `const { a } = await import('b')` and `const b = await import('b')` like an import. */
+  const linkLoaded = (id: unknown, init: Node | undefined) => {
+    const [loaded] = init?.type === 'AwaitExpression' ? nodes(init.argument) : []
+    const from = loaded?.type === 'ImportExpression' ? moduleFrom(loaded.source) : undefined
+    if (!(loaded && from && isNode(id))) {
+      return
+    }
+    const entries = id.type === 'ObjectPattern' ? nodes(id.properties) : []
+    if (id.type === 'Identifier') {
+      link(nameOf(id), '*', from)
+    } else if (entries.length > 0 && entries.every((entry) => nameOf(entry.value))) {
+      for (const entry of entries) {
+        link(nameOf(entry.value), nameOf(entry.key), from)
+      }
+    } else {
+      return
+    }
+    linked.push(loaded)
+  }
   const visit = (value: unknown, scopes: Scope[], name?: string): void => {
     if (Array.isArray(value)) {
       for (const entry of value) {
@@ -164,13 +247,38 @@ const readSource = (
     switch (node.type) {
       case 'ImportDeclaration':
         for (const entry of nodes(node.specifiers)) {
-          const local = nameOf(entry.local)
-          if (local) {
-            const from = isNode(node.source) ? String(node.source.value) : ''
-            source.imports[local] = { from: baseName(from), name: nameOf(entry.imported) ?? local }
-          }
+          const whole = entry.type === 'ImportNamespaceSpecifier' ? '*' : 'default'
+          link(nameOf(entry.local), nameOf(entry.imported) ?? whole, moduleFrom(node.source))
         }
         return
+      case 'ExportAllDeclaration':
+        exportName(nameOf(node.exported))
+        link(nameOf(node.exported) ?? '*', '*', moduleFrom(node.source))
+        return
+      case 'ExportNamedDeclaration':
+        for (const entry of nodes(node.specifiers)) {
+          exportName(nameOf(entry.exported))
+          link(nameOf(entry.exported), nameOf(entry.local), moduleFrom(node.source))
+        }
+        for (const entry of nodes(node.declaration)) {
+          for (const { id } of [entry, ...nodes(entry.declarations)]) {
+            exportName(nameOf(id))
+          }
+        }
+        break
+      case 'ExportDefaultDeclaration':
+        exportName('default')
+        if (isNode(node.declaration)) {
+          link('default', nameOf(node.declaration) ?? nameOf(node.declaration.id))
+        }
+        break
+      case 'ImportExpression': {
+        const from = linked.includes(node) ? undefined : moduleFrom(node.source)
+        if (from) {
+          source.loaded.push({ from, start: node.start })
+        }
+        break
+      }
       case 'ClassDeclaration':
       case 'ClassExpression':
         readClass(node)
@@ -180,6 +288,7 @@ const readSource = (
         const local = nameOf(node.id)
         functionName = local
         pass(init)
+        linkLoaded(node.id, init)
         if (local && init) {
           keepString(local, init)
           const [object] = init.type === 'TSAsExpression' ? nodes(init.expression) : [init]
@@ -192,8 +301,8 @@ const readSource = (
         }
         break
       }
-      case 'Property':
-        pass(node.value)
+      case 'ObjectExpression':
+        pass(nodes(node.properties).map((entry) => entry.value))
         break
       case 'AssignmentExpression':
         pass([node.left, node.right])
@@ -222,6 +331,18 @@ const readSource = (
     }
   }
   visit(parsed.program, [])
+  // `import { ipcMain as main }`: the patterns below know only the names of Electron.
+  const plain = (path: string) => {
+    const [local, ...rest] = path.split('.')
+    const alias = source.links.find((entry) => entry.as === local && isElectron(entry.from))
+    return alias && !isWhole(alias) ? [alias.name, ...rest].join('.') : path
+  }
+  for (const call of source.calls) {
+    call.callee = plain(call.callee)
+  }
+  for (const entry of source.passed) {
+    entry.text = plain(entry.text)
+  }
   return source
 }
 
@@ -267,27 +388,52 @@ export const scanChannels = (files: SourceFile[]): ScannedChannels => {
   const sources = files.map((file) => readSource(file, found.handled, found.computed))
   const calls = sources.flatMap((source) => source.calls)
   const wrappers: Wrapper[] = []
-  const wrapperOf = (source: Source, name: string) => {
-    const imported = source.imports[name]
-    return wrappers.find((wrapper) =>
-      imported
-        ? wrapper.name === imported.name && baseName(wrapper.file) === imported.from
-        : wrapper.name === name && wrapper.file === source.file
-    )
+  const modules: Record<string, Source[]> = {}
+  for (const source of sources) {
+    const path = moduleOf(source.file)
+    modules[path] = [...(modules[path] ?? []), source]
   }
-  const findStrings = (source: Source, path: string): string[] | undefined => {
-    const own = source.strings[path]
-    if (own) {
-      return own
-    }
+  /** Every definition that a name in a file can stand for, through imports and exports. */
+  const targetsOf = (source: Source, path: string, depth = 0): Target[] => {
     const [local = '', ...rest] = path.split('.')
-    const imported = source.imports[local]
-    const target = imported && [imported.name, ...rest].join('.')
-    return target === undefined
-      ? undefined
-      : sources.find((entry) => baseName(entry.file) === imported?.from && entry.strings[target])
-          ?.strings[target]
+    const targets: Target[] = [{ module: moduleOf(source.file), name: path, source }]
+    for (const { as, from, name } of depth < 9 ? source.links : []) {
+      if (as !== local && as !== '*') {
+        continue
+      }
+      const next = as === '*' ? path : (name === '*' ? rest : [name, ...rest]).join('.')
+      const files = from === undefined ? [source] : modules[from]
+      if (files) {
+        targets.push(...files.flatMap((file) => targetsOf(file, next, depth + 1)))
+      } else if (from) {
+        targets.push({ module: from, name: next })
+      }
+    }
+    return targets
   }
+  const cache: Record<string, Target[]> = {}
+  const targets = (source: Source, path: string) => {
+    const key = `${source.file} ${path}`
+    cache[key] ??= targetsOf(source, path)
+    return cache[key]
+  }
+  const wrapperOf = (source: Source, path: string) =>
+    wrappers.find((wrapper) =>
+      targets(source, path).some(
+        (target) => target.name === wrapper.name && target.source?.file === wrapper.file
+      )
+    )
+  const exportsOf = (source: Source, depth = 0): string[] => [
+    ...source.exports,
+    ...source.links
+      .filter(({ as }) => as === '*' && depth < 9)
+      .flatMap(({ from }) => modules[from ?? ''] ?? [])
+      .flatMap((file) => exportsOf(file, depth + 1))
+  ]
+  const findStrings = (source: Source, path: string): string[] | undefined =>
+    targets(source, path)
+      .map((target) => target.source?.strings[target.name])
+      .find((strings) => strings !== undefined)
   const seen: Record<string, number> = {}
   const addComputed = (source: Source, start: number, expression: string) => {
     const key = `${source.file} ${expression}`
@@ -340,6 +486,33 @@ export const scanChannels = (files: SourceFile[]): ScannedChannels => {
     for (const { start, text } of source.passed) {
       if (/(?:^|\.)ipcMain(?:\.handle)?$/.test(text) || wrapperOf(source, text)) {
         addComputed(source, start, `passes ${text}`)
+      }
+    }
+    // Uses that may reach such a function, but do not say so in a way that the scan can follow.
+    for (const { callee, start } of source.calls) {
+      const lost = targets(source, callee).some(
+        (target) =>
+          !target.source &&
+          wrappers.some(
+            ({ file, name }) =>
+              name === target.name && baseName(moduleOf(file)) === baseName(target.module)
+          )
+      )
+      if (lost) {
+        addComputed(source, start, `calls ${callee}`)
+      }
+    }
+    const whole = source.passed.flatMap(({ start, text }) =>
+      source.links
+        .filter((entry) => entry.as === text && isWhole(entry))
+        .map(({ from }) => ({ from, start }))
+    )
+    for (const { from, start } of [...source.loaded, ...whole]) {
+      const reached =
+        isElectron(from) ||
+        modules[from ?? '']?.some((file) => exportsOf(file).some((name) => wrapperOf(file, name)))
+      if (reached) {
+        addComputed(source, start, `loads ${from}`)
       }
     }
   }

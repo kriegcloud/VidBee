@@ -32,7 +32,6 @@ import {
 import { historyManager } from '../lib/history-manager'
 import { libraryExportPath } from '../lib/library-export'
 import { withVideoSourceLink } from '../lib/markdown-pdf'
-import { broadcastSettingsChanged } from '../lib/settings-host'
 import {
   broadcastTranscript,
   cancelAsrTier,
@@ -323,11 +322,9 @@ function transcriptOperations() {
       'set_asr_tier',
       'Ensure the tier is ready, downloading if needed, then select it and switch transcription to local.',
       S.Struct({ tier: AsrTierId }),
-      async ({ tier }, signal) => {
+      ({ tier }, signal) => {
         signal.throwIfAborted()
-        const status = await modelState(setActiveAsrTier(tier))
-        broadcastSettingsChanged()
-        return status
+        return modelState(setActiveAsrTier(tier))
       },
       { openWorldHint: true }
     ),

@@ -259,6 +259,15 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         return yield* run(app);
       })
     );
+  /** Tell agents of a change that no scan follows. A failed one, or null for a closed dialog, changed nothing. */
+  const write = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>) =>
+    read(run).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          if (result !== null) record({ kind: "partyLibraryChanged", complete: !incomplete });
+        })
+      )
+    );
   const withDownloads = <A>(
     run: (app: PartyServices, manager: ReturnType<typeof makeDownloadBatches>) => Effect.Effect<A, PartyFailure>
   ) => (batches === undefined ? fail("unavailable") : admissions.withPermit(read((app) => run(app, batches))));
@@ -537,7 +546,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     const port = desktop.folders;
     if (port === undefined) return fail("unavailable");
     const change = (app: PartyServices) => announceFolder(port.change(app.db, input));
-    if (input.action === "clear") return read(change);
+    if (input.action === "clear") return write(change);
     return withFolder(
       port.choose,
       Effect.fnUntraced(function* (app) {
@@ -551,7 +560,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
             partyId: input.partyId,
             ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
           })
-        : read(change)
+        : write(change)
     );
   };
   const recovery = (action: Request<"Recovery">["action"]) =>
@@ -798,6 +807,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   });
   return {
     read,
+    write,
     previewDownloads: (input: Request<"PreviewDownloads">, clientId: number) =>
       withDownloads((app, manager) => manager.preview(app, input, clientId)),
     startDownloads: (input: Request<"StartDownloads">, clientId: number) =>
@@ -857,7 +867,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     applyAccounts,
     forget,
     clearIgnore,
-    setPortrait: (input: Request<"SetPortrait">) => read((app) => app.media.portrait(input, desktop.portraits)),
+    setPortrait: (input: Request<"SetPortrait">) => write((app) => app.media.portrait(input, desktop.portraits)),
     collect,
     cancelCollection,
     curate: (input: Request<"Curate">) => edits.withPermit(curation(curate(input))),

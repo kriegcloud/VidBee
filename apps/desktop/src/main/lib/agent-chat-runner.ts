@@ -115,6 +115,7 @@ import { validateAgentUiResponse } from './agent-ui-response'
 import { addAgentUsage } from './agent-usage'
 import { createVidbeeCloudModel, resolvePiModel, thinkingOptionsFromProvider } from './ai-model'
 import { aiStore } from './ai-store'
+import { hideApiKey } from './cliproxy'
 import { loadCloudCapabilities } from './cloud-capabilities'
 import { getDesktopTaskQueueRef, peekDesktopTaskQueueRef } from './queue-ref'
 import { saveVideoAgentResults } from './video-library-host'
@@ -871,16 +872,21 @@ async function loadCloudAgentProfile(signal?: AbortSignal, modelId = aiStore.get
   }
 }
 
+/** Read what the active model supports, or fail with the reason why it is not known. */
+export async function readAgentThinkingOptions(): Promise<AgentThinkingOptions> {
+  const provider = aiStore.getActiveProviderSecret()
+  if (provider) {
+    const model = resolvePiModel(provider.provider)
+    return thinkingOptionsFromProvider(model, provider.provider)
+  }
+  const { capabilities } = await loadCloudAgentProfile()
+  return thinkingOptionsFromProfile(capabilities)
+}
+
 /** Show only reasoning levels the selected provider actually supports. */
 export async function getAgentThinkingOptions(): Promise<AgentThinkingOptions> {
   try {
-    const provider = aiStore.getActiveProviderSecret()
-    if (provider) {
-      const model = resolvePiModel(provider.provider)
-      return thinkingOptionsFromProvider(model, provider.provider)
-    }
-    const { capabilities } = await loadCloudAgentProfile()
-    return thinkingOptionsFromProfile(capabilities)
+    return await readAgentThinkingOptions()
   } catch (error) {
     log.error('Using fallback thinking options:', error)
     return fallbackThinkingOptions()
@@ -2463,9 +2469,13 @@ async function executeAgent(
   } finally {
     entry.controller.signal.removeEventListener('abort', ctx.abortAgent)
     ctx.unsubscribe?.()
-    settleRun(
-      entry,
+    // The provider can repeat the key, and this text is stored and shown.
+    const apiKey = ctx.provider?.apiKey
+    if (entry.run.error) {
+      entry.run.error = hideApiKey(entry.run.error, apiKey)
+    }
+    const failure =
       signals.failure ?? (entry.run.error ? parseAgentError(entry.run.error) : undefined)
-    )
+    settleRun(entry, failure && { ...failure, message: hideApiKey(failure.message, apiKey) })
   }
 }

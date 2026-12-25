@@ -285,7 +285,14 @@ describe('Desktop download MCP', () => {
     const gallery = 'https://www.example.org/p/1'
     mocks.history.mockReturnValue([
       { id: 'a', url: mapped, status: 'completed', createdAt: 9, batchId: 'one' },
-      { id: 'b', url: `${gallery}?img=1`, status: 'completed', createdAt: 5, batchId: 'two' },
+      {
+        id: 'b',
+        url: `${gallery}?img=1`,
+        status: 'completed',
+        createdAt: 5,
+        batchId: 'two',
+        batchTitle: '@owner'
+      },
       { id: 'c', url: 'https://example.org/p/1/', status: 'error', createdAt: 4, batchId: 'two' },
       {
         id: 'd',
@@ -321,6 +328,7 @@ describe('Desktop download MCP', () => {
         {
           groupId: 'two',
           kind: 'batch',
+          title: '@owner',
           total: 3,
           counts: { completed: 1, error: 1, cancelled: 1 },
           newestAt: 5

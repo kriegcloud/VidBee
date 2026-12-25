@@ -345,21 +345,6 @@ describe('Desktop transcript MCP', () => {
     expect(drivers.startDesktopTaskQueue).not.toHaveBeenCalled()
   })
 
-  it('refreshes settings only after successful tier selection', async () => {
-    host.setActiveAsrTier.mockRejectedValueOnce(new Error('cancelled'))
-    await expect(invoke('set_asr_tier', tier)).rejects.toThrow()
-    await invoke('ensure_asr_tier', tier)
-    expect(drivers.broadcastSettingsChanged).not.toHaveBeenCalled()
-    const pending = Promise.withResolvers<typeof snapshot>()
-    host.setActiveAsrTier.mockReturnValueOnce(pending.promise)
-    const result = invoke('set_asr_tier', tier)
-    await vi.waitFor(() => expect(host.setActiveAsrTier).toHaveBeenCalledTimes(2))
-    expect(drivers.broadcastSettingsChanged).not.toHaveBeenCalled()
-    pending.resolve(snapshot)
-    await result
-    expect(drivers.broadcastSettingsChanged).toHaveBeenCalledTimes(1)
-  })
-
   it('keeps short word timings for hard subtitles while retaining the ungrouped floor', async () => {
     host.readTranscriptDetail.mockReturnValue({
       record: {

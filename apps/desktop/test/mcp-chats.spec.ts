@@ -11,6 +11,7 @@ const runner = vi.hoisted(() => ({
   getAgentThinkingOptions: vi.fn(),
   openAgentThread: vi.fn(),
   readAgentEvents: vi.fn(),
+  readAgentThinkingOptions: vi.fn(),
   removeAgentImage: vi.fn(),
   renameAgentThread: vi.fn(),
   selectAgentBranch: vi.fn(),
@@ -171,19 +172,42 @@ describe('Desktop conversation tools', () => {
   it('sends images only to a model that reads them, and keeps the saved thinking level', async () => {
     const imageIds = [randomUUID()]
     store.get.mockReturnValue(conversation({ thinkingLevel: 'high' }))
-    runner.getAgentThinkingOptions.mockResolvedValue({ levels: ['low', 'high'], vision: true })
+    runner.readAgentThinkingOptions.mockResolvedValue({ levels: ['low', 'high'], vision: true })
     await invoke('send_agent_message', { threadId: 'thread-1', imageIds })
     expect(runner.sendAgentMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({ imageIds, thinkingLevel: 'high', text: undefined })
     )
-    runner.getAgentThinkingOptions.mockResolvedValue({ levels: ['low'], vision: false })
+    runner.readAgentThinkingOptions.mockResolvedValue({ levels: ['low'], vision: false })
     await expect(invoke('send_agent_message', { threadId: 'thread-1', imageIds })).rejects.toThrow(
       'cannot read images'
     )
     // The new model does not know the saved level, so its default applies.
+    runner.getAgentThinkingOptions.mockResolvedValue({ levels: ['low'], vision: false })
     await invoke('send_agent_message', { threadId: 'thread-1', text: 'Hello' })
     expect(runner.sendAgentMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({ thinkingLevel: undefined })
+    )
+  })
+
+  it('says why the model could not be checked for images', async () => {
+    const input = { threadId: 'thread-1', imageIds: [randomUUID()] }
+    runner.getAgentThinkingOptions.mockResolvedValue({ levels: ['low'], vision: false })
+    for (const [reason, step] of [
+      ['Sign in required', 'must sign in'],
+      ['fetch failed', 'was not reached']
+    ] as const) {
+      runner.readAgentThinkingOptions.mockRejectedValue(new Error(reason))
+      const sent = invoke('send_agent_message', input)
+      await expect(sent).rejects.toThrow(reason)
+      await expect(sent).rejects.toThrow(step)
+      await expect(sent).rejects.not.toThrow('cannot read images')
+    }
+    expect(runner.sendAgentMessage).not.toHaveBeenCalled()
+    // Without images the level alone matters, and its fallback stays.
+    store.get.mockReturnValue(conversation({ thinkingLevel: 'low' }))
+    await invoke('send_agent_message', { threadId: 'thread-1', text: 'Hello' })
+    expect(runner.sendAgentMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ thinkingLevel: 'low' })
     )
   })
 
@@ -326,6 +350,13 @@ describe('Desktop conversation tools', () => {
       thinking: 'abcd',
       nextOffset: 4
     })
+  })
+
+  it('hides a key in the error of a skill run that is stopped too late', async () => {
+    prompts.stopPromptRun.mockReturnValue({ status: 'error', error: 'x-api-key: invented-key' })
+    const state = await invoke('stop_ai_prompt', { downloadId: 'video-1', promptId: 'overview' })
+    expect(state).toMatchObject({ status: 'error' })
+    expect(JSON.stringify(state)).not.toContain('invented-key')
   })
 
   it('shows the models and thinking levels of the composer', async () => {
