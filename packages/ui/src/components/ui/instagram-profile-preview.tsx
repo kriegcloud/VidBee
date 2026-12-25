@@ -354,7 +354,7 @@ export const InstagramProfilePreview = ({
                             ? t('instagramResume.noStory')
                             : t(`instagramProfile.states.${summary.state}`)}
                 {selectable &&
-                  ` · ${t('instagramProfile.categoryCounts', { sources: summary.sourceCount, assets: summary.assetCount })}`}
+                  ` · ${t('instagramProfile.sourceTotal', { count: summary.sourceCount })} · ${t('instagramProfile.assetTotal', { count: summary.assetCount })}`}
               </p>
               {summary.items && summary.items.length > 0 && onToggleItem && (
                 <details className="mt-3">

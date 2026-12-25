@@ -141,6 +141,7 @@ export function AsrUpgradeDialog({
               <p className="text-muted-foreground text-xs leading-relaxed">
                 {t("settings.asrRecommendedFor", {
                   ram: formatRam(status.machine.ramBytes),
+                  count: status.machine.cpuCount,
                   cores: status.machine.cpuCount,
                   language: languageName,
                   os: t(`settings.asrOs.${status.machine.os ?? "other"}`),
