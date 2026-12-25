@@ -1232,6 +1232,17 @@ const shiftAccountToolsSite = shiftSite([
   [`${rendererRoot}pages/SettingsScreen.tsx`, 39, 1053, 1],
   [`${rendererRoot}components/settings/AccountPanel.tsx`, 536, 99_999, 2],
 ]);
+// 2026-12-25 (feat/mcp-events): the main process records changes for agents. The sends did not change.
+const shiftEventLogSite = shiftSite([
+  [mainSite, 1, 439, 4],
+  [mainSite, 440, 458, 5],
+  [mainSite, 459, 517, 7],
+  [mainSite, 518, 538, 13],
+  [mainSite, 539, 873, 14],
+  [mainSite, 874, 877, 16],
+  [mainSite, 878, 1175, 20],
+  [mainSite, 1176, 99_999, 25],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1654,7 +1665,9 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
             expectedRow = {
               ...expectedRow,
               wire: shiftMappingQueueSite(expectedRow.wire),
-              producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
+              producer: uniqueSorted(
+                A.map(expectedRow.producer, (site) => shiftEventLogSite(shiftPartySite(shiftMappingQueueSite(site))))
+              ),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
                   shiftAccountToolsSite(

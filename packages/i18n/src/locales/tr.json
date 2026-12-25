@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "Sağlayıcıları, modelleri ve kayıtlı Skill’leri yönet",
         "list_tasks": "İndirme, dönüştürme ve transkripsiyon görevlerini görüntüle",
         "get_task": "Görev ilerlemesini, hataları ve günlükleri oku",
+        "get_desktop_events": "Son denetimden bu yana değişiklikler",
         "get_account": "Hesap adı ve oturum durumu",
         "get_ai_credits": "Yapay zekâ kredisi bakiyesi ve ayrılan krediler",
         "list_ai_credit_history": "Yapay zekâ kredisi geçmişi",

@@ -196,6 +196,26 @@ describe('one shared mapping queue', () => {
     await reaches(queue, 'finished')
   })
 
+  it('tells a listener how every run starts and ends', async () => {
+    const release = Promise.withResolvers<void>()
+    const heard: string[] = []
+    const queue = open([step('posts', () => release.promise)], {
+      changed: ({ phase }) => heard.push(phase)
+    })
+    await send(queue, startParty)
+    expect(heard).toEqual(['loading'])
+    await send(queue, { action: 'pause' })
+    release.resolve()
+    await reaches(queue, 'paused')
+    await send(queue, { action: 'cancel' })
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect(heard).toEqual(['loading', 'paused', 'cancelled', 'loading', 'finished'])
+    // Discarding a run that has ended is no news.
+    await send(queue, { action: 'cancel' })
+    expect(heard).toHaveLength(5)
+  })
+
   it('changes only the run that a request names', async () => {
     const release = Promise.withResolvers<void>()
     const url = 'https://www.instagram.com/another/'

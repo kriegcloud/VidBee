@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "管理供應商、模型與已儲存 Skill",
         "list_tasks": "瀏覽下載、轉換與轉錄工作",
         "get_task": "讀取工作進度、錯誤與記錄",
+        "get_desktop_events": "自上次查詢以來的變更",
         "get_account": "帳戶名稱與登入狀態",
         "get_ai_credits": "AI 點數餘額與預占",
         "list_ai_credit_history": "AI 點數紀錄",

@@ -46,6 +46,8 @@ export interface MapSource {
  */
 export interface MapQueuePort {
   readonly accounts: (partyId: string) => Effect.Effect<ReadonlyArray<MapAccount>, MapProblem>;
+  /** Hear that a run started, ended, paused or was cancelled. It must not throw. */
+  readonly changed?: (state: MapQueueState) => void;
   /** True once the application shuts its mappers down. A step that ends after that was cut off, not finished. */
   readonly closing: () => boolean;
   /** Name a category by the key of its source, or null when the address no longer offers it. */
@@ -200,6 +202,10 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
         ? null
         : { ...owner, ...view, ...counts(), stopping, errorCount: errors.length, errors: A.take(errors, shownErrors) },
   });
+  const announce = (change: Partial<MapQueueState> = {}) => {
+    const { queue } = report();
+    if (queue !== null) port.changed?.({ ...queue, ...change });
+  };
   const save = writes.withPermit(
     Effect.suspend(() => encode({ version: 1, autoDownload: choice, batch: discarding ? null : batch })).pipe(
       Effect.mapError(() => CheckpointProblem.make({})),
@@ -358,6 +364,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     discarding = false;
     stopping = false;
     worker = undefined;
+    announce();
   });
   const begin = Effect.gen(function* () {
     stopping = false;
@@ -374,6 +381,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       ),
       Effect.forkDetach({ startImmediately: true })
     );
+    announce();
     return true;
   });
   const running = () => worker;
@@ -416,6 +424,8 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       if (view !== null) view = { ...view, problem: "storageError" };
       return false;
     }
+    // A run that waited as paused ends here. One that had ended was announced then.
+    if (view?.phase === "paused") announce({ phase: "cancelled" });
     batch = null;
     view = null;
     errors = [];

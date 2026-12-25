@@ -1,6 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/main/lib/events/DesktopEventLog.layer.ts",
+    "src/main/lib/events/DesktopEventLog.service.ts",
+    "src/shared/DesktopEvents.model.ts",
     "src/shared/PartyCuration.model.ts",
     "src/main/lib/parties/PartyCuration.ts",
     "src/main/lib/parties/PartyCuration.service.ts",

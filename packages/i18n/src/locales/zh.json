@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "管理服务商、模型和已保存 Skill",
         "list_tasks": "浏览下载、转换与转录任务",
         "get_task": "读取任务进度、错误与日志",
+        "get_desktop_events": "自上次查询以来的变更",
         "get_account": "账户名称与登录状态",
         "get_ai_credits": "AI 积分余额与预占",
         "list_ai_credit_history": "AI 积分记录",

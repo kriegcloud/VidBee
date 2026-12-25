@@ -9285,6 +9285,12 @@ const joinedInstalled = async (lifecycle) => {
               legacy.channels.get(channel)(visible.event, ...args)
             )
             const expectedCalls = nativeCalls.slice()
+            // Wanted difference from the frozen source, whose reset told no window.
+            if (tag === 'Settings.Reset') {
+              for (const id of [81, 82, 83]) {
+                expectedCalls.push(['window-send', id, 'settings:changed'])
+              }
+            }
             nativeCalls.length = 0
             expect(yield* value(visible, tag, payload), tag).toStrictEqual(expected)
             expect(nativeCalls, `${tag} provider observations`).toStrictEqual(expectedCalls)

@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "プロバイダー、モデル、保存済み Skill を管理",
         "list_tasks": "ダウンロード、変換、文字起こしタスクを一覧表示",
         "get_task": "タスクの進捗、エラー、ログを取得",
+        "get_desktop_events": "前回の確認以降の変更",
         "get_account": "アカウント名とサインイン状態",
         "get_ai_credits": "AI クレジットの残高と予約",
         "list_ai_credit_history": "AI クレジットの履歴",

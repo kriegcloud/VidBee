@@ -89,6 +89,7 @@ import {
 import { readTranscriptQueueIndex, type TranscriptQueueChildren } from '../transcript-queue-index'
 import { transcriptStageHistory } from '../transcript-stage-history'
 import { resolveTranscriptionWorkerScript } from '../transcription-worker-path'
+import { recordDesktopEvent } from './DesktopEventLog.entry'
 import { getTranscriptStore } from './TranscriptStore.entry'
 
 export type { TranscriptListSnapshot, TranscriptListState }
@@ -1095,7 +1096,15 @@ export const installTranscriptPublications = (source: TranscriptPublications): v
   transcriptPublications = source
 }
 
+let announcedModels = ''
+
 export const broadcastModelPrep = (status = readTranscriptionModelPrep()): void => {
+  // Agents learn that a download began or ended, not every percent of it.
+  const models = `${status.ready} ${status.downloading}`
+  if (models !== announcedModels) {
+    announcedModels = models
+    recordDesktopEvent({ kind: 'modelsChanged' })
+  }
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send('transcript:models', status)
@@ -1289,6 +1298,11 @@ export const flushTranscriptPartials = (downloadTaskId: string): void => {
 }
 
 export const sendTranscriptUpdate = (snapshot: TranscriptSnapshot): void => {
+  recordDesktopEvent({
+    kind: 'transcriptChanged',
+    downloadId: snapshot.downloadTaskId,
+    status: snapshot.listState
+  })
   sendToWindows('transcript:updated', {
     ...toTranscriptListSnapshot(snapshot),
     sources: snapshot.sources

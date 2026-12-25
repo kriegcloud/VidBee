@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "Anbieter, Modelle und gespeicherte Skills verwalten",
         "list_tasks": "Download-, Konvertierungs- und Transkriptionsaufgaben anzeigen",
         "get_task": "Aufgabenfortschritt, Fehler und Protokolle lesen",
+        "get_desktop_events": "Änderungen seit der letzten Abfrage",
         "get_account": "Kontoname und Anmeldung",
         "get_ai_credits": "KI-Guthaben und Reservierungen",
         "list_ai_credit_history": "Verlauf des KI-Guthabens",

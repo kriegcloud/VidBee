@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "Kelola penyedia, model, dan Skill tersimpan",
         "list_tasks": "Jelajahi tugas unduhan, konversi, dan transkripsi",
         "get_task": "Baca progres, kesalahan, dan log tugas",
+        "get_desktop_events": "Perubahan sejak pemeriksaan terakhir",
         "get_account": "Nama akun dan status masuk",
         "get_ai_credits": "Saldo dan cadangan kredit AI",
         "list_ai_credit_history": "Riwayat kredit AI",

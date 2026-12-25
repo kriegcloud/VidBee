@@ -20,7 +20,9 @@ const openHost = Effect.fnUntraced(function* () {
   const storage = makePartyStorage(root)
   let scans = 0
   let queueStopped = false
+  const heard = []
   const host = makePartyHost({
+    record: (change) => heard.push(change),
     userData: root,
     storage,
     files: { probe: () => Effect.succeed({ state: 'missing' }), close: Effect.void },
@@ -54,14 +56,14 @@ const openHost = Effect.fnUntraced(function* () {
       })
     )
   )
-  return { host, root, scans: () => scans, storage, stopped: () => queueStopped }
+  return { heard, host, root, scans: () => scans, storage, stopped: () => queueStopped }
 })
 
 it.live(
   'reads a finished map into the library with one scan for maps that end together',
   () =>
     Effect.gen(function* () {
-      const { host, root, scans, stopped } = yield* openHost()
+      const { heard, host, root, scans, stopped } = yield* openHost()
       yield* host.read(({ db }) =>
         db.write(
           Effect.gen(function* () {
@@ -100,6 +102,8 @@ it.live(
       yield* Effect.promise(() => vi.waitFor(() => expect(scans()).toBe(2), { timeout: 10_000 }))
       const mapped = yield* host.read((app) => app.library.mapped(1, { partyId: 'p', limit: 10 }))
       expect(mapped.rows.map((row) => row.url)).toEqual([post])
+      const scanned = { kind: 'partyLibraryChanged', complete: true }
+      expect(heard).toEqual([scanned, scanned])
       yield* Effect.sleep('3500 millis')
       expect(scans()).toBe(2)
       announceMappingEnd()

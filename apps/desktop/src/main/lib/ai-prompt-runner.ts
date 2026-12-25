@@ -29,6 +29,7 @@ import { createVidbeeCloudModel, resolvePiModel } from './ai-model'
 import { loadPersistedPromptRun, savePersistedPromptRun } from './ai-prompt-store'
 import { aiStore } from './ai-store'
 import { loadCloudModels } from './cloud-models'
+import { recordDesktopEvent } from './legacy/DesktopEventLog.entry'
 
 const log = scopedLoggers.ai
 const PROMPT_RUN_CHANNEL = 'ai:prompt-run'
@@ -307,12 +308,29 @@ const failRun = (
   return snapshot
 }
 
+/** Runs whose start agents already know. Streamed text is not a new state. */
+const announcedRuns = new Set<string>()
+
+const recordPromptRun = ({ downloadId, promptId, status }: AiPromptRunSnapshot): void => {
+  const key = promptRunKey(downloadId, promptId)
+  if (status === 'running' && announcedRuns.has(key)) {
+    return
+  }
+  if (status === 'running') {
+    announcedRuns.add(key)
+  } else {
+    announcedRuns.delete(key)
+  }
+  recordDesktopEvent({ kind: 'promptRunChanged', downloadId, promptId, status })
+}
+
 /**
  * Send a run snapshot to every renderer window.
  *
  * @param snapshot Latest run state.
  */
 const broadcastPromptRun = (snapshot: AiPromptRunSnapshot): void => {
+  recordPromptRun(snapshot)
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send(PROMPT_RUN_CHANNEL, snapshot)

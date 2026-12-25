@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "Gérer les fournisseurs, modèles et skills enregistrés",
         "list_tasks": "Parcourir les tâches de téléchargement, conversion et transcription",
         "get_task": "Lire la progression, les erreurs et les journaux des tâches",
+        "get_desktop_events": "Changements depuis la dernière vérification",
         "get_account": "Nom du compte et connexion",
         "get_ai_credits": "Solde de crédits IA et réservations",
         "list_ai_credit_history": "Historique des crédits IA",

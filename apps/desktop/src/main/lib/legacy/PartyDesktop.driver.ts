@@ -21,6 +21,7 @@ import { getDesktopTaskQueueRef } from '../queue-ref'
 import { resolveDesktopDownloadDir } from '../task-queue-host'
 import { thumbnailCache } from '../thumbnail-cache'
 import { ytdlpManager } from '../ytdlp-manager'
+import { recordDesktopEvent } from './DesktopEventLog.entry'
 import {
   previewSavedDownload,
   reconcileSavedDownloads,
@@ -113,16 +114,24 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
       group: (id) => task(id)?.input.playlistId
     }),
     storage,
-    mapQueue: makePartyMapQueue(
-      makeMapQueuePort({
+    record: recordDesktopEvent,
+    mapQueue: makePartyMapQueue({
+      ...makeMapQueuePort({
         accounts: linkedMapAccounts,
         closing,
         engine: downloadEngine,
         file: join(userData, 'map-queue.json'),
         history: () => historyManager.getHistory()
-      })
-    ),
-    observeMaps: observeMappingEnds,
+      }),
+      changed: ({ runId, partyId, phase, problem, errorCount }) =>
+        recordDesktopEvent({ kind: 'mapRunChanged', runId, partyId, phase, problem, errorCount })
+    }),
+    // The mappers know one listener only, so agents hear of a saved map together with the library.
+    observeMaps: (listener) =>
+      observeMappingEnds(() => {
+        recordDesktopEvent({ kind: 'mapsChanged' })
+        listener()
+      }),
     collection: {
       read: (job) =>
         readCollection(job, () => {

@@ -20,7 +20,7 @@ export async function observe(mutation) {
         start >= 0 && end > start && bridgeStart >= 0 && bridgeEnd > bridgeStart,
         'Publication adapter needs updating'
       )
-      return `import {getActiveMainWindow,getDesktopSubscriptions,listDesktopSubscriptionsSnapshot,log,publishFoundationKernel} from 'fixture';\n${source.slice(start, end)}\n${source.slice(bridgeStart, bridgeEnd)}`
+      return `import {getActiveMainWindow,getDesktopSubscriptions,listDesktopSubscriptionsSnapshot,log,publishFoundationKernel,recordDesktopEvent} from 'fixture';\n${source.slice(start, end)}\n${source.slice(bridgeStart, bridgeEnd)}`
     },
     fixture: {
       getActiveMainWindow: () => active,
@@ -37,6 +37,7 @@ export async function observe(mutation) {
         return d.promise
       },
       log: { warn: (...args) => trace.push(['warn', ...args]) },
+      recordDesktopEvent: () => undefined,
       publishFoundationKernel: () => {
         throw new Error('not a kernel event')
       }
