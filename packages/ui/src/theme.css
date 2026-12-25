@@ -1,3 +1,7 @@
+/* next-themes sets the chosen theme as a class. Without this, Tailwind ties
+   every `dark:` utility to the theme of the operating system. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @font-face {
   font-family: "Inter Variable";
   font-style: normal;
