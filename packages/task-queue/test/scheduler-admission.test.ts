@@ -145,16 +145,17 @@ layer(dependencies, { buildPerTest: true })((it) => {
         }),
       });
       const ids = A.makeBy(200, (index) => `task-${index}`);
-      const run = Effect.fnUntraced(function* (name: string, url: string, defaultMaxPerGroup: number | null) {
+      const run = Effect.fnUntraced(function* (name: string, url: string, cap: number | null) {
         looks = 0;
         const scheduler = yield* make({
           maxConcurrency: 4,
-          defaultMaxPerGroup,
           dispatch: () => Effect.succeed(true),
           demote: () => Effect.void,
         }).pipe(Effect.provideService(TaskStore, counted));
         for (const id of ids) {
-          yield* store.insert({ ...task(`${name}-${id}`), input: { kind: "video", url } });
+          yield* store.insert({ ...task(`${name}-${id}`), groupKey: name, input: { kind: "video", url } });
+          // Some callers set the same limit again before each download.
+          yield* scheduler.setMaxPerGroup(name, cap);
           yield* scheduler.enqueue(`${name}-${id}`, 0);
         }
         const before = yield* scheduler.stats;
@@ -205,6 +206,26 @@ layer(dependencies, { buildPerTest: true })((it) => {
       expect(started).toEqual(["running", "other", "urgent", "late", "later"]);
       const done = yield* scheduler.stats;
       expect(done).toMatchObject({ running: 3, queued: 0 });
+    })
+  );
+  it.effect("a group without a name has room again when its task ends", () =>
+    Effect.gen(function* () {
+      const store = yield* TaskStore;
+      const started: string[] = [];
+      const scheduler = yield* make({
+        maxConcurrency: 4,
+        defaultMaxPerGroup: 1,
+        admissionEnabled: false,
+        dispatch: (id) => Effect.sync(() => started.push(id) > 0),
+        demote: () => Effect.void,
+      });
+      for (const id of ["first", "second"]) {
+        yield* store.insert({ ...task(id), groupKey: "" });
+        yield* scheduler.enqueue(id, 0);
+      }
+      expect(started).toEqual(["first"]);
+      yield* scheduler.releaseSlot("first");
+      expect(started).toEqual(["first", "second"]);
     })
   );
   it.effect("tasks of a busy source start in order when the source is free again", () =>

@@ -610,6 +610,8 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       Effect.catch(
         Effect.fnUntraced(function* (error) {
           yield* store.remove(id);
+          // The regular check may have put the task in line while it was being saved.
+          yield* scheduler.dequeue(id);
           return yield* error;
         })
       ),

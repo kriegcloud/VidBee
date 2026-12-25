@@ -96,6 +96,8 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
   let seq = 0;
   let max = options.maxConcurrency;
   let downloadMax: number | null = null;
+  const capOf = (key: string) =>
+    Option.getOrElse(MutableHashMap.get(caps, key), () => options.defaultMaxPerGroup ?? null);
   const groupCount = (key: string) => Option.getOrElse(MutableHashMap.get(groups, key), () => 0);
   const inc = (key: string) => MutableHashMap.set(groups, key, groupCount(key) + 1);
   const dec = (key: string) => {
@@ -128,7 +130,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
       if (top === undefined) break;
       const task = yield* store.get(top.taskId);
       if (task === undefined || MutableHashSet.has(running, top.taskId)) continue;
-      const cap = Option.getOrElse(MutableHashMap.get(caps, task.groupKey), () => options.defaultMaxPerGroup ?? null);
+      const cap = capOf(task.groupKey);
       if (cap !== null && groupCount(task.groupKey) >= cap) {
         park(task.groupKey, top);
         continue;
@@ -166,7 +168,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
         if (MutableHashSet.has(running, id)) {
           leave(id);
           const task = yield* store.get(id);
-          if (task !== undefined && P.isTruthy(task.groupKey)) dec(task.groupKey);
+          if (task !== undefined) dec(task.groupKey);
         }
       })
     );
@@ -263,7 +265,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
           if (!MutableHashSet.has(running, id)) return;
           leave(id);
           const task = yield* store.get(id);
-          if (task !== undefined && P.isTruthy(task.groupKey)) dec(task.groupKey);
+          if (task !== undefined) dec(task.groupKey);
         })
       );
       yield* dispatch();
@@ -310,7 +312,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
             demote.push(victim);
             leave(victim);
             const task = yield* store.get(victim);
-            if (task !== undefined && P.isTruthy(task.groupKey)) dec(task.groupKey);
+            if (task !== undefined) dec(task.groupKey);
           }
         })
       );
@@ -337,6 +339,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
     setMaxPerGroup: Effect.fnUntraced(function* (key, n) {
       yield* lock(
         Effect.gen(function* () {
+          const before = capOf(key);
           if (n == null) MutableHashMap.remove(caps, key);
           else {
             if (!Number.isInteger(n) || n < 1)
@@ -345,7 +348,8 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
               });
             MutableHashMap.set(caps, key, n);
           }
-          unpark(key);
+          // Some callers set the same limit again before each download.
+          if (capOf(key) !== before) unpark(key);
         })
       );
       yield* detach(dispatch());
