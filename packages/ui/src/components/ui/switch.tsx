@@ -16,6 +16,8 @@ import { cn } from "../../lib/cn";
 import { spring } from "../../lib/springs";
 import { useSize, type SizeVariant } from "../../lib/size-context";
 
+/** `id` and the `aria-label*` and `aria-describedby` props name the switch itself.
+ *  All other props go to the wrapper around the track and label. */
 interface SwitchProps extends HTMLAttributes<HTMLDivElement> {
   /** Visible text beside the track. Omit or pass empty when the row already has a title. */
   label?: string;
@@ -57,7 +59,23 @@ const DRAG_DEAD_ZONE = 2;
  * so it sits flush inside settings rows and other titled actions.
  */
 const Switch = forwardRef<HTMLDivElement, SwitchProps>(
-  ({ label, checked, onToggle, disabled = false, thumbTransition, size, className, ...props }, ref) => {
+  (
+    {
+      label,
+      checked,
+      onToggle,
+      disabled = false,
+      thumbTransition,
+      size,
+      className,
+      id,
+      "aria-label": ariaLabel,
+      "aria-labelledby": ariaLabelledBy,
+      "aria-describedby": ariaDescribedBy,
+      ...props
+    },
+    ref
+  ) => {
     const labelId = useId();
     const hasLabel = Boolean(label);
     const hasMounted = useRef(false);
@@ -219,8 +237,11 @@ const Switch = forwardRef<HTMLDivElement, SwitchProps>(
       >
         {/* Switch */}
         <SwitchPrimitive.Root
+          id={id}
           checked={checked}
-          aria-labelledby={hasLabel ? labelId : undefined}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy ?? (hasLabel && ariaLabel === undefined ? labelId : undefined)}
+          aria-describedby={ariaDescribedBy}
           // Base UI passes (checked, eventDetails); narrow to () => void for our onToggle.
           onCheckedChange={() => {
             if (didDrag.current) return;

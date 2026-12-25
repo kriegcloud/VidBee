@@ -1958,6 +1958,54 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/settings/DraftInput.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/LoadFailedRow.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingRow.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SignInButton.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/ai-model-draft.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/proxy-address.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/use-paged-list.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/error-detail.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/settings/McpPanel.tsx",
       "partition": "legacy",
       "capability": "9.0-foundation",
