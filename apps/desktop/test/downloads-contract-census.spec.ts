@@ -1367,8 +1367,18 @@ const shiftDirectLinkSite = shiftSite([
 ]);
 // 2026-12-25: the picture editor gives disabled buttons a readable color. No call changed.
 const shiftEditorPaletteSite = shiftSite([[`${rendererRoot}components/media/ImageEditorDialog.tsx`, 278, 99_999, 1]]);
+// The OnlyFans recovery imports, handler wiring and dialog prop move existing download calls. These ranges use
+// the coordinates after the shifts above.
+const shiftRecoverySite = shiftSite([
+  [mainSite, 54, 1133, 1],
+  [mainSite, 1134, 99_999, 4],
+  [mappingDialogSite, 82, 1701, 1],
+  [mappingDialogSite, 1702, 99_999, 2],
+]);
 const shiftFailureNoticeSite = (site: CensusAnchor) =>
-  shiftEditorPaletteSite(shiftDirectLinkSite(shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site)))));
+  shiftRecoverySite(
+    shiftEditorPaletteSite(shiftDirectLinkSite(shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site)))))
+  );
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,

@@ -79,6 +79,7 @@ import {
   useProfileMapQueue
 } from '../../lib/map-queue-client'
 import { browserStartName, startName } from '../../lib/StartFailures.model'
+import { onlyFansRecovery } from '../../runtime/DownloadGroupsClient.entry'
 import { clearStartFailures } from '../../store/download-notices'
 import { addDownloadAtom, removeDownloadAtom } from '../../store/downloads'
 import {
@@ -1699,6 +1700,7 @@ export function DownloadDialog({
           onClose={() => setOnlyFansUrl(null)}
           onMapAll={(directory) => mapAllProfileSources(onlyFansUrl, directory)}
           onMapStarted={followOnlyFansMap}
+          recovery={onlyFansRecovery}
           url={onlyFansUrl}
         />
       )}
