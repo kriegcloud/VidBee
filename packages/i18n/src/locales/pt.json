@@ -81,7 +81,7 @@
     },
     "shareDescription": "Compartilhe VidBeep com sua comunidade em um clique.",
     "shareSupport": "Recomende VidBeep aos seus amigos para apoiar nosso crescimento e atualizações.",
-    "shareTitle": "Espalhe a palavra",
+    "shareTitle": "Conte para mais gente",
     "sourceCode": "Código fonte disponível",
     "title": "Sobre",
     "version": "Versão",
@@ -581,7 +581,6 @@
     "rss": "Seguir",
     "transcripts": "Transcrições",
     "subscriptions": "Assinaturas",
-    "preferences": "Preferências",
     "supportedSites": "Sites Suportados",
     "tools": "Ferramentas",
     "theme": "Tema:"
@@ -2200,7 +2199,7 @@
     "promptScrollToEnd": "Ir para o mais recente",
     "promptCopied": "Copiado",
     "promptCloudGenerated": "Gerado com o VidBee Cloud",
-    "promptNoProvider": "Configure um provedor de IA em Ajustes para executar este Skill.",
+    "promptNoProvider": "Configure um provedor de IA em Configurações para executar este Skill.",
     "promptOpenSettings": "Abrir ajustes do provedor",
     "promptEmpty": "O resultado aparecerá aqui.",
     "overviewChapters": "Capítulos",
@@ -2251,27 +2250,27 @@
         "s3": "Execute o Skill novamente após receber créditos."
       },
       "signInRequired": {
-        "s1": "Abra Configurações → Providers.",
+        "s1": "Abra Configurações → Provedores.",
         "s2": "Entre com GitHub em VidBee Cloud.",
         "s3": "Execute o Skill novamente."
       },
       "noProvider": {
-        "s1": "Abra Ajustes → Provedores.",
+        "s1": "Abra Configurações → Provedores.",
         "s2": "Adicione um serviço, salve chave de API e ID do modelo e clique em Usar.",
         "s3": "Volte aqui e execute o Skill de novo."
       },
       "missingApiKey": {
-        "s1": "Abra Ajustes → Provedores e edite o provedor ativo.",
+        "s1": "Abra Configurações → Provedores e edite o provedor ativo.",
         "s2": "Cole uma chave de API válida e salve.",
         "s3": "Execute o Skill de novo."
       },
       "missingModel": {
-        "s1": "Abra Ajustes → Provedores e edite o provedor ativo.",
+        "s1": "Abra Configurações → Provedores e edite o provedor ativo.",
         "s2": "Informe um ID de modelo que esse serviço realmente ofereça.",
         "s3": "Execute o Skill de novo."
       },
       "unknownPrompt": {
-        "s1": "Abra Ajustes → Skills.",
+        "s1": "Abra Configurações → Skills.",
         "s2": "Restaure os padrões ou recrie este Skill."
       },
       "emptyTranscript": {
@@ -2299,7 +2298,7 @@
         "s3": "Tente novamente daqui a pouco. Se continuar, o VidBee Cloud pode estar temporariamente indisponível."
       },
       "emptyOutput": {
-        "s1": "Em Ajustes → Provedores, confirme se o ID do modelo está correto.",
+        "s1": "Em Configurações → Provedores, confirme se o ID do modelo está correto.",
         "s2": "Se for um endpoint próprio, confira URL, chave e se o modelo está implantado.",
         "s3": "Leia os detalhes abaixo e tente de novo ou troque de provedor."
       },
@@ -2309,7 +2308,7 @@
       },
       "unknown": {
         "s1": "Leia primeiro os detalhes do erro.",
-        "s2": "Em Ajustes → Provedores, confira chave, ID do modelo e URL.",
+        "s2": "Em Configurações → Provedores, confira chave, ID do modelo e URL.",
         "s3": "Tente de novo ou troque de provedor."
       },
       "unknownCloud": {

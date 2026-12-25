@@ -566,7 +566,6 @@
     "rss": "購読",
     "transcripts": "文字起こし",
     "subscriptions": "定期購入",
-    "preferences": "設定",
     "supportedSites": "サポートされているサイト",
     "tools": "ツール",
     "theme": "テーマ："
@@ -2200,7 +2199,7 @@
         "s3": "クレジット追加後に Skill を再実行します。"
       },
       "signInRequired": {
-        "s1": "設定→Providersを開きます。",
+        "s1": "設定 → プロバイダーを開きます。",
         "s2": "VidBee CloudでGitHubログインします。",
         "s3": "もう一度 Skill を実行します。"
       },
@@ -2602,7 +2601,7 @@
       "dedicated": "専用ブラウザー",
       "scope": "TikTok の一覧取得、ダウンロード、購読に適用されます。",
       "automaticHint": "専用ブラウザーを一度開くと、以降はそちらが優先されます。それまでは設定で選んだ取得元が使われます。",
-      "missing": "設定 → Cookies でブラウザーまたは Cookie ファイルを選択してください。",
+      "missing": "設定 → Cookie でブラウザーまたは Cookie ファイルを選択してください。",
       "retry": "前回の一覧取得時に TikTok へのログインが必要でした。選択した取得元を確認して再試行してください。保存済みの項目は保持されています。"
     },
     "counts": "投稿 {{posts}} 件 · 画像 {{images}} 枚 · 動画 {{videos}} 本 · 保存 {{saved}} 件 · 既存 {{existing}} 件 · 失敗 {{failed}} 件",

@@ -81,7 +81,7 @@
     },
     "shareDescription": "Comparte VidBeep con tu comunidad con un clic.",
     "shareSupport": "Recomienda VidBeep a tus amigos para apoyar nuestro crecimiento y actualizaciones.",
-    "shareTitle": "Difunde la palabra",
+    "shareTitle": "Corre la voz",
     "sourceCode": "El código fuente está disponible",
     "title": "Acerca de",
     "version": "Versión",
@@ -279,16 +279,16 @@
     "errorGuidance": {
       "browserCheck": "Este sitio comprueba que una persona usa el navegador. Ábrelo en tu navegador, espera a que carguen las publicaciones y vuelve a intentarlo.",
       "rateLimited": "El sitio está recibiendo demasiadas solicitudes. Espera unos minutos y vuelve a intentarlo.",
-      "geoBlocked": "Este contenido no está disponible en tu región. Configura un proxy en Ajustes y vuelve a intentarlo.",
+      "geoBlocked": "Este contenido no está disponible en tu región. Configura un proxy en Configuración y vuelve a intentarlo.",
       "notFound": "El contenido ya no está disponible en este enlace. Abre el enlace en el navegador para comprobarlo.",
       "formatUnavailable": "Esta calidad ya no está disponible. Abre el enlace de nuevo y elige otro formato.",
       "noMedia": "VidBeep no encontró contenido en este enlace. Comprueba que abra una página pública de audio o vídeo y vuelve a intentarlo.",
       "drm": "Este vídeo está protegido contra copia (DRM). VidBeep solo puede guardarlo grabando la reproducción en Chrome o Brave. Comprueba que uno de ellos esté instalado y vuelve a intentarlo.",
-      "diskFull": "El disco está lleno. Libera espacio o elige otra carpeta de descargas en Ajustes y vuelve a intentarlo.",
-      "permissionDenied": "VidBeep no tiene permiso para escribir en la carpeta de descargas. Elige otra carpeta en Ajustes y vuelve a intentarlo.",
+      "diskFull": "El disco está lleno. Libera espacio o elige otra carpeta de descargas en Configuración y vuelve a intentarlo.",
+      "permissionDenied": "VidBeep no tiene permiso para escribir en la carpeta de descargas. Elige otra carpeta en Configuración y vuelve a intentarlo.",
       "toolMissing": "Falta una herramienta de descarga. Reinicia VidBeep y vuelve a intentarlo. Si falla otra vez, reinstala VidBeep.",
       "processing": "VidBeep no pudo procesar los archivos descargados. Elige otro formato, como MP4, y vuelve a intentarlo.",
-      "network": "La conexión ha fallado. Comprueba tu conexión a internet y el proxy en Ajustes y vuelve a intentarlo.",
+      "network": "La conexión ha fallado. Comprueba tu conexión a internet y el proxy en Configuración y vuelve a intentarlo.",
       "stalled": "La descarga dejó de recibir datos. Comprueba tu conexión a internet y vuelve a intentarlo.",
       "outputMissing": "La descarga terminó, pero no se guardó ningún archivo. Comprueba la carpeta de descargas y el espacio libre y vuelve a intentarlo.",
       "unknown": "No se pudo procesar este enlace por un motivo desconocido. Vuelve a intentarlo. Si falla otra vez, consulta los detalles técnicos."
@@ -581,7 +581,6 @@
     "rss": "Seguir",
     "transcripts": "Transcripciones",
     "subscriptions": "Suscripciones",
-    "preferences": "Preferencias",
     "supportedSites": "Sitios Soportados",
     "tools": "Herramientas",
     "theme": "Tema:"
@@ -2200,7 +2199,7 @@
     "promptScrollToEnd": "Ir al más reciente",
     "promptCopied": "Copiado",
     "promptCloudGenerated": "Generado con VidBee Cloud",
-    "promptNoProvider": "Configura un proveedor de IA en Ajustes para ejecutar este Skill.",
+    "promptNoProvider": "Configura un proveedor de IA en Configuración para ejecutar este Skill.",
     "promptOpenSettings": "Abrir ajustes del proveedor",
     "promptEmpty": "El resultado aparecerá aquí.",
     "overviewChapters": "Capítulos",
@@ -2251,27 +2250,27 @@
         "s3": "Vuelve a ejecutar el Skill cuando recibas créditos."
       },
       "signInRequired": {
-        "s1": "Abre Ajustes → Providers.",
+        "s1": "Abre Configuración → Proveedores.",
         "s2": "Inicia sesión con GitHub en VidBee Cloud.",
         "s3": "Vuelve a ejecutar el Skill."
       },
       "noProvider": {
-        "s1": "Abre Ajustes → Proveedores.",
+        "s1": "Abre Configuración → Proveedores.",
         "s2": "Añade un servicio, guarda clave API e ID de modelo y pulsa Usar.",
         "s3": "Vuelve aquí y ejecuta el Skill otra vez."
       },
       "missingApiKey": {
-        "s1": "Abre Ajustes → Proveedores y edita el proveedor activo.",
+        "s1": "Abre Configuración → Proveedores y edita el proveedor activo.",
         "s2": "Pega una clave API válida y guarda.",
         "s3": "Ejecuta el Skill otra vez."
       },
       "missingModel": {
-        "s1": "Abre Ajustes → Proveedores y edita el proveedor activo.",
+        "s1": "Abre Configuración → Proveedores y edita el proveedor activo.",
         "s2": "Introduce un ID de modelo que ese servicio realmente ofrezca.",
         "s3": "Ejecuta el Skill otra vez."
       },
       "unknownPrompt": {
-        "s1": "Abre Ajustes → Skills.",
+        "s1": "Abre Configuración → Skills.",
         "s2": "Restaura los valores o vuelve a crear este Skill."
       },
       "emptyTranscript": {
@@ -2299,7 +2298,7 @@
         "s3": "Inténtalo de nuevo en un momento. Si sigue fallando, VidBee Cloud puede no estar disponible temporalmente."
       },
       "emptyOutput": {
-        "s1": "En Ajustes → Proveedores, confirma que el ID del modelo es correcto.",
+        "s1": "En Configuración → Proveedores, confirma que el ID del modelo es correcto.",
         "s2": "Si es un endpoint propio, revisa URL, clave y que el modelo esté desplegado.",
         "s3": "Lee los detalles de abajo y reintenta o cambia de proveedor."
       },
@@ -2309,7 +2308,7 @@
       },
       "unknown": {
         "s1": "Lee primero los detalles del error.",
-        "s2": "En Ajustes → Proveedores, revisa clave, ID de modelo y URL.",
+        "s2": "En Configuración → Proveedores, revisa clave, ID de modelo y URL.",
         "s3": "Reintenta o cambia de proveedor."
       },
       "unknownCloud": {
@@ -2647,7 +2646,7 @@
     "unsupported": "Esta URL de colección no es compatible. Usa una publicación, un perfil o un feed compatible. Siguiendo de TikTok solo admite historias; los feeds de vídeo Para ti no están disponibles.",
     "quality": "Máxima calidad de imagen disponible. Formato original. Sin sustituir por imágenes más pequeñas.",
     "available": "Descarga todo el contenido que el sitio permite consultar en esta ejecución. El sitio puede limitar el historial del feed.",
-    "auth": "Esta colección puede requerir un navegador con sesión iniciada o un archivo de cookies en Ajustes.",
+    "auth": "Esta colección puede requerir un navegador con sesión iniciada o un archivo de cookies en Configuración.",
     "profileSessionHint": "Inicia sesión en el navegador exclusivo de VidBeep y cierra esa ventana antes de mapear. No se usará tu sesión habitual del navegador.",
     "tiktokSignIn": {
       "label": "Inicio de sesión en TikTok",

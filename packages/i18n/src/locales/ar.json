@@ -81,7 +81,7 @@
     },
     "shareDescription": "شارك VidBeep مع مجتمعك بنقرة واحدة.",
     "shareSupport": "أوصِ VidBeep لأصدقائك لدعم نمونا وتحديثاتنا.",
-    "shareTitle": "انشر الكلمة",
+    "shareTitle": "أخبر الآخرين",
     "sourceCode": "الكود المصدري متاح",
     "title": "حول",
     "version": "الإصدار",
@@ -626,7 +626,6 @@
     "rss": "اشتراك",
     "transcripts": "النصوص",
     "subscriptions": "الاشتراكات",
-    "preferences": "التفضيلات",
     "supportedSites": "المواقع المدعومة",
     "tools": "الأدوات",
     "theme": "المظهر:"
@@ -996,7 +995,7 @@
     "cookiesHelpFile": "قم بتصدير ملف ملفات تعريف الارتباط Netscape (راجع الأسئلة الشائعة لـ yt-dlp) واختره هنا عند الحاجة.",
     "cookiesGuideTitle": "هل تحتاج إلى شرح؟",
     "cookiesGuideDescription": "اطّلع على دليل خطوة بخطوة لاستخدام ملفات تعريف الارتباط في VidBeep",
-    "cookiesGuideLink": "فتح دليل Cookies",
+    "cookiesGuideLink": "فتح دليل ملفات تعريف الارتباط",
     "openLinkError": "فشل في فتح الرابط",
     "browserOptions": {
       "brave": "Brave",
@@ -2404,7 +2403,7 @@
         "s3": "أعد تشغيل المهارة بعد إضافة الرصيد."
       },
       "signInRequired": {
-        "s1": "افتح الإعدادات ← Providers.",
+        "s1": "افتح الإعدادات ← المزوّدون.",
         "s2": "سجّل الدخول باستخدام GitHub ضمن VidBee Cloud.",
         "s3": "أعد تشغيل المهارة."
       },

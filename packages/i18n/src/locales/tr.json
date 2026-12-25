@@ -41,7 +41,7 @@
       },
       "clipii": {
         "name": "Clipii",
-        "description": "Bağlantıları, dosyaları ve videoları aranabilir bir bulut kitaplığında sakla."
+        "description": "Bağlantıları, dosyaları ve videoları aranabilir bir bulut kitaplığında saklayın."
       }
     },
     "here": "burada",
@@ -81,7 +81,7 @@
     },
     "shareDescription": "VidBeep'yi tek bir tıklama ile topluluğunuzla paylaşın.",
     "shareSupport": "VidBeep'yi arkadaşlarınıza tavsiye ederek büyümemizi ve güncellemelerimizi destekleyin.",
-    "shareTitle": "Haberi yayın",
+    "shareTitle": "Başkalarına anlatın",
     "sourceCode": "Kaynak kodu mevcuttur",
     "title": "Hakkında",
     "version": "Sürüm",
@@ -566,7 +566,6 @@
     "rss": "Abone",
     "transcripts": "Deşifreler",
     "subscriptions": "Abonelikler",
-    "preferences": "Tercihler",
     "supportedSites": "Desteklenen Siteler",
     "tools": "Araçlar",
     "theme": "Tema:"
@@ -747,16 +746,16 @@
       "giftReasons": {
         "admin": "Bonus krediler",
         "invite_invitee": "{{name}} davetiyle katıldı",
-        "invite_inviter": "{{name}} davetinle katıldı",
+        "invite_inviter": "{{name}} davetinizle katıldı",
         "welcome": "Hoş geldin kredileri"
       },
       "inviteCopied": "Kopyalandı",
       "inviteCreditsEarned": "Kazanılan kredi",
-      "inviteDescription": "Bağlantını paylaş. Yeni bir kullanıcı katıldığında ikiniz de 20K kredi kazanırsınız.",
+      "inviteDescription": "Bağlantınızı paylaşın. Yeni bir kullanıcı katıldığında ikiniz de 20K kredi kazanırsınız.",
       "inviteLimitedBadge": "Süreli",
-      "inviteTitle": "Arkadaşlarını davet et",
+      "inviteTitle": "Arkadaşlarınızı davet edin",
       "invitedColumnName": "Ad",
-      "invitedListTitle": "Davet ettiğin kişiler",
+      "invitedListTitle": "Davet ettiğiniz kişiler",
       "invitedUsers": "Davet edilen kişi",
       "loadMore": "Daha fazla yükle",
       "loadMoreError": "Diğer kayıtlar yüklenemedi.",
@@ -771,9 +770,9 @@
       "creditsUsage": "{{total}} kredinin {{used}} kadarı kullanıldı",
       "grantedCredits": "Hediye krediler",
       "purchasedCredits": "Satın alınan krediler",
-      "description": "VidBeep hesabını bağlamak için GitHub ile giriş yap.",
-      "error": "Kimlik doğrulama tamamlanamadı. Lütfen tekrar dene.",
-      "loading": "Hesabın kontrol ediliyor…",
+      "description": "VidBeep hesabınızı bağlamak için GitHub ile giriş yapın.",
+      "error": "Kimlik doğrulama tamamlanamadı. Lütfen tekrar deneyin.",
+      "loading": "Hesabınız kontrol ediliyor…",
       "signedOut": "Giriş yapılmadı",
       "signIn": "GitHub ile devam et",
       "signingIn": "GitHub açılıyor…",
@@ -2077,7 +2076,7 @@
       "unavailable": "Bu dosya sayfa içinde oynatılacak forma getirilemedi.",
       "failedTitle": "Bu video burada oynatılamıyor",
       "failedAudioTitle": "Bu ses burada oynatılamıyor",
-      "failedDetail": "Metni hâlâ okuyabilirsin.",
+      "failedDetail": "Metni hâlâ okuyabilirsiniz.",
       "retry": "Yeniden dene",
       "error": "Oynatma başarısız: {{message}}",
       "captionsShow": "Altyazıları göster",
@@ -2195,14 +2194,14 @@
     "promptCreditsByok": "Veya <byok>kendi API anahtarınızı kullanın</byok>.",
     "promptSolutions": {
       "creditsExhausted": {
-        "s1": "Kalan kredileri görmek için Hesap'ı aç.",
-        "s2": "Yeni bir kullanıcı davet ederek kredi kazan.",
-        "s3": "Krediler eklendikten sonra Skill’i yeniden çalıştır."
+        "s1": "Kalan kredileri görmek için Hesap'ı açın.",
+        "s2": "Yeni bir kullanıcı davet ederek kredi kazanın.",
+        "s3": "Krediler eklendikten sonra Skill’i yeniden çalıştırın."
       },
       "signInRequired": {
-        "s1": "Ayarlar → Providers bölümünü aç.",
-        "s2": "VidBee Cloud altında GitHub ile oturum aç.",
-        "s3": "Skill’i yeniden çalıştır."
+        "s1": "Ayarlar → Sağlayıcılar’ı açın.",
+        "s2": "VidBee Cloud altında GitHub ile oturum açın.",
+        "s3": "Skill’i yeniden çalıştırın."
       },
       "noProvider": {
         "s1": "Ayarlar → Sağlayıcılar’ı açın.",

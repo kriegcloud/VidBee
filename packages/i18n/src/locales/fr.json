@@ -581,7 +581,6 @@
     "rss": "Suivre",
     "transcripts": "Transcriptions",
     "subscriptions": "Abonnements",
-    "preferences": "Préférences",
     "supportedSites": "Sites Supportés",
     "tools": "Outils",
     "theme": "Thème :"
@@ -2251,7 +2250,7 @@
         "s3": "Relancez le Skill après l’ajout des crédits."
       },
       "signInRequired": {
-        "s1": "Ouvrez Réglages → Providers.",
+        "s1": "Ouvrez Paramètres → Fournisseurs.",
         "s2": "Connectez-vous avec GitHub sous VidBee Cloud.",
         "s3": "Relancez le Skill."
       },

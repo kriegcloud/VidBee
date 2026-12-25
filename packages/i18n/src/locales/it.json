@@ -581,7 +581,6 @@
     "rss": "Iscriviti",
     "transcripts": "Trascrizioni",
     "subscriptions": "Abbonamenti",
-    "preferences": "Preferenze",
     "supportedSites": "Siti Supportati",
     "tools": "Strumenti",
     "theme": "Tema:"
@@ -2251,7 +2250,7 @@
         "s3": "Esegui di nuovo la Skill dopo l’accredito."
       },
       "signInRequired": {
-        "s1": "Apri Impostazioni → Providers.",
+        "s1": "Apri Impostazioni → Provider.",
         "s2": "Accedi con GitHub in VidBee Cloud.",
         "s3": "Esegui di nuovo la Skill."
       },

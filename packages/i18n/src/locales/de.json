@@ -29,7 +29,7 @@
       "webVersions": "yt-dlp {{ytDlpVersion}} · FFmpeg {{ffmpegVersion}} · Node {{nodeVersion}}"
     },
     "followAuthorActions": {
-      "follow": "Folgen Sie @nexmoe"
+      "follow": "@nexmoe folgen"
     },
     "followAuthorDescription": "Bleiben Sie auf dem Laufenden mit den neuesten VidBeep-Nachrichten und Updates.",
     "followAuthorSupport": "Folgen Sie dem Entwickler auf X (Twitter), um die neuesten Updates und Nachrichten über VidBeep zu erhalten.",
@@ -64,7 +64,7 @@
       "xFeedback": "Twitter",
       "xFeedbackDescription": "Feedback oder Vorschläge auf X teilen, indem @nexmoe erwähnt wird.",
       "discord": "Discord",
-      "discordDescription": "Tritt unserer Discord-Community für Diskussionen und Support bei.",
+      "discordDescription": "Treten Sie unserer Discord-Community für Diskussionen und Support bei.",
       "faq": "FAQ",
       "faqDescription": "Häufig gestellte Fragen und Troubleshooting-Anleitungen.",
       "license": "Lizenz",
@@ -81,7 +81,7 @@
     },
     "shareDescription": "Teilen Sie VidBeep mit Ihrer Community mit einem Klick.",
     "shareSupport": "Empfehlen Sie VidBeep Ihren Freunden, um unser Wachstum und unsere Updates zu unterstützen.",
-    "shareTitle": "Verbreiten Sie die Nachricht",
+    "shareTitle": "Weitersagen",
     "sourceCode": "Quellcode ist verfügbar",
     "title": "Über",
     "version": "Version",
@@ -319,7 +319,7 @@
     "sourceFile": "Quelldatei",
     "troubleshoot": "Problem untersuchen",
     "troubleshootPrompt": "Hilf mir, das Problem mit der Download-Aufgabe {{taskId}} zu untersuchen. Prüfe ihren aktuellen Status, die Fehlerdetails und Protokolle, erkläre die wahrscheinliche Ursache und schlage die nächsten Schritte vor, bevor du etwas unternimmst.",
-    "troubleshootFailed": "Die Problemanalyse konnte nicht gestartet werden. Bitte versuche es erneut.",
+    "troubleshootFailed": "Die Problemanalyse konnte nicht gestartet werden. Bitte versuchen Sie es erneut.",
     "image": "Bild",
     "queueTitle": "Aktuelle Downloads",
     "queueFailed_one": "{{count}} fehlgeschlagen",
@@ -442,7 +442,7 @@
     "noHistory": "Noch kein Download-Verlauf",
     "noHistoryDescription": "Ihre abgeschlossenen Downloads werden hier angezeigt",
     "cookiesTipTitle": "Steigern Sie den Download-Erfolg mit Cookies",
-    "cookiesTipDescription": "Richte Cookies ein, um die Erfolgsrate von <strong>70%</strong> auf <strong>99%</strong> zu erhöhen.",
+    "cookiesTipDescription": "Richten Sie Cookies ein, um die Erfolgsrate von <strong>70%</strong> auf <strong>99%</strong> zu erhöhen.",
     "cookiesTipCta": "Cookies einrichten",
     "openDownloadFolder": "Download-Ordner öffnen",
     "openFile": "Datei öffnen",
@@ -566,7 +566,6 @@
     "rss": "Abos",
     "transcripts": "Transkripte",
     "subscriptions": "Abonnements",
-    "preferences": "Einstellungen",
     "supportedSites": "Unterstützte Websites",
     "tools": "Werkzeuge",
     "theme": "Design:"
@@ -789,7 +788,7 @@
       "creditsInterruptedHelp": "Bereits im Verbrauch enthalten, kein zusätzlicher Abzug. Dies sind abgerechnete Credits für fehlgeschlagene, abgebrochene oder abgelaufene KI-Skills.",
       "creditsRefresh": "Guthaben aktualisieren",
       "creditsTopUp": "Guthaben aufladen",
-      "creditsTopUpError": "Die Preisseite konnte nicht geöffnet werden. Bitte versuche es erneut.",
+      "creditsTopUpError": "Die Preisseite konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.",
       "creditsStale": "Das Guthaben konnte nicht aktualisiert werden. Die angezeigten Werte sind möglicherweise veraltet.",
       "creditsReviewAmount": "Reservierte Credits in Prüfung: {{credits}}",
       "reservationTitle": "Aufgaben mit Reservierung",
@@ -946,7 +945,7 @@
     "proxy": "Proxy",
     "proxyDescription": "Proxy-Server für Netzwerkanfragen",
     "proxyPlaceholder": "http://proxy:port",
-    "proxyInvalid": "Nicht gespeichert. Gib eine Adresse wie http://proxy:8080 ein. Sie muss mit http, https, socks4, socks5 oder socks5h beginnen.",
+    "proxyInvalid": "Nicht gespeichert. Geben Sie eine Adresse wie http://proxy:8080 ein. Sie muss mit http, https, socks4, socks5 oder socks5h beginnen.",
     "downloadMirror": "Downloadquelle",
     "downloadMirrorDescription": "Nutzt China-Spiegel (ModelScope, GitHub-Proxys) für yt-dlp, ffmpeg, Node und Transkriptmodelle, wenn GitHub langsam oder blockiert ist",
     "downloadMirrorAuto": "Automatisch",
@@ -1004,7 +1003,7 @@
       "balance_other": "{{credits}} Credits verfügbar",
       "signInDescription": "Melden Sie sich an, um verfügbare Modelle und aktuelle Preise zu sehen.",
       "automatic": "Bei aktivierter automatischer Transkription verwenden neue Downloads ebenfalls dieses kostenpflichtige Cloud-Modell. Audiodaten werden zur Erkennung an Cloud gesendet.",
-      "timing": "Die Cloud liefert Zeitangaben pro Clip. Für Wortzeitstempel und Sprechererkennung verwende ein lokales Modell.",
+      "timing": "Die Cloud liefert Zeitangaben pro Clip. Für Wortzeitstempel und Sprechererkennung verwenden Sie ein lokales Modell.",
       "unavailable": "Cloud-Modelle konnten nicht geladen werden. Versuchen Sie es erneut.",
       "modelUnavailable": "Das gewählte Cloud-Modell ist nicht verfügbar. Wählen Sie vor der Transkription ein verfügbares Modell."
     },
@@ -2200,7 +2199,7 @@
         "s3": "Führen Sie den Skill nach der Gutschrift erneut aus."
       },
       "signInRequired": {
-        "s1": "Öffnen Sie Einstellungen → Providers.",
+        "s1": "Öffnen Sie Einstellungen → Anbieter.",
         "s2": "Melden Sie sich unter VidBee Cloud mit GitHub an.",
         "s3": "Führen Sie den Skill erneut aus."
       },
@@ -2372,7 +2371,7 @@
       "loadFailed": "Aufgaben konnten nicht geladen werden. Öffnen Sie die Unterhaltung erneut.",
       "taskUnavailable": "Diese Aufgabe ist nicht mehr verfügbar.",
       "fileUnavailable": "Diese Datei ist noch nicht bereit oder nicht mehr verfügbar.",
-      "taskFailed": "Diese Aufgabe ist fehlgeschlagen. Bitte mich, die Details zu prüfen.",
+      "taskFailed": "Diese Aufgabe ist fehlgeschlagen. Bitten Sie mich, die Details zu prüfen.",
       "invalid": "Diese Karte konnte nicht angezeigt werden. Sie können im Nachrichtenfeld fortfahren.",
       "progress": "Aufgabenfortschritt",
       "format": "Ausgabeformat",
@@ -2697,7 +2696,7 @@
     "retry": "Fehlgeschlagene Prüfungen wiederholen",
     "discard": "Fortschritt verwerfen",
     "storageError": "Der Fortschritt konnte nicht gespeichert werden. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut.",
-    "invalid": "Der gespeicherte Fortschritt ist nicht lesbar. Verwirf ihn, um neu zu beginnen.",
+    "invalid": "Der gespeicherte Fortschritt ist nicht lesbar. Verwerfen Sie ihn, um neu zu beginnen.",
     "unavailable": "Die Kontenprüfung konnte nicht gelesen oder gespeichert werden. Prüfen Sie den freien Speicherplatz und versuchen Sie es erneut.",
     "previousFailure": "Die letzte Prüfung ist fehlgeschlagen.",
     "cancel": "Prüfung abbrechen",

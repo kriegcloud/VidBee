@@ -566,7 +566,6 @@
     "rss": "訂閱",
     "transcripts": "文稿",
     "subscriptions": "訂閱",
-    "preferences": "偏好設定",
     "supportedSites": "支援的網站",
     "tools": "工具",
     "theme": "主題："
@@ -2200,7 +2199,7 @@
         "s3": "點數加入後再次執行 Skill。"
       },
       "signInRequired": {
-        "s1": "開啟「設定」→「Providers」。",
+        "s1": "打開設定 → 服務商。",
         "s2": "在 VidBee Cloud 下使用 GitHub 登入。",
         "s3": "再次執行 Skill。"
       },

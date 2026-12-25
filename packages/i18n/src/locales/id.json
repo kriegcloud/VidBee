@@ -566,7 +566,6 @@
     "rss": "Langganan",
     "transcripts": "Transkrip",
     "subscriptions": "Berlangganan",
-    "preferences": "Preferensi",
     "supportedSites": "Situs yang Didukung",
     "tools": "Alat",
     "theme": "Tema:"
@@ -2200,7 +2199,7 @@
         "s3": "Jalankan Skill lagi setelah kredit ditambahkan."
       },
       "signInRequired": {
-        "s1": "Buka Pengaturan → Providers.",
+        "s1": "Buka Pengaturan → Penyedia.",
         "s2": "Masuk dengan GitHub di VidBee Cloud.",
         "s3": "Jalankan Skill lagi."
       },

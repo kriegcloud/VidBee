@@ -22,6 +22,12 @@ import { translationResources } from "../src/resources.js";
 import type { TranslationObject } from "../src/I18n.model.js";
 
 const decodeDictionary = S.decodeUnknownEffect(TranslationDictionary);
+const decodeSteps = S.decodeUnknownEffect(
+  S.Struct({
+    settings: S.Struct({ title: S.String, providersTab: S.String, promptsTab: S.String }),
+    transcript: S.Struct({ promptSolutions: TranslationDictionary }),
+  })
+);
 const decodeOptions = S.decodeUnknownEffect(I18nOptions);
 const decodeLanguage = S.decodeUnknownEffect(LanguageCode);
 const decodeDefinition = S.decodeUnknownEffect(LanguageDefinition);
@@ -50,7 +56,11 @@ const textValues = (dictionary: TranslationObject): string[] =>
   A.flatMap(R.values(dictionary), (value) => (typeof value === "string" ? [value] : textValues(value)));
 
 /** The other way to say "you" in languages whose texts use one of two. A text for the assistant may use it. */
-const otherAddress = { de: /^(?!Hilf mir).*\b(?:du|dir|dich|dein\w*)\b/isu, zh: /您/u, "zh-TW": /您/u };
+const otherAddress = {
+  de: /^(?!Hilf mir).*\b(?:du|dir|dich|dein\w*|gib|öffne|richte|versuche es|verwende|wähle)\b/isu,
+  zh: /您/u,
+  "zh-TW": /您/u,
+};
 
 /** Plural families of the English dictionary, named without the category. */
 const pluralFamilies = (english: readonly string[]): string[] =>
@@ -124,6 +134,20 @@ describe("i18n models", () => {
         expect({ code, texts: A.filter(textValues(texts), (text) => other.test(text)) }).toEqual({ code, texts: [] });
       }
       expect(otherAddress.de.test("Prüfe deine Eingabe")).toBe(true);
+    })
+  );
+  it.effect(
+    "sends the user to a settings page by the name that page has",
+    Effect.fnUntraced(function* () {
+      for (const [code, { translation }] of R.toEntries(translationResources)) {
+        const { settings, transcript } = yield* decodeSteps(translation);
+        const paths = A.flatMap([settings.providersTab, settings.promptsTab], (tab) =>
+          A.map(["→", "←"], (arrow) => `${settings.title} ${arrow} ${tab}`)
+        );
+        const steps = A.filter(textValues(transcript.promptSolutions), (step) => /[→←]/u.test(step));
+        const named = A.filter(steps, (step) => A.some(paths, (path) => Str.includes(path)(step)));
+        expect({ code, steps: steps.length, named }).toEqual({ code, steps: 7, named: steps });
+      }
     })
   );
   it("requires every plural category of the language and refuses forms without a family", () => {
