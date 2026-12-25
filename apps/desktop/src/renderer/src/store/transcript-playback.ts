@@ -399,6 +399,7 @@ const resetPlaybackSurface = (set: Setter): void => {
   set(playbackClockAtom, EMPTY_PLAYBACK_CLOCK);
   set(playbackPresentationAtom, EMPTY_PLAYBACK_PRESENTATION);
   set(playbackControlsAtom, null);
+  set(playbackFailedAtom, false);
 };
 
 /**
@@ -520,6 +521,22 @@ export const playbackAspectRatioAtom = atom<number | null>(null);
  * @since 0.0.0
  */
 export const playbackControlsAtom = atom<TranscriptPlayerControls | null>(null);
+
+/**
+ * Whether the current item cannot be played, for example because its file is missing.
+ *
+ * **Example** (Read the failure)
+ *
+ * ```ts
+ * import { playbackFailedAtom } from "@renderer/store/transcript-playback";
+ *
+ * console.log(playbackFailedAtom.init); // false
+ * ```
+ *
+ * @category atoms
+ * @since 0.0.0
+ */
+export const playbackFailedAtom = atom(false);
 
 /**
  * DOM targets used when re-homing the player between bar and page.
@@ -710,6 +727,7 @@ export const closePlaybackSessionAtom = atom(null, (_get, set) => {
   set(playbackPresentationAtom, EMPTY_PLAYBACK_PRESENTATION);
   set(playbackAspectRatioAtom, null);
   set(playbackControlsAtom, null);
+  set(playbackFailedAtom, false);
 });
 
 /**

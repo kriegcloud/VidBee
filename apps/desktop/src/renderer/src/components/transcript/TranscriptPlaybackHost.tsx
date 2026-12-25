@@ -29,6 +29,7 @@ import {
   playbackAspectRatioAtom,
   playbackClockAtom,
   playbackControlsAtom,
+  playbackFailedAtom,
   playbackPresentationAtom,
   playbackRateAtom,
   playbackSessionAtom,
@@ -47,7 +48,7 @@ import {
 import { transcriptMapAtom } from '@renderer/store/transcripts'
 import { useAtomValue, useSetAtom } from 'jotai'
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 /**
@@ -81,6 +82,7 @@ export function TranscriptPlaybackHost(): ReactNode {
   const restorePlaybackSession = useSetAtom(restorePlaybackSessionAtom)
   const updatePlaylistProgress = useSetAtom(updatePlaylistPlaybackProgressAtom)
   const setControls = useSetAtom(playbackControlsAtom)
+  const setPlaybackFailed = useSetAtom(playbackFailedAtom)
   const markStarted = useSetAtom(markPlaybackStartedAtom)
   const consumePlayWhenReady = useSetAtom(consumePlaybackPlayWhenReadyAtom)
   const controls = useAtomValue(playbackControlsAtom)
@@ -146,6 +148,11 @@ export function TranscriptPlaybackHost(): ReactNode {
   const player = useTranscriptMediaPlayer({ filePath })
   const { error: playerError, playablePath, retry: retryPrepare } = player
   const { getStartAt, persistTime } = useTranscriptPlaybackPosition(downloadId, playablePath)
+  const [mediaFailed, setMediaFailed] = useState(false)
+  const playbackFailed = Boolean(session) && (!filePath || Boolean(playerError) || mediaFailed)
+  useEffect(() => {
+    setPlaybackFailed(playbackFailed)
+  }, [playbackFailed, setPlaybackFailed])
   const mediaSrc = playablePath ? toLocalFileSrc(playablePath) : null
   const segments = useTranscriptPlaybackCues()
   const vttText = useMemo(() => buildVttText(segments), [segments])
@@ -422,6 +429,7 @@ export function TranscriptPlaybackHost(): ReactNode {
             onAspectRatio={handleAspectRatio}
             onControlsReady={handleControlsReady}
             onEnded={handleEnded}
+            onPlaybackFailed={setMediaFailed}
             onPlaybackRate={handlePlaybackRate}
             onPlaying={handlePlaying}
             onRetryPrepare={retryPrepare}

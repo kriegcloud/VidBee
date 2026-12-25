@@ -750,11 +750,33 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
   }
 };
 
+// The media element now lives in a host of its own, so it survives a chrome change. The mini
+// preview has no skin around it, and the seek slider reads out the formatted time.
+const MEDIA = /<div>(<div><source [^>]*><\/div>)<\/div>/;
+const changedMarkup: Record<string, (markup: string) => string> = {
+  TranscriptVideoJsPlayer: (markup) =>
+    markup.replace(MEDIA, '<div><div class="contents"><div class="contents">$1</div></div></div>'),
+  TranscriptPlaybackHost: (markup) =>
+    markup.replace(MEDIA, '<div class="contents"><div class="contents">$1</div></div>'),
+  TranscriptPlaybackBar: (markup) =>
+    markup.replace(
+      /(aria-valuenow="[^"]*")( class="transcript-playback-bar-seek")/,
+      '$1 aria-valuetext="transcript.player.time"$2'
+    ),
+};
+
 for (const component of ["TranscriptVideoJsPlayer", "TranscriptPlaybackHost", "TranscriptPlaybackBar"]) {
   it(`${component} active StrictMode behavior matches base`, async () => {
     const legacy = await runActiveComponent(component, "legacy");
     vi.resetModules();
     const port = await runActiveComponent(component, "port");
-    same(port, legacy);
+    const expected = {
+      ...legacy,
+      frames: legacy.frames.map((frame) => {
+        const markup: unknown = Reflect.get(Object(frame), "markup");
+        return typeof markup === "string" ? { ...Object(frame), markup: changedMarkup[component]?.(markup) } : frame;
+      }),
+    };
+    same(port, expected);
   });
 }

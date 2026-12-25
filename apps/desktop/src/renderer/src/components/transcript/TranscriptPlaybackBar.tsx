@@ -19,16 +19,21 @@ import {
   playbackAspectRatioAtom,
   playbackClockAtom,
   playbackControlsAtom,
+  playbackFailedAtom,
   playbackRateAtom,
   playbackSessionAtom,
   playbackVolumeAtom
 } from '@renderer/store/transcript-playback'
 import { useTranscriptPlaybackCues } from '@renderer/store/transcript-playback-cues.clients'
-import { playbackPlaylistAtom } from '@renderer/store/transcript-playlist'
+import {
+  playbackPlaylistAtom,
+  removePlaybackPlaylistItemAtom
+} from '@renderer/store/transcript-playlist'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'
 import type { CSSProperties, ReactNode } from 'react'
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 /**
  * Run `fn` after the current View Transition, so CSS transforms are not
@@ -65,6 +70,7 @@ const afterViewTransition = (fn: () => void): (() => void) => {
  * @since 0.0.0
  */
 export function TranscriptPlaybackBar(): ReactNode {
+  const { t } = useTranslation()
   const session = useAtomValue(playbackSessionAtom)
   const clock = useAtomValue(playbackClockAtom)
   const videoRatio = useAtomValue(playbackAspectRatioAtom)
@@ -74,6 +80,8 @@ export function TranscriptPlaybackBar(): ReactNode {
   const controls = useAtomValue(playbackControlsAtom)
   const playlistIds = useAtomValue(playbackPlaylistAtom)
   const segments = useTranscriptPlaybackCues()
+  const failed = useAtomValue(playbackFailedAtom)
+  const removePlaylistItem = useSetAtom(removePlaybackPlaylistItemAtom)
   const closeSession = useSetAtom(closePlaybackSessionAtom)
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
@@ -146,12 +154,23 @@ export function TranscriptPlaybackBar(): ReactNode {
     >
       <div className="transcript-playback-bar-slot-clip">
         <TranscriptPlaybackBarView
+          closeLabel={
+            playlistIds.length > 1
+              ? t('transcript.player.playlist.remove')
+              : t('transcript.player.close')
+          }
           compact={compact}
           currentLine={currentLine}
           currentTime={clock.currentTime}
           duration={clock.duration}
+          failed={failed}
           isAudio={session.isAudio}
           muted={volumeState.muted}
+          onClose={() => {
+            // An item that stays in the playlist would come back at once.
+            removePlaylistItem(session.downloadId)
+            closeSession()
+          }}
           onOpen={() => {
             void navigate({
               params: { downloadId: session.downloadId },

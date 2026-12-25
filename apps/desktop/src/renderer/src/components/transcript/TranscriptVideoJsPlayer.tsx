@@ -19,7 +19,8 @@ import { useMedia } from '@videojs/react'
 import { Audio, AudioPlayer, AudioSkin, usePlayer as useAudioPlayer } from '@videojs/react/audio'
 import { usePlayer as useVideoPlayer, Video, VideoPlayer, VideoSkin } from '@videojs/react/video'
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import {
   readMediaElementError,
@@ -49,6 +50,45 @@ interface TranscriptPlayerFrameProps {
   chrome?: TranscriptPlayerChrome
   relative?: boolean
   variant?: 'audio' | 'video'
+}
+
+const createMediaHost = (): HTMLElement => {
+  const host = document.createElement('div')
+  host.className = 'contents'
+  return host
+}
+
+/**
+ * Place the media host in the current chrome before the browser notices that it left the document.
+ */
+function MediaSlot({ host }: { host: HTMLElement }): ReactNode {
+  const slotRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    slotRef.current?.appendChild(host)
+  }, [host])
+  return <div className="contents" ref={slotRef} />
+}
+
+/**
+ * Keep one media element while the chrome around it changes.
+ *
+ * The packaged skins cannot turn their controls off, so the mini preview renders without a skin.
+ * As a child of the skin, the media element would remount and playback would start again.
+ */
+function PersistentMedia({
+  children,
+  media
+}: {
+  children: (slot: ReactNode) => ReactNode
+  media: ReactNode
+}): ReactNode {
+  const [host] = useState(createMediaHost)
+  return (
+    <>
+      {createPortal(media, host)}
+      {children(<MediaSlot host={host} />)}
+    </>
+  )
 }
 
 /**
@@ -99,6 +139,7 @@ interface TranscriptVideoJsPlayerProps {
   onAspectRatio?: (ratio: number) => void
   onControlsReady?: (controls: MediaControls) => void
   onEnded?: () => void
+  onPlaybackFailed?: (failed: boolean) => void
   onPlaybackRate?: (rate: number) => void
   onPlaying?: (playing: boolean) => void
   onRetryPrepare?: () => void
@@ -531,6 +572,7 @@ export function TranscriptVideoJsPlayer({
   onAspectRatio,
   onControlsReady,
   onEnded,
+  onPlaybackFailed,
   onPlaybackRate,
   onPlaying,
   onRetryPrepare,
@@ -568,11 +610,17 @@ export function TranscriptVideoJsPlayer({
       return
     }
   }, [src])
+  useEffect(() => {
+    onPlaybackFailed?.(playbackError !== null)
+  }, [onPlaybackFailed, playbackError])
   const captions = captionsSrc ? (
     <track kind="captions" label={t('transcript.title')} src={captionsSrc} />
   ) : null
   const mimeType = src ? mediaMimeType(src) : undefined
-  const mediaSource = src ? <source src={src} type={mimeType} /> : null
+  // The media element fires no error event when its only source cannot load.
+  const mediaSource = src ? (
+    <source onError={() => setPlaybackError('media-source-error')} src={src} type={mimeType} />
+  ) : null
   const failedTitle = isAudio
     ? t('transcript.player.failedAudioTitle')
     : t('transcript.player.failedTitle')
@@ -620,23 +668,33 @@ export function TranscriptVideoJsPlayer({
     return (
       <TranscriptPlayerFrame chrome={chrome} relative variant="audio">
         <AudioPlayer key={`${src}:${playbackAttempt}`}>
-          <div className="flex h-full min-h-0 w-full flex-col">
-            <TranscriptAudioStage
-              currentSpeakerName={currentSpeakerName}
-              currentSpeakerSortIndex={currentSpeakerSortIndex}
-              playing={playing}
-              ports={{ RemoteImage, TranscriptAudioEqualizer }}
-              subtitle={subtitle}
-              thumbnail={thumbnail}
-              title={title}
-            />
-            <AudioSkin className="transcript-audio-skin w-full shrink-0">
+          <PersistentMedia
+            media={
               <Audio aria-label={title} preload="metadata">
                 {mediaSource}
                 {captions}
               </Audio>
-            </AudioSkin>
-          </div>
+            }
+          >
+            {(slot) =>
+              chrome === 'mini' ? (
+                slot
+              ) : (
+                <div className="flex h-full min-h-0 w-full flex-col">
+                  <TranscriptAudioStage
+                    currentSpeakerName={currentSpeakerName}
+                    currentSpeakerSortIndex={currentSpeakerSortIndex}
+                    playing={playing}
+                    ports={{ RemoteImage, TranscriptAudioEqualizer }}
+                    subtitle={subtitle}
+                    thumbnail={thumbnail}
+                    title={title}
+                  />
+                  <AudioSkin className="transcript-audio-skin w-full shrink-0">{slot}</AudioSkin>
+                </div>
+              )
+            }
+          </PersistentMedia>
           <AudioClockBridge onSeekReady={onSeekReady} onTime={onTime} />
           <AudioErrorBridge onError={setPlaybackError} />
           <AudioPlayingBridge onPlaying={handlePlaying} />
@@ -655,12 +713,22 @@ export function TranscriptVideoJsPlayer({
   return (
     <TranscriptPlayerFrame aspectRatio={videoAspect} chrome={chrome} relative>
       <VideoPlayer key={`${src}:${playbackAttempt}`}>
-        <VideoSkin className="h-full min-h-0 w-full">
-          <Video aria-label={title} playsInline preload="metadata">
-            {mediaSource}
-            {captions}
-          </Video>
-        </VideoSkin>
+        <PersistentMedia
+          media={
+            <Video aria-label={title} playsInline preload="metadata">
+              {mediaSource}
+              {captions}
+            </Video>
+          }
+        >
+          {(slot) =>
+            chrome === 'mini' ? (
+              slot
+            ) : (
+              <VideoSkin className="h-full min-h-0 w-full">{slot}</VideoSkin>
+            )
+          }
+        </PersistentMedia>
         <VideoAspectBridge onAspectRatio={handleAspectRatio} />
         <VideoClockBridge onSeekReady={onSeekReady} onTime={onTime} />
         <VideoErrorBridge onError={setPlaybackError} />
