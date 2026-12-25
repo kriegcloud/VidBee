@@ -1322,7 +1322,7 @@ const uiQaAddedSites: ReadonlyArray<{ readonly procedure: string; readonly site:
 // toast, so the event hook loses its toast and cookie prompt code, and the list, its rows and the
 // main process gain imports. These ranges use the coordinates after the interface fixes above. The
 // existing calls did not change.
-const shiftFailureNoticeSite = shiftSite([
+const shiftNoticeSite = shiftSite([
   [mainSite, 65, 1128, 5],
   [mainSite, 1173, 99_999, 10],
   [downloadItemSite, 60, 99_999, 1],
@@ -1337,6 +1337,22 @@ const shiftFailureNoticeSite = shiftSite([
   [`${rendererRoot}lib/map-auto-download.ts`, 146, 163, 6],
   [`${rendererRoot}lib/map-auto-download.ts`, 164, 173, 4],
 ]);
+// 2026-12-25 (download-notices-follow-up): a download by hand clears the notice of the same map, so
+// the dialog and the follow-up of a map share its name. The existing calls did not change.
+// 2026-12-25 (fix/ui-qa-home): clearing the filters moves the focus to the list.
+const shiftNoticeFollowUpSite = shiftSite([
+  [mappingDialogSite, 81, 856, 2],
+  [mappingDialogSite, 857, 1685, 6],
+  [mappingDialogSite, 1687, 1759, 10],
+  [mappingDialogSite, 1760, 99_999, 20],
+  [mappingHistorySite, 55, 645, 1],
+  [mappingHistorySite, 646, 879, 10],
+  [mappingHistorySite, 888, 99_999, 3],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 3],
+  [`${rendererRoot}lib/map-auto-download.ts`, 104, 104, 13],
+  [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 14],
+]);
+const shiftFailureNoticeSite = (site: CensusAnchor) => shiftNoticeFollowUpSite(shiftNoticeSite(site));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1366,7 +1382,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 153, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 167, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];

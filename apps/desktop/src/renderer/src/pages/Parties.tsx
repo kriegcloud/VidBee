@@ -886,7 +886,7 @@ function PartyDetail({
                   name={data.name}
                   onRevision={index.acceptRevision}
                   partyId={partyId}
-                  profiles={accounts}
+                  profiles={accounts.filter((profile) => profile.standing === 'live')}
                   profilesError={profiles.error}
                   profilesLoading={profiles.loading}
                   retryProfiles={profiles.retry}
@@ -1046,7 +1046,7 @@ function PartyDetail({
               key={JSON.stringify([partyId, accountId])}
               libraryPartial={index.status?.partial}
               partyId={partyId}
-              profiles={accounts}
+              profiles={accounts.filter((profile) => profile.standing === 'live')}
               revision={index.revision}
             />
           ) : (
