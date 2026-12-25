@@ -8,7 +8,7 @@ description: Sequence the first photo workflow through both entry points, video 
 
 ## Current state
 
-Benjamin requested “Start implementation of the party-face-recognition goal.” on 2026-12-25 after [confirming the brief](../../explorations/party-face-recognition/decisions/2026-12-25-brief-confirmation.md). Implementation is underway. Packaged proof and full-library measurements remain outstanding.
+Benjamin requested “Start implementation of the party-face-recognition goal.” on 2026-12-25 after [confirming the brief](../../explorations/party-face-recognition/decisions/2026-12-25-brief-confirmation.md). Implementation is underway. The [first Linux builds](history/2026-12-25-implementation.md) passed synthetic review and restart journeys. Independent identity evaluation, larger inventories, contention measurements and final verification remain open.
 
 ## Steps
 
@@ -16,15 +16,15 @@ The [source map](../../explorations/party-face-recognition/BRIEF.md#map) identif
 
 | # | Work and evidence | Status |
 | --- | --- | --- |
-| 1 | Verify runtime and model rights, local packaging and offline execution. Prepare permitted, labeled reference and evaluation sets, including a lookalike and an unlinked photo. Record the model identity and fixture inventory. | doing |
-| 2 | Define schemas and local service boundaries. Separate face observations, approved examples, suggestions and human verdicts. Connect ingestion to local inference and verify stable item identity across duplicate copies. | doing |
-| 3 | Exercise the first slice from a person party. Approve a face in an unlinked photo, find it in a second file, reject a distractor and confirm only the second file. Check library and curation effects against A1. | doing |
-| 4 | Add unnamed group review, person creation and linking, batch reference selection, bulk confirmation and correction. Test several people in one file and both last-match outcomes for A2–A3. | todo |
-| 5 | Add scene and long-shot sampling, deeper scans and timestamped thumbnail navigation. Compare both scan modes on labeled short and long videos for A5. | todo |
-| 6 | Connect automatic ingestion and explicit backlog processing. Add progress, low priority, playback and transcription throttling, pause, resume and recovery. Reconcile the full isolated inventory and measure contention for A4 and A6. | todo |
-| 7 | Verify disable, re-enable, individual forget and confirmed index deletion. Test interrupted cleanup and restart without restoring deleted data for A7. | todo |
-| 8 | Exercise the complete workflow in the isolated Linux package. Capture A8 evidence with build identity, offline inference, real restart, long videos, full-library counts, performance and review outcomes. | todo |
-| 9 | Run A9 checks, review all evidence against the specification, resolve failures and verify merges before recording completion. | todo |
+| 1 | Verify runtime and model rights, local packaging and offline execution. Prepare permitted, labeled reference and evaluation sets, including a lookalike and an unlinked photo. Record the model identity and fixture inventory. | doing [evidence](history/2026-12-25-implementation.md) |
+| 2 | Define schemas and local service boundaries. Separate face observations, approved examples, suggestions and human verdicts. Connect ingestion to local inference and verify stable item identity across duplicate copies. | doing [evidence](history/2026-12-25-implementation.md) |
+| 3 | Exercise the first slice from a person party. Approve a face in an unlinked photo, find it in a second file, reject a distractor and confirm only the second file. Check library and curation effects against A1. | doing [evidence](history/2026-12-25-implementation.md) |
+| 4 | Add unnamed group review, person creation and linking, batch reference selection, bulk confirmation and correction. Test several people in one file and both last-match outcomes for A2–A3. | doing [evidence](history/2026-12-25-implementation.md) |
+| 5 | Add scene and long-shot sampling, deeper scans and timestamped thumbnail navigation. Compare both scan modes on labeled short and long videos for A5. | doing [evidence](history/2026-12-25-implementation.md) |
+| 6 | Connect automatic ingestion and explicit backlog processing. Add progress, low priority, playback and transcription throttling, pause, resume and recovery. Reconcile the full isolated inventory and measure contention for A4 and A6. | doing [evidence](history/2026-12-25-implementation.md) |
+| 7 | Verify disable, re-enable, individual forget and confirmed index deletion. Test interrupted cleanup and restart without restoring deleted data for A7. | doing [evidence](history/2026-12-25-implementation.md) |
+| 8 | Exercise the complete workflow in the isolated Linux package. Capture A8 evidence with build identity, offline inference, real restart, long videos, full-library counts, performance and review outcomes. | doing [evidence](history/2026-12-25-implementation.md) |
+| 9 | Run A9 checks, review all evidence against the specification, resolve failures and verify merges before recording completion. | doing [evidence](history/2026-12-25-implementation.md) |
 
 ## Choices and evidence
 
