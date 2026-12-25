@@ -1710,7 +1710,7 @@
       "createError": "Failed to add subscription.",
       "duplicateUrl": "This subscription already exists.",
       "refreshing": "Checking {{name}}…",
-      "refreshed": "{{name}} is checked",
+      "refreshed": "Checked {{name}}",
       "refreshFailed": "{{name}} could not be checked.",
       "updateError": "The subscription could not be saved.",
       "removeError": "The subscription could not be removed.",

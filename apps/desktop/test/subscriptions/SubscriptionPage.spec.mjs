@@ -174,7 +174,7 @@ it.live("reports the stored result of a check, not its start", () => {
     expect(toast.success).not.toHaveBeenCalled();
     finish();
     await settle();
-    expect(toast.success).toHaveBeenCalledWith("Alpha Channel is checked", { id: "check" });
+    expect(toast.success).toHaveBeenCalledWith("Checked Alpha Channel", { id: "check" });
 
     await check();
     await act(async () => state.writeView([{ ...rows[0], status: "failed", lastError: "HTTP 404" }, rows[1]]));
