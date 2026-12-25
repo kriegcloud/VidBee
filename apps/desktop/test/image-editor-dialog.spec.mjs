@@ -105,6 +105,18 @@ describe('ImageEditorDialog', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('keeps the Escape that asks away from the question itself', async () => {
+    const later = vi.fn()
+    document.addEventListener('keydown', later)
+    await modify(true)
+    await pressEscape()
+    expect(question()).toBeTruthy()
+    expect(later).not.toHaveBeenCalled()
+    document.removeEventListener('keydown', later)
+    await pressEscape()
+    expect(question()).toBeNull()
+  })
+
   it('answers the question from the keyboard and discards on request', async () => {
     await modify(true)
     await click(document.querySelector('.FIE_topbar-close-button'))

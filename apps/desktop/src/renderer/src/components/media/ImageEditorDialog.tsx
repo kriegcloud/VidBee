@@ -309,6 +309,8 @@ export function ImageEditorDialog({ filePath, src, title, onClose }: ImageEditor
         return
       }
       event.preventDefault()
+      // The question listens on the document. The key that opens it must not reach it and close it.
+      event.stopPropagation()
       requestClose()
     }
     // Capture, so an editor menu is still marked open when Escape is about to close it.
