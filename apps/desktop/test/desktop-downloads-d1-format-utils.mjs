@@ -59,3 +59,19 @@ test('format-utils matches f28d553c base in-run', async () => {
     base.resolveSelectedFormat(formats, options, settings)
   )
 })
+
+test('format-utils selects a direct media file whose codecs are unknown', async () => {
+  const { resolveSelectedFormat } = await import(
+    new URL('../src/main/download-engine/format-utils.ts', import.meta.url).href
+  )
+  const video = { format_id: 'mp4', ext: 'mp4', video_ext: 'mp4' }
+  const audio = { format_id: 'mp3', ext: 'mp3', video_ext: 'none', vcodec: 'none' }
+  const settings = { oneClickQuality: 'best' }
+  for (const [type, file] of [
+    ['video', video],
+    ['audio', audio]
+  ]) {
+    const options = { url: 'https://example.test/file', type, format: 'best' }
+    assert.equal(resolveSelectedFormat([file], options, settings), file)
+  }
+})

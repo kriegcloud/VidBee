@@ -185,6 +185,8 @@
     "noHistory": "Kein Download-Verlauf",
     "noItems": "Keine Elemente gefunden",
     "noMatchingFormats": "Kein Format passt zu diesen Optionen. Ändern Sie Format, Codec oder Bildrate.",
+    "linkHasNoVideo": "Dieser Link enthält kein Video. Wählen Sie „Audio“.",
+    "linkHasNoAudio": "Dieser Link enthält kein separates Audio. Wählen Sie „Video“.",
     "noFilterMatch": "Keine Downloads entsprechen den Filtern",
     "goToSettings": "Zu Einstellungen gehen",
     "oneClickDownload": "Ein-Klick-Download",

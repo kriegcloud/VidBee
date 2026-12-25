@@ -64,6 +64,8 @@ const formatDuration = singleVideoFormatDurationLabel
 
 interface FormatListProps {
   formats: VideoFormat[]
+  /** What an empty list says. */
+  emptyText: string
   type: 'video' | 'audio'
   codec?: string
   selectedFormat: string
@@ -71,7 +73,14 @@ interface FormatListProps {
 }
 
 /** Render the selectable quality list for the current container/codec filters. */
-const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: FormatListProps) => {
+const FormatList = ({
+  formats,
+  emptyText,
+  type,
+  codec,
+  selectedFormat,
+  onFormatChange
+}: FormatListProps) => {
   const { t } = useTranslation()
   const [settings] = useAtom(settingsAtom)
   // null until the effect below has filtered the formats once.
@@ -126,7 +135,7 @@ const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: Fo
   if (nothingToSelect) {
     return (
       <p className="px-2.5 py-2 text-muted-foreground text-xs" role="status">
-        {t('download.noMatchingFormats')}
+        {emptyText}
       </p>
     )
   }
@@ -206,6 +215,10 @@ export function SingleVideoDownload({
     }
     return filterFormatsByType(videoInfo.formats, activeTab)
   }, [videoInfo?.formats, activeTab])
+
+  const missingText =
+    activeTab === 'video' ? t('download.linkHasNoVideo') : t('download.linkHasNoAudio')
+  const emptyText = relevantFormats.length > 0 ? t('download.noMatchingFormats') : missingText
 
   const containers = useMemo(() => singleVideoContainers(relevantFormats), [relevantFormats])
 
@@ -476,6 +489,7 @@ export function SingleVideoDownload({
           <div className="max-h-64 overflow-y-auto">
             <FormatList
               codec={selectedCodec}
+              emptyText={emptyText}
               formats={filteredFormats}
               onFormatChange={(formatId) =>
                 onStateChange(

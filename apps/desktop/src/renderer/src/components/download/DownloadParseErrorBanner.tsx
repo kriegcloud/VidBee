@@ -44,7 +44,11 @@ export function DownloadParseErrorBanner({
   const appInfo = useAppInfo()
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
   const cookieFailureKind = getCookieSetupFailureKind(error)
-  const detail = message ? '' : requestErrorText(error)
+  const reported = message ? '' : requestErrorText(error)
+  // An error that repeats the title carries no technical text: the link was read, but held no media.
+  const detail = reported === title ? '' : reported
+  const guidance =
+    reported === title ? 'download.errorGuidance.noMedia' : getDownloadErrorGuidance(error)
   const needsFilesPermission = cookieFailureKind === 'macos-files-permission'
 
   /**
@@ -69,9 +73,9 @@ export function DownloadParseErrorBanner({
         <div className="min-w-0 flex-1 space-y-1">
           <p className="font-medium text-destructive text-sm">{title}</p>
           <p className="break-words text-muted-foreground text-xs" dir="auto">
-            {message ?? t(getDownloadErrorGuidance(error))}
+            {message ?? t(guidance)}
           </p>
-          {detail && detail !== title ? (
+          {detail ? (
             <p className="break-words text-[11px] text-muted-foreground" dir="auto">
               {detail}
             </p>

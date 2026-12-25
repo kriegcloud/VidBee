@@ -475,12 +475,12 @@ const pinnedAdditions: ReadonlyArray<{
   },
 ];
 
-/** 2026-12-25: a quality list without a match says so. The base list of a fixture without formats was empty. */
+/** 2026-12-25: a link without video says so. The base list of a fixture without formats was empty. */
 const withEmptyFormatsText = (result: MountResult): MountResult => {
   const addText = (markup: string) =>
     markup.replace(
       /<\/div><\/div><\/div>$/,
-      '<p class="px-2.5 py-2 text-muted-foreground text-xs" role="status">download.noMatchingFormats</p></div></div></div>'
+      '<p class="px-2.5 py-2 text-muted-foreground text-xs" role="status">download.linkHasNoVideo</p></div></div></div>'
     );
   return {
     markup: addText(result.markup),

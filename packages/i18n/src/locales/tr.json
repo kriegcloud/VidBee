@@ -185,6 +185,8 @@
     "noHistory": "İndirme geçmişi yok",
     "noItems": "Öğeler bulunamadı",
     "noMatchingFormats": "Bu seçeneklerle eşleşen biçim yok. Biçimi, kodeği veya kare hızını değiştirin.",
+    "linkHasNoVideo": "Bu bağlantıda video yok. \"Ses\"i seçin.",
+    "linkHasNoAudio": "Bu bağlantıda ayrı ses yok. \"Video\"yu seçin.",
     "noFilterMatch": "Filtrelerle eşleşen indirme yok",
     "goToSettings": "Ayarlar'a git",
     "oneClickDownload": "Tek Tıkla İndir",

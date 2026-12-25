@@ -185,6 +185,8 @@
     "noHistory": "No download history",
     "noItems": "No items found",
     "noMatchingFormats": "No format matches these options. Change the format, codec or frame rate.",
+    "linkHasNoVideo": "This link has no video. Choose Audio.",
+    "linkHasNoAudio": "This link has no separate audio. Choose Video.",
     "noFilterMatch": "No downloads match the filters",
     "goToSettings": "Go to Settings",
     "oneClickDownload": "One-Click Download",

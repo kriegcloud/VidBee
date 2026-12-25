@@ -185,6 +185,8 @@
     "noHistory": "暫無下載歷史",
     "noItems": "未找到項目",
     "noMatchingFormats": "沒有符合這些選項的格式。請變更格式、編解碼器或影格率。",
+    "linkHasNoVideo": "此連結沒有影片。請選擇「音訊」。",
+    "linkHasNoAudio": "此連結沒有單獨的音訊。請選擇「影片」。",
     "noFilterMatch": "沒有符合篩選條件的下載",
     "goToSettings": "前往“設置”",
     "oneClickDownload": "一鍵下載",

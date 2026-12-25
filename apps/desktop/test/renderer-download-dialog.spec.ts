@@ -208,3 +208,36 @@ it("a background check that works again clears its error", async () => {
     assert.equal(failed(), false);
   });
 }, 180_000);
+
+it("a direct link to a media file can be downloaded, and a page without media says so", async () => {
+  const link = "https://example.test/clip.mp4";
+  const file = { format_id: "mp4", ext: "mp4", video_ext: "mp4", audio_ext: "none", protocol: "https" };
+  const song = { format_id: "mp3", ext: "mp3", video_ext: "none", audio_ext: "mp3", vcodec: "none", protocol: "https" };
+  const cases = [
+    { formats: [file], action: "download.downloadVideo", format: "mp4/bestvideo+bestaudio/best" },
+    // A link without video opens on Audio.
+    { formats: [song], action: "download.downloadAudio", format: "mp3" },
+    { formats: [], action: undefined, format: undefined },
+  ];
+  for (const { formats, action, format } of cases) {
+    const asked: unknown[] = [];
+    const answers = {
+      "download.getVideoInfoWithCommand": { info: { id: "clip", title: "clip", formats }, ytDlpCommand: "yt-dlp" },
+      "download.startDownload": (_id: string, options: { format?: string }) => {
+        asked.push(options.format);
+        return true;
+      },
+    };
+    await mountDialog(answers, {}, async (document) => {
+      await openPopover(document);
+      await type(addressField(document), link);
+      await settle(() => button(document, "download.fetch").click());
+      const text = document.body.textContent ?? "";
+      assert.equal(text.includes("download.errorGuidance.noMedia"), action === undefined);
+      assert.doesNotMatch(text, /download\.(noMatchingFormats|linkHasNo)/);
+      assert.doesNotMatch(text, /download\.errorGuidance\.unknown/);
+      if (action) await settle(() => button(document, action).click());
+    });
+    assert.deepEqual(asked, format ? [format] : []);
+  }
+}, 180_000);

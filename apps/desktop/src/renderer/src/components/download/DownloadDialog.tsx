@@ -97,6 +97,7 @@ import {
   videoInfoLoadingAtom
 } from '../../store/video'
 import { useProfileSubscribe } from '../subscription/useProfileSubscribe'
+import { tabWithFormats } from './format-presentation'
 import { MapAutoDownloadToggle } from './MapAutoDownloadToggle'
 import { PlaylistDownload } from './PlaylistDownload'
 import {
@@ -1012,12 +1013,13 @@ export function DownloadDialog({
     transferToList
   ])
 
-  // Update single video title when videoInfo changes
+  // Take the title of a new link, and leave a tab the link has no formats for.
   useEffect(() => {
     if (videoInfo) {
       setSingleVideoState((prev) => ({
         ...prev,
-        title: videoInfo.title || prev.title
+        title: videoInfo.title || prev.title,
+        activeTab: tabWithFormats(videoInfo.formats ?? [], prev.activeTab)
       }))
     }
   }, [videoInfo])

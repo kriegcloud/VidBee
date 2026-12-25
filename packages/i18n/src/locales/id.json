@@ -185,6 +185,8 @@
     "noHistory": "Tidak ada riwayat unduhan",
     "noItems": "Tidak ada item ditemukan",
     "noMatchingFormats": "Tidak ada format yang cocok dengan opsi ini. Ubah format, codec, atau frame rate.",
+    "linkHasNoVideo": "Tautan ini tidak memiliki video. Pilih \"Audio\".",
+    "linkHasNoAudio": "Tautan ini tidak memiliki audio terpisah. Pilih \"Video\".",
     "noFilterMatch": "Tidak ada unduhan yang cocok dengan filter",
     "goToSettings": "Buka Pengaturan",
     "oneClickDownload": "Unduh Satu Klik",

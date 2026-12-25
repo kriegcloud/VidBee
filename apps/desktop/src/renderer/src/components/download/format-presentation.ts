@@ -20,6 +20,16 @@ export const filterFormatsByType = (
 ): VideoFormat[] =>
   filterCoreFormats(formats.map(toCoreFormat), type).map((format) => format.original)
 
+/** The open tab, or the other one when the link has formats for that one only. */
+export const tabWithFormats = (
+  formats: readonly VideoFormat[],
+  openTab: 'video' | 'audio'
+): 'video' | 'audio' => {
+  const otherTab = openTab === 'video' ? 'audio' : 'video'
+  const has = (type: 'video' | 'audio') => filterFormatsByType(formats, type).length > 0
+  return !has(openTab) && has(otherTab) ? otherTab : openTab
+}
+
 export const getDisplayFormats = ({
   formats,
   type,

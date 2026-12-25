@@ -185,6 +185,8 @@
     "noHistory": "暂无下载历史",
     "noItems": "未找到项目",
     "noMatchingFormats": "没有符合这些选项的格式。请更改格式、编解码器或帧率。",
+    "linkHasNoVideo": "此链接没有视频。请选择“音频”。",
+    "linkHasNoAudio": "此链接没有单独的音频。请选择“视频”。",
     "noFilterMatch": "没有符合筛选条件的下载",
     "goToSettings": "前往“设置”",
     "oneClickDownload": "一键下载",

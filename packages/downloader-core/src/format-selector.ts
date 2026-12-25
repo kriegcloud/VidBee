@@ -37,7 +37,14 @@ export const resolvePreferredAudioExt = (videoExt: string | undefined): string |
 
 const buildSingleVideoFormatSelectorDataFirst = (formatId: string, format: FormatSelectorInput | undefined): string => {
   const hasFormat = Boolean(format);
-  if (format === undefined || format === null || !hasFormat || isMuxedVideoFormat(format)) {
+  if (
+    format === undefined ||
+    format === null ||
+    !hasFormat ||
+    isMuxedVideoFormat(format) ||
+    // Without codec names the file may already hold sound. Adding audio would then skip the chosen quality.
+    !(Boolean(format.vcodec) || Boolean(format.acodec))
+  ) {
     return `${formatId}/${SINGLE_FORMAT_FALLBACK}`;
   }
 

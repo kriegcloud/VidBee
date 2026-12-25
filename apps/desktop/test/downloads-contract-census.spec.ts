@@ -1359,8 +1359,15 @@ const shiftDirectionSite = shiftSite([
   [`${rendererRoot}components/download/DownloadDialog.tsx`, 1717, 99_999, -9],
   [`${rendererRoot}pages/ImageDetail.tsx`, 336, 99_999, 2],
 ]);
+// 2026-12-25: a direct link opens on the tab it has formats for, and a page without media names no missing
+// details. These ranges use the coordinates after the shifts above. No call changed.
+const shiftDirectLinkSite = shiftSite([
+  [`${rendererRoot}components/download/DownloadDialog.tsx`, 100, 1010, 1],
+  [`${rendererRoot}components/download/DownloadDialog.tsx`, 1025, 99_999, 2],
+  [`${rendererRoot}components/download/DownloadParseErrorBanner.tsx`, 48, 99_999, 4],
+]);
 const shiftFailureNoticeSite = (site: CensusAnchor) =>
-  shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site)));
+  shiftDirectLinkSite(shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site))));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,

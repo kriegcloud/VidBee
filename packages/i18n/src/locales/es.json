@@ -189,6 +189,8 @@
     "noHistory": "No hay historial de descargas",
     "noItems": "No se encontraron elementos",
     "noMatchingFormats": "Ningún formato coincide con estas opciones. Cambia el formato, el códec o la frecuencia de fotogramas.",
+    "linkHasNoVideo": "Este enlace no tiene vídeo. Elige «Audio».",
+    "linkHasNoAudio": "Este enlace no tiene audio por separado. Elige «Video».",
     "noFilterMatch": "Ninguna descarga coincide con los filtros",
     "goToSettings": "Ir a Configuración",
     "oneClickDownload": "Descarga con un Clic",
