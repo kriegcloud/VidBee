@@ -21,7 +21,7 @@ import {
 import type { DownloadSelectionModifiers } from '../../hooks/use-download-selection'
 import { parentGroupIdOf } from '../../lib/DownloadList.model'
 import { downloadListGeometryRows, downloadListRowOffset } from '../../lib/download-list-geometry'
-import type { DownloadListModel } from '../../lib/download-list-rows'
+import type { DownloadListModel, DownloadListPlaylistRow } from '../../lib/download-list-rows'
 import { readDownloadListScrollMargin } from '../../lib/download-list-scroll-margin'
 import { locateDownloadTransferTarget } from '../../lib/download-transfer-locate'
 import { PartyLinkItem } from '../../pages/parties/PartyLinkItem'
@@ -212,6 +212,10 @@ export function DownloadHistoryVirtualList({
     scrollElement: viewport
   })
   const virtualRows = virtualizer.getVirtualItems()
+  const recordsUnder = (groupId: string): DownloadRecord[] =>
+    rows.find(
+      (row): row is DownloadListPlaylistRow => row.kind === 'playlist' && row.groupId === groupId
+    )?.records ?? []
   const sourceUrls = MutableHashMap.empty<number, string>()
   for (const { index } of virtualRows) {
     const row = rows[index]
@@ -445,6 +449,7 @@ export function DownloadHistoryVirtualList({
                 (onToggle) => (
                   <PostDownloadGroup
                     expanded={isPlaylistExpanded(row.groupId)}
+                    headerRecords={recordsUnder(row.parentGroupId)}
                     onRetryFailed={onRetryGroupFailed}
                     onToggle={onToggle}
                     partyShortcut={partyShortcut}

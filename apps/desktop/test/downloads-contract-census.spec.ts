@@ -1342,21 +1342,20 @@ const shiftNoticeSite = shiftSite([
 // 2026-12-25 (fix/ui-qa-home): clearing the filters moves the focus to the list.
 const shiftNoticeFollowUpSite = shiftSite([
   [mappingDialogSite, 81, 856, 2],
-  [mappingDialogSite, 857, 1685, 6],
-  [mappingDialogSite, 1687, 1759, 10],
-  [mappingDialogSite, 1760, 99_999, 20],
+  [mappingDialogSite, 857, 1685, 8],
+  [mappingDialogSite, 1687, 1759, 12],
+  [mappingDialogSite, 1760, 99_999, 22],
   [mappingHistorySite, 55, 645, 1],
   [mappingHistorySite, 646, 879, 10],
   [mappingHistorySite, 888, 99_999, 3],
-  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 3],
-  [`${rendererRoot}lib/map-auto-download.ts`, 104, 104, 13],
-  [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 14],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 7],
+  [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 1],
 ]);
 // 2026-12-25: folder names and picture titles keep their own reading direction. These ranges use the
 // coordinates after the shifts above. No call changed.
 const shiftDirectionSite = shiftSite([
-  [`${rendererRoot}components/download/DownloadDialog.tsx`, 1435, 1436, -5],
-  [`${rendererRoot}components/download/DownloadDialog.tsx`, 1717, 99_999, -9],
+  [`${rendererRoot}components/download/DownloadDialog.tsx`, 1437, 1438, -5],
+  [`${rendererRoot}components/download/DownloadDialog.tsx`, 1719, 99_999, -9],
   [`${rendererRoot}pages/ImageDetail.tsx`, 336, 99_999, 2],
 ]);
 // 2026-12-25: a direct link opens on the tab it has formats for, and a page without media names no missing
@@ -1399,7 +1398,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 167, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 154, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
@@ -1437,7 +1436,7 @@ const mappingQueueRendererSites = [
   // 2026-12-25 (download-failure-notices): the notice opens the site for its browser check.
   {
     procedure: "Files.OpenExternal",
-    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 85, "invoke"),
+    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 86, "invoke"),
   },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.

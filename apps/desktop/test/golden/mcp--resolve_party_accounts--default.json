@@ -8,6 +8,7 @@
           "$jsonText": {
             "result": [
               {
+                "standing": "live",
                 "site": "instagram",
                 "account": "golden.party",
                 "url": "https://www.instagram.com/golden.party/",
@@ -18,6 +19,7 @@
                 "state": "unclaimed"
               },
               {
+                "standing": "live",
                 "site": "",
                 "account": "",
                 "url": "file:///private",
@@ -35,6 +37,7 @@
     "structuredContent": {
       "result": [
         {
+          "standing": "live",
           "site": "instagram",
           "account": "golden.party",
           "url": "https://www.instagram.com/golden.party/",
@@ -45,6 +48,7 @@
           "state": "unclaimed"
         },
         {
+          "standing": "live",
           "site": "",
           "account": "",
           "url": "file:///private",

@@ -10,11 +10,12 @@ import { useGroupNotices, useResumeNotices } from '../../hooks/use-download-noti
 import type { DownloadNotice } from '../../lib/DownloadNotices.model'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
+import { partySite } from '../../lib/party-site'
+import type { StartFailureGroup } from '../../lib/StartFailures.model'
 import { cookieSetupRequestAtom } from '../../store/cookie-setup'
 import {
   clearStartFailures,
   dismissNoticeAtom,
-  type StartFailureGroup,
   startFailureGroupsAtom
 } from '../../store/download-notices'
 import type { DownloadRecord } from '../../store/downloads'
@@ -168,15 +169,18 @@ export function DownloadNotices({ records }: { records: DownloadRecord[] }) {
 function StartFailureNotice({ failure }: { failure: StartFailureGroup }) {
   const { t } = useTranslation()
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
-  const cookieFailureKind = getCookieSetupFailureKind(failure.message)
+  const { message, owner, site } = failure
+  const cookieFailureKind = getCookieSetupFailureKind(message)
+  // A name can be in use on several sites. An address already shows its own.
+  const profile = site !== null && owner.startsWith('@') ? `${owner} (${partySite(site)})` : owner
   return (
     <NoticeBox
-      detail={failure.message}
-      title={t('downloadNotice.startFailed', { owner: failure.owner })}
+      detail={message || t('notifications.downloadFailed')}
+      title={t('downloadNotice.startFailed', { owner: profile })}
     >
       <Button
         className="h-7 px-2.5 text-xs"
-        onClick={() => clearStartFailures(failure.ids)}
+        onClick={() => clearStartFailures(failure.names)}
         size="sm"
         type="button"
         variant="ghost"
@@ -207,7 +211,7 @@ export function StartFailureNotices() {
   return (
     <div className="mx-6 mt-4 space-y-1.5">
       {failures.map((failure) => (
-        <StartFailureNotice failure={failure} key={failure.ids[0]} />
+        <StartFailureNotice failure={failure} key={failure.names[0]} />
       ))}
     </div>
   )

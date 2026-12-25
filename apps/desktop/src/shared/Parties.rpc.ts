@@ -4,7 +4,7 @@ import * as S from "effect/Schema";
 import * as M from "./Parties.model.js";
 import { Dashboard, Preview } from "./PartyCuration.model.js";
 import { FolderResult, PartyFolders } from "./PartyFolders.model.js";
-import { MapQueueResult, MapQueueStatus } from "./PartyMapQueue.model.js";
+import { MapQueueReading, MapQueueResult } from "./PartyMapQueue.model.js";
 
 const operation = <K extends keyof typeof M.requests, A extends S.Top>(name: K, success: A) =>
   Rpc.make(`Parties.${name}` as const, { payload: M.requests[name], success, error: M.PartyFailure });
@@ -91,6 +91,6 @@ export const PartyRpcs = RpcGroup.make(
   operation("Folders", PartyFolders),
   operation("SetFolder", FolderResult),
   operation("AddLinks", M.AddLinksResult),
-  operation("MapQueue", MapQueueStatus),
+  operation("MapQueue", MapQueueReading),
   operation("ControlMapQueue", MapQueueResult)
 );
