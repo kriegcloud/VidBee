@@ -18,6 +18,7 @@ import {
   rebuildMapped,
   schemaVersion,
   secondSchema,
+  seventeenthSchema,
   seventhSchema,
   sixteenthSchema,
   sixthSchema,
@@ -168,6 +169,12 @@ export const makeStore = Effect.fnUntraced(function* () {
     if (current > schemaVersion) return yield* fail("newer");
     if (current === 0 && !fresh) return yield* fail("recovery");
     if (current < schemaVersion) {
+      // Early face builds used versions 15 and 16 before historical accounts landed.
+      const preview =
+        (current === 15 || current === 16) &&
+        (yield* number("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='face_settings') n")) ===
+          1 &&
+        (yield* number("SELECT EXISTS(SELECT 1 FROM pragma_table_info('account') WHERE name='standing') n")) === 0;
       const statements = [
         ...(current === 0 ? initialSchema : []),
         ...(current < 2 ? secondSchema : []),
@@ -183,8 +190,9 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 12 ? twelfthSchema : []),
         ...(current < 13 ? thirteenthSchema : []),
         ...(current < 14 ? fourteenthSchema : []),
-        ...(current < 15 ? fifteenthSchema : []),
-        ...sixteenthSchema,
+        ...(current < 15 || preview ? fifteenthSchema : []),
+        ...(current < 16 && !preview ? sixteenthSchema : []),
+        ...(preview && current === 16 ? ["PRAGMA user_version=17"] : seventeenthSchema),
       ];
       yield* write(
         Effect.gen(function* () {

@@ -41,7 +41,7 @@ import { exportPartyGraph } from './PartyExport.driver'
 import { makeFaceDriver } from './PartyFaces.driver'
 import { makePartyFolders } from './PartyFolders.driver'
 import { makePartyLinks } from './PartyLinks.driver'
-import { linkedMapAccounts, makeMapQueuePort } from './PartyMapQueue.driver'
+import { canMapProfile, linkedMapAccounts, makeMapQueuePort } from './PartyMapQueue.driver'
 import { pathFailure } from './PartyPathFailure'
 import { makeAccountPictures, makePartyPortraits } from './PartyPortrait.driver'
 import { lendLibrary, partyRouteHost, subscriptionProfile } from './PartyRoutes.driver'
@@ -129,6 +129,7 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
     mapQueue: makePartyMapQueue(
       makeMapQueuePort({
         accounts: linkedMapAccounts,
+        canMap: canMapProfile,
         closing,
         engine: downloadEngine,
         file: join(userData, 'map-queue.json'),
