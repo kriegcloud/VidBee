@@ -275,3 +275,69 @@ it.live("moves the focus into the edit dialog and back to the channel", () =>
     expect(document.activeElement).toBe(alpha);
   })
 );
+
+it.live("asks before it removes a subscription", () => {
+  let answer = () => undefined;
+  const remove = vi.fn(() => Effect.promise(() => new Promise((resolve) => (answer = resolve))));
+  return mounted({ rows, session: { remove } }, async ({ state }) => {
+    const alpha = channel("Alpha Channel");
+    const ask = async () => {
+      await openMenu(alpha);
+      await click(menuItem(text.actions.remove));
+      await settle(300);
+    };
+    const dialog = () => document.querySelector('[role="dialog"]');
+    await ask();
+    expect(dialog().textContent).toContain("Remove “Alpha Channel”?");
+    expect(dialog().textContent).toContain(text.removeDescription);
+    expect(document.activeElement).toBe(button(en.download.cancel));
+    await click(button(en.download.cancel));
+    await settle(300);
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(alpha);
+
+    await ask();
+    await act(async () =>
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Escape" })
+      )
+    );
+    await settle(300);
+    expect(dialog()).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
+
+    await ask();
+    await act(async () => {
+      button(text.removeConfirm).click();
+      button(text.removeConfirm).click();
+    });
+    expect(remove).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledWith("a");
+    expect(button(text.removeConfirm).disabled).toBe(true);
+    expect(button(en.download.cancel).disabled).toBe(true);
+    await act(async () => state.writeView([rows[1]]));
+    answer(true);
+    await settle(300);
+    expect(dialog()).toBeNull();
+    expect(toast.success).toHaveBeenCalledWith(text.notifications.removed);
+    expect(document.activeElement).toBe(channel("Beta Channel"));
+  });
+});
+
+it.live("keeps the question open with the error when removing fails", () => {
+  const remove = vi.fn(() => Effect.fail(new Error("locked")));
+  return mounted({ rows: [rows[0]], session: { remove } }, async ({ state }) => {
+    await openMenu(channel("Alpha Channel"));
+    await click(menuItem(text.actions.remove));
+    await settle(300);
+    await click(button(text.removeConfirm));
+    const alert = () => document.querySelector('[role="dialog"] [role="alert"]');
+    expect(alert().textContent).toBe(text.notifications.removeError);
+    expect(document.activeElement).toBe(button(text.removeConfirm));
+    remove.mockImplementation(() => Effect.sync(() => state.writeView([])));
+    await click(button(text.removeConfirm));
+    await settle(300);
+    expect(remove).toHaveBeenCalledTimes(2);
+    expect(document.activeElement).toBe(button(text.add.title));
+  });
+});

@@ -1463,6 +1463,9 @@
     "never": "Nunca",
     "loading": "Carregando assinaturas…",
     "loadFailed": "Não foi possível carregar suas assinaturas.",
+    "removeTitle": "Remover “{{name}}”?",
+    "removeDescription": "A lista de itens encontrados desta assinatura também é apagada. Os arquivos baixados continuam no disco.",
+    "removeConfirm": "Remover assinatura",
     "empty": "Ainda não há assinaturas. \nAdicione seus canais favoritos para iniciar o download automático.",
     "edit": {
       "title": "Editar {{name}}",

@@ -1463,6 +1463,9 @@
     "never": "绝不",
     "loading": "正在加载订阅…",
     "loadFailed": "无法加载订阅。",
+    "removeTitle": "要移除“{{name}}”吗？",
+    "removeDescription": "为此订阅找到的项目列表也会被删除。已下载的文件会保留在磁盘上。",
+    "removeConfirm": "移除订阅",
     "empty": "还没有订阅。\n添加您喜爱的频道以开始自动下载。",
     "edit": {
       "title": "编辑{{name}}",

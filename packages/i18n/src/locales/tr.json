@@ -1463,6 +1463,9 @@
     "never": "Asla",
     "loading": "Abonelikler yükleniyor…",
     "loadFailed": "Abonelikleriniz yüklenemedi.",
+    "removeTitle": "“{{name}}” kaldırılsın mı?",
+    "removeDescription": "Bu abonelik için bulunan öğelerin listesi de silinir. İndirilen dosyalar diskte kalır.",
+    "removeConfirm": "Aboneliği kaldır",
     "empty": "Henüz abonelik yok. Otomatik indirmeyi başlatmak için favori kanallarınızı ekleyin.",
     "edit": {
       "title": "{{name}} düzenle",

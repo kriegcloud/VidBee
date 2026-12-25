@@ -1463,6 +1463,9 @@
     "never": "絕不",
     "loading": "正在載入訂閱…",
     "loadFailed": "無法載入訂閱。",
+    "removeTitle": "要移除「{{name}}」嗎？",
+    "removeDescription": "為此訂閱找到的項目清單也會被刪除。已下載的檔案會保留在磁碟上。",
+    "removeConfirm": "移除訂閱",
     "empty": "還沒有訂閱。添加您喜愛的頻道以開始自動下載。",
     "edit": {
       "title": "編輯{{name}}",

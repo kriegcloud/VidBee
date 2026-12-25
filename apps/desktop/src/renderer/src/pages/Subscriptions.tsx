@@ -18,6 +18,14 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger
 } from '@renderer/components/ui/context-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@renderer/components/ui/dialog'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renderer/components/ui/hover-card'
 import { RemoteImage } from '@renderer/components/ui/remote-image'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
@@ -157,14 +165,9 @@ function SubscriptionTab({
     await onUpdate({ enabled: checked })
   }
 
-  const handleRemove = async () => {
-    try {
-      await onRemove()
-      toast.success(t('subscriptions.notifications.removed'))
-    } catch (error) {
-      logger.error('Failed to remove subscription:', error)
-      toast.error(t('subscriptions.notifications.removeError'))
-    }
+  const handleRemove = () => {
+    openingDialog.current = true
+    onRemove()
   }
 
   const handleEdit = () => {
@@ -189,6 +192,7 @@ function SubscriptionTab({
                   'flex h-auto w-20 shrink-0 grow-0 flex-col items-center gap-1 rounded-2xl px-2 py-2 transition-all hover:opacity-80',
                   isActive && 'bg-muted/45'
                 )}
+                data-subscription-id={subscription.id}
                 onClick={onSelect}
                 ref={buttonRef}
                 type="button"
@@ -265,7 +269,7 @@ function SubscriptionTab({
               : t('subscriptions.actions.enable')}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem onClick={() => void handleRemove()} variant="destructive">
+          <ContextMenuItem onClick={handleRemove} variant="destructive">
             <Trash2 className="h-4 w-4" />
             {t('subscriptions.actions.remove')}
           </ContextMenuItem>
@@ -304,6 +308,9 @@ export function Subscriptions() {
   const [selectedTab, setSelectedTab] = useState<string | null>(null)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const [retrying, setRetrying] = useState(false)
+  const [removal, setRemoval] = useState<{ open: boolean; subscription: SubscriptionView }>()
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const addButtonRef = useRef<HTMLButtonElement>(null)
 
   const retryLoad = async () => {
     setRetrying(true)
@@ -492,6 +499,20 @@ export function Subscriptions() {
     (subscription) => subscription.id === selectedTab
   )
   const selectedUrl = profileUrls[selectedIndex]
+
+  /** Focus a channel's button, or the add button when that channel is gone. */
+  const focusChannel = (id: string | undefined) => {
+    const tabs = tabsRef.current?.querySelectorAll<HTMLElement>('[data-subscription-id]') ?? []
+    const tab = [...tabs].find((node) => node.dataset.subscriptionId === id)
+    const target = tab ?? addButtonRef.current
+    target?.focus()
+  }
+
+  /** The channel that takes the focus once this one is gone. */
+  const neighborId = (id: string) => {
+    const index = sortedSubscriptions.findIndex((subscription) => subscription.id === id)
+    return (sortedSubscriptions[index + 1] ?? sortedSubscriptions[index - 1])?.id
+  }
   const selectedProfile = selectedUrl ? shortcuts?.get(selectedUrl) : undefined
 
   return (
@@ -499,7 +520,7 @@ export function Subscriptions() {
       {/* Channel Tabs Header */}
       <div className="flex shrink-0 flex-row pr-6 pb-6 pl-6">
         <ScrollArea className="min-w-0 flex-1" orientation="horizontal" viewportClassName="h-auto">
-          <div className="flex h-auto w-auto justify-start">
+          <div className="flex h-auto w-auto justify-start" ref={tabsRef}>
             <SubscriptionAllTab
               isActive={selectedTab === null}
               onSelect={() => setSelectedTab(null)}
@@ -509,7 +530,7 @@ export function Subscriptions() {
                 isActive={subscription.id === selectedTab}
                 key={subscription.id}
                 onRefresh={() => handleRefreshSubscription(subscription.id, subscription.title)}
-                onRemove={() => removeSubscription(subscription.id)}
+                onRemove={() => setRemoval({ open: true, subscription })}
                 onSelect={() => setSelectedTab(subscription.id)}
                 onUpdate={(data) => handleUpdateSubscription(subscription.id, data)}
                 partyProfile={shortcuts?.get(profileUrls[index] ?? '')}
@@ -528,6 +549,7 @@ export function Subscriptions() {
         <Button
           className="flex h-auto min-w-20 shrink-0 grow-0 flex-col items-center gap-1 rounded-2xl bg-transparent px-2 py-2 transition-all"
           onClick={() => setAddDialogOpen(true)}
+          ref={addButtonRef}
           variant="ghost"
         >
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-muted-foreground/40 border-dashed transition-colors">
@@ -584,6 +606,17 @@ export function Subscriptions() {
         onSave={handleCreateSubscription}
         open={addDialogOpen}
       />
+      {removal && (
+        <RemoveSubscriptionDialog
+          key={removal.subscription.id}
+          neighborId={neighborId}
+          onClose={() => setRemoval({ ...removal, open: false })}
+          onFocusChannel={focusChannel}
+          onRemove={removeSubscription}
+          open={removal.open}
+          subscription={removal.subscription}
+        />
+      )}
     </div>
   )
 }
@@ -624,12 +657,124 @@ function SubscriptionListNotice({
   )
 }
 
+/** Ask before a subscription and its list of found items are deleted. */
+function RemoveSubscriptionDialog({
+  neighborId,
+  onClose,
+  onFocusChannel,
+  onRemove,
+  open,
+  subscription
+}: {
+  neighborId: (id: string) => string | undefined
+  onClose: () => void
+  onFocusChannel: (id: string | undefined) => void
+  onRemove: (id: string) => Promise<void>
+  open: boolean
+  subscription: SubscriptionView
+}) {
+  const { t } = useTranslation()
+  const [removing, setRemoving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const started = useRef(false)
+  const focusId = useRef<string | undefined>(subscription.id)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const removeRef = useRef<HTMLButtonElement>(null)
+  const name = subscription.title || t('subscriptions.labels.unknown')
+
+  useEffect(() => {
+    // The buttons were disabled, which dropped the focus.
+    if (failed) {
+      removeRef.current?.focus()
+    }
+  }, [failed])
+
+  const close = () => {
+    setFailed(false)
+    onClose()
+  }
+
+  const remove = async () => {
+    // A second click can arrive before the buttons are disabled.
+    if (started.current) {
+      return
+    }
+    started.current = true
+    setRemoving(true)
+    setFailed(false)
+    const next = neighborId(subscription.id)
+    try {
+      await onRemove(subscription.id)
+      focusId.current = next
+      toast.success(t('subscriptions.notifications.removed'))
+      close()
+    } catch (error) {
+      logger.error('Failed to remove subscription:', error)
+      setFailed(true)
+    }
+    started.current = false
+    setRemoving(false)
+  }
+
+  return (
+    <Dialog
+      onOpenChange={(isOpen) => {
+        if (!(isOpen || started.current)) {
+          close()
+        }
+      }}
+      open={open}
+    >
+      <DialogContent
+        initialFocus={cancelRef}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          onFocusChannel(focusId.current)
+        }}
+        showCloseButton={false}
+      >
+        <DialogHeader>
+          <DialogTitle className="break-words leading-snug">
+            {t('subscriptions.removeTitle', { name })}
+          </DialogTitle>
+          <DialogDescription>{t('subscriptions.removeDescription')}</DialogDescription>
+        </DialogHeader>
+        {failed && (
+          <p className="text-destructive text-sm" role="alert">
+            {t('subscriptions.notifications.removeError')}
+          </p>
+        )}
+        <DialogFooter>
+          <Button
+            disabled={removing}
+            onClick={close}
+            ref={cancelRef}
+            type="button"
+            variant="outline"
+          >
+            {t('download.cancel')}
+          </Button>
+          <Button
+            disabled={removing}
+            onClick={() => void remove()}
+            ref={removeRef}
+            type="button"
+            variant="destructive"
+          >
+            {t('subscriptions.removeConfirm')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 interface SubscriptionTabProps {
   partyProfile?: Profile
   subscription: SubscriptionView
   isActive: boolean
   onRefresh: () => Promise<void>
-  onRemove: () => Promise<void>
+  onRemove: () => void
   onSelect: () => void
   onUpdate: (data: SubscriptionRuleUpdateForm) => Promise<boolean>
 }

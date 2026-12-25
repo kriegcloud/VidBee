@@ -1463,6 +1463,9 @@
     "never": "Nunca",
     "loading": "Cargando suscripciones…",
     "loadFailed": "No se han podido cargar tus suscripciones.",
+    "removeTitle": "¿Eliminar «{{name}}»?",
+    "removeDescription": "También se borra la lista de elementos encontrados para esta suscripción. Los archivos descargados se conservan en el disco.",
+    "removeConfirm": "Eliminar suscripción",
     "empty": "Aún no hay suscripciones. Agrega tus canales favoritos para comenzar a descargar automáticamente.",
     "edit": {
       "title": "Editar {{name}}",

@@ -1463,6 +1463,9 @@
     "never": "Nie",
     "loading": "Abonnements werden geladen …",
     "loadFailed": "Abonnements konnten nicht geladen werden.",
+    "removeTitle": "„{{name}}“ entfernen?",
+    "removeDescription": "Die Liste der gefundenen Beiträge dieses Abonnements wird ebenfalls gelöscht. Heruntergeladene Dateien bleiben auf der Festplatte.",
+    "removeConfirm": "Abonnement entfernen",
     "empty": "Noch keine Abonnements. Fügen Sie Ihre Lieblingskanäle hinzu, um mit dem automatischen Download zu beginnen.",
     "edit": {
       "title": "{{name}} bearbeiten",

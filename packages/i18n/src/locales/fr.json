@@ -1463,6 +1463,9 @@
     "never": "Jamais",
     "loading": "Chargement des abonnements…",
     "loadFailed": "Impossible de charger vos abonnements.",
+    "removeTitle": "Supprimer « {{name}} » ?",
+    "removeDescription": "La liste des éléments trouvés pour cet abonnement est également supprimée. Les fichiers téléchargés restent sur le disque.",
+    "removeConfirm": "Supprimer l’abonnement",
     "empty": "Aucun abonnement pour l'instant. \nAjoutez vos chaînes préférées pour lancer le téléchargement automatique.",
     "edit": {
       "title": "Modifier {{name}}",

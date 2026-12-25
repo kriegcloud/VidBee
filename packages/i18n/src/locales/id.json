@@ -1463,6 +1463,9 @@
     "never": "Tidak pernah",
     "loading": "Memuat langganan…",
     "loadFailed": "Langganan Anda tidak dapat dimuat.",
+    "removeTitle": "Hapus “{{name}}”?",
+    "removeDescription": "Daftar item yang ditemukan untuk langganan ini juga dihapus. File yang sudah diunduh tetap ada di disk.",
+    "removeConfirm": "Hapus langganan",
     "empty": "Belum ada berlangganan. Tambahkan saluran favorit Anda untuk mulai mengunduh otomatis.",
     "edit": {
       "title": "Edit {{name}}",
