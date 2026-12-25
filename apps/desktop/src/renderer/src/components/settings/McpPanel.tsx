@@ -22,9 +22,10 @@ import { ipcServices } from '@renderer/lib/ipc'
 import { logger } from '@renderer/lib/logger'
 import type { DesktopMcpCapabilityGroup, DesktopMcpStatus } from '@shared/mcp'
 import { Copy } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { LoadFailedRow } from './LoadFailedRow'
 import { McpCapabilities } from './McpCapabilities'
 
 /** Configure external access with the same settings rows and controls as the rest of Desktop. */
@@ -34,26 +35,45 @@ export function McpPanel() {
   const [capabilities, setCapabilities] = useState<DesktopMcpCapabilityGroup[]>([])
   const [configOpen, setConfigOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const latestLoad = useRef(0)
+
+  /** Load access and capabilities together. Only the latest attempt may change the panel. */
+  const load = useCallback(async (): Promise<void> => {
+    const attempt = ++latestLoad.current
+    try {
+      const [next, groups] = await Promise.all([
+        ipcServices.mcp.getStatus(),
+        ipcServices.mcp.getCapabilities()
+      ])
+      if (attempt === latestLoad.current) {
+        setStatus(next)
+        setCapabilities(groups)
+        setLoadFailed(false)
+      }
+    } catch (error) {
+      logger.error('Failed to load MCP settings:', error)
+      if (attempt === latestLoad.current) {
+        setLoadFailed(true)
+      }
+    }
+  }, [])
 
   useEffect(() => {
-    let disposed = false
-    void Promise.all([ipcServices.mcp.getStatus(), ipcServices.mcp.getCapabilities()])
-      .then(([next, groups]) => {
-        if (!disposed) {
-          setStatus(next)
-          setCapabilities(groups)
-        }
-      })
-      .catch((error) => {
-        logger.error('Failed to load MCP settings:', error)
-        if (!disposed) {
-          toast.error(t('settings.mcp.error'))
-        }
-      })
+    void load()
     return () => {
-      disposed = true
+      latestLoad.current++
     }
-  }, [t])
+  }, [load])
+
+  useEffect(() => {
+    if (!loadFailed) {
+      return
+    }
+    // A settings change shows that the main process answers again.
+    const listener = window.api.on('settings:changed', () => void load())
+    return () => window.api.removeListener('settings:changed', listener)
+  }, [load, loadFailed])
 
   /** Persist an explicit access change or revoke the current token. */
   async function update(enabled?: boolean) {
@@ -87,6 +107,15 @@ export function McpPanel() {
 
   return (
     <div className="space-y-6" data-testid="mcp-settings">
+      {loadFailed ? (
+        <LoadFailedRow
+          message={t('settings.mcp.loadError')}
+          onRetry={() => {
+            setLoadFailed(false)
+            void load()
+          }}
+        />
+      ) : null}
       <ItemGroup>
         <Item variant="muted">
           <ItemContent className="min-w-0">
@@ -149,7 +178,7 @@ export function McpPanel() {
           </ItemActions>
         </Item>
       </ItemGroup>
-      <McpCapabilities groups={capabilities} loading={!status} />
+      {loadFailed ? null : <McpCapabilities groups={capabilities} loading={!status} />}
       <Dialog onOpenChange={setConfigOpen} open={configOpen}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>

@@ -122,7 +122,7 @@ export function SkillDetailsDialog({
             </h3>
             {suggestions.map((suggestion) => (
               <Button
-                className="h-auto justify-start whitespace-normal px-3 py-2 text-left font-normal"
+                className="h-auto justify-start whitespace-normal px-3 py-2 text-start font-normal"
                 disabled={!canTry}
                 key={suggestion}
                 onClick={() => trySuggestion(suggestion)}
@@ -138,7 +138,7 @@ export function SkillDetailsDialog({
             ) : null}
           </section>
           <DialogFooter>
-            <div className="flex gap-1 sm:mr-auto">
+            <div className="flex gap-1 sm:me-auto">
               {onCustomize ? (
                 <Button onClick={() => void onCustomize()} type="button" variant="outline">
                   <CopyPlus />
