@@ -31,11 +31,25 @@ export function newerAgentThread(current: AgentThread | null, incoming: AgentThr
   return acceptAgentThread(current, incoming)
 }
 
+/** A failure the chat shows: one translated sentence, with the original text for a bug report. */
+export interface AgentChatError {
+  detail?: string
+  kind: 'action' | 'load' | 'send'
+  message: string
+}
+
+const errorText = (failure: unknown): string =>
+  failure instanceof Error ? failure.message : String(failure)
+
 /** Connect one persistent agent thread to IPC while rejecting responses for a previous tab. */
 export function useAgentChat(downloadId: string, promptId: string, threadId?: string | null) {
-  const { t } = useTranslation()
+  const { t: translate } = useTranslation()
+  // A language change must not reload the conversation.
+  const translateRef = useRef(translate)
+  translateRef.current = translate
+  const t = useCallback((key: string): string => translateRef.current(key), [])
   const [thread, setThread] = useState<AgentThread | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<AgentChatError | null>(null)
   const [hydrated, setHydrated] = useState(false)
   const [sending, setSending] = useState(false)
   const [attaching, setAttaching] = useState(false)
@@ -45,6 +59,7 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
   currentIdentity.current = identity
   const snapshotRef = useRef<AgentThread | null>(null)
   const acceptRef = useRef<(incoming: AgentThread) => void>(() => {})
+  const restoreRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     let disposed = false
@@ -115,6 +130,7 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
           if (disposed) {
             return
           }
+          setError((current) => (current?.kind === 'load' ? null : current))
           if (incoming) {
             knownThreadId ??= incoming.id
             accept(incoming)
@@ -139,7 +155,7 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
             followUpUsed: false,
             coveredSeq: recovery.observedSeq
           }
-          setError(failure instanceof Error ? failure.message : String(failure))
+          setError({ kind: 'load', message: t('agentChat.loadFailed'), detail: errorText(failure) })
           setHydrated(true)
         })
     }
@@ -199,17 +215,26 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
       recovery = resetAgentRecovery(recovery)
       ensureRecovery('refresh')
     }
+    restoreRef.current = restore
     restore()
     window.addEventListener('focus', restore)
     window.addEventListener('online', restore)
     return () => {
       disposed = true
       acceptRef.current = () => {}
+      restoreRef.current = () => {}
       ipcEvents.removeListener('ai:agent-event', listener)
       window.removeEventListener('focus', restore)
       window.removeEventListener('online', restore)
     }
-  }, [downloadId, promptId, threadId])
+  }, [downloadId, promptId, t, threadId])
+
+  /** Load the conversation again after a failure. Without a thread, show the loading state. */
+  const retryLoad = useCallback((): void => {
+    setError(null)
+    setHydrated(snapshotRef.current !== null)
+    restoreRef.current()
+  }, [])
 
   /** Resolve a pending management-tool approval from the activity rail. */
   const decideTool = useCallback(
@@ -249,7 +274,7 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
         return true
       } catch (failure) {
         if (currentIdentity.current === identity) {
-          setError(failure instanceof Error ? failure.message : String(failure))
+          setError({ kind: 'send', message: t('agentChat.sendFailed'), detail: errorText(failure) })
         }
         return false
       } finally {
@@ -258,7 +283,7 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
         }
       }
     },
-    [downloadId, promptId, identity, sending]
+    [downloadId, promptId, identity, sending, t]
   )
 
   /** Persist picked, pasted or removed image drafts before updating the composer. */
@@ -287,7 +312,10 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
         }
       } catch {
         if (currentIdentity.current === identity) {
-          setError(t(imageId ? 'agentChat.imageRemoveFailed' : 'agentChat.imageSelectionFailed'))
+          setError({
+            kind: 'action',
+            message: t(imageId ? 'agentChat.imageRemoveFailed' : 'agentChat.imageSelectionFailed')
+          })
         }
       } finally {
         if (currentIdentity.current === identity) {
@@ -311,10 +339,10 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
       }
     } catch (failure) {
       if (currentIdentity.current === identity) {
-        setError(String(failure))
+        setError({ kind: 'action', message: t('agentChat.actionFailed'), detail: errorText(failure) })
       }
     }
-  }, [identity])
+  }, [identity, t])
 
   /** Reload model thinking capabilities after the Composer provider changes. */
   const reloadThinkingOptions = useCallback(async (): Promise<void> => {
@@ -339,11 +367,11 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
         }
       } catch (failure) {
         if (currentIdentity.current === identity) {
-          setError(String(failure))
+          setError({ kind: 'action', message: t('agentChat.actionFailed'), detail: errorText(failure) })
         }
       }
     },
-    [identity]
+    [identity, t]
   )
   /** Save next-message effort in the shared thread so both clients display the same choice. */
   const setThinkingLevel = useCallback(
@@ -359,11 +387,11 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
         }
       } catch (failure) {
         if (currentIdentity.current === identity) {
-          setError(String(failure))
+          setError({ kind: 'action', message: t('agentChat.actionFailed'), detail: errorText(failure) })
         }
       }
     },
-    [identity]
+    [identity, t]
   )
   return {
     thread:
@@ -373,6 +401,7 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
         : null,
     hydrated,
     error,
+    retryLoad,
     sending,
     attaching,
     thinkingOptions,

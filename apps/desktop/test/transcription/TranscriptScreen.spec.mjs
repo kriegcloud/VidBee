@@ -31,6 +31,15 @@ it.live(
         const host = window.document.createElement('div')
         window.document.body.append(host)
         const root = createRoot(host)
+        const wideLayout = Object.assign(new EventTarget(), { matches: true })
+        const matchMedia = window.matchMedia.bind(window)
+        vi.stubGlobal('matchMedia', (query) =>
+          query === '(min-width: 1024px)' ? wideLayout : matchMedia(query)
+        )
+        const turnSplit = () => {
+          wideLayout.matches = !wideLayout.matches
+          wideLayout.dispatchEvent(new Event('change'))
+        }
         const legacyTranscriptCalls = []
         const legacyTranscriptEvents = []
         let creditRefreshes = 0
@@ -313,7 +322,7 @@ it.live(
             (button) =>
               button.hasAttribute('data-caption-token') || button.textContent === 'Fresh B body'
           )
-        const commit = Effect.fnUntraced(function* (text) {
+        const openEditor = Effect.fnUntraced(function* () {
           yield* until(() => textButton()._tag === 'Some', 'caption edit button')
           const target = textButton()
           if (target._tag === 'None') {
@@ -321,6 +330,8 @@ it.live(
           }
           target.value.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }))
           yield* until(() => editor() !== null, 'caption editor opened')
+        })
+        const commit = Effect.fnUntraced(function* (text) {
           const textarea = editor()
           if (textarea === null) {
             throw new Error('Missing caption editor')
@@ -338,27 +349,21 @@ it.live(
           textarea.dispatchEvent(
             new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
           )
-          yield* until(() => editor() === null, 'caption editor closed')
+          yield* until(() => editor()?.disabled === true, 'caption editor saving')
         })
+        yield* openEditor()
         yield* commit('First caption edit')
         yield* until(() => count('Transcript.UpdateSegment'), 'first edit dispatched')
-        yield* commit('Second caption edit')
-        yield* until(() => count('Transcript.UpdateSegment', 2), 'second edit dispatched')
         const firstEdit = world.request('Transcript.UpdateSegment')
-        const secondEdit = world.request('Transcript.UpdateSegment', 1)
         expect(firstEdit.payload).toMatchObject({
           downloadId: 'b',
           segmentId: 's',
           text: 'First caption edit'
         })
-        expect(secondEdit.payload).toMatchObject({
-          downloadId: 'b',
-          segmentId: 's',
-          text: 'Second caption edit'
-        })
-        secondEdit.reply(completion({ value: loaded(2, 'Second caption edit') }))
+        // A blur while the save runs must not send the edit again.
+        editor().dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }))
         yield* tick
-        expect(toastError).not.toHaveBeenCalled()
+        expect(count('Transcript.UpdateSegment', 2)).toBe(false)
         firstEdit.reply({
           exit: {
             _tag: 'Failure',
@@ -371,6 +376,35 @@ it.live(
           cuts: []
         })
         yield* until(() => toastError.mock.calls.length === 1)
+        // The failed edit stays open with its text, and Enter tries again.
+        yield* until(() => editor()?.disabled === false, 'caption editor open after failure')
+        expect(editor().value).toBe('First caption edit')
+        expect(host.querySelector('[data-testid="transcript-caption-error"]')).not.toBeNull()
+        // Another window width turns the split around the same editor, player and tabs.
+        const orientation = () =>
+          host.querySelector('[data-slot="resizable-handle"]').getAttribute('aria-orientation')
+        const before = orientation()
+        const openEdit = editor()
+        turnSplit()
+        yield* until(
+          () => orientation() !== before,
+          'split turned to the other orientation'
+        )
+        expect(editor()).toBe(openEdit)
+        expect(editor().value).toBe('First caption edit')
+        turnSplit()
+        yield* until(() => orientation() === before, 'split turned back')
+        yield* commit('Second caption edit')
+        yield* until(() => count('Transcript.UpdateSegment', 2), 'second edit dispatched')
+        const secondEdit = world.request('Transcript.UpdateSegment', 1)
+        expect(secondEdit.payload).toMatchObject({
+          downloadId: 'b',
+          segmentId: 's',
+          text: 'Second caption edit'
+        })
+        secondEdit.reply(completion({ value: loaded(2, 'Second caption edit') }))
+        yield* until(() => editor() === null, 'caption editor closed after the save')
+        expect(toastError).toHaveBeenCalledOnce()
 
         store.set(reading.transcriptBilingualPreferencesAtom, {
           b: { enabled: true, secondaryKey: 'es' }
