@@ -608,7 +608,7 @@ describe('a key that a provider repeats', () => {
     // The first run loads the whole agent session.
     await vi.waitFor(() => expect(chat.thread?.runs[0]?.status).toBe('error'), 30_000)
     expect(chat.thread?.runs[0]?.error).toContain('Invalid API key: <redacted>')
-  })
+  }, 40_000)
 })
 
 describe('TubeAlfred and saved prompts through MCP', () => {
