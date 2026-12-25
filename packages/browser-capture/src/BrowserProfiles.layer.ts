@@ -1261,7 +1261,9 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         else yield* timing.turn("profile.stop.noContext");
       });
       return BrowserProfiles.of({
-        lastResponseAt: (url) => Effect.sync(() => (active?.profileUrl === url ? active.lastResponseAt : undefined)),
+        lastResponseAt: Effect.fn("BrowserProfiles.lastResponseAt")((url: string) =>
+          Effect.sync(() => (active?.profileUrl === url ? active.lastResponseAt : undefined))
+        ),
         mapping: Effect.sync(() => active !== null),
         get,
         list: list(),
