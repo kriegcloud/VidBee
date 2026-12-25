@@ -207,8 +207,9 @@ it.each(['dialog', 'sheet'])('keeps the focus in a %s that a menu item opened', 
   expect(document.activeElement).toBe(button('Open'))
 })
 
-it('keeps the focus in a dialog that a context menu opened', async () => {
-  await render(h(MenuPage, { kind: 'dialog' }))
+it.each(['dialog', 'sheet'])('keeps the focus in a %s that a context menu opened', async (kind) => {
+  await render(h(MenuPage, { kind }))
+  // The menu of a row opens this way from its own button.
   await act(async () => button('Open').focus())
   await act(async () =>
     slot('context-menu-trigger').dispatchEvent(
@@ -217,7 +218,10 @@ it('keeps the focus in a dialog that a context menu opened', async () => {
   )
   await settle()
   await click(menuItem('Ask'))
-  expect(slot('dialog-content').contains(document.activeElement)).toBe(true)
+  expect(slot(`${kind}-content`).contains(document.activeElement)).toBe(true)
+  await click(slot(`${kind}-content`).querySelector('button'))
+  expect(slot(`${kind}-content`)).toBe(null)
+  expect(document.activeElement).toBe(button('Open'))
 })
 
 it('gives the focus back to the button of a menu that opened nothing', async () => {

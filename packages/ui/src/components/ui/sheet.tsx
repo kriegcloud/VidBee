@@ -3,7 +3,7 @@ import { XIcon } from 'lucide-react'
 import { type ComponentProps, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
-import { useMenuButton } from '../../lib/menu-focus'
+import { useMenuOpener } from '../../lib/menu-focus'
 
 function Sheet({ ...props }: ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -50,7 +50,7 @@ function SheetContent({
   side?: 'top' | 'right' | 'bottom' | 'left'
 }) {
   const { t } = useTranslation()
-  const { dialogRef, menuButton } = useMenuButton(ref)
+  const { dialogRef, menuOpener } = useMenuOpener(ref)
   const openedFrom = useRef<Element | null>(null)
 
   return (
@@ -72,7 +72,7 @@ function SheetContent({
         data-slot="sheet-content"
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
-          const opener = menuButton ?? openedFrom.current
+          const opener = menuOpener ?? openedFrom.current
           if (!event.defaultPrevented && opener instanceof HTMLElement) {
             event.preventDefault()
             opener.focus()

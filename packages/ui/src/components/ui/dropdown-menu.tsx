@@ -2,7 +2,7 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
 import type * as React from 'react'
 import { cn } from '../../lib/cn'
-import { keepFocusInDialog } from '../../lib/menu-focus'
+import { useMenuFocus } from '../../lib/menu-focus'
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
@@ -24,8 +24,10 @@ function DropdownMenuContent({
   className,
   sideOffset = 4,
   onCloseAutoFocus,
+  ref,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  const menuFocus = useMenuFocus(ref, onCloseAutoFocus)
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
@@ -34,10 +36,8 @@ function DropdownMenuContent({
           className
         )}
         data-slot="dropdown-menu-content"
-        onCloseAutoFocus={(event) => {
-          onCloseAutoFocus?.(event)
-          keepFocusInDialog(event)
-        }}
+        onCloseAutoFocus={menuFocus.onCloseAutoFocus}
+        ref={menuFocus.menuRef}
         sideOffset={sideOffset}
         {...props}
       />

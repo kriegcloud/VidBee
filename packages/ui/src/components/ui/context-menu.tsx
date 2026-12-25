@@ -2,7 +2,7 @@ import * as ContextMenuPrimitive from '@radix-ui/react-context-menu'
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
 import type * as React from 'react'
 import { cn } from '../../lib/cn'
-import { keepFocusInDialog } from '../../lib/menu-focus'
+import { useMenuFocus } from '../../lib/menu-focus'
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
@@ -75,8 +75,10 @@ function ContextMenuSubContent({
 function ContextMenuContent({
   className,
   onCloseAutoFocus,
+  ref,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
+  const menuFocus = useMenuFocus(ref, onCloseAutoFocus)
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
@@ -85,10 +87,8 @@ function ContextMenuContent({
           className
         )}
         data-slot="context-menu-content"
-        onCloseAutoFocus={(event) => {
-          onCloseAutoFocus?.(event)
-          keepFocusInDialog(event)
-        }}
+        onCloseAutoFocus={menuFocus.onCloseAutoFocus}
+        ref={menuFocus.menuRef}
         {...props}
       />
     </ContextMenuPrimitive.Portal>
