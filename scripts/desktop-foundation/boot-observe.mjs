@@ -85,8 +85,10 @@ export async function bootObservations(onlyMode) {
     if(mode==='renderer-first')ipcMain.emit('app:renderer-ready',{sender:window.webContents})
     window.emit('ready-to-show');visibility.push(window.visible)
     if(mode==='fallback'){window.webContents.emit('did-finish-load');for(const timer of timers.filter(t=>t.ms===5000))timer.fn()}else ipcMain.emit('app:renderer-ready',{sender:window.webContents});visibility.push(window.visible)
-    const beforeMaximize=trace.filter(row=>row[0]==='send'&&['window-maximized','window-unmaximized'].includes(row[1])).length
-    window.emit('maximize');window.emit('unmaximize');assert.equal(trace.filter(row=>row[0]==='send'&&['window-maximized','window-unmaximized'].includes(row[1])).length,beforeMaximize)
+    // The window state events are asserted here and kept out of the recorded trace.
+    const beforeMaximize=trace.length
+    window.emit('maximize');window.emit('unmaximize')
+    assert.deepEqual(trace.splice(beforeMaximize),[['send','window-maximized'],['send','window-unmaximized']])
     app.emit('window-all-closed')
     const event=()=>({preventDefault:record('preventDefault')})
     if(mode==='renderer-failure')window.webContents.emit('unresponsive')
