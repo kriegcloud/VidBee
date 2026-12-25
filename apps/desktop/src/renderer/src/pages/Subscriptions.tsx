@@ -1129,7 +1129,7 @@ function FeedCard({
               </div>
             )}
             <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/70 via-black/5 to-transparent" />
-            <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/60 py-1 pr-3 pl-1 font-medium text-white text-xs backdrop-blur">
+            <div className="absolute start-3 top-3 flex items-center gap-2 rounded-full bg-black/60 py-1 ps-1 pe-3 font-medium text-white text-xs backdrop-blur">
               {subscription.coverUrl ? (
                 <div className="h-6 w-6 overflow-hidden rounded-full border border-white/40">
                   <RemoteImage
@@ -1147,23 +1147,26 @@ function FeedCard({
                 {subscription.title || t('subscriptions.labels.unknown')}
               </span>
             </div>
-            <div className="absolute bottom-3 left-3 font-medium text-white text-xs">
-              {formatDateTime(item.publishedAt, i18n.language)}
+            {/* One row, so that a long status moves above the date instead of covering it. */}
+            <div className="absolute inset-x-3 bottom-3 flex flex-wrap-reverse items-center justify-between gap-x-2 gap-y-1">
+              <span className="font-medium text-white text-xs">
+                {formatDateTime(item.publishedAt, i18n.language)}
+              </span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Badge
+                    className={cn(
+                      'ms-auto rounded-full text-white text-xs backdrop-blur',
+                      itemBadgeClass(itemStatus)
+                    )}
+                    variant="secondary"
+                  >
+                    {badgeLabel}
+                  </Badge>
+                </TooltipTrigger>
+                <TooltipContent>{tooltipLabel}</TooltipContent>
+              </Tooltip>
             </div>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Badge
-                  className={cn(
-                    'absolute right-3 bottom-3 rounded-full text-white text-xs backdrop-blur',
-                    itemBadgeClass(itemStatus)
-                  )}
-                  variant="secondary"
-                >
-                  {badgeLabel}
-                </Badge>
-              </TooltipTrigger>
-              <TooltipContent>{tooltipLabel}</TooltipContent>
-            </Tooltip>
           </div>
           <div className="flex flex-1 flex-col gap-2 px-3 py-2">
             {item.url ? (
