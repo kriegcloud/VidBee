@@ -205,6 +205,7 @@ const uiStubNames = [
   "RadioGroup",
   "RadioGroupItem",
   "TabItem",
+  "TabPanel",
   "TabsList",
   "DownloadPlatformIcon",
   "DownloadRecordContextMenuItems",
@@ -219,7 +220,7 @@ const pass=(tag)=>(props)=>{
  const {children,onClick,onValueChange,onCheckedChange,onToggle,onChange,value,checked,label,...rest}=props||{};
  const choice=React.useContext(Choice);
  const dialogOpen=React.useContext(DialogOpen);
- if(tag==="Select"||tag==="Tabs"||tag==="RadioGroup")
+ if(tag==="Select"||tag==="Tabs"||tag==="RadioGroup"||tag==="DropdownMenuRadioGroup")
    return React.createElement(Choice.Provider,{value:{value,onValueChange}},React.createElement("div",{"data-ui-stub":tag},children));
  if(tag==="ScrollArea"){const {viewportRef,viewportProps,...outer}=rest;return React.createElement("div",{"data-ui-stub":tag,...outer},React.createElement("div",{...viewportProps,ref:viewportRef,"data-radix-scroll-area-viewport":""},children));}
  if(tag==="Dialog") return React.createElement(DialogOpen.Provider,{value:props.open!==false},React.createElement("div",{"data-ui-stub":tag},children));
@@ -227,7 +228,7 @@ const pass=(tag)=>(props)=>{
  const attrs={"data-ui-stub":tag,...rest};
  if(tag==="Input"||tag==="Textarea") return React.createElement(tag==="Input"?"input":"textarea",{...attrs,value,onChange,onInput:onChange});
  if(tag==="Checkbox"||tag==="Switch") return React.createElement("button",{...attrs,type:"button",role:"checkbox","aria-checked":checked,onClick:(e)=>{onCheckedChange?.(!checked);onToggle?.();onClick?.(e);}},children);
- if(tag==="SelectItem"||tag==="TabItem"||tag==="TabsTrigger"||tag==="RadioGroupItem")
+ if(tag==="SelectItem"||tag==="TabItem"||tag==="TabsTrigger"||tag==="RadioGroupItem"||tag==="DropdownMenuRadioItem")
    return React.createElement("button",{...attrs,type:"button","data-value":value,onClick:(e)=>{choice?.onValueChange?.(value);onClick?.(e);}},children??label);
  return React.createElement(tag==="Button"?"button":"div",{...attrs,...(tag==="Button"?{type:"button"}:{}),onClick},children);
 };
@@ -262,7 +263,7 @@ exports.RemoteImage=(props)=>{
 exports.RemoteImageProvider=({children,localUrlPrefixes})=>{globalThis.__downloadParity.trace.push(["image-provider",localUrlPrefixes]);return children;};`,
   "react-i18next": `const t=(key,opts)=>opts===undefined?key:\`\${key}:\${JSON.stringify(opts)}\`; exports.useTranslation=()=>({t,i18n:{language:"en"}});
 exports.Trans=({children})=>children;`,
-  sonner: `exports.toast={success:(msg)=>{globalThis.__downloadParity.trace.push(["toast-success",msg]);},error:(msg)=>{globalThis.__downloadParity.trace.push(["toast-error",msg]);},info:(msg)=>{globalThis.__downloadParity.trace.push(["toast-info",msg]);}};`,
+  sonner: `exports.toast={success:(msg)=>{globalThis.__downloadParity.trace.push(["toast-success",msg]);},error:(msg)=>{globalThis.__downloadParity.trace.push(["toast-error",msg]);},info:(msg)=>{globalThis.__downloadParity.trace.push(["toast-info",msg]);},warning:(msg,opts)=>{globalThis.__downloadParity.trace.push(["toast-warning",msg,opts?.description]);}};`,
   "lucide-react": `const React=require("react");
 const Icon=(name)=>(props)=>React.createElement("span",{"data-lucide":name,...(props||{})});
 const names=["AlertCircle", "AlertTriangle", "AlignLeft", "Archive", "ArrowDown", "ArrowDownIcon", "ArrowLeft", "ArrowRight", "ArrowRightLeft", "ArrowUp", "AudioLines", "Bell", "BookOpen", "Brain", "Calendar", "Camera", "Captions", "CaptionsOff", "Check", "CheckIcon", "ChevronDown", "ChevronDownIcon", "ChevronLeft", "ChevronRight", "ChevronRightIcon", "ChevronUp", "ChevronsUpDown", "Circle", "CircleAlert", "CircleIcon", "CirclePlus", "ClipboardList", "Clock", "Cookie", "Copy", "CopyPlus", "CornerDownLeft", "CornerDownRight", "Dot", "Download", "Edit", "Ellipsis", "EllipsisVertical", "ExternalLink", "Eye", "Facebook", "File", "FileAudio", "FileOutput", "FilePenLine", "FileText", "FileVideo", "Film", "Flame", "Folder", "FolderOpen", "Github", "Globe", "GripVertical", "GripVerticalIcon", "Heart", "History", "Home", "Hourglass", "Image", "ImageIcon", "Images", "Inbox", "Info", "Instagram", "KeyRound", "Languages", "Layers", "LayoutDashboard", "LayoutGrid", "Lightbulb", "Link", "List", "ListChecks", "ListFilter", "ListMusic", "ListPlus", "ListVideo", "Loader", "Loader2", "LoaderCircle", "Lock", "LockKeyhole", "Mail", "Maximize2", "Menu", "MessageCircle", "MessageSquare", "Mic", "Minimize2", "Minus", "MinusIcon", "Monitor", "Moon", "MoreHorizontal", "MoreVertical", "Music", "NotebookPen", "NotebookText", "Paintbrush", "Palette", "PanelLeft", "PanelRight", "PanelRightClose", "PanelRightOpen", "Pause", "Pencil", "Pipette", "Play", "Plus", "PlusIcon", "Power", "Puzzle", "RectangleHorizontal", "RefreshCw", "Rocket", "RotateCcw", "RotateCw", "Rss", "Scaling", "Scissors", "Search", "Settings", "Settings2", "Share2", "Shield", "SkipForward", "SlidersHorizontal", "Sparkles", "Square", "SquareLibrary", "SquarePen", "Star", "Sun", "Terminal", "TextSearch", "ThumbsDown", "Trash2", "Twitter", "Upload", "User", "UserRound", "Users", "UsersRound", "Video", "Volume1", "Volume2", "VolumeX", "Wrench", "X", "XIcon"];
@@ -276,7 +277,7 @@ module.exports=api;
 module.exports.default=api;`,
   "renderer-i18n": `const api={on:()=>api,off:()=>api,use:()=>api,init:()=>Promise.resolve(),t:(k)=>k,language:"en"}; module.exports={default:api}; module.exports.default=api;`,
   "@renderer/lib/ipc": `exports.ipcEvents={on:(channel)=>{globalThis.__downloadParity.trace.push(["ipc-on",channel]);return ()=>globalThis.__downloadParity.trace.push(["ipc-off",channel]);},removeListener:(channel)=>globalThis.__downloadParity.trace.push(["ipc-off",channel]),send:(channel,...args)=>globalThis.__downloadParity.trace.push(["ipc-send",channel,...args])}; exports.ipcServices={
-history:{getHistoryItems:()=>Promise.resolve([]),removeHistoryItems:(ids)=>{globalThis.__downloadParity.trace.push(["ipc-remove",ids]); return Promise.resolve();},removeHistoryByPlaylistId:()=>Promise.resolve(),deleteHistoryFiles:()=>Promise.resolve()},
+history:{getHistoryItems:()=>Promise.resolve([]),getHistoryById:()=>Promise.resolve(null),removeHistoryItems:(ids)=>{globalThis.__downloadParity.trace.push(["ipc-remove",ids]); return Promise.resolve();},removeHistoryByPlaylistId:()=>Promise.resolve(),deleteHistoryFiles:()=>Promise.resolve()},
 download:{listSocialProfiles:()=>Promise.resolve([]),listOnlyFansProfiles:()=>Promise.resolve([]),retryDownload:(id)=>{globalThis.__downloadParity.trace.push(["ipc-retry",id]); return Promise.resolve(true);}},
 thumbnail:{getThumbnailPath:(url)=>{globalThis.__downloadParity.trace.push(["thumbnail",url]); if(globalThis.__downloadParity.seed.imageProbe)return new Promise(resolve=>globalThis.__downloadParity.seed.pendingThumbnails.push(resolve));return Promise.resolve("/cache");}},
 ai:{createAgentThread:(args)=>{globalThis.__downloadParity.trace.push(["create-thread",args]); return Promise.resolve({id:"thread-1"});},
@@ -286,9 +287,14 @@ settings:{openCookiesPane:()=>{globalThis.__downloadParity.trace.push(["open-coo
 browserCookies:{inspectCookieHealth:(input)=>{globalThis.__downloadParity.trace.push(["cookie-health",input]); return Promise.resolve({status:"ok",source:"file",sites:[]});},writeCookiesFile:()=>Promise.resolve(true),getExtensionConnection:()=>Promise.resolve({connected:false,sites:[],sources:[]}),setExtensionSourceOrder:(order)=>{globalThis.__downloadParity.trace.push(["extension-order",order]); return Promise.resolve({connected:false,sites:[],sources:[{id:"b",browser:"firefox",variant:"default",legacy:false,connected:false,sites:[]},{id:"a",browser:"chromium",variant:"default",legacy:false,connected:false,sites:[]}]});},removeExtensionSource:(id)=>{globalThis.__downloadParity.trace.push(["extension-remove",id]); return Promise.resolve({connected:false,sites:[],sources:[]});},getBrowserProfilePath:(browser)=>{globalThis.__downloadParity.trace.push(["profile-path",browser]);return Promise.resolve("/tmp/cookies");},getBrowserProfiles:()=>Promise.resolve([]),listInstalledBrowsers:()=>Promise.resolve(["chromium"]),validateBrowserProfilePath:()=>Promise.resolve({valid:true})},
 fs:{deleteFile:()=>Promise.resolve(true),openExternal:()=>Promise.resolve(),openMacFilesAndFoldersSettings:()=>{globalThis.__downloadParity.trace.push(["open-files-settings"]); return Promise.resolve(true);},openFile:()=>Promise.resolve(true),openPath:(p)=>{globalThis.__downloadParity.trace.push(["open-path",p]); return Promise.resolve("");}},
 };
+// A seeded result may name a method that has no default stub, and may be a function of the arguments.
+for(const name of Object.keys(globalThis.__downloadParity.seed.results??{})){
+ const [service,method]=name.split(".");
+ (exports.ipcServices[service]??={})[method]??=()=>Promise.resolve();
+}
 for(const [service,methods] of Object.entries(exports.ipcServices)){
  for(const [method,invoke] of Object.entries(methods)){
-  methods[method]=(...args)=>{globalThis.__downloadParity.trace.push(["ipc-call",service,method,args]);if(globalThis.__downloadParity.seed.failures?.includes(service+"."+method))return Promise.reject(new Error(service+"."+method+" sentinel"));if(Object.hasOwn(globalThis.__downloadParity.seed.results??{},service+"."+method))return Promise.resolve(globalThis.__downloadParity.seed.results[service+"."+method]);return invoke(...args);};
+  methods[method]=(...args)=>{globalThis.__downloadParity.trace.push(["ipc-call",service,method,args]);if(globalThis.__downloadParity.seed.failures?.includes(service+"."+method))return Promise.reject(new Error(service+"."+method+" sentinel"));if(Object.hasOwn(globalThis.__downloadParity.seed.results??{},service+"."+method)){const result=globalThis.__downloadParity.seed.results[service+"."+method];return typeof result==="function"?Promise.resolve().then(()=>result(...args)):Promise.resolve(result);}return invoke(...args);};
  }
 }
 // A RemoteImage outside the visible provider reads the raw positional thumbnail port that
@@ -465,6 +471,7 @@ export const bundleDownloadTsx = async (
     "checkbox",
     "dialog",
     "input",
+    "textarea",
     "label",
     "select",
     "tabs",
@@ -641,6 +648,8 @@ const loadBundledExport = (
     Buffer,
     URL,
     URLSearchParams,
+    TextEncoder,
+    TextDecoder,
     queueMicrotask,
     setTimeout,
     clearTimeout,
@@ -752,6 +761,7 @@ export const mountBundledStrict = async (
       );
       const playlistSetters = React.useMemo(
         () => ({
+          setSelection: (value: unknown) => write("selection", value),
           setSelectedEntryIds: (value: unknown) => write("selectedEntryIds", value),
           setStartIndex: (value: unknown) => write("startIndex", value),
           setEndIndex: (value: unknown) => write("endIndex", value),

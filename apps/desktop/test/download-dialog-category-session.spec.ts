@@ -56,6 +56,9 @@ const harness = () => {
     setProfileInspection: (inspection: unknown) => inspections.push(inspection),
     setSelectedProfileCategories: () => undefined,
     setSelectedProfileItems: () => undefined,
+    downloadInstagramWhenMapped: async () => undefined,
+    profileDownloadPathRef: { current: '' },
+    describeRequestFailure: (error: unknown) => (error instanceof Error ? error.message : ''),
     t: (key: string) => key
   }
   const names = Object.keys(scope)

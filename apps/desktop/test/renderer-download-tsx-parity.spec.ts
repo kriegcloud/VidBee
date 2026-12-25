@@ -1,7 +1,14 @@
 import { strict as assert } from "node:assert";
 import { it } from "@effect/vitest";
 import React, { act } from "react";
-import { defaultRecords, mountParityPair, normalizeMarkup } from "./renderer-download-tsx-parity.harness.js";
+import {
+  bundleDownloadTsx,
+  createParitySandbox,
+  defaultRecords,
+  mountBundledStrict,
+  mountParityPair,
+  normalizeMarkup,
+} from "./renderer-download-tsx-parity.harness.js";
 import type { MountResult } from "./renderer-download-tsx-parity.harness.js";
 
 const target = (document: Document, selector: string, text?: string): HTMLElement => {
@@ -212,6 +219,7 @@ const TSX_ROWS: Array<{
       containerSelect: null,
       startIndex: "1",
       endIndex: "1",
+      selection: { _tag: "Manual", ids: ["e1"] },
       advancedOptionsOpen: false,
       setSelectedEntryIds: () => undefined,
       setStartIndex: () => undefined,
@@ -325,7 +333,72 @@ const pinnedAdditions: ReadonlyArray<{
         '<div data-ui-stub="DialogDescription">history.confirmDeleteSelectedDescription:{"count":2}</div><p class="text-muted-foreground text-sm">partyAccounts.historyNotice</p></div>'
       ),
   },
+  {
+    since: "2026-12-25",
+    reason: "a failed row always says what to do next, also without a recorded error text",
+    apply: (markup) =>
+      markup.replaceAll(
+        '<div class="flex flex-col gap-1.5"><div class="pointer-events-auto flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">',
+        '<div class="flex flex-col gap-1.5"><p class="pointer-events-auto line-clamp-3 w-full overflow-hidden text-destructive text-xs">download.errorGuidance.unknown</p><div class="pointer-events-auto flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the technical text of a failed fetch is readable",
+    apply: (markup) =>
+      markup.replace(
+        '<p class="break-words text-[11px] text-muted-foreground/70">',
+        '<p class="break-words text-[11px] text-muted-foreground">'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the group button names its playlist",
+    apply: (markup) =>
+      markup.replace(
+        /aria-label="(playlist\.group(?:Collapse|Expand))"(?=[^>]* title="\1")/g,
+        'aria-label="$1: fixture playlist"'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the playlist gains All and None",
+    apply: (markup) =>
+      markup.replace(
+        '</div><div class="max-h-64 overflow-y-auto"><div class="flex flex-col gap-0.5">',
+        '<div class="ml-auto flex gap-1"><button data-ui-stub="Button" class="h-7 px-2 text-xs" variant="ghost" type="button">playlist.selectAll</button><button data-ui-stub="Button" class="h-7 px-2 text-xs" variant="ghost" type="button">playlist.selectNone</button></div></div><div class="max-h-64 overflow-y-auto"><div class="flex flex-col gap-0.5">'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "quality choices take the keyboard and show the focus",
+    apply: (markup) =>
+      markup
+        .replaceAll(
+          "relative flex cursor-pointer items-center rounded-md px-2.5 py-2 transition-colors duration-150 ",
+          "relative flex cursor-pointer items-center rounded-md px-2.5 py-2 transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset "
+        )
+        .replaceAll(
+          'data-ui-stub="RadioGroupItem" class="hidden shrink-0"',
+          'data-ui-stub="RadioGroupItem" class="sr-only"'
+        ),
+  },
 ];
+
+/** 2026-12-25: a quality list without a match says so. The base list of a fixture without formats was empty. */
+const withEmptyFormatsText = (result: MountResult): MountResult => {
+  const addText = (markup: string) =>
+    markup.replace(
+      /<\/div><\/div><\/div>$/,
+      '<p class="px-2.5 py-2 text-muted-foreground text-xs" role="status">download.noMatchingFormats</p></div></div></div>'
+    );
+  return {
+    markup: addText(result.markup),
+    trace: result.trace.map((event) =>
+      Array.isArray(event) && event[0] === "after" ? [event[0], event[1], addText(event[2])] : event
+    ),
+  };
+};
 
 const withPinnedAdditions = (markup: string): string =>
   pinnedAdditions.reduce((current, addition) => addition.apply(current), markup);
@@ -592,7 +665,11 @@ for (const row of TSX_ROWS) {
       settings: { browserForCookies: "chromium:Default", cookiesPath: "/tmp/cookies" },
       ...(row.export === "CookiesSetupDialog" ? { cookieSetupRequest: { downloadId: "h2", reason: "cookies" } } : {}),
     });
-    assertPair(pair.legacy, pair.port, row.export);
+    assertPair(
+      row.export === "SingleVideoDownload" ? withEmptyFormatsText(pair.legacy) : pair.legacy,
+      pair.port,
+      row.export
+    );
     const scenarioContent: Record<string, string> = {
       Home: "download.all",
       UnifiedDownloadHistory: "download.all",
@@ -721,36 +798,51 @@ it("interaction: selection menu delete forwards callback", async () => {
   assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "callback" && e[1] === "delete"));
 }, 180_000);
 
-it("interaction: playlist checkbox materializes range and resets bounds", async () => {
+// 2026-12-25 (fix/ui-qa-home): the playlist selection is one value, a range or picked entries. The base kept three
+// values and read an empty pick as "everything", so these cases check the new behavior instead of the base.
+const playlistOf = (count: number) => ({
+  title: "fixture",
+  entryCount: count,
+  entries: Array.from({ length: count }, (_, index) => ({ id: `e${index + 1}`, index: index + 1, title: `${index}` })),
+});
+const drivePlaylist = async (
+  props: Record<string, unknown>,
+  drive: (document: Document, trace: unknown[]) => Promise<void>
+) => {
   const row = TSX_ROWS.find((row) => row.export === "PlaylistDownload");
   assert.ok(row);
-  const makeProps = () => ({
-    ...row.props,
-    playlistInfo: {
-      title: "fixture",
-      entryCount: 2,
-      entries: [
-        { id: "e1", index: 1, title: "one" },
-        { id: "e2", index: 2, title: "two" },
-      ],
-    },
-    selectedEntryIds: new Set(),
-    setSelectedEntryIds: (update: (previous: Set<string>) => Set<string>) =>
-      record("selection")([...update(new Set())]),
-    setStartIndex: record("start"),
-    setEndIndex: record("end"),
-  });
-  const pair = await mountParityPair(
-    row.entry,
-    row.export,
-    makeProps(),
-    async (document, trace) => {
-      await step(document, trace, "uncheck", () => target(document, "[data-ui-stub=Checkbox]").click());
-    },
-    { ...interactionSeed, controlledPlaylist: true }
+  const code = await bundleDownloadTsx(row.entry, "port");
+  const seed = createParitySandbox({ ...interactionSeed, controlledPlaylist: true });
+  const { trace } = await mountBundledStrict(code, row.export, { ...row.props, ...props }, seed, drive, row.entry);
+  return trace.flatMap((entry) =>
+    Array.isArray(entry) && entry[0] === "prop-write" && entry[1] === "selection" ? [structuredClone(entry[2])] : []
   );
-  assertPair(pair.legacy, pair.port, "playlist-checkbox");
-  assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "prop-write" && e[1] === "startIndex"));
+};
+
+it("interaction: unchecking an entry keeps the others of the range, All and None replace the selection", async () => {
+  const playlist = playlistOf(3);
+  const writes = await drivePlaylist(
+    {
+      playlistInfo: playlist,
+      selectedPlaylistEntries: playlist.entries.slice(0, 2),
+      selection: { _tag: "Range", start: "1", end: "2" },
+    },
+    async (document, trace) => {
+      const button = (label: string) => {
+        const found = [...document.querySelectorAll("button")].find((node) => node.textContent === label);
+        assert.ok(found, label);
+        return found;
+      };
+      await step(document, trace, "uncheck", () => target(document, "[data-ui-stub=Checkbox]").click());
+      await step(document, trace, "none", () => button("playlist.selectNone").click());
+      await step(document, trace, "all", () => button("playlist.selectAll").click());
+    }
+  );
+  assert.deepEqual(writes, [
+    { _tag: "Manual", ids: ["e2"] },
+    { _tag: "Manual", ids: [] },
+    { _tag: "Range", start: "1", end: "" },
+  ]);
 }, 180_000);
 
 it("interaction: single video audio tab publishes state", async () => {
@@ -767,7 +859,7 @@ it("interaction: single video audio tab publishes state", async () => {
     },
     { ...interactionSeed, controlledVideo: true }
   );
-  assertPair(pair.legacy, pair.port, "single-tab");
+  assertPair(withEmptyFormatsText(pair.legacy), pair.port, "single-tab");
   assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "callback" && e[1] === "video-state"));
 }, 180_000);
 
@@ -1009,33 +1101,22 @@ it("interaction: TaskTree renders live patch fields", async () => {
   assert.ok(pair.legacy.markup.includes("updated live patch title"), "patched title rendered");
 }, 180000);
 
-it("interaction: playlist range edits clear explicit selections", async () => {
-  const row = TSX_ROWS.find((row) => row.export === "PlaylistDownload");
-  assert.ok(row);
-  const pair = await mountParityPair(
-    row.entry,
-    row.export,
-    { ...row.props, advancedOptionsOpen: true },
-    async (document, trace) => {
-      const inputs = [...document.querySelectorAll<HTMLInputElement>('input[aria-label^="playlist."]')];
-      assert.equal(inputs.length, 2);
-      for (const [index, input] of inputs.entries()) {
-        assert.equal(input.disabled, false);
-        await step(document, trace, `range-${index}`, () => {
-          input.value = String(index + 2);
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        });
-      }
-    },
-    { ...interactionSeed, controlledPlaylist: true }
-  );
-  assertPair(pair.legacy, pair.port, "playlist-range");
-  assert.ok(
-    pair.legacy.trace.some(
-      (e) => Array.isArray(e) && e[0] === "prop-write" && e[1] === "selectedEntryIds" && e[2].size === 0
-    )
-  );
-}, 180000);
+it("interaction: playlist range edits replace picked entries", async () => {
+  const writes = await drivePlaylist({ advancedOptionsOpen: true }, async (document, trace) => {
+    const inputs = [...document.querySelectorAll<HTMLInputElement>('input[aria-label^="playlist."]')];
+    assert.equal(inputs.length, 2);
+    for (const [index, input] of inputs.entries()) {
+      await step(document, trace, `range-${index}`, () => {
+        input.value = String(index + 2);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+  });
+  assert.deepEqual(writes, [
+    { _tag: "Range", start: "2", end: "" },
+    { _tag: "Range", start: "2", end: "3" },
+  ]);
+}, 180_000);
 
 it("interaction: single video selects actual video and audio formats", async () => {
   const row = TSX_ROWS.find((row) => row.export === "SingleVideoDownload");

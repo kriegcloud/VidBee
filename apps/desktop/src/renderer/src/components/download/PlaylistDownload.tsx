@@ -5,30 +5,35 @@ import { Label } from '@renderer/components/ui/label'
 import { TabItem, Tabs, TabsList } from '@renderer/components/ui/tabs'
 import { cn } from '@renderer/lib/utils'
 import type { PlaylistInfo } from '@shared/types'
+import * as HashSet from 'effect/HashSet'
 import { Loader2, Settings2 } from 'lucide-react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DownloadParseErrorBanner } from './DownloadParseErrorBanner'
-import { playlistEntryChecked, playlistRangeChanged } from './PlaylistDownloadPresentation.model'
+import {
+  editPlaylistRange,
+  emptyPlaylistSelection,
+  type PlaylistSelection,
+  togglePlaylistEntry,
+  wholePlaylist
+} from './PlaylistDownloadPresentation.model'
 
 interface PlaylistDownloadProps {
   playlistPreviewLoading: boolean
-  playlistPreviewError: string | null
+  /** `message` replaces the technical text when the failure needs none. */
+  playlistPreviewError: { error: string; message?: string } | null
   playlistInfo: PlaylistInfo | null
   playlistBusy: boolean
   selectedPlaylistEntries: PlaylistInfo['entries']
-  selectedEntryIds: Set<string>
+  selection: PlaylistSelection
   downloadType: 'video' | 'audio'
   downloadTypeId: string
   containerSelect: ReactNode
-  startIndex: string
-  endIndex: string
   advancedOptionsOpen: boolean
-  setSelectedEntryIds: Dispatch<SetStateAction<Set<string>>>
-  setStartIndex: Dispatch<SetStateAction<string>>
-  setEndIndex: Dispatch<SetStateAction<string>>
+  setSelection: Dispatch<SetStateAction<PlaylistSelection>>
   setDownloadType: Dispatch<SetStateAction<'video' | 'audio'>>
   onAdvancedOpenChange: (open: boolean) => void
+  onEditLink?: () => void
 }
 
 export function PlaylistDownload({
@@ -37,45 +42,28 @@ export function PlaylistDownload({
   playlistInfo,
   playlistBusy,
   selectedPlaylistEntries,
-  selectedEntryIds,
+  selection,
   downloadType,
   downloadTypeId,
   containerSelect,
-  startIndex,
-  endIndex,
   advancedOptionsOpen,
-  setSelectedEntryIds,
-  setStartIndex,
-  setEndIndex,
+  setSelection,
   setDownloadType,
-  onAdvancedOpenChange
+  onAdvancedOpenChange,
+  onEditLink
 }: PlaylistDownloadProps) {
   const { t } = useTranslation()
 
-  const setEntryChecked = (entryId: string, checked: boolean) =>
-    playlistEntryChecked({
-      entryId,
-      checked,
-      entries: playlistInfo?.entries,
-      ports: {
-        updateSelection: (update) =>
-          setSelectedEntryIds((previous) => new Set(update([...previous]))),
-        setStart: setStartIndex,
-        setEnd: setEndIndex
-      }
-    })
+  const checkedIds = HashSet.fromIterable(selectedPlaylistEntries.map((entry) => entry.id))
 
-  const handleRangeChange = (kind: 'start' | 'end', value: string) =>
-    playlistRangeChanged({
-      kind,
-      value,
-      selectedCount: selectedEntryIds.size,
-      ports: {
-        setStart: setStartIndex,
-        setEnd: setEndIndex,
-        clearSelection: () => setSelectedEntryIds(new Set())
-      }
-    })
+  const setEntryChecked = (entryId: string, checked: boolean) => {
+    if (playlistInfo) {
+      setSelection(togglePlaylistEntry({ playlist: playlistInfo, entryId, checked }))
+    }
+  }
+
+  const handleRangeChange = (bound: 'start' | 'end', value: string) =>
+    setSelection(editPlaylistRange({ bound, value }))
 
   return (
     <>
@@ -88,7 +76,9 @@ export function PlaylistDownload({
 
       {playlistPreviewError && (
         <DownloadParseErrorBanner
-          error={playlistPreviewError}
+          error={playlistPreviewError.error}
+          message={playlistPreviewError.message}
+          onEditLink={onEditLink}
           title={t('playlist.previewFailed')}
         />
       )}
@@ -100,7 +90,12 @@ export function PlaylistDownload({
             <p className="mt-0.5 text-muted-foreground text-xs">
               {t('playlist.foundVideos', { count: playlistInfo.entryCount })}
               {selectedPlaylistEntries.length === playlistInfo.entryCount ? null : (
-                <> · {t('playlist.selectedVideos', { count: selectedPlaylistEntries.length })}</>
+                <>
+                  {' · '}
+                  {selectedPlaylistEntries.length === 0
+                    ? t('playlist.noEntriesSelected')
+                    : t('playlist.selectedVideos', { count: selectedPlaylistEntries.length })}
+                </>
               )}
             </p>
           </div>
@@ -133,6 +128,27 @@ export function PlaylistDownload({
             >
               <Settings2 className="h-3.5 w-3.5" />
             </Button>
+
+            <div className="ml-auto flex gap-1">
+              <Button
+                className="h-7 px-2 text-xs"
+                disabled={playlistBusy}
+                onClick={() => setSelection(wholePlaylist)}
+                size="sm"
+                variant="ghost"
+              >
+                {t('playlist.selectAll')}
+              </Button>
+              <Button
+                className="h-7 px-2 text-xs"
+                disabled={playlistBusy}
+                onClick={() => setSelection(emptyPlaylistSelection)}
+                size="sm"
+                variant="ghost"
+              >
+                {t('playlist.selectNone')}
+              </Button>
+            </div>
           </div>
 
           {advancedOptionsOpen && (
@@ -151,7 +167,7 @@ export function PlaylistDownload({
                   id={`${downloadTypeId}-start`}
                   onChange={(event) => handleRangeChange('start', event.target.value)}
                   placeholder="1"
-                  value={startIndex}
+                  value={selection._tag === 'Range' ? selection.start : ''}
                 />
               </div>
               <div className="min-w-0 space-y-1">
@@ -168,7 +184,7 @@ export function PlaylistDownload({
                   id={`${downloadTypeId}-end`}
                   onChange={(event) => handleRangeChange('end', event.target.value)}
                   placeholder={playlistInfo.entryCount.toString()}
-                  value={endIndex}
+                  value={selection._tag === 'Range' ? selection.end : ''}
                 />
               </div>
             </div>
@@ -177,11 +193,7 @@ export function PlaylistDownload({
           <div className="max-h-64 overflow-y-auto">
             <div className="flex flex-col gap-0.5">
               {playlistInfo.entries.map((entry) => {
-                const isSelected = selectedEntryIds.has(entry.id)
-                const isInRange =
-                  selectedEntryIds.size === 0 &&
-                  selectedPlaylistEntries.some((playlistEntry) => playlistEntry.id === entry.id)
-                const checked = isSelected || isInRange
+                const checked = HashSet.has(checkedIds, entry.id)
                 const checkboxId = `playlist-entry-${entry.id}`
 
                 return (

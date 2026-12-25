@@ -133,7 +133,10 @@ export const useAddUrlInteraction = ({
     ]
   )
 
-  /** Keep the source popover alive until the first accepted task can fly from it. */
+  /**
+   * Submit the links one by one. Accepted tasks fly from the open popover, which stays open with
+   * the links that did not start.
+   */
   const submitOneClickUrls = useCallback(
     async (urls: string[]) => {
       if (submittingRef.current) {
@@ -141,18 +144,20 @@ export const useAddUrlInteraction = ({
       }
       submittingRef.current = true
       setIsSubmitting(true)
+      const notStarted: string[] = []
       try {
         for (const nextUrl of urls) {
-          const queued = await onOneClickDownload(nextUrl)
-          if (queued !== false) {
-            setAddUrlPopoverOpen(false)
+          if ((await onOneClickDownload(nextUrl)) === false) {
+            notStarted.push(nextUrl)
           }
         }
-        if (urls.length > 1) {
-          setAddUrlValue('')
+        if (urls.length > 1 || notStarted.length > 0) {
+          setAddUrlValue(notStarted.join('\n'))
         }
       } finally {
-        setAddUrlPopoverOpen(false)
+        if (notStarted.length === 0) {
+          setAddUrlPopoverOpen(false)
+        }
         submittingRef.current = false
         setIsSubmitting(false)
       }
