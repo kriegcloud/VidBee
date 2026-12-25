@@ -19,14 +19,17 @@ export const parityTable: Record<string, Route> = {
   ),
   'Settings.SetAll': tool('update_settings'),
   'Settings.Reset': tool('reset_settings', 'keeps the permission for changes by agents'),
-  'Settings.ShouldPromptWhatsNew': todo('the texts of the card', 'get_whats_new_status'),
+  'Settings.ShouldPromptWhatsNew': tool('get_whats_new_status', 'with the texts of the card'),
   'Settings.MarkWhatsNewSeen': tool('mark_whats_new_seen'),
-  'Settings.WatchChanged': todo('events with a cursor', 'get_settings'),
+  'Settings.WatchChanged': tool('get_desktop_events kinds=settingsChanged get_settings'),
 
   // App
   'App.GetVersion': tool('get_app_status'),
   'App.GetPlatform': tool('get_app_status'),
-  'App.GetOsVersion': todo('versions of the system, Electron, Chromium and Node', 'get_app_status'),
+  'App.GetOsVersion': tool(
+    'get_app_status report',
+    'versions of the system, Electron, Chromium and Node'
+  ),
   'App.GetSiteIcon': internal('no page asks for a site icon today'),
   'App.GetYtDlpKernelStatus': tool('get_app_status'),
   'App.GetDownloaderStatus': tool('get_app_status inspect_media_engine action=status'),
@@ -34,7 +37,7 @@ export const parityTable: Record<string, Route> = {
   'App.ShowMessageBox': internal('a system message box that no page opens today'),
   'App.Quit': windowOnly('window chrome', 'it would also end the MCP server'),
   'App.WatchShowHome': windowOnly('navigation'),
-  'App.WatchYtDlpKernelStatus': todo('events with a cursor', 'get_app_status'),
+  'App.WatchYtDlpKernelStatus': tool('get_desktop_events kinds=engineChanged get_app_status'),
 
   // Window
   'Window.CaptureShareCard': tool('export_skill_result format=png export_caption_share_image'),
@@ -98,8 +101,10 @@ export const parityTable: Record<string, Route> = {
     'browser_profile_command platform=fansly action=get|open|map|stop'
   ),
   'Downloads.DownloadFanslyProfile': tool('download_browser_profile platform=fansly newOnly'),
-  'Downloads.Watch': todo('events with a cursor', 'list_active_downloads get_task'),
-  'Downloads.WatchDeeplink': todo('events with a cursor; a missed link is lost'),
+  'Downloads.Watch': tool(
+    'get_desktop_events kinds=taskChanged|taskRemoved|startFailed list_active_downloads get_task'
+  ),
+  'Downloads.WatchDeeplink': tool('get_desktop_events kinds=deepLink'),
 
   // History
   'History.GetHistory': tool(
@@ -118,7 +123,7 @@ export const parityTable: Record<string, Route> = {
   'Files.FileExists': tool('file_exists'),
   'Files.DeleteFile': tool('preview_delete_download_file delete_download_file'),
   'Files.OpenFile': tool('open_download_file'),
-  'Files.OpenFileLocation': todo('show the file in the file manager; tools only return its path'),
+  'Files.OpenFileLocation': tool('open_download_file target=folder'),
   'Files.OpenExternal': windowOnly('navigation', 'tools return the address'),
   'Files.OpenMacFilesAndFoldersSettings': windowOnly('navigation'),
   'Files.SelectDirectory': argument(
@@ -130,17 +135,12 @@ export const parityTable: Record<string, Route> = {
   'Files.ReadClipboardFilePaths': windowOnly('clipboard'),
   'Files.CopyFileToClipboard': windowOnly('clipboard'),
   'Files.ValidateCookiesFile': tool('validate_cookies_file'),
-  'Files.SaveTextFile': todo(
-    'transcript with source link and speaker word, and replies of conversations without a video',
-    'export_transcript saveToFile=true directory export_skill_result format=md export_skill_document'
+  'Files.SaveTextFile': tool(
+    'export_transcript saveToFile directory export_skill_result format=md directory export_skill_document directory'
   ),
-  'Files.SaveMarkdownPdf': todo(
-    'replies of conversations without a video, and stopped or failed replies',
-    'export_skill_result format=pdf directory'
-  ),
-  'Files.SaveBinaryFile': todo(
-    'a chosen folder for diagrams, and conversations without a video',
-    'export_skill_result format=png export_mermaid_diagram format=png|jpg|svg|mmd'
+  'Files.SaveMarkdownPdf': tool('export_skill_result format=pdf directory'),
+  'Files.SaveBinaryFile': tool(
+    'export_skill_result format=png directory export_mermaid_diagram format=png|jpg|svg|mmd directory'
   ),
   'Files.SaveSplitShareImage': tool(
     'export_caption_share_image imageMode=pages export_skill_result imageMode=pages'
@@ -161,8 +161,8 @@ export const parityTable: Record<string, Route> = {
   'Player.WatchIconMenu': windowOnly('playback surface'),
 
   // Thumbnail
-  'Thumbnail.GetThumbnailPath': todo('the cover of a download as a picture'),
-  'Thumbnail.GetLocalPoster': todo('the poster of a video file as a picture'),
+  'Thumbnail.GetThumbnailPath': tool('get_download_picture downloadId'),
+  'Thumbnail.GetLocalPoster': tool('get_download_picture downloadId'),
 
   // BrowserCookies
   'BrowserCookies.ListInstalledBrowsers': tool('list_installed_browsers'),
@@ -189,7 +189,7 @@ export const parityTable: Record<string, Route> = {
   'Subscriptions.Remove': tool('remove_subscription'),
   'Subscriptions.Refresh': tool('refresh_subscription'),
   'Subscriptions.QueueItem': tool('queue_subscription_item'),
-  'Subscriptions.Changes': todo('events with a cursor', 'list_subscriptions'),
+  'Subscriptions.Changes': tool('get_desktop_events kinds=subscriptionsChanged list_subscriptions'),
 
   // Transcript
   'Transcript.GetCloudModels': tool('get_cloud_transcription_models'),
@@ -216,14 +216,16 @@ export const parityTable: Record<string, Route> = {
   'Transcript.SetTier': tool('set_asr_tier manage_asr_model action=select'),
   'Transcript.CancelTier': tool('cancel_asr_tier'),
   'Transcript.DeleteTier': tool('manage_asr_model action=delete'),
-  'Transcript.ExportVideo': todo(
-    'a file name from the title, and the progress',
-    'export_subtitled_video mode=soft|hard directory'
-  ),
+  'Transcript.ExportVideo': tool('export_subtitled_video mode=soft|hard directory'),
   'Transcript.CancelVideoExport': tool('cancel_subtitled_video_export'),
-  'Transcript.WatchChanges': todo('events with a cursor', 'list_transcripts'),
-  'Transcript.WatchModels': todo('events with a cursor', 'get_transcription_model_prep'),
-  'Transcript.WatchExportProgress': todo('events with a cursor, or the progress in a tool'),
+  'Transcript.WatchChanges': tool('get_desktop_events kinds=transcriptChanged list_transcripts'),
+  'Transcript.WatchModels': tool(
+    'get_desktop_events kinds=modelsChanged get_transcription_model_prep'
+  ),
+  'Transcript.WatchExportProgress': tool(
+    'get_subtitled_video_export',
+    'the present percentage, also of an export that the window started'
+  ),
 
   // Parties
   'Parties.Status': tool('get_party_status'),
@@ -231,6 +233,7 @@ export const parityTable: Record<string, Route> = {
   'Parties.Find': tool('find_parties'),
   'Parties.Get': tool('get_party'),
   'Parties.Create': tool('create_party'),
+  'Parties.Rename': tool('rename_party partyId name'),
   'Parties.Profiles': tool('list_party_profiles'),
   'Parties.ResolveAccounts': tool('resolve_party_accounts'),
   'Parties.PreviewAccounts': tool('preview_party_accounts'),
@@ -288,119 +291,97 @@ export const parityTable: Record<string, Route> = {
   'mcp.rotateToken': windowOnly('MCP server control'),
 
   // Account
-  'account.getOverview': todo('who is signed in, and the invitation code and link'),
-  'account.getAiCredits': todo('the balance of AI credits by source'),
-  'account.getAiCreditSnapshot': todo('the balance and the running reservations'),
-  'account.getAiCreditHistory': todo('the history of AI credits, in pages'),
-  'account.getAiReservations': todo('the running reservations of AI credits'),
-  'account.cancelAiReservation': todo('stop a reservation and its Cloud task'),
-  'account.getInvitationOverview': todo('totals of the invitations'),
-  'account.getInvitedUsers': todo('the invited people, as the window shows them'),
-  'account.getGiftedCreditRecords': todo('the gifted credits'),
+  'account.getOverview': tool('get_account get_invitations section=overview'),
+  'account.getAiCredits': tool('get_ai_credits'),
+  'account.getAiCreditSnapshot': tool('get_ai_credits'),
+  'account.getAiCreditHistory': tool('list_ai_credit_history cursor'),
+  'account.getAiReservations': tool('get_ai_credits'),
+  'account.cancelAiReservation': tool('cancel_ai_credit_reservation requestId confirm'),
+  'account.getInvitationOverview': tool('get_invitations section=overview'),
+  'account.getInvitedUsers': tool('get_invitations section=invited_people cursor'),
+  'account.getGiftedCreditRecords': tool('get_invitations section=gifted_credits cursor'),
   'account.getCacheStats': internal('its panel is mounted nowhere'),
-  'Account.WatchCreditsUpdated': todo('events with a cursor'),
+  'Account.WatchCreditsUpdated': tool('get_desktop_events kinds=creditsChanged get_ai_credits'),
 
   // AI: conversations
-  'ai.listAgentHistory': todo(
-    'filters for the run status and a waiting approval',
-    'list_agent_threads query list_skill_results'
-  ),
-  'ai.listAgentThreads': todo(
-    'filters for the run status and a waiting approval',
-    'list_agent_threads downloadId'
-  ),
-  'ai.getAgentThread': todo(
-    'context use, saved thinking level, cause of a failure, and the thread of a skill on a video',
-    'get_agent_thread get_agent_message includeThinking'
-  ),
+  'ai.listAgentHistory': tool('list_agent_threads query status approvalPending list_skill_results'),
+  'ai.listAgentThreads': tool('list_agent_threads downloadId status approvalPending'),
+  'ai.getAgentThread': tool('get_agent_thread allBranches get_agent_message includeThinking'),
   'ai.getAgentEvents': tool('get_agent_events after'),
-  'ai.createAgentThread': todo(
-    'a conversation without a video, and the one that explains a failed download',
-    'create_agent_thread downloadId'
+  'ai.createAgentThread': tool(
+    'create_agent_thread downloadId promptId troubleshootTaskId',
+    'without a field it starts a conversation without a video'
   ),
-  'ai.sendAgentMessage': todo(
-    'pictures, the answer to a card, and a retry without a text',
-    'send_agent_message text thinkingLevel retryMessageId'
+  'ai.sendAgentMessage': tool(
+    'send_agent_message text thinkingLevel imageIds uiResponse retryMessageId'
   ),
   'ai.decideAgentTool': tool('decide_agent_tool approved remember'),
-  'ai.selectAgentImages': todo('attach pictures by absolute path'),
-  'ai.removeAgentImage': todo('remove a picture that was not sent'),
+  'ai.selectAgentImages': tool('attach_agent_images paths'),
+  'ai.removeAgentImage': tool('manage_agent_thread action=remove_image imageId'),
   'ai.stopAgentRun': tool('manage_agent_thread action=stop'),
   'ai.selectAgentBranch': tool('manage_agent_thread action=select_branch messageId'),
   'ai.renameAgentThread': tool('manage_agent_thread action=rename title'),
   'ai.deleteAgentThread': tool('manage_agent_thread action=delete'),
   'ai.getAgentUiTasks': tool('get_task list_tasks'),
   'ai.takeAgentNotificationTarget': windowOnly('navigation'),
-  'ai.saveAgentArtifact': todo(
-    'save a copy to a chosen folder; the path is returned',
-    'get_agent_thread'
-  ),
-  'ai.dislikePrompt': todo('mark a Cloud reply as not helpful'),
+  'ai.saveAgentArtifact': tool('save_agent_file fileId directory'),
+  'ai.dislikePrompt': tool('dislike_agent_reply messageId'),
   'ai.startPrompt': tool('start_ai_prompt forceRegenerate'),
   'ai.stopPrompt': tool('stop_ai_prompt'),
-  'ai.getPromptRun': todo('the thinking text', 'get_ai_prompt_run'),
+  'ai.getPromptRun': tool('get_ai_prompt_run includeThinking'),
   'ai.queueYouTubeTranscripts': tool('download_batch options get_social_profile'),
-  'Ai.WatchAgentEvents': todo('events of all conversations with a cursor', 'get_agent_events'),
+  'Ai.WatchAgentEvents': tool(
+    'get_desktop_events kinds=agentChanged|promptRunChanged get_agent_events'
+  ),
 
   // AI: models and providers
   'ai.getSnapshot': tool('get_ai_settings', 'without keys'),
-  'ai.getAgentComposerOptions': todo(
-    'image support and the thinking levels of a Cloud model',
-    'get_ai_settings manage_ai_settings action=catalog'
-  ),
-  'ai.getAgentThinkingOptions': todo('the levels and default of a Cloud model', 'get_ai_settings'),
-  'ai.setAgentThinkingLevel': todo(
-    'set the saved level without a message',
-    'send_agent_message thinkingLevel'
-  ),
+  'ai.getAgentComposerOptions': tool('get_agent_options'),
+  'ai.getAgentThinkingOptions': tool('get_agent_options'),
+  'ai.setAgentThinkingLevel': tool('manage_agent_thread action=set_thinking_level thinkingLevel'),
   'ai.selectAgentComposerModel': tool(
     'manage_ai_settings action=select_provider|select_cloud_model',
     modelChoice
   ),
   'ai.listPresets': tool('manage_ai_settings action=catalog'),
-  'ai.listCatalogModels': todo('the models of a preset'),
-  'ai.lookupCatalogModel': todo('the capabilities of a catalog model'),
-  'ai.listRemoteModels': todo('the models that the key of a saved provider can use'),
-  'ai.upsertProvider': todo(
-    'several models in one entry, and clearing an optional field',
-    'manage_ai_settings action=save_provider|update_provider'
+  'ai.listCatalogModels': tool('manage_ai_settings action=list_catalog_models presetId'),
+  'ai.lookupCatalogModel': tool(
+    'manage_ai_settings action=get_model_capabilities presetId modelId'
   ),
-  'ai.testProvider': todo(
-    'test values that are not saved',
-    'manage_ai_settings action=test_provider'
+  'ai.listRemoteModels': tool('manage_ai_settings action=list_remote_models id baseUrl'),
+  'ai.upsertProvider': tool(
+    'manage_ai_settings action=save_provider|update_provider|add_model clear'
   ),
+  'ai.testProvider': tool('manage_ai_settings action=test_provider id baseUrl modelId'),
   'ai.deleteProvider': tool('manage_ai_settings action=delete_provider'),
   'ai.setActiveProvider': tool('manage_ai_settings action=select_provider'),
   'ai.getCloudModels': tool('manage_ai_settings action=catalog'),
   'ai.setCloudModel': tool('manage_ai_settings action=select_cloud_model'),
-  'ai.checkTubeAlfredKey': todo('status and balance of the saved key'),
+  'ai.checkTubeAlfredKey': tool('manage_ai_settings action=tubealfred_status'),
   'ai.setTubeAlfredKey': windowOnly('sign-in or credentials'),
 
   // AI: skills
-  'ai.upsertPrompt': todo(
-    'rename a skill and keep its other settings',
-    'manage_ai_settings action=save_prompt name description content autoRun'
-  ),
-  'ai.customizeSkill': todo(
-    'a copy that does not run by itself',
-    'manage_ai_settings action=save_prompt'
-  ),
-  'ai.importSkillDocument': todo('install a skill from a file'),
-  'ai.importSkillUpload': todo('install a skill from a file'),
-  'ai.inspectGitHubSkills': todo('find the skills of a GitHub repository'),
-  'ai.importGitHubSkill': todo('install a skill from GitHub'),
-  'ai.setSkillAutoRun': todo(
-    'change it for a built-in skill without a copy',
-    'manage_ai_settings action=save_prompt autoRun'
-  ),
-  'ai.setSkillTranscriptVisibility': todo('show or hide a skill beside the transcript'),
+  'ai.upsertPrompt': tool('manage_ai_settings action=save_prompt name description content autoRun'),
+  'ai.customizeSkill': tool('manage_ai_skills action=customize name'),
+  'ai.importSkillDocument': tool('manage_ai_skills action=install_file path'),
+  'ai.importSkillUpload': tool('manage_ai_skills action=install_file path'),
+  'ai.inspectGitHubSkills': tool('manage_ai_skills action=find_github url'),
+  'ai.importGitHubSkill': tool('manage_ai_skills action=install_github repository revision path'),
+  'ai.setSkillAutoRun': tool('manage_ai_skills action=set_auto_run enabled'),
+  'ai.setSkillTranscriptVisibility': tool('manage_ai_skills action=set_sidebar enabled'),
   'ai.exportSkillDocument': tool('export_skill_document'),
-  'ai.openSkillDirectory': todo('the folder path of a skill'),
+  'ai.openSkillDirectory': tool(
+    'manage_ai_skills action=folder name',
+    'returns the path instead of opening the file manager'
+  ),
   'ai.deletePrompt': tool('manage_ai_settings action=delete_prompt'),
   'ai.restoreDefaultPrompts': tool('manage_ai_settings action=restore_prompts'),
 
   // Bridge: events that an RPC stream repeats
   'account:credits-updated': twin('Account.WatchCreditsUpdated'),
+  'account:tasks-changed': internal(
+    'refreshes the credits in an open window after an agent stopped a Cloud task'
+  ),
   'ai:agent-event': twin('Ai.WatchAgentEvents'),
   'download:cancelled': twin('Downloads.Watch'),
   'download:completed': twin('Downloads.Watch'),
@@ -426,8 +407,8 @@ export const parityTable: Record<string, Route> = {
   'share-capture:render': twin('ShareCapture.Watch'),
 
   // Bridge: everything else
-  'ai:settings-changed': todo('events with a cursor', 'get_ai_settings'),
-  'media:imported': todo('events with a cursor', 'list_tasks'),
+  'ai:settings-changed': tool('get_desktop_events kinds=aiSettingsChanged get_ai_settings'),
+  'media:imported': tool('get_desktop_events kinds=mediaOpened list_tasks'),
   'ai:open-notification-thread': windowOnly('navigation'),
   'auth:continue': windowOnly('sign-in or credentials'),
   'window-maximized': windowOnly('window chrome'),
@@ -452,67 +433,7 @@ export const parityTable: Record<string, Route> = {
  * The actions that agents cannot do yet. The list only gets shorter: close the row in the table and
  * delete its line here. A new action cannot be added.
  */
-export const openActions: string[] = [
-  'Settings.ShouldPromptWhatsNew',
-  'Settings.WatchChanged',
-  'App.GetOsVersion',
-  'App.WatchYtDlpKernelStatus',
-  'Downloads.Watch',
-  'Downloads.WatchDeeplink',
-  'Files.OpenFileLocation',
-  'Files.SaveTextFile',
-  'Files.SaveMarkdownPdf',
-  'Files.SaveBinaryFile',
-  'Files.ShareFile',
-  'Thumbnail.GetThumbnailPath',
-  'Thumbnail.GetLocalPoster',
-  'Subscriptions.Changes',
-  'Transcript.ExportVideo',
-  'Transcript.WatchChanges',
-  'Transcript.WatchModels',
-  'Transcript.WatchExportProgress',
-  'account.getOverview',
-  'account.getAiCredits',
-  'account.getAiCreditSnapshot',
-  'account.getAiCreditHistory',
-  'account.getAiReservations',
-  'account.cancelAiReservation',
-  'account.getInvitationOverview',
-  'account.getInvitedUsers',
-  'account.getGiftedCreditRecords',
-  'Account.WatchCreditsUpdated',
-  'ai.listAgentHistory',
-  'ai.listAgentThreads',
-  'ai.getAgentThread',
-  'ai.createAgentThread',
-  'ai.sendAgentMessage',
-  'ai.selectAgentImages',
-  'ai.removeAgentImage',
-  'ai.saveAgentArtifact',
-  'ai.dislikePrompt',
-  'ai.getPromptRun',
-  'Ai.WatchAgentEvents',
-  'ai.getAgentComposerOptions',
-  'ai.getAgentThinkingOptions',
-  'ai.setAgentThinkingLevel',
-  'ai.listCatalogModels',
-  'ai.lookupCatalogModel',
-  'ai.listRemoteModels',
-  'ai.upsertProvider',
-  'ai.testProvider',
-  'ai.checkTubeAlfredKey',
-  'ai.upsertPrompt',
-  'ai.customizeSkill',
-  'ai.importSkillDocument',
-  'ai.importSkillUpload',
-  'ai.inspectGitHubSkills',
-  'ai.importGitHubSkill',
-  'ai.setSkillAutoRun',
-  'ai.setSkillTranscriptVisibility',
-  'ai.openSkillDirectory',
-  'ai:settings-changed',
-  'media:imported'
-]
+export const openActions: string[] = ['Files.ShareFile']
 
 /** Tools for which the window has no action of its own. */
 export const toolOnly: Record<string, string> = {

@@ -38,6 +38,7 @@ export async function observe(mutation) {
     './social-tools': { createMcpSocialTools: () => [] },
     './party-tools': { createMcpPartyTools: () => [] },
     './account-tools': { createMcpAccountTools: () => [] },
+    './event-tools': { createMcpEventTools: () => [] },
     './browser-cookie-tools': { createMcpBrowserCookieTools: () => [] },
     './settings-tools': { createMcpSettingsTools: () => [] },
     './download-tools': { createMcpDownloadTools: () => [] },

@@ -196,6 +196,19 @@ describe('the parity check', () => {
     expect(run('manage_job action=stop wait')).toHaveLength(1)
   })
 
+  it('reads the values of a list whose schema has a slash in its name', () => {
+    const inputSchema = {
+      $defs: { 'jobs/Kind': { enum: ['started', 'stopped'] } },
+      properties: { kinds: { items: { $ref: '#/$defs/jobs~1Kind' }, type: 'array' } },
+      type: 'object'
+    }
+    const tools = [{ inputSchema, name: 'manage_job' }]
+    const run = (uses: string) =>
+      check({ ...table({ 'jobs.stop': tool(uses) }), toolOnly: {}, tools })
+    expect(run('manage_job kinds=started|stopped')).toEqual([])
+    expect(run('manage_job kinds=paused')).toHaveLength(1)
+  })
+
   it('reports a tool that no row uses', () => {
     const problems = check({ toolOnly: {} })
     expect(problems).toHaveLength(1)

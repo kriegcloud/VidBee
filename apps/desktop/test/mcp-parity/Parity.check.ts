@@ -45,7 +45,8 @@ const branches = (schema: Json, root: Json): Json[] => {
   if (typeof schema.$ref === 'string') {
     let target: unknown = root
     for (const part of schema.$ref.split('/').slice(1)) {
-      target = isJson(target) ? target[part] : undefined
+      const name = part.replaceAll('~1', '/').replaceAll('~0', '~')
+      target = isJson(target) ? target[name] : undefined
     }
     return isJson(target) ? branches(target, root) : []
   }
