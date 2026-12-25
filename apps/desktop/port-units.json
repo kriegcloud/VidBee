@@ -38,6 +38,24 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/mcp-account.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/account-client.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/account-window.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/youtube-transcripts.spec.ts",
       "partition": "legacy",
       "capability": "9.3-transcription",
@@ -7479,6 +7497,18 @@
     },
     {
       "file": "apps/desktop/src/main/mcp/party-health-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/account-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/app-report.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
       "environments": ["node"]

@@ -133,6 +133,21 @@ function isDesktopAiCreditUsage(value: unknown): value is DesktopAiCreditUsage {
   )
 }
 
+/** Name the reason of a failed account request without passing on any part of the request. */
+function accountRequestError(action: string, reason: unknown): Error {
+  if (typeof reason === 'number') {
+    if (reason === 401) {
+      return new Error(`${action} The sign-in has expired. Sign in again under Settings, Account.`)
+    }
+    return new Error(`${action} The account server answered with HTTP ${reason}.`)
+  }
+  return new Error(
+    reason instanceof Error && reason.name === 'TimeoutError'
+      ? `${action} The account server did not answer in time.`
+      : `${action} The account server could not be reached. Check the internet connection.`
+  )
+}
+
 const accountReads = new Map<string, Promise<unknown>>()
 
 /** Coalesce identical account reads across windows and bound their network lifetime. */
@@ -151,9 +166,11 @@ function callAuthenticatedRpc(route: string, input?: unknown): Promise<unknown> 
       headers: { 'Content-Type': 'application/json', Cookie: cookie },
       method: 'POST',
       signal: AbortSignal.timeout(10_000)
+    }).catch((error: unknown) => {
+      throw accountRequestError('Unable to load account data.', error)
     })
     if (!response.ok) {
-      throw new Error('Unable to load account data.')
+      throw accountRequestError('Unable to load account data.', response.status)
     }
     const payload = (await response.json()) as { json?: unknown }
     return payload.json
@@ -284,9 +301,11 @@ export async function cancelDesktopAiReservation(requestId: string): Promise<voi
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: authClient.getCookie() },
     body: JSON.stringify({ requestId })
+  }).catch((error: unknown) => {
+    throw accountRequestError('Unable to cancel the AI task.', error)
   })
   if (!response.ok) {
-    throw new Error('Unable to cancel the AI task.')
+    throw accountRequestError('Unable to cancel the AI task.', response.status)
   }
 }
 
@@ -369,27 +388,55 @@ export async function getDesktopAccountOverview(): Promise<DesktopAccountOvervie
 
 /** Return the current user's permanent invitation code and totals. */
 export async function getDesktopInvitationOverview(): Promise<DesktopInvitationOverview> {
-  return (await callAuthenticatedRpc('invites/overview')) as DesktopInvitationOverview
+  const result = (await callAuthenticatedRpc(
+    'invites/overview'
+  )) as DesktopInvitationOverview | null
+  if (typeof result?.code !== 'string') {
+    throw new Error('The invitation response is invalid.')
+  }
+  return result
+}
+
+/** Refuse an answer that is not a list page before a caller reads its rows. */
+function accountPage<T>(result: unknown): DesktopPaginatedResult<T> {
+  const page = result as DesktopPaginatedResult<T> | null | undefined
+  if (!Array.isArray(page?.items)) {
+    throw new Error('The account list response is invalid.')
+  }
+  return page
 }
 
 /** Return one privacy-safe page of users invited by the current account. */
 export async function getDesktopInvitedUsers(
   cursor?: string
 ): Promise<DesktopPaginatedResult<DesktopInvitedUser>> {
-  return (await callAuthenticatedRpc('invites/list', {
-    cursor,
-    limit: 20
-  })) as DesktopPaginatedResult<DesktopInvitedUser>
+  return accountPage(await callAuthenticatedRpc('invites/list', { cursor, limit: 20 }))
 }
 
 /** Return one page of gifted credit ledger records for the current account. */
 export async function getDesktopGiftedCreditRecords(
   cursor?: string
 ): Promise<DesktopPaginatedResult<DesktopGiftedCreditRecord>> {
-  return (await callAuthenticatedRpc('aiCredits/grants', {
-    cursor,
-    limit: 20
-  })) as DesktopPaginatedResult<DesktopGiftedCreditRecord>
+  return accountPage(await callAuthenticatedRpc('aiCredits/grants', { cursor, limit: 20 }))
+}
+
+/** Whether this computer holds a sign-in. The account server decides if it is still valid. */
+export function hasDesktopSignIn(): boolean {
+  return authClient.getCookie() !== ''
+}
+
+/** Read the profile that the account panel shows, or null when nobody is signed in. */
+export async function getDesktopAccountUser(): Promise<DesktopAuthUser | null> {
+  if (!hasDesktopSignIn()) {
+    return null
+  }
+  const { data, error } = await authClient.getSession().catch((reason: unknown) => {
+    throw accountRequestError('Unable to load the account.', reason)
+  })
+  if (error && error.status !== 401) {
+    throw accountRequestError('Unable to load the account.', error.status)
+  }
+  return data?.user ? sanitizeUser(data.user) : null
 }
 
 /** Return the authenticated API URL for managed main-process requests. */

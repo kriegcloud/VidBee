@@ -1226,6 +1226,12 @@ const shiftSharedQueueSite = shiftSite([
   [mappingDialogSite, 506, 1604, 2],
   [mappingDialogSite, 1798, 99_999, -2],
 ]);
+// 2026-12-25 (feat/mcp-account): the settings page imports the shared file name preview, and the
+// account panel listens for tasks that an agent stopped. The existing calls did not change.
+const shiftAccountToolsSite = shiftSite([
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 39, 1053, 1],
+  [`${rendererRoot}components/settings/AccountPanel.tsx`, 536, 99_999, 2],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1651,11 +1657,13 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftSharedQueueSite(
-                    shiftPartyLinkSite(
-                      shiftGroupSelectionSite(
-                        shiftThumbnailSite(
-                          shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                  shiftAccountToolsSite(
+                    shiftSharedQueueSite(
+                      shiftPartyLinkSite(
+                        shiftGroupSelectionSite(
+                          shiftThumbnailSite(
+                            shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                          )
                         )
                       )
                     )

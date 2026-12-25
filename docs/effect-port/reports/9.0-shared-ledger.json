@@ -3320,7 +3320,7 @@
         "agentTtsModelSchema",
         "agentAiSettingsSchema"
       ],
-      "digest": "91d2ee96560ede120c67ebf5c1e8a22e34eb4597eb3095348e9335120e9a303b",
+      "digest": "a9bfdae360f386c5217a8099a38a9ed0a1d77a397f3783c61d27a7d2083bd27d",
       "consumers": [
         "apps/desktop/src/main/lib/agent-capability-host.ts",
         "apps/desktop/src/main/lib/agent-capability-tools.ts",
@@ -4314,7 +4314,7 @@
       "decision": "D1",
       "deletionPhase": 10,
       "executable": true,
-      "digest": "91d2ee96560ede120c67ebf5c1e8a22e34eb4597eb3095348e9335120e9a303b",
+      "digest": "a9bfdae360f386c5217a8099a38a9ed0a1d77a397f3783c61d27a7d2083bd27d",
       "consumers": [
         "apps/desktop/src/main/lib/agent-capability-host.ts",
         "apps/desktop/src/main/lib/agent-capability-tools.ts",

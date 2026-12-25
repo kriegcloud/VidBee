@@ -3,7 +3,11 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 // The texts need only the tool definitions, so every host behind the tools is empty.
-vi.mock('electron', () => ({ app: { getVersion: () => '0.0.0' }, nativeImage: {} }))
+vi.mock('electron', () => ({
+  app: { getVersion: () => '0.0.0' },
+  BrowserWindow: {},
+  nativeImage: {}
+}))
 vi.mock('../src/main/settings.compatibility', () => ({ settingsManager: {} }))
 vi.mock('../src/main/lib/agent-capability-host', () => ({ getAgentSettings: vi.fn() }))
 vi.mock('../src/main/lib/agent-chat-runner', () => ({}))
@@ -11,6 +15,8 @@ vi.mock('../src/main/lib/agent-chat-store', () => ({}))
 vi.mock('../src/main/lib/agent-management-host', () => ({}))
 vi.mock('../src/main/lib/ai-prompt-runner', () => ({}))
 vi.mock('../src/main/lib/ai-store', () => ({}))
+vi.mock('../src/main/lib/app-report', () => ({}))
+vi.mock('../src/main/lib/auth-client', () => ({}))
 vi.mock('../src/main/lib/download-facade', () => ({}))
 vi.mock('../src/main/lib/download-metadata', () => ({}))
 vi.mock('../src/main/lib/export-video-subtitles', () => ({}))
