@@ -190,7 +190,6 @@ function SubscriptionTab({
   const { t } = useTranslation()
   const [editOpen, setEditOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const openingDialog = useRef(false)
   const statusMeta = getSubscriptionStatusMeta(subscription.status, subscription.enabled)
   const statusDescription =
     PROBLEM_STATUSES.has(subscription.status) && subscription.lastError
@@ -207,15 +206,7 @@ function SubscriptionTab({
     await onUpdate({ enabled: checked })
   }
 
-  const handleRemove = () => {
-    openingDialog.current = true
-    onRemove()
-  }
-
-  const handleEdit = () => {
-    openingDialog.current = true
-    setEditOpen(true)
-  }
+  const handleEdit = () => setEditOpen(true)
 
   const closeEdit = () => {
     setEditOpen(false)
@@ -286,15 +277,7 @@ function SubscriptionTab({
             ) : null}
           </HoverCardContent>
         </HoverCard>
-        <ContextMenuContent
-          onCloseAutoFocus={(event) => {
-            // The menu returns focus to the channel, which would take it from the new dialog.
-            if (openingDialog.current) {
-              event.preventDefault()
-              openingDialog.current = false
-            }
-          }}
-        >
+        <ContextMenuContent>
           {partyProfile && <PartyShortcutItem profile={partyProfile} />}
           <ContextMenuItem onClick={() => void onRefresh()}>
             <RefreshCw className="h-4 w-4" />
@@ -311,7 +294,7 @@ function SubscriptionTab({
               : t('subscriptions.actions.enable')}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem onClick={handleRemove} variant="destructive">
+          <ContextMenuItem onClick={onRemove} variant="destructive">
             <Trash2 className="h-4 w-4" />
             {t('subscriptions.actions.remove')}
           </ContextMenuItem>

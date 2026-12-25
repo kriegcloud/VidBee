@@ -1,7 +1,8 @@
 import * as ContextMenuPrimitive from '@radix-ui/react-context-menu'
-import { cn } from '../../lib/cn'
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
 import type * as React from 'react'
+import { cn } from '../../lib/cn'
+import { keepFocusInDialog } from '../../lib/menu-focus'
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
@@ -73,6 +74,7 @@ function ContextMenuSubContent({
 
 function ContextMenuContent({
   className,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
   return (
@@ -83,6 +85,10 @@ function ContextMenuContent({
           className
         )}
         data-slot="context-menu-content"
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          keepFocusInDialog(event)
+        }}
         {...props}
       />
     </ContextMenuPrimitive.Portal>
@@ -204,18 +210,18 @@ function ContextMenuShortcut({ className, ...props }: React.ComponentProps<'span
 
 export {
   ContextMenu,
-  ContextMenuTrigger,
-  ContextMenuContent,
-  ContextMenuItem,
   ContextMenuCheckboxItem,
-  ContextMenuRadioItem,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
   ContextMenuLabel,
+  ContextMenuPortal,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
   ContextMenuSeparator,
   ContextMenuShortcut,
-  ContextMenuGroup,
-  ContextMenuPortal,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
-  ContextMenuRadioGroup
+  ContextMenuTrigger
 }

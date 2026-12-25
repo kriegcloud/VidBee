@@ -1243,8 +1243,8 @@ const shiftUiSweepSite = shiftSite([
   [cookiesPanelSite, 215, 215, -7],
   [cookiesPanelSite, 234, 99_999, 5],
   // 2026-12-25 (fix/ui-qa-reading): both links open from the same page, further down.
-  [pageSite, 396, 396, 114],
-  [pageSite, 657, 657, 287],
+  [pageSite, 396, 396, 97],
+  [pageSite, 657, 657, 270],
 ]);
 // The cookies panel looks up a browser profile only when a browser is chosen. It no longer fills an
 // emptied field again.
@@ -1277,7 +1277,7 @@ const shiftUiQaSite = shiftSite([
   [`${rendererRoot}pages/ImageDetail.tsx`, 163, 411, 4],
   [`${rendererRoot}pages/ImageDetail.tsx`, 415, 500, 10],
   [`${rendererRoot}components/media/ImageEditorDialog.tsx`, 173, 227, 77],
-  [`${rendererRoot}components/download/DownloadParseErrorBanner.tsx`, 45, 67, 2],
+  [`${rendererRoot}components/download/DownloadParseErrorBanner.tsx`, 45, 67, 3],
 ]);
 const deleteFileDialogSite = `${rendererRoot}components/download/DeleteFileDialog.tsx`;
 /** The row's cancel, pause and resume calls run through one helper, and one dialog deletes a file. */

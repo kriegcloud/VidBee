@@ -2,12 +2,18 @@
 // Direction, translated names and inline status text of the shell and the shared overlays.
 import { afterEach, expect, it } from '@effect/vitest'
 import { createInstance } from 'i18next'
-import { act, createElement as h } from 'react'
+import { act, createElement as h, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { vi } from 'vitest'
 import ar from '../../../../packages/i18n/src/locales/ar.json' with { type: 'json' }
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '../../../../packages/ui/src/components/ui/context-menu.tsx'
 import {
   Dialog,
   DialogContent,
@@ -20,7 +26,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSub,
-  DropdownMenuSubTrigger
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger
 } from '../../../../packages/ui/src/components/ui/dropdown-menu.tsx'
 import {
   Sheet,
@@ -138,6 +145,86 @@ it.each([
   expect(classes(slot('dropdown-menu-sub-trigger').querySelector('svg'))).toContain(
     'rtl:rotate-180'
   )
+})
+
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)))
+const click = async (element) => {
+  await act(async () => element.click())
+  await settle()
+}
+const overlays = {
+  dialog: ({ onOpenChange, open }) =>
+    h(Dialog, { onOpenChange, open }, h(DialogContent, null, h(DialogTitle, null, 'Title'))),
+  sheet: ({ onOpenChange, open }) =>
+    h(Sheet, { onOpenChange, open }, h(SheetContent, null, h(SheetTitle, null, 'Title')))
+}
+const MenuPage = ({ kind }) => {
+  const [open, setOpen] = useState(false)
+  return h(
+    'div',
+    null,
+    h(
+      DropdownMenu,
+      null,
+      h(DropdownMenuTrigger, null, 'Actions'),
+      h(
+        DropdownMenuContent,
+        null,
+        h(DropdownMenuItem, { onSelect: () => setOpen(true) }, 'Ask'),
+        h(DropdownMenuItem, null, 'Copy')
+      )
+    ),
+    h(
+      ContextMenu,
+      null,
+      h(ContextMenuTrigger, null, 'Area'),
+      h(ContextMenuContent, null, h(ContextMenuItem, { onSelect: () => setOpen(true) }, 'Ask'))
+    ),
+    h('button', { onClick: () => setOpen(true), type: 'button' }, 'Open'),
+    h(overlays[kind], { onOpenChange: setOpen, open })
+  )
+}
+const menuItem = (text) =>
+  [...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === text)
+const openMenu = async () => {
+  await act(async () => button('Actions').focus())
+  await press(button('Actions'), 'Enter')
+  await settle()
+}
+
+it.each(['dialog', 'sheet'])('keeps the focus in a %s that a menu item opened', async (kind) => {
+  await render(h(MenuPage, { kind }))
+  await openMenu()
+  await click(menuItem('Ask'))
+  expect(slot(`${kind}-content`).contains(document.activeElement)).toBe(true)
+  await click(slot(`${kind}-content`).querySelector('button'))
+  expect(slot(`${kind}-content`)).toBe(null)
+  expect(document.activeElement).toBe(button('Actions'))
+
+  await act(async () => button('Open').focus())
+  await click(button('Open'))
+  await click(slot(`${kind}-content`).querySelector('button'))
+  expect(document.activeElement).toBe(button('Open'))
+})
+
+it('keeps the focus in a dialog that a context menu opened', async () => {
+  await render(h(MenuPage, { kind: 'dialog' }))
+  await act(async () => button('Open').focus())
+  await act(async () =>
+    slot('context-menu-trigger').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    )
+  )
+  await settle()
+  await click(menuItem('Ask'))
+  expect(slot('dialog-content').contains(document.activeElement)).toBe(true)
+})
+
+it('gives the focus back to the button of a menu that opened nothing', async () => {
+  await render(h(MenuPage, { kind: 'dialog' }))
+  await openMenu()
+  await click(menuItem('Copy'))
+  expect(document.activeElement).toBe(button('Actions'))
 })
 
 it.each([

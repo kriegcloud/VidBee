@@ -3,6 +3,7 @@ import { XIcon } from 'lucide-react'
 import { type ComponentProps, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
+import { useMenuButton } from '../../lib/menu-focus'
 
 type DialogProps = Omit<DialogPrimitive.Root.Props, 'onOpenChange'> & {
   onOpenChange?: (open: boolean) => void
@@ -149,9 +150,11 @@ function DialogContent({
   onInteractOutside: _onInteractOutside,
   onFocusOutside: _onFocusOutside,
   onEscapeKeyDown: _onEscapeKeyDown,
+  ref,
   ...props
 }: DialogContentProps) {
   const { t } = useTranslation()
+  const { dialogRef, menuButton } = useMenuButton(ref)
   return (
     <DialogPortal container={container} data-slot="dialog-portal">
       <DialogOverlay />
@@ -162,7 +165,8 @@ function DialogContent({
           className
         )}
         data-slot="dialog-content"
-        finalFocus={toFinalFocus(onCloseAutoFocus)}
+        finalFocus={toFinalFocus(onCloseAutoFocus) ?? (menuButton ? () => menuButton : undefined)}
+        ref={dialogRef}
         {...props}
       >
         {children}
