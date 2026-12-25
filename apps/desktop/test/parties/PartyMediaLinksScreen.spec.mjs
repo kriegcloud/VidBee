@@ -26,7 +26,13 @@ const fixture = vi.hoisted(() => ({
   client: {},
   navigate: vi.fn(),
   download: {},
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() }
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    loading: vi.fn(() => 'progress'),
+    dismiss: vi.fn()
+  }
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original()),
@@ -97,6 +103,7 @@ const screen = (element, check) =>
         root.render(
           createElement(Provider, { store }, createElement(I18nextProvider, { i18n }, element))
         )
+        await wait(() => expect(element === null || host.hasChildNodes()).toBe(true))
         await new Promise((resolve) => setTimeout(resolve, 20))
         await check(store)
       })
@@ -262,6 +269,59 @@ it.live('links the usable copy and offers no undo for a link the party already h
     await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
     expect(fixture.client['Parties.LinkMedia'].mock.calls[0][0].taskIds).toEqual(['video'])
     expect(fixture.toast.success.mock.calls[0][1].action).toBeUndefined()
+  })
+)
+
+it.live('shows one progress message at once and replaces it with the result', () =>
+  screen(createElement(Page), async () => {
+    const pending = Promise.withResolvers()
+    fixture.download.resolveUrl.mockImplementationOnce(() => pending.promise)
+    paste(post)
+    expect(fixture.toast.loading).toHaveBeenCalledExactlyOnceWith(
+      m.checking.replace('{{name}}', 'Northline')
+    )
+    // The same address is ignored while the first paste is still being handled.
+    expect(paste(post).defaultPrevented).toBe(true)
+    expect(fixture.toast.loading).toHaveBeenCalledTimes(1)
+    pending.resolve(post)
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.toast.success.mock.calls[0][1]).toMatchObject({
+      id: 'progress',
+      duration: UNDO_DURATION,
+      action: { label: m.undo }
+    })
+    expect(fixture.download.startDownload).toHaveBeenCalledTimes(1)
+    expect(fixture.toast.dismiss).not.toHaveBeenCalled()
+    // Afterwards the address is free again.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    paste(post)
+    await wait(() => expect(fixture.toast.loading).toHaveBeenCalledTimes(2))
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(2))
+  })
+)
+
+it.live('ends the progress message on an error, a collection and a profile', () =>
+  screen(createElement(Page), async () => {
+    fixture.download.resolveUrl.mockRejectedValueOnce(new Error('offline'))
+    paste(post)
+    await wait(() =>
+      expect(fixture.toast.error).toHaveBeenLastCalledWith(m.failed, {
+        description: post,
+        id: 'progress'
+      })
+    )
+    const list = 'https://www.youtube.com/playlist?list=PL123'
+    paste(list)
+    await wait(() =>
+      expect(fixture.toast.error).toHaveBeenLastCalledWith(m.collection, {
+        description: list,
+        id: 'progress'
+      })
+    )
+    expect(fixture.toast.dismiss).not.toHaveBeenCalled()
+    paste('https://www.instagram.com/northline/')
+    await wait(() => expect(fixture.toast.dismiss).toHaveBeenCalledExactlyOnceWith('progress'))
+    expect(fixture.navigate).toHaveBeenCalledTimes(1)
   })
 )
 
