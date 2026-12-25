@@ -117,7 +117,7 @@ interface CaptionPanePorts {
   >;
   readonly bilingualCaptionPorts: Parameters<typeof useBilingualCaptions>[0]["ports"];
   readonly ContextMenu: PaneControl;
-  readonly ContextMenuContent: PaneControl;
+  readonly ContextMenuContent: PaneControl<{ onCloseAutoFocus?: ((event: Event) => void) | undefined }>;
   readonly ContextMenuItem: PaneControl<{ onClick?: (() => void) | undefined; variant?: "destructive" | undefined }>;
   readonly ContextMenuRadioGroup: PaneControl<MenuValue>;
   readonly ContextMenuRadioItem: PaneControl<{ value: string; onSelect?: ((event: Event) => void) | undefined }>;
@@ -2103,7 +2103,7 @@ export const makeTranscriptCaptionsPane = ({
     return (
       <ContextMenu>
         <ContextMenuTrigger asChild>{body}</ContextMenuTrigger>
-        <ContextMenuContent data-caption-menu="true">
+        <ContextMenuContent data-caption-menu="true" onCloseAutoFocus={focusOpenCaptionEditor}>
           <ContextMenuItem onClick={onEdit}>
             <Pencil />
             {t("transcript.captionEdit")}
@@ -2135,6 +2135,19 @@ export const makeTranscriptCaptionsPane = ({
     );
   });
 
+  /**
+   * Give the focus to the caption editor that a menu item opened. A closing menu gives it back to the line.
+   *
+   * @param event Event of the menu that closes.
+   */
+  function focusOpenCaptionEditor(event: Event): void {
+    const editor = document.querySelector<HTMLElement>("[data-caption-editor]");
+    if (editor !== null) {
+      event.preventDefault();
+      editor.focus();
+    }
+  }
+
   interface CaptionTextEditorProps {
     initialText: string;
     onCancel: () => void;
@@ -2156,6 +2169,12 @@ export const makeTranscriptCaptionsPane = ({
     const errorId = useId();
     const committedRef = useRef(false);
     const editorRef = useRef<HTMLTextAreaElement>(null);
+    useEffect(() => {
+      // An open menu keeps the focus to itself, and hands it over when it closes.
+      if (document.activeElement?.closest('[role="menu"]') == null) {
+        editorRef.current?.focus();
+      }
+    }, []);
     useEffect(() => {
       // A disabled field drops the focus. Take it back unless it went somewhere else.
       if (!saving && (document.activeElement === null || document.activeElement === document.body)) {
