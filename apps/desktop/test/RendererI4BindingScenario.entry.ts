@@ -1223,9 +1223,11 @@ const { makePreloadBridge } = await import('../src/preload/DesktopRpcBridge.driv
 const desktopContracts = await import('../src/shared/Desktop.rpc.js')
 // The archived 9.1 trees expose the original group.
 const DesktopRpcs =
-  'DesktopSubscriptionsRpcs' in desktopContracts
-    ? desktopContracts.DesktopSubscriptionsRpcs
-    : desktopContracts.DesktopRpcs
+  'DesktopPartiesRpcs' in desktopContracts
+    ? desktopContracts.DesktopPartiesRpcs
+    : 'DesktopSubscriptionsRpcs' in desktopContracts
+      ? desktopContracts.DesktopSubscriptionsRpcs
+      : desktopContracts.DesktopRpcs
 const { DownloadsFailure } = await import('../src/shared/Downloads.model.js')
 const playlistUrl = 'https://www.youtube.com/playlist?list=PLFixture'
 let clipboardText = playlistUrl
@@ -1454,8 +1456,22 @@ const wire = (raw: unknown) => {
     }
   } else if (selectedApp && videoScenario && browserProfile) {
     finish(request, browserProfileReply(browserProfile))
-  } else if (selectedApp && videoScenario && tag === 'Downloads.DownloadOnlyFansProfile') {
-    // The dialog awaits its queued observation before rendering the count.
+  } else if (selectedApp && videoScenario && tag === 'DownloadGroups.OnlyFansRecovery') {
+    const input = S.decodeUnknownSync(S.Struct({ action: S.String, url: S.String }))(
+      decodePayload(request)
+    )
+    if (input.action === 'verify' || input.action === 'status') {
+      const route = browserProfileRoutes.find((entry) => entry.url === input.url)
+      assert(route)
+      exitFrame(
+        request,
+        Exit.succeed({
+          checking: false,
+          files: [{ id: route.itemId, state: 'never' }],
+          requests: []
+        })
+      )
+    }
   } else if (selectedApp && tag === 'Downloads.GetPlaylistInfo') {
     boundPlaylists.push(request)
   } else if (selectedApp && tag === 'Downloads.StartPlaylistDownload') {
@@ -1603,7 +1619,7 @@ const wire = (raw: unknown) => {
   } else if (selectedApp && tag === 'Parties.MapQueue') {
     // This scenario pins the calls a map makes on its own, so the shared choice is off. The
     // follow-up download is covered by packages/ui/test/map-auto-download.test.ts.
-    finish(request, { autoDownload: false, queue: null })
+    exitFrame(request, Exit.succeed({ autoDownload: false, queue: null }))
   } else if (selectedApp && profileList) {
     finish(request, showSavedProfiles ? profileList.reply : [])
   } else if (selectedApp && tag === 'Transcript.ImportLocal') {
@@ -1629,7 +1645,12 @@ const ipc: IpcRenderer = Object.assign(native, {
   invoke: (channel: string, ...args: readonly unknown[]) => {
     if (channel === channels.connect) {
       record('connect', channel)
-      return Promise.resolve({ session, generation: 1, version: 1 })
+      return Promise.resolve({
+        session,
+        generation: 1,
+        version: 1,
+        ...(selectedApp && videoScenario ? { parties: true } : {})
+      })
     }
     return legacyInvoke(channel, ...args)
   },
@@ -2878,7 +2899,13 @@ if (
       const selection = [...dialog.querySelectorAll('button')].find(
         (node) => node.textContent.trim() === i18n.t('onlyFans.selectNotDownloaded', { count: 1 })
       )
-      assert(selection && !selection.disabled)
+      assert(
+        selection && !selection.disabled,
+        JSON.stringify([
+          dialog.textContent,
+          requests.slice(currentWire).map(({ message }) => message.tag)
+        ])
+      )
       await flush(() => selection.click())
       const submit = [...dialog.querySelectorAll('button')].find(
         (node) => node.textContent.trim() === `${i18n.t('instagramProfile.downloadSelected')} (1)`
@@ -2888,8 +2915,17 @@ if (
       const enqueue = { url: route.url, itemIds: [route.itemId], customDownloadPath: undefined }
       const starts = requests
         .slice(currentWire)
-        .filter(({ message }) => message.tag === route.enqueue)
-      assert.deepEqual(starts.map(decodePayload), selectedEnqueue ? [{ input: enqueue }] : [])
+        .filter(
+          (request) =>
+            request.message.tag === 'DownloadGroups.OnlyFansRecovery' &&
+            S.decodeUnknownSync(S.Struct({ action: S.String }))(decodePayload(request)).action ===
+              'download'
+        )
+      assert.deepEqual(
+        starts.map(decodePayload),
+        selectedEnqueue ? [{ ...enqueue, action: 'download' }] : []
+      )
+      assert(!requests.slice(currentWire).some(({ message }) => message.tag === route.enqueue))
       const rawStarts = () =>
         rawBrowserProfileCalls
           .slice(currentRaw)
@@ -2908,20 +2944,28 @@ if (
           : emit('download:queued', queuedRow)
       if (selectedEnqueue && currentDownloads && starts[0]) {
         const request = starts[0]
+        assert.equal(active(queuedRow.id), undefined)
+        await flush(queueProfile)
         await flush(() =>
           exitFrame(
             request,
             Exit.succeed({
-              exit: { _tag: 'Success', value: { count: 1 } },
-              cuts: [
-                { token: currentDownloads.token, epoch: currentDownloads.epoch, through: sequence }
+              checking: false,
+              files: [{ id: route.itemId, state: 'active' }],
+              requests: [
+                {
+                  id: 'fixture',
+                  action: 'download',
+                  itemIds: [route.itemId],
+                  phase: 'done',
+                  queued: 1,
+                  skipped: [],
+                  failed: []
+                }
               ]
             })
           )
         )
-        assert(!dialog.textContent.includes(notice), 'The count awaits its queued prefix')
-        assert.equal(active(queuedRow.id), undefined)
-        await flush(queueProfile)
       } else {
         const start = rawBrowserProfileStarts[nextRawStart]
         assert(start)
@@ -2929,9 +2973,19 @@ if (
         await flush(() => start.resolve({ count: 1 }))
       }
       assert.equal(active(queuedRow.id)?.title, route.username)
-      assert(dialog.textContent.includes(notice))
-      assertCommands(3)
-      record('video-observation', 'browser-profile', route.username, rawCommand, enqueue, notice)
+      const resultLabel = selectedEnqueue
+        ? i18n.t('onlyFansRecovery.results', { queued: 1, skipped: 0, failed: 0 })
+        : notice
+      assert(dialog.textContent.includes(resultLabel))
+      assertCommands(selectedEnqueue ? 2 : 3)
+      record(
+        'video-observation',
+        'browser-profile',
+        route.username,
+        rawCommand,
+        enqueue,
+        active(queuedRow.id)?.title
+      )
       const dismiss = dialog.querySelector('button[data-slot="dialog-close"]')
       assert(dismiss instanceof browser.HTMLButtonElement)
       await flush(() => dismiss.click())
