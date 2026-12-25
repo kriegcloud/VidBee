@@ -45,39 +45,26 @@ export const parityTable: Record<string, Route> = {
   'Window.IsMaximized': windowOnly('window chrome'),
 
   // Downloads
-  'Downloads.StartDownload': todo(
-    'one video of a post, and audio added to a chosen video-only format',
-    'download_media format audioFormatIds download_batch create_task url'
+  'Downloads.StartDownload': tool(
+    'download_media formatId singleVideo format audioFormatIds download_batch create_task url'
   ),
-  'Downloads.StartPlaylistDownload': todo(
-    'the reason of a failure',
-    'start_playlist_download entryIds startIndex endIndex'
-  ),
+  'Downloads.StartPlaylistDownload': tool('start_playlist_download entryIds startIndex endIndex'),
   'Downloads.GetActiveDownloads': tool('list_active_downloads'),
-  'Downloads.GetQueueStatus': todo(
-    'overall progress of the queue',
-    'get_download_queue_status get_queue_stats'
-  ),
+  'Downloads.GetQueueStatus': tool('get_queue_stats get_download_queue_status'),
   'Downloads.PauseDownload': tool('manage_task action=pause'),
   'Downloads.ResumeDownload': tool('manage_task action=resume'),
-  'Downloads.RetryDownload': todo(
-    'present cookies, proxy and TikTok sign-in on a retry, and new posts of a finished collection',
-    'manage_task action=retry'
+  'Downloads.RetryDownload': tool(
+    'manage_task action=retry ids groupId',
+    'uses the present cookies, proxy and sign-in, and updates a finished collection'
   ),
   'Downloads.CancelDownload': tool('cancel_download'),
   'Downloads.CancelAllDownloads': tool('cancel_all_downloads'),
-  'Downloads.GetVideoInfo': todo(
-    'picture, page address and the reason of a failure',
-    'get_video_info url'
-  ),
+  'Downloads.GetVideoInfo': tool('get_video_info url'),
   'Downloads.GetVideoInfoWithCommand': tool(
     'get_video_info diagnostics=true',
     'the raw command and log can hold sign-ins and stay private'
   ),
-  'Downloads.GetPlaylistInfo': todo(
-    'address and picture of each entry, and the reason of a failure',
-    'get_playlist_info inspect_media_engine action=playlist'
-  ),
+  'Downloads.GetPlaylistInfo': tool('get_playlist_info inspect_media_engine action=playlist'),
   'Downloads.ResolveUrl': tool('resolve_download_url'),
   'Downloads.UpdateDownloadInfo': tool('manage_task action=rename name'),
   'Downloads.ListMappingJobs': tool('list_mapping_jobs'),
@@ -90,15 +77,16 @@ export const parityTable: Record<string, Route> = {
     'open_social_profile_login',
     'opens the window; the person signs in'
   ),
-  'Downloads.DownloadSocialProfileItems': tool('download_social_profile_items ids destination'),
+  'Downloads.DownloadSocialProfileItems': tool(
+    'download_social_profile_items ids newOnly destination'
+  ),
   'Downloads.InspectSocialMedia': tool('inspect_social_media'),
   'Downloads.DownloadSocialMedia': tool('download_social_media categories options'),
   'Downloads.ListInstagramProfiles': tool('list_instagram_profiles'),
   'Downloads.InspectInstagramProfile': tool('inspect_instagram_profile categories'),
   'Downloads.CancelInstagramProfileMapping': tool('stop_instagram_profile'),
-  'Downloads.StartInstagramProfileDownload': todo(
-    'only what is new',
-    'download_instagram_profile categories itemIds'
+  'Downloads.StartInstagramProfileDownload': tool(
+    'download_instagram_profile categories itemIds newOnly'
   ),
   'Downloads.ListOnlyFansProfiles': tool('list_browser_profiles platform=onlyfans'),
   'Downloads.OnlyFansProfileCommand': tool(
@@ -114,9 +102,8 @@ export const parityTable: Record<string, Route> = {
   'Downloads.WatchDeeplink': todo('events with a cursor; a missed link is lost'),
 
   // History
-  'History.GetHistory': todo(
-    'filters for site and origin, and groups with counts',
-    'list_download_history query status list_tasks query kind'
+  'History.GetHistory': tool(
+    'list_download_history query status site origin groupId list_download_groups groupId site origin list_tasks query kind'
   ),
   'History.GetHistoryById': tool('get_download_history_item'),
   'History.GetHistoryCount': tool('get_download_history_count'),
@@ -192,9 +179,9 @@ export const parityTable: Record<string, Route> = {
   'ShareCapture.Ready': internal(captureWindow),
 
   // Subscriptions
-  'Subscriptions.List': todo(
-    'the newest items of all subscriptions in one list',
-    'list_subscriptions get_subscription list_subscription_items subscriptionId'
+  'Subscriptions.List': tool(
+    'list_subscriptions get_subscription list_subscription_items subscriptionId',
+    'without subscriptionId it lists the items of all subscriptions together'
   ),
   'Subscriptions.Resolve': tool('test_subscription'),
   'Subscriptions.Create': tool('create_subscription'),
@@ -470,16 +457,8 @@ export const openActions: string[] = [
   'Settings.WatchChanged',
   'App.GetOsVersion',
   'App.WatchYtDlpKernelStatus',
-  'Downloads.StartDownload',
-  'Downloads.StartPlaylistDownload',
-  'Downloads.GetQueueStatus',
-  'Downloads.RetryDownload',
-  'Downloads.GetVideoInfo',
-  'Downloads.GetPlaylistInfo',
-  'Downloads.StartInstagramProfileDownload',
   'Downloads.Watch',
   'Downloads.WatchDeeplink',
-  'History.GetHistory',
   'Files.OpenFileLocation',
   'Files.SaveTextFile',
   'Files.SaveMarkdownPdf',
@@ -487,7 +466,6 @@ export const openActions: string[] = [
   'Files.ShareFile',
   'Thumbnail.GetThumbnailPath',
   'Thumbnail.GetLocalPoster',
-  'Subscriptions.List',
   'Subscriptions.Changes',
   'Transcript.ExportVideo',
   'Transcript.WatchChanges',

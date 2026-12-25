@@ -1291,6 +1291,7 @@
         "manage_task": "タスクの一時停止、再開、キャンセル、再試行、削除、名前変更",
         "configure_queue_group": "キューグループの同時実行数を設定",
         "inspect_media_engine": "形式やプレイリストの確認、ダウンロードツールの診断や更新",
+        "list_download_groups": "ダウンロードグループを一覧表示",
         "list_download_history": "ダウンロード履歴を検索",
         "list_subscriptions": "購読を一覧表示",
         "get_subscription": "購読設定を取得",

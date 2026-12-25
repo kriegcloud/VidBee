@@ -1291,6 +1291,7 @@
         "manage_task": "暫停、繼續、取消、重試、移除或重新命名工作",
         "configure_queue_group": "設定佇列群組並行數",
         "inspect_media_engine": "查看格式與播放清單，偵測或更新下載工具",
+        "list_download_groups": "列出下載群組",
         "list_download_history": "搜尋下載記錄",
         "list_subscriptions": "瀏覽訂閱",
         "get_subscription": "讀取訂閱設定",

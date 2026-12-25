@@ -7,10 +7,12 @@ import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-
 import type { SocialMappedProfile } from '@vidbee/downloader-core-legacy/social-media-service'
 import { sanitizeOutput } from '@vidbee/task-queue-legacy'
 import { resolveProfileMappingSources } from '@vidbee/ui/lib/download-workflow'
-import { downloadBatches } from '@vidbee/ui/lib/map-auto-download'
+import { downloadBatches, socialAutoDownloadIds } from '@vidbee/ui/lib/map-auto-download'
+import * as MutableHashSet from 'effect/MutableHashSet'
 import * as S from 'effect/Schema'
 import { z } from 'zod'
 import { downloadEngine } from '../lib/download-facade'
+import { historyManager } from '../lib/history-manager'
 import { admitInstagramMap } from './instagram-admission'
 import {
   defineMcpSchemaTool,
@@ -31,7 +33,8 @@ const destination = z
 const category = z.string().min(1).max(80)
 const instagramCategory = z.enum(['posts', 'reels', 'stories', 'highlights', 'tagged'])
 const page = { offset: mcpOffset, limit: mcpLimit }
-const selectedIds = z.array(mcpId).min(1).max(100)
+const MAX_SELECTED = 1000
+const selectedIds = z.array(mcpId).min(1).max(MAX_SELECTED)
 const browserIds = z
   .array(z.string().regex(/^\d{1,40}$/))
   .min(1)
@@ -92,6 +95,35 @@ async function newBrowserItems(platform: z.output<typeof browserPlatform>, url: 
   return (profile?.items ?? [])
     .filter((item) => item.state === 'available' && !item.downloaded)
     .map((item) => item.id)
+}
+
+/** Posts of a finished category map that are neither saved nor queued, as the window picks them. */
+function newSocialItems(url: string, category: string, ids?: string[]) {
+  const profile = downloadEngine.getSocialProfile(url)
+  const mapped = profile.categories[category]
+  if (!mapped) {
+    throw new Error('Unsupported profile category')
+  }
+  if (mapped.state !== 'complete') {
+    throw new Error(
+      `newOnly needs a finished map, and the map of this category is ${mapped.state}. Run map_social_profile first, or pass ids alone.`
+    )
+  }
+  const known = MutableHashSet.empty<string>()
+  for (const item of historyManager.getHistory()) {
+    if (item.status === 'completed') {
+      MutableHashSet.add(known, item.url)
+    }
+  }
+  for (const item of downloadEngine.getActiveDownloads()) {
+    if (item.status !== 'error' && item.status !== 'cancelled') {
+      MutableHashSet.add(known, item.url)
+    }
+  }
+  const fresh = socialAutoDownloadIds(profile, category, {
+    has: (post) => MutableHashSet.has(known, post)
+  })
+  return ids ? fresh.filter((id) => ids.includes(id)) : fresh
 }
 
 const mapsOnly = (download: string) =>
@@ -175,21 +207,35 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'download_social_profile_items',
-      'Queue up to 100 saved mapped post IDs, from get_social_profile with a category, through the Desktop platform downloader. Returns the admitted count and the task ids. A post that is already queued or downloaded may add no task. An error next to ids means that queueing stopped there: the tasks of these ids run, but the remaining posts were not queued. Read the url of each task with get_task and call again with the posts that have none. Use the ids with get_task for progress, manage_task for cancellation and link_party_media to add the downloads to a party. Repeat with further saved pages for a whole profile.',
-      z.object({ url: mcpWebUrl, category, ids: selectedIds, destination }),
-      async ({ url, category: key, ids, destination: folder }) => {
+      `Queue up to ${MAX_SELECTED} saved mapped post IDs, from get_social_profile with a category, through the Desktop platform downloader. newOnly=true skips posts that are already saved or queued, and without ids it queues every new post of the category, which is what the window does itself after a map while its automatic download is on; mapping through these tools only maps, so this is the call to make after map_social_profile. newOnly needs a finished map. One call queues at most ${MAX_SELECTED} posts; with newOnly remaining counts new posts left, so repeat the same call while it is not 0. Returns the admitted count and the task ids. A post that is already queued or downloaded may add no task. An error next to ids means that queueing stopped there: the tasks of these ids run, but the remaining posts were not queued. Read the url of each task with get_task and call again with the posts that have none. Use the ids with get_task for progress, manage_task for cancellation and link_party_media to add the downloads to a party. For a whole profile repeat with every category.`,
+      z.object({
+        url: mcpWebUrl,
+        category,
+        ids: selectedIds.optional(),
+        newOnly: z.boolean().default(false),
+        destination
+      }),
+      async ({ url, category: key, ids, newOnly, destination: folder }) => {
+        if (!(ids || newOnly)) {
+          throw new Error('Pass ids, or newOnly=true to queue every new post of the category')
+        }
+        const selected = newOnly ? newSocialItems(url, key, ids) : (ids ?? [])
+        const remaining = Math.max(0, selected.length - MAX_SELECTED)
         const taskIds: string[] = []
+        if (!selected.length) {
+          return { count: 0, ids: taskIds, remaining }
+        }
         try {
           const { count } = await downloadEngine.queueSocialProfileItems(
             url,
             key,
-            ids,
+            selected.slice(0, MAX_SELECTED),
             folder,
             (admitted) => {
               taskIds.push(...admitted)
             }
           )
-          return { count, ids: taskIds }
+          return { count, ids: taskIds, ...(newOnly ? { remaining } : {}) }
         } catch (error) {
           if (!taskIds.length) {
             throw error
@@ -264,11 +310,12 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'download_instagram_profile',
-      'Queue categories from a saved Instagram inspection, optionally restricting to up to 100 mapped item IDs. Returns task admission; poll get_task and use manage_task for cancellation.',
+      `Queue categories from a saved Instagram inspection, optionally restricting to up to ${MAX_SELECTED} mapped item IDs. newOnly=true skips items that were saved before and is the call to make after inspect_instagram_profile, which only maps; the window does the same itself after a map while its automatic download is on. Without newOnly, items whose files are missing are fetched again. Returns task admission; poll get_task and use manage_task for cancellation.`,
       z.object({
         inspectionId: mcpId,
         categories: z.array(instagramCategory).min(1).max(5),
         itemIds: selectedIds.optional(),
+        newOnly: z.boolean().optional(),
         customDownloadPath: destination
       }),
       (input) => downloadEngine.startInstagramProfileDownload(input),

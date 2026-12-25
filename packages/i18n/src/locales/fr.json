@@ -1291,6 +1291,7 @@
         "manage_task": "Suspendre, reprendre, annuler, réessayer, supprimer ou renommer des tâches",
         "configure_queue_group": "Définir le nombre de tâches simultanées par groupe",
         "inspect_media_engine": "Examiner les formats et playlists ; vérifier ou mettre à jour les outils",
+        "list_download_groups": "Lister les groupes de téléchargements",
         "list_download_history": "Rechercher dans l’historique des téléchargements",
         "list_subscriptions": "Parcourir les abonnements",
         "get_subscription": "Lire les paramètres d’abonnement",
