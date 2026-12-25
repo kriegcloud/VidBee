@@ -34,6 +34,7 @@ const { AiPromptsPanel } = await import(`${settings}/AiPromptsPanel.js`)
 const { AiProvidersPanel } = await import(`${settings}/AiProvidersPanel.js`)
 const { McpPanel } = await import(`${settings}/McpPanel.js`)
 const { AccountPanel } = await import(`${settings}/AccountPanel.js`)
+const { TubeAlfredSettings } = await import(`${settings}/TubeAlfredSettings.js`)
 const { CloudTranscriptionSettings } = await import(`${settings}/CloudTranscriptionSettings.js`)
 
 const i18n = createInstance()
@@ -384,4 +385,172 @@ it('shows a translated sentence and the clean technical detail when a provider i
       description: 'Address was refused'
     })
   )
+})
+
+describe('actions that ask first', () => {
+  const provider = (id) => ({
+    id,
+    groupId: 'group',
+    presetId: 'custom',
+    name: 'Ollama',
+    baseUrl: 'https://ai.example/v1',
+    modelId: `model-${id}`,
+    hasApiKey: true
+  })
+  const skill = {
+    name: 'fixture-skill',
+    description: 'A personal skill',
+    content: '',
+    isPreset: false,
+    category: 'personal'
+  }
+  const dialogs = () => [...document.querySelectorAll('[role="dialog"]')]
+  const question = () => dialogs().at(-1)
+  const inQuestion = (label) =>
+    [...question().querySelectorAll('button')].find((node) => node.textContent === label)
+  const labelled = (label) => document.querySelector(`button[aria-label="${label}"]`)
+  const pressEscape = () =>
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    )
+
+  const cases = [
+    {
+      name: 'AI provider',
+      panel: AiProvidersPanel,
+      open: async () => {
+        await until(() => expect(labelled(en.settings.ai.deleteProvider)).not.toBeNull())
+        labelled(en.settings.ai.deleteProvider).click()
+      },
+      action: en.settings.ai.deleteProvider,
+      method: ['ai', 'deleteProvider'],
+      result: snapshot,
+      calls: [['one'], ['two']],
+      lost: 'This removes Ollama, its saved key and 2 models.',
+      below: 0
+    },
+    {
+      name: 'personal skill',
+      panel: AiPromptsPanel,
+      open: async () => {
+        await until(() => expect(document.querySelector('[title="fixture-skill"]')).not.toBeNull())
+        document.querySelector('[title="fixture-skill"]').click()
+        await until(() => expect(labelled(en.settings.ai.deletePrompt)).not.toBeNull())
+        labelled(en.settings.ai.deletePrompt).click()
+      },
+      action: en.settings.ai.deletePrompt,
+      method: ['ai', 'deletePrompt'],
+      result: snapshot,
+      calls: [['fixture-skill']],
+      lost: en.settings.ai.deletePromptDescription,
+      below: 1
+    },
+    {
+      name: 'TubeAlfred key',
+      panel: TubeAlfredSettings,
+      open: async () => {
+        await until(() => expect(button(en.settings.tubeAlfred.remove)).toBeDefined())
+        button(en.settings.tubeAlfred.remove).click()
+      },
+      action: en.settings.tubeAlfred.removeAction,
+      method: ['ai', 'setTubeAlfredKey'],
+      result: { status: 'missing' },
+      calls: [['']],
+      lost: en.settings.tubeAlfred.removeDescription,
+      below: 0
+    },
+    {
+      name: 'MCP token',
+      panel: McpPanel,
+      open: async () => {
+        await until(() => expect(button(en.settings.mcp.rotate)?.disabled).toBe(false))
+        button(en.settings.mcp.rotate).click()
+      },
+      action: en.settings.mcp.rotate,
+      method: ['mcp', 'rotateToken'],
+      result: status,
+      calls: [[]],
+      lost: en.settings.mcp.rotateWarning,
+      below: 0
+    }
+  ]
+
+  for (const { name, panel, open, action, method, result, calls, lost, below } of cases) {
+    describe(name, () => {
+      let run
+      const ask = async () => {
+        await open()
+        await until(() => expect(question()?.textContent).toContain(lost))
+        await until(() => expect(document.activeElement).toBe(inQuestion(en.settings.ai.cancel)))
+      }
+      beforeEach(() => {
+        Object.assign(main.ipc.ai, {
+          checkTubeAlfredKey: async () => ({ status: 'valid', balance: 1 }),
+          getSnapshot: async () => ({
+            ...snapshot,
+            prompts: [skill],
+            providers: [provider('one'), provider('two')]
+          })
+        })
+        main.ipc.mcp.getStatus = async () => ({ ...status, httpConfig: 'secret-token' })
+        run = vi.fn(async () => result)
+        main.ipc[method[0]][method[1]] = run
+      })
+
+      it('does nothing before the answer, on Cancel, or on Escape', async () => {
+        show(panel)
+        await ask()
+        expect(question().textContent).not.toContain('secret-token')
+        inQuestion(en.settings.ai.cancel).click()
+        await until(() => expect(dialogs()).toHaveLength(below))
+        await open()
+        await until(() => expect(dialogs()).toHaveLength(below + 1))
+        await until(() => expect(document.activeElement).toBe(inQuestion(en.settings.ai.cancel)))
+        pressEscape()
+        await until(() => expect(dialogs()).toHaveLength(below))
+        await settle()
+        expect(dialogs()).toHaveLength(below)
+        expect(run).not.toHaveBeenCalled()
+      })
+
+      it('acts once, and blocks both buttons while it works', async () => {
+        const answer = Promise.withResolvers()
+        run.mockImplementation(() => answer.promise)
+        show(panel)
+        await ask()
+        inQuestion(action).click()
+        await until(() => expect(inQuestion(action).disabled).toBe(true))
+        expect(inQuestion(en.settings.ai.cancel).disabled).toBe(true)
+        inQuestion(action).click()
+        pressEscape()
+        await settle()
+        expect(dialogs()).toHaveLength(below + 1)
+        answer.resolve(result)
+        await until(() => expect(dialogs()).toHaveLength(0))
+        expect(run.mock.calls).toEqual(calls)
+      })
+
+      it('stays open with an error when it fails, and can try again', async () => {
+        run.mockRejectedValueOnce(new Error('main process is busy'))
+        show(panel)
+        await ask()
+        inQuestion(action).click()
+        await until(() => expect(alert()).toBe(en.settings.confirmFailed))
+        expect(inQuestion(action).disabled).toBe(false)
+        inQuestion(action).click()
+        await until(() => expect(dialogs()).toHaveLength(0))
+      })
+    })
+  }
+
+  it('says after a rotation that connected clients need the new configuration', async () => {
+    main.ipc.mcp.rotateToken = async () => status
+    show(McpPanel)
+    await until(() => expect(button(en.settings.mcp.rotate)?.disabled).toBe(false))
+    expect(text()).not.toContain(en.settings.mcp.rotated)
+    button(en.settings.mcp.rotate).click()
+    await until(() => expect(question()).toBeDefined())
+    inQuestion(en.settings.mcp.rotate).click()
+    await until(() => expect(text()).toContain(en.settings.mcp.rotated))
+  })
 })

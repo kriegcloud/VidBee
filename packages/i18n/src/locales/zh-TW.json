@@ -702,6 +702,7 @@
     "description": "設定下載偏好和應用程式設定",
     "directorySelectError": "選擇目錄失敗",
     "saveError": "無法儲存設定。",
+    "confirmFailed": "無法完成，請再試一次。",
     "downloadPath": "下載位置",
     "downloadPathDescription": "選擇儲存下載檔案的位置",
     "fileSelectError": "選擇檔案失敗",
@@ -981,6 +982,11 @@
       "addProvider": "新增 {{name}}",
       "editProvider": "編輯服務商",
       "deleteProvider": "移除服務商",
+      "removeProviderTitle": "移除 {{name}}？",
+      "removeProviderWithKey_one": "將移除 {{name}}、已儲存的金鑰和 {{count}} 個模型。",
+      "removeProviderWithKey_other": "將移除 {{name}}、已儲存的金鑰和 {{count}} 個模型。",
+      "removeProvider_one": "將移除 {{name}} 和 {{count}} 個模型。",
+      "removeProvider_other": "將移除 {{name}} 和 {{count}} 個模型。",
       "edit": "編輯",
       "apiKey": "API 金鑰",
       "apiKeyKept": "留空以保留已儲存的金鑰",
@@ -1062,6 +1068,8 @@
         }
       },
       "deletePrompt": "刪除 Skill",
+      "deletePromptTitle": "刪除技能「{{name}}」？",
+      "deletePromptDescription": "將從這部電腦刪除此技能及其所有檔案。此操作無法復原。",
       "restorePresets": "還原預設",
       "presets": {
         "cliproxy": "CLIProxyAPI",
@@ -1270,6 +1278,9 @@
       "copy": "複製 {{transport}} 設定",
       "copied": "已複製 MCP 設定",
       "rotate": "輪替存取權杖",
+      "rotateTitle": "輪替存取權杖？",
+      "rotateWarning": "目前的權杖會立即失效。已連線的用戶端在取得新設定之前將無法存取。",
+      "rotated": "存取權杖已變更。已連線的用戶端需要使用新設定。",
       "error": "無法更新 MCP 設定",
       "loadError": "無法載入 MCP 設定。",
       "configuration": "Agent 設定",
@@ -1361,6 +1372,9 @@
       "keyKept": "已儲存金鑰。貼上新金鑰即可取代。",
       "save": "儲存",
       "remove": "移除",
+      "removeTitle": "移除 TubeAlfred 金鑰？",
+      "removeDescription": "將從這部電腦刪除已儲存的金鑰。若要再次使用 TubeAlfred，必須重新貼上金鑰。",
+      "removeAction": "移除金鑰",
       "notSaved": "此系統上沒有可用的安全儲存空間，因此未儲存金鑰。"
     }
   },

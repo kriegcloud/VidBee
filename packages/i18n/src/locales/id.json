@@ -702,6 +702,7 @@
     "description": "Konfigurasikan preferensi unduhan dan pengaturan aplikasi Anda",
     "directorySelectError": "Gagal memilih direktori",
     "saveError": "Tidak dapat menyimpan pengaturan.",
+    "confirmFailed": "Tindakan ini tidak dapat diselesaikan. Coba lagi.",
     "downloadPath": "Lokasi unduhan",
     "downloadPathDescription": "Pilih tempat menyimpan file yang diunduh",
     "fileSelectError": "Gagal memilih file",
@@ -981,6 +982,11 @@
       "addProvider": "Tambah {{name}}",
       "editProvider": "Edit penyedia",
       "deleteProvider": "Hapus penyedia",
+      "removeProviderTitle": "Hapus {{name}}?",
+      "removeProviderWithKey_one": "{{name}}, kunci tersimpannya, dan {{count}} model akan dihapus.",
+      "removeProviderWithKey_other": "{{name}}, kunci tersimpannya, dan {{count}} model akan dihapus.",
+      "removeProvider_one": "{{name}} dan {{count}} model akan dihapus.",
+      "removeProvider_other": "{{name}} dan {{count}} model akan dihapus.",
       "edit": "Edit",
       "apiKey": "Kunci API",
       "apiKeyKept": "Kosongkan untuk menyimpan kunci yang ada",
@@ -1062,6 +1068,8 @@
         }
       },
       "deletePrompt": "Hapus Skill",
+      "deletePromptTitle": "Hapus skill {{name}}?",
+      "deletePromptDescription": "Skill dan semua filenya akan dihapus dari komputer ini. Tindakan ini tidak dapat dibatalkan.",
       "restorePresets": "Pulihkan bawaan",
       "presets": {
         "cliproxy": "CLIProxyAPI",
@@ -1270,6 +1278,9 @@
       "copy": "Salin konfigurasi {{transport}}",
       "copied": "Konfigurasi MCP disalin",
       "rotate": "Ganti token akses",
+      "rotateTitle": "Ganti token akses?",
+      "rotateWarning": "Token saat ini langsung berhenti berfungsi. Klien yang sudah Anda hubungkan kehilangan akses sampai menerima konfigurasi baru.",
+      "rotated": "Token akses telah diganti. Klien yang sudah Anda hubungkan memerlukan konfigurasi baru.",
       "error": "Tidak dapat memperbarui pengaturan MCP",
       "loadError": "Tidak dapat memuat pengaturan MCP.",
       "configuration": "Konfigurasi agen",
@@ -1361,6 +1372,9 @@
       "keyKept": "Kunci sudah tersimpan. Tempel kunci baru untuk menggantinya.",
       "save": "Simpan",
       "remove": "Hapus",
+      "removeTitle": "Hapus kunci TubeAlfred?",
+      "removeDescription": "Kunci tersimpan akan dihapus dari komputer ini. Untuk memakai TubeAlfred lagi, Anda perlu menempelkan kuncinya kembali.",
+      "removeAction": "Hapus kunci",
       "notSaved": "Kunci tidak disimpan karena penyimpanan aman tidak tersedia di sistem ini."
     }
   },

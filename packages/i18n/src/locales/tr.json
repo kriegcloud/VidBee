@@ -702,6 +702,7 @@
     "description": "İndirme tercihlerinizi ve uygulama ayarlarınızı yapılandırın",
     "directorySelectError": "Dizini seçilemedi",
     "saveError": "Ayar kaydedilemedi.",
+    "confirmFailed": "İşlem tamamlanamadı. Yeniden deneyin.",
     "downloadPath": "İndirme konumu",
     "downloadPathDescription": "İndirilen dosyaları nereye kaydedeceğinizi seçin",
     "fileSelectError": "Dosya seçilemedi",
@@ -981,6 +982,11 @@
       "addProvider": "{{name}} ekle",
       "editProvider": "Sağlayıcıyı düzenle",
       "deleteProvider": "Sağlayıcıyı kaldır",
+      "removeProviderTitle": "{{name}} kaldırılsın mı?",
+      "removeProviderWithKey_one": "{{name}}, kayıtlı anahtarı ve {{count}} model kaldırılacak.",
+      "removeProviderWithKey_other": "{{name}}, kayıtlı anahtarı ve {{count}} model kaldırılacak.",
+      "removeProvider_one": "{{name}} ve {{count}} model kaldırılacak.",
+      "removeProvider_other": "{{name}} ve {{count}} model kaldırılacak.",
       "edit": "Düzenle",
       "apiKey": "API anahtarı",
       "apiKeyKept": "Kayıtlı anahtarı korumak için boş bırakın",
@@ -1062,6 +1068,8 @@
         }
       },
       "deletePrompt": "Skill’i sil",
+      "deletePromptTitle": "{{name}} silinsin mi?",
+      "deletePromptDescription": "Beceri ve tüm dosyaları bu bilgisayardan silinecek. Bu işlem geri alınamaz.",
       "restorePresets": "Varsayılanları geri yükle",
       "presets": {
         "cliproxy": "CLIProxyAPI",
@@ -1270,6 +1278,9 @@
       "copy": "{{transport}} yapılandırmasını kopyala",
       "copied": "MCP yapılandırması kopyalandı",
       "rotate": "Erişim tokenini yenile",
+      "rotateTitle": "Erişim belirteci yenilensin mi?",
+      "rotateWarning": "Geçerli belirteç hemen çalışmaz hale gelir. Daha önce bağladığınız istemciler, yeni yapılandırmayı alana kadar erişimi kaybeder.",
+      "rotated": "Erişim belirteci değişti. Daha önce bağladığınız istemcilerin yeni yapılandırmaya ihtiyacı var.",
       "error": "MCP ayarları güncellenemedi",
       "loadError": "MCP ayarları yüklenemedi.",
       "configuration": "Agent yapılandırması",
@@ -1361,6 +1372,9 @@
       "keyKept": "Bir anahtar kayıtlı. Değiştirmek için yenisini yapıştırın.",
       "save": "Kaydet",
       "remove": "Kaldır",
+      "removeTitle": "TubeAlfred anahtarı kaldırılsın mı?",
+      "removeDescription": "Kayıtlı anahtar bu bilgisayardan silinecek. TubeAlfred’i yeniden kullanmak için anahtarı tekrar yapıştırmanız gerekir.",
+      "removeAction": "Anahtarı kaldır",
       "notSaved": "Bu sistemde güvenli depolama olmadığı için anahtar kaydedilmedi."
     }
   },

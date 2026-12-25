@@ -790,6 +790,7 @@
     "description": "配置下载偏好和应用设置",
     "directorySelectError": "选择目录失败",
     "saveError": "无法保存设置。",
+    "confirmFailed": "未能完成，请重试。",
     "downloadPath": "下载位置",
     "downloadPathDescription": "选择保存下载文件的位置",
     "fileSelectError": "选择文件失败",
@@ -1069,6 +1070,11 @@
       "addProvider": "添加 {{name}}",
       "editProvider": "编辑服务商",
       "deleteProvider": "移除服务商",
+      "removeProviderTitle": "移除 {{name}}？",
+      "removeProviderWithKey_one": "将移除 {{name}}、已保存的密钥和 {{count}} 个模型。",
+      "removeProviderWithKey_other": "将移除 {{name}}、已保存的密钥和 {{count}} 个模型。",
+      "removeProvider_one": "将移除 {{name}} 和 {{count}} 个模型。",
+      "removeProvider_other": "将移除 {{name}} 和 {{count}} 个模型。",
       "edit": "编辑",
       "apiKey": "API 密钥",
       "apiKeyKept": "留空以保留已保存的密钥",
@@ -1150,6 +1156,8 @@
         }
       },
       "deletePrompt": "删除 Skill",
+      "deletePromptTitle": "删除技能“{{name}}”？",
+      "deletePromptDescription": "将从此电脑删除该技能及其所有文件。此操作无法撤销。",
       "restorePresets": "恢复默认",
       "presets": {
         "cliproxy": "CLIProxyAPI",
@@ -1270,6 +1278,9 @@
       "copy": "复制 {{transport}} 配置",
       "copied": "MCP 配置已复制",
       "rotate": "轮换访问令牌",
+      "rotateTitle": "轮换访问令牌？",
+      "rotateWarning": "当前令牌会立即失效。已连接的客户端在获得新配置之前将无法访问。",
+      "rotated": "访问令牌已更改。已连接的客户端需要使用新配置。",
       "error": "无法更新 MCP 设置",
       "loadError": "无法加载 MCP 设置。",
       "configuration": "Agent 配置",
@@ -1361,6 +1372,9 @@
       "keyKept": "已保存密钥。粘贴新密钥即可替换。",
       "save": "保存",
       "remove": "移除",
+      "removeTitle": "移除 TubeAlfred 密钥？",
+      "removeDescription": "将从此电脑删除已保存的密钥。要再次使用 TubeAlfred，需要重新粘贴密钥。",
+      "removeAction": "移除密钥",
       "notSaved": "此系统上没有可用的安全存储，因此未保存密钥。"
     }
   },

@@ -21,12 +21,13 @@ import { aiPromptLabel } from '@renderer/lib/ai-prompt-label'
 import { skillUsageSuggestions } from '@renderer/lib/skill-usage-suggestions'
 import type { AiPrompt } from '@shared/ai-types'
 import { CopyPlus, Download, FolderOpen, MessageCircle, Trash2 } from 'lucide-react'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   aiPromptDescription,
   isTranscriptSkillSidebarEnabled
 } from '../../../../compatibility/shared/ai-prompts'
+import { ConfirmDialog } from './ConfirmDialog'
 
 interface SkillDetailsDialogProps {
   preferencesSaving?: boolean
@@ -60,6 +61,7 @@ export function SkillDetailsDialog({
 }: SkillDetailsDialogProps) {
   const { t } = useTranslation()
   const usageId = useId()
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const suggestions = prompt ? skillUsageSuggestions(prompt, t) : []
   const canTry = Boolean(prompt && !prompt.skillError)
   const showInTranscript = prompt ? isTranscriptSkillSidebarEnabled(prompt) : false
@@ -173,7 +175,7 @@ export function SkillDetailsDialog({
                 <Button
                   aria-label={t('settings.ai.deletePrompt')}
                   className="text-destructive"
-                  onClick={() => void onDelete()}
+                  onClick={() => setDeleteOpen(true)}
                   size="icon"
                   title={t('settings.ai.deletePrompt')}
                   type="button"
@@ -187,6 +189,17 @@ export function SkillDetailsDialog({
               {t('settings.ai.trySkill')}
             </Button>
           </DialogFooter>
+          {/* Inside this dialog, so that Escape closes only the question. */}
+          {onDelete ? (
+            <ConfirmDialog
+              actionLabel={t('settings.ai.deletePrompt')}
+              description={t('settings.ai.deletePromptDescription')}
+              onConfirm={onDelete}
+              onOpenChange={setDeleteOpen}
+              open={deleteOpen}
+              title={t('settings.ai.deletePromptTitle', { name: aiPromptLabel(prompt, t) })}
+            />
+          ) : null}
         </DialogContent>
       ) : null}
     </Dialog>

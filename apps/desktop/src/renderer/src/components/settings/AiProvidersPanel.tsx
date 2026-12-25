@@ -31,6 +31,7 @@ import { toast } from 'sonner'
 import { AI_PROVIDER_PRESETS } from '../../../../compatibility/shared/ai-presets'
 import { AiProviderDialog } from './AiProviderDialog'
 import { AiProviderIcon } from './ai-provider-icon'
+import { ConfirmDialog } from './ConfirmDialog'
 import { LoadFailedRow } from './LoadFailedRow'
 import { SignInButton } from './SignInButton'
 
@@ -54,6 +55,8 @@ export function AiProvidersPanel() {
   const [dialogPresetId, setDialogPresetId] = useState<AiProviderPresetId | null>(null)
   const [editing, setEditing] = useState<AiProviderGroup | null>(null)
   const [saving, setSaving] = useState(false)
+  const [removing, setRemoving] = useState<AiProviderGroup | null>(null)
+  const [removeOpen, setRemoveOpen] = useState(false)
   const { credits, user } = useCloudAccount()
 
   /**
@@ -248,17 +251,9 @@ export function AiProvidersPanel() {
    * @param group Provider and all of its configured models.
    */
   const handleDelete = async (group: AiProviderGroup): Promise<void> => {
-    try {
-      let nextSnapshot: AiSettingsSnapshot | null = null
-      for (const provider of group.providers) {
-        nextSnapshot = await ipcServices.ai.deleteProvider(provider.id)
-      }
-      if (nextSnapshot) {
-        setSnapshot(nextSnapshot)
-      }
-    } catch (error) {
-      logger.error('Failed to delete AI provider', error)
-      toast.error(t('settings.ai.saveError'))
+    for (const provider of group.providers) {
+      // Show each step. A failure may leave some of the models in place.
+      setSnapshot(await ipcServices.ai.deleteProvider(provider.id))
     }
   }
 
@@ -390,7 +385,10 @@ export function AiProvidersPanel() {
                         <Button
                           aria-label={t('settings.ai.deleteProvider')}
                           className="size-8"
-                          onClick={() => void handleDelete(group)}
+                          onClick={() => {
+                            setRemoving(group)
+                            setRemoveOpen(true)
+                          }}
                           size="icon"
                           title={t('settings.ai.deleteProvider')}
                           type="button"
@@ -458,6 +456,21 @@ export function AiProvidersPanel() {
         providers={editing?.providers}
         saving={saving}
       />
+      {removing ? (
+        <ConfirmDialog
+          actionLabel={t('settings.ai.deleteProvider')}
+          description={t(
+            removing.providers.some((provider) => provider.hasApiKey)
+              ? 'settings.ai.removeProviderWithKey'
+              : 'settings.ai.removeProvider',
+            { count: removing.providers.length, name: removing.name }
+          )}
+          onConfirm={() => handleDelete(removing)}
+          onOpenChange={setRemoveOpen}
+          open={removeOpen}
+          title={t('settings.ai.removeProviderTitle', { name: removing.name })}
+        />
+      ) : null}
     </div>
   )
 }

@@ -148,13 +148,8 @@ export function AiPromptsPanel() {
     if (!selectedSkill) {
       return
     }
-    try {
-      setSnapshot(await ipcServices.ai.deletePrompt(selectedSkill.name))
-      setDialogOpen(false)
-    } catch (error) {
-      logger.error('Failed to delete AI prompt', error)
-      toast.error(t('settings.ai.saveError'))
-    }
+    setSnapshot(await ipcServices.ai.deletePrompt(selectedSkill.name))
+    setDialogOpen(false)
   }
 
   /** Save sidebar visibility or automatic execution independently for the selected skill. */

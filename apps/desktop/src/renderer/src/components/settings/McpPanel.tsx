@@ -25,6 +25,7 @@ import { Copy } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { ConfirmDialog } from './ConfirmDialog'
 import { LoadFailedRow } from './LoadFailedRow'
 import { McpCapabilities } from './McpCapabilities'
 
@@ -35,6 +36,8 @@ export function McpPanel() {
   const [capabilities, setCapabilities] = useState<DesktopMcpCapabilityGroup[]>([])
   const [configOpen, setConfigOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [rotateOpen, setRotateOpen] = useState(false)
+  const [rotated, setRotated] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const latestLoad = useRef(0)
 
@@ -75,15 +78,17 @@ export function McpPanel() {
     return () => window.api.removeListener('settings:changed', listener)
   }, [load, loadFailed])
 
-  /** Persist an explicit access change or revoke the current token. */
-  async function update(enabled?: boolean) {
+  /** Revoke the current token. A failure is reported by the dialog that asked. */
+  async function rotate() {
+    setStatus(await ipcServices.mcp.rotateToken())
+    setRotated(true)
+  }
+
+  /** Persist an explicit access change. */
+  async function update(enabled: boolean) {
     setBusy(true)
     try {
-      const next =
-        enabled === undefined
-          ? await ipcServices.mcp.rotateToken()
-          : await ipcServices.mcp.setEnabled(enabled)
-      setStatus(next)
+      setStatus(await ipcServices.mcp.setEnabled(enabled))
     } catch (error) {
       logger.error('Failed to update MCP access:', error)
       toast.error(t('settings.mcp.error'))
@@ -146,6 +151,13 @@ export function McpPanel() {
           <ItemContent>
             <ItemTitle>{t('settings.mcp.configuration')}</ItemTitle>
             <ItemDescription>{t('settings.mcp.httpDescription')}</ItemDescription>
+            <div role="status">
+              {rotated ? (
+                <ItemDescription className="font-medium text-foreground">
+                  {t('settings.mcp.rotated')}
+                </ItemDescription>
+              ) : null}
+            </div>
           </ItemContent>
           <ItemActions>
             <Button
@@ -172,13 +184,25 @@ export function McpPanel() {
             <ItemDescription>{t('settings.mcp.rotateDescription')}</ItemDescription>
           </ItemContent>
           <ItemActions>
-            <Button disabled={!status || busy} onClick={() => void update()} variant="outline">
+            <Button
+              disabled={!status || busy}
+              onClick={() => setRotateOpen(true)}
+              variant="outline"
+            >
               {t('settings.mcp.rotate')}
             </Button>
           </ItemActions>
         </Item>
       </ItemGroup>
       {loadFailed ? null : <McpCapabilities groups={capabilities} loading={!status} />}
+      <ConfirmDialog
+        actionLabel={t('settings.mcp.rotate')}
+        description={t('settings.mcp.rotateWarning')}
+        onConfirm={rotate}
+        onOpenChange={setRotateOpen}
+        open={rotateOpen}
+        title={t('settings.mcp.rotateTitle')}
+      />
       <Dialog onOpenChange={setConfigOpen} open={configOpen}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>

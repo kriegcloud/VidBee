@@ -1958,6 +1958,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/settings/ConfirmDialog.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/settings/DraftInput.tsx",
       "partition": "legacy",
       "capability": "9.0-foundation",

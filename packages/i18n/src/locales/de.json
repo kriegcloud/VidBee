@@ -702,6 +702,7 @@
     "description": "Konfigurieren Sie Ihre Download-Einstellungen und Anwendungseinstellungen",
     "directorySelectError": "Verzeichnis konnte nicht ausgewählt werden",
     "saveError": "Einstellung konnte nicht gespeichert werden.",
+    "confirmFailed": "Das konnte nicht abgeschlossen werden. Versuche es erneut.",
     "downloadPath": "Download-Speicherort",
     "downloadPathDescription": "Wählen Sie, wo heruntergeladene Dateien gespeichert werden sollen",
     "fileSelectError": "Datei konnte nicht ausgewählt werden",
@@ -981,6 +982,11 @@
       "addProvider": "{{name}} hinzufügen",
       "editProvider": "Anbieter bearbeiten",
       "deleteProvider": "Anbieter entfernen",
+      "removeProviderTitle": "{{name}} entfernen?",
+      "removeProviderWithKey_one": "Entfernt werden {{name}}, der gespeicherte Schlüssel und {{count}} Modell.",
+      "removeProviderWithKey_other": "Entfernt werden {{name}}, der gespeicherte Schlüssel und {{count}} Modelle.",
+      "removeProvider_one": "Entfernt werden {{name}} und {{count}} Modell.",
+      "removeProvider_other": "Entfernt werden {{name}} und {{count}} Modelle.",
       "edit": "Bearbeiten",
       "apiKey": "API-Schlüssel",
       "apiKeyKept": "Leer lassen, um den gespeicherten Schlüssel zu behalten",
@@ -1062,6 +1068,8 @@
         }
       },
       "deletePrompt": "Skill löschen",
+      "deletePromptTitle": "{{name}} löschen?",
+      "deletePromptDescription": "Der Skill und alle seine Dateien werden von diesem Computer gelöscht. Das lässt sich nicht rückgängig machen.",
       "restorePresets": "Standard wiederherstellen",
       "presets": {
         "cliproxy": "CLIProxyAPI",
@@ -1270,6 +1278,9 @@
       "copy": "{{transport}}-Konfiguration kopieren",
       "copied": "MCP-Konfiguration kopiert",
       "rotate": "Zugriffstoken erneuern",
+      "rotateTitle": "Zugriffstoken erneuern?",
+      "rotateWarning": "Das aktuelle Token gilt sofort nicht mehr. Bereits verbundene Clients verlieren den Zugriff, bis sie die neue Konfiguration erhalten.",
+      "rotated": "Das Zugriffstoken wurde geändert. Bereits verbundene Clients brauchen die neue Konfiguration.",
       "error": "MCP-Einstellungen konnten nicht aktualisiert werden",
       "loadError": "MCP-Einstellungen konnten nicht geladen werden.",
       "configuration": "Agent-Konfiguration",
@@ -1361,6 +1372,9 @@
       "keyKept": "Ein Schlüssel ist gespeichert. Füge einen neuen ein, um ihn zu ersetzen.",
       "save": "Speichern",
       "remove": "Entfernen",
+      "removeTitle": "TubeAlfred-Schlüssel entfernen?",
+      "removeDescription": "Der gespeicherte Schlüssel wird von diesem Computer gelöscht. Um TubeAlfred wieder zu nutzen, musst du ihn erneut einfügen.",
+      "removeAction": "Schlüssel entfernen",
       "notSaved": "Der Schlüssel wurde nicht gespeichert, weil auf diesem System kein sicherer Speicher verfügbar ist."
     }
   },
