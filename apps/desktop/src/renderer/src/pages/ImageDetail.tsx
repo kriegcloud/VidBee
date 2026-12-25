@@ -17,6 +17,7 @@ import {
   FolderOpen,
   ImageOff,
   Link,
+  Loader2,
   Maximize,
   Minus,
   Plus,
@@ -36,6 +37,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { downloadFailureGuidance } from '../lib/download-error-guidance'
 import {
   compareGroupMembers,
   formatImageByteSize,
@@ -160,6 +162,8 @@ export function ImageDetail() {
 
   const filePath = record?.filePath ?? null
   const src = filePath ? toLocalFileSrc(filePath) : null
+  // Without a path there is nothing to check, so the empty state shows at once.
+  const checkingFile = filePath !== null && fileExists === null
 
   useEffect(() => {
     setLoadFailed(false)
@@ -409,8 +413,14 @@ export function ImageDetail() {
         : loadFailed
           ? t('imageDetail.loadFailed')
           : null
-      : (record.error ?? t('imageDetail.notDownloaded'))
+      : record.status === 'error'
+        ? t(downloadFailureGuidance(record))
+        : t('imageDetail.notDownloaded')
     : t('imageDetail.notFound')
+
+  const shortcuts = t(
+    position && position.total > 1 ? 'imageDetail.shortcuts' : 'imageDetail.shortcutsSingle'
+  )
 
   const actions: {
     key: string
@@ -498,11 +508,23 @@ export function ImageDetail() {
               />
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground">
-                <ImageOff aria-hidden className="size-10" />
+                {checkingFile ? (
+                  <Loader2 aria-hidden className="size-6 animate-spin" />
+                ) : (
+                  <ImageOff aria-hidden className="size-10" />
+                )}
                 {emptyMessage ? (
                   <p className="max-w-md break-words text-sm" role="status">
                     {emptyMessage}
                   </p>
+                ) : null}
+                {record?.status === 'error' && record.error ? (
+                  <details className="max-w-md text-xs">
+                    <summary className="cursor-pointer">{t('download.technicalDetails')}</summary>
+                    <p className="mt-1 select-text break-words font-mono text-[11px]">
+                      {record.error}
+                    </p>
+                  </details>
                 ) : null}
               </div>
             )}
@@ -544,7 +566,7 @@ export function ImageDetail() {
               <Scan />
             </ViewerButton>
             <p className="sr-only" id={shortcutsId}>
-              {t('imageDetail.shortcuts')}
+              {shortcuts}
             </p>
           </div>
         </section>
@@ -584,7 +606,7 @@ export function ImageDetail() {
             </dl>
           </section>
           <p aria-hidden className="text-muted-foreground text-xs">
-            {t('imageDetail.shortcuts')}
+            {shortcuts}
           </p>
         </aside>
       </div>
