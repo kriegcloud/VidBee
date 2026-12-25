@@ -1255,7 +1255,14 @@ const shiftNoticeFollowUpSite = shiftSite([
   [`${rendererRoot}lib/map-auto-download.ts`, 104, 104, 13],
   [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 14],
 ]);
-const shiftFailureNoticeSite = (site: CensusAnchor) => shiftNoticeFollowUpSite(shiftNoticeSite(site));
+// The OnlyFans recovery imports, handler wiring and dialog prop move existing download calls.
+const shiftRecoverySite = shiftSite([
+  [mainSite, 49, 1126, 1],
+  [mainSite, 1127, 99_999, 4],
+  [mappingDialogSite, 76, 1722, 1],
+  [mappingDialogSite, 1723, 99_999, 2],
+]);
+const shiftDownloadSite = (site: CensusAnchor) => shiftRecoverySite(shiftNoticeFollowUpSite(shiftNoticeSite(site)));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1684,13 +1691,11 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               ...expectedRow,
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(
-                A.map(expectedRow.producer, (site) =>
-                  shiftFailureNoticeSite(shiftPartySite(shiftMappingQueueSite(site)))
-                )
+                A.map(expectedRow.producer, (site) => shiftDownloadSite(shiftPartySite(shiftMappingQueueSite(site))))
               ),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftFailureNoticeSite(
+                  shiftDownloadSite(
                     shiftSharedQueueSite(
                       shiftPartyLinkSite(
                         shiftGroupSelectionSite(
