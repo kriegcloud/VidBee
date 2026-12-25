@@ -78,10 +78,10 @@ it('keeps selected restorations in the desktop queue when the dialog closes duri
     await wait(() => expect(text()).toContain('12 / 1'))
     const button = (pattern) =>
       [...document.querySelectorAll('button')].find((node) => pattern.test(node.textContent))
+    await wait(() => expect(button(/select missing/i)?.disabled).toBe(false))
+    button(/select missing/i).click()
     await wait(() => expect(button(/restore missing/i)?.disabled).toBe(false))
     button(/restore missing/i).click()
-    await wait(() => expect(button(/restore selected/i)?.disabled).toBe(false))
-    button(/restore selected/i).click()
     await wait(() => expect(text()).toMatch(/waiting for browser/i))
     close()
     expect(restore).not.toHaveBeenCalled()

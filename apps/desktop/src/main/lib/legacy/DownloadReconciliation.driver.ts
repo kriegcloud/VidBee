@@ -109,7 +109,9 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile, verificati
     task: Readonly<Task>,
     home: string,
     signal?: AbortSignal,
-    indexedPaths: readonly IndexedPath[] = []
+    indexedPaths: readonly IndexedPath[] = [],
+    deadline?: AbortSignal,
+    cacheDevice = true
   ): Promise<State> => {
     const output = task.output
     if (task.status !== 'completed' || !output?.filePath || output.size <= 0) {
@@ -139,16 +141,18 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile, verificati
       if (signal !== undefined) {
         await delay(20, undefined, { signal })
       }
+      deadline?.throwIfAborted()
       const expected =
-        Option.getOrUndefined(MutableHashMap.get(devices, path)) ??
-        Option.getOrUndefined(MutableHashMap.get(stamped, path))
+        Option.getOrUndefined(MutableHashMap.get(stamped, path)) ??
+        Option.getOrUndefined(MutableHashMap.get(devices, path))
       const result = await probe(path, expected, home)
+      deadline?.throwIfAborted()
       if (result.state === 'missing') {
         return 'missing'
       }
       if (result.state !== 'present') {
         uncertain = true
-      } else if (expected === undefined || expected === result.device) {
+      } else if (cacheDevice && (expected === undefined || expected === result.device)) {
         // Another number may be the same drive after a restart, or a stray file in the
         // empty mount folder of an unplugged one. Never let it confirm a later deletion.
         MutableHashMap.set(devices, path, result.device)
@@ -213,7 +217,8 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile, verificati
   const inspectCopies = async (
     completed: readonly Readonly<Task>[],
     home: string,
-    indexedPaths: IndexedPaths
+    indexedPaths: IndexedPaths,
+    deadline: AbortSignal
   ): Promise<{ state: State | 'unverified'; path?: string }> => {
     const checked = MutableHashSet.empty<string>()
     let state: State | 'unverified' = 'unverified'
@@ -225,11 +230,15 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile, verificati
         continue
       }
       MutableHashSet.add(checked, path)
-      let copy = await inspect(task, home)
+      deadline.throwIfAborted()
+      // A file in a disconnected mount folder cannot establish the saved device.
+      let copy = await inspect(task, home, undefined, [], deadline, false)
       if (copy !== 'present') {
         // Only an absent file needs the library, which knows the drive that held it.
+        deadline.throwIfAborted()
         const paths = await indexedPaths(task)
-        copy = paths.length === 0 ? copy : await inspect(task, home, undefined, paths)
+        deadline.throwIfAborted()
+        copy = paths.length === 0 ? copy : await inspect(task, home, undefined, paths, deadline)
       }
       if (copy === 'present') {
         const file =
@@ -282,9 +291,11 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile, verificati
         next = pending.next()
       ) {
         const [id, { completed }] = next.value
-        const copy = await inspectCopies(completed, home, indexedPaths).catch(() => ({
-          state: 'unavailable' as const
-        }))
+        const copy = await inspectCopies(completed, home, indexedPaths, deadline.signal).catch(
+          () => ({
+            state: 'unavailable' as const
+          })
+        )
         if (!deadline.signal.aborted) {
           MutableHashMap.set(copies, id, copy)
         }
@@ -424,6 +435,18 @@ export const restoreMissingDownload = async (
     try {
       if (existing !== undefined) {
         await queue.retryManual(id, { ...existing.input.options, ...options })
+        // A concurrent retry can win and make retryManual a no-op.
+        const accepted = queue.get(id)
+        if (!accepted || accepted.status === 'failed' || accepted.status === 'cancelled') {
+          return undefined
+        }
+        if (
+          options?.customDownloadPath !== undefined &&
+          (accepted.input.options?.customDownloadPath !== options.customDownloadPath ||
+            accepted.input.options?.downloadPath !== options.downloadPath)
+        ) {
+          return undefined
+        }
         return id
       }
       const enqueued = await queue.add({

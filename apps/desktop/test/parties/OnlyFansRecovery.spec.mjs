@@ -145,3 +145,35 @@ it('keeps the original selection when a second window submits overlapping IDs', 
     skipped: [{ id: '1', reason: 'active' }]
   })
 })
+
+it('rejects an entire new-only batch when access changes during verification', async () => {
+  const { queue, host, items } = fixture()
+  host.mapping.mockReturnValue(false)
+  host.verify.mockImplementationOnce(async () => {
+    items[4].state = 'locked'
+    return [
+      { id: '4', state: 'never' },
+      { id: '5', state: 'never' }
+    ]
+  })
+  await expect(queue.automatic({ url, itemIds: ['4', '5'] })).rejects.toThrow(/Locked/)
+  await expect(queue.automatic({ url, itemIds: ['4', '99'] })).rejects.toThrow(/available/)
+  expect(host.enqueue).not.toHaveBeenCalled()
+})
+
+it('explains access lost during the final disk check', async () => {
+  vi.useFakeTimers()
+  const { host, items, command } = fixture()
+  host.mapping.mockReturnValue(false)
+  host.restore.mockImplementationOnce(async () => {
+    items[0].state = 'locked'
+    return false
+  })
+  command('restore', { itemIds: ['1'] })
+  await vi.advanceTimersByTimeAsync(1)
+  expect(command('status').requests[0]).toMatchObject({
+    phase: 'done',
+    queued: 0,
+    skipped: [{ id: '1', reason: 'access' }]
+  })
+})

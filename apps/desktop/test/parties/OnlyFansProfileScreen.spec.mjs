@@ -111,9 +111,9 @@ test('restore takes only missing accessible items and download only new ones', a
   assert.match(text(), /File: Missing from diskAccess: Locked/)
   assert.match(text(), /\/media\/two\.jpg/)
 
-  await click('Restore missing (1)')
+  await click('Select missing (1)')
   assert.equal(button('Download selected').disabled, true)
-  await click('Restore selected (1)')
+  await click('Restore missing (1)')
   assert.deepEqual(requests.at(-1), {
     action: 'restore',
     customDownloadPath: '/downloads',
@@ -121,7 +121,7 @@ test('restore takes only missing accessible items and download only new ones', a
     url
   })
   await click('Select not downloaded (1)')
-  assert.equal(button('Restore selected').disabled, true)
+  assert.equal(button('Restore missing').disabled, true)
   await click('Download selected (1)')
   assert.deepEqual(requests.at(-1)?.itemIds, ['1'])
   assert.equal(requests.at(-1)?.action, 'download')
@@ -286,20 +286,51 @@ test('checks the current source again and lets the user restore a subset', async
   })
   try {
     assert.match(text(), /File: Not checked/)
-    assert.match(text(), /File: Storage offline/)
+    assert.match(text(), /File: Storage unavailable/)
     await click('Check files')
     assert.deepEqual(
       requests.map((request) => request.action),
       ['verify', 'verify']
     )
-    await click('Restore missing (2)')
+    await click('Select missing (2)')
     const boxes = [...document.querySelectorAll('[role="checkbox"]')]
     assert.equal(boxes[2].disabled, true)
     assert.equal(boxes[3].disabled, true)
     await act(async () => boxes[0].click())
-    await click('Restore selected (1)')
+    await click('Restore missing (1)')
     assert.deepEqual(requests.at(-1).itemIds, ['2'])
   } finally {
     await dialog.close()
   }
 })
+
+test('keeps the original mapping status without an activity provider', async () => {
+  const dialog = await open({ command: async () => profile({ state: 'mapping' }) })
+  assert.match(text(), /Mapping profile…/)
+  assert.doesNotMatch(text(), /Waiting for the first response/)
+  await dialog.close()
+})
+
+test.each([8 * 60_000, 2 * 60 * 60_000])(
+  'shows partial results and a retry after %i ms',
+  async (limit) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    const start = Date.now()
+    const dialog = await open({
+      command: async () =>
+        profile({
+          state: Date.now() - start < limit ? 'mapping' : 'partial',
+          pages: limit === 480_000 ? 0 : 1
+        }),
+      recovery: async () => view()
+    })
+    vi.setSystemTime(start + limit)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1700)
+    })
+    assert.match(text(), /Partial map saved/)
+    assert.ok(button('Map again'))
+    assert.match(text(), /Missing from disk/)
+    await dialog.close()
+  }
+)

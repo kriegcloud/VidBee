@@ -36,3 +36,12 @@ The integrated ten-file run passed 133 tests, including shared Fansly regression
 ## Interface compatibility
 
 The shared type parity check identified that even an optional activity field changed both services' existing profile response contracts. The active browser now exposes the time through the separate recovery response. Existing profile schemas and parity assertions remain unchanged. The parity compiler passed, and the ten-file integration run passed all 134 tests after this change.
+
+## Review of PR 81
+
+- The preliminary presence probe no longer records a device. Recorded library stamps take precedence, including after a different drive showed a file at the same path. A timed-out probe cannot start another filesystem or library lookup.
+- Manual recovery checks current access at the final queue admission. A conflicting retry that kept another destination does not count as queued. A new-only request with an unknown or newly locked item rejects the batch before any eligible subset can start.
+- **Select missing** selects eligible items. **Restore missing** submits the selected count. A failed verification now says **Storage unavailable** because a changed receipt or timeout can also prevent verification. Without a recovery provider the original mapping label remains visible.
+- All 85 cases in the five focused desktop suites passed. The mapper's controlled clock covers both real loop limits. The queue and mounted dialog fixtures separately exercise the resulting partial states, blocked automatic admission, retained files and retry controls.
+- Repository testing exposed a stale desktop startup fixture missing the queue and failure-pause dependencies. Supplying those collaborators restored the library-recovery assertion in all 11 transcription facade tests. A mounted history fixture now uses two independent file errors so that it exercises serial retries instead of the shared failure notice.
+- The mounted renderer scenario negotiated the desktop's Parties capability, verified the file, sent the selected ID through DownloadGroups.OnlyFansRecovery and observed the queued row and the new results label. The single-video and serial history retry scenarios each passed in isolation against their archived baselines. The repository check, dependency check and packet check passed after the review changes.

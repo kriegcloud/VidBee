@@ -546,8 +546,9 @@ it('uses the recorded drive for an absent file only', async () => {
   const elsewhere = vi.fn(async () => [{ path, stamp: `1:${device + 1n}:1:4:1:1` }])
   expect((await verify(undefined, elsewhere))[0].state).toBe('present')
   expect(elsewhere).not.toHaveBeenCalled()
-  // A new session has not seen the file, so only the library knows which drive held it.
   await rm(path)
+  // Even in this session the unstamped observation must not override the library.
+  expect((await verify(undefined, elsewhere))[0].state).toBe('unavailable')
   const session = makeDownloadReconciliation()
   const check = (paths) =>
     session.verifyOnlyFans(queue, profileUrl, [{ id: '1', downloaded: true }], root, paths)
@@ -696,16 +697,36 @@ it('ends a stalled check without authorizing a restoration', async () => {
   const { queue, root, save } = await evidenceFixture()
   await save('stalled', join(root, 'slow.mp4'))
   const probe = Promise.withResolvers()
-  const worker = makeDownloadReconciliation(() => probe.promise, 15)
+  await save('second', join(root, 'second.mp4'))
+  const check = vi.fn(() => probe.promise)
+  const paths = vi.fn(async () => [])
+  const worker = makeDownloadReconciliation(check, 15)
   const result = await worker.verifyOnlyFans(
     queue,
     profileUrl,
     [{ id: '1', downloaded: true }],
     root,
-    async () => []
+    paths
   )
   expect(result).toEqual([{ id: '1', state: 'unavailable' }])
   probe.resolve({ state: 'missing' })
-  await Promise.resolve()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(check).toHaveBeenCalledTimes(1)
+  expect(paths).not.toHaveBeenCalled()
   expect(result[0].state).toBe('unavailable')
+})
+
+it('does not count a competing retry that kept the old destination', async () => {
+  const { root, queue, save, restore } = await evidenceFixture()
+  const path = join(root, 'file.mp4')
+  await save('original', path)
+  await rm(path)
+  expect(await restore(root)).toBe(true)
+  const replacement = queue.get(queue.add.mock.calls[1][0].id)
+  replacement.status = 'failed'
+  queue.retryManual.mockImplementationOnce(async () => {
+    replacement.status = 'queued'
+  })
+  expect(await restore(join(root, 'changed'))).toBe(false)
+  expect(replacement.input.options.customDownloadPath).toBe(root)
 })

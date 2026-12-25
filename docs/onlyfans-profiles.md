@@ -31,8 +31,8 @@ destinations and replacement downloads. A saved map can list items before the
 first page of the current check arrives. Watch the pages read and time since
 the last matching response to follow the current check.
 
-Choose **Restore missing** to select files that were downloaded and are now
-missing. Remove any you want to leave deleted before submitting. Automatic
+Choose **Select missing** to select files that were downloaded and are now
+missing. Deselect any you want to leave deleted, then choose **Restore missing**. Automatic
 downloads after a check still pick up only new media. If a drive is unavailable,
 reconnect it and check again. If no usable download record remains, the dialog
 cannot verify where the file was saved.

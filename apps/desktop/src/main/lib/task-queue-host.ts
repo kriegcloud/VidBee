@@ -264,7 +264,11 @@ export const getDesktopOnlyFansRecovery = () => {
         url,
         id,
         directory,
-        () => !(queueQuitting || getDesktopOnlyFansProfiles().isMapping())
+        () =>
+          !(queueQuitting || getDesktopOnlyFansProfiles().isMapping()) &&
+          getDesktopOnlyFansProfiles()
+            .historicalProfile(url)
+            .items.some((item) => item.id === id && item.state === 'available')
       ),
     enqueue: (input) => getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input)
   })

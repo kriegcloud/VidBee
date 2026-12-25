@@ -589,7 +589,7 @@ export function OnlyFansProfileDialog({
           )}
         </div>
         {mapOptions}
-        {profile && mapping && !isFansly ? (
+        {profile && mapping && hasRecovery ? (
           <MappingProgress
             lastResponseAt={files.view?.lastResponseAt}
             profile={profile}

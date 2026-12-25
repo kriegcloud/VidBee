@@ -90,6 +90,9 @@ export const makeOnlyFansRecovery = (host: Host) => {
       })
   }
 
+  const accessible = (url: string, id: string) =>
+    host.items(url).some((item) => item.id === id && item.state === 'available')
+
   const dispatch = async (url: string, selection: Selection) => {
     const { itemIds, action, directory } = selection
     const offset = selection.queued + selection.skipped.length + selection.failed.length
@@ -97,19 +100,13 @@ export const makeOnlyFansRecovery = (host: Host) => {
     const items = host.items(url).filter((item) => MutableHashSet.has(wanted, item.id))
     const files = await host.verify(url, items)
     const evidence = MutableHashMap.fromIterable(files.map((file) => [file.id, file] as const))
-    const available = MutableHashSet.fromIterable(
-      host
-        .items(url)
-        .filter((item) => item.state === 'available')
-        .map((item) => item.id)
-    )
     for (const id of itemIds.slice(offset)) {
       if (selection.phase === 'cancelled' || host.closing() || host.mapping()) {
         return
       }
       selection.phase = 'running'
       const state = Option.getOrUndefined(MutableHashMap.get(evidence, id))?.state
-      if (!MutableHashSet.has(available, id)) {
+      if (!accessible(url, id)) {
         selection.skipped.push({ id, reason: 'access' })
       } else if (state === (action === 'restore' ? 'missing' : 'never')) {
         try {
@@ -129,7 +126,7 @@ export const makeOnlyFansRecovery = (host: Host) => {
           } else if (host.mapping() || host.closing()) {
             return
           } else {
-            selection.skipped.push({ id, reason: 'changed' })
+            selection.skipped.push({ id, reason: accessible(url, id) ? 'changed' : 'access' })
           }
         } catch {
           if (host.mapping()) {
@@ -265,20 +262,30 @@ export const makeOnlyFansRecovery = (host: Host) => {
     serialize(async () => {
       const url = onlyFansProfile(input.url)?.profileUrl
       if (!url || host.closing()) {
-        return { count: 0 }
+        throw new Error('OnlyFans profile is unavailable.')
       }
       const wanted = MutableHashSet.fromIterable(input.itemIds)
-      const items = host
-        .items(url)
-        .filter(
-          (item) =>
-            !item.downloaded && item.state === 'available' && MutableHashSet.has(wanted, item.id)
-        )
+      const validate = () => {
+        const items = host.items(url).filter((item) => MutableHashSet.has(wanted, item.id))
+        if (
+          items.length !== MutableHashSet.size(wanted) ||
+          items.some((item) => item.state !== 'available')
+        ) {
+          throw new Error(
+            'Select available mapped media. Locked and DRM media cannot be downloaded.'
+          )
+        }
+        return items.filter((item) => !item.downloaded)
+      }
+      const items = validate()
       if (!items.length) {
         return { count: 0 }
       }
       const files = await host.verify(url, items)
-      const itemIds = files.filter((file) => file.state === 'never').map((file) => file.id)
+      const eligible = MutableHashSet.fromIterable(validate().map((item) => item.id))
+      const itemIds = files
+        .filter((file) => file.state === 'never' && MutableHashSet.has(eligible, file.id))
+        .map((file) => file.id)
       return itemIds.length ? host.enqueue({ ...input, itemIds, newOnly: true }) : { count: 0 }
     })
   return { command, automatic, invalidate }
