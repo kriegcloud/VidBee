@@ -1429,6 +1429,8 @@
       "actions": {
         "open": "在瀏覽器中打開",
         "queue": "添加到下載隊列",
+        "download": "下載",
+        "inLibrary": "已在媒體庫中",
         "copyUrl": "複製連結"
       }
     },

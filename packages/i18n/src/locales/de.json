@@ -1429,6 +1429,8 @@
       "actions": {
         "open": "Im Browser öffnen",
         "queue": "Zur Download-Warteschlange hinzufügen",
+        "download": "Herunterladen",
+        "inLibrary": "In der Bibliothek",
         "copyUrl": "URL kopieren"
       }
     },

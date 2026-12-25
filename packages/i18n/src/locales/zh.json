@@ -1429,6 +1429,8 @@
       "actions": {
         "open": "在浏览器中打开",
         "queue": "添加到下载队列",
+        "download": "下载",
+        "inLibrary": "已在资料库中",
         "copyUrl": "复制链接"
       }
     },

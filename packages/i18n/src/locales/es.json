@@ -1429,6 +1429,8 @@
       "actions": {
         "open": "Abrir en el navegador",
         "queue": "Agregar a la cola de descarga",
+        "download": "Descargar",
+        "inLibrary": "En la biblioteca",
         "copyUrl": "Copiar URL"
       }
     },

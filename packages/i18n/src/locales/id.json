@@ -1429,6 +1429,8 @@
       "actions": {
         "open": "Buka di browser",
         "queue": "Tambahkan ke antrian unduhan",
+        "download": "Unduh",
+        "inLibrary": "Di pustaka",
         "copyUrl": "Salin URL"
       }
     },

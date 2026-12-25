@@ -341,3 +341,116 @@ it.live("keeps the question open with the error when removing fails", () => {
     expect(document.activeElement).toBe(button(text.add.title));
   });
 });
+
+const control = (name, id = "new") =>
+  [...document.querySelectorAll("article")]
+    .find((card) => card.textContent.includes(`Video ${id}`))
+    ?.querySelector(`[data-card-control="${name}"]`);
+const menuLabels = () => [...document.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent.trim());
+const key = async (node, name) => {
+  await act(async () =>
+    node.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: name }))
+  );
+  await settle(300);
+};
+const feed = (...items) => [row("a", "Alpha Channel", { items })];
+
+it.live("offers the same actions in the right-click menu and behind the button", () =>
+  mounted({ rows: feed(item("new")) }, async ({ calls }) => {
+    const { actions } = text.items;
+    const all = [actions.queue, actions.open, actions.copyUrl];
+    await openMenu(document.querySelector("article"));
+    expect(menuLabels()).toEqual(all);
+    await key(document.activeElement, "Escape");
+    expect(menuLabels()).toEqual([]);
+
+    const more = control("more");
+    expect(more.getAttribute("aria-label")).toBe("More actions: Video new");
+    more.focus();
+    await key(more, "Enter");
+    expect(menuLabels()).toEqual(all);
+    await key(document.activeElement, "Escape");
+    expect(menuLabels()).toEqual([]);
+    expect(document.activeElement).toBe(more);
+
+    await key(more, "Enter");
+    await click(menuItem(actions.queue));
+    expect(calls.queueItem).toHaveBeenCalledExactlyOnceWith({ id: "a", itemId: "new" });
+  })
+);
+
+it.live("opens the original page in the browser from the title", () => {
+  const openExternal = vi.fn(async () => true);
+  return mounted({ rows: feed(item("new")), capabilities: { openExternal } }, async () => {
+    const card = document.querySelector("article");
+    expect([...card.querySelectorAll("a, button")].map((node) => node.dataset.cardControl)).toEqual([
+      "title",
+      "download",
+      "more",
+    ]);
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    await act(async () => control("title").dispatchEvent(event));
+    expect(event.defaultPrevented).toBe(true);
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith("https://fixture.invalid/watch/new");
+  });
+});
+
+it.live("queues a video once and keeps the focus on its button", () => {
+  let answer = () => undefined;
+  const queueItem = vi.fn(() => Effect.promise(() => new Promise((resolve) => (answer = resolve))));
+  return mounted({ rows: feed(item("new")), session: { queueItem } }, async ({ state }) => {
+    const download = control("download");
+    download.focus();
+    await act(async () => {
+      download.click();
+      download.click();
+    });
+    await click(download);
+    expect(queueItem).toHaveBeenCalledOnce();
+    await act(async () => state.writeView(feed(item("new", { addedToQueue: true, downloadId: "unlisted" }))));
+    answer(true);
+    await settle();
+    expect(document.activeElement).toBe(control("download"));
+  });
+});
+
+it.live("names the state on the Download button", () => {
+  const queued = (id) => item(id, { addedToQueue: true, downloadId: id });
+  const statuses = { running: "downloading", done: "completed", bad: "error" };
+  const rowsWithStates = feed(item("new"), ...["running", "done", "bad", "gone"].map(queued));
+  return mounted(
+    {
+      rows: rowsWithStates,
+      capabilities: { historyStatus: async (id) => statuses[id] ?? null },
+    },
+    async ({ calls }) => {
+      const { actions, status } = text.items;
+      const states = {
+        new: actions.download,
+        gone: actions.download,
+        running: status.downloading,
+        done: actions.inLibrary,
+        bad: status.error,
+      };
+      for (const [id, label] of Object.entries(states)) {
+        const node = control("download", id);
+        expect(node.textContent).toBe(label);
+        expect(node.getAttribute("aria-label")).toBe(`${label}: Video ${id}`);
+        expect(node.getAttribute("aria-disabled")).toBe(String(label !== actions.download));
+        await click(node);
+      }
+      expect(calls.queueItem.mock.calls.map(([input]) => input.itemId)).toEqual(["new", "gone"]);
+    }
+  );
+});
+
+it.live("gives the focus back when the grid drops a card and mounts it again", () =>
+  mounted({ rows: feed(item("new"), item("old")) }, async ({ host, state }) => {
+    const viewport = host.querySelector("article").closest('[data-slot="scroll-area-viewport"]');
+    control("download").focus();
+    await act(async () => state.writeView(feed(item("old"))));
+    expect(document.activeElement).toBe(viewport);
+    await act(async () => state.writeView(feed(item("new"), item("old"))));
+    expect(document.activeElement).toBe(control("download"));
+  })
+);

@@ -1429,6 +1429,8 @@
       "actions": {
         "open": "ブラウザで開く",
         "queue": "ダウンロードキューに追加",
+        "download": "ダウンロード",
+        "inLibrary": "ライブラリに保存済み",
         "copyUrl": "URLをコピー"
       }
     },

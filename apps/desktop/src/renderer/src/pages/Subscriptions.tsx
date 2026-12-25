@@ -26,6 +26,12 @@ import {
   DialogHeader,
   DialogTitle
 } from '@renderer/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@renderer/components/ui/dropdown-menu'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renderer/components/ui/hover-card'
 import { RemoteImage } from '@renderer/components/ui/remote-image'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
@@ -65,8 +71,30 @@ import { SubscriptionAllTab } from '@vidbee/ui/components/ui/subscription-all-ta
 import { SubscriptionVirtualGrid } from '@vidbee/ui/components/ui/subscription-virtual-grid'
 import dayjs from 'dayjs'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
-import { Copy, Download, Edit, ExternalLink, Plus, Power, RefreshCw, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Check,
+  CircleAlert,
+  Clock,
+  Copy,
+  Download,
+  Edit,
+  Ellipsis,
+  ExternalLink,
+  type LucideIcon,
+  Plus,
+  Power,
+  RefreshCw,
+  Trash2
+} from 'lucide-react'
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { logger } from '../lib/logger'
@@ -128,6 +156,20 @@ const itemBadgeClass = (status: SubscriptionItemStatus): string => {
     return 'bg-red-700'
   }
   return status === 'notQueued' || status === 'cancelled' ? 'bg-black/70' : 'bg-emerald-700'
+}
+
+/** The Download button names the state it cannot act on. */
+const downloadButtonContent = (status: SubscriptionItemStatus): [LucideIcon, string] => {
+  if (status === 'notQueued') {
+    return [Download, 'subscriptions.items.actions.download']
+  }
+  if (status === 'completed') {
+    return [Check, 'subscriptions.items.actions.inLibrary']
+  }
+  return [
+    status === 'error' || status === 'cancelled' ? CircleAlert : Clock,
+    subscriptionItemStatusLabels[status]
+  ]
 }
 
 const isDuplicateFeedError = (error: unknown) => {
@@ -804,6 +846,7 @@ function SubscriptionItems({
   const historyRequests = useRef(
     new Map<string, Promise<{ downloadId: string; status: DownloadStatus | null }>>()
   )
+  const heldFocus = useRef<HeldFocus | null>(null)
   const downloadLookup = useMemo(() => {
     const map = new Map<string, DownloadRecord>()
     downloads.forEach((record) => {
@@ -923,10 +966,6 @@ function SubscriptionItems({
   /** Queue an item against its original subscription, including in the all view. */
   const handleQueueItem = useCallback(
     async (subscriptionId: string, item: SubscriptionFeedItem) => {
-      if (item.addedToQueue) {
-        toast.info(t('subscriptions.notifications.itemAlreadyQueued'))
-        return
-      }
       try {
         const queued = await queueItem({ id: subscriptionId, itemId: item.id })
         if (queued) {
@@ -969,92 +1008,239 @@ function SubscriptionItems({
             ? t('subscriptions.items.tooltip.notQueued')
             : t('subscriptions.items.tooltip.downloadStatus', { status: badgeLabel })
         return (
-          <ContextMenu key={`${subscription.id}-${item.id}`}>
-            <ContextMenuTrigger asChild>
-              <article className="group transition-all">
-                <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-muted">
-                  {item.thumbnail ? (
-                    <RemoteImage
-                      alt={item.title}
-                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      src={item.thumbnail}
-                    />
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center text-muted-foreground text-sm">
-                      {t('subscriptions.labels.noThumbnail')}
-                    </div>
-                  )}
-                  <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/70 via-black/5 to-transparent" />
-                  <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/60 py-1 pr-3 pl-1 font-medium text-white text-xs backdrop-blur">
-                    {subscription.coverUrl ? (
-                      <div className="h-6 w-6 overflow-hidden rounded-full border border-white/40">
-                        <RemoteImage
-                          alt={subscription.title || t('subscriptions.labels.unknown')}
-                          className="h-full w-full object-cover"
-                          src={subscription.coverUrl}
-                        />
-                      </div>
-                    ) : (
-                      <div className="flex h-6 w-6 items-center justify-center rounded-full border border-white/40 bg-white/10 font-semibold text-[10px] text-white uppercase">
-                        {(subscription.title || t('subscriptions.labels.unknown')).slice(0, 1)}
-                      </div>
-                    )}
-                    <span className="max-w-40 truncate text-xs">
-                      {subscription.title || t('subscriptions.labels.unknown')}
-                    </span>
-                  </div>
-                  <div className="absolute bottom-3 left-3 font-medium text-white text-xs">
-                    {dayjs(item.publishedAt).format('YYYY-MM-DD HH:mm')}
-                  </div>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Badge
-                        className={cn(
-                          'absolute right-3 bottom-3 rounded-full text-white text-xs backdrop-blur',
-                          itemBadgeClass(itemStatus)
-                        )}
-                        variant="secondary"
-                      >
-                        {badgeLabel}
-                      </Badge>
-                    </TooltipTrigger>
-                    <TooltipContent>{tooltipLabel}</TooltipContent>
-                  </Tooltip>
-                </div>
-                <div className="px-3 py-2">
-                  <p
-                    className="font-semibold text-base text-card-foreground leading-snug"
-                    title={item.title}
-                  >
-                    {item.title}
-                  </p>
-                </div>
-              </article>
-            </ContextMenuTrigger>
-            <ContextMenuContent>
-              <ContextMenuItem
-                disabled={item.addedToQueue}
-                onClick={() => void handleQueueItem(subscription.id, item)}
-              >
-                <Download className="h-4 w-4" />
-                {t('subscriptions.items.actions.queue')}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => void handleOpenItem(item.url)}>
-                <ExternalLink className="h-4 w-4" />
-                {t('subscriptions.items.actions.open')}
-              </ContextMenuItem>
-              <ContextMenuItem
-                disabled={!item.url}
-                onClick={() => void handleCopyItemUrl(item.url)}
-              >
-                <Copy className="h-4 w-4" />
-                {t('subscriptions.items.actions.copyUrl')}
-              </ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenu>
+          <FeedCard
+            badgeLabel={badgeLabel}
+            heldFocus={heldFocus}
+            item={item}
+            itemStatus={itemStatus}
+            key={`${subscription.id}-${item.id}`}
+            onCopy={() => handleCopyItemUrl(item.url)}
+            onOpen={() => handleOpenItem(item.url)}
+            onQueue={() => handleQueueItem(subscription.id, item)}
+            subscription={subscription}
+            tooltipLabel={tooltipLabel}
+            viewport={viewport}
+          />
         )
       }}
       viewport={viewport}
     />
+  )
+}
+
+/** The focused control of a card that left the virtual grid, kept until the card is back. */
+interface HeldFocus {
+  control: string
+  key: string
+}
+
+/** Show one found video. The button row and the right-click menu offer the same actions. */
+function FeedCard({
+  badgeLabel,
+  heldFocus,
+  item,
+  itemStatus,
+  onCopy,
+  onOpen,
+  onQueue,
+  subscription,
+  tooltipLabel,
+  viewport
+}: {
+  badgeLabel: string
+  heldFocus: RefObject<HeldFocus | null>
+  item: SubscriptionFeedItem
+  itemStatus: SubscriptionItemStatus
+  onCopy: () => Promise<void>
+  onOpen: () => Promise<void>
+  onQueue: () => Promise<void>
+  subscription: SubscriptionView
+  tooltipLabel: string
+  viewport: HTMLDivElement | null
+}) {
+  const { t } = useTranslation()
+  const cardRef = useRef<HTMLElement>(null)
+  const queueStarted = useRef(false)
+  const [queueing, setQueueing] = useState(false)
+  const cardKey = `${subscription.id}-${item.id}`
+  const canQueue = itemStatus === 'notQueued' && !queueing
+
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    if (heldFocus.current?.key === cardKey && document.activeElement === viewport) {
+      card
+        ?.querySelector<HTMLElement>(`[data-card-control="${heldFocus.current.control}"]`)
+        ?.focus({ preventScroll: true })
+      heldFocus.current = null
+    }
+    return () => {
+      // The grid unmounts cards far from the view. The focus would fall to the document body.
+      const control = card?.querySelector<HTMLElement>('[data-card-control]:focus')?.dataset
+        .cardControl
+      if (control && viewport) {
+        heldFocus.current = { control, key: cardKey }
+        viewport.focus({ preventScroll: true })
+      }
+    }
+  }, [cardKey, heldFocus, viewport])
+
+  const queue = async () => {
+    // A second click can arrive before the card shows the first one.
+    if (queueStarted.current) {
+      return
+    }
+    queueStarted.current = true
+    setQueueing(true)
+    await onQueue()
+    queueStarted.current = false
+    setQueueing(false)
+  }
+
+  const actions = [
+    {
+      disabled: !canQueue,
+      icon: Download,
+      label: t('subscriptions.items.actions.queue'),
+      run: queue
+    },
+    {
+      disabled: !item.url,
+      icon: ExternalLink,
+      label: t('subscriptions.items.actions.open'),
+      run: onOpen
+    },
+    {
+      disabled: !item.url,
+      icon: Copy,
+      label: t('subscriptions.items.actions.copyUrl'),
+      run: onCopy
+    }
+  ]
+  const renderActions = (Item: typeof ContextMenuItem | typeof DropdownMenuItem) =>
+    actions.map(({ disabled, icon: Icon, label, run }) => (
+      <Item disabled={disabled} key={label} onClick={() => void run()}>
+        <Icon className="h-4 w-4" />
+        {label}
+      </Item>
+    ))
+
+  const [DownloadIcon, downloadLabel] = downloadButtonContent(itemStatus)
+  const downloadText = t(downloadLabel)
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <article className="group flex h-full flex-col transition-all" ref={cardRef}>
+          <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-muted">
+            {item.thumbnail ? (
+              <RemoteImage
+                alt={item.title}
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                src={item.thumbnail}
+              />
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center text-muted-foreground text-sm">
+                {t('subscriptions.labels.noThumbnail')}
+              </div>
+            )}
+            <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/70 via-black/5 to-transparent" />
+            <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/60 py-1 pr-3 pl-1 font-medium text-white text-xs backdrop-blur">
+              {subscription.coverUrl ? (
+                <div className="h-6 w-6 overflow-hidden rounded-full border border-white/40">
+                  <RemoteImage
+                    alt={subscription.title || t('subscriptions.labels.unknown')}
+                    className="h-full w-full object-cover"
+                    src={subscription.coverUrl}
+                  />
+                </div>
+              ) : (
+                <div className="flex h-6 w-6 items-center justify-center rounded-full border border-white/40 bg-white/10 font-semibold text-[10px] text-white uppercase">
+                  {(subscription.title || t('subscriptions.labels.unknown')).slice(0, 1)}
+                </div>
+              )}
+              <span className="max-w-40 truncate text-xs">
+                {subscription.title || t('subscriptions.labels.unknown')}
+              </span>
+            </div>
+            <div className="absolute bottom-3 left-3 font-medium text-white text-xs">
+              {dayjs(item.publishedAt).format('YYYY-MM-DD HH:mm')}
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Badge
+                  className={cn(
+                    'absolute right-3 bottom-3 rounded-full text-white text-xs backdrop-blur',
+                    itemBadgeClass(itemStatus)
+                  )}
+                  variant="secondary"
+                >
+                  {badgeLabel}
+                </Badge>
+              </TooltipTrigger>
+              <TooltipContent>{tooltipLabel}</TooltipContent>
+            </Tooltip>
+          </div>
+          <div className="flex flex-1 flex-col gap-2 px-3 py-2">
+            {item.url ? (
+              <a
+                className="break-words rounded-sm py-0.5 font-semibold text-base text-card-foreground leading-snug hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                data-card-control="title"
+                href={item.url}
+                onClick={(event) => {
+                  event.preventDefault()
+                  void onOpen()
+                }}
+                title={item.title}
+              >
+                {item.title}
+              </a>
+            ) : (
+              <p
+                className="break-words font-semibold text-base text-card-foreground leading-snug"
+                title={item.title}
+              >
+                {item.title}
+              </p>
+            )}
+            <div className="mt-auto flex items-center justify-between gap-2">
+              {/* It stays focusable in every state, so queueing does not drop the focus. */}
+              <Button
+                aria-disabled={!canQueue}
+                aria-label={`${downloadText}: ${item.title}`}
+                className="min-w-0 aria-disabled:cursor-default aria-disabled:opacity-60"
+                data-card-control="download"
+                onClick={() => {
+                  if (canQueue) {
+                    void queue()
+                  }
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                <DownloadIcon aria-hidden="true" />
+                <span className="truncate">{downloadText}</span>
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    aria-label={`${t('history.moreActions')}: ${item.title}`}
+                    className="size-8 shrink-0"
+                    data-card-control="more"
+                    size="icon"
+                    variant="ghost"
+                  >
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" onContextMenu={(event) => event.stopPropagation()}>
+                  {renderActions(DropdownMenuItem)}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        </article>
+      </ContextMenuTrigger>
+      <ContextMenuContent>{renderActions(ContextMenuItem)}</ContextMenuContent>
+    </ContextMenu>
   )
 }

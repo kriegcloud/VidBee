@@ -227,11 +227,18 @@ function admissionReadsExpectation(name, baseline) {
 
 // The badge of a feed card used to say "queued" for every queued item, even when its download had
 // failed. It now names the status that the tooltip already had, and an item whose download record
-// is gone counts as not queued. Everything else on the card keeps its recorded text.
+// is gone counts as not queued. The card also has a Download button that names the same state, and
+// its right-click actions are repeated behind a second button. The rest keeps its recorded text.
 function feedCardExpectation(baseline) {
   const items = 'subscriptions.items'
   const pending = `${items}.status.queued${items}.tooltip.downloadPending`
   const gone = `${items}.status.notQueued${items}.tooltip.notQueued`
+  const actions = ['queue', 'open', 'copyUrl'].map((name) => `${items}.actions.${name}`).join('')
+  const card = new RegExp(`(${items}.status.([a-zA-Z]+?))(${items}.tooltip.*?)${actions}`, 'g')
+  const buttonLabels = {
+    completed: `${items}.actions.inLibrary`,
+    notQueued: `${items}.actions.download`
+  }
   const expected = structuredClone(baseline)
   let changed = 0
   for (const row of expected[1]) {
@@ -254,6 +261,11 @@ function feedCardExpectation(baseline) {
         const from = entry[0] === 'afterWindowCleanup' ? entry[1].lastIndexOf(pending) : 0
         entry[1] = entry[1].slice(0, from) + entry[1].slice(from).replaceAll(pending, gone)
       }
+      entry[1] = entry[1].replaceAll(
+        card,
+        (_match, badge, status, rest) =>
+          `${badge}${rest}${buttonLabels[status] ?? badge}${actions}${actions}`
+      )
       changed += entry[1] === before ? 0 : 1
     }
   }

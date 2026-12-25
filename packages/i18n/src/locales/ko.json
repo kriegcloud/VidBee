@@ -1429,6 +1429,8 @@
       "actions": {
         "open": "브라우저에서 열기",
         "queue": "다운로드 대기열에 추가",
+        "download": "다운로드",
+        "inLibrary": "보관함에 있음",
         "copyUrl": "URL 복사"
       }
     },

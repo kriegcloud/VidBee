@@ -1429,6 +1429,8 @@
       "actions": {
         "open": "Tarayıcıda aç",
         "queue": "İndirme kuyruğuna ekle",
+        "download": "İndir",
+        "inLibrary": "Kitaplıkta",
         "copyUrl": "URL'i Kopyala"
       }
     },
