@@ -244,7 +244,10 @@ export function TranscriptPromptGuidance({
           <p className="mb-1 font-medium text-muted-foreground text-xs">
             {t('transcript.promptErrorDetails')}
           </p>
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 text-muted-foreground text-xs">
+          <pre
+            className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 text-muted-foreground text-xs"
+            dir="auto"
+          >
             {error}
           </pre>
         </div>

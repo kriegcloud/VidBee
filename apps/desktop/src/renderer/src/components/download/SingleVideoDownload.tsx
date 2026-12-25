@@ -157,10 +157,14 @@ const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: Fo
             />
 
             <div className="grid min-w-0 flex-1 grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] items-center gap-3">
-              <span className="font-medium text-sm tabular-nums">{qualityLabel}</span>
+              <span className="font-medium text-sm tabular-nums">
+                <bdi>{qualityLabel}</bdi>
+              </span>
 
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate text-muted-foreground text-xs">{detailLabel}</span>
+                <span className="truncate text-muted-foreground text-xs">
+                  <bdi>{detailLabel}</bdi>
+                </span>
                 {language && (
                   <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground uppercase">
                     {language}
@@ -169,7 +173,7 @@ const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: Fo
               </div>
 
               <span className="text-right text-muted-foreground text-xs tabular-nums">
-                {sizeLabel}
+                <bdi>{sizeLabel}</bdi>
               </span>
             </div>
           </label>
@@ -314,9 +318,15 @@ export function SingleVideoDownload({
             </div>
 
             <div className="min-w-0 flex-1">
-              <h2 className="line-clamp-2 font-medium text-sm leading-snug">{displayTitle}</h2>
+              <h2 className="line-clamp-2 font-medium text-sm leading-snug" dir="auto">
+                {displayTitle}
+              </h2>
               <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
-                {videoInfo.uploader && <span className="truncate">{videoInfo.uploader}</span>}
+                {videoInfo.uploader && (
+                  <span className="truncate" dir="auto">
+                    {videoInfo.uploader}
+                  </span>
+                )}
                 {videoInfo.uploader && videoInfo.duration ? <span>·</span> : null}
                 {videoInfo.duration ? (
                   <span className="shrink-0 tabular-nums">

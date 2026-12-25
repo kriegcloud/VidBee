@@ -271,7 +271,7 @@ export function SavedInstagramProfiles({
               <Loader2 className="size-4 animate-spin" />
             </div>
           ) : error ? (
-            <p className="p-3 text-destructive text-sm" role="alert">
+            <p className="p-3 text-destructive text-sm" dir="auto" role="alert">
               {error}
             </p>
           ) : profiles.length === 0 ? (

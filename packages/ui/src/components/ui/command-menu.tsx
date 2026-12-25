@@ -451,7 +451,7 @@ export interface CommandMenuProps
   /** Values listed first, under `suggestionsLabel`, while nothing is typed.
    *  A suggested row leaves its own group so it is listed once. */
   suggestions?: readonly string[];
-  /** @default "Suggestions" */
+  /** Defaults to the translated "Suggestions". */
   suggestionsLabel?: string;
   /** Inside CommandMenuDialog: picking a row closes the dialog.
    *  @default true */
@@ -472,7 +472,7 @@ const CommandMenu = forwardRef<HTMLDivElement, CommandMenuProps>(
       defaultQuery = "",
       onQueryChange,
       suggestions,
-      suggestionsLabel = "Suggestions",
+      suggestionsLabel: suggestionsLabelProp,
       closeOnSelect = true,
       size,
       className,
@@ -481,6 +481,8 @@ const CommandMenu = forwardRef<HTMLDivElement, CommandMenuProps>(
     },
     ref
   ) => {
+    const { t } = useTranslation();
+    const suggestionsLabel = suggestionsLabelProp ?? t("controls.suggestions");
     const listId = useId();
     const listRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
@@ -753,9 +755,10 @@ export interface CommandMenuInputProps
 
 const CommandMenuInput = forwardRef<HTMLInputElement, CommandMenuInputProps>(
   (
-    { className, placeholder = "Type a command or search…", icon, onKeyDown, ...props },
+    { className, placeholder, icon, onKeyDown, ...props },
     ref
   ) => {
+    const { t } = useTranslation();
     const direction = useDirection();
     const SearchIcon = useIcon("search");
     const Icon = icon === undefined ? SearchIcon : icon;
@@ -856,7 +859,7 @@ const CommandMenuInput = forwardRef<HTMLInputElement, CommandMenuInputProps>(
           autoCorrect="off"
           spellCheck={false}
           value={query}
-          placeholder={placeholder}
+          placeholder={placeholder ?? t("controls.commandPlaceholder")}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
           // rounded-none: the base :focus-visible rule hands focused elements
@@ -1351,6 +1354,7 @@ export interface CommandMenuFooterProps extends HTMLAttributes<HTMLDivElement> {
 
 const CommandMenuFooter = forwardRef<HTMLDivElement, CommandMenuFooterProps>(
   ({ hints, className, children, ...props }, ref) => {
+    const { t } = useTranslation();
     const { rows, highlight, tabsMounted } = useCommandMenu();
     const dialog = useContext(CommandMenuDialogContext);
     const compact = useSize().variant === "compact";
@@ -1362,9 +1366,9 @@ const CommandMenuFooter = forwardRef<HTMLDivElement, CommandMenuFooterProps>(
     const row = activeIndex === null ? undefined : rows[activeIndex];
     const action = hints ? null : row ? (row.action ?? row.label) : null;
     const resolved: readonly CommandMenuHint[] = hints ?? [
-      { label: "Select", keys: ["up", "down"] },
-      ...(tabsMounted ? [{ label: "Tabs", keys: ["left", "right"] }] : []),
-      ...(dialog ? [{ label: "Close", keys: "esc" }] : []),
+      { label: t("controls.select"), keys: ["up", "down"] },
+      ...(tabsMounted ? [{ label: t("controls.tabs"), keys: ["left", "right"] }] : []),
+      ...(dialog ? [{ label: t("transcript.export.close"), keys: "esc" }] : []),
     ];
     return (
       <div
@@ -1444,9 +1448,9 @@ export interface CommandMenuDialogProps {
    *  for a demo or a pane that must not take an app-wide combo from the
    *  palette mounted at the root. Closing on the combo works from anywhere. */
   shortcutScope?: RefObject<HTMLElement | null>;
-  /** Read to screen readers as the dialog's name. @default "Command menu" */
+  /** Read to screen readers as the dialog's name. Defaults to the translated "Command menu". */
   title?: string;
-  /** @default "Search for a command to run." */
+  /** Defaults to the translated "Search for a command to run." */
   description?: string;
   /** Traps focus and locks page scroll while open. @default true */
   modal?: boolean;
@@ -1463,13 +1467,14 @@ function CommandMenuDialog({
   onOpenChange,
   shortcut = "mod+k",
   shortcutScope,
-  title = "Command menu",
-  description = "Search for a command to run.",
+  title,
+  description,
   modal,
   container,
   className,
   children,
 }: CommandMenuDialogProps) {
+  const { t } = useTranslation();
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const open = openProp ?? internalOpen;
   const openRef = useRef(open);
@@ -1542,8 +1547,8 @@ function CommandMenuDialog({
           className
         )}
       >
-        <DialogTitle className="sr-only">{title}</DialogTitle>
-        <DialogDescription className="sr-only">{description}</DialogDescription>
+        <DialogTitle className="sr-only">{title ?? t("controls.commandMenu")}</DialogTitle>
+        <DialogDescription className="sr-only">{description ?? t("controls.commandSearch")}</DialogDescription>
         <CommandMenuDialogContext.Provider value={dialogCtx}>
           {children}
         </CommandMenuDialogContext.Provider>

@@ -759,10 +759,14 @@ const changedMarkup: Record<string, (markup: string) => string> = {
   TranscriptPlaybackHost: (markup) =>
     markup.replace(MEDIA, '<div class="contents"><div class="contents">$1</div></div>'),
   TranscriptPlaybackBar: (markup) =>
-    markup.replace(
-      /(aria-valuenow="[^"]*")( class="transcript-playback-bar-seek")/,
-      '$1 aria-valuetext="transcript.player.time"$2'
-    ),
+    markup
+      .replace(
+        /(aria-valuenow="[^"]*")( class="transcript-playback-bar-seek")/,
+        '$1 aria-valuetext="transcript.player.time"$2'
+      )
+      // The title and the caption line choose their own reading direction, and the times stay left to right.
+      .replace(/(<p class="truncate (?:font-medium )?text-\[1[35]px\][^"]*")/g, '$1 dir="auto"')
+      .replace(/(<(?:div|span) [^>]*>)(\d+:\d\d(?::\d\d)? \/ \d+:\d\d(?::\d\d)?)(<)/g, "$1<bdi>$2</bdi>$3"),
 };
 
 for (const component of ["TranscriptVideoJsPlayer", "TranscriptPlaybackHost", "TranscriptPlaybackBar"]) {

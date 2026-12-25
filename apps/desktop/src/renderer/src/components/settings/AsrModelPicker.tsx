@@ -236,6 +236,7 @@ export const AsrModelPicker = ({
                 <p className="text-muted-foreground text-xs leading-relaxed">
                   {t("settings.asrRecommendedFor", {
                     ram: formatRam(machine.ramBytes),
+                    count: machine.cpuCount,
                     cores: machine.cpuCount,
                     language: languageName,
                     os: t(`settings.asrOs.${machine.os ?? "other"}`),

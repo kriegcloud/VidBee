@@ -302,6 +302,17 @@ const normalizeObservation = (value: unknown): unknown => {
 };
 const normalizeTrace = (trace: unknown[]): unknown => normalizeObservation(trace);
 
+/** Start tags, without the closing bracket, of the titles and errors that come from outside. */
+const outsideTextTags = [
+  '<p class="min-w-0 cursor-pointer truncate font-medium text-sm hover:underline" data-download-activate=""',
+  '<p class="break-words text-muted-foreground text-xs"',
+  '<p class="break-words text-[11px] text-muted-foreground"',
+  '<p class="truncate font-medium text-foreground text-sm"',
+  '<h2 class="line-clamp-2 font-medium text-sm leading-snug"',
+  '<span class="min-w-0 flex-1 truncate text-xs"',
+  '<div data-ui-stub="SheetTitle" class="line-clamp-2"',
+];
+
 /**
  * Deliberate markup additions made after the f28d553c base. Each entry rewrites the base
  * expectation by exactly the added markup, so every other byte stays pinned to the base.
@@ -428,6 +439,23 @@ const pinnedAdditions: ReadonlyArray<{
     reason: "a finished playlist is summed up like any other group instead of as a running count",
     apply: (markup) =>
       markup.replace(/playlist\.collapsedProgress:(\{"completed":(\d+),"total":\2\})/g, "playlist.groupSummary:$1"),
+  },
+  {
+    // 2026-12-25 (fix/ui-qa-i18n): titles and errors come from outside, so their own text decides
+    // the reading direction. Sizes and qualities are kept apart from Arabic text around them.
+    since: "2026-12-25",
+    reason: "outside text chooses its reading direction",
+    apply: (markup) =>
+      outsideTextTags
+        .reduce((current, tag) => current.replaceAll(`${tag}>`, `${tag} dir="auto">`), markup)
+        .replace(
+          /(<div data-ui-stub="CardTitle" class="[^"]*"|<span class="wrap-break-word min-w-0 flex-1 overflow-hidden truncate text-sm")( title=|>)/g,
+          '$1 dir="auto"$2'
+        )
+        .replace(
+          /(<span class="(?:font-medium text-sm tabular-nums|truncate text-muted-foreground text-xs|text-right text-muted-foreground text-xs tabular-nums)">)([^<]*)(<\/span>)/g,
+          "$1<bdi>$2</bdi>$3"
+        ),
   },
 ];
 

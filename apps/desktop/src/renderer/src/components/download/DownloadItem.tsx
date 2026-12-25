@@ -36,6 +36,7 @@ import {
   LOCAL_DOWNLOAD_PLATFORM_KEY,
   resolveDownloadPlatform
 } from '@vidbee/ui/lib/download-platform'
+import { formatDateTime } from '@vidbee/ui/lib/format-date-time'
 import { isListIgnoreTarget } from '@vidbee/ui/lib/list-marquee'
 import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
 import { useAtomValue, useSetAtom } from 'jotai'
@@ -176,17 +177,11 @@ const formatFileSize = (bytes?: number) => {
   return `${(bytes / 1024 ** order).toFixed(1)} ${sizes[order]}`
 }
 
-const formatDateShort = (timestamp?: number) => {
-  if (!timestamp) {
-    return ''
-  }
-  const date = new Date(timestamp)
-  return date.toLocaleString(undefined, {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+const SHORT_DATE: Intl.DateTimeFormatOptions = {
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit'
 }
 
 /** Render the shared library row, with a compact details link for Agent Chat cards. */
@@ -200,7 +195,7 @@ export function DownloadItem({
   selectionContextMenu,
   onToggleSelect
 }: DownloadItemProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const appInfo = useAppInfo()
   const settings = useAtomValue(settingsAtom)
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
@@ -908,7 +903,7 @@ export function DownloadItem({
       )
     })
     if (progressInfo?.currentSpeed) {
-      metaItems.push({ key: 'speed', node: progressInfo.currentSpeed })
+      metaItems.push({ key: 'speed', node: <bdi>{progressInfo.currentSpeed}</bdi> })
     }
   } else if (download.status !== 'completed' && statusText) {
     metaItems.push({
@@ -938,13 +933,13 @@ export function DownloadItem({
     })
   }
   if (timestamp && !showInlineProgress) {
-    metaItems.push({ key: 'date', node: formatDateShort(timestamp) })
+    metaItems.push({ key: 'date', node: formatDateTime(timestamp, i18n.language, SHORT_DATE) })
   }
   if (qualityLabel && !showInlineProgress) {
-    metaItems.push({ key: 'quality', node: qualityLabel })
+    metaItems.push({ key: 'quality', node: <bdi>{qualityLabel}</bdi> })
   }
   if (inlineFileSize && !showInlineProgress) {
-    metaItems.push({ key: 'size', node: inlineFileSize })
+    metaItems.push({ key: 'size', node: <bdi>{inlineFileSize}</bdi> })
   }
   if (download.fileCount && download.fileCount > 1 && !showInlineProgress) {
     metaItems.push({
@@ -1124,6 +1119,7 @@ export function DownloadItem({
                     <p
                       className="min-w-0 cursor-pointer truncate font-medium text-sm hover:underline"
                       data-download-activate=""
+                      dir="auto"
                     >
                       {download.title}
                     </p>
@@ -1390,7 +1386,9 @@ export function DownloadItem({
               >
                 <div className="flex h-full min-h-0 flex-col overflow-hidden">
                   <SheetHeader className="shrink-0 border-b px-6 pt-6 pb-4">
-                    <SheetTitle className="line-clamp-2">{download.title}</SheetTitle>
+                    <SheetTitle className="line-clamp-2" dir="auto">
+                      {download.title}
+                    </SheetTitle>
                     <SheetDescription>{t('download.logsTab')}</SheetDescription>
                   </SheetHeader>
                   <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">

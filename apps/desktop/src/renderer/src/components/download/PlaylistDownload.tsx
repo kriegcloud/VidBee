@@ -86,7 +86,9 @@ export function PlaylistDownload({
       {playlistInfo && !playlistPreviewLoading && (
         <div className="flex flex-col gap-3">
           <div className="rounded-md border border-border/70 border-dashed bg-muted/20 p-2">
-            <h2 className="line-clamp-2 font-medium text-sm leading-snug">{playlistInfo.title}</h2>
+            <h2 className="line-clamp-2 font-medium text-sm leading-snug" dir="auto">
+              {playlistInfo.title}
+            </h2>
             <p className="mt-0.5 text-muted-foreground text-xs">
               {t('playlist.foundVideos', { count: playlistInfo.entryCount })}
               {selectedPlaylistEntries.length === playlistInfo.entryCount ? null : (
@@ -223,7 +225,7 @@ export function PlaylistDownload({
                         src={entry.thumbnail}
                       />
                     ) : null}
-                    <span className="min-w-0 flex-1 truncate text-xs">
+                    <span className="min-w-0 flex-1 truncate text-xs" dir="auto">
                       {entry.title || t('download.fetchingVideoInfo')}
                     </span>
                   </label>

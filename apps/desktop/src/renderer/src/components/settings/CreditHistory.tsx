@@ -126,6 +126,7 @@ export function CreditHistory({ refreshVersion }: { refreshVersion: number }) {
                   {item.refundedCredits > 0 ? (
                     <p className="mt-1 font-normal text-muted-foreground text-xs">
                       {t('settings.account.creditHistoryRefunded', {
+                        count: item.refundedCredits,
                         credits: number.format(item.refundedCredits)
                       })}
                     </p>

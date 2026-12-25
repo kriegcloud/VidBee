@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "@effect/vitest";
+import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
+import * as Str from "effect/String";
 import { createInstance } from "i18next";
 import { I18nInitializerLive } from "../src/I18n.driver.js";
 import {
@@ -27,26 +29,64 @@ const decodeInput = S.decodeUnknownEffect(SystemProfileInput);
 const decodeHints = S.decodeUnknownEffect(SystemProfileHints);
 const decodeProfile = S.decodeUnknownEffect(SystemProfile);
 
-const assertKeys = (dictionary: TranslationObject, english: TranslationObject): void => {
-  for (const [key, value] of R.toEntries(dictionary)) {
-    expect(english).toHaveProperty(key);
-    const fallback = english[key];
-    if (typeof value !== "string") {
-      expect(typeof fallback).toBe("object");
-      if (typeof fallback !== "string" && fallback !== undefined) assertKeys(value, fallback);
-    }
-  }
+const optionalPluralCategories = ["zero", "two", "few", "many"];
+
+/** Dotted path of every text in a dictionary. */
+const textKeys = (dictionary: TranslationObject, prefix = ""): string[] =>
+  A.flatMap(R.toEntries(dictionary), ([key, value]) =>
+    typeof value === "string" ? [`${prefix}${key}`] : textKeys(value, `${prefix}${key}.`)
+  );
+
+/** Texts that insert a name, error or size without isolating it from the text around it. */
+const bareInsertions = (dictionary: TranslationObject): string[] =>
+  A.flatMap(R.values(dictionary), (value) => {
+    if (typeof value !== "string") return bareInsertions(value);
+    const bare = /(?<!\u2068)\{\{(?:error|message|title|name|file|size|received|ram|gpu)\}\}/;
+    return bare.test(value) ? [value] : [];
+  });
+
+/** Plural families of the English dictionary, named without the category. */
+const pluralFamilies = (english: readonly string[]): string[] =>
+  A.map(A.filter(english, Str.endsWith("_other")), Str.slice(0, -"_other".length));
+
+/** Keys that must exist but do not, for one locale. */
+const missingKeys = (keys: readonly string[], english: readonly string[], hreflang: string): string[] => {
+  const categories = new Intl.PluralRules(hreflang).resolvedOptions().pluralCategories;
+  const forms = A.flatMap(
+    // The Parties work on another branch adds these forms. Drop this filter when it has landed.
+    A.filter(pluralFamilies(english), (family) => !Str.startsWith("parties.")(family)),
+    (family) => A.map(categories, (category) => `${family}_${category}`)
+  );
+  return A.difference(A.dedupe(A.appendAll(english, forms)), keys);
 };
+
+/** Keys English neither has nor allows as an extra plural form. */
+const unknownKeys = (keys: readonly string[], english: readonly string[]): string[] =>
+  A.difference(
+    keys,
+    A.appendAll(
+      english,
+      A.flatMap(pluralFamilies(english), (family) =>
+        A.map(optionalPluralCategories, (category) => `${family}_${category}`)
+      )
+    )
+  );
 
 describe("i18n models", () => {
   it.effect(
     "decodes every packaged locale and its keys against English at test time",
     Effect.fnUntraced(function* () {
-      const english = yield* decodeDictionary(translationResources.en?.translation);
+      const englishDictionary = yield* decodeDictionary(translationResources.en?.translation);
+      const english = textKeys(englishDictionary);
       for (const [code, resource] of R.toEntries<string, { translation?: unknown }>(translationResources)) {
-        yield* decodeLanguage(code);
+        const language = yield* decodeLanguage(code);
         const dictionary = yield* decodeDictionary(resource.translation);
-        assertKeys(dictionary, english);
+        const keys = textKeys(dictionary);
+        expect({
+          code,
+          missing: missingKeys(keys, english, languages[language].hreflang),
+          unknown: unknownKeys(keys, english),
+        }).toEqual({ code, missing: [], unknown: [] });
       }
       for (const definition of R.values(languages)) yield* decodeDefinition(definition);
       yield* decodeOptions(createI18nOptions());
@@ -57,6 +97,25 @@ describe("i18n models", () => {
       expect(S.is(TranslationDictionary)({ invalid: 42 })).toBe(false);
     })
   );
+  it.effect(
+    "keeps inserted names, errors and sizes in their own reading order in Arabic",
+    Effect.fnUntraced(function* () {
+      const dictionary = yield* decodeDictionary(translationResources.ar?.translation);
+      // Other work owns the Parties texts, so only the rest of the app is checked here.
+      const texts = R.filter(dictionary, (_, section) => !Str.startsWith("part")(section));
+      expect(bareInsertions(texts)).toEqual([]);
+      expect(bareInsertions({ failed: "فشل: {{error}}" })).toHaveLength(1);
+    })
+  );
+  it("requires every plural category of the language and refuses forms without a family", () => {
+    const english = ["title", "files_one", "files_other"];
+    const russian = [...english, "files_few", "files_many"];
+    expect(missingKeys(russian, english, "ru")).toEqual([]);
+    expect(missingKeys(A.remove(russian, 3), english, "ru")).toEqual(["files_few"]);
+    expect(missingKeys(["title", "files_other"], english, "ja")).toEqual(["files_one"]);
+    expect(unknownKeys([...russian, "files_zero"], english)).toEqual([]);
+    expect(unknownKeys([...russian, "title_few", "files_several"], english)).toEqual(["title_few", "files_several"]);
+  });
 });
 
 it.layer(I18nInitializerLive)("initialization service", (it) => {

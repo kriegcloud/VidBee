@@ -69,7 +69,7 @@ import { isProfilePlatform } from '@vidbee/subscriptions-core/types'
 import { PROFILE_PLATFORM_LABELS } from '@vidbee/ui/components/subscription/subscription-form-dialog'
 import { SubscriptionAllTab } from '@vidbee/ui/components/ui/subscription-all-tab'
 import { SubscriptionVirtualGrid } from '@vidbee/ui/components/ui/subscription-virtual-grid'
-import dayjs from 'dayjs'
+import { formatDateTime } from '@vidbee/ui/lib/format-date-time'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import {
   Check,
@@ -187,7 +187,7 @@ function SubscriptionTab({
   onUpdate,
   isActive
 }: SubscriptionTabProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [editOpen, setEditOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const statusMeta = getSubscriptionStatusMeta(subscription.status, subscription.enabled)
@@ -199,7 +199,7 @@ function SubscriptionTab({
   const lastUpdatedTimestamp =
     subscription.lastCheckedAt ?? subscription.updatedAt ?? subscription.createdAt ?? null
   const lastUpdatedLabel = lastUpdatedTimestamp
-    ? dayjs(lastUpdatedTimestamp).format('YYYY-MM-DD HH:mm')
+    ? formatDateTime(lastUpdatedTimestamp, i18n.language)
     : t('subscriptions.never')
 
   const handleToggleEnabled = async (checked: boolean) => {
@@ -244,7 +244,7 @@ function SubscriptionTab({
                   />
                 </div>
                 <div className="flex w-full flex-col items-center text-center">
-                  <span className="w-full truncate font-medium text-xs">
+                  <span className="w-full truncate font-medium text-xs" dir="auto">
                     {subscription.title || t('subscriptions.labels.unknown')}
                   </span>
                   <span className="sr-only">{t(statusMeta.label)}</span>
@@ -253,7 +253,7 @@ function SubscriptionTab({
             </HoverCardTrigger>
           </ContextMenuTrigger>
           <HoverCardContent className="max-w-xs space-y-1">
-            <p className="font-semibold text-sm">
+            <p className="font-semibold text-sm" dir="auto">
               {subscription.title || t('subscriptions.labels.unknown')}
             </p>
             {isProfile && isProfilePlatform(subscription.platform) && (
@@ -264,14 +264,16 @@ function SubscriptionTab({
                   .join(', ')}
               </p>
             )}
-            <p className="text-xs">{statusDescription}</p>
+            <p className="text-xs" dir="auto">
+              {statusDescription}
+            </p>
             <p className="text-xs">
               {t('subscriptions.status.tooltip.updatedAt', { time: lastUpdatedLabel })}
             </p>
             {subscription.enabled && subscription.nextCheckAt ? (
               <p className="text-xs">
                 {t('subscriptions.profile.nextCheck', {
-                  time: dayjs(subscription.nextCheckAt).format('YYYY-MM-DD HH:mm')
+                  time: formatDateTime(subscription.nextCheckAt, i18n.language)
                 })}
               </p>
             ) : null}
@@ -1041,7 +1043,7 @@ function FeedCard({
   tooltipLabel: string
   viewport: HTMLDivElement | null
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const cardRef = useRef<HTMLElement>(null)
   const queueStarted = useRef(false)
   const [queueing, setQueueing] = useState(false)
@@ -1141,12 +1143,12 @@ function FeedCard({
                   {(subscription.title || t('subscriptions.labels.unknown')).slice(0, 1)}
                 </div>
               )}
-              <span className="max-w-40 truncate text-xs">
+              <span className="max-w-40 truncate text-xs" dir="auto">
                 {subscription.title || t('subscriptions.labels.unknown')}
               </span>
             </div>
             <div className="absolute bottom-3 left-3 font-medium text-white text-xs">
-              {dayjs(item.publishedAt).format('YYYY-MM-DD HH:mm')}
+              {formatDateTime(item.publishedAt, i18n.language)}
             </div>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -1168,6 +1170,7 @@ function FeedCard({
               <a
                 className="break-words rounded-sm py-0.5 font-semibold text-base text-card-foreground leading-snug hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 data-card-control="title"
+                dir="auto"
                 href={item.url}
                 onClick={(event) => {
                   event.preventDefault()
@@ -1180,6 +1183,7 @@ function FeedCard({
             ) : (
               <p
                 className="break-words font-semibold text-base text-card-foreground leading-snug"
+                dir="auto"
                 title={item.title}
               >
                 {item.title}

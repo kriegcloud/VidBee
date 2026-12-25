@@ -478,7 +478,7 @@ const ComboboxInput = forwardRef<HTMLInputElement, ComboboxInputProps>(
       className,
       variant,
       icon: Icon,
-      placeholder = "Search…",
+      placeholder,
       error,
       clearable = false,
       size,
@@ -486,6 +486,7 @@ const ComboboxInput = forwardRef<HTMLInputElement, ComboboxInputProps>(
     },
     ref
   ) => {
+    const { t } = useTranslation();
     const shape = useShape();
     const sizeClasses = useSize(size);
     const compact = sizeClasses.variant === "compact";
@@ -517,7 +518,7 @@ const ComboboxInput = forwardRef<HTMLInputElement, ComboboxInputProps>(
           )}
           <ComboboxPrimitive.Input
             ref={ref}
-            placeholder={placeholder}
+            placeholder={placeholder ?? t("controls.search")}
             aria-invalid={!!error || undefined}
             className={cn(
               "min-w-0 flex-1 rounded-none bg-transparent text-foreground placeholder:text-muted-foreground outline-none font-[inherit]",
@@ -555,7 +556,7 @@ const ComboboxChips = forwardRef<HTMLInputElement, ComboboxChipsProps>(
       className,
       variant,
       icon: Icon,
-      placeholder = "Search…",
+      placeholder,
       error,
       clearable = false,
       size,
@@ -567,6 +568,7 @@ const ComboboxChips = forwardRef<HTMLInputElement, ComboboxChipsProps>(
     const shape = useShape();
     const sizeClasses = useSize(size);
     const compact = sizeClasses.variant === "compact";
+    const { t } = useTranslation();
     const { anchorRef, open, disabled, inputValue } = useComboboxContext();
 
     return (
@@ -637,7 +639,7 @@ const ComboboxChips = forwardRef<HTMLInputElement, ComboboxChipsProps>(
                           >
                             <span className="truncate">{label}</span>
                             <ComboboxPrimitive.ChipRemove
-                              aria-label={`Remove ${label}`}
+                              aria-label={t("controls.remove", { name: label })}
                               className={cn(chipRemoveClass, shape.variant === "pill" && "rounded-full", compact ? "size-4" : "size-5")}
                             >
                               <XIcon size={compact ? 10 : 12} strokeWidth={2} />
@@ -658,7 +660,7 @@ const ComboboxChips = forwardRef<HTMLInputElement, ComboboxChipsProps>(
                     <ComboboxPrimitive.Input
                       ref={ref}
                       size={Math.max(1, inputValue.length + 1)}
-                      placeholder={selected?.length ? undefined : placeholder}
+                      placeholder={selected?.length ? undefined : (placeholder ?? t("controls.search"))}
                       aria-invalid={!!error || undefined}
                       className={cn(
                         "w-full min-w-0 rounded-none bg-transparent text-foreground placeholder:text-muted-foreground outline-none font-[inherit]",

@@ -112,6 +112,7 @@ export function CloudTranscriptionSettings({
             {model != null ? (
               <ItemDescription>
                 {t("settings.cloudTranscription.price", {
+                  count: model.creditsPerSecond * 60,
                   credits: number.format(model.creditsPerSecond * 60),
                 })}
               </ItemDescription>
@@ -123,6 +124,7 @@ export function CloudTranscriptionSettings({
             {user != null && credits != null ? (
               <ItemDescription>
                 {t("settings.cloudTranscription.balance", {
+                  count: credits.remainingCredits,
                   credits: number.format(credits.remainingCredits),
                 })}
               </ItemDescription>

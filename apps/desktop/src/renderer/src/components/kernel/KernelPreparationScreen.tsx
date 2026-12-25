@@ -86,7 +86,10 @@ export function KernelPreparationScreen({ onRetry, status }: KernelPreparationSc
               <p className="mb-2 font-medium text-muted-foreground text-xs">
                 {t('kernelPreparation.errorDetails')}
               </p>
-              <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-muted-foreground text-xs leading-5">
+              <pre
+                className="max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-muted-foreground text-xs leading-5"
+                dir="auto"
+              >
                 {errorText}
               </pre>
             </div>

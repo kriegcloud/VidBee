@@ -83,7 +83,10 @@ export function TubeAlfredSettings() {
     state === null
       ? t('download.loading')
       : state.status === 'valid'
-        ? t('settings.tubeAlfred.valid', { credits: number.format(state.balance ?? 0) })
+        ? t('settings.tubeAlfred.valid', {
+            count: state.balance ?? 0,
+            credits: number.format(state.balance ?? 0)
+          })
         : t(`settings.tubeAlfred.${state.status}`)
   const saved = state !== null && state.status !== 'missing' && state.status !== 'notSaved'
 

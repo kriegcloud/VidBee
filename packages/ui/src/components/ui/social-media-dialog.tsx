@@ -287,7 +287,7 @@ export function SocialMediaDialog({
               </label>
             </fieldset>
             {error && (
-              <p className="text-destructive text-sm" role="alert">
+              <p className="text-destructive text-sm" dir="auto" role="alert">
                 {error}
               </p>
             )}

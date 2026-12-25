@@ -68,11 +68,13 @@ export function DownloadParseErrorBanner({
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
         <div className="min-w-0 flex-1 space-y-1">
           <p className="font-medium text-destructive text-sm">{title}</p>
-          <p className="break-words text-muted-foreground text-xs">
+          <p className="break-words text-muted-foreground text-xs" dir="auto">
             {message ?? t(getDownloadErrorGuidance(error))}
           </p>
           {detail && detail !== title ? (
-            <p className="break-words text-[11px] text-muted-foreground">{detail}</p>
+            <p className="break-words text-[11px] text-muted-foreground" dir="auto">
+              {detail}
+            </p>
           ) : null}
         </div>
       </div>
