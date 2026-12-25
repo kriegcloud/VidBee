@@ -40,6 +40,15 @@ test('generated identity aliases stay visible within each document', () => {
   })
 })
 
+test('an event cursor keeps its run and loses only its position', () => {
+  const run = '3f0c8a52-6f0e-4f0f-9b6a-0d7a6d0f3b11'
+  assert.deepEqual(normalize({ next: `${run}.17`, after: '17', page: { next: '2.17' } }), {
+    next: '<id:1>.<position>',
+    after: '17',
+    page: { next: '2.17' }
+  })
+})
+
 test('only ffmpeg-muxed file sizes are replaced, with every other media fact kept', () => {
   const muxed = {
     output: {

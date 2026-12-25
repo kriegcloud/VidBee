@@ -76,6 +76,10 @@ export function normalize(value, roots = []) {
         // The ffmpeg binary is downloaded at setup time, so its build id differs per build.
         result = result.replace(/^ffmpeg version \S+/, 'ffmpeg version <ffmpeg-build>')
       }
+      if (key === 'next') {
+        // How far the event log has come depends on the timing of the start.
+        result = result.replace(/^(<id:\d+>)\.\d+$/, '$1.<position>')
+      }
       result = result.replace(/Bearer [a-f0-9]{64}/g, 'Bearer <token>')
       if (key === 'groupKey' && /^127\.0\.0\.1:\d+$/.test(result)) {
         result = '127.0.0.1:<port>'
