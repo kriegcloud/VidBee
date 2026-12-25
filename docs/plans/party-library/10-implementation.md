@@ -38,6 +38,18 @@ implementation builds.
    maintenance** allows future discovery. It cannot restore removed reviews
    and source records.
 
+The directory and the party page count every file once: in the library,
+waiting for a source decision, or not on disk. Each count opens exactly its
+files. Files that are not verified yet are counted as being checked and have
+no list.
+
+A party page names a linked account that is not fully checked. **Check
+again** starts the post check for that account when a saved list did not
+reach its end. **Check files** opens the file check when downloads have
+fewer files than reported. The notice goes away after a complete scan finds
+the account complete. A cancelled or failed scan keeps the earlier notices.
+Saved records that match no account are counted in **Library maintenance**.
+
 ## Collection and source evidence
 
 From **Library**, open **Social records**. On narrow windows, look under

@@ -15,7 +15,6 @@ export function PartyMapped({
   accountFilter,
   partyId,
   accountId,
-  libraryPartial,
   onPlan,
   revision,
   profiles
@@ -23,7 +22,6 @@ export function PartyMapped({
   accountFilter: ReactNode
   partyId: string
   accountId: string
-  libraryPartial?: boolean
   /** Open Download posts with choices made for one post. */
   onPlan: (plan: DownloadPlan) => void
   revision: number
@@ -207,12 +205,7 @@ export function PartyMapped({
           </section>
         )
       })}
-      <PartyPageFooter
-        loading={posts.loading}
-        more={posts.more}
-        page={posts.data}
-        partial={posts.data?.partial || libraryPartial}
-      />
+      <PartyPageFooter loading={posts.loading} more={posts.more} page={posts.data} />
     </section>
   )
 }

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { PartyFailure } from "../../../shared/Parties.model.js";
+import { pageMeta } from "./PartyEvidence.js";
 import { probePartyLocation } from "./PartyMedia.js";
 import { fail } from "./PartyStore.js";
 import type { Request } from "../../../shared/Parties.model.js";
@@ -120,7 +121,7 @@ export const makeRecovery = ({
           "DELETE FROM health_scan WHERE cursor IN (SELECT id FROM occurrence WHERE item_id=?)",
           input.itemId
         );
-        yield* evidence.forgetContent(input.itemId);
+        yield* evidence.forgetContent(input.itemId, sha);
         yield* db.exec("DELETE FROM discovery");
       })
     );
@@ -132,7 +133,7 @@ export const makeRecovery = ({
     db.read(
       Effect.gen(function* () {
         const total = yield* db.number("SELECT count(*) n FROM ignored");
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db);
         return yield* session.page(
           client,
           "ignore",

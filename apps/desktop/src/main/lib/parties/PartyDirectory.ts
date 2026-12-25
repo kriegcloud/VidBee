@@ -4,15 +4,29 @@ import * as Effect from "effect/Effect";
 import * as MutableHashSet from "effect/MutableHashSet";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import * as Struct from "effect/Struct";
 import * as M from "../../../shared/Parties.model.js";
 import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
-import { Account, accountQuery, showTile, visible } from "./PartyEvidence.js";
+import { Account, accountQuery, gapQuery, pageMeta, showTile, visible, waitingMatch } from "./PartyEvidence.js";
 import { fail, key } from "./PartyStore.js";
 import type { SourceProfile } from "../../../shared/PartySources.model.js";
 import type { Evidence } from "./PartyEvidence.js";
 import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
 
+// The same rows as the unavailable list. That view starts from every missing file of the library, which is slow while
+// a drive is not connected. A count for one party starts from the files of that party.
+const unavailableCount = `SELECT count(*) FROM (
+    SELECT o.item_id FROM claim c JOIN observation s ON s.account_id=c.account_id AND s.state IN ('supported','attached')
+      JOIN occurrence o INDEXED BY occurrence_gone ON o.id=s.occurrence_id WHERE c.party_id=p.id AND o.available=0
+    UNION SELECT item_id FROM appearance WHERE party_id=p.id
+    UNION SELECT item_id FROM reference WHERE party_id=p.id
+    UNION SELECT item_id FROM party_item WHERE party_id=p.id
+  ) g JOIN content i ON i.id=g.item_id
+  WHERE EXISTS(SELECT 1 FROM occurrence WHERE item_id=i.id AND available=0)
+    AND NOT EXISTS(SELECT 1 FROM occurrence WHERE item_id=i.id AND available=1)
+    AND NOT EXISTS(SELECT 1 FROM exclusion WHERE party_id=p.id AND item_id=i.id)
+    AND NOT EXISTS(SELECT 1 FROM ignored WHERE sha=i.sha) AND ${visible}`;
 const summaryColumns = `p.id,p.name,p.kind,
   coalesce((SELECT picture FROM party_portrait WHERE party_id=p.id),
     (SELECT t.picture FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
@@ -21,6 +35,10 @@ const summaryColumns = `p.id,p.name,p.kind,
       ORDER BY c.rowid,a.rowid LIMIT 1)) portrait,
   (SELECT count(*) FROM claim c WHERE c.party_id=p.id) accounts,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND ${showTile}) items,
+  (SELECT count(DISTINCT o.item_id) FROM claim c JOIN observation s ON s.account_id=c.account_id
+    JOIN occurrence o ON o.id=s.occurrence_id JOIN content i ON i.id=o.item_id
+    WHERE c.party_id=p.id AND ${waitingMatch}) waiting,
+  (${unavailableCount}) unavailable,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND g.verdict='appears') confirmed,
   (SELECT o.path FROM reference r JOIN occurrence o ON r.item_id=o.item_id AND o.available=1
     WHERE r.party_id=p.id AND r.cover=1 ORDER BY o.saved DESC LIMIT 1) cover`;
@@ -30,10 +48,12 @@ const partyQuery = `SELECT ${summaryColumns},
     JOIN occurrence o ON o.id=s.occurrence_id JOIN content i ON i.id=o.item_id
     WHERE c.party_id=p.id AND s.state='uncertain' AND o.available=1 AND ${visible}) uncertain,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=1) excluded,
-  (SELECT count(*) FROM unavailable_item g WHERE g.party_id=p.id AND ${showTile}) unavailable,
+  (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND NOT ${showTile}) withheld,
   (SELECT count(*) FROM reference r WHERE r.party_id=p.id) AS "references",
   (SELECT id FROM correction WHERE party_id=p.id ORDER BY revision DESC LIMIT 1) undoId
   FROM party p WHERE p.id=?`;
+const PartyRow = S.Struct(Struct.omit(M.Party.fields, ["gaps"]));
+const GapRow = S.Struct({ ...M.AccountGap.fields, listings: S.fromJsonString(M.AccountGap.fields.listings) });
 const CorrectionRow = S.Struct({
   id: S.String,
   party_id: S.String,
@@ -87,7 +107,11 @@ export const makeDirectory = ({
   readonly evidence: Evidence;
   readonly session: Session;
 }) => {
-  const get = (partyId: string) => db.one(M.Party, partyQuery, partyId);
+  const get = Effect.fnUntraced(function* (partyId: string) {
+    const party = yield* db.one(PartyRow, partyQuery, partyId);
+    const gaps = yield* db.rows(GapRow, gapQuery, partyId);
+    return { ...party, gaps } satisfies M.Party;
+  });
   const requireParty = (partyId: string) => db.one(M.PartyLabel, "SELECT id,name,kind FROM party WHERE id=?", partyId);
   const create = (input: M.Request<"Create">) =>
     db.write(
@@ -123,7 +147,7 @@ export const makeDirectory = ({
       SELECT 1 FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
         WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0))`;
         const total = yield* db.number(`SELECT count(*) n ${from}`, search, search);
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db);
         return yield* session.page(
           client,
           "find",
@@ -212,7 +236,7 @@ export const makeDirectory = ({
           `SELECT count(*) n FROM account a LEFT JOIN claim c ON c.account_id=a.id ${where}`,
           ...args
         );
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db, input.partyId);
         return yield* session.page(
           client,
           "profiles",

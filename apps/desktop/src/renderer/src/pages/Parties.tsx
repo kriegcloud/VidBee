@@ -42,7 +42,8 @@ import { PartyAccounts } from './parties/PartyAccounts'
 import { PartyCuration } from './parties/PartyCuration'
 import { type DownloadPlan, PartyDownloads } from './parties/PartyDownloads'
 import { PartyFolder, usePartyFolders } from './parties/PartyFolder'
-import { PartyHealth } from './parties/PartyHealth'
+import { PartyGaps } from './parties/PartyGaps'
+import { type HealthSelection, PartyHealth, PartyHealthDialog } from './parties/PartyHealth'
 import {
   ForgetPartyItem,
   PartyExclusions,
@@ -51,6 +52,7 @@ import {
 } from './parties/PartyMaintenance'
 import { PartyMapProgress } from './parties/PartyMapAccounts'
 import { PartyMapped } from './parties/PartyMapped'
+import { type PartyFiles, PartyParts, requestedFiles } from './parties/PartyParts'
 import { PartyPortrait } from './parties/PartyPortrait'
 import {
   failureCode,
@@ -356,13 +358,10 @@ function Directory({
                   <span aria-hidden="true">{party.accounts}</span>
                   <span>{t('parties.accountCount', { count: party.accounts })}</span>
                 </span>
-                <span className="party-entry-count">
-                  <span aria-hidden="true">{party.items}</span>
-                  <span>{t('parties.itemCount', { count: party.items })}</span>
-                </span>
               </span>
               <ChevronRight aria-hidden="true" size={16} />
             </Link>
+            <PartyParts counts={party} link={link} partyId={party.id} />
           </li>
         ))}
       </ul>
@@ -370,7 +369,6 @@ function Directory({
         loading={rows.loading}
         more={rows.more}
         page={waiting ? undefined : rows.data}
-        partial={rows.data?.partial || index.status?.partial}
       />
       <IndexControls index={index} onMaintenance={onMaintenance} reportedError={rows.error} />
       {creating && (
@@ -447,6 +445,8 @@ function PartyDetail({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const entry = useLocation({ select: ({ state }) => state.__TSR_key ?? state.key ?? '' })
+  // A directory count asks for its files once. Back and Forward must not open them again.
+  const [requested] = useState(useLocation({ select: ({ state }) => requestedFiles(state) }))
   const [returning] = useState(() =>
     transcriptReturn?.partyId === partyId && transcriptReturn.entry === entry
       ? transcriptReturn
@@ -456,6 +456,7 @@ function PartyDetail({
   const [filters, setFilters] = useState(
     () =>
       returning?.filters ??
+      (requested === 'library' ? defaultFilters : undefined) ??
       Option.getOrUndefined(MutableHashMap.get(recentFilters, partyId)) ??
       defaultFilters
   )
@@ -469,9 +470,13 @@ function PartyDetail({
   const moveScopeId = useId()
   const accountSelect = useRef<HTMLSelectElement>(null)
   const librarySearch = useRef<HTMLInputElement>(null)
-  const [accountsOpen, setAccountsOpen] = useState(!!link)
+  const [accountsOpen, setAccountsOpen] = useState(!!link || requested === 'waiting')
+  const [accountsSection, setAccountsSection] = useState<'review' | undefined>(
+    requested === 'waiting' ? 'review' : undefined
+  )
+  const [healthCheck, setHealthCheck] = useState<HealthSelection>()
   const [exclusionsOpen, setExclusionsOpen] = useState(false)
-  const [unavailableOpen, setUnavailableOpen] = useState(false)
+  const [unavailableOpen, setUnavailableOpen] = useState(requested === 'unavailable')
   const [plan, setPlan] = useState<DownloadPlan>()
   // An item opened from Unavailable files goes back to its row there.
   const [forget, setForget] = useState<{ item: Tile; originalId: string; listed?: boolean }>()
@@ -521,6 +526,17 @@ function PartyDetail({
       setAccountsOpen(true)
     }
   }, [link])
+  useEffect(() => {
+    if (requested) {
+      void navigate({
+        to: '/parties/$partyId',
+        params: { partyId },
+        search: link ? { link } : {},
+        state: (previous) => ({ ...previous, partyFiles: undefined }),
+        replace: true
+      })
+    }
+  }, [requested, navigate, partyId, link])
 
   const party = usePartyQuery(partyId, index.revision, async () =>
     (await partyClient())['Parties.Get']({ partyId })
@@ -614,8 +630,7 @@ function PartyDetail({
       return {
         unjudged: pages[0]?.total,
         appears: pages[1]?.total,
-        absent: pages[2]?.total,
-        partial: pages.some((page) => page.partial)
+        absent: pages[2]?.total
       }
     },
     view === 'appearances'
@@ -906,6 +921,22 @@ function PartyDetail({
     }
     setNotice({ text })
   }
+  const openAccounts = (section?: 'review') => {
+    setAccountsSection(section)
+    setAccountsOpen(true)
+  }
+  const openFiles = (files: PartyFiles) => {
+    if (files === 'waiting') {
+      openAccounts('review')
+    } else if (files === 'unavailable') {
+      setUnavailableOpen(true)
+    } else {
+      // Only the unfiltered library shows exactly the counted files.
+      changeFilters({ ...defaultFilters, kind: undefined })
+      tileTrigger.current = null
+      selectViewer(undefined, 'gallery')
+    }
+  }
   const handleAccountsOpen = (open: boolean) => {
     setAccountsOpen(open)
     if (!open && link) {
@@ -991,6 +1022,7 @@ function PartyDetail({
   const reviewHint = data?.uncertain
     ? t('parties.uncertainSources', { count: data.uncertain })
     : undefined
+  const hasOtherFiles = !!data && data.waiting + data.unavailable + data.withheld > 0
   const filterCount = [
     accountId,
     mediaKind,
@@ -1062,14 +1094,14 @@ function PartyDetail({
               </h1>
               <p className="party-muted">
                 {t(`parties.kind_${data.kind}`)} ·{' '}
-                {t('parties.accountCount', { count: data.accounts })} ·{' '}
-                {t('parties.itemCount', { count: data.items })}
+                {t('parties.accountCount', { count: data.accounts })}
               </p>
+              <PartyParts counts={data} onOpen={openFiles} />
             </div>
             <Button
               aria-description={reviewHint}
               className="party-accounts-trigger"
-              onClick={() => setAccountsOpen(true)}
+              onClick={() => openAccounts()}
               size="sm"
               title={reviewHint}
               variant="outline"
@@ -1128,6 +1160,15 @@ function PartyDetail({
               </button>
             ))}
           </nav>
+          <PartyGaps
+            onCheckFiles={(gap) =>
+              setHealthCheck({
+                scope: { partyId, accountId: gap.accountId },
+                label: `${partySite(gap.site)} · ${gap.account}`
+              })
+            }
+            party={data}
+          />
           <PartyError
             code={profiles.error ?? lookup.error}
             retry={profiles.error ? profiles.retry : lookup.retry}
@@ -1255,7 +1296,6 @@ function PartyDetail({
               accountFilter={accountFilter}
               accountId={accountId}
               key={JSON.stringify([partyId, accountId])}
-              libraryPartial={index.status?.partial}
               onPlan={setPlan}
               partyId={partyId}
               profiles={
@@ -1391,7 +1431,7 @@ function PartyDetail({
                     !hasFilters &&
                     view === 'library' &&
                     data.accounts === 0 && (
-                      <Button onClick={() => setAccountsOpen(true)} size="sm" variant="outline">
+                      <Button onClick={() => openAccounts()} size="sm" variant="outline">
                         {t('parties.linkAccounts')}
                       </Button>
                     )
@@ -1402,7 +1442,15 @@ function PartyDetail({
                       ? 'partySocial.noMediaMatches'
                       : view === 'appearances'
                         ? 'parties.noAppearances'
-                        : 'parties.noMedia'
+                        : hasOtherFiles
+                          ? 'parties.libraryEmpty'
+                          : 'parties.noMedia'
+                  )}
+                  {!hasFilters && view === 'library' && hasOtherFiles && (
+                    <>
+                      {' '}
+                      <PartyParts counts={data} library={false} onOpen={openFiles} />
+                    </>
                   )}
                   {!hasFilters && view === 'library' && <> {t('partyMedia.pasteHint')}</>}
                 </EmptyPartyView>
@@ -1430,11 +1478,6 @@ function PartyDetail({
                   loading={media.loading}
                   more={media.more}
                   page={waiting ? undefined : media.data}
-                  partial={
-                    media.data?.partial ||
-                    index.status?.partial ||
-                    (view === 'appearances' && counts.data?.partial)
-                  }
                 />
                 {view === 'library' && !hasFilters && !!tiles?.length && (
                   <p className="party-muted">{t('partyMedia.pasteHint')}</p>
@@ -1455,6 +1498,7 @@ function PartyDetail({
           </div>
           <PartyAccounts
             folders={folders.data}
+            initialSection={accountsSection}
             initialUrl={link}
             name={data.name}
             onChanged={refreshParty}
@@ -1487,6 +1531,15 @@ function PartyDetail({
                 }
               : undefined
           }
+          partyId={partyId}
+          revision={index.revision}
+        />
+      )}
+      {healthCheck && (
+        <PartyHealthDialog
+          close={() => setHealthCheck(undefined)}
+          initial={healthCheck}
+          name={data?.name}
           partyId={partyId}
           revision={index.revision}
         />

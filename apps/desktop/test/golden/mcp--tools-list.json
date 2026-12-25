@@ -2789,7 +2789,7 @@
       },
       {
         "name": "get_party_status",
-        "description": "Read the state of the Parties library. Read this first and after changes. scanning says whether a library scan is under way, pending and verified count unverified and verified files, revision changes with every library change, folders rises with every change of a download folder since VidBeep started (read get_party_folders again) and leaves revision alone, cleanup=true or a recovery failure needs run_party_recovery, and backup says whether a backup exists. While an account change, a move, a folder change, a forget or a recovery holds the library, other party tools wait; maintenance then names what is waiting or running, for which party, and since when, and this tool still answers with the counts from before it. partial=true with revision=0 means that no counts are known yet. recentMaintenance lists the last ten such operations, newest first, also those of the window and of other agents: kind, partyId and accountId where they are known, requestedAt, startedAt and finishedAt in milliseconds, result (done, cancelled, failed with its error code, or notStarted) and moved and incomplete files. When a call timed out, do not repeat it at once: find your operation there by kind, party and requestedAt. notStarted means that your call ended while it waited and nothing was changed, so call again. An operation that is in neither field was not requested, or VidBeep was restarted since. When the library cannot be read after such an operation, error holds the failure code and note the next step; the counts are then from before.",
+        "description": "Read the state of the Parties library. Read this first and after changes. scanning says whether a library scan is under way, pending and verified count unverified and verified files, revision changes with every library change, folders rises with every change of a download folder since VidBeep started (read get_party_folders again) and leaves revision alone, cleanup=true or a recovery failure needs run_party_recovery, and backup says whether a backup exists. While an account change, a move, a folder change, a forget or a recovery holds the library, other party tools wait; maintenance then names what is waiting or running, for which party, and since when, and this tool still answers with the counts from before it. partial covers the whole library: an account has a gap, a saved record could not be read or matched to an account (counted in unattributed), or the last scan did not finish. Read gaps in get_party to see which account is concerned. partial=true with revision=0 means that no counts are known yet. recentMaintenance lists the last ten such operations, newest first, also those of the window and of other agents: kind, partyId and accountId where they are known, requestedAt, startedAt and finishedAt in milliseconds, result (done, cancelled, failed with its error code, or notStarted) and moved and incomplete files. When a call timed out, do not repeat it at once: find your operation there by kind, party and requestedAt. notStarted means that your call ended while it waited and nothing was changed, so call again. An operation that is in neither field was not requested, or VidBeep was restarted since. When the library cannot be read after such an operation, error holds the failure code and note the next step; the counts are then from before.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -2867,7 +2867,7 @@
       },
       {
         "name": "find_parties",
-        "description": "List parties, or search them: search matches the party name and the handles of its linked accounts. Rows carry id, kind, account and item counts, confirmed (files with a confirmed appearance), cover (a local image path or null) and hasPortrait; see the profile picture with get_party_picture. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List parties, or search them: search matches the party name and the handles of its linked accounts. Rows carry id, kind, the number of accounts, file counts, confirmed (files with a confirmed appearance), cover (a local image path or null) and hasPortrait; see the profile picture with get_party_picture. Each file is counted once: items are in the library, waiting files need a source decision (list_party_sources with waiting=true) and unavailable files are not on disk (list_party_unavailable). partial means that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -2920,7 +2920,7 @@
       },
       {
         "name": "get_party",
-        "description": "Read one party: name, kind, cover, hasPortrait, and counts of accounts, items, mapped posts, uncertain sources, exclusions, unavailable files and references. undoId is the last account change that preview_party_accounts can undo, or null. Read its accounts with list_party_profiles and its files with list_party_library.",
+        "description": "Read one party: name, kind, cover, hasPortrait, and counts of accounts, files, mapped posts, uncertain sources, exclusions and references. items (in the library), waiting (needs a source decision), unavailable (not on disk) and withheld (hidden until verified) count different files. uncertain counts source matches, and one file can have several. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, so map them again with map_party_account; cause files counts downloads with fewer files than reported, see get_party_health. gaps is empty when every account is fully checked. undoId is the last account change that preview_party_accounts can undo, or null. Read its accounts with list_party_profiles and its files with list_party_library.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4469,7 +4469,7 @@
       },
       {
         "name": "list_party_sources",
-        "description": "List the sources of a party's files: which account and post each file came from. One call lists one state, and without state only the uncertain sources, so an empty page does not mean that there are none. state=supported lists the sources the app is sure of, usually most of them; uncertain ones wait for an answer with resolve_party_sources; attached and dismissed ones were answered. To split an account with preview_party_accounts, collect its observationIds from here with accountId and each of state=supported, attached and uncertain. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List the sources of a party's files: which account and post each file came from. One call lists one state, and without state only the uncertain sources, so an empty page does not mean that there are none. state=supported lists the sources the app is sure of, usually most of them; uncertain ones wait for an answer with resolve_party_sources; attached and dismissed ones were answered. To split an account with preview_party_accounts, collect its observationIds from here with accountId and each of state=supported, attached and uncertain. waiting=true lists only the uncertain matches of files that are not in the library yet. partial means that this party has gaps or that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4501,6 +4501,10 @@
               "type": "string",
               "enum": ["supported", "uncertain", "attached", "dismissed"],
               "description": "supported: the app knows the account from the download. uncertain: it needs an answer. attached and dismissed: a person or agent answered. Default uncertain."
+            },
+            "waiting": {
+              "type": "boolean",
+              "description": "With true, list only the uncertain matches of files counted as waiting, not of library files."
             }
           },
           "required": ["partyId"],
@@ -5175,7 +5179,7 @@
       },
       {
         "name": "list_party_unavailable",
-        "description": "List the items of a party whose files are missing on disk or on a drive that is not connected. Get missing files back with preview_party_recovery. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List the items of a party whose files are missing on disk or on a drive that is not connected, without hidden items. Get missing files back with preview_party_recovery. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",

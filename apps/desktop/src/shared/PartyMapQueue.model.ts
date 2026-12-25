@@ -154,6 +154,7 @@ export type MapQueueStatus = typeof MapQueueStatus.Type;
 
 /**
  * Every way to change the shared queue. A start maps all categories of a party's linked accounts or of one profile.
+ * With `accountId` it maps only that linked account of the party.
  * `cancel` stops a running queue and discards a paused or finished one. With `runId` a change counts only for that run,
  * because another client may have started a new one since the caller read the queue. `import` hands over the state that
  * an earlier version kept in the window's storage, once.
@@ -169,7 +170,7 @@ export type MapQueueStatus = typeof MapQueueStatus.Type;
  * @since 0.0.0
  */
 export const MapQueueChange = S.Union([
-  S.Struct({ action: S.Literal("start"), partyId: id }),
+  S.Struct({ action: S.Literal("start"), partyId: id, accountId: S.optionalKey(id) }),
   S.Struct({
     action: S.Literal("start"),
     url,

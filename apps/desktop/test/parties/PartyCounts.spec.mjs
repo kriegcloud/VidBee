@@ -1,0 +1,602 @@
+import { createHash } from 'node:crypto'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from '@effect/vitest'
+import * as Effect from 'effect/Effect'
+import * as Fiber from 'effect/Fiber'
+import * as HashSet from 'effect/HashSet'
+import * as MutableHashMap from 'effect/MutableHashMap'
+import * as Option from 'effect/Option'
+import * as S from 'effect/Schema'
+import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
+import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
+import {
+  eighthSchema,
+  eleventhSchema,
+  fifteenthSchema,
+  fifthSchema,
+  fourteenthSchema,
+  fourthSchema,
+  initialSchema,
+  ninthSchema,
+  schemaVersion,
+  secondSchema,
+  seventhSchema,
+  sixthSchema,
+  tenthSchema,
+  thirdSchema,
+  thirteenthSchema,
+  twelfthSchema
+} from '../../src/main/lib/parties/PartySchema.js'
+import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import * as M from '../../src/shared/Parties.model.js'
+
+const instagram = (account) => ({
+  site: 'instagram',
+  account,
+  url: `https://www.instagram.com/${account}/`
+})
+const x = (account) => ({ site: 'x', account, url: `https://x.com/${account}` })
+const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
+
+const fixture = Effect.fnUntraced(function* () {
+  const root = mkdtempSync(join(tmpdir(), 'vidbee-party-counts-'))
+  const storage = makePartyStorage(root)
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      storage.close()
+      rmSync(root, { recursive: true, force: true })
+    })
+  )
+  const files = {
+    inspect: (path) =>
+      Effect.sync(() =>
+        existsSync(path) ? physicalStamp(lstatSync(path, { bigint: true })) : null
+      ),
+    verify: (path) => Effect.sync(() => digest(path))
+  }
+  const db = yield* storage.open
+  const app = makePartyServices({ db, storage, files, liveTask: () => false })
+  const tasks = MutableHashMap.empty()
+  const queue = {
+    get: (id) => Option.getOrUndefined(MutableHashMap.get(tasks, id)),
+    list: () => ({ tasks: [...MutableHashMap.values(tasks)], nextCursor: null }),
+    subscription: () => null
+  }
+  const party = Effect.fnUntraced(function* (name, ...profiles) {
+    const { id } = yield* app.directory.create({ name, kind: 'person', requestId: name })
+    yield* app.db.write(
+      Effect.gen(function* () {
+        for (const profile of profiles) {
+          const { account } = yield* app.evidence.ensure(profile)
+          yield* app.db.exec('INSERT INTO claim VALUES(?,?)', account.id, id)
+        }
+        yield* app.db.advance()
+      })
+    )
+    return id
+  })
+  const media = (name) => {
+    const path = join(root, name)
+    writeFileSync(path, name)
+    return path
+  }
+  /** Save one file with one observation for each source. */
+  const save = Effect.fnUntraced(function* (name, sources, verified = true) {
+    const path = media(name)
+    const stamp = yield* files.inspect(path)
+    yield* app.evidence.ingest(
+      sources.map(({ profile, uncertain = false, post = name }) => ({
+        stamp,
+        ...(verified && { digest: digest(path) }),
+        source: {
+          profile,
+          listing: 'posts',
+          post,
+          path,
+          reason: 'fixture',
+          uncertain,
+          taskId: `task-${name}`,
+          savedAt: 10
+        }
+      }))
+    )
+    return yield* app.evidence.location(path)
+  })
+  const lose = Effect.fnUntraced(function* (file) {
+    rmSync(file.path)
+    yield* app.evidence.replace(yield* app.evidence.location(file.path), null)
+  })
+  const map = (profile, states, name = profile.account) => {
+    mkdirSync(join(root, 'social-profiles'), { recursive: true })
+    writeFileSync(
+      join(root, 'social-profiles', `${name}.json`),
+      JSON.stringify({
+        platform: profile.site,
+        owner: profile.account,
+        profileUrl: profile.url,
+        updatedAt: 1,
+        categories: Object.fromEntries(
+          Object.entries(states).map(([category, state]) => [
+            category,
+            { state, items: [], posts: 0, images: 0, videos: 0, updatedAt: 1 }
+          ])
+        )
+      })
+    )
+  }
+  const task = (id, url, paths, options = {}) => {
+    const value = {
+      id,
+      createdAt: 1,
+      enteredStatusAt: 10,
+      status: 'completed',
+      input: { kind: 'video', url, ...(options.context && { options: options.context }) },
+      output: { filePath: paths[0], ...options.output }
+    }
+    MutableHashMap.set(tasks, id, value)
+    return app.evidence
+      .stage(
+        {
+          taskId: id,
+          attemptId: 'only',
+          createdAt: 1,
+          members: paths
+            .filter(existsSync)
+            .map((path) => ({ path, stamp: physicalStamp(lstatSync(path, { bigint: true })) }))
+        },
+        10
+      )
+      .pipe(Effect.as(value))
+  }
+  const scan = (input = {}) =>
+    scanLibrary({ services: app, userData: root, queue, files, ...input })
+  return { root, app, db, storage, files, tasks, queue, party, save, lose, map, media, task, scan }
+})
+
+/** Each count equals the total of the list that its control opens. */
+const parts = Effect.fnUntraced(function* (app, partyId) {
+  const party = yield* app.directory.get(partyId)
+  yield* S.decodeEffect(M.Party)(party)
+  const rows = (yield* app.directory.find(1, { limit: 48 })).rows
+  const { items, waiting, unavailable } = rows.find(({ id }) => id === partyId)
+  expect({ items, waiting, unavailable }).toEqual({
+    items: party.items,
+    waiting: party.waiting,
+    unavailable: party.unavailable
+  })
+  const library = yield* app.library.gallery(1, { partyId }, 'library')
+  const gone = yield* app.library.gallery(1, { partyId }, 'unavailable')
+  const review = yield* app.library.sources(1, { partyId, waiting: true })
+  const every = yield* app.library.sources(1, { partyId })
+  expect(library.total).toBe(items)
+  expect(gone.total).toBe(unavailable)
+  expect(every.total).toBe(party.uncertain)
+  expect(HashSet.size(HashSet.fromIterable(review.rows.map(({ path }) => path)))).toBe(waiting)
+  const ids = [...library.rows, ...gone.rows].map(({ id }) => id)
+  expect(HashSet.size(HashSet.fromIterable(ids))).toBe(ids.length)
+  return { ...party, matches: review.total }
+})
+
+it.effect('counts every file of a party once and opens exactly the counted files', () =>
+  Effect.gen(function* () {
+    const { app, party, save, lose, db } = yield* fixture()
+    const [one, two] = [instagram('quartz_demo'), x('quartz_demo')]
+    const id = yield* party('Quartz', one, two)
+    expect(yield* parts(app, id)).toMatchObject({ items: 0, waiting: 0, unavailable: 0 })
+
+    yield* save('two-matches.jpg', [
+      { profile: one, uncertain: true },
+      { profile: two, uncertain: true }
+    ])
+    yield* save('in-library.jpg', [{ profile: one }, { profile: two, uncertain: true }])
+    const hidden = yield* save('hidden.jpg', [{ profile: one }])
+    const lost = yield* save('lost.jpg', [{ profile: one }])
+    yield* app.media.exclude({ partyId: id, itemId: hidden.itemId, excluded: true })
+    yield* lose(hidden)
+    yield* lose(lost)
+    expect(yield* parts(app, id)).toMatchObject({
+      items: 1,
+      waiting: 1,
+      matches: 2,
+      uncertain: 3,
+      unavailable: 1,
+      withheld: 0,
+      excluded: 0
+    })
+
+    // A hidden file with an uncertain match is hidden, not waiting.
+    const seen = yield* save('seen.jpg', [{ profile: one }, { profile: two, uncertain: true }])
+    yield* app.media.exclude({ partyId: id, itemId: seen.itemId, excluded: true })
+    expect(yield* parts(app, id)).toMatchObject({ items: 1, waiting: 1, excluded: 1 })
+
+    // While content is ignored, a file that was not verified yet stays out of sight.
+    yield* save('unverified.jpg', [{ profile: one }], false)
+    yield* save('unverified-match.jpg', [{ profile: two, uncertain: true }], false)
+    expect(yield* parts(app, id)).toMatchObject({ items: 2, waiting: 2, withheld: 0 })
+    yield* db.write(
+      db.exec('INSERT INTO ignored VALUES(?)', 'a'.repeat(64)).pipe(Effect.andThen(db.advance()))
+    )
+    expect(yield* parts(app, id)).toMatchObject({
+      items: 1,
+      waiting: 1,
+      unavailable: 1,
+      withheld: 1
+    })
+  })
+)
+
+it.effect('moves a waiting file into the library when its source is attached', () =>
+  Effect.gen(function* () {
+    const { app, party, save } = yield* fixture()
+    const one = instagram('quartz_demo')
+    const id = yield* party('Quartz', one)
+    yield* save('a.jpg', [{ profile: one, uncertain: true }])
+    yield* save('b.jpg', [{ profile: one, uncertain: true }])
+    const { rows } = yield* app.library.sources(1, { partyId: id, waiting: true })
+    const resolve = (action, row) =>
+      app.library.resolveSources({
+        partyId: id,
+        action,
+        rows: [{ id: row.id, version: row.version }]
+      })
+    yield* resolve('attach', rows[0])
+    expect(yield* parts(app, id)).toMatchObject({ items: 1, waiting: 1 })
+    yield* resolve('dismiss', rows[1])
+    expect(yield* parts(app, id)).toMatchObject({ items: 1, waiting: 0, uncertain: 0 })
+  })
+)
+
+const gapsOf = (app, partyId) =>
+  app.directory
+    .get(partyId)
+    .pipe(
+      Effect.map(({ gaps }) =>
+        gaps.map(({ account, cause, listings, count }) => ({ account, cause, listings, count }))
+      )
+    )
+const unattributed = ({ app }) => app.evidence.unattributed
+
+it.live('names an unfinished map only on its own party until the map is complete', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const { app, party, map, scan, root } = f
+    const [one, two] = [x('quartz_demo'), x('opal_demo')]
+    const first = yield* party('Quartz', one)
+    const second = yield* party('Opal', two)
+    const partial = (partyId) =>
+      app.library.gallery(1, { partyId }, 'library').pipe(Effect.map((page) => page.partial))
+    expect(yield* partial(second)).toBe(true)
+    map(one, { posts: 'partial', media: 'complete', reels: 'partial' })
+    map(two, { posts: 'complete' })
+    yield* scan()
+    expect(yield* gapsOf(app, first)).toEqual([
+      { account: 'quartz_demo', cause: 'map', listings: ['posts', 'reels'], count: 0 }
+    ])
+    expect(yield* gapsOf(app, second)).toEqual([])
+    expect([yield* partial(first), yield* partial(second)]).toEqual([true, false])
+    expect((yield* app.directory.find(1, {})).partial).toBe(false)
+    expect((yield* app.db.metadata).partial).toBe(1)
+
+    writeFileSync(join(root, 'social-profiles', 'broken.json'), '{')
+    yield* scan()
+    expect(yield* unattributed(f)).toBe(1)
+    expect(yield* gapsOf(app, first)).toHaveLength(1)
+    expect(yield* gapsOf(app, second)).toEqual([])
+
+    map(one, { posts: 'complete', media: 'complete', reels: 'complete' })
+    rmSync(join(root, 'social-profiles', 'broken.json'))
+    yield* scan()
+    expect(yield* gapsOf(app, first)).toEqual([])
+    expect(yield* partial(first)).toBe(false)
+    expect(yield* unattributed(f)).toBe(0)
+    expect((yield* app.db.metadata).partial).toBe(0)
+  })
+)
+
+it.live('drops the gap of a joined account once its present name is checked', () =>
+  Effect.gen(function* () {
+    const { app, party, map, scan, db } = yield* fixture()
+    const [old, present] = [x('quartz_old'), x('quartz_demo')]
+    const id = yield* party('Quartz', present)
+    const target = (yield* app.evidence.ensure(present)).account.id
+    const source = (yield* app.evidence.ensure(old)).account.id
+    yield* db.write(db.exec('UPDATE account SET canonical=? WHERE id=?', target, source))
+    map(old, { posts: 'partial' })
+    yield* scan()
+    expect(yield* gapsOf(app, id)).toMatchObject([{ account: 'quartz_demo', listings: ['posts'] }])
+    map(present, { posts: 'complete' })
+    yield* scan()
+    expect(yield* gapsOf(app, id)).toEqual([])
+  })
+)
+
+it.live('takes an uncertain match for a decision, never for a gap', () =>
+  Effect.gen(function* () {
+    const { app, party, media, task, scan } = yield* fixture()
+    const one = x('quartz_demo')
+    const id = yield* party('Quartz', one)
+    yield* task('a', 'https://x.com/quartz_demo/status/1', [media('a.jpg')])
+    yield* task('b', 'https://x.com/quartz_demo/status/2', [media('b.jpg')])
+    const check = Effect.fnUntraced(function* (counts) {
+      yield* scan()
+      expect(yield* parts(app, id)).toMatchObject({ ...counts, gaps: [] })
+      expect(yield* app.evidence.unattributed).toBe(0)
+      expect((yield* app.db.metadata).partial).toBe(0)
+    })
+    yield* check({ items: 0, waiting: 2 })
+    const { rows } = yield* app.library.sources(1, { partyId: id })
+    for (const [index, action] of ['attach', 'dismiss'].entries()) {
+      yield* app.library.resolveSources({
+        partyId: id,
+        action,
+        rows: [{ id: rows[index].id, version: rows[index].version }]
+      })
+    }
+    yield* check({ items: 1, waiting: 0 })
+  })
+)
+
+const captured = (profile) => ({
+  sourceContext: { version: 1, site: profile.site, account: profile.url, listing: 'posts' }
+})
+
+it.live('names a download that saved fewer files than it reported', () =>
+  Effect.gen(function* () {
+    const { app, party, media, task, scan, tasks, save } = yield* fixture()
+    const [one, two] = [x('quartz_demo'), x('opal_demo')]
+    const id = yield* party('Quartz', one)
+    const other = yield* party('Opal', two)
+    const options = { context: captured(one), output: { fileCount: 3 } }
+    const url = 'https://x.com/quartz_demo/status/1'
+    yield* task('short', url, [media('1.jpg'), media('2.jpg')], options)
+    yield* scan()
+    expect(yield* gapsOf(app, id)).toEqual([
+      { account: 'quartz_demo', cause: 'files', listings: [], count: 1 }
+    ])
+    expect(yield* gapsOf(app, other)).toEqual([])
+    expect(yield* app.evidence.unattributed).toBe(0)
+
+    // The third file of the post arrives through another download.
+    yield* save('3.jpg', [{ profile: one, post: '1' }])
+    yield* scan()
+    expect(yield* gapsOf(app, id)).toEqual([])
+
+    const gone = yield* task('gone', 'https://x.com/quartz_demo/status/9', [media('9.jpg')], {
+      context: captured(one)
+    })
+    rmSync(gone.output.filePath)
+    yield* scan()
+    expect(yield* gapsOf(app, id)).toMatchObject([{ cause: 'files', count: 1 }])
+    MutableHashMap.remove(tasks, 'gone')
+    yield* app.evidence.removeTask('gone')
+    expect(yield* gapsOf(app, id)).toEqual([])
+  })
+)
+
+const summaryOf = (posts, downloaded, existing) => ({
+  posts,
+  images: downloaded + existing,
+  videos: 0,
+  downloaded,
+  existing,
+  failed: 0,
+  totalSize: 1,
+  reason: 'exhausted',
+  manifestPath: '/fixture/social-media.sqlite',
+  startedAt: 1
+})
+
+it.live('reports an account page that was read again only when one of its files is missing', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const { app, party, media, task, scan, tasks } = f
+    const one = x('quartz_demo')
+    const id = yield* party('Quartz', one)
+    const other = yield* party('Opal', x('opal_demo'))
+    const paths = []
+    for (const post of [1, 2, 3]) {
+      const path = media(`${post}.jpg`)
+      paths.push(path)
+      yield* task(`post-${post}`, `https://x.com/quartz_demo/status/${post}`, [path], {
+        context: captured(one)
+      })
+    }
+    const expectGaps = Effect.fnUntraced(function* (count) {
+      yield* scan()
+      expect(yield* gapsOf(app, id)).toEqual(
+        count === 0 ? [] : [{ account: 'quartz_demo', cause: 'files', listings: [], count }]
+      )
+      expect(yield* gapsOf(app, other)).toEqual([])
+      expect(yield* unattributed(f)).toBe(0)
+      expect((yield* app.db.metadata).partial).toBe(count === 0 ? 0 : 1)
+    })
+    yield* expectGaps(0)
+    const page = (name, members, downloaded, existing) =>
+      task(name, one.url, members, {
+        context: captured(one),
+        output: { memberPaths: members, collectionSummary: summaryOf(3, downloaded, existing) }
+      })
+    yield* page('page', paths, 0, 3)
+    yield* expectGaps(0)
+    // An older download has no list of its files.
+    const old = yield* page('old', [paths[0]], 0, 3)
+    old.output.memberPaths = undefined
+    yield* expectGaps(0)
+    // Deleting a file that the library knows does not make either download incomplete.
+    rmSync(paths[0])
+    yield* expectGaps(0)
+    // The library never held this one.
+    const lost = media('lost.jpg')
+    yield* page('page', [...paths, lost], 1, 3)
+    rmSync(lost)
+    yield* expectGaps(1)
+    MutableHashMap.remove(tasks, 'page')
+    yield* app.evidence.removeTask('page')
+    yield* page('again', paths, 1, 2)
+    yield* expectGaps(0)
+    for (const path of paths.slice(1)) {
+      rmSync(path)
+    }
+    yield* expectGaps(0)
+  })
+)
+
+it.live('does not report a file that was forgotten and then deleted', () =>
+  Effect.gen(function* () {
+    const { app, db, party, media, task, scan } = yield* fixture()
+    const one = x('quartz_demo')
+    const id = yield* party('Quartz', one)
+    const [kept, forgotten, late] = ['kept.jpg', 'forgotten.jpg', 'late.jpg'].map(media)
+    const save = (paths) =>
+      task('post', 'https://x.com/quartz_demo/status/1', paths, {
+        context: captured(one),
+        output: { fileCount: paths.length, memberPaths: paths }
+      })
+    const pair = yield* save([kept, forgotten])
+    yield* scan()
+    const { itemId } = yield* app.evidence.location(forgotten)
+    const sha = digest(forgotten)
+    yield* db.write(
+      Effect.gen(function* () {
+        yield* db.exec('INSERT INTO ignored VALUES(?)', sha)
+        yield* app.evidence.forgetContent(itemId, sha)
+        yield* db.advance()
+      })
+    )
+    const expectGaps = Effect.fnUntraced(function* (count) {
+      yield* scan()
+      expect(yield* parts(app, id)).toMatchObject({ items: 1, unavailable: 0 })
+      expect((yield* gapsOf(app, id)).map((gap) => gap.count)).toEqual(count === 0 ? [] : [count])
+    })
+    yield* expectGaps(0)
+    rmSync(forgotten)
+    yield* expectGaps(0)
+    // A forgotten file does not hide another one that the library never held.
+    pair.output.memberPaths.push(late)
+    pair.output.fileCount = 3
+    rmSync(late)
+    yield* expectGaps(1)
+    pair.output.memberPaths.pop()
+    pair.output.fileCount = 2
+    yield* expectGaps(0)
+    // Without the entry in the ignore list the file is missing like any other.
+    yield* db.write(db.exec('DELETE FROM ignored').pipe(Effect.andThen(db.advance())))
+    yield* expectGaps(1)
+  })
+)
+
+it.live('does not call a known file that left the disk incomplete', () =>
+  Effect.gen(function* () {
+    const { app, party, media, task, scan } = yield* fixture()
+    const one = x('quartz_demo')
+    const id = yield* party('Quartz', one)
+    const [a, b] = [media('a.jpg'), media('b.jpg')]
+    yield* task('pair', 'https://x.com/quartz_demo/status/1', [a, b], { context: captured(one) })
+    yield* scan()
+    expect(yield* parts(app, id)).toMatchObject({ items: 2, gaps: [] })
+    rmSync(b)
+    yield* scan()
+    expect(yield* parts(app, id)).toMatchObject({ items: 1, unavailable: 1, gaps: [] })
+    rmSync(a)
+    yield* scan()
+    expect(yield* parts(app, id)).toMatchObject({ items: 0, unavailable: 2, gaps: [] })
+    expect(yield* app.evidence.unattributed).toBe(0)
+  })
+)
+
+it.live('keeps the earlier gaps when a scan is cancelled or cannot reach the queue', () =>
+  Effect.gen(function* () {
+    const { app, party, map, scan, files, media, task } = yield* fixture()
+    const one = x('quartz_demo')
+    const id = yield* party('Quartz', one)
+    map(one, { posts: 'partial' })
+    yield* scan()
+    const before = yield* app.directory.get(id)
+    const { last_refresh: time } = yield* app.db.metadata
+    expect(before.gaps).toHaveLength(1)
+    map(one, { posts: 'complete' })
+    yield* task('held', 'https://x.com/quartz_demo/status/1', [media('a.jpg')])
+    const fiber = yield* Effect.forkChild(
+      scan({ files: { ...files, inspect: () => Effect.never } })
+    )
+    yield* Effect.sleep(200)
+    yield* Fiber.interrupt(fiber)
+    expect((yield* app.directory.get(id)).gaps).toEqual(before.gaps)
+    yield* scan({ queue: undefined })
+    expect((yield* app.directory.get(id)).gaps).toEqual(before.gaps)
+    expect(yield* app.db.metadata).toMatchObject({ partial: 1, last_refresh: time })
+    yield* scan()
+    expect(yield* gapsOf(app, id)).toEqual([])
+  })
+)
+
+const older = [
+  initialSchema,
+  secondSchema,
+  thirdSchema,
+  fourthSchema,
+  fifthSchema,
+  sixthSchema,
+  seventhSchema,
+  eighthSchema,
+  ninthSchema,
+  tenthSchema,
+  eleventhSchema,
+  twelfthSchema,
+  thirteenthSchema,
+  fourteenthSchema
+].flat()
+const schemaOf = (db) =>
+  db.rows(
+    S.Struct({ type: S.String, name: S.String, sql: S.NullOr(S.String) }),
+    'SELECT type,name,sql FROM sqlite_schema ORDER BY type,name'
+  )
+
+it.effect('brings a filled version 14 library to the schema of a new one', () =>
+  Effect.gen(function* () {
+    const { root, db, storage } = yield* fixture()
+    expect(schemaVersion).toBe(15)
+    expect(fifteenthSchema.at(-1)).toBe('PRAGMA user_version=15')
+    const fresh = yield* schemaOf(db)
+    const file = join(root, 'parties.db')
+    storage.close()
+    for (const suffix of ['', '-wal', '-shm']) {
+      rmSync(`${file}${suffix}`, { force: true })
+    }
+    const { default: Database } = yield* Effect.promise(() => import('better-sqlite3'))
+    const raw = new Database(file)
+    // One commit for all statements. One for each would wait for the disk every time.
+    raw.exec('BEGIN')
+    for (const statement of older) {
+      raw.exec(statement)
+    }
+    raw.exec(`INSERT INTO party VALUES('p','Quartz','person','r');
+      INSERT INTO account(id,site,handle,url) VALUES('a','x','quartz_demo','https://x.com/quartz_demo');
+      INSERT INTO claim VALUES('a','p');
+      INSERT INTO content(id,kind) VALUES('i','image');
+      INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES('o','i','/m/1.jpg','s',1);
+      INSERT INTO observation VALUES('s','o','a','a','posts','1','','t','r','supported',1);
+      INSERT INTO pending_gap VALUES('t',1,2);
+      UPDATE library SET partial=1,last_refresh=5;
+      COMMIT`)
+    raw.close()
+    const upgraded = yield* storage.open
+    expect(yield* schemaOf(upgraded)).toEqual(fresh)
+    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(15)
+    expect(yield* upgraded.number('SELECT unattributed n FROM library')).toBe(0)
+    expect(yield* upgraded.number('SELECT unreadable n FROM pending_gap')).toBe(1)
+    const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
+    expect(yield* app.directory.get('p')).toMatchObject({ items: 1, waiting: 0, gaps: [] })
+  })
+)

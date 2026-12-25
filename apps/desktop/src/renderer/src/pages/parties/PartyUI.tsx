@@ -94,12 +94,10 @@ export function TooLong({ id, limit, value }: { id: string; limit: number; value
 
 export function PartyPageFooter<A>({
   page,
-  partial = page?.partial,
   loading,
   more
 }: {
   page?: Page<A>
-  partial?: boolean
   loading: boolean
   more: () => void
 }) {
@@ -107,7 +105,6 @@ export function PartyPageFooter<A>({
   return (
     <div className="party-page-footer">
       {loading && <span role="status">{t('parties.loading')}</span>}
-      {partial && <span>{t('parties.partial')}</span>}
       {page?.next && (
         <Button disabled={loading} onClick={more} size="sm" variant="outline">
           {t('parties.loadMore')}

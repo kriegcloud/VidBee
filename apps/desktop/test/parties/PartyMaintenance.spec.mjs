@@ -188,6 +188,8 @@ it.live(
           { timeout: 15_000 }
         )
       )
+    // Only a scan that has read the queue counts as finished.
+    host.ready()
     const { revision } = yield* settled()
     const move = Effect.fnUntraced(function* (cancelled, scope = input.scope) {
       const count = moves.length + 1

@@ -2,7 +2,7 @@ import { Button } from '@vidbee/ui/components/ui/button'
 import * as HashSet from 'effect/HashSet'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Association, CorrectionResult } from '../../../../shared/Parties.model'
+import type { Association, CorrectionResult, Party } from '../../../../shared/Parties.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { selectedSourceVersions } from './PartyAccounts.model'
 import { fileName, usePartyQuery } from './PartyQueries'
@@ -16,6 +16,8 @@ interface PartyAccountSourcesProps {
   accountId?: string
   revision: number
   busy: boolean
+  /** The files that wait for a decision. Their matches come first, and the others stay within reach. */
+  counts?: Pick<Party, 'waiting'>
   onSplit?: (observationIds: string[]) => void
   onResolve?: (action: ReviewAction, rows: ReturnType<typeof selectedSourceVersions>) => void
   result?: CorrectionResult
@@ -26,30 +28,47 @@ export function PartyAccountsSources({
   accountId,
   revision,
   busy,
+  counts,
   onSplit,
   onResolve,
   result
 }: PartyAccountSourcesProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [showAll, setShowAll] = useState(false)
   const [reviewState, setReviewState] = useState<ReviewState>('uncertain')
   const [cursor, setCursor] = useState<string>()
   const [selection, setSelection] = useState<{ revision: number; ids: HashSet.HashSet<string> }>()
-  const state = onSplit ? 'supported' : reviewState
+  const state: ReviewState | 'supported' = onSplit ? 'supported' : reviewState
+  const waiting = state === 'uncertain' ? (counts?.waiting ?? 0) : 0
+  const waitingOnly = waiting > 0 && !showAll
   const query = usePartyQuery(
-    JSON.stringify([partyId, accountId, state, cursor]),
+    JSON.stringify([partyId, accountId, state, waitingOnly, cursor]),
     revision,
     async () => {
       const client = await partyClient()
-      return client['Parties.Sources']({
-        partyId,
-        ...(accountId ? { accountId } : {}),
+      const request = { partyId, ...(accountId ? { accountId } : {}), state }
+      const page = await client['Parties.Sources']({
+        ...request,
         ...(cursor ? { cursor } : {}),
-        state,
+        ...(waitingOnly ? { waiting: true } : {}),
         limit: 30
       })
+      if (waiting === 0) {
+        return { page, matches: 0, others: 0 }
+      }
+      // The header names the waiting matches and the other matches in both views.
+      const other = await client['Parties.Sources']({
+        ...request,
+        ...(waitingOnly ? {} : { waiting: true }),
+        limit: 1
+      })
+      const matches = waitingOnly ? page.total : other.total
+      return { page, matches, others: page.total + other.total - 2 * matches }
     }
   )
-  const page = query.data
+  const page = query.data?.page
+  const matches = query.data?.matches ?? waiting
+  const others = query.data?.others ?? 0
   const selected = selection?.revision === page?.revision ? selection?.ids : undefined
   const chosen = selectedSourceVersions(page?.rows ?? [], selected ?? HashSet.empty<string>())
   const toggleSelection = (id: string) => {
@@ -122,6 +141,33 @@ export function PartyAccountsSources({
           </select>
         </label>
       )}
+      {waiting > 0 && (
+        <div className="party-row party-between">
+          <strong role="status">
+            {/* One file can have several possible matches. */}
+            {new Intl.ListFormat(i18n.language, { style: 'short', type: 'unit' }).format([
+              t('parties.itemCount', { count: waiting }),
+              ...(matches === waiting
+                ? []
+                : [t('partyAccounts.possibleMatches', { count: matches })])
+            ])}
+          </strong>
+          {(showAll || others > 0) && (
+            <label className="party-check">
+              <input
+                checked={showAll}
+                disabled={busy}
+                onChange={(event) => {
+                  setShowAll(event.target.checked)
+                  changePage()
+                }}
+                type="checkbox"
+              />
+              {t('partyAccounts.showOtherMatches', { count: others })}
+            </label>
+          )}
+        </div>
+      )}
       {result && (
         <p className="party-notice" role="status">
           {t('partyAccounts.reviewResult', {
@@ -149,9 +195,6 @@ export function PartyAccountsSources({
       )}
       {page && (
         <>
-          {page.partial && (
-            <p className="text-muted-foreground text-sm">{t('partyAccounts.partial')}</p>
-          )}
           {page.rows.length > 0 ? (
             <ul className="party-account-list text-sm">{page.rows.map(renderRow)}</ul>
           ) : (

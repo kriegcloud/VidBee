@@ -453,6 +453,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       folders: folderChanges,
       scanning: scan !== undefined,
       partial: meta.partial === 1 || incomplete,
+      unattributed: yield* app.evidence.unattributed,
       pending,
       verified: total - unverified,
       withheld: withheld === 1 && pending > 0,

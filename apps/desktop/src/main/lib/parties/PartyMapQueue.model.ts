@@ -50,7 +50,7 @@ export type MapEntry = typeof Entry.Type;
 
 /**
  * One run of the queue. `entries` stays null until the accounts of its party have been read, and `enabled` keeps the
- * automatic download choice made when the run started.
+ * automatic download choice made when the run started. `accountId` limits the run to one account of its party.
  *
  * **Example** (Count settled accounts)
  *
@@ -66,6 +66,7 @@ export type MapEntry = typeof Entry.Type;
  */
 export const MapBatch = S.Struct({
   partyId: S.NullOr(S.String),
+  accountId: S.optionalKey(S.String),
   url: S.NullOr(S.String),
   enabled: S.Boolean,
   entries: Entry.pipe(S.Array, S.NullOr),
