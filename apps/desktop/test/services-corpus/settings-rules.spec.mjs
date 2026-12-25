@@ -2,6 +2,7 @@
 
 /** Rules and small controls of the settings screen, and the translation keys that the interface uses. */
 import { globSync, readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import { describe, expect, it } from '@effect/vitest'
 import { ItemDescription } from '@vidbee/ui/components/ui/item'
 import { Switch } from '@vidbee/ui/components/ui/switch'
@@ -146,6 +147,30 @@ it('gives the switch itself the name, description and id of the setting', async 
   await vi.waitFor(() => expect(onToggle).toHaveBeenCalledTimes(1))
   root.unmount()
   host.remove()
+})
+
+it('colors the switch with the app tokens and keeps its size', () => {
+  const track = (checked) =>
+    renderToStaticMarkup(
+      createElement(Switch, { checked, label: 'Label', onToggle: () => {} })
+    ).match(/style="(width[^"]*)"/)[1]
+  expect(track(true)).toContain('background-color:var(--primary)')
+  expect(track(false)).toContain('var(--muted-foreground) 75%')
+  const size = (style) => style.split(';').slice(0, 2)
+  expect(size(track(true))).toEqual(size(track(false)))
+})
+
+it('has every plural form that a language needs for the number of removed models', () => {
+  const files = globSync('packages/i18n/src/locales/*.json')
+  expect(files).toHaveLength(14)
+  for (const file of files) {
+    const { ai } = JSON.parse(readFileSync(file, 'utf8')).settings
+    const { pluralCategories } = new Intl.PluralRules(basename(file, '.json')).resolvedOptions()
+    for (const form of pluralCategories) {
+      expect(ai[`removeProvider_${form}`], `${file} ${form}`).toContain('{{name}}')
+      expect(ai[`removeProviderWithKey_${form}`], `${file} ${form}`).toContain('{{name}}')
+    }
+  }
 })
 
 it('cuts a description only where the caller asks for it', () => {
