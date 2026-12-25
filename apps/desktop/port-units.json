@@ -2,6 +2,12 @@
   "version": 1,
   "files": [
     {
+      "file": "apps/desktop/src/renderer/src/pages/parties/RenameParty.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/main/mcp/download-groups.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",

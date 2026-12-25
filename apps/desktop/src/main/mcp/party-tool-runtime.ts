@@ -69,7 +69,8 @@ export async function run<A>(
   const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause))
   if (failure instanceof PartyFailure) {
     const hint = hints[failure.code] ?? failureHints[failure.code]
-    const holder = failure.holder ? ` Holder: ${failure.holder.name} (${failure.holder.id}).` : ''
+    const label = failure.code === 'conflict' ? 'Present name' : 'Holder'
+    const holder = failure.holder ? ` ${label}: ${failure.holder.name} (${failure.holder.id}).` : ''
     throw new PartyToolError(failure.code, `${hint}${holder}`)
   }
   throw new Error(signal.aborted ? 'Party operation cancelled' : 'Party operation failed')

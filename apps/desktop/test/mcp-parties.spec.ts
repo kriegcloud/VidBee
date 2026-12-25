@@ -72,6 +72,7 @@ const calls: Record<string, readonly [string, unknown]> = {
   Find: ['find_parties', { search: 'Rei', limit: 10 }],
   Get: ['get_party', { partyId: 'p' }],
   Create: ['create_party', { name: 'Rei', kind: 'person' }],
+  Rename: ['rename_party', { partyId: 'p', name: 'Rei Two', expectedName: 'Rei' }],
   Profiles: ['list_party_profiles', { partyId: 'p' }],
   ResolveAccounts: ['resolve_party_accounts', { urls: ['https://www.instagram.com/rei/'] }],
   PreviewAccounts: [
@@ -431,6 +432,38 @@ describe('Party MCP parity', () => {
     expect(supplied.requestId).toBe('fixed')
   })
 
+  it('renames a party only from the name the agent knows, and names the present one', async () => {
+    const input = { partyId: 'p', name: '  Rei Two ', expectedName: 'Rei' }
+    mocks.operations.Rename.mockReturnValueOnce(
+      Effect.fail(
+        PartyFailure.make({
+          code: 'conflict',
+          holder: { id: 'p', name: 'Rei Three', kind: 'person' }
+        })
+      )
+    )
+    await expect(invoke('rename_party', input)).rejects.toThrow(
+      /^Party conflict: .*expectedName.* Present name: Rei Three \(p\)\.$/
+    )
+    expect(mocks.operations.Rename).toHaveBeenCalledWith(
+      { ...input, name: 'Rei Two' },
+      MCP_PARTY_CLIENT
+    )
+    for (const bad of [
+      { partyId: 'p', name: 'Rei Two' },
+      { ...input, name: '   ' },
+      { ...input, name: 'a'.repeat(161) }
+    ]) {
+      await expect(invoke('rename_party', bad)).rejects.toThrow()
+    }
+    expect(mocks.operations.Rename).toHaveBeenCalledTimes(1)
+    const { inputSchema, annotations } = toolNamed('rename_party').definition
+    expect(annotations).toMatchObject({ destructiveHint: false, idempotentHint: true })
+    expect(inputSchema.properties).toMatchObject({
+      expectedName: { description: expect.stringMatching(/has now/) }
+    })
+  })
+
   it('routes curation actions and replaces save dialogs with the destination', async () => {
     const chosen = Effect.map(PartyChosenPath, (path) => ({
       ...emptyDashboard,
@@ -624,6 +657,7 @@ describe('Party MCP parity', () => {
       Effect.succeed({ rows: [party, { ...party, id: 'q', portrait: null }], next: null })
     )
     mocks.operations.Create.mockReturnValueOnce(Effect.succeed(party))
+    mocks.operations.Rename.mockReturnValueOnce(Effect.succeed(party))
     expect(await answer('find_parties', {})).toMatchObject({
       rows: [
         { id: 'p', hasPortrait: true },
@@ -632,7 +666,8 @@ describe('Party MCP parity', () => {
     })
     for (const [name, input] of [
       ['get_party', { partyId: 'p' }],
-      ['create_party', { name: 'Rei', kind: 'person' }]
+      ['create_party', { name: 'Rei', kind: 'person' }],
+      ['rename_party', { partyId: 'p', name: 'Rei', expectedName: 'Rai' }]
     ] as const) {
       const result = await answer(name, input)
       expect(result).toMatchObject({ id: 'p', hasPortrait: true })
