@@ -33,6 +33,18 @@ const socialScenario = scenario === 'app-social' || scenario === 'app-social-bas
 const filesScenario = scenario === 'app-files' || scenario === 'app-files-base'
 const videoScenario = scenario === 'app-video' || scenario === 'app-video-base'
 const selectionScenario = scenario === 'app-selection' || scenario === 'app-selection-base'
+// Pinned change 2026-12-25 (fix/ui-qa-i18n): a count of one has its own form and the sample names
+// each number. The base run records its former wording as the present one.
+const presentWording = (text: string) =>
+  selectedApp
+    ? text
+    : text
+        .replace(/^Queued 1 files$/, 'Queued 1 file')
+        .replace(/^Retrying 1 failed downloads$/, 'Retrying 1 failed download')
+        .replace(
+          /^Sample: (\d+) posts · (\d+) images · (\d+) videos$/,
+          'Sample · Posts: $1 · Images: $2 · Videos: $3'
+        )
 // The selected capture page mounted through the whole renderer graph (lane I4c).
 const captureSelected = scenario === 'capture-selected'
 const deeplinkScenario = scenario === 'app-deeplink' || scenario === 'app-deeplink-base'
@@ -2942,7 +2954,14 @@ if (
       assert.equal(active(queuedRow.id)?.title, route.username)
       assert(dialog.textContent.includes(notice))
       assertCommands(3)
-      record('video-observation', 'browser-profile', route.username, rawCommand, enqueue, notice)
+      record(
+        'video-observation',
+        'browser-profile',
+        route.username,
+        rawCommand,
+        enqueue,
+        presentWording(notice)
+      )
       const dismiss = dialog.querySelector('button[data-slot="dialog-close"]')
       assert(dismiss instanceof browser.HTMLButtonElement)
       await flush(() => dismiss.click())
@@ -3480,7 +3499,7 @@ if (
     record(
       'social-observation',
       'media-preview-and-enqueue',
-      counts,
+      presentWording(counts),
       input,
       mediaDialog.isConnected
     )
@@ -3530,7 +3549,7 @@ if (
       mappedCategory,
       mappedItem.id,
       mappedItem.title,
-      queued
+      presentWording(queued)
     )
     const closeProfile = profileDialog.querySelector('button[data-slot="dialog-close"]')
     assert(closeProfile instanceof browser.HTMLButtonElement)
@@ -3997,10 +4016,14 @@ if (
       ...historyRow(id),
       status: 'cancelled'
     }))
-    const groupRetries = ['group-failed-first', 'group-failed-second'].map((id, index) => ({
+    // Two different reasons: a single shared reason has its retry in the failure notice instead.
+    const groupRetries = [
+      { id: 'group-failed-first', error: 'Fixture stopped at the start' },
+      { id: 'group-failed-second', error: 'Fixture lost its last part' }
+    ].map(({ id, error }, index) => ({
       ...historyRow(id),
       status: 'error',
-      error: 'Fixture failed group item',
+      error,
       playlistId: 'retry-playlist',
       playlistTitle: 'Mounted retry playlist',
       playlistIndex: index + 1
@@ -4094,7 +4117,7 @@ if (
       'group-retry',
       retryIds().slice(2),
       active(firstGroup.id)?.status,
-      groupNotice
+      presentWording(groupNotice)
     )
     const relabelHistory = historyRequests[3]
     assert(relabelHistory)
