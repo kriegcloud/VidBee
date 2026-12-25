@@ -16,6 +16,7 @@
                   "url": "https://example.invalid/media/audio",
                   "title": "Golden audio archive",
                   "status": "completed",
+                  "statusReason": null,
                   "progress": {
                     "percent": 1,
                     "bytesDownloaded": 800,
@@ -48,6 +49,7 @@
                   "url": "https://example.invalid/media/golden-completed",
                   "title": "Golden completed field notes",
                   "status": "completed",
+                  "statusReason": null,
                   "progress": {
                     "percent": 1,
                     "bytesDownloaded": 800,
@@ -90,6 +92,7 @@
             "url": "https://example.invalid/media/audio",
             "title": "Golden audio archive",
             "status": "completed",
+            "statusReason": null,
             "progress": {
               "percent": 1,
               "bytesDownloaded": 800,
@@ -122,6 +125,7 @@
             "url": "https://example.invalid/media/golden-completed",
             "title": "Golden completed field notes",
             "status": "completed",
+            "statusReason": null,
             "progress": {
               "percent": 1,
               "bytesDownloaded": 800,

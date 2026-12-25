@@ -23,6 +23,16 @@
               "capacity": 5,
               "perGroup": {
                 "example.invalid": 9
+              },
+              "progress": {
+                "active": 2,
+                "paused": 1,
+                "finished": 0,
+                "completed": 0,
+                "failed": 0,
+                "cancelled": 0,
+                "total": 2,
+                "percent": 25
               }
             }
           }
@@ -47,6 +57,16 @@
         "capacity": 5,
         "perGroup": {
           "example.invalid": 9
+        },
+        "progress": {
+          "active": 2,
+          "paused": 1,
+          "finished": 0,
+          "completed": 0,
+          "failed": 0,
+          "cancelled": 0,
+          "total": 2,
+          "percent": 25
         }
       }
     }

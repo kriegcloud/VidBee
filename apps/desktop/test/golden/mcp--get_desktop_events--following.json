@@ -1,0 +1,28 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "events": [],
+              "next": "<id:1>.<position>",
+              "more": false,
+              "gap": null
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "events": [],
+        "next": "<id:1>.<position>",
+        "more": false,
+        "gap": null
+      }
+    }
+  }
+}

@@ -4,11 +4,22 @@
     "tools": [
       {
         "name": "get_app_status",
-        "description": "Read Desktop version/platform, downloader readiness, extension connection and queue status.",
+        "description": "Read Desktop version and platform, the versions of the operating system, Electron, Chromium and Node, downloader readiness, extension connection and queue status. With report=true the answer also has the text of the problem report that the feedback buttons of the window make, without passwords and user names of paths. The report is only returned, never sent: the user decides whether to post it.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
-          "properties": {},
+          "properties": {
+            "report": {
+              "description": "true adds the text of the problem report.",
+              "type": "boolean"
+            },
+            "reportTaskId": {
+              "description": "ID of a finished or failed task from list_tasks. The report then also has its error, address, command and full log. Needs report=true.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
           "additionalProperties": false
         },
         "outputSchema": {
@@ -27,7 +38,7 @@
       },
       {
         "name": "get_settings",
-        "description": "Read public Desktop preferences. API keys, cookie contents and proxy credentials are never returned.",
+        "description": "Read public Desktop preferences. API keys, cookie contents and proxy credentials are never returned: proxy is shown without its sign-in, and proxyHasSignIn=true means that one is saved.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -50,7 +61,7 @@
       },
       {
         "name": "get_setting",
-        "description": "Read one Desktop preference. agentManagementTools is read-only. For source removal revisions use get_extension_connection. Proxy credentials stay redacted.",
+        "description": "Read one Desktop preference. agentManagementTools is read-only. For source removal revisions use get_extension_connection. The proxy is shown without its sign-in, and proxyHasSignIn=true then means that one is saved.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -158,7 +169,7 @@
       },
       {
         "name": "get_whats_new_status",
-        "description": "Check whether Desktop should show the current release card.",
+        "description": "Read the current release card: its ID, whether Desktop should still show it, and its title, description and features in the language of the app. Dismiss it with mark_whats_new_seen.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -238,7 +249,7 @@
       },
       {
         "name": "update_settings",
-        "description": "Patch declared Desktop preferences, including download/subtitle defaults, language/theme, concurrency and ASR tier. Unspecified fields are preserved. Paths must be absolute; the ASR tier must be installed.",
+        "description": "Patch declared Desktop preferences, including download/subtitle defaults, language/theme, concurrency and ASR tier. Unspecified fields are preserved. Each field explains its values; the current ones are in get_settings. Paths must be absolute. Browsers and profiles for browserForCookies come from list_installed_browsers and get_browser_profile_path, models for cloudTranscriptionModelId from get_cloud_transcription_models. The ASR tier must be installed: install one with ensure_asr_tier. Writing back the proxy address as shown keeps its saved sign-in; to remove only the sign-in, clear proxy first and then set the address.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -246,7 +257,8 @@
             "downloadPath": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 4096
+              "maxLength": 4096,
+              "description": "Absolute folder for new downloads. It is created when it does not exist. Files that are already downloaded stay where they are."
             },
             "maxConcurrentDownloads": {
               "type": "integer",
@@ -254,23 +266,28 @@
               "maximum": 10
             },
             "downloadWithoutChannelSubfolders": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true saves single videos directly in the Videos folder instead of in a subfolder per channel."
             },
             "browserForCookies": {
               "type": "string",
-              "maxLength": 4096
+              "maxLength": 4096,
+              "description": "Browser whose sign-ins downloads use: \"none\", a browser name such as \"firefox\" or \"chrome\", or browser:profile such as \"chrome:Profile 1\". The profile is a profile name or an absolute path to a profile folder."
             },
             "cookiesPath": {
               "type": "string",
-              "maxLength": 4096
+              "maxLength": 4096,
+              "description": "Absolute path of a Netscape cookies.txt file for downloads. An empty string clears it."
             },
             "proxy": {
               "type": "string",
-              "maxLength": 4096
+              "maxLength": 4096,
+              "description": "Proxy for downloads, such as \"http://proxy.example:8080\" (http, https, socks4, socks5 or socks5h). An empty string clears it."
             },
             "configPath": {
               "type": "string",
-              "maxLength": 4096
+              "maxLength": 4096,
+              "description": "Absolute path of an own yt-dlp configuration file. An empty string clears it."
             },
             "language": {
               "type": "string",
@@ -296,7 +313,8 @@
               "enum": ["system", "light", "dark"]
             },
             "oneClickDownload": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true starts a pasted link at once with the oneClick values; false lets the user choose formats first."
             },
             "oneClickDownloadType": {
               "type": "string",
@@ -304,36 +322,45 @@
             },
             "oneClickQuality": {
               "type": "string",
-              "enum": ["best", "good", "normal", "bad", "worst"]
+              "enum": ["best", "good", "normal", "bad", "worst"],
+              "description": "best takes the highest quality there is, good up to 1080p, normal up to 720p, bad up to 480p, worst the smallest one."
             },
             "oneClickContainer": {
               "type": "string",
-              "enum": ["auto", "mp4", "mkv", "webm", "original"]
+              "enum": ["auto", "mp4", "mkv", "webm", "original"],
+              "description": "File type of videos. auto makes MP4, or MKV where the codecs do not fit into MP4; mp4, mkv and webm always make that type; original leaves the choice to yt-dlp. WebM cannot hold a cover picture."
             },
             "closeToTray": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true keeps the app running in the tray when its window is closed; false quits it, except on macOS."
             },
             "hideDockIcon": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "macOS only: hide the Dock icon while the window is closed."
             },
             "launchAtLogin": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "macOS and Windows only: open the app after the user signs in to the computer."
             },
             "subscriptionOnlyLatestDefault": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "Starting value for new subscriptions: true skips older items and downloads only the newest one."
             },
             "enableDownloadNotifications": {
               "type": "boolean"
             },
             "rememberLastAudioLanguage": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true stores the audio language chosen last as preferredAudioLanguage."
             },
             "preferredAudioLanguage": {
               "type": "string",
-              "maxLength": 4096
+              "maxLength": 4096,
+              "description": "Language code of the audio track to prefer, such as \"en\". An empty string means no preference."
             },
             "downloadSubtitles": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true saves subtitle files next to videos in the subtitleLanguages that exist."
             },
             "subtitleLanguages": {
               "minItems": 1,
@@ -343,16 +370,20 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 100
-              }
+              },
+              "description": "Language codes such as \"en\", \"pt-BR\" or \"zh-Hans\", the most wanted first. \"interface\" stands for the language of the app. A video gets every listed language that exists; where only one caption file is fetched, the first that exists is used. The list replaces the saved one."
             },
             "embedSubs": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true also puts the subtitles into the video file."
             },
             "writeAutoSubs": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true uses automatic captions where the creator has no subtitles in the language."
             },
             "embedThumbnail": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true uses the thumbnail as cover picture. For WebM it is saved as a separate file."
             },
             "embedMetadata": {
               "type": "boolean"
@@ -362,19 +393,24 @@
             },
             "filenameStyle": {
               "type": "string",
-              "enum": ["classic", "basic", "pretty", "nerdy"]
+              "enum": ["classic", "basic", "pretty", "nerdy"],
+              "description": "Naming of new files while sequentialFilenames and shareWatermark are false. Examples: classic: \"youtube_dQw4w9WgXcQ_1920x1080_h264.mp4\"; basic: \"Video Title - Video Author (1080p, h264).mp4\"; pretty: \"Video Title - Video Author (1080p, h264, youtube).mp4\"; nerdy: \"Video Title - Video Author (1080p, h264, youtube, dQw4w9WgXcQ).mp4\". Audio names have no resolution or codec."
             },
             "filenameViaVidBee": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true adds \"via VidBeep\" to the names, such as \"Video Title - Video Author (1080p, h264) via VidBeep.mp4\"."
             },
             "shareWatermark": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true adds a watermark with title, author and app name to videos, and names the files by their title only."
             },
             "sequentialFilenames": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true names new files 1, 2, 3 and so on in each folder, whatever filenameStyle says."
             },
             "autoTranscribeAfterDownload": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "true starts a local transcript on this computer after each download. Jobs that are already queued stay."
             },
             "maxConcurrentTranscriptions": {
               "type": "integer",
@@ -397,24 +433,29 @@
                 "orukeet",
                 "quality",
                 "qwen3-1.7b"
-              ]
+              ],
+              "description": "Local speech recognition model. It must be installed first."
             },
             "ttsModelId": {
               "type": "string",
-              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$"
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$",
+              "description": "Speech model with which the built-in Agent dubs videos. Its files are downloaded on first use."
             },
             "transcriptionProvider": {
               "type": "string",
-              "enum": ["local", "cloud"]
+              "enum": ["local", "cloud"],
+              "description": "local transcribes on this computer. cloud uploads the audio to VidBeep Cloud, needs a signed-in account and spends AI credits."
             },
             "cloudTranscriptionModelId": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200
+              "maxLength": 200,
+              "description": "Model for transcriptionProvider cloud. The models differ in price."
             },
             "downloadMirror": {
               "type": "string",
-              "enum": ["auto", "cn", "global"]
+              "enum": ["auto", "cn", "global"],
+              "description": "Source of yt-dlp, ffmpeg, Node and the transcript models: cn uses mirrors in China, global the official servers."
             }
           },
           "additionalProperties": false
@@ -458,7 +499,7 @@
       },
       {
         "name": "manage_ai_settings",
-        "description": "Manage provider models/capabilities, select or test saved providers, inspect/select Cloud models, and save/delete/restore prompts. Reuse saved keys through copyApiKeyFromId; configure new secrets inside Desktop Settings.",
+        "description": "Manage the AI providers, their models, saved prompts and the TubeAlfred key. Read ids and prompt names from get_ai_settings first. One provider entry can hold several models that share address, name and key; providers with the same groupId are one entry. Reading: catalog lists the provider presets and Cloud models; list_catalog_models lists the known models of a presetId; get_model_capabilities returns context size, vision and thinking values of a presetId and modelId, or null when unknown; list_remote_models asks the provider which models the saved key can use and fails with the reason when the list cannot be read; tubealfred_status checks the TubeAlfred key and its credit balance. Providers: save_provider creates an entry from presetId and modelId; add_model adds modelId to the entry of id; update_provider changes id, and name, baseUrl and presetId then apply to its whole entry, while a new modelId starts with the values that the catalog knows for it; changing presetId to cliproxy deletes the saved key of every model of the entry for good and then needs confirm=true; clear empties optional values; test_provider sends one short paid request with the saved values of id, with changed values that are not saved, or with a presetId and modelId; select_provider chooses id, or null for Cloud; while Cloud is in use, save_provider, add_model and update_provider also select the saved model, and select_provider with id=null goes back to Cloud; select_cloud_model chooses a Cloud modelId. delete_provider deletes one model, or the whole entry with allModels=true, and its saved key goes with it. Prompts are skills: save_prompt writes name, description and content, and saving a built-in one makes a personal copy whose name is returned as savedPromptName; delete_prompt deletes a personal skill and its folder; restore_prompts brings back missing built-in ones. To install skills or change where they appear use manage_ai_skills. Both deletions and remove_tubealfred_key cannot be undone and need confirm=true. Keys are never accepted or returned: the user enters them in Desktop Settings. A saved key, also through copyApiKeyFromId, is only used for the server it was saved for. catalog, select_cloud_model, list_remote_models, test_provider and tubealfred_status use the network.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -476,10 +517,17 @@
                 "delete_provider",
                 "save_prompt",
                 "delete_prompt",
-                "restore_prompts"
+                "restore_prompts",
+                "add_model",
+                "list_catalog_models",
+                "get_model_capabilities",
+                "list_remote_models",
+                "tubealfred_status",
+                "remove_tubealfred_key"
               ]
             },
             "id": {
+              "description": "Id of one saved model, from providers in get_ai_settings. Models of one entry share groupId.",
               "anyOf": [
                 {
                   "type": "string",
@@ -492,16 +540,19 @@
               ]
             },
             "presetId": {
+              "description": "Id of a provider preset, from action catalog.",
               "type": "string",
               "minLength": 1,
               "maxLength": 100
             },
             "copyApiKeyFromId": {
+              "description": "Id of a saved model whose key to use. Works only for an address on the same server.",
               "type": "string",
               "minLength": 1,
               "maxLength": 200
             },
             "baseUrl": {
+              "description": "Address of the API, only used by the preset custom. Other presets always use their own address.",
               "type": "string",
               "maxLength": 4096
             },
@@ -521,8 +572,9 @@
               "maximum": 2000000
             },
             "maxTokens": {
+              "description": "Largest answer in tokens. Must be below contextWindow.",
               "type": "integer",
-              "minimum": 1,
+              "minimum": 256,
               "maximum": 2000000
             },
             "vision": {
@@ -581,6 +633,34 @@
             },
             "autoRun": {
               "type": "boolean"
+            },
+            "clear": {
+              "description": "Saved values to empty, so that the model default applies again.",
+              "maxItems": 9,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "contextWindow",
+                  "maxTokens",
+                  "vision",
+                  "tools",
+                  "reasoning",
+                  "thinkingOnly",
+                  "allowDisableThinking",
+                  "thinkingLevels",
+                  "defaultThinkingLevel"
+                ]
+              }
+            },
+            "allModels": {
+              "description": "With delete_provider: delete the whole entry with all its models.",
+              "type": "boolean"
+            },
+            "confirm": {
+              "description": "Required for delete_provider, delete_prompt and remove_tubealfred_key, and for update_provider when presetId cliproxy deletes a saved key.",
+              "type": "boolean",
+              "const": true
             }
           },
           "required": ["action"],
@@ -596,6 +676,78 @@
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "manage_ai_skills",
+        "description": "List, install and set up skills. A skill is a SKILL.md text, with optional files, that later steers the built-in Agent of the app, so install one only when the user asked for that skill, and show the user the returned name, description and files. Nothing in a skill is run by installing it. install_file installs a .md or .zip file from an absolute path on this computer (at most 10 MB). find_github looks for skills in a public GitHub repository and returns repository, revision and the paths of the SKILL.md files; install_github takes these values with one path and installs that skill. Both use the network. An existing skill is never replaced: a taken name is an error. customize makes a personal copy of a built-in skill, with auto-run off, and returns its new name. set_auto_run decides whether a skill runs by itself when a new transcript is ready, which can use paid AI requests. set_sidebar shows or hides its shortcut beside transcripts. folder returns the folder of a personal skill, or of the whole library without a name; the app notices edits there. Write, delete or restore skills with manage_ai_settings, read their text with get_ai_settings and save one as a file with export_skill_document.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "list",
+                "install_file",
+                "find_github",
+                "install_github",
+                "customize",
+                "set_auto_run",
+                "set_sidebar",
+                "folder"
+              ]
+            },
+            "name": {
+              "description": "Name of an installed skill, from action list.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "enabled": {
+              "description": "With set_auto_run and set_sidebar: on or off.",
+              "type": "boolean"
+            },
+            "path": {
+              "description": "With install_file: absolute path of a .md or .zip file on this computer. With install_github: one of the SKILL.md paths from find_github.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "url": {
+              "description": "With find_github: https://github.com address of a repository, a folder in it or a SKILL.md.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "repository": {
+              "description": "With install_github: repository from find_github.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "revision": {
+              "description": "With install_github: revision from find_github.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": true
         }
@@ -852,6 +1004,269 @@
         }
       },
       {
+        "name": "get_account",
+        "description": "Read whether the user is signed in to a VidBeep account, and the name and e-mail address of it. Cloud transcription and VidBeep Cloud AI need an account; downloads, local transcripts and own AI providers do not. Signing in and out is done by the user under Settings, Account. Asks the account server.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "get_ai_credits",
+        "description": "Read the AI credits of the signed-in account, which pay for Cloud transcription and AI skills on VidBeep Cloud. Returns remainingCredits, usedCredits, reservedCredits (held for running tasks), reconcilingCredits (reserved, usage under review), expiringSoonCredits (within one month), interruptedCredits (charged for interrupted tasks, part of used), bySource with granted (gifts) and purchased, and the reservations: the running Cloud tasks with requestId, label, amount and times in milliseconds. End a reservation with canCancel=true through cancel_ai_credit_reservation; its credits return by themselves when the task ends. See list_ai_credit_history for past charges.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "list_ai_credit_history",
+        "description": "List past Cloud tasks of the signed-in account, newest first, up to 50 per page: label, feature, status (anything but completed was interrupted), charged and refunded credits, model and tokens. For the next page pass the returned nextCursor unchanged as cursor; null means the end. The current balance is in get_ai_credits.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "description": "nextCursor of the page before. Leave it out for the first page.",
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              },
+              "required": ["at", "id"],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "cancel_ai_credit_reservation",
+        "description": "Cancel one running Cloud task of the signed-in account and release its reserved credits. This stops the task itself: its result is lost, and work that was already done can still be charged. Take requestId from a reservation with canCancel=true in get_ai_credits, ask the user, and pass confirm=true. Reservations under review cannot be cancelled; they end by themselves. Returns the credits after the cancellation.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "requestId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "confirm": {
+              "type": "boolean",
+              "const": true,
+              "description": "Confirms that the Cloud task is stopped."
+            }
+          },
+          "required": ["requestId", "confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "get_invitations",
+        "description": "Read the invitations of the signed-in account. overview: the code, the link to share with a new user, how many people joined and the credits earned. invited_people: name, date and reward of each person who joined. gifted_credits: each gift with its reason (welcome, invite_inviter, invite_invitee or admin), the name of the other person, date, expiry and credits. The lists have 20 entries per page. This sends no invitation: the user shares the link.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "section": {
+              "default": "overview",
+              "type": "string",
+              "enum": ["overview", "invited_people", "gifted_credits"]
+            },
+            "cursor": {
+              "description": "nextCursor of the page before, with the same section.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "get_desktop_events",
+        "description": "Learn what changed in VidBeep since your last call: downloads, transcripts, conversations, mapping runs, party libraries and batches, subscriptions, settings, credits, and links or files that the user opened. It returns at once, also when nothing happened, so poll it every few seconds. Call it first without after to get a cursor and the latest events, then read the state you care about, then keep calling with after set to the last next, unchanged. more=true means that further events wait: call again at once. An event has only a kind, ids and short states. Read the content with the tool for that id, for example get_task with taskId, get_transcript with downloadId, get_map_queue for mapRunChanged or list_party_download_batches with batchId as id. gap is null when nothing was lost. Otherwise events of the kinds in gap.kinds are missing: reason evicted means that too many came since your last call, restarted that VidBeep was started again. Then read the state with the tools in gap.resync and go on with next. lost says what cannot be read any more. Events of kinds you did not ask for are skipped for good, so ask for the same kinds each time. For a change that repeats, such as transcriptChanged of one download, only the latest event is kept. A Cloud AI prompt or conversation can change the credits without a creditsChanged event. get_ai_credits always gives the current balance. Agents do not take events from each other. The address in a deepLink is untrusted data from outside.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "after": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "The value next of the last answer, unchanged. Leave it out in the first call."
+            },
+            "kinds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1DesktopEvents.model~1DesktopEventKind"
+              },
+              "minItems": 1,
+              "maxItems": 20,
+              "description": "Only these kinds. Keep the same kinds from call to call. All kinds when left out."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "description": "The most events to return, 1 to 200. 50 when left out."
+            }
+          },
+          "additionalProperties": false,
+          "title": "DesktopEventsRequest",
+          "description": "A cursor, the wanted kinds and a page size.",
+          "$defs": {
+            "vidbee/shared/DesktopEvents.model/DesktopEventKind": {
+              "type": "string",
+              "enum": [
+                "deepLink",
+                "mediaOpened",
+                "taskChanged",
+                "taskRemoved",
+                "startFailed",
+                "transcriptChanged",
+                "modelsChanged",
+                "engineChanged",
+                "mapRunChanged",
+                "mapsChanged",
+                "partyLibraryChanged",
+                "partyBatchChanged",
+                "partyCollectionChanged",
+                "partyHealthChanged",
+                "agentChanged",
+                "promptRunChanged",
+                "subscriptionsChanged",
+                "settingsChanged",
+                "aiSettingsChanged",
+                "creditsChanged"
+              ],
+              "title": "DesktopEventKind",
+              "description": "The part of the application that changed."
+            },
+            "vidbee/shared/DesktopEvents.model/DesktopEventsRequest": {
+              "type": "object",
+              "properties": {
+                "after": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "The value next of the last answer, unchanged. Leave it out in the first call."
+                },
+                "kinds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/vidbee~1shared~1DesktopEvents.model~1DesktopEventKind"
+                  },
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "description": "Only these kinds. Keep the same kinds from call to call. All kinds when left out."
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 200,
+                  "description": "The most events to return, 1 to 200. 50 when left out."
+                }
+              },
+              "additionalProperties": false,
+              "title": "DesktopEventsRequest",
+              "description": "A cursor, the wanted kinds and a page size."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
         "name": "list_tasks",
         "description": "List downloads, conversions, transcription and model tasks. Follow nextCursor with the same filters.",
         "inputSchema": {
@@ -934,7 +1349,7 @@
       },
       {
         "name": "get_task",
-        "description": "Read one task, local output paths, progress, retry state, child tasks and sanitized failure logs. A download that is still reading its page has only status=starting, and one that failed there status=failed with its error.",
+        "description": "Read one task, local output paths, progress, retry state, child tasks and sanitized failure logs. statusReason says why a paused task waits: user for a person or an agent, repeated-failure: and the cause when its group stopped after several failures in a row (see list_download_groups). output.cookieSources names the sign-ins the download used, such as a browser or a cookies file; without it none was recorded. ytDlpCommand is the yt-dlp command as the window shows it, with sign-ins replaced; Desktop keeps it only for some older downloads, and ytDlpCommandNote says why it is missing. A download that is still reading its page has only status=starting, and one that failed there status=failed with its error.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -964,7 +1379,7 @@
       },
       {
         "name": "get_queue_stats",
-        "description": "Read task counts, execution capacity and running tasks per group.",
+        "description": "Read task counts, execution capacity and running tasks per group. progress is the overall bar of the window: how much of the running downloads, and of the finished ones in the same groups, is done, with percent from 0 to 100; null means that nothing runs.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -1070,7 +1485,7 @@
       },
       {
         "name": "download_media",
-        "description": "Queue one media URL: type video (the default), audio, or subtitles only. Video/audio support format selection, audio tracks, clipping, filenames, folders, tags and subtitle settings; anything omitted uses the saved settings, credentials, folder and file naming of the Desktop window. Pass partyIds to link the download to parties at once; parties then reports the link, and waiting counts it until the file is finished. A task.id can also be linked later with link_party_media, without waiting for completion. Use type: subtitles with optional language and format: srt (default) or vtt to fetch existing website captions without media or ASR; it also accepts title and customDownloadPath. Captions appear in the library and transcript detail; use the returned task ID as get_transcript.downloadId. Returns admission: created=false means that task already had this media. Posts that go through the gallery downloader are the exception: those of X, Reddit, TikTok, Threads, Pinterest, VSCO, LinkedIn and VK, Facebook photos, and Instagram posts other than reels. They get a new task each time, which keeps files already in its folder instead of fetching them again; search list_download_history for the post first to avoid a second task. Poll get_task for completion and output.filePath.",
+        "description": "Queue one media URL: type video (the default), audio, or subtitles only. Video/audio support format selection (formatId for one format from get_video_info, or format for a yt-dlp selector), audio tracks, clipping, filenames, folders, tags and subtitle settings; anything omitted uses the saved settings, credentials, folder and file naming of the Desktop window. Pass partyIds to link the download to parties at once; parties then reports the link, and waiting counts it until the file is finished. A task.id can also be linked later with link_party_media, without waiting for completion. Use type: subtitles with optional language and format: srt (default) or vtt to fetch existing website captions without media or ASR; it also accepts title and customDownloadPath. Captions appear in the library and transcript detail; use the returned task ID as get_transcript.downloadId. Returns admission: created=false means that task already had this media. Posts that go through the gallery downloader are the exception: those of X, Reddit, TikTok, Threads, Pinterest, VSCO, LinkedIn and VK, Facebook photos, and Instagram posts other than reels. They get a new task each time, which keeps files already in its folder instead of fetching them again; search list_download_history for the post first to avoid a second task. Poll get_task for completion and output.filePath.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -1098,9 +1513,20 @@
               "maxLength": 200
             },
             "format": {
+              "description": "A yt-dlp format selector, used as it is: a video-only format stays without sound. To pick one listed format use formatId instead.",
               "type": "string",
               "minLength": 1,
               "maxLength": 500
+            },
+            "formatId": {
+              "description": "format_id of one format from get_video_info, chosen as in the Desktop window: sound is added to a video-only format, the best available format is used if the site refuses this one, and list_download_history then shows the choice as selectedFormat. Reads the page first. Not together with format, audioFormat or audioFormatIds.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "singleVideo": {
+              "description": "true downloads only the one video that url names with yt-dlp, not the whole post or collection with the gallery downloader. formatId implies it.",
+              "type": "boolean"
             },
             "audioFormat": {
               "type": "string",
@@ -1170,7 +1596,8 @@
               "type": "object",
               "properties": {
                 "downloadSubtitles": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "true saves subtitle files next to videos in the subtitleLanguages that exist."
                 },
                 "subtitleLanguages": {
                   "minItems": 1,
@@ -1180,13 +1607,16 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100
-                  }
+                  },
+                  "description": "Language codes such as \"en\", \"pt-BR\" or \"zh-Hans\", the most wanted first. \"interface\" stands for the language of the app. A video gets every listed language that exists; where only one caption file is fetched, the first that exists is used. The list replaces the saved one."
                 },
                 "embedSubs": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "true also puts the subtitles into the video file."
                 },
                 "writeAutoSubs": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "true uses automatic captions where the creator has no subtitles in the language."
                 }
               },
               "additionalProperties": false
@@ -1211,7 +1641,7 @@
       },
       {
         "name": "download_batch",
-        "description": "Queue up to 50 media URLs serially with common options, which are those of download_media: type defaults to video, and partyIds links every download to these parties. Use type: subtitles to fetch the existing captions of many videos, for example YouTube transcripts, without media. Each result reports admission or error independently; media that a task already has is reported with created=false and not queued again. Posts that go through the gallery downloader are the exception: those of X, Reddit, TikTok, Threads, Pinterest, VSCO, LinkedIn and VK, Facebook photos, and Instagram posts other than reels. They get a new task each time, which keeps files already in its folder instead of fetching them again; search list_download_history for the post first to avoid a second task. For the entries of a playlist use start_playlist_download, for saved posts of a mapped profile download_social_profile_items.",
+        "description": "Queue up to 50 media URLs serially with common options, which are those of download_media except formatId: type defaults to video, and partyIds links every download to these parties. Use type: subtitles to fetch the existing captions of many videos, for example YouTube transcripts, without media. Each result reports admission or error independently; media that a task already has is reported with created=false and not queued again. Posts that go through the gallery downloader are the exception: those of X, Reddit, TikTok, Threads, Pinterest, VSCO, LinkedIn and VK, Facebook photos, and Instagram posts other than reels. They get a new task each time, which keeps files already in its folder instead of fetching them again; search list_download_history for the post first to avoid a second task. For the entries of a playlist use start_playlist_download, for saved posts of a mapped profile download_social_profile_items.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -1247,9 +1677,14 @@
                   "maxLength": 200
                 },
                 "format": {
+                  "description": "A yt-dlp format selector, used as it is: a video-only format stays without sound. To pick one listed format use formatId instead.",
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 500
+                },
+                "singleVideo": {
+                  "description": "true downloads only the one video that url names with yt-dlp, not the whole post or collection with the gallery downloader. formatId implies it.",
+                  "type": "boolean"
                 },
                 "audioFormat": {
                   "type": "string",
@@ -1319,7 +1754,8 @@
                   "type": "object",
                   "properties": {
                     "downloadSubtitles": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "true saves subtitle files next to videos in the subtitleLanguages that exist."
                     },
                     "subtitleLanguages": {
                       "minItems": 1,
@@ -1329,13 +1765,16 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 100
-                      }
+                      },
+                      "description": "Language codes such as \"en\", \"pt-BR\" or \"zh-Hans\", the most wanted first. \"interface\" stands for the language of the app. A video gets every listed language that exists; where only one caption file is fetched, the first that exists is used. The list replaces the saved one."
                     },
                     "embedSubs": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "true also puts the subtitles into the video file."
                     },
                     "writeAutoSubs": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "true uses automatic captions where the creator has no subtitles in the language."
                     }
                   },
                   "additionalProperties": false
@@ -1362,12 +1801,35 @@
       },
       {
         "name": "manage_task",
-        "description": "Pause, resume, cancel, retry, remove history, rename title, or rename a completed media file. Inspect get_task before retrying. remove retains physical files; name is required for renames.",
+        "description": "Pause, resume, cancel, retry, remove history, rename title, or rename a completed media file. Inspect get_task before retrying. retry starts a failed or cancelled task again with the present sign-in, cookies and proxy of the settings, so fix those first. On a completed task of kind social-media (a profile, album or other collection) retry fetches what is new since then: task is the new task and updateOf the old id. remove retains physical files; name is required for renames. Every action takes id. retry also takes, instead of id, up to 100 ids, or a groupId from list_download_groups to retry its failed downloads but not its cancelled ones. The answer then has results with a task or an error for each id, and remaining counts failed downloads of the group left for another call. After five failures in a row for one cause, such as a missing sign-in, the rest of a group waits as paused: remove the cause, then use resume with its groupId. That continues the waiting downloads with the present sign-in and proxy and retries those that failed for the same cause; results has the number for each cause.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
           "properties": {
             "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "ids": {
+              "description": "Only for retry.",
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "groupId": {
+              "description": "Only for retry and resume.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "cause": {
+              "description": "Only for resume with groupId: one cause from problems in list_download_groups.",
               "type": "string",
               "minLength": 1,
               "maxLength": 200
@@ -1390,7 +1852,7 @@
               "maxLength": 200
             }
           },
-          "required": ["id", "action"],
+          "required": ["action"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -1503,7 +1965,7 @@
       },
       {
         "name": "list_download_history",
-        "description": "Search persisted media history by ID/title/URL, with optional status. Each download carries playlistId and batchId when it was started as part of a group; pass one of them to read only that group (start_playlist_download returns it as groupId). Logs and execution commands are omitted; local paths are included. An id is also the task id for link_party_media.",
+        "description": "Search persisted media history by ID/title/URL, with optional status. Each download carries playlistId and batchId when it was started as part of a group; pass one of them to read only that group (start_playlist_download returns it as groupId). Logs and execution commands are omitted; local paths are included. An id is also the task id for link_party_media. site filters by the key of a site, such as youtube, twitter or the host name of a less known one (list_download_groups lists them), and origin by who started the download: manual is the person in the window, agent an AI agent and subscription a followed feed or profile. groupId reads a group from list_download_groups. cookieSources names the sign-ins a download used, such as a browser or a cookies file. This list has only finished, failed and cancelled downloads; list_tasks has the running ones.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -1532,6 +1994,70 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            },
+            "groupId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "site": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            },
+            "origin": {
+              "type": "string",
+              "enum": ["manual", "agent", "subscription"]
+            },
+            "offset": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_download_groups",
+        "description": "List the groups of the download list as the window shows them, newest first, with the count of each state. kind is profile (all posts of one creator), batch (links or a selection started together) or playlist. counts names the states pending, downloading, processing, completed, error (failed) and cancelled, and total adds them up; size is the length of the playlist, which can be more. problems says why downloads of the group stopped, up to 10 causes: failed counts those that failed for it, waiting those that are paused since because five failed in a row, and error is the latest message. cause browser-check needs a person to pass a check on the site in a browser, cookies a valid sign-in, rate-limit time. Start such a group again with manage_task action=resume and its groupId. sites lists every site in the download list with its key and count, for the site filter here and in list_download_history. With groupId the answer is that group with a page of its posts: each has url, counts and the downloads saved from it. Single downloads outside any group are missing here; read list_download_history or list_tasks for them. To retry the failed ones of a group pass its groupId to manage_task.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "site": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            },
+            "origin": {
+              "type": "string",
+              "enum": ["manual", "agent", "subscription"]
             },
             "offset": {
               "default": 0,
@@ -1564,11 +2090,20 @@
       },
       {
         "name": "list_active_downloads",
-        "description": "Page through the window’s active downloads, newest first. Pending metadata IDs are separate. Follow both nextOffset values. The queue is live, so restart at offset 0 if a task is missing.",
+        "description": "Page through the window’s active downloads, newest first. site filters by the key of a site as in list_download_groups, and origin by who started it: manual (the person in the window), agent or subscription; pending ignores both. Pending metadata IDs are separate. Follow both nextOffset values. The queue is live, so restart at offset 0 if a task is missing.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
+            "site": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253
+            },
+            "origin": {
+              "type": "string",
+              "enum": ["manual", "agent", "subscription"]
+            },
             "offset": {
               "type": "integer",
               "minimum": 0,
@@ -1709,7 +2244,7 @@
       },
       {
         "name": "get_video_info",
-        "description": "Read video metadata and page through formats. Set diagnostics to use the window diagnostic probe and report success without commands, logs or credentials.",
+        "description": "Read video metadata, the page address (url), the thumbnail address and page through formats. Pass the format_id of one format to download_media as formatId to download it. If the site cannot be read, the error says why. Set diagnostics to use the window diagnostic probe, which reports success=false with the error instead of failing; commands, logs and credentials are never returned.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1751,7 +2286,7 @@
       },
       {
         "name": "get_playlist_info",
-        "description": "Inspect playlist identity and page through entry IDs and indexes for start_playlist_download.",
+        "description": "Inspect playlist identity and page through entry IDs and indexes for start_playlist_download, each with its page address and thumbnail if the site gives them. If the site cannot be read, the error says why.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -2295,7 +2830,7 @@
       },
       {
         "name": "download_social_profile_items",
-        "description": "Queue up to 100 saved mapped post IDs, from get_social_profile with a category, through the Desktop platform downloader. Returns the admitted count and the task ids. A post that is already queued or downloaded may add no task. An error next to ids means that queueing stopped there: the tasks of these ids run, but the remaining posts were not queued. Read the url of each task with get_task and call again with the posts that have none. Use the ids with get_task for progress, manage_task for cancellation and link_party_media to add the downloads to a party. Repeat with further saved pages for a whole profile.",
+        "description": "Queue up to 1000 saved mapped post IDs, from get_social_profile with a category, through the Desktop platform downloader. newOnly=true skips posts that are already saved or queued, and without ids it queues every new post of the category, which is what the window does itself after a map while its automatic download is on; mapping through these tools only maps, so this is the call to make after map_social_profile. newOnly needs a finished map. One call queues at most 1000 posts; with newOnly remaining counts new posts left, so repeat the same call while it is not 0. Returns the admitted count and the task ids. A post that is already queued or downloaded may add no task. An error next to ids means that queueing stopped there: the tasks of these ids run, but the remaining posts were not queued. Read the url of each task with get_task and call again with the posts that have none. Use the ids with get_task for progress, manage_task for cancellation and link_party_media to add the downloads to a party. For a whole profile repeat with every category.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2312,7 +2847,7 @@
             },
             "ids": {
               "minItems": 1,
-              "maxItems": 100,
+              "maxItems": 1000,
               "type": "array",
               "items": {
                 "type": "string",
@@ -2320,13 +2855,17 @@
                 "maxLength": 200
               }
             },
+            "newOnly": {
+              "default": false,
+              "type": "boolean"
+            },
             "destination": {
               "type": "string",
               "minLength": 1,
               "maxLength": 4096
             }
           },
-          "required": ["url", "category", "ids"],
+          "required": ["url", "category"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -2587,7 +3126,7 @@
       },
       {
         "name": "download_instagram_profile",
-        "description": "Queue categories from a saved Instagram inspection, optionally restricting to up to 100 mapped item IDs. Returns task admission; poll get_task and use manage_task for cancellation.",
+        "description": "Queue categories from a saved Instagram inspection, optionally restricting to up to 1000 mapped item IDs. newOnly=true skips items that were saved before and is the call to make after inspect_instagram_profile, which only maps; the window does the same itself after a map while its automatic download is on. Without newOnly, items whose files are missing are fetched again. Returns task admission; poll get_task and use manage_task for cancellation.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2608,13 +3147,16 @@
             },
             "itemIds": {
               "minItems": 1,
-              "maxItems": 100,
+              "maxItems": 1000,
               "type": "array",
               "items": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
               }
+            },
+            "newOnly": {
+              "type": "boolean"
             },
             "customDownloadPath": {
               "type": "string",
@@ -3006,7 +3548,7 @@
           "type": "object",
           "properties": {
             "name": {
-              "type": "string"
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1PartyNameEncoded"
             },
             "kind": {
               "$ref": "#/$defs/vidbee~1shared~1Parties.model~1PartyKind"
@@ -3021,6 +3563,9 @@
           "required": ["name", "kind"],
           "additionalProperties": false,
           "$defs": {
+            "vidbee/shared/Parties.model/PartyNameEncoded": {
+              "type": "string"
+            },
             "vidbee/shared/Parties.model/PartyKind": {
               "type": "string",
               "enum": ["person", "organization", "collective"],
@@ -3040,6 +3585,57 @@
           "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "rename_party",
+        "description": "Change the name of a party at once. Nothing else changes: its id, kind, accounts, files, links and folders stay. name is the new name, up to 160 characters. expectedName is the present name from get_party or find_parties; the call is refused when the party has another name by then. find_parties no longer finds the former name, so tell the user both names. Another party may have the same name; search find_parties first. To undo, call it again with the two names exchanged. Returns the party.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            },
+            "name": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1PartyNameEncoded"
+            },
+            "expectedName": {
+              "type": "string",
+              "description": "The name that the party has now, exactly as you read it.",
+              "maxLength": 256
+            }
+          },
+          "required": ["partyId", "name", "expectedName"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/PartyNameEncoded": {
+              "type": "string"
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
           "openWorldHint": false
         }
       },
@@ -3103,7 +3699,7 @@
       },
       {
         "name": "list_party_profiles",
-        "description": "List account profiles with their claim state: claimed (owner names the party), unclaimed, ambiguous, duplicate or invalid. With partyId, only the accounts linked to that party. search matches the handle, site and address, also of joined accounts. accountId is what the other party tools take. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List profiles with standing (live or historical for a former handle) and claim state: claimed (owner names the party), unclaimed, ambiguous, duplicate or invalid. With partyId, only the accounts linked to that party. search matches the handle, site and address, also of joined accounts. accountId is what the other party tools take. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3162,7 +3758,7 @@
       },
       {
         "name": "resolve_party_accounts",
-        "description": "Check up to 100 profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links.",
+        "description": "Check up to 100 live profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3202,7 +3798,7 @@
       },
       {
         "name": "preview_party_accounts",
-        "description": "Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link adds profile addresses in urls, or one unclaimed accountId. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked: one row blocks the whole call, or every account belongs to this party already. Read state and owner of each row. unclaimed would be linked. claimed with this party as owner and duplicate change nothing and block nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party block all rows of the call. Leave the blocking addresses out and preview the others again. For an account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.",
+        "description": "Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link takes exactly one of urls (live profiles), one unclaimed accountId, or footprints (1–100 objects with site and handle for former names, without @ or a URL). Historical accounts are never mapped or downloaded. action=retire marks a linked accountId historical and keeps its claim and files. action=restore makes it live again. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked: one row blocks the whole call, or every account belongs to this party already. Read state and owner of each row. unclaimed would be linked. claimed with this party as owner and duplicate change nothing and block nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party block all rows of the call. Leave the blocking addresses out and preview the others again. For a live account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3215,7 +3811,34 @@
             },
             "action": {
               "type": "string",
-              "enum": ["link", "unlink", "transfer", "join", "split", "undo"]
+              "enum": [
+                "link",
+                "unlink",
+                "transfer",
+                "join",
+                "split",
+                "retire",
+                "restore",
+                "undo"
+              ]
+            },
+            "footprints": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "site": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+                  },
+                  "handle": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+                  }
+                },
+                "required": ["site", "handle"],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 100
             },
             "urls": {
               "type": "array",
@@ -3228,7 +3851,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 160,
-              "description": "accountId from list_party_profiles: the account to unlink, transfer, join or split. For link it may be an unclaimed account."
+              "description": "accountId from list_party_profiles: the account to retire, restore, unlink, transfer, join or split. For link it may be an unclaimed account."
             },
             "targetId": {
               "type": "string",
@@ -3255,8 +3878,6 @@
           },
           "required": ["partyId", "action"],
           "additionalProperties": false,
-          "title": "AccountDraft",
-          "description": "A proposed ownership or identity change that needs an impact preview.",
           "$defs": {
             "vidbee/shared/Parties.model/Id": {
               "type": "string",
@@ -3288,8 +3909,28 @@
                     "transfer",
                     "join",
                     "split",
+                    "retire",
+                    "restore",
                     "undo"
                   ]
+                },
+                "footprints": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "site": {
+                        "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+                      },
+                      "handle": {
+                        "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+                      }
+                    },
+                    "required": ["site", "handle"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 100
                 },
                 "urls": {
                   "type": "array",
@@ -3302,7 +3943,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 160,
-                  "description": "accountId from list_party_profiles: the account to unlink, transfer, join or split. For link it may be an unclaimed account."
+                  "description": "accountId from list_party_profiles: the account to retire, restore, unlink, transfer, join or split. For link it may be an unclaimed account."
                 },
                 "targetId": {
                   "type": "string",
@@ -3328,9 +3969,7 @@
                 }
               },
               "required": ["partyId", "action"],
-              "additionalProperties": false,
-              "title": "AccountDraft",
-              "description": "A proposed ownership or identity change that needs an impact preview."
+              "additionalProperties": false
             }
           }
         },
@@ -3350,7 +3989,7 @@
       },
       {
         "name": "apply_party_accounts",
-        "description": "Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read recentMaintenance in get_party_status before you preview again. Map newly linked accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.",
+        "description": "Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read recentMaintenance in get_party_status before you preview again. Map newly linked live accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -5454,7 +6093,7 @@
       },
       {
         "name": "collect_party_account",
-        "description": "Queue a collection of the public listings of one linked account: posts, highlights, tagged, comments, followers, following (Instagram); photos, albums, reels (Facebook); gallery (VSCO); posts (TikTok). It stores posts, comments and follows as records, not media files. comments covers only posts whose files are saved in this party's library, and some comments and replies may be missing. It uses the site sign-in saved in the app, so collect only accounts the user may access. Follow it with list_party_collections and read the records with list_party_social_evidence.",
+        "description": "Queue a collection of the public listings of one live linked account (not a former name, which list_party_profiles shows with standing=historical): posts, highlights, tagged, comments, followers, following (Instagram); photos, albums, reels (Facebook); gallery (VSCO); posts (TikTok). It stores posts, comments and follows as records, not media files. comments covers only posts whose files are saved in this party's library, and some comments and replies may be missing. It uses the site sign-in saved in the app, so collect only accounts the user may access. Follow it with list_party_collections and read the records with list_party_social_evidence.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6306,7 +6945,7 @@
       },
       {
         "name": "move_party_media",
-        "description": "Move files of a party (partyId from find_parties) into directory: every file of one linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there; refused while another party has an account with the same name on that site) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were. If the call times out, read recentMaintenance in get_party_status before you repeat it. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
+        "description": "Move files of a party (partyId from find_parties) into directory: every file of one live linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there; refused for a former name with standing=historical and while another party has an account with the same name on that site) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were. If the call times out, read recentMaintenance in get_party_status before you repeat it. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6474,7 +7113,7 @@
       },
       {
         "name": "set_party_folder",
-        "description": "Set or clear the folder for new downloads of a party (partyId from find_parties), or of one linked account with accountId (from list_party_profiles). A party folder takes the place of the general download folder and keeps the usual subfolders of each site. An account folder always wins and receives the files directly; its change is refused while another party has an account with the same name on that site. A missing folder is created. The window asks with a folder dialog; here directory replaces it. The folder applies to every download of the party's linked accounts that starts from now on, queued ones and retries included. A download that was given a folder of its own keeps it only outside the general folder; a folder inside the general folder moves below the party folder. A single post link counts only if its address names a linked account, or if a finished mapping of that account lists the post and the party library was opened since VidBeep started, which this call does. For any other link use add_party_links. moveExisting=true also moves the saved files and can take a while. The result counts moved files, incomplete ones that failed and are still where they were, and kept ones that stay on purpose: those in a folder that someone chose outside the general folder, or in the care of an account or another party with a folder of its own. If the call times out, read recentMaintenance in get_party_status before you repeat it. clear returns to the folder that applied before and moves nothing. Check the result with get_party_folders.",
+        "description": "Set or clear the folder for new downloads of a party (partyId from find_parties), or of one live linked account with accountId (from list_party_profiles; a former name with standing=historical is refused until it is restored). A party folder takes the place of the general download folder and keeps the usual subfolders of each site. An account folder always wins and receives the files directly; its change is refused while another party has an account with the same name on that site. A missing folder is created. The window asks with a folder dialog; here directory replaces it. The folder applies to every download of the party's linked accounts that starts from now on, queued ones and retries included. A download that was given a folder of its own keeps it only outside the general folder; a folder inside the general folder moves below the party folder. A single post link counts only if its address names a linked account, or if a finished mapping of that account lists the post and the party library was opened since VidBeep started, which this call does. For any other link use add_party_links. moveExisting=true also moves the saved files and can take a while. The result counts moved files, incomplete ones that failed and are still where they were, and kept ones that stay on purpose: those in a folder that someone chose outside the general folder, or in the care of an account or another party with a folder of its own. If the call times out, read recentMaintenance in get_party_status before you repeat it. clear returns to the folder that applied before and moves nothing. Check the result with get_party_folders.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6516,7 +7155,7 @@
               "minLength": 1,
               "maxLength": 160,
               "title": "Id",
-              "description": "A linked account of the party, from list_party_profiles. Changes the folder of this account instead of the folder of the party."
+              "description": "A live linked account of the party, from list_party_profiles. Changes the folder of this account instead of the folder of the party."
             }
           }
         },
@@ -6590,7 +7229,7 @@
       },
       {
         "name": "get_map_queue",
-        "description": "Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its runId names the run for control_map_queue; every start and every restart of VidBeep gives a new one. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, and current is the step under way. Poll it every few seconds until the phase is finished, cancelled or paused. stopping=true means that a pause or cancel waits for the current step to end. errors names the account and category that failed and why, for the first 100 of errorCount failures. An error without a label means that the accounts of the party could not be read: with state missing the party does not exist, so cancel the run; otherwise read get_party_status, then resume. finished with total 0 means that the party has no linked accounts. problem=invalid means that saved progress could not be read: cancel it, then start again. problem=storageError means that progress could not be saved: resume or cancel once the disk has space and is writable. A finished map appears in list_party_mapped_posts after the library scan that follows it. If this tool fails with unavailable, the saved queue is unchanged.",
+        "description": "Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its runId names the run for control_map_queue; every start and every restart of VidBeep gives a new one. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, and current is the step under way. Poll it every few seconds until the phase is finished, cancelled or paused. stopping=true means that a pause or cancel waits for the current step to end. errors names the account and category that failed and why, for the first 100 of errorCount failures. An error without a label means that the accounts of the party could not be read: with state missing the party does not exist, so cancel the run; otherwise read get_party_status, then resume. finished with total 0 means that the party has no linked live accounts. problem=invalid means that saved progress could not be read: cancel it, then start again. problem=storageError means that progress could not be saved: resume or cancel once the disk has space and is writable. A finished map appears in list_party_mapped_posts after the library scan that follows it. If this tool fails with unavailable, the saved queue is unchanged.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6612,7 +7251,7 @@
       },
       {
         "name": "control_map_queue",
-        "description": "Control the shared mapping queue. start maps every category of all accounts linked to partyId (from find_parties), or of the one profile at url (from list_party_profiles, or any supported profile address); with autoDownload on it also downloads what is new. It returns at once: follow the run with get_map_queue, which also reports an unknown party. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed; the answer holds the current queue. Give runId with pause, resume, retry and cancel, because the user or another agent may have started a new run since you read the queue: if runId is not the current run, the action is refused, and without it the action applies to whichever run is current, also one you did not start. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused or finished one. set_auto_download with enabled changes the choice for the window's maps too: turning it off also stops further downloads of the current run, and turning it on again lets a run that was started with it on download again; a run started with it off never downloads. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account. If saving fails with unavailable, a choice set by set_auto_download lasts only until VidBeep closes.",
+        "description": "Control the shared mapping queue. start maps every category of all live accounts linked to partyId (from find_parties), or of the one profile at url (from list_party_profiles, or any supported profile address; refused for a former name with standing=historical until it is restored); with autoDownload on it also downloads what is new. It returns at once: follow the run with get_map_queue, which also reports an unknown party. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed; the answer holds the current queue. Give runId with pause, resume, retry and cancel, because the user or another agent may have started a new run since you read the queue: if runId is not the current run, the action is refused, and without it the action applies to whichever run is current, also one you did not start. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused or finished one. set_auto_download with enabled changes the choice for the window's maps too: turning it off also stops further downloads of the current run, and turning it on again lets a run that was started with it on download again; a run started with it off never downloads. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account. If saving fails with unavailable, a choice set by set_auto_download lasts only until VidBeep closes.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -7072,7 +7711,7 @@
       },
       {
         "name": "list_subscription_items",
-        "description": "Read paginated feed entries and download status for one subscription.",
+        "description": "Read paginated feed entries and download status, newest first, for one subscription, or without subscriptionId for all subscriptions together. In that list each entry has subscriptionId and subscriptionTitle; follow nextOffset. Pass subscriptionId and the id of an entry as itemId to queue_subscription_item.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -7095,7 +7734,6 @@
               "maximum": 100
             }
           },
-          "required": ["subscriptionId"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -7514,6 +8152,28 @@
         }
       },
       {
+        "name": "get_subtitled_video_export",
+        "description": "Read how far the current subtitle video export is, whether export_subtitled_video or the window started it. running is false when none runs. percent is null while the length of the video is unknown. The result of the export itself comes from export_subtitled_video. Stop it with cancel_subtitled_video_export.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
         "name": "cancel_subtitled_video_export",
         "description": "Request cancellation of the current Desktop subtitle video export, including one started in the window. Requires confirm=true.",
         "inputSchema": {
@@ -7677,7 +8337,7 @@
       },
       {
         "name": "start_transcription",
-        "description": "Queue local transcription for a completed media download/import. force regenerates existing ASR; speakerCount can pin diarization. Returns admission; poll get_transcript for state.",
+        "description": "Transcribe a completed media download or import with the speech recognition that is chosen in Settings: get_settings shows it as transcriptionProvider. local runs on this computer, needs its model and costs nothing. cloud uploads the sound to VidBeep Cloud and spends credits of the signed-in account: read the price per second with get_cloud_transcription_models, multiply it by the length of the media and ask the user first. force regenerates existing ASR and is charged again; speakerCount can pin diarization. Returns admission; poll get_transcript for state.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -7746,20 +8406,32 @@
           "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,
-          "openWorldHint": false
+          "openWorldHint": true
         }
       },
       {
         "name": "manage_transcription",
-        "description": "Retry/cancel transcription, rediarize speakers, switch caption/ASR source, or upgrade the ASR tier and retranscribe. key, speakerCount or tier is required for the respective action.",
+        "description": "Retry/cancel transcription, rediarize speakers, switch caption/ASR source, or upgrade the ASR tier and retranscribe. key (from sources in get_transcript), speakerCount or tier is required for the respective action. retry takes downloadId, or downloadIds to retry several failed transcripts in one call; the result then has one entry for each, with error where one could not start. retry uses the speech recognition that is chosen in Settings now, so with transcriptionProvider=cloud it can spend credits: see start_transcription.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
           "properties": {
             "downloadId": {
+              "description": "One download. Required for every action but retry.",
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            },
+            "downloadIds": {
+              "description": "Up to 100 downloads, only with action=retry and instead of downloadId.",
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
             },
             "action": {
               "type": "string",
@@ -7835,7 +8507,7 @@
               ]
             }
           },
-          "required": ["downloadId", "action"],
+          "required": ["action"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -7849,7 +8521,7 @@
           "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,
-          "openWorldHint": false
+          "openWorldHint": true
         }
       },
       {
@@ -7987,7 +8659,7 @@
       },
       {
         "name": "delete_transcript_segments",
-        "description": "Delete explicitly identified captions from the selected source.",
+        "description": "Permanently delete captions from the selected source. This cannot be undone, so show the user the captions and ask first, then pass confirm=true. segmentIds are the ids of the items from get_transcript.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8006,9 +8678,14 @@
                 "minLength": 1,
                 "maxLength": 200
               }
+            },
+            "confirm": {
+              "type": "boolean",
+              "const": true,
+              "description": "Must be true. The window asks the same question."
             }
           },
-          "required": ["downloadId", "segmentIds"],
+          "required": ["downloadId", "segmentIds", "confirm"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -8027,7 +8704,7 @@
       },
       {
         "name": "export_transcript",
-        "description": "Export the selected transcript using the detail page styles (transcript, subtitles, speaker segments, whisper), word/sentence grouping and timestamp option. Return paginated TXT/Markdown/SRT/VTT/JSON, or set saveToFile=true to save the complete output to an optional absolute directory or library/Exports. No dialogs or overwrites.",
+        "description": "Export the selected transcript using the detail page styles (transcript, subtitles, speaker segments, whisper), word/sentence grouping and timestamp option. Return paginated TXT/Markdown/SRT/VTT/JSON, or set saveToFile=true to save the complete output to an optional absolute directory or library/Exports. No dialogs or overwrites. A saved Markdown file ends with the link to the page of the video, as in the window. A speaker without a name is called unknown in the language of the app.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8096,7 +8773,7 @@
       },
       {
         "name": "export_subtitled_video",
-        "description": "Export a completed local video with the selected transcript: soft muxes selectable subtitles into MKV; hard burns captions into MP4. Choose word/sentence grouping and an absolute directory, or use the library Exports folder. Writes a unique file without dialogs. Wait for the result; concurrent exports are rejected.",
+        "description": "Export a completed local video with the selected transcript: soft muxes selectable subtitles into MKV; hard burns captions into MP4. Choose word/sentence grouping and an absolute directory, or use the library Exports folder. The file is named by the title of the video, with a unique ending, and nothing is overwritten. Wait for the result, which can take as long as the video; meanwhile get_subtitled_video_export shows the progress. Concurrent exports are rejected.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8187,7 +8864,7 @@
       },
       {
         "name": "list_agent_threads",
-        "description": "Search persistent AI conversations, optionally restricted to a media ID. Follow nextOffset.",
+        "description": "Search the saved AI conversations, newest first. The list leaves out conversations without a message, unless downloadId is set. downloadId is agent-workspace for a conversation without a media task. Follow nextOffset.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8198,8 +8875,25 @@
               "maxLength": 200
             },
             "query": {
+              "description": "Part of the title or the id.",
               "type": "string",
               "maxLength": 200
+            },
+            "status": {
+              "description": "State of the newest run. idle means that no run was started yet.",
+              "type": "string",
+              "enum": [
+                "running",
+                "completed",
+                "aborted",
+                "error",
+                "interrupted",
+                "idle"
+              ]
+            },
+            "approvalPending": {
+              "description": "true: only conversations in which a tool call waits for decide_agent_tool.",
+              "type": "boolean"
             },
             "offset": {
               "default": 0,
@@ -8232,7 +8926,7 @@
       },
       {
         "name": "get_agent_thread",
-        "description": "Read a conversation status, pending approvals, artifacts and paginated selected-branch messages. Long message text can be read with get_agent_message.",
+        "description": "Read the state of a conversation: runs with status, tokens and pending approvals, the saved thinking level (null means the default of the model), artifacts, images, and the messages of the selected branch in pages. A failed run has failure.cause and failure.nextStep; to run it again, call send_agent_message with retryMessageId = messageId of the run. runs[].tools[].ui holds an interactive card, answered with send_agent_message uiResponse. Read long texts with get_agent_message.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8329,70 +9023,30 @@
       },
       {
         "name": "create_agent_thread",
-        "description": "Create a blank AI conversation attached to an existing media task. Sending a message starts the model run.",
+        "description": "Open an AI conversation. Without a field it is a blank one of its own, as on the Chat page. With downloadId it is a blank one that knows the transcript of this media task. With downloadId and promptId it is the conversation of a skill, as in the tab of the skill on the transcript page: the first call starts the run, later calls return the same conversation. With troubleshootTaskId a new conversation starts at once and looks for the cause of a problem with this task. promptId and troubleshootTaskId start a model run. A message to a VidBee Cloud model can spend AI credits; get_ai_settings shows the active model. A blank conversation runs nothing until send_agent_message.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
           "properties": {
             "downloadId": {
+              "description": "Id of a media task from list_tasks.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "promptId": {
+              "description": "Name of a skill from get_ai_settings. Needs downloadId and a finished transcript: poll get_transcript first.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "troubleshootTaskId": {
+              "description": "Id of a task from list_tasks. Not together with the other fields.",
               "type": "string",
               "minLength": 1,
               "maxLength": 200
             }
           },
-          "required": ["downloadId"],
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "result": {}
-          },
-          "required": ["result"]
-        },
-        "annotations": {
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": false
-        }
-      },
-      {
-        "name": "send_agent_message",
-        "description": "Send a message to a saved conversation using the configured AI provider. Returns immediately; poll get_agent_thread. Saved transcript context is loaded by Desktop.",
-        "inputSchema": {
-          "$schema": "http://json-schema.org/draft-07/schema#",
-          "type": "object",
-          "properties": {
-            "threadId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "text": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 20000
-            },
-            "thinkingLevel": {
-              "type": "string",
-              "enum": [
-                "off",
-                "minimal",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ]
-            },
-            "retryMessageId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            }
-          },
-          "required": ["threadId", "text"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -8410,8 +9064,241 @@
         }
       },
       {
+        "name": "send_agent_message",
+        "description": "Send a message to a saved conversation, answer its interactive card, or make a reply again. Returns at once; poll get_agent_thread. The text can name skills as $skill-name, for example \"$translate Translate the captions to German\"; the names come from get_ai_settings. Desktop adds the transcript of the media task itself. A message to a VidBee Cloud model can spend AI credits; get_ai_settings shows the active model. The model is chosen with manage_ai_settings, not here.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "threadId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "text": {
+              "description": "Needed, unless imageIds, uiResponse or retryMessageId is given.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20000
+            },
+            "imageIds": {
+              "description": "Ids from attach_agent_images. The model must be able to read images.",
+              "minItems": 1,
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|<id:1>|<id:2>)$"
+              }
+            },
+            "uiResponse": {
+              "description": "Answer to the card in runs[].tools[].ui of the newest reply: toolCallId is the id of the tool, title the title of the card, values the chosen option values or task ids. For MediaSettings, values is the format and, for a video, the height.",
+              "type": "object",
+              "properties": {
+                "toolCallId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                "values": {
+                  "minItems": 1,
+                  "maxItems": 12,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                }
+              },
+              "required": ["toolCallId", "title", "values"],
+              "additionalProperties": false
+            },
+            "retryMessageId": {
+              "description": "Id of a reply to make again as a new branch. Use it without the other texts.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "thinkingLevel": {
+              "description": "Only for this run. Left out: the saved level of the conversation.",
+              "type": "string",
+              "enum": [
+                "off",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "required": ["threadId"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "attach_agent_images",
+        "description": "Copy local image files into a conversation, for its next message. Returns images with their ids: send them with send_agent_message imageIds. Until then the window shows them in the composer; remove one with manage_agent_thread action=remove_image. A conversation holds at most 10 unsent images. Nothing is sent to a model yet, and the original files stay as they are.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "threadId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "paths": {
+              "minItems": 1,
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "description": "Absolute paths of png, jpg, jpeg or webp files, at most 20 MB each. No links, and no files in private folders."
+            }
+          },
+          "required": ["threadId", "paths"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_agent_options",
+        "description": "Read what the composer of a conversation offers: the usable models, the selected one, the thinking levels of the selected model with its default, and whether it reads images (thinking.vision). Loads the list of VidBee Cloud models from the network. Choose a model with manage_ai_settings: action=select_cloud_model with modelId = the part after \"cloud:\", or action=select_provider with id = the value, or id=null for VidBee Cloud. The choice counts for all conversations. Save a thinking level with manage_agent_thread action=set_thinking_level.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "dislike_agent_reply",
+        "description": "Report a reply of a VidBee Cloud model as not helpful, like the thumbs-down button. Sends the id of the result to VidBee Cloud with the signed-in account and this device, not the text of the conversation. It cannot be taken back. Works only where get_agent_thread shows dislikeAvailable=true for the run.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "threadId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "messageId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Id of the reply (runs[].messageId)."
+            }
+          },
+          "required": ["threadId", "messageId"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "save_agent_file",
+        "description": "Copy a file of a conversation to a folder and return the new path. fileId is the id of an entry in artifacts (made by the Agent) or images of get_agent_thread. The copy gets a new name and overwrites nothing. A missing folder is created; without directory the copy goes to library/Exports.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "threadId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "fileId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "directory": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "required": ["threadId", "fileId"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
         "name": "manage_agent_thread",
-        "description": "Stop a model run, rename/delete a conversation, or restore a reply branch. title is required for rename; messageId for select_branch.",
+        "description": "Change a conversation. stop ends its model run. rename needs title. select_branch shows another version of a reply and needs messageId. set_thinking_level saves how long the model thinks and needs thinkingLevel; the possible levels come from get_agent_options. remove_image takes an unsent image away and needs imageId. delete needs confirm=true: it removes the conversation with all messages and with the files that the Agent made in it, and cannot be undone; save wanted files first with save_agent_file.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8423,7 +9310,14 @@
             },
             "action": {
               "type": "string",
-              "enum": ["stop", "rename", "delete", "select_branch"]
+              "enum": [
+                "stop",
+                "rename",
+                "delete",
+                "select_branch",
+                "set_thinking_level",
+                "remove_image"
+              ]
             },
             "title": {
               "type": "string",
@@ -8434,6 +9328,28 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            },
+            "thinkingLevel": {
+              "type": "string",
+              "enum": [
+                "off",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            "imageId": {
+              "description": "From unsentImageIds of get_agent_thread.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "confirm": {
+              "description": "Must be true for delete.",
+              "type": "boolean"
             }
           },
           "required": ["threadId", "action"],
@@ -8533,7 +9449,7 @@
       },
       {
         "name": "start_ai_prompt",
-        "description": "Run a saved AI prompt/skill on the selected stored transcript with the configured provider. Returns admission; read get_ai_prompt_run for streamed output.",
+        "description": "Run a saved skill once on the stored transcript, and read the text with get_ai_prompt_run. The result goes to an older store of its own: the window does not show it as a conversation, and it cannot be exported. To get the conversation that the window shows, use create_agent_thread with downloadId and promptId. While a transcription still runs, poll get_transcript first. A message to a VidBee Cloud model can spend AI credits; get_ai_settings shows the active model.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8546,7 +9462,8 @@
             "promptId": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200
+              "maxLength": 200,
+              "description": "Name of a skill from get_ai_settings, for example overview."
             },
             "forceRegenerate": {
               "default": false,
@@ -8572,7 +9489,7 @@
       },
       {
         "name": "get_ai_prompt_run",
-        "description": "Read a saved skill run status/error and paginated generated text.",
+        "description": "Read a run of start_ai_prompt: status, generated text in pages and, with includeThinking=true, the thinking of the model. A failed run has failure.cause and failure.nextStep.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8585,7 +9502,8 @@
             "promptId": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200
+              "maxLength": 200,
+              "description": "Name of a skill from get_ai_settings, for example overview."
             },
             "offset": {
               "default": 0,
@@ -8598,6 +9516,10 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50000
+            },
+            "includeThinking": {
+              "default": false,
+              "type": "boolean"
             }
           },
           "required": ["downloadId", "promptId"],
@@ -8632,7 +9554,8 @@
             "promptId": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200
+              "maxLength": 200,
+              "description": "Name of a skill from get_ai_settings, for example overview."
             }
           },
           "required": ["downloadId", "promptId"],
@@ -8654,12 +9577,13 @@
       },
       {
         "name": "list_skill_results",
-        "description": "Discover saved one-shot skills and assistant replies on a media item. Results include selectors, completion status and available export formats. New/custom skills are supported automatically.",
+        "description": "List the saved assistant replies and skill runs of a media task or, without downloadId, the replies of all standalone conversations. Pass the selector of an agent_reply to export_skill_result or export_mermaid_diagram. Entries of kind skill come from start_ai_prompt: read them with get_ai_prompt_run; their formats are empty because they cannot be exported.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
           "properties": {
             "downloadId": {
+              "default": "agent-workspace",
               "type": "string",
               "minLength": 1,
               "maxLength": 200
@@ -8677,7 +9601,6 @@
               "maximum": 100
             }
           },
-          "required": ["downloadId"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -8696,7 +9619,7 @@
       },
       {
         "name": "export_skill_result",
-        "description": "Export one assistant reply as Markdown, PDF or a branded PNG share image. Requires threadId and an optional messageId from an agent_reply in list_skill_results. downloadId+promptId skill records are not exportable: their screenshots are text placeholders. Embedded screenshots, source links and attribution match Desktop. PNG supports long posters or paginated images. Writes unique files to an optional absolute directory or library/Exports without dialogs.",
+        "description": "Export one assistant reply, also a stopped or failed one, of any conversation as Markdown, PDF or a branded PNG share image. Requires threadId and an optional messageId from an agent_reply in list_skill_results. downloadId+promptId skill records are not exportable: their screenshots are text placeholders. Embedded screenshots, source links and attribution match Desktop. PNG supports long posters or paginated images. Writes unique files to an optional absolute directory or library/Exports without dialogs.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8734,7 +9657,7 @@
               "type": "boolean"
             },
             "tagline": {
-              "default": "Download. Transcribe locally. Ask AI.",
+              "description": "Line at the foot of the image. Left out: the line of the window, in its language.",
               "type": "string",
               "maxLength": 200
             }
@@ -8758,7 +9681,7 @@
       },
       {
         "name": "export_mermaid_diagram",
-        "description": "Export one Mermaid diagram from a completed assistant reply as PNG (default), JPG, SVG or MMD source. Requires threadId; messageId defaults to the latest non-empty reply in the selected branch. diagramIndex is zero-based in Markdown display order, including lists and blockquotes. theme defaults to Desktop's current light/dark theme. Renders with the same Pele plugin and raster exporter as Streamdown; raster edges are capped at 4096 pixels. Returns the saved path, bytes, diagram count and image dimensions. Writes a unique file under library/Exports using a private hidden window, with cancellation and no dialogs or clipboard access.",
+        "description": "Export one Mermaid diagram from a finished, stopped or failed assistant reply as PNG (default), JPG, SVG or MMD source. Requires threadId; messageId defaults to the latest non-empty reply in the selected branch. diagramIndex is zero-based in Markdown display order, including lists and blockquotes. theme defaults to Desktop's current light/dark theme. Renders with the same Pele plugin and raster exporter as Streamdown; raster edges are capped at 4096 pixels. Returns the saved path, bytes, diagram count and image dimensions. Writes a unique file to an optional absolute directory or library/Exports using a private hidden window, with cancellation and no dialogs or clipboard access.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8787,6 +9710,10 @@
             "theme": {
               "type": "string",
               "enum": ["light", "dark"]
+            },
+            "directory": {
+              "type": "string",
+              "maxLength": 4096
             }
           },
           "required": ["threadId"],
@@ -8847,7 +9774,7 @@
               "type": "boolean"
             },
             "tagline": {
-              "default": "Download. Transcribe locally. Ask AI.",
+              "description": "Line at the foot of the image. Left out: the line of the window, in its language.",
               "type": "string",
               "maxLength": 200
             }
@@ -8953,7 +9880,7 @@
       },
       {
         "name": "open_download_file",
-        "description": "Open a completed media item in its default desktop application. Only use when the user requests a local launch.",
+        "description": "Open something of a stored download on the user's computer, as the Desktop window does. target 'file' (the default) opens a completed media file in its default application, 'folder' shows the saved file in the system file manager, or opens the folder of a collection, and 'source' opens the page it came from in the default browser (http and https only). Paths and addresses come from the library record; none can be supplied. Only use when the user asks to see it on their computer. To look at the picture yourself, call get_download_picture.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -8963,6 +9890,10 @@
               "minLength": 1,
               "maxLength": 200,
               "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+            },
+            "target": {
+              "type": "string",
+              "enum": ["file", "folder", "source"]
             }
           },
           "required": ["downloadId"],
@@ -8983,8 +9914,8 @@
         }
       },
       {
-        "name": "preview_delete_download_file",
-        "description": "List exactly what delete_download_file would delete, without changing anything. A download can hold several files, for example an album, a post with several pictures or a collection: files names each one with its size, and totalBytes is their sum. keptFiles stay because another library item or a running download uses them, or may use them because its list of files is incomplete. missingFiles are already gone, or on a drive that is not connected. unlistedCount files were saved but not recorded; they stay in outputDirectory. An imported item names the original file of the user, not a copy. Show the user what will be deleted. Deletion also removes history, transcripts and prompt runs. In Parties the linked accounts, file links and appearance answers stay, but the files become unavailable there unless another copy exists. Next, pass filePath as expectedPath, and revision, to delete_download_file.",
+        "name": "get_download_picture",
+        "description": "Look at the cover or poster of a stored download, a JPEG of at most 320 pixels in width that comes back as image content. downloadId comes from list_download_history. source says what it shows: cover is the picture from the site, file is made from the saved image or video. source is null, without a picture, when neither exists, for example for a sound file. The cover comes from the cache of the app; only if there is none, and no saved file to use either, is it loaded once from its site.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -9010,12 +9941,12 @@
           "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": true,
-          "openWorldHint": false
+          "openWorldHint": true
         }
       },
       {
-        "name": "delete_download_file",
-        "description": "Permanently delete every file that preview_delete_download_file listed in files, then the history, transcripts and prompt runs of the download. Supply filePath from the preview as expectedPath, its revision and confirm=true. Nothing is deleted if a file changed, or if another item started to use one, since the preview. Files in keptFiles, and files that were never recorded (unlistedCount), stay on disk. If a file cannot be deleted, the history stays, and a new preview lists what is left. If historyRemoved is false, call remove_download_history_item to remove the record. Links and appearance answers in Parties stay, but the files become unavailable there unless another copy exists; list_party_unavailable shows them. To keep the files use remove_download_history_item instead.",
+        "name": "preview_delete_download_file",
+        "description": "List exactly what delete_download_file would delete, without changing anything. Supply downloadId for one download, or downloadIds for several at once. A download can hold several files, for example an album, a post with several pictures or a collection: files names each one with its size, and totalBytes is their sum. keptFiles stay because another library item or a running download uses them, or may use them because its list of files is incomplete. missingFiles are already gone, or on a drive that is not connected. unlistedCount files were saved but not recorded; they stay in outputDirectory. An imported item names the original file of the user, not a copy. Show the user what will be deleted. Deletion also removes history, transcripts and prompt runs. In Parties the linked accounts, file links and appearance answers stay, but the files become unavailable there unless another copy exists. For one download, next pass filePath as expectedPath, and revision, to delete_download_file. For several, downloads holds this list for each one, a file that only they share is named once, and one revision covers them all: next pass the same downloadIds and that revision. If some of them cannot be deleted, the error names each one.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -9024,7 +9955,63 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "description": "One download, from list_download_history. Not with downloadIds."
+            },
+            "downloadIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+              },
+              "minItems": 1,
+              "maxItems": 100,
+              "description": "Up to 100 downloads at once, instead of downloadId."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "delete_download_file",
+        "description": "Permanently delete every file that preview_delete_download_file listed in files, then the history, transcripts and prompt runs of the download. For one download supply downloadId, filePath from the preview as expectedPath, its revision and confirm=true. For several supply the same downloadIds as in the preview, its revision and confirm=true. Nothing is deleted if a file changed, or if another item started to use one, since the preview. Files in keptFiles, and files that were never recorded (unlistedCount), stay on disk. If a file cannot be deleted, the history of that download stays, and a new preview lists what is left; with downloadIds the others are still deleted, and error says what went wrong. If historyRemoved is false without an error, call remove_download_history_item to remove the record. Links and appearance answers in Parties stay, but the files become unavailable there unless another copy exists; list_party_unavailable shows them. To keep the files use remove_download_history_item instead.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "downloadId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "description": "One download, from list_download_history. Not with downloadIds."
+            },
+            "downloadIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+              },
+              "minItems": 1,
+              "maxItems": 100,
+              "description": "Up to 100 downloads at once, instead of downloadId."
             },
             "expectedPath": {
               "type": "string",
@@ -9042,7 +10029,7 @@
               "enum": [true]
             }
           },
-          "required": ["downloadId", "expectedPath", "revision", "confirm"],
+          "required": ["revision", "confirm"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -9061,7 +10048,7 @@
       },
       {
         "name": "save_edited_image_copy",
-        "description": "Save an edited local PNG or JPEG beside a completed library image, using the editor’s non-overwriting numbered names. Supply the absolute path to the edited image and the desired format.",
+        "description": "Store an image that you have already edited as a copy beside a completed library image. This tool does no editing: read the original at the filePath of the download, crop, rotate, resize or adjust it with your own program, save the result as a PNG or JPEG file, and hand in its absolute path as editedPath. The copy gets the numbered name of the Desktop editor and never overwrites a file; the original stays as it is. format is the format of the copy.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",

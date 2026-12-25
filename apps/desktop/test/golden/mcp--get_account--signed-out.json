@@ -1,0 +1,24 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "signedIn": false,
+              "hint": "The user signs in under Settings, Account. No tool can do this. Try again after that."
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "signedIn": false,
+        "hint": "The user signs in under Settings, Account. No tool can do this. Try again after that."
+      }
+    }
+  }
+}

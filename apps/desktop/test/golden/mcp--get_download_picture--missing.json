@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Unknown download. Take the id from list_download_history."
+      }
+    ],
+    "isError": true
+  }
+}

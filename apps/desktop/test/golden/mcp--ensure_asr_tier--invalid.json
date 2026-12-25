@@ -4,7 +4,7 @@
     "content": [
       {
         "type": "text",
-        "text": "ensure_asr_tier failed. Check arguments and Desktop state."
+        "text": "ensure_asr_tier failed: Expected \"minimal\" | \"whisper-base\" | \"balanced\" | \"whisper-medium\" | \"whisper-turbo\" | \"sense-voice\" | \"sense-voice-2025\" | \"fire-red-asr\" | \"parakeet-v2\" | \"parakeet-v3\" | \"orukeet\" | \"quality\" | \"qwen3-1.7b\"\n  at [\"tier\"]"
       }
     ],
     "isError": true

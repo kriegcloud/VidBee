@@ -13,6 +13,7 @@
                   "title": "Golden retry-scheduled field notes",
                   "type": "video",
                   "status": "pending",
+                  "origin": "manual",
                   "createdAt": 1735689600007,
                   "progress": {
                     "percent": 25,
@@ -24,6 +25,7 @@
                   "title": "Golden paused field notes",
                   "type": "video",
                   "status": "pending",
+                  "origin": "manual",
                   "createdAt": 1735689600001,
                   "progress": {
                     "percent": 25,
@@ -51,6 +53,7 @@
             "title": "Golden retry-scheduled field notes",
             "type": "video",
             "status": "pending",
+            "origin": "manual",
             "createdAt": 1735689600007,
             "progress": {
               "percent": 25,
@@ -62,6 +65,7 @@
             "title": "Golden paused field notes",
             "type": "video",
             "status": "pending",
+            "origin": "manual",
             "createdAt": 1735689600001,
             "progress": {
               "percent": 25,

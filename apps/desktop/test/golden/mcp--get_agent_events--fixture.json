@@ -20,8 +20,10 @@
                 "approvalPending": false,
                 "status": "completed",
                 "model": "golden-offline-model",
+                "standalone": false,
                 "seq": 1,
                 "leafId": "golden-message-assistant",
+                "thinkingLevel": "medium",
                 "runs": [
                   {
                     "id": "golden-agent-run",
@@ -36,11 +38,13 @@
                       "input": 40,
                       "output": 20,
                       "totalTokens": 60
-                    }
+                    },
+                    "dislikeAvailable": false
                   }
                 ],
                 "artifacts": [],
-                "images": []
+                "images": [],
+                "unsentImageIds": []
               }
             }
           }
@@ -62,8 +66,10 @@
           "approvalPending": false,
           "status": "completed",
           "model": "golden-offline-model",
+          "standalone": false,
           "seq": 1,
           "leafId": "golden-message-assistant",
+          "thinkingLevel": "medium",
           "runs": [
             {
               "id": "golden-agent-run",
@@ -78,11 +84,13 @@
                 "input": 40,
                 "output": 20,
                 "totalTokens": 60
-              }
+              },
+              "dislikeAvailable": false
             }
           ],
           "artifacts": [],
-          "images": []
+          "images": [],
+          "unsentImageIds": []
         }
       }
     }
