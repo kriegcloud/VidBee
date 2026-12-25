@@ -137,7 +137,10 @@
     "downloadBtn": "Télécharger",
     "downloadPending": "En attente",
     "downloadQueue": "File de Téléchargement",
-    "queueProgress": "{{finished}} / {{total}} terminés · {{active}} actifs",
+    "queueProgress": "{{finished}} / {{total}} terminés",
+    "queueActive_one": "{{count}} actif",
+    "queueActive_many": "{{count}} actifs",
+    "queueActive_other": "{{count}} actifs",
     "stopAllJobs": "Arrêter toutes les tâches",
     "stopAllConfirmTitle": "Arrêter tous les téléchargements ?",
     "stopAllConfirmDescription_one": "Cela annulera {{count}} téléchargement actif ou en attente. Les fichiers terminés resteront sur le disque.",
@@ -274,6 +277,7 @@
     "cookiesSetupDialogTitle": "Configurer les cookies",
     "cookiesSetupNeeded": "Ce téléchargement nécessite une session connectée. Configurez les cookies, puis réessayez.",
     "errorGuidance": {
+      "browserCheck": "Ce site vérifie qu’une personne utilise le navigateur. Ouvrez-le dans votre navigateur, attendez que les publications s’affichent, puis réessayez.",
       "rateLimited": "Le site reçoit trop de requêtes. Attendez quelques minutes, puis réessayez.",
       "geoBlocked": "Ce média n'est pas disponible dans votre région. Configurez un proxy dans les paramètres, puis réessayez.",
       "notFound": "Le média n'est plus disponible à ce lien. Ouvrez le lien dans votre navigateur pour le vérifier.",
@@ -333,6 +337,44 @@
     "mappingQueueSummary": "{{running}} en cours · {{queued}} en file",
     "mappingQueueMore": "Afficher {{count}} de plus",
     "mappingQueueLess": "Afficher moins"
+  },
+  "downloadNotice": {
+    "paused": "En pause : {{reason}}",
+    "resumeDetail": "{{step}} Puis reprenez.",
+    "retryDetail_one": "{{count}} en échec. {{step}} Puis réessayez.",
+    "retryDetail_many": "{{count}} en échec. {{step}} Puis réessayez.",
+    "retryDetail_other": "{{count}} en échec. {{step}} Puis réessayez.",
+    "different": "Des téléchargements ont échoué pour des raisons différentes",
+    "seeEach_one": "{{count}} en échec. Ouvrez la liste pour voir chaque raison.",
+    "seeEach_many": "{{count}} en échec. Ouvrez la liste pour voir chaque raison.",
+    "seeEach_other": "{{count}} en échec. Ouvrez la liste pour voir chaque raison.",
+    "openSite": "Ouvrir {{site}}",
+    "dismiss": "Ignorer",
+    "yourBrowser": "votre navigateur",
+    "resumeFailed": "Impossible de relancer les téléchargements",
+    "startFailed": "Impossible de lancer les nouveaux téléchargements de {{owner}}",
+    "attention": "Un téléchargement demande votre attention",
+    "reason": {
+      "browser-check": "{{site}} demande une vérification du navigateur",
+      "cookies": "{{site}} demande une connexion",
+      "rate-limit": "{{site}} limite le nombre de téléchargements",
+      "region": "{{site}} n’est pas disponible dans votre région",
+      "network": "{{site}} est injoignable",
+      "disk-full": "Le disque est plein",
+      "folder-access": "VidBeep ne peut pas écrire dans le dossier de téléchargement",
+      "tool": "Un outil de téléchargement est manquant",
+      "other": "Les téléchargements échouent à répétition"
+    },
+    "step": {
+      "browser-check": "Ouvrez {{site}} dans {{browser}} jusqu’à ce que les publications s’affichent.",
+      "cookies": "Configurez les cookies pour {{site}}.",
+      "rate-limit": "Attendez 15 à 30 minutes.",
+      "region": "Configurez un proxy dans une région où {{site}} fonctionne.",
+      "network": "Vérifiez votre connexion internet.",
+      "disk-full": "Libérez de l’espace disque.",
+      "folder-access": "Autorisez l’écriture dans le dossier de téléchargement.",
+      "tool": "Redémarrez VidBeep pour réinstaller les outils de téléchargement."
+    }
   },
   "error": {
     "title": "Un problème est survenu",
@@ -721,6 +763,9 @@
     "groupOther_many": "{{count}} autres",
     "groupOther_other": "{{count}} autres",
     "postTitle": "Publication {{id}}",
+    "groupPaused_one": "{{count}} en pause",
+    "groupPaused_many": "{{count}} en pause",
+    "groupPaused_other": "{{count}} en pause",
     "postItems_one": "{{count}} élément",
     "postItems_many": "{{count}} d'éléments",
     "postItems_other": "{{count}} éléments"
@@ -874,7 +919,7 @@
     "launchAtLoginDescription": "Ouvrez VidBeep automatiquement après vous être connecté à votre ordinateur",
     "launchAtLoginUnsupported": "Le lancement automatique n'est disponible que sur macOS et Windows",
     "enableDownloadNotifications": "Notifications de téléchargement",
-    "enableDownloadNotificationsDescription": "Afficher une notification système lorsqu’un téléchargement est terminé",
+    "enableDownloadNotificationsDescription": "Afficher une notification système lorsqu’un téléchargement est terminé ou qu’un groupe de téléchargements se met en pause",
     "downloadWithoutChannelSubfolders": "Enregistrer les vidéos sans sous-dossiers de chaîne",
     "downloadWithoutChannelSubfoldersDescription": "Enregistrez les téléchargements vidéo simples directement dans le dossier Videos au lieu de créer un sous-dossier par chaîne",
     "downloadSubtitles": "Télécharger les sous-titres",
@@ -2724,8 +2769,7 @@
     "onlyFansChatMissing": "Associez la conversation OnlyFans du créateur pour vérifier les sections Messages, Galerie, Ouverts, Achetés, Photos et Vidéos."
   },
   "mapAutoDownload": {
-    "label": "Télécharger les nouveaux médias après la recherche de publications",
-    "started": "Téléchargement des nouveaux médias de {{owner}}"
+    "label": "Télécharger les nouveaux médias après la recherche de publications"
   },
   "curation": {
     "title": "Images d’entraînement",
@@ -3100,6 +3144,7 @@
     "reason_network": "Vérifiez votre connexion réseau.",
     "reason_session": "Reconnectez-vous au site.",
     "reason_rate": "Le site limite le nombre de requêtes. Réessayez plus tard.",
+    "reason_repeated": "Plusieurs téléchargements de suite ont échoué pour la même raison. Consultez la raison dans Accueil, puis réessayez.",
     "reason_unavailable": "Vérifiez que la source est toujours disponible.",
     "reason_interrupted": "Le lot a été interrompu. Vérifiez la progression avant de reprendre.",
     "included": "Tout est inclus",

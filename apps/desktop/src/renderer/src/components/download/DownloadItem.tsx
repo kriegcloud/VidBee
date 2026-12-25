@@ -63,6 +63,7 @@ import { useCachedThumbnail } from '../../hooks/use-cached-thumbnail'
 import type { DownloadSelectionModifiers } from '../../hooks/use-download-selection'
 import { useRowThumbnail } from '../../hooks/use-row-thumbnail'
 import { useVideoHeight } from '../../hooks/use-video-height'
+import { isPausedRecord } from '../../lib/DownloadNotices.model'
 import { downloadFailureGuidance } from '../../lib/download-error-guidance'
 import { rememberDownloadListFocus } from '../../lib/download-list-focus'
 import { ipcServices } from '../../lib/ipc'
@@ -695,7 +696,7 @@ export function DownloadItem({
     toast.success(t('transcript.player.playlist.addedCount', { count: added }))
   }
 
-  const isPausedDownload = download.subStatus === 'paused' || download.internalStatus === 'paused'
+  const isPausedDownload = isPausedRecord(download)
 
   const getStatusIcon = () => {
     switch (download.status) {

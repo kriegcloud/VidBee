@@ -137,7 +137,11 @@
     "downloadBtn": "Загрузить",
     "downloadPending": "Ожидание",
     "downloadQueue": "Очередь загрузки",
-    "queueProgress": "{{finished}} из {{total}} завершено · {{active}} активно",
+    "queueProgress": "{{finished}} из {{total}} завершено",
+    "queueActive_one": "активно: {{count}}",
+    "queueActive_few": "активно: {{count}}",
+    "queueActive_many": "активно: {{count}}",
+    "queueActive_other": "активно: {{count}}",
     "stopAllJobs": "Остановить все задания",
     "stopAllConfirmTitle": "Остановить все загрузки?",
     "stopAllConfirmDescription_one": "Будет отменена {{count}} активная или ожидающая загрузка. Готовые файлы останутся на диске.",
@@ -277,6 +281,7 @@
     "cookiesSetupDialogTitle": "Настроить cookies",
     "cookiesSetupNeeded": "Для этой загрузки нужна авторизованная сессия. Настройте cookies и повторите попытку.",
     "errorGuidance": {
+      "browserCheck": "Этот сайт проверяет, что браузером пользуется человек. Откройте его в браузере, дождитесь загрузки публикаций и повторите попытку.",
       "rateLimited": "Сайт получает слишком много запросов. Подождите несколько минут и повторите попытку.",
       "geoBlocked": "Этот материал недоступен в вашем регионе. Укажите прокси в настройках и повторите попытку.",
       "notFound": "Материал по этой ссылке больше недоступен. Откройте ссылку в браузере и проверьте её.",
@@ -339,6 +344,46 @@
     "mappingQueueSummary": "Выполняется: {{running}} · в очереди: {{queued}}",
     "mappingQueueMore": "Показать ещё {{count}}",
     "mappingQueueLess": "Свернуть"
+  },
+  "downloadNotice": {
+    "paused": "На паузе: {{reason}}",
+    "resumeDetail": "{{step}} Затем продолжите загрузку.",
+    "retryDetail_one": "Ошибок: {{count}}. {{step}} Затем повторите загрузку.",
+    "retryDetail_few": "Ошибок: {{count}}. {{step}} Затем повторите загрузку.",
+    "retryDetail_many": "Ошибок: {{count}}. {{step}} Затем повторите загрузку.",
+    "retryDetail_other": "Ошибок: {{count}}. {{step}} Затем повторите загрузку.",
+    "different": "Загрузки не удались по разным причинам",
+    "seeEach_one": "Ошибок: {{count}}. Откройте список, чтобы увидеть каждую причину.",
+    "seeEach_few": "Ошибок: {{count}}. Откройте список, чтобы увидеть каждую причину.",
+    "seeEach_many": "Ошибок: {{count}}. Откройте список, чтобы увидеть каждую причину.",
+    "seeEach_other": "Ошибок: {{count}}. Откройте список, чтобы увидеть каждую причину.",
+    "openSite": "Открыть {{site}}",
+    "dismiss": "Скрыть",
+    "yourBrowser": "браузере",
+    "resumeFailed": "Не удалось снова запустить загрузки",
+    "startFailed": "Не удалось начать новые загрузки от {{owner}}",
+    "attention": "Загрузка требует вашего внимания",
+    "reason": {
+      "browser-check": "{{site}} требует проверку браузера",
+      "cookies": "{{site}} требует вход",
+      "rate-limit": "{{site}} ограничивает количество загрузок",
+      "region": "{{site}} недоступен в вашем регионе",
+      "network": "Нет связи с {{site}}",
+      "disk-full": "Диск заполнен",
+      "folder-access": "VidBeep не может записать в папку загрузок",
+      "tool": "Не хватает инструмента загрузки",
+      "other": "Загрузки постоянно завершаются ошибкой"
+    },
+    "step": {
+      "browser-check": "Откройте {{site}} в {{browser}} и дождитесь загрузки публикаций.",
+      "cookies": "Настройте cookies для {{site}}.",
+      "rate-limit": "Подождите 15–30 минут.",
+      "region": "Настройте прокси в регионе, где работает {{site}}.",
+      "network": "Проверьте подключение к интернету.",
+      "disk-full": "Освободите место на диске.",
+      "folder-access": "Разрешите запись в папку загрузок.",
+      "tool": "Перезапустите VidBeep, чтобы заново установить инструменты загрузки."
+    }
   },
   "error": {
     "title": "Что-то пошло не так",
@@ -752,6 +797,10 @@
     "groupOther_many": "прочие: {{count}}",
     "groupOther_other": "прочие: {{count}}",
     "postTitle": "Публикация {{id}}",
+    "groupPaused_one": "на паузе: {{count}}",
+    "groupPaused_few": "на паузе: {{count}}",
+    "groupPaused_many": "на паузе: {{count}}",
+    "groupPaused_other": "на паузе: {{count}}",
     "postItems_one": "{{count}} элемент",
     "postItems_few": "{{count}} элемента",
     "postItems_many": "{{count}} элементов",
@@ -907,7 +956,7 @@
     "launchAtLoginDescription": "Автоматически открывать VidBeep после входа в систему",
     "launchAtLoginUnsupported": "Автозапуск доступен только в macOS и Windows",
     "enableDownloadNotifications": "Уведомления о загрузке",
-    "enableDownloadNotificationsDescription": "Показывать системное уведомление, когда загрузка завершена",
+    "enableDownloadNotificationsDescription": "Показывать системное уведомление, когда загрузка завершена или группа загрузок встала на паузу",
     "downloadWithoutChannelSubfolders": "Сохранять видео без подпапок канала",
     "downloadWithoutChannelSubfoldersDescription": "Сохранять одиночные загрузки видео прямо в папку Videos, не создавая подпапку канала",
     "downloadSubtitles": "Скачивать субтитры",
@@ -2775,8 +2824,7 @@
     "onlyFansChatMissing": "Привяжите чат автора в OnlyFans, чтобы проверить разделы «Сообщения», «Галерея», «Открытые», «Купленные», «Фото» и «Видео»."
   },
   "mapAutoDownload": {
-    "label": "Скачивать новые медиа после поиска публикаций",
-    "started": "Скачиваются новые медиа от {{owner}}"
+    "label": "Скачивать новые медиа после поиска публикаций"
   },
   "curation": {
     "title": "Изображения для обучения",
@@ -3151,6 +3199,7 @@
     "reason_network": "Проверьте подключение к сети.",
     "reason_session": "Снова войдите на сайт.",
     "reason_rate": "Сайт ограничивает число запросов. Повторите попытку позже.",
+    "reason_repeated": "Несколько загрузок подряд не удались по одной и той же причине. Посмотрите причину на главной странице и повторите попытку.",
     "reason_unavailable": "Убедитесь, что источник по-прежнему доступен.",
     "reason_interrupted": "Пакетная загрузка прервана. Перед возобновлением проверьте ход загрузки.",
     "included": "Включены все варианты",

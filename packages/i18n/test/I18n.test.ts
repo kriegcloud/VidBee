@@ -41,7 +41,7 @@ const textKeys = (dictionary: TranslationObject, prefix = ""): string[] =>
 const bareInsertions = (dictionary: TranslationObject): string[] =>
   A.flatMap(R.values(dictionary), (value) => {
     if (typeof value !== "string") return bareInsertions(value);
-    const bare = /(?<!\u2068)\{\{(?:error|message|title|name|file|size|received|ram|gpu)\}\}/;
+    const bare = /(?<!\u2068)\{\{(?:error|message|title|name|owner|file|size|received|ram|gpu)\}\}/;
     return bare.test(value) ? [value] : [];
   });
 

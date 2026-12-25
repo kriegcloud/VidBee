@@ -1318,6 +1318,25 @@ const uiQaAddedSites: ReadonlyArray<{ readonly procedure: string; readonly site:
   { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 432, "invoke") },
 ];
 // CENSUS-QA-END
+// 2026-12-25 (download-failure-notices): failed downloads show in the list and no longer raise a
+// toast, so the event hook loses its toast and cookie prompt code, and the list, its rows and the
+// main process gain imports. These ranges use the coordinates after the interface fixes above. The
+// existing calls did not change.
+const shiftFailureNoticeSite = shiftSite([
+  [mainSite, 65, 1128, 5],
+  [mainSite, 1173, 99_999, 10],
+  [downloadItemSite, 60, 99_999, 1],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 98, 99_999, 6],
+  [mappingHistorySite, 90, 205, 2],
+  [mappingHistorySite, 206, 271, 9],
+  [mappingHistorySite, 272, 99_999, 1],
+  [`${rendererRoot}hooks/use-download-events.ts`, 26, 164, -7],
+  [`${rendererRoot}hooks/use-download-events.ts`, 208, 99_999, -38],
+  [`${rendererRoot}lib/map-auto-download.ts`, 97, 97, 7],
+  [`${rendererRoot}lib/map-auto-download.ts`, 107, 145, 5],
+  [`${rendererRoot}lib/map-auto-download.ts`, 146, 163, 6],
+  [`${rendererRoot}lib/map-auto-download.ts`, 164, 173, 4],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1347,7 +1366,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 147, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 153, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
@@ -1382,6 +1401,11 @@ const mappingQueueRendererSites = [
   { procedure: "History.GetHistoryById", site: anchor(mappingHistorySite, 562, "invoke") },
   { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 518, "invoke") },
   { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 567, "invoke") },
+  // 2026-12-25 (download-failure-notices): the notice opens the site for its browser check.
+  {
+    procedure: "Files.OpenExternal",
+    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 85, "invoke"),
+  },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.
   { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 39, "invoke") },
@@ -1742,7 +1766,9 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               ...expectedRow,
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(
-                A.map(expectedRow.producer, (site) => shiftUiSweepSite(shiftPartySite(shiftMappingQueueSite(site))))
+                A.map(expectedRow.producer, (site) =>
+                  shiftFailureNoticeSite(shiftUiSweepSite(shiftPartySite(shiftMappingQueueSite(site))))
+                )
               ),
               renderer: uniqueSorted([
                 ...A.map(
@@ -1760,11 +1786,11 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
                     ),
                     (site) => !isRemovedProfileLookup(site)
                   ),
-                  (site) => shiftUiI18nSite(uiQaSite(shiftUiSweepSite(site)))
+                  (site) => shiftFailureNoticeSite(shiftUiI18nSite(uiQaSite(shiftUiSweepSite(site))))
                 ),
                 ...A.map(
                   A.filter(uiQaAddedSites, (entry) => entry.procedure === row.procedure),
-                  (entry) => shiftUiI18nSite(entry.site)
+                  (entry) => shiftFailureNoticeSite(shiftUiI18nSite(entry.site))
                 ),
               ]),
             };

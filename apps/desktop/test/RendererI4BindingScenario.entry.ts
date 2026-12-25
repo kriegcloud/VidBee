@@ -4432,8 +4432,8 @@ if (
     const errors = [...document.querySelectorAll('[data-sonner-toast][data-type="error"]')]
     assert.deepEqual(
       errors.map((toast) => toast.textContent),
-      // Pinned change 2026-12-25 (fix/ui-qa-home): an unknown error names a next step.
-      [i18n.t(selectedApp ? 'download.errorGuidance.unknown' : 'notifications.downloadFailed')]
+      // The base revision still raised a toast; now the list shows the failure.
+      selectedApp ? [] : [i18n.t('notifications.downloadFailed')]
     )
     record('mounted-observation', 'combined-prefix', prefixTrace)
     const beforeLateHydration = hydrationIds.length
@@ -4716,7 +4716,18 @@ if (
       sendRetryEvent(2, { _tag: 'Queued', item: cookieRetry }, 'download:queued', cookieRetry)
       sendRetryEvent(3, { _tag: 'Error', ...retryError }, 'download:error', retryError)
     })
-    assert.equal(store.get(cookieSetupAutoPromptedAtom), true)
+    assert.equal(active(cookieRetry.id)?.status, 'error')
+    // The base revision opened the setup by itself; now only its button does.
+    assert.equal(store.get(cookieSetupAutoPromptedAtom), !selectedApp)
+    if (selectedApp) {
+      assert.equal(store.get(cookieSetupRequestAtom), null, 'A failure opens no window by itself')
+      await flush(() =>
+        store.set(cookieSetupRequestAtom, {
+          downloadId: cookieRetry.id,
+          failureKind: 'macos-files-permission'
+        })
+      )
+    }
     assert.equal(store.get(cookieSetupRequestAtom)?.downloadId, cookieRetry.id)
     assert.equal(store.get(cookieSetupRequestAtom)?.failureKind, 'macos-files-permission')
     assert(document.body.textContent.includes(i18n.t('download.cookiesSetupDialogTitle')))

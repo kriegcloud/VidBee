@@ -137,7 +137,9 @@
     "downloadBtn": "ダウンロード",
     "downloadPending": "保留中",
     "downloadQueue": "ダウンロードキュー",
-    "queueProgress": "{{finished}} / {{total}} 件完了 · {{active}} 件実行中",
+    "queueProgress": "{{finished}} / {{total}} 件完了",
+    "queueActive_one": "{{count}} 件実行中",
+    "queueActive_other": "{{count}} 件実行中",
     "stopAllJobs": "すべてのジョブを停止",
     "stopAllConfirmTitle": "すべてのダウンロードを停止しますか？",
     "stopAllConfirmDescription_one": "実行中または待機中のダウンロード {{count}} 件をキャンセルします。完了したファイルはディスクに残ります。",
@@ -271,6 +273,7 @@
     "cookiesSetupDialogTitle": "Cookie を設定",
     "cookiesSetupNeeded": "このダウンロードにはログイン中のセッションが必要です。Cookie を設定してから再試行してください。",
     "errorGuidance": {
+      "browserCheck": "このサイトは、人がブラウザーを操作しているか確認します。お使いのブラウザーで開き、投稿が表示されるまで待ってから再試行してください。",
       "rateLimited": "サイトへのリクエストが多すぎます。数分待ってから再試行してください。",
       "geoBlocked": "このメディアはお住まいの地域では利用できません。設定でプロキシを指定してから再試行してください。",
       "notFound": "このリンクのメディアは利用できなくなりました。ブラウザーでリンクを開いて確認してください。",
@@ -327,6 +330,42 @@
     "mappingQueueSummary": "実行中 {{running}} · 待機中 {{queued}}",
     "mappingQueueMore": "さらに {{count}} 件を表示",
     "mappingQueueLess": "表示を減らす"
+  },
+  "downloadNotice": {
+    "paused": "一時停止中：{{reason}}",
+    "resumeDetail": "{{step}}その後、再開してください。",
+    "retryDetail_one": "{{count}} 件失敗しました。{{step}}その後、再試行してください。",
+    "retryDetail_other": "{{count}} 件失敗しました。{{step}}その後、再試行してください。",
+    "different": "さまざまな理由でダウンロードに失敗しました",
+    "seeEach_one": "{{count}} 件失敗しました。リストを開くと、それぞれの理由を確認できます。",
+    "seeEach_other": "{{count}} 件失敗しました。リストを開くと、それぞれの理由を確認できます。",
+    "openSite": "{{site}} を開く",
+    "dismiss": "閉じる",
+    "yourBrowser": "お使いのブラウザー",
+    "resumeFailed": "ダウンロードを再開できませんでした",
+    "startFailed": "{{owner}} の新しいダウンロードを開始できませんでした",
+    "attention": "確認が必要なダウンロードがあります",
+    "reason": {
+      "browser-check": "{{site}} がブラウザーの確認を求めています",
+      "cookies": "{{site}} にはログインが必要です",
+      "rate-limit": "{{site}} がダウンロード数を制限しています",
+      "region": "{{site}} はお住まいの地域では利用できません",
+      "network": "{{site}} に接続できません",
+      "disk-full": "ディスクの空き容量がありません",
+      "folder-access": "VidBeep がダウンロードフォルダーに書き込めません",
+      "tool": "ダウンロードツールが見つかりません",
+      "other": "ダウンロードの失敗が続いています"
+    },
+    "step": {
+      "browser-check": "{{browser}} で {{site}} を開き、投稿が表示されるまで待ってください。",
+      "cookies": "{{site}} の Cookie を設定してください。",
+      "rate-limit": "15～30 分待ってください。",
+      "region": "{{site}} を利用できる地域のプロキシを設定してください。",
+      "network": "インターネット接続を確認してください。",
+      "disk-full": "ディスクの空き容量を増やしてください。",
+      "folder-access": "ダウンロードフォルダーを書き込み可能にしてください。",
+      "tool": "VidBeep を再起動して、ダウンロードツールを再インストールしてください。"
+    }
   },
   "error": {
     "title": "問題が発生しました",
@@ -690,6 +729,8 @@
     "groupOther_one": "その他 {{count}} 件",
     "groupOther_other": "その他 {{count}} 件",
     "postTitle": "投稿 {{id}}",
+    "groupPaused_one": "{{count}} 件一時停止中",
+    "groupPaused_other": "{{count}} 件一時停止中",
     "postItems_one": "{{count}} 件",
     "postItems_other": "{{count}} 件"
   },
@@ -841,7 +882,7 @@
     "launchAtLoginDescription": "コンピューターにサインインした後、VidBeep を自動的に開きます",
     "launchAtLoginUnsupported": "自動起動は macOS と Windows でのみ利用できます",
     "enableDownloadNotifications": "ダウンロード通知",
-    "enableDownloadNotificationsDescription": "ダウンロードが完了したときにシステム通知を表示します",
+    "enableDownloadNotificationsDescription": "ダウンロードが完了したとき、またはダウンロードのグループが一時停止したときにシステム通知を表示します",
     "downloadWithoutChannelSubfolders": "チャンネルのサブフォルダーを作らずに動画を保存",
     "downloadWithoutChannelSubfoldersDescription": "単一動画のダウンロードをチャンネル用サブフォルダーではなく Videos フォルダーに直接保存します",
     "downloadSubtitles": "字幕をダウンロード",
@@ -2673,8 +2714,7 @@
     "onlyFansChatMissing": "「メッセージ」「ギャラリー」「開封済み」「購入済み」「写真」「動画」を確認するには、クリエイターの OnlyFans チャットを関連付けてください。"
   },
   "mapAutoDownload": {
-    "label": "投稿の確認後に新しいメディアをダウンロード",
-    "started": "{{owner}} の新しいメディアをダウンロード中"
+    "label": "投稿の確認後に新しいメディアをダウンロード"
   },
   "curation": {
     "title": "学習用画像",
@@ -3158,6 +3198,7 @@
     "reason_network": "ネットワーク接続を確認してください。",
     "reason_session": "サイトに再度ログインしてください。",
     "reason_rate": "サイトがリクエスト数を制限しています。しばらくしてからもう一度お試しください。",
+    "reason_repeated": "同じ理由でダウンロードが続けて失敗しました。ホームで理由を確認してから、もう一度お試しください。",
     "reason_unavailable": "ダウンロード元が引き続き利用できるか確認してください。",
     "reason_interrupted": "一括ダウンロードが中断されました。再開する前に進捗を確認してください。",
     "included": "すべて含む",

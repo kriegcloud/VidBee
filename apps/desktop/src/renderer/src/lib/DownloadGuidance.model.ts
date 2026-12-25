@@ -25,6 +25,7 @@ import { cookieFailureGuidanceCopy } from "../components/download/DownloadParseE
  * @since 0.0.0
  */
 export const DownloadErrorGuidance = LiteralKit([
+  "download.errorGuidance.browserCheck",
   "download.errorGuidance.rateLimited",
   "download.errorGuidance.geoBlocked",
   "download.errorGuidance.notFound",
@@ -45,6 +46,10 @@ type GuidanceKey = typeof DownloadErrorGuidance.Type;
 
 /** Texts that say more than the failure category. The first included pattern wins. */
 const TEXT_RULES: ReadonlyArray<{ readonly key: GuidanceKey; readonly patterns: ReadonlyArray<string> }> = [
+  {
+    key: "download.errorGuidance.browserCheck",
+    patterns: ["cloudflare challenge", "cloudflare captcha", "challengeerror"],
+  },
   { key: "download.errorGuidance.formatUnavailable", patterns: ["requested format is not available"] },
   {
     key: "download.errorGuidance.drm",

@@ -137,7 +137,9 @@
     "downloadBtn": "Herunterladen",
     "downloadPending": "Ausstehend",
     "downloadQueue": "Download-Warteschlange",
-    "queueProgress": "{{finished}} / {{total}} abgeschlossen · {{active}} aktiv",
+    "queueProgress": "{{finished}} / {{total}} abgeschlossen",
+    "queueActive_one": "{{count}} aktiv",
+    "queueActive_other": "{{count}} aktiv",
     "stopAllJobs": "Alle Aufträge stoppen",
     "stopAllConfirmTitle": "Alle Downloads stoppen?",
     "stopAllConfirmDescription_one": "Dadurch wird {{count}} aktiver oder wartender Download abgebrochen. Fertige Dateien bleiben auf dem Datenträger.",
@@ -271,6 +273,7 @@
     "cookiesSetupDialogTitle": "Cookies einrichten",
     "cookiesSetupNeeded": "Dieser Download braucht eine angemeldete Sitzung. Richten Sie Cookies ein und versuchen Sie es erneut.",
     "errorGuidance": {
+      "browserCheck": "Diese Website prüft, ob ein Mensch den Browser benutzt. Öffnen Sie sie in Ihrem Browser, warten Sie, bis die Beiträge laden, und versuchen Sie es dann erneut.",
       "rateLimited": "Die Website erhält zu viele Anfragen. Warten Sie einige Minuten und versuchen Sie es dann erneut.",
       "geoBlocked": "Dieses Medium ist in Ihrer Region nicht verfügbar. Richten Sie in den Einstellungen einen Proxy ein und versuchen Sie es erneut.",
       "notFound": "Das Medium ist unter diesem Link nicht mehr verfügbar. Öffnen Sie den Link im Browser, um ihn zu prüfen.",
@@ -327,6 +330,42 @@
     "mappingQueueSummary": "{{running}} aktiv · {{queued}} wartend",
     "mappingQueueMore": "{{count}} weitere anzeigen",
     "mappingQueueLess": "Weniger anzeigen"
+  },
+  "downloadNotice": {
+    "paused": "Pausiert: {{reason}}",
+    "resumeDetail": "{{step}} Setzen Sie dann fort.",
+    "retryDetail_one": "{{count}} fehlgeschlagen. {{step}} Versuchen Sie es dann erneut.",
+    "retryDetail_other": "{{count}} fehlgeschlagen. {{step}} Versuchen Sie es dann erneut.",
+    "different": "Downloads sind aus verschiedenen Gründen fehlgeschlagen",
+    "seeEach_one": "{{count}} fehlgeschlagen. Öffnen Sie die Liste, um jeden Grund zu sehen.",
+    "seeEach_other": "{{count}} fehlgeschlagen. Öffnen Sie die Liste, um jeden Grund zu sehen.",
+    "openSite": "{{site}} öffnen",
+    "dismiss": "Ausblenden",
+    "yourBrowser": "Ihrem Browser",
+    "resumeFailed": "Die Downloads konnten nicht neu gestartet werden",
+    "startFailed": "Die neuen Downloads von {{owner}} konnten nicht gestartet werden",
+    "attention": "Ein Download braucht Ihre Aufmerksamkeit",
+    "reason": {
+      "browser-check": "{{site}} verlangt eine Browserprüfung",
+      "cookies": "{{site}} verlangt eine Anmeldung",
+      "rate-limit": "{{site}} begrenzt die Anzahl der Downloads",
+      "region": "{{site}} ist in Ihrer Region nicht verfügbar",
+      "network": "{{site}} ist nicht erreichbar",
+      "disk-full": "Der Datenträger ist voll",
+      "folder-access": "VidBeep kann nicht in den Download-Ordner schreiben",
+      "tool": "Ein Download-Werkzeug fehlt",
+      "other": "Die Downloads schlagen wiederholt fehl"
+    },
+    "step": {
+      "browser-check": "Öffnen Sie {{site}} in {{browser}}, bis die Beiträge laden.",
+      "cookies": "Richten Sie Cookies für {{site}} ein.",
+      "rate-limit": "Warten Sie 15 bis 30 Minuten.",
+      "region": "Stellen Sie einen Proxy in einer Region ein, in der {{site}} funktioniert.",
+      "network": "Prüfen Sie Ihre Internetverbindung.",
+      "disk-full": "Geben Sie Speicherplatz frei.",
+      "folder-access": "Machen Sie den Download-Ordner beschreibbar.",
+      "tool": "Starten Sie VidBeep neu, um die Download-Werkzeuge erneut zu installieren."
+    }
   },
   "error": {
     "title": "Etwas ist schiefgelaufen",
@@ -690,6 +729,8 @@
     "groupOther_one": "{{count}} sonstiger",
     "groupOther_other": "{{count}} sonstige",
     "postTitle": "Beitrag {{id}}",
+    "groupPaused_one": "{{count}} pausiert",
+    "groupPaused_other": "{{count}} pausiert",
     "postItems_one": "{{count}} Element",
     "postItems_other": "{{count}} Elemente"
   },
@@ -841,7 +882,7 @@
     "launchAtLoginDescription": "VidBeep automatisch öffnen, nachdem Sie sich bei Ihrem Computer angemeldet haben",
     "launchAtLoginUnsupported": "Autostart ist nur unter macOS und Windows verfügbar",
     "enableDownloadNotifications": "Download-Benachrichtigungen",
-    "enableDownloadNotificationsDescription": "Zeige eine Systembenachrichtigung an, wenn ein Download abgeschlossen ist",
+    "enableDownloadNotificationsDescription": "Zeige eine Systembenachrichtigung an, wenn ein Download abgeschlossen ist oder eine Gruppe von Downloads pausiert",
     "downloadWithoutChannelSubfolders": "Videos ohne Kanal-Unterordner speichern",
     "downloadWithoutChannelSubfoldersDescription": "Speichere einzelne Video-Downloads direkt im Ordner Videos, statt einen Kanal-Unterordner zu erstellen",
     "downloadSubtitles": "Untertitel herunterladen",
@@ -2673,8 +2714,7 @@
     "onlyFansChatMissing": "Verknüpfe den OnlyFans-Chat des Creators, um Nachrichten, Galerie, Geöffnet, Gekauft, Fotos und Videos zu prüfen."
   },
   "mapAutoDownload": {
-    "label": "Neue Medien nach der Suche nach Beiträgen herunterladen",
-    "started": "Neue Medien von {{owner}} werden heruntergeladen"
+    "label": "Neue Medien nach der Suche nach Beiträgen herunterladen"
   },
   "curation": {
     "title": "Trainingsbilder",
@@ -3049,6 +3089,7 @@
     "reason_network": "Prüfe deine Netzwerkverbindung.",
     "reason_session": "Melde dich erneut auf der Website an.",
     "reason_rate": "Die Website begrenzt die Anzahl der Anfragen. Versuche es später erneut.",
+    "reason_repeated": "Mehrere Downloads hintereinander sind aus demselben Grund fehlgeschlagen. Sieh dir den Grund auf der Startseite an und versuche es dann erneut.",
     "reason_unavailable": "Prüfe, ob die Quelle noch verfügbar ist.",
     "reason_interrupted": "Der Stapel wurde unterbrochen. Prüfe den Fortschritt, bevor du fortfährst.",
     "included": "Alle enthalten",
