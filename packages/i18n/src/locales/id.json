@@ -1825,8 +1825,8 @@
       "playlist": {
         "title": "Daftar putar",
         "open": "Buka daftar putar",
-        "count_one": "{{count}} item",
-        "count_other": "{{count}} item",
+        "count_one": "{{count}} entri",
+        "count_other": "{{count}} entri",
         "empty": "Daftar putar Anda kosong",
         "emptyHint": "Putar unduhan atau tambahkan dari menu klik kanannya.",
         "add": "Tambahkan ke daftar putar",

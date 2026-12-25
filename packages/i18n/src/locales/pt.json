@@ -1825,9 +1825,9 @@
       "playlist": {
         "title": "Lista de reprodução",
         "open": "Abrir lista de reprodução",
-        "count_one": "{{count}} item",
-        "count_many": "{{count}} de itens",
-        "count_other": "{{count}} itens",
+        "count_one": "{{count}} elemento",
+        "count_many": "{{count}} de elementos",
+        "count_other": "{{count}} elementos",
         "empty": "A sua lista de reprodução está vazia",
         "emptyHint": "Reproduza um download ou adicione-o pelo menu de contexto.",
         "add": "Adicionar à lista de reprodução",
