@@ -131,6 +131,22 @@ export function normalize(value, roots = []) {
           location
         )
       }
+      // The app status names the system and the runtimes the app was built with. A system update or a
+      // new Electron release changes them without any change to the tool.
+      if ('electronVersion' in entry && entry.electronVersion !== '<electronVersion>') {
+        return walk(
+          Object.fromEntries(
+            Object.entries(entry).map(([field, item]) => [
+              field,
+              /^(osVersion|electronVersion|chromiumVersion|nodeVersion)$/.test(field)
+                ? `<${field}>`
+                : item
+            ])
+          ),
+          key,
+          location
+        )
+      }
       const fields = ffmpegMuxed(entry) ? withoutMuxedSizes(entry) : entry
       return Object.fromEntries(
         Object.entries(fields).map(([field, item]) => [

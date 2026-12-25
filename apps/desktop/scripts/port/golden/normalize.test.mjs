@@ -49,6 +49,29 @@ test('an event cursor keeps its run and loses only its position', () => {
   })
 })
 
+test('the app status loses the versions of the system and keeps those of its tools', () => {
+  assert.deepEqual(
+    normalize({
+      version: '2.4.0',
+      platform: 'linux',
+      osVersion: 'Linux 7.3.10',
+      electronVersion: '43.8.10',
+      chromiumVersion: '150.0.7871.250',
+      nodeVersion: '24.22.1',
+      ytDlp: { nodeVersion: '22.23.4' }
+    }),
+    {
+      version: '2.4.0',
+      platform: 'linux',
+      osVersion: '<osVersion>',
+      electronVersion: '<electronVersion>',
+      chromiumVersion: '<chromiumVersion>',
+      nodeVersion: '<nodeVersion>',
+      ytDlp: { nodeVersion: '22.23.4' }
+    }
+  )
+})
+
 test('only ffmpeg-muxed file sizes are replaced, with every other media fact kept', () => {
   const muxed = {
     output: {
