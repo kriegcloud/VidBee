@@ -1,9 +1,11 @@
 import { RemoteImageProvider } from '@renderer/components/ui/remote-image'
 import { TitleBar } from '@renderer/components/ui/title-bar'
 import { Matches, RouterContextProvider, useLocation } from '@tanstack/react-router'
+import { DirectionProvider } from '@vidbee/ui/components/ui/direction'
 import { ShapeProvider } from '@vidbee/ui/lib/shape-context'
 import { ThemeProvider } from 'next-themes'
 import { type ComponentType, type PropsWithChildren, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ErrorBoundary } from './components/error/ErrorBoundary'
 import { KernelPreparationScreen } from './components/kernel/KernelPreparationScreen'
 import { desktopRouter } from './router'
@@ -55,16 +57,20 @@ function KernelGate() {
  * Provide global renderer boundaries and theme state.
  */
 function App() {
+  const { i18n } = useTranslation()
+
   return (
-    <ErrorBoundary>
-      <ThemeProviderWithChildren attribute="class" defaultTheme="system" enableSystem>
-        <ShapeProvider defaultShape="rounded">
-          <RemoteImageProvider>
-            <KernelGate />
-          </RemoteImageProvider>
-        </ShapeProvider>
-      </ThemeProviderWithChildren>
-    </ErrorBoundary>
+    <DirectionProvider direction={i18n.dir()}>
+      <ErrorBoundary>
+        <ThemeProviderWithChildren attribute="class" defaultTheme="system" enableSystem>
+          <ShapeProvider defaultShape="rounded">
+            <RemoteImageProvider>
+              <KernelGate />
+            </RemoteImageProvider>
+          </ShapeProvider>
+        </ThemeProviderWithChildren>
+      </ErrorBoundary>
+    </DirectionProvider>
   )
 }
 

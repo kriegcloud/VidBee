@@ -22,6 +22,7 @@ import {
   type SetStateAction,
 } from "react";
 import { animate, motion, useReducedMotion } from "framer-motion";
+import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/cn";
 import { spring } from "../../lib/springs";
 import { useIcon, type IconComponent } from "../../lib/icon-context";
@@ -33,6 +34,7 @@ import {
   useRegisterFluidHoverItem,
   type UseFluidHoverReturn,
 } from "../../hooks/use-fluid-hover";
+import { useDirection } from "./direction";
 import { ScrollArea } from "./scroll-area";
 import {
   FluidHoverHighlight,
@@ -754,6 +756,7 @@ const CommandMenuInput = forwardRef<HTMLInputElement, CommandMenuInputProps>(
     { className, placeholder = "Type a command or search…", icon, onKeyDown, ...props },
     ref
   ) => {
+    const direction = useDirection();
     const SearchIcon = useIcon("search");
     const Icon = icon === undefined ? SearchIcon : icon;
     const sizeClasses = useSize();
@@ -780,7 +783,7 @@ const CommandMenuInput = forwardRef<HTMLInputElement, CommandMenuInputProps>(
           e.preventDefault();
           const count = tabs.tabs.length;
           const current = tabs.tabs.findIndex((tab) => tab.value === tabs.value);
-          const step = e.key === "ArrowRight" ? 1 : -1;
+          const step = (e.key === "ArrowRight") === (direction === "ltr") ? 1 : -1;
           const next = ((current === -1 ? 0 : current) + step + count) % count;
           const nextTab = tabs.tabs[next];
           if (nextTab) tabs.onValueChange(nextTab.value);
@@ -902,6 +905,7 @@ const CommandMenuTabs = forwardRef<HTMLDivElement, CommandMenuTabsProps>(
   ({ tabs, value, onValueChange, className, children, ...props }, ref) => {
     const sizeClasses = useSize();
     const compact = sizeClasses.variant === "compact";
+    const { t } = useTranslation();
     const { tabsRef, setTabsMounted } = useCommandMenu();
     const selectedIndex = Math.max(
       0,
@@ -951,7 +955,7 @@ const CommandMenuTabs = forwardRef<HTMLDivElement, CommandMenuTabsProps>(
               const tab = tabs[index];
               if (tab) onValueChange(tab.value);
             }}
-            aria-label="Filter results"
+            aria-label={t("controls.filterResults")}
           >
             {tabs.map((tab, index) => (
               <TabsSubtleItem key={tab.value} index={index} label={tab.label} icon={tab.icon} />
@@ -960,7 +964,7 @@ const CommandMenuTabs = forwardRef<HTMLDivElement, CommandMenuTabsProps>(
         </div>
         {children && (
           <TabsRowContext.Provider value={true}>
-            <div className="ml-auto flex shrink-0 items-center">{children}</div>
+            <div className="ms-auto flex shrink-0 items-center">{children}</div>
           </TabsRowContext.Provider>
         )}
       </div>
@@ -1051,7 +1055,7 @@ const CommandMenuList = forwardRef<HTMLDivElement, CommandMenuListProps>(
       // the end, which is why the footer draws no line of its own.
       <ScrollArea
         className="scroll-divider flex min-h-0 flex-1 flex-col border-t border-border/60 [&::before]:!-top-px"
-        viewportClassName="min-h-0 flex-1 [&>div[style]]:!block [&>div[style]]:!min-w-0 [--scroll-fade-size:32px] scroll-fade"
+        viewportClassName="min-h-0 flex-1 [&>div[style]]:!block [&>div[style]]:!min-w-0 [--scroll-fade-size:32px] scroll-fade overscroll-contain"
       >
         <div
           ref={(node) => {
@@ -1175,7 +1179,7 @@ const CommandMenuShortcut = forwardRef<HTMLElement, CommandMenuShortcutProps>(
       <kbd
         ref={ref}
         data-slot="command-menu-shortcut"
-        className={cn("ml-auto inline-flex shrink-0 items-center gap-0.5 align-middle font-sans", className)}
+        className={cn("ms-auto inline-flex shrink-0 items-center gap-0.5 align-middle font-sans", className)}
         {...props}
       >
         {caps.map((cap, i) => (
@@ -1378,16 +1382,16 @@ const CommandMenuFooter = forwardRef<HTMLDivElement, CommandMenuFooterProps>(
             {resolved.map((hint) => (
               <span key={hint.label} className="flex shrink-0 items-center gap-1.5">
                 <span>{hint.label}</span>
-                <CommandMenuShortcut keys={hint.keys} className="ml-0" />
+                <CommandMenuShortcut keys={hint.keys} className="ms-0" />
               </span>
             ))}
             {action !== null && (
               <span
                 data-slot="command-menu-footer-action"
-                className="ml-auto flex min-w-0 items-center gap-1.5 text-foreground"
+                className="ms-auto flex min-w-0 items-center gap-1.5 text-foreground"
               >
                 <span className="truncate">{action}</span>
-                <CommandMenuShortcut keys="enter" className="ml-0" />
+                <CommandMenuShortcut keys="enter" className="ms-0" />
               </span>
             )}
           </>
