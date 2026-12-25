@@ -19,6 +19,7 @@ import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { fileVersion } from '../parties/PartyEvidence'
 import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
+import type { Session } from '../parties/PartySession'
 import { fail, type Store, TextId } from '../parties/PartyStore'
 
 type Context = Parameters<Executor['run']>[0]
@@ -626,6 +627,44 @@ export const accountFiles = (db: Store, accountId: string, among = current) =>
     accountId
   )
 
+/**
+ * The files of a selection, and the items whose content is no longer the reviewed one.
+ *
+ * The first read of a file raises its version by one or joins it to a verified copy. Follow only that change, and
+ * only to the path that was read. Any other version difference means other content, which the user has not selected.
+ */
+const selectedFiles = Effect.fnUntraced(function* (
+  db: Store,
+  partyId: string,
+  items: readonly { readonly id: string; readonly version: number }[],
+  resolved: Session['resolved']
+) {
+  const files: File[] = []
+  const changed: string[] = []
+  for (const item of items) {
+    const read = resolved(item.id, item.version)
+    const file = yield* db.first(
+      File,
+      `${columns} JOIN gallery g ON g.item_id=c.id
+      WHERE ${current} AND g.party_id=? AND g.excluded=0 AND c.id=?
+      AND (?=0 OR c.version=?) AND (? IS NULL OR o.path=?)
+      ORDER BY o.saved DESC,o.id LIMIT 1`,
+      partyId,
+      read?.itemId ?? item.id,
+      read && read.itemId !== item.id ? 0 : 1,
+      read ? item.version + 1 : item.version,
+      read?.path ?? null,
+      read?.path ?? null
+    )
+    if (!file) {
+      changed.push(item.id)
+    } else if (!files.some((row) => row.id === file.id)) {
+      files.push(file)
+    }
+  }
+  return { files, changed }
+})
+
 const Handle = S.Struct({ site: S.String, handle: S.String })
 /** SQL: whether an account that is not joined with `a` has the name of `a` too. */
 export const commonName = `EXISTS(SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
@@ -766,38 +805,29 @@ export function makeMediaDestinations(
   const ask = io(choose)
   return {
     choose: ask,
-    check: Effect.fnUntraced(function* (db, { partyId, scope }) {
+    check: Effect.fnUntraced(function* (db, { partyId, scope }, resolved) {
       yield* db.one(TextId, 'SELECT id FROM party WHERE id=?', partyId)
       if ('accountId' in scope) {
         yield* accountKeys(db, partyId, scope.accountId)
+        return []
       }
+      return (yield* selectedFiles(db, partyId, scope.items, resolved)).changed
     }),
-    move: Effect.fnUntraced(function* (db, { partyId, scope }) {
+    move: Effect.fnUntraced(function* (db, { partyId, scope }, resolved) {
       const keys = 'accountId' in scope ? yield* accountKeys(db, partyId, scope.accountId) : []
+      const selected =
+        'items' in scope
+          ? yield* selectedFiles(db, partyId, scope.items, resolved)
+          : { files: [], changed: [] }
+      if (selected.changed.length > 0) {
+        return { moved: 0, cancelled: false, changed: selected.changed }
+      }
       const chosen = yield* PartyChosenPath
       const directory = Option.isSome(chosen) ? chosen.value : yield* ask
       if (!directory) {
         return { moved: 0, cancelled: true }
       }
-      let files: File[] = []
-      if ('accountId' in scope) {
-        files = [...(yield* accountFiles(db, scope.accountId))]
-      } else {
-        for (const item of scope.items) {
-          const file = yield* db.one(
-            File,
-            `${columns} JOIN gallery g ON g.item_id=c.id
-            WHERE ${current} AND g.party_id=? AND g.excluded=0 AND c.id=? AND c.version=?
-            ORDER BY o.saved DESC,o.id LIMIT 1`,
-            partyId,
-            item.id,
-            item.version
-          )
-          if (!files.some((row) => row.id === file.id)) {
-            files.push(file)
-          }
-        }
-      }
+      const files = 'accountId' in scope ? yield* accountFiles(db, scope.accountId) : selected.files
       yield* prepareFolder(directory)
       const leave = yield* leaveFolder(root, db, mover, partyId, keys, directory)
       const { moved, incomplete, committed, placed } = yield* moveFiles(

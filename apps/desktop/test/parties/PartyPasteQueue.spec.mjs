@@ -33,7 +33,13 @@ import { fromPromise } from '../LegacyRejectionTest.driver.js'
 const fixture = vi.hoisted(() => ({
   client: {},
   download: {},
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() }
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    loading: vi.fn(() => 'progress'),
+    dismiss: vi.fn()
+  }
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original()),
@@ -91,6 +97,7 @@ const Page = () => {
   usePartyPaste({ id: 'band', name: 'Northline' })
   return null
 }
+
 const paste = (text) => {
   const event = new Event('paste', { bubbles: true, cancelable: true })
   Object.defineProperty(event, 'clipboardData', {

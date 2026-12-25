@@ -290,3 +290,69 @@ it('says when a command did not reach the queue and keeps the run on screen', as
   )
   expect(button('pause')).toBeDefined()
 })
+
+it('explains known technical errors and keeps the original text as a detail', async () => {
+  const known = [
+    [
+      { message: 'RateLimited: VK is limiting requests from this network. Retry later.' },
+      'reason_limited'
+    ],
+    [
+      { message: 'Error: AuthRequired: X rejected the dedicated browser cookies.' },
+      'reason_signIn'
+    ],
+    [
+      {
+        message: 'Profile mapping stopped before traversal completed. Saved items were retained.',
+        state: 'partial'
+      },
+      'reason_stopped'
+    ],
+    [{ message: 'No media pins were found on this Pinterest page.' }, 'reason_nothing'],
+    [{ state: 'network' }, 'reason_network'],
+    [{ state: 'not-found' }, 'reason_missing']
+  ]
+  const label = { account: 'Fixture', site: null, category: 'posts', labelKey: null }
+  const failure = (id, part) => ({
+    id,
+    label,
+    code: part.state ? 'incomplete' : 'failed',
+    state: null,
+    message: null,
+    ...part
+  })
+  const errors = [
+    ...known.map(([part], id) => failure(id, part)),
+    failure(known.length, { message: 'Something new' }),
+    failure(known.length + 1, { state: 'network', label: null, code: 'failed' })
+  ]
+  fixture.client = {
+    'Parties.MapQueue': async () => ({
+      autoDownload: true,
+      queue: {
+        runId: 'run',
+        partyId: 'fixture',
+        url: null,
+        phase: 'finished',
+        total: 1,
+        processed: 1,
+        current: null,
+        stopping: false,
+        problem: null,
+        errorCount: errors.length,
+        errors
+      }
+    })
+  }
+  const { host } = await open('directory')
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(errors.length))
+  const rows = [...host.querySelectorAll('li')]
+  for (const [at, [{ message, state }, reason]] of known.entries()) {
+    const detail = message ?? state
+    expect(rows[at].textContent).toBe(`Fixture · posts · profileMapBatch.${reason}${detail}`)
+    expect(rows[at].querySelector('small').textContent).toBe(detail)
+  }
+  expect(rows.at(-2).textContent).toBe('Fixture · posts · Something new')
+  // The accounts of the party could not be read. That is not a message of a site.
+  expect(rows.at(-1).textContent).toBe('parties.error_network,parties.error_unavailable')
+})

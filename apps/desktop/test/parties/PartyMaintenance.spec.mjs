@@ -30,7 +30,7 @@ const fixture = Effect.fnUntraced(function* (ports = () => ({})) {
   const root = mkdtempSync(join(tmpdir(), 'vidbee-party-maintenance-'))
   const moves = []
   const destinations = {
-    check: () => Effect.void,
+    check: () => Effect.succeed([]),
     choose: Effect.succeed('/chosen'),
     move: Effect.fnUntraced(function* () {
       const move = { answer: yield* Deferred.make() }
@@ -468,6 +468,33 @@ it.live(
     expect(yield* Fiber.join(busy)).toMatchObject({ moved: 1 })
     expect(asked).toEqual([])
     expect(yield* host.moveMedia(input).pipe(Effect.timeout('5 seconds'))).toMatchObject({
+      cancelled: true
+    })
+    expect(asked).toEqual(['dialog'])
+  }, Effect.scoped),
+  30_000
+)
+
+it.live(
+  'reports changed files without a dialog and leaves the next one free',
+  Effect.fnUntraced(function* () {
+    const asked = []
+    let changed = ['item']
+    const { host } = yield* fixture((_, destinations) => ({
+      destinations: {
+        ...destinations,
+        check: () => Effect.succeed(changed),
+        choose: Effect.sync(() => {
+          asked.push('dialog')
+        })
+      }
+    }))
+    const selection = { partyId: input.partyId, scope: { items: [{ id: 'item', version: 1 }] } }
+    expect(yield* host.moveMedia(selection)).toEqual({ moved: 0, cancelled: false, changed })
+    expect(asked).toEqual([])
+    changed = []
+    expect(yield* host.moveMedia(selection).pipe(Effect.timeout('5 seconds'))).toEqual({
+      moved: 0,
       cancelled: true
     })
     expect(asked).toEqual(['dialog'])

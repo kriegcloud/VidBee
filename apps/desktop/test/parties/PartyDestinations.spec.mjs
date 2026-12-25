@@ -15,6 +15,7 @@ import { describe, expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
+import { vi } from 'vitest'
 import {
   assetKey,
   makeFileMover,
@@ -79,6 +80,8 @@ const fixture = async (check) => {
 }
 
 const account = { partyId: 'p', scope: { accountId: 'a' } }
+/** A session that verified no file. */
+const unverified = () => undefined
 it('moves a linked account, protects a collision, and redirects later posts and retries', () =>
   fixture(async ({ root, db, directory, file, target, make }) => {
     writeFileSync(target, 'unrelated')
@@ -86,7 +89,10 @@ it('moves a linked account, protects a collision, and redirects later posts and 
     const owner = make(async (from, to) => moved.push([from, to]))
     await Effect.runPromise(owner.nameImages(db))
     expect(moved).toEqual([])
-    expect(await Effect.runPromise(owner.move(db, account))).toEqual({ moved: 1, cancelled: false })
+    expect(await Effect.runPromise(owner.move(db, account, unverified))).toEqual({
+      moved: 1,
+      cancelled: false
+    })
     expect(readFileSync(target, 'utf8')).toBe('unrelated')
     expect(existsSync(file)).toBe(false)
     const path = moved[0][1]
@@ -110,7 +116,7 @@ it('moves just the selected asset and preserves unrelated account destinations',
   fixture(async ({ root, db, file, target, directory, make }) => {
     const owner = make(async () => {})
     const request = { partyId: 'p', scope: { items: [{ id: 'i', version: 1 }] } }
-    await Effect.runPromise(owner.move(db, request))
+    await Effect.runPromise(owner.move(db, request, unverified))
     expect(existsSync(file)).toBe(false)
     expect(readFileSync(target, 'utf8')).toBe('fixture')
     expect(routePartyTask(root, { input }).input.options.customDownloadPath).toBe(directory)
@@ -119,12 +125,58 @@ it('moves just the selected asset and preserves unrelated account destinations',
         .customDownloadPath
     ).toBeUndefined()
   }))
+const read = (db, path) =>
+  Effect.runPromise(db.number('SELECT count(*) n FROM occurrence WHERE path=?', path))
+it('follows a selected file through verification but never to other content', () =>
+  fixture(async ({ root, db, file, target, directory }) => {
+    const pick = vi.fn(async () => directory)
+    const owner = makeMediaDestinations(
+      root,
+      pick,
+      () => ({ input }),
+      async () => {}
+    )
+    const verified =
+      (itemId, path = file) =>
+      (id, version) =>
+        id === 'provisional' || (id === 'i' && version === 1) ? { itemId, path } : undefined
+    const move = (items, resolved) =>
+      Effect.runPromise(owner.move(db, { partyId: 'p', scope: { items } }, resolved))
+    const pinned = [{ id: 'i', version: 1 }]
+    const check = (items, resolved) =>
+      Effect.runPromise(owner.check(db, { partyId: 'p', scope: { items } }, resolved))
+    const unchanged = async (items, resolved, ids) => {
+      expect(await check(items, resolved)).toEqual(ids)
+      expect(await move(items, resolved)).toEqual({ moved: 0, cancelled: false, changed: ids })
+      expect(readFileSync(file, 'utf8')).toBe('fixture')
+      expect(existsSync(target)).toBe(false)
+      expect(pick).not.toHaveBeenCalled()
+    }
+    // Verification adds one to the version. A second change after it is an edit.
+    await Effect.runPromise(db.exec('UPDATE content SET version=3 WHERE id=?', 'i'))
+    await unchanged(pinned, verified('i'), ['i'])
+    await Effect.runPromise(db.exec('UPDATE content SET version=2 WHERE id=?', 'i'))
+    // Without a verification of this file, the newer version is a content change.
+    await unchanged(pinned, unverified, ['i'])
+    // A joined file moves only from the path that was read.
+    const joined = [{ id: 'provisional', version: 4 }]
+    await unchanged(joined, verified('i', '/elsewhere.jpg'), ['provisional'])
+    // One changed file keeps the others in place too, so the move can be reviewed as a whole.
+    await unchanged([...pinned, { id: 'gone', version: 1 }], verified('i'), ['gone'])
+    expect(await check([...pinned, ...joined], verified('i'))).toEqual([])
+    expect(await move([...pinned, ...joined], verified('i'))).toEqual({
+      moved: 1,
+      cancelled: false
+    })
+    expect(readFileSync(target, 'utf8')).toBe('fixture')
+    expect(await read(db, target)).toBe(1)
+  }))
 it('retains the original and removes the staged copy when the queue rejects relocation', () =>
   fixture(async ({ db, file, target, make }) => {
     const owner = make(async () => {
       throw new Error('in use')
     })
-    await expect(Effect.runPromise(owner.move(db, account))).rejects.toBeDefined()
+    await expect(Effect.runPromise(owner.move(db, account, unverified))).rejects.toBeDefined()
     expect(readFileSync(file, 'utf8')).toBe('fixture')
     expect(existsSync(target)).toBe(false)
   }))
@@ -150,7 +202,7 @@ it('uses a creator destination for linked conversation downloads', () =>
     await Effect.runPromise(
       db.exec("UPDATE account SET site='onlyfans',url='https://onlyfans.com/northline'")
     )
-    await Effect.runPromise(make(async () => {}).move(db, account))
+    await Effect.runPromise(make(async () => {}).move(db, account, unverified))
     const chat = 'https://onlyfans.com/my/chats/chat/123'
     const download = {
       kind: 'social-media',
@@ -167,7 +219,7 @@ it('keeps both versions when queue rollback cannot release the staged file', () 
     const owner = make(async () => {
       throw new QueueRollbackFailure('rollback failed')
     })
-    await expect(Effect.runPromise(owner.move(db, account))).rejects.toBeDefined()
+    await expect(Effect.runPromise(owner.move(db, account, unverified))).rejects.toBeDefined()
     expect(readFileSync(file, 'utf8')).toBe('fixture')
     expect(readFileSync(target, 'utf8')).toBe('fixture')
   }))
@@ -185,7 +237,7 @@ it('persists committed moves when another account file disappeared', () =>
         "INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state) VALUES ('lost','lost','a','a','posts','two','','other','task-output','supported')"
       )
     )
-    const result = await Effect.runPromise(make(async () => {}).move(db, account))
+    const result = await Effect.runPromise(make(async () => {}).move(db, account, unverified))
     expect(result).toEqual({ moved: 1, incomplete: 1, cancelled: false })
     expect(existsSync(file)).toBe(false)
     expect(readFileSync(target, 'utf8')).toBe('fixture')
@@ -198,7 +250,7 @@ it('sends a queued VK photo to the account destination', () =>
     await Effect.runPromise(
       db.exec("UPDATE account SET site='vk',handle='fixture_vk',url=?", profile)
     )
-    await Effect.runPromise(make(async () => {}).move(db, account))
+    await Effect.runPromise(make(async () => {}).move(db, account, unverified))
     const photo = {
       kind: 'vk-media',
       url: 'https://vk.com/photo-98765432101_42',
@@ -223,7 +275,7 @@ for (const scanned of [false, true]) {
           await store(present)
         }
       })
-      expect(await Effect.runPromise(owner.move(db, account))).toEqual({
+      expect(await Effect.runPromise(owner.move(db, account, unverified))).toEqual({
         moved: 1,
         cancelled: false
       })
@@ -249,7 +301,9 @@ it('never moves a file that changed after the drive got another number', () =>
     )
     await Effect.runPromise(db.exec('UPDATE occurrence SET stamp=?', former))
     writeFileSync(file, 'replacement')
-    await expect(Effect.runPromise(make(async () => {}).move(db, account))).rejects.toBeDefined()
+    await expect(
+      Effect.runPromise(make(async () => {}).move(db, account, unverified))
+    ).rejects.toBeDefined()
     expect(readFileSync(file, 'utf8')).toBe('replacement')
     expect(existsSync(target)).toBe(false)
   }))
@@ -1281,7 +1335,7 @@ describe('party folders', () => {
       const move = (accountId, directory) =>
         run(
           media
-            .move(db, { partyId: 'p', scope: { accountId } })
+            .move(db, { partyId: 'p', scope: { accountId } }, unverified)
             .pipe(Effect.provideService(PartyChosenPath, Option.some(directory)))
         )
       const [own, third, fourth] = ['own', 'third', 'fourth'].map((name) => join(root, name))
@@ -1511,7 +1565,7 @@ describe('party folders', () => {
         async () => {}
       )
       // The second one is the file that the account has from the start.
-      expect(await run(media.move(db, { partyId: 'p', scope: { accountId: 'a' } }))).toEqual({
+      expect(await run(media.move(db, account, unverified))).toEqual({
         moved: 2,
         cancelled: false,
         incomplete: 1
@@ -1541,7 +1595,7 @@ describe('party folders', () => {
         (id) => tasks[id],
         async () => {}
       )
-      expect(await run(media.move(db, { partyId: 'p', scope: { accountId: 'a' } }))).toMatchObject({
+      expect(await run(media.move(db, account, unverified))).toMatchObject({
         incomplete: 1
       })
       expect(await where('moved')).toBe(join(next, 'moved.mp4'))
@@ -1790,9 +1844,9 @@ describe('party folders', () => {
           window.change(db, { ...target, action: 'choose', moveExisting: true }),
           window.change(db, { ...target, action: 'choose', moveExisting: false }).pipe(preset),
           window.check(db, { ...target, action: 'choose', moveExisting: true }),
-          media.move(db, move),
-          media.move(db, move).pipe(preset),
-          media.check(db, move)
+          media.move(db, move, unverified),
+          media.move(db, move, unverified).pipe(preset),
+          media.check(db, move, unverified)
         ]
       }
       const refused = async (accountId, partyId, holder) => {

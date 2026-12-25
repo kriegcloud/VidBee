@@ -41,6 +41,39 @@ const errorText = (
   }
 }
 
+// The site readers and the Instagram scan report English technical text or a short code.
+const knownReasons = [
+  [/\bRateLimited:|^rate-limited$/, 'reason_limited'],
+  [/\bAuthRequired:|^auth-required$/, 'reason_signIn'],
+  [/mapping stopped before/, 'reason_stopped'],
+  [
+    /\b(X returned no downloadable posts|No media pins were found|No posts were found|No accessible Facebook photos)/,
+    'reason_nothing'
+  ],
+  [/^network$/, 'reason_network'],
+  [/^not-found$/, 'reason_missing']
+] as const
+
+function ErrorText({ error }: { error: MapQueueState['errors'][number] }) {
+  const { t } = useTranslation()
+  const text = errorText(t, error)
+  if (error.label === null || (error.code !== 'incomplete' && error.code !== 'failed')) {
+    return text
+  }
+  const detail = error.message ?? error.state ?? ''
+  const reason = knownReasons.find(([pattern]) => pattern.test(detail))?.[1]
+  return reason ? (
+    <>
+      {t(`profileMapBatch.${reason}`)}
+      <small className="block text-muted-foreground" lang="en">
+        {detail}
+      </small>
+    </>
+  ) : (
+    text
+  )
+}
+
 export function ProfileMapBatchStatus({
   scope,
   progressRef
@@ -137,7 +170,7 @@ export function ProfileMapBatchStatus({
             {state.errors.map((error) => (
               <li className="break-words" key={error.id}>
                 {error.label && !separateProfile && `${labelText(t, error.label)} · `}
-                {errorText(t, error)}
+                <ErrorText error={error} />
               </li>
             ))}
           </ul>

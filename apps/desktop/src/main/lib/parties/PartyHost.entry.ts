@@ -42,12 +42,16 @@ import type { StorageOwner } from "./PartyRecovery.js";
 import type { PartyQueue } from "./PartyScan.js";
 import type { PartyServices } from "./PartyServices.js";
 
-/** Both operations take their folder from PartyChosenPath. Without one they open the dialog themselves. */
-interface FolderPort<I> {
-  /** Refuse what cannot start. The library asks this before it opens the dialog. */
-  readonly check: (db: PartyServices["db"], input: I) => Effect.Effect<void, PartyFailure>;
+/** The operations take their folder from PartyChosenPath. Without one they open the dialog themselves. */
+interface FolderPort {
   /** Open the native folder dialog. It gives nothing when the user closes it. */
   readonly choose: Effect.Effect<string | undefined, PartyFailure>;
+}
+
+/** What the library does before a folder dialog. `refused` is the answer of a job that cannot start. */
+interface Prepared<A> {
+  readonly cancelled: A;
+  readonly refused?: A;
 }
 
 /**
@@ -66,16 +70,28 @@ export interface PartyDesktop {
     readonly layer: Layer.Layer<CurationDraft | CurationReview | TrainingExport>;
     readonly reconcile: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
-  readonly destinations?: FolderPort<Request<"MoveMedia">> & {
+  readonly destinations?: FolderPort & {
+    /** Refuse what cannot start, and name the selected items that are no longer the reviewed ones. */
+    readonly check: (
+      db: PartyServices["db"],
+      input: Request<"MoveMedia">,
+      resolved: PartyServices["session"]["resolved"]
+    ) => Effect.Effect<ReadonlyArray<string>, PartyFailure>;
     readonly move: (
       db: PartyServices["db"],
-      input: Request<"MoveMedia">
-    ) => Effect.Effect<{ moved: number; cancelled: boolean; incomplete?: number }, PartyFailure>;
+      input: Request<"MoveMedia">,
+      resolved: PartyServices["session"]["resolved"]
+    ) => Effect.Effect<
+      { moved: number; cancelled: boolean; incomplete?: number; changed?: ReadonlyArray<string> },
+      PartyFailure
+    >;
     readonly nameImages: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
   readonly downloads?: DownloadPort;
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
-  readonly folders?: FolderPort<Request<"SetFolder">> & {
+  readonly folders?: FolderPort & {
+    /** Refuse what cannot start. */
+    readonly check: (db: PartyServices["db"], input: Request<"SetFolder">) => Effect.Effect<void, PartyFailure>;
     readonly read: (db: PartyServices["db"], input: Request<"Folders">) => Effect.Effect<PartyFolders, PartyFailure>;
     readonly change: (
       db: PartyServices["db"],
@@ -466,13 +482,14 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   /**
    * Ask for the folder before the job takes the library, so that agents can work while the dialog is open.
    * An agent has already chosen one. `prepare` refuses what cannot start and gives the answer for a closed dialog.
+   * A refusal opens no dialog, because the user would choose a folder for nothing.
    *
    * The dialog stays open when its window goes away, and what the user then chooses is still done. Only a job
    * that has begun holds up the end of the request: quitting must wait for moving files, but not for a dialog.
    */
   const withFolder = Effect.fnUntraced(function* <A>(
     choose: Effect.Effect<string | undefined, PartyFailure>,
-    prepare: (app: PartyServices) => Effect.Effect<A, PartyFailure>,
+    prepare: (app: PartyServices) => Effect.Effect<Prepared<A>, PartyFailure>,
     job: Effect.Effect<A, PartyFailure>
   ): Effect.fn.Return<A, PartyFailure> {
     const chosen = yield* PartyChosenPath;
@@ -480,7 +497,11 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         yield* restore(dialogs.take(1));
-        const cancelled = yield* restore(read(prepare)).pipe(Effect.onError(() => dialogs.release(1)));
+        const { cancelled, refused } = yield* restore(read(prepare)).pipe(Effect.onError(() => dialogs.release(1)));
+        if (refused !== undefined) {
+          yield* dialogs.release(1);
+          return refused;
+        }
         let begun = false;
         const dialog = yield* choose.pipe(
           Effect.flatMap((path) => {
@@ -503,11 +524,15 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     const account = "accountId" in input.scope ? { accountId: input.scope.accountId } : undefined;
     return withFolder(
       port.choose,
-      (app) => Effect.as(port.check(app.db, input), { moved: 0, cancelled: true }),
+      (app) =>
+        Effect.map(port.check(app.db, input, app.session.resolved), (changed) => ({
+          cancelled: { moved: 0, cancelled: true },
+          ...(changed.length > 0 ? { refused: { moved: 0, cancelled: false, changed } } : {}),
+        })),
       maintain(
         "moveMedia",
         Effect.flatMap(acquire, (app) => {
-          const move = port.move(app.db, input);
+          const move = port.move(app.db, input, app.session.resolved);
           // The account keeps the folder even if no file had to move. Selected files change no folder.
           return account === undefined ? move : announceFolder(Effect.tap(move, () => refreshFolders(app.db)));
         }),
@@ -525,7 +550,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       Effect.fnUntraced(function* (app) {
         yield* port.check(app.db, input);
         const folders = yield* port.read(app.db, { partyId: input.partyId });
-        return { folders, moved: 0, cancelled: true };
+        return { cancelled: { folders, moved: 0, cancelled: true } };
       }),
       // Only moving files needs the library for itself. The claims behind the projection cannot change under a permit.
       input.moveExisting

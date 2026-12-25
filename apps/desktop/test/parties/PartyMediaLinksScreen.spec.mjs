@@ -24,7 +24,13 @@ const fixture = vi.hoisted(() => ({
   client: {},
   navigate: vi.fn(),
   download: {},
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() }
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    loading: vi.fn(() => 'progress'),
+    dismiss: vi.fn()
+  }
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original()),
@@ -225,6 +231,69 @@ it.live('undo takes back a file that the link brought back', () =>
     await wait(() => expect(fixture.toast.success).toHaveBeenLastCalledWith(m.undone))
     expect(fixture.client['Parties.UnlinkMedia'].mock.calls).toEqual([[file]])
     expect(fixture.client['Parties.LinkMedia']).not.toHaveBeenCalled()
+  })
+)
+
+it.live('shows one progress message at once and replaces it with the result', () =>
+  screen(createElement(Page), async () => {
+    const pending = Promise.withResolvers()
+    fixture.client['Parties.AddLinks'].mockImplementationOnce(() => pending.promise)
+    paste(post)
+    expect(fixture.toast.loading).toHaveBeenCalledExactlyOnceWith(
+      m.checking.replace('{{name}}', 'Northline')
+    )
+    // The same address is ignored while the first paste is still being handled.
+    expect(paste(post).defaultPrevented).toBe(true)
+    expect(fixture.toast.loading).toHaveBeenCalledTimes(1)
+    pending.resolve(added([post]))
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.toast.success.mock.calls[0][1]).toMatchObject({
+      id: 'progress',
+      duration: UNDO_DURATION,
+      action: { label: m.undo }
+    })
+    expect(fixture.client['Parties.AddLinks']).toHaveBeenCalledTimes(1)
+    expect(fixture.toast.dismiss).not.toHaveBeenCalled()
+    // Afterwards the address is free again.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    paste(post)
+    await wait(() => expect(fixture.toast.loading).toHaveBeenCalledTimes(2))
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(2))
+  })
+)
+
+it.live('ends the progress message on an error, a collection and a profile', () =>
+  screen(createElement(Page), async () => {
+    const list = 'https://www.youtube.com/playlist?list=PL123'
+    const profile = 'https://www.instagram.com/northline/'
+    const answer = fixture.client['Parties.AddLinks']
+    const skip = (url, reason) =>
+      answer.mockResolvedValueOnce(added([], { skipped: [{ url, reason, message: null }] }))
+    answer.mockRejectedValueOnce({ code: 'unavailable' })
+    paste(post)
+    await wait(() =>
+      expect(fixture.toast.error).toHaveBeenLastCalledWith(en.parties.error_unavailable, {
+        id: 'progress'
+      })
+    )
+    for (const [url, reason] of [
+      [post, 'failed'],
+      [list, 'collection']
+    ]) {
+      skip(url, reason)
+      paste(url)
+      await wait(() =>
+        expect(fixture.toast.error).toHaveBeenLastCalledWith(m[reason], {
+          description: url,
+          id: 'progress'
+        })
+      )
+    }
+    expect(fixture.toast.dismiss).not.toHaveBeenCalled()
+    skip(profile, 'profile')
+    paste(profile)
+    await wait(() => expect(fixture.toast.dismiss).toHaveBeenCalledExactlyOnceWith('progress'))
+    expect(fixture.navigate).toHaveBeenCalledTimes(1)
   })
 )
 
