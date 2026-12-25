@@ -28,9 +28,12 @@ it.layer(NodeServices.layer)("Node compiler runtime", (it) => {
         const home = yield* Config.String("HOME");
         const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
         const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
+        // The probe interrupts a session on purpose, and the compiler may then write "context canceled" to
+        // stderr. Only stdout holds the report.
         const text = yield* spawner.string(
-          ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, "CompilerProbe.entry.ts")]),
-          { includeStderr: true }
+          ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, "CompilerProbe.entry.ts")], {
+            stderr: "inherit",
+          })
         );
         expect(text).toContain("files");
         const report = yield* S.decodeEffect(S.fromJsonString(ProbeReport))(text);
@@ -92,8 +95,9 @@ it.layer(NodeServices.layer)("compiler coverage", (it) => {
         const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
         const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
         const text = yield* spawner.string(
-          ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, "CoverageProbe.entry.ts")]),
-          { includeStderr: true }
+          ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, "CoverageProbe.entry.ts")], {
+            stderr: "inherit",
+          })
         );
         expect(text).toContain("complete");
         const report = yield* S.decodeEffect(S.fromJsonString(CoverageProbeReport))(text);
