@@ -12,7 +12,7 @@ import { categoryLabelKey } from '../../lib/category-label-key'
 import { Button } from './button'
 import { Checkbox } from './checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog'
-import { Input } from './input'
+import { ProfileDialogFooter } from './profile-dialog-footer'
 import { type TikTokSignInPreference, TikTokSignInSelect } from './tiktok-sign-in'
 
 interface Props {
@@ -201,7 +201,7 @@ export function SocialProfileDialog({
       }}
       open
     >
-      <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-xl">
+      <DialogContent className="flex max-h-[90vh] flex-col overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             {source ? MAPPED_PROFILE_SITE_LABELS[source.platform] : ''} ·{' '}
@@ -287,6 +287,7 @@ export function SocialProfileDialog({
         <div className="flex flex-wrap gap-1.5">
           {source?.categories.map((entry) => (
             <Button
+              aria-pressed={category === entry.key}
               key={entry.key}
               onClick={() => {
                 setCategory(entry.key)
@@ -329,7 +330,7 @@ export function SocialProfileDialog({
             {notice}
           </p>
         )}
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+        <div className="min-h-36 flex-1 space-y-2 overflow-y-auto">
           <Button
             disabled={items.length === 0}
             onClick={() =>
@@ -360,8 +361,10 @@ export function SocialProfileDialog({
                   })
                 }
               />
-              <span className="min-w-0 flex-1 truncate">
-                {item.title ?? `${item.author} · ${item.id}`}
+              <span className="min-w-0 flex-1">
+                <span className="block w-fit max-w-full truncate" dir="auto">
+                  {item.title ?? `${item.author} · ${item.id}`}
+                </span>
               </span>
               <span className="shrink-0 text-muted-foreground">
                 {item.images} 🖼 · {item.videos} ▶
@@ -369,16 +372,11 @@ export function SocialProfileDialog({
             </label>
           ))}
         </div>
-        <div className="shrink-0 space-y-3 border-t pt-3">
-          <label className="grid gap-1 text-sm" htmlFor={`${inputId}-directory`}>
-            {t('settings.downloadPath')}
-            <Input
-              dir="ltr"
-              id={`${inputId}-directory`}
-              onChange={(event) => setDirectory(event.target.value)}
-              value={directory}
-            />
-          </label>
+        <ProfileDialogFooter
+          directory={directory}
+          inputId={`${inputId}-directory`}
+          onDirectoryChange={setDirectory}
+        >
           <div className="flex gap-2">
             <Button
               className="flex-1"
@@ -404,7 +402,7 @@ export function SocialProfileDialog({
               </Button>
             ) : null}
           </div>
-        </div>
+        </ProfileDialogFooter>
       </DialogContent>
     </Dialog>
   )
