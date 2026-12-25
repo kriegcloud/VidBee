@@ -13,8 +13,8 @@ const reactDom = dirname(requireFromDesktop.resolve("react-dom/package.json"))
 const iconStubs = {
   name: "icon-stubs",
   enforce: "pre",
-  resolveId: (id) => (id.startsWith("~icons/") ? `\0${id}` : undefined),
-  load: (id) => (id.startsWith("\0~icons/") ? "export default () => null" : undefined),
+  resolveId: { filter: { id: /^~icons\// }, handler: (id) => `\0${id}` },
+  load: { filter: { id: /^\0~icons\// }, handler: () => "export default () => null" },
 }
 
 module.exports = {
