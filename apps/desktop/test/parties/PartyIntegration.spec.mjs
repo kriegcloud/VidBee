@@ -24,6 +24,7 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Stream from 'effect/Stream'
 import { build } from 'esbuild'
 import { vi } from 'vitest'
+import { downloadGroupHandlers } from '../../src/main/ipc/DownloadGroupsRpc.layer.js'
 import { partyHandlers } from '../../src/main/ipc/PartyRpc.layer.js'
 import {
   makeFileMover,
@@ -57,6 +58,7 @@ import {
   DesktopTranscriptRpcs,
   TranscriptCapabilityRpcs
 } from '../../src/shared/Desktop.rpc.js'
+import { DownloadGroupsRpcs } from '../../src/shared/DownloadGroups.rpc.js'
 import { DesktopLogSink } from '../../src/shared/logging/DesktopLog.service.js'
 import { DesktopLoggerLive } from '../../src/shared/logging/DesktopLogger.layer.js'
 import { PartyFailure } from '../../src/shared/Parties.model.js'
@@ -96,7 +98,10 @@ const feed = {
 }
 const cloudModels = { defaultModelId: 'fixture', models: [] }
 const mounts = {
-  parties: partyHandlers,
+  parties: Layer.merge(
+    partyHandlers,
+    downloadGroupHandlers(() => Effect.succeed(0))
+  ),
   subscriptions: () =>
     strictHandlers(SubscriptionRpcs, {
       'Subscriptions.Resolve': ({ url }) => {
@@ -473,7 +478,11 @@ it.effect(
       Effect.gen(function* () {
         const f = yield* fixture()
         expect([...DesktopPartiesRpcs.requests.keys()].sort()).toEqual(
-          [...DesktopTranscriptRpcs.requests.keys(), ...PartyRpcs.requests.keys()].sort()
+          [
+            ...DesktopTranscriptRpcs.requests.keys(),
+            ...PartyRpcs.requests.keys(),
+            ...DownloadGroupsRpcs.requests.keys()
+          ].sort()
         )
         const missing = yield* Effect.exit(
           Effect.scoped(

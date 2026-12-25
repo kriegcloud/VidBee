@@ -1,12 +1,17 @@
+import { emptyStreak, streakAfterFailure } from "@vidbee/downloader-core/DownloadFailure.model";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as HashMap from "effect/HashMap";
+import * as MutableHashMap from "effect/MutableHashMap";
+import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as M from "../../../shared/Parties.model.js";
 import { candidates, currentCandidate } from "./PartyDownloadCandidates.js";
 import { fail, key, logFailure, TextId } from "./PartyStore.js";
+import type { FailureStreak } from "@vidbee/downloader-core/DownloadFailure.model";
 import type { Candidate, DownloadPort, Outcome } from "./PartyDownloadPort.js";
 import type { PartyServices } from "./PartyServices.js";
 import type { Store } from "./PartyStore.js";
@@ -27,6 +32,7 @@ const lifetime = 300_000;
 const Scope = S.fromJsonString(M.DownloadScope);
 const Batch = S.Struct({ ...M.DownloadBatch.fields, scope: Scope });
 const Active = S.Struct({ batch: S.String, task: S.String });
+const Running = S.Struct({ ...Active.fields, site: S.String });
 const Item = S.Struct({
   ...Active.fields,
   retry: S.Int,
@@ -288,29 +294,56 @@ const settle = Effect.fnUntraced(function* (
   db: Store,
   { task, batch }: typeof Active.Type,
   outcome: Outcome,
-  polled: boolean
+  polled: boolean,
+  repeated: boolean
 ) {
   if (outcome === "queued") return;
-  if (outcome === "completed" || outcome === "failed" || outcome === "skipped") {
-    yield* db.exec("UPDATE download_item SET state=? WHERE task=?", outcome, task);
-  } else {
-    // A vanished queue task may already have written files. Only explicit retry can re-admit it.
-    yield* db.exec("UPDATE download_item SET state=? WHERE task=?", polled ? "failed" : "pending", task);
+  const settled = outcome === "completed" || outcome === "failed" || outcome === "skipped";
+  // A vanished queue task may already have written files. Only explicit retry can re-admit it. One that waits after
+  // repeated failures is still in the queue, so the batch goes on with it.
+  const state = settled ? outcome : polled && outcome !== "repeated" ? "failed" : "pending";
+  yield* db.exec("UPDATE download_item SET state=? WHERE task=?", state, task);
+  if (!settled || repeated)
     yield* db.exec(
       "UPDATE download_batch SET phase='paused',reason=? WHERE id=? AND phase='running'",
-      polled && outcome === "unavailable" ? "interrupted" : outcome,
+      repeated ? "repeated" : polled && outcome === "unavailable" ? "interrupted" : outcome,
       batch
     );
-  }
   yield* finish(db, batch);
 });
 
-const reconcile = Effect.fnUntraced(function* (db: Store, port: DownloadPort) {
+/** Failures of each site in a batch since its last finished download. They live in memory, as the queue's own do. */
+type Streaks = MutableHashMap.MutableHashMap<string, HashMap.HashMap<string, FailureStreak>>;
+
+/** Count one more result of a site. True when so many failed for one reason that the batch has to wait. */
+const countResult = (
+  streaks: Streaks,
+  { batch, site, task }: typeof Running.Type,
+  outcome: Outcome,
+  port: DownloadPort
+): boolean => {
+  const cause = outcome === "failed" ? port.cause(task) : Option.none();
+  if (outcome !== "completed" && Option.isNone(cause)) return false;
+  const sites = Option.getOrElse(MutableHashMap.get(streaks, batch), () => HashMap.empty<string, FailureStreak>());
+  const previous = Option.getOrElse(HashMap.get(sites, site), () => emptyStreak);
+  const streak = Option.match(cause, {
+    onNone: () => emptyStreak,
+    onSome: (latest) => streakAfterFailure(previous, latest),
+  });
+  MutableHashMap.set(streaks, batch, HashMap.set(sites, site, streak));
+  return streak.tripped !== null;
+};
+
+const reconcile = Effect.fnUntraced(function* (db: Store, port: DownloadPort, streaks: Streaks) {
   let active = 0;
-  for (const row of yield* db.rows(Active, "SELECT task,batch FROM download_item WHERE state='active'")) {
+  const running = yield* db.rows(
+    Running,
+    "SELECT task,batch,candidate->>'$.site' site FROM download_item WHERE state='active' ORDER BY rowid"
+  );
+  for (const row of running) {
     const outcome = port.status(row.task);
     if (outcome === "queued") active++;
-    else yield* db.write(settle(db, row, outcome, true));
+    else yield* db.write(settle(db, row, outcome, true, countResult(streaks, row, outcome, port)));
   }
   return active;
 });
@@ -349,7 +382,9 @@ const claim = Effect.fnUntraced(function* (db: Store) {
 export const makeDownloadBatches = (port: DownloadSource) => {
   const admissions = Semaphore.makeUnsafe(1);
   let session = key();
+  const streaks: Streaks = MutableHashMap.empty();
   const clear = () => {
+    MutableHashMap.clear(streaks);
     session = key();
   };
   const preview = (
@@ -360,7 +395,12 @@ export const makeDownloadBatches = (port: DownloadSource) => {
   const start = (app: PartyServices, input: M.Request<"StartDownloads">, client: number) =>
     admissions.withPermit(app.db.write(confirm(app.db, input.token, client, session)));
   const control = (app: PartyServices, input: M.Request<"ControlDownloads">) =>
-    admissions.withPermit(app.db.write(change(app.db, input)));
+    // Whoever goes on with a batch gives its sites a new count.
+    admissions.withPermit(
+      app.db
+        .write(change(app.db, input))
+        .pipe(Effect.tap(() => Effect.sync(() => MutableHashMap.remove(streaks, input.id))))
+    );
   const interrupt = Effect.fnUntraced(function* ({ db }: PartyServices) {
     clear();
     yield* db.write(
@@ -369,11 +409,11 @@ export const makeDownloadBatches = (port: DownloadSource) => {
         yield* db.exec("UPDATE download_batch SET phase='paused',reason='interrupted' WHERE phase='running'");
       })
     );
-    yield* reconcile(db, port);
+    yield* reconcile(db, port, streaks);
   });
   const step = Effect.fnUntraced(function* (app: PartyServices) {
     const { db } = app;
-    const active = yield* reconcile(db, port);
+    const active = yield* reconcile(db, port, streaks);
     for (let slot = active; slot < windowSize; slot++) {
       const item = yield* db.write(claim(db));
       if (item === undefined) return;
@@ -384,7 +424,7 @@ export const makeDownloadBatches = (port: DownloadSource) => {
             Effect.orElseSucceed(() => "unavailable" as const)
           )
         : "skipped";
-      if (outcome !== "queued") yield* db.write(settle(db, item, outcome, false));
+      if (outcome !== "queued") yield* db.write(settle(db, item, outcome, false, false));
     }
   }, admissions.withPermit);
   return {
