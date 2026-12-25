@@ -49,7 +49,16 @@ export const PartyRpcs = RpcGroup.make(
   operation("DownloadBatches", S.Array(M.DownloadBatch)),
   operation("ControlDownloads", M.DownloadBatch),
   operation("RecoverPost", S.Int),
-  operation("MoveMedia", S.Struct({ moved: S.Int, cancelled: S.Boolean, incomplete: S.optionalKey(S.Int) })),
+  operation(
+    "MoveMedia",
+    S.Struct({
+      moved: S.Int,
+      cancelled: S.Boolean,
+      incomplete: S.optionalKey(S.Int),
+      // Selected items whose content is no longer the reviewed one. Then nothing was moved.
+      changed: S.String.pipe(S.Array, S.optionalKey),
+    })
+  ),
   operation("Refresh", M.Status),
   operation("Find", M.page(M.Summary)),
   operation("Get", M.Party),

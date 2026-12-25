@@ -224,7 +224,38 @@ export function makeMediaDestinations(
     return { moved: removed, retained: !removed }
   })
   return {
-    move: Effect.fnUntraced(function* (db, { partyId, scope }) {
+    move: Effect.fnUntraced(function* (db, { partyId, scope }, resolved) {
+      const files: File[] = []
+      if ('items' in scope) {
+        const changed: string[] = []
+        for (const item of scope.items) {
+          // The first read of a file raises its version by one or joins it to a verified copy.
+          // Follow only that change, and only to the path that was read. Any other version
+          // difference means other content, which the user has not selected.
+          const read = resolved(item.id, item.version)
+          const file = yield* db.first(
+            File,
+            `${columns} JOIN gallery g ON g.item_id=c.id
+            WHERE ${current} AND g.party_id=? AND g.excluded=0 AND c.id=?
+            AND (?=0 OR c.version=?) AND (? IS NULL OR o.path=?)
+            ORDER BY o.saved DESC,o.id LIMIT 1`,
+            partyId,
+            read?.itemId ?? item.id,
+            read && read.itemId !== item.id ? 0 : 1,
+            read ? item.version + 1 : item.version,
+            read?.path ?? null,
+            read?.path ?? null
+          )
+          if (!file) {
+            changed.push(item.id)
+          } else if (!files.some((row) => row.id === file.id)) {
+            files.push(file)
+          }
+        }
+        if (changed.length > 0) {
+          return { moved: 0, cancelled: false, changed }
+        }
+      }
       const chosen = yield* PartyChosenPath
       const directory = Option.isSome(chosen) ? chosen.value : yield* io(choose)
       if (!directory) {
@@ -234,7 +265,6 @@ export function makeMediaDestinations(
         return yield* fail('unavailable')
       }
       const updates: Record<string, string> = {}
-      let files: File[] = []
       if ('accountId' in scope) {
         const profile = yield* db.one(
           S.Struct({ site: S.String, handle: S.String }),
@@ -243,29 +273,14 @@ export function makeMediaDestinations(
           partyId
         )
         updates[accountKey(profile.site, profile.handle)] = directory
-        files = [
+        files.push(
           ...(yield* db.rows(
             File,
             `${columns} WHERE ${current} AND EXISTS (
           SELECT 1 FROM observation b WHERE b.occurrence_id=o.id AND b.account_id=? AND b.state IN ('supported','attached'))`,
             scope.accountId
           ))
-        ]
-      } else {
-        for (const item of scope.items) {
-          const file = yield* db.one(
-            File,
-            `${columns} JOIN gallery g ON g.item_id=c.id
-            WHERE ${current} AND g.party_id=? AND g.excluded=0 AND c.id=? AND c.version=?
-            ORDER BY o.saved DESC,o.id LIMIT 1`,
-            partyId,
-            item.id,
-            item.version
-          )
-          if (!files.some((row) => row.id === file.id)) {
-            files.push(file)
-          }
-        }
+        )
       }
       let moved = 0
       let incomplete = 0
