@@ -24,7 +24,14 @@ const engine = vi.hoisted(() => ({
   downloadOnlyFansProfile: vi.fn(),
   downloadFanslyProfile: vi.fn()
 }))
-vi.mock('../src/main/lib/download-facade', () => ({ downloadEngine: engine }))
+vi.mock('../src/main/lib/download-facade', () => ({
+  downloadEngine: { ...engine, getActiveDownloads: () => library.active() }
+}))
+
+const library = vi.hoisted(() => ({ active: vi.fn(), history: vi.fn() }))
+vi.mock('../src/main/lib/history-manager', () => ({
+  historyManager: { getHistory: library.history }
+}))
 
 import { createMcpSocialTools } from '../src/main/mcp/social-tools'
 
@@ -118,7 +125,7 @@ describe('Desktop social MCP boundaries', () => {
     engine.queueSocialProfileItems.mockClear()
     for (const extra of [
       { destination: 'relative/path' },
-      { ids: items.map((item) => item.id) },
+      { ids: Array.from({ length: 1001 }, (_, id) => `${id}`) },
       { settings: { cookies: 'secret' } }
     ]) {
       await expect(
@@ -162,6 +169,55 @@ describe('Desktop social MCP boundaries', () => {
       await invoke('map_social_profile', { url, category: 'posts' })
       expect(engine.mapSocialProfile).toHaveBeenLastCalledWith(url, 'posts')
     }
+  })
+  it('queues every new post of a finished map, and says what one call left', async () => {
+    const posts = Array.from({ length: 1005 }, (_, id) => ({
+      id: `${id}`,
+      url: `https://vsco.co/test/media/${id}`,
+      downloaded: id === 0
+    }))
+    const mapped = (state: string) =>
+      engine.getSocialProfile.mockReturnValue({
+        ...profile,
+        categories: { gallery: { state, items: posts } }
+      })
+    library.history.mockReturnValue([
+      { url: posts[1].url, status: 'completed' },
+      { url: posts[2].url, status: 'error' }
+    ])
+    library.active.mockReturnValue([{ url: posts[3].url, status: 'downloading' }])
+    engine.queueSocialProfileItems.mockReset()
+    engine.queueSocialProfileItems.mockImplementation(async (_url, _key, ids) => ({
+      count: ids.length
+    }))
+    const input = { url: profile.profileUrl, category: 'gallery' }
+    mapped('complete')
+    expect(
+      await invoke('download_social_profile_items', { ...input, newOnly: true })
+    ).toMatchObject({ count: 1000, remaining: 2 })
+    expect(engine.queueSocialProfileItems.mock.lastCall?.[2].slice(0, 3)).toEqual(['2', '4', '5'])
+    await invoke('download_social_profile_items', { ...input, newOnly: true, ids: ['1', '2'] })
+    expect(engine.queueSocialProfileItems.mock.lastCall?.[2]).toEqual(['2'])
+    engine.queueSocialProfileItems.mockClear()
+    expect(
+      await invoke('download_social_profile_items', { ...input, newOnly: true, ids: ['1'] })
+    ).toEqual({ count: 0, ids: [], remaining: 0 })
+    mapped('mapping')
+    await expect(
+      invoke('download_social_profile_items', { ...input, newOnly: true })
+    ).rejects.toThrow(/finished map/)
+    await expect(invoke('download_social_profile_items', input)).rejects.toThrow(/newOnly/)
+    expect(engine.queueSocialProfileItems).not.toHaveBeenCalled()
+  })
+  it('passes newOnly and long selections on to the Instagram downloader', async () => {
+    const input = {
+      inspectionId: 'scan',
+      categories: ['posts'],
+      itemIds: Array.from({ length: 1000 }, (_, id) => `${id}`),
+      newOnly: true
+    }
+    await invoke('download_instagram_profile', input)
+    expect(engine.startInstagramProfileDownload).toHaveBeenLastCalledWith(input)
   })
   it('keeps browser-session inventory bounded and dispatches both platforms', async () => {
     engine.onlyFansProfileCommand.mockResolvedValue({ state: 'partial', items })
