@@ -42,7 +42,7 @@ const read = (input: object = {}) => settled(invoke('get_onlyfans_files', { url,
 const manage = (input: object) => settled(invoke('manage_onlyfans_files', { url, ...input }))
 
 /** The real engine of the window over a map and files that a test can change. */
-function setUp(states: FileState[], checkMs = 0) {
+function setUp(states: readonly FileState[], checkMs = 0) {
   const files = [...states]
   const items = files.map(
     (state, index): Item => ({
@@ -59,6 +59,7 @@ function setUp(states: FileState[], checkMs = 0) {
   }
   const host = {
     items: () => items,
+    lastResponseAt: vi.fn((): number | undefined => undefined),
     mapping: vi.fn(() => false),
     closing: () => false,
     directory: () => '/default',
@@ -77,11 +78,12 @@ function setUp(states: FileState[], checkMs = 0) {
     started: vi.fn()
   }
   const engine = makeOnlyFansRecovery(host)
+  const map = { state: 'complete', items }
   app.recovery.mockImplementation((input: OnlyFansRecoveryRequest) =>
     Effect.sync(() => engine.command(input))
   )
-  app.command.mockImplementation(async () => ({ state: 'complete', items }))
-  return { files, items, host, engine }
+  app.command.mockImplementation(async () => map)
+  return { files, items, map, host, engine }
 }
 
 describe('OnlyFans files over MCP', () => {
@@ -130,9 +132,29 @@ describe('OnlyFans files over MCP', () => {
     setUp(['present'], 14_000)
     expect(await read()).toEqual({ url, map: 'complete', checking: true, requests: [] })
     expect(await read()).toMatchObject({ checking: false, total: 1 })
-    expect(await manage({ action: 'restore', all: true })).toEqual({ requests: [] })
+    expect(await manage({ action: 'restore', all: true })).toEqual({
+      map: 'complete',
+      remaining: 0,
+      requests: []
+    })
     setUp(['missing'], 60_000)
     await expect(manage({ action: 'restore', all: true })).rejects.toThrow(/still being checked/)
+  })
+
+  it('answers although downloads change all the time, and never with a check from before', async () => {
+    const { files, host, engine } = setUp(['present', 'never'], 2000)
+    const changes = setInterval(() => engine.invalidate(url), 500)
+    expect(await read()).toMatchObject({ checking: false, counts: { present: 1, never: 1 } })
+    clearInterval(changes)
+    // Somebody asks, does not wait for the result, and comes back after a download has finished.
+    engine.command({ url, action: 'verify' })
+    await vi.advanceTimersByTimeAsync(3000)
+    files[1] = 'present'
+    engine.invalidate(url)
+    expect(await read()).toMatchObject({ checking: false, counts: { present: 2, never: 0 } })
+    const checks = host.verify.mock.calls.length
+    expect(await read()).toMatchObject({ checking: false, counts: { present: 2 } })
+    expect(host.verify).toHaveBeenCalledTimes(checks)
   })
 
   it('restores chosen files and explains what it skipped', async () => {
@@ -182,6 +204,8 @@ describe('OnlyFans files over MCP', () => {
     items[3].state = 'locked'
     items[4].state = 'locked'
     expect(await manage({ action: 'download', all: true })).toMatchObject({
+      map: 'complete',
+      remaining: 0,
       requests: [{ action: 'download', phase: 'done', total: 2, queued: 2 }]
     })
     expect(host.enqueue.mock.calls.flatMap(([{ itemIds }]) => itemIds)).toEqual(['1', '3'])
@@ -190,7 +214,28 @@ describe('OnlyFans files over MCP', () => {
       requests: [{ action: 'restore', total: 1, queued: 1 }]
     })
     expect(host.restore).toHaveBeenCalledExactlyOnceWith(url, '2', '/default')
-    expect(await manage({ action: 'download', all: true })).toEqual({ requests: [] })
+    expect(await manage({ action: 'download', all: true })).toMatchObject({ requests: [] })
+  })
+
+  it('takes what is mapped so far and at most one selection, and the rest with the next call', async () => {
+    const { host, map } = setUp(Array.from({ length: 10_002 }, () => 'never' as const))
+    map.state = 'mapping'
+    host.mapping.mockReturnValue(true)
+    host.lastResponseAt.mockReturnValue(1_766_700_000_000)
+    expect(await read({ limit: 1 })).toMatchObject({
+      map: 'mapping',
+      lastResponseAt: 1_766_700_000_000,
+      counts: { never: 10_002 }
+    })
+    const all = { action: 'download', all: true }
+    const waiting = { phase: 'waiting', skipped: 0 }
+    expect(await manage(all)).toMatchObject({
+      map: 'mapping',
+      remaining: 2,
+      requests: [{ ...waiting, total: 10_000 }]
+    })
+    expect(await manage(all)).toMatchObject({ remaining: 0, requests: [{ ...waiting, total: 2 }] })
+    expect(await manage(all)).toEqual({ map: 'mapping', remaining: 0, requests: [] })
   })
 
   it('keeps a selection waiting while a map uses the browser, and cancels it only then', async () => {

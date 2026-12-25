@@ -651,6 +651,29 @@ describe('the downloads after a map', () => {
     expect(await downloadsOf(queue)).toHaveLength(1)
   })
 
+  it('forgets why a browser page did not start, whatever its category is called', async () => {
+    const chat = 'https://onlyfans.com/my/chats/chat/7'
+    const fansly = 'https://fansly.com/rei'
+    const gone = () => Promise.reject(noStart('The folder is gone'))
+    const queue = open([step(chat, gone), step(`${fansly}/posts`, gone), step('posts', gone)])
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect(await downloadsOf(queue)).toHaveLength(3)
+    // An agent that downloads from such a page names the whole of it.
+    for (const [site, profile] of [
+      ['onlyfans', chat],
+      ['fansly', fansly]
+    ]) {
+      await Effect.runPromise(queue.started({ site, profile, listing: 'profile' }))
+    }
+    expect(await downloadsOf(queue)).toEqual([
+      [url, 'posts', 'The folder is gone'],
+      [chat, 'profile', null],
+      [`${fansly}/posts`, 'profile', null],
+      [`${fansly}/media`, 'profile', null]
+    ])
+  })
+
   it('tells a window what is new when its time comes from a clock that was ahead', async () => {
     const queue = open([])
     const part = (listing: string) => ({ site: 'vsco', profile: 'https://vsco.co/rei', listing })

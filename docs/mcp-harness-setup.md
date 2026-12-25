@@ -108,8 +108,10 @@ use `list_browser_profiles`, `browser_profile_command` (get/open/map/stop) and
 sessions and mapped locked/DRM states retain the existing download restrictions.
 For OnlyFans, `get_onlyfans_files` checks which mapped items are really on disk
 and `manage_onlyfans_files` downloads items that were never saved or restores
-items whose file is gone. A selection sent during a map waits for the browser and
-starts by itself. Follow it by `requestId`, or cancel it while it waits. With
+items whose file is gone. With `all=true` it takes what is mapped at that moment, at
+most 10,000 items, and `remaining` counts the others. A selection sent during a map
+waits for the browser and starts by itself. Follow it by `requestId`, or cancel it
+while it waits. With
 `newOnly=true`, `download_browser_profile` leaves out items whose file was deleted
 later.
 

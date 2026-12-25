@@ -41,7 +41,19 @@ interface Profile {
   checking: boolean
   stale: boolean
   requests: Selection[]
+  /** Finished checks since somebody last saw one, and when the latest ended. */
+  unseen: number
+  checkedAt: number
 }
+
+/** How long a finished check may be shown although the files have changed since. */
+const SHOWN_MS = 60_000
+
+/** Every file reads the whole map and the queue. Between two files the app must do other work. */
+const nextTurn = () =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve)
+  })
 
 /** Own selections in the desktop session. Poll the browser lock only while work is waiting. */
 export const makeOnlyFansRecovery = (host: Host) => {
@@ -89,6 +101,8 @@ export const makeOnlyFansRecovery = (host: Host) => {
       )
       .finally(() => {
         profile.checking = false
+        profile.unseen += 1
+        profile.checkedAt = Date.now()
       })
   }
 
@@ -103,6 +117,7 @@ export const makeOnlyFansRecovery = (host: Host) => {
     const files = await host.verify(url, items)
     const evidence = MutableHashMap.fromIterable(files.map((file) => [file.id, file] as const))
     for (const id of itemIds.slice(offset)) {
+      await nextTurn()
       if (selection.phase === 'cancelled' || host.closing() || host.mapping()) {
         return
       }
@@ -200,12 +215,26 @@ export const makeOnlyFansRecovery = (host: Host) => {
     }
     let profile = Option.getOrUndefined(MutableHashMap.get(profiles, url))
     if (!profile) {
-      profile = { files: [], requests: [], checking: false, stale: true }
+      profile = {
+        files: [],
+        requests: [],
+        checking: false,
+        stale: true,
+        unseen: 0,
+        checkedAt: 0
+      }
       MutableHashMap.set(profiles, url, profile)
     }
     const items = host.items(url)
-    if (input.action === 'verify' || profile.stale || items.length !== profile.files.length) {
+    const outdated = profile.stale || items.length !== profile.files.length
+    // Downloads can change faster than many files are checked. So show the second result that nobody
+    // has seen, instead of checking without end.
+    const shown = profile.unseen > 1 && Date.now() - profile.checkedAt < SHOWN_MS
+    if (input.action === 'verify' || (outdated && !shown)) {
       refresh(url, profile, items)
+    }
+    if (!profile.checking) {
+      profile.unseen = 0
     }
     const { action } = input
     if (action === 'download' || action === 'restore') {

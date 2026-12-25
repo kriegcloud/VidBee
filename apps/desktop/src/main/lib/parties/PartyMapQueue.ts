@@ -299,7 +299,12 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     const url = Str.includes("://")(key) ? key : account.url;
     // Two within a millisecond, or a clock that was set back, must not hide the later one from a reader.
     const now = yield* Clock.currentTimeMillis;
-    const others = A.filter(downloads, (known) => known.url !== url || known.label.category !== label.category);
+    // A page in the browser is one part, whatever its category is called. Home names it the same way.
+    const page = browserRoute(url) !== null;
+    const others = A.filter(
+      downloads,
+      (known) => known.url !== url || !(page || known.label.category === label.category)
+    );
     downloads = A.append(others, { at: Math.max(now, latest() + 1), label, message, url });
   });
   const failStep = Effect.fnUntraced(function* (index: number, account: MapAccount, step: Step, problem: MapProblem) {

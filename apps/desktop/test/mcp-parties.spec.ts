@@ -654,6 +654,15 @@ describe('Party MCP parity', () => {
       // The first part started while the pages were read, and one more failed.
       [part(501, null, 1), part(502, '')]
     ]
+    // A page in the browser is one part, also when a later answer calls its category something else.
+    const chat = { ...part(500, 'No space'), url: 'https://onlyfans.com/my/chats/chat/7' }
+    pages[0][499] = chat
+    pages[1].push({
+      ...chat,
+      at: 503,
+      label: { ...chat.label, category: 'profile' },
+      message: null
+    })
     for (const downloads of pages) {
       mocks.operations.MapQueue.mockReturnValueOnce(Effect.succeed({ ...status, downloads }))
     }

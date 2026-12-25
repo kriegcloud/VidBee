@@ -6,6 +6,7 @@ import {
 } from '@vidbee/downloader-core/onlyfans-profile'
 import * as Effect from 'effect/Effect'
 import * as MutableHashMap from 'effect/MutableHashMap'
+import * as MutableHashSet from 'effect/MutableHashSet'
 import * as Option from 'effect/Option'
 import { z } from 'zod'
 import { downloadEngine } from '../lib/download-facade'
@@ -82,7 +83,9 @@ const checkFiles = async (url: string, recheck: boolean, signal: AbortSignal) =>
   return settle(first, status, (view) => view.checking, CHECK_MS, signal)
 }
 
-/** Every item that the buttons of the window would select for this action. */
+const isOpen = ({ phase }: Selection) => phase === 'waiting' || phase === 'running'
+
+/** What the buttons of the window would select for this action, as much of it as one selection holds. */
 async function selectAll(url: string, action: Selection['action'], signal: AbortSignal) {
   const view = await checkFiles(url, false, signal)
   if (view.checking) {
@@ -92,13 +95,20 @@ async function selectAll(url: string, action: Selection['action'], signal: Abort
   }
   const wanted = action === 'restore' ? 'missing' : 'never'
   const states = MutableHashMap.fromIterable(view.files.map(({ id, state }) => [id, state]))
-  const { items } = await readMap(url)
-  return items
+  const chosen = MutableHashSet.fromIterable(
+    view.requests.filter(isOpen).flatMap(({ itemIds }) => itemIds)
+  )
+  const { state: map, items } = await readMap(url)
+  const ids = items
     .filter(
       ({ id, state }) =>
-        state === 'available' && Option.contains(MutableHashMap.get(states, id), wanted)
+        state === 'available' &&
+        Option.contains(MutableHashMap.get(states, id), wanted) &&
+        !MutableHashSet.has(chosen, id)
     )
     .map(({ id }) => id)
+  const itemIds = ids.slice(0, MAX_ITEMS)
+  return { itemIds, map, remaining: ids.length - itemIds.length }
 }
 
 /** Expose the saved-file check of the OnlyFans dialog, and its downloads and restores. */
@@ -106,7 +116,7 @@ export function createMcpOnlyFansTools() {
   return [
     defineMcpTool(
       'get_onlyfans_files',
-      'Read which mapped items of one OnlyFans url are really on disk, also after files were moved to another folder, and what became of the selections sent with manage_onlyfans_files or in the window. Map the url first with browser_profile_command; each of its sources has a map and files of its own. counts and items use these file states: present, missing (downloaded before, but the file is gone), never (not downloaded yet), active (queued or running), unverified (downloaded once, but no record says where) and unavailable (the drive or folder cannot be read now). file returns only the items in that state. access is available, locked, drm or unsupported, and only available items can be downloaded or restored. recheck=true reads the disk again. While checking is true, items and counts are left out: call again without recheck. requests lists the latest selections, newest first. With requestId the page holds the items of that selection that were skipped or failed, with the reason: a file state, access (no longer accessible), changed (the item changed in the meantime) or failed (it could not be queued).',
+      'Read which mapped items of one OnlyFans url are really on disk, also after VidBeep moved them to another folder, and what became of the selections sent with manage_onlyfans_files or in the window. Map the url first with browser_profile_command; each of its sources has a map and files of its own. While map is mapping more items can follow, and lastResponseAt is the time in ms of the last answer from OnlyFans. counts and items use these file states: present, missing (downloaded before, but no longer where it was saved: deleted, or moved or renamed outside VidBeep), never (not downloaded through this url yet), active (queued or running), unverified (downloaded once, but no record says where) and unavailable (nobody could tell whether the file is there, for example because its drive is not connected or the check took too long). file returns only the items in that state. access is available, locked, drm or unsupported, and only available items can be downloaded or restored. recheck=true reads the disk again. While checking is true, items and counts are left out: call again without recheck. requests lists the latest selections, newest first. With requestId the page holds the items of that selection that were skipped or failed, with the reason: a file state, access (no longer accessible), changed (the item changed in the meantime) or failed (it could not be queued).',
       z.object({
         url: mcpWebUrl,
         file: fileState.optional(),
@@ -130,7 +140,13 @@ export function createMcpOnlyFansTools() {
         }
         const view = await checkFiles(url, recheck, signal)
         const { state: map, items } = await readMap(url)
-        const answer = { url, map, checking: view.checking, requests: view.requests.map(summary) }
+        const answer = {
+          url,
+          map,
+          lastResponseAt: view.lastResponseAt,
+          checking: view.checking,
+          requests: view.requests.map(summary)
+        }
         if (view.checking) {
           return answer
         }
@@ -163,7 +179,7 @@ export function createMcpOnlyFansTools() {
     ),
     defineMcpTool(
       'manage_onlyfans_files',
-      'Download mapped OnlyFans items that were never downloaded, or restore the ones whose file is gone. Pass itemIds from get_onlyfans_files: download takes items with file never, restore takes items with file missing. all=true takes every such item that is accessible instead. Someone may have deleted a file on purpose, so ask the user before restoring all. Each item is checked again when its turn comes, and what does not fit any more is skipped with a reason, so nothing is downloaded twice. While a map uses the browser the selection has phase waiting and starts by itself afterwards; there is no need to stop the map. cancel withdraws a waiting selection by requestId; one that is running or done stays, so use list_tasks and manage_task for its downloads. Returns the selections with their phase and counts. Follow them with get_onlyfans_files and requestId until phase is done, and the queued downloads with list_tasks. A waiting selection is lost when the app quits. The files go into customDownloadPath, or else into the usual download folder. For Fansly use download_browser_profile.',
+      'Download mapped OnlyFans items that were never downloaded, or restore the ones whose file is gone. Pass itemIds from get_onlyfans_files: download takes items with file never, restore takes items with file missing. all=true takes every such item that is accessible instead, but only what is mapped now and at most 10000 at once: remaining counts the others, and more can follow while map is mapping, so call it again for them. Someone may have deleted or moved a file on purpose, so ask the user before restoring all. Each item is checked again when its turn comes, and what does not fit any more is skipped with a reason, so nothing is downloaded twice for the same url. Media that was saved through another url of the same creator counts as never here and may be downloaded again. While a map uses the browser the selection has phase waiting and starts by itself afterwards; there is no need to stop the map. cancel withdraws a waiting selection by requestId; one that is running or done stays, so use list_tasks and manage_task for its downloads. Returns the selections with their phase and counts. Follow them with get_onlyfans_files and requestId until phase is done, and the queued downloads with list_tasks. A waiting selection is lost when the app quits. The files go into customDownloadPath, or else into the usual download folder. For Fansly use download_browser_profile.',
       z.object({
         url: mcpWebUrl,
         action: z.enum(['download', 'restore', 'cancel']),
@@ -197,29 +213,18 @@ export function createMcpOnlyFansTools() {
         if (requestId || all === Boolean(itemIds)) {
           throw new Error('Pass either itemIds or all=true, and requestId only with action cancel')
         }
-        const wanted = itemIds ?? (await selectAll(url, action, signal))
-        const sent: string[] = []
-        for (let start = 0; start < wanted.length; start += MAX_ITEMS) {
-          const { requests } = await ask({
-            url,
-            action,
-            itemIds: wanted.slice(start, start + MAX_ITEMS),
-            customDownloadPath: folder
-          })
-          // The newest selection comes first.
-          sent.push(...requests.slice(0, 1).map(({ id }) => id))
+        const { itemIds: wanted, ...rest } = itemIds
+          ? { itemIds }
+          : await selectAll(url, action, signal)
+        if (!wanted.length) {
+          return { ...rest, requests: [] }
         }
-        if (!sent.length) {
-          return { requests: [] }
-        }
-        const read = async () => {
-          const { requests } = await ask({ url, action: 'status' })
-          return requests.filter(({ id }) => sent.includes(id))
-        }
-        const isOpen = (requests: Selection[]) =>
-          requests.some(({ phase }) => phase === 'waiting' || phase === 'running')
-        const requests = await settle(await read(), read, isOpen, OUTCOME_MS, signal)
-        return { requests: requests.map(summary) }
+        // The newest selection comes first.
+        const [sent] = (await ask({ url, action, itemIds: wanted, customDownloadPath: folder }))
+          .requests
+        const read = async () => findSelection(await ask({ url, action: 'status' }), sent.id)
+        const selection = await settle(sent, read, isOpen, OUTCOME_MS, signal)
+        return { ...rest, requests: [summary(selection)] }
       },
       { openWorldHint: true }
     )

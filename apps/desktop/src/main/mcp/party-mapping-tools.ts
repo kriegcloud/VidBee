@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
 import { type MapDownload, MapQueueState } from '../../shared/PartyMapQueue.model'
+import { browserRoute } from '../../shared/PartySourceUrls.model'
 import { canMapProfile } from '../lib/legacy/PartyMapQueue.driver'
 import { absolute, call, type FailureHints, read } from './party-tool-runtime'
 import { type DesktopMcpTool, defineMcpSchemaTool } from './tool'
@@ -83,8 +84,9 @@ const refuseFormerName = async (url: string, signal: AbortSignal) => {
 /** The queue answers with at most this many parts at once. */
 const partsPerAnswer = 500
 const shownStartFailures = 100
+/** The queue counts a page in the browser as one part, whatever its category is called. */
 const samePart = (a: MapDownload, b: MapDownload) =>
-  a.url === b.url && a.label.category === b.label.category
+  a.url === b.url && (browserRoute(a.url) !== null || a.label.category === b.label.category)
 
 /** The queue with the parts whose last downloads did not start, which Home shows as notices. */
 const readQueue = async (signal: AbortSignal) => {
