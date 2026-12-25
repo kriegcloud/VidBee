@@ -106,6 +106,12 @@ of the map instead, and cancelling the request cancels the map. OnlyFans and Fan
 use `list_browser_profiles`, `browser_profile_command` (get/open/map/stop) and
 `download_browser_profile`; login remains in their dedicated Desktop browser
 sessions and mapped locked/DRM states retain the existing download restrictions.
+For OnlyFans, `get_onlyfans_files` checks which mapped items are really on disk
+and `manage_onlyfans_files` downloads items that were never saved or restores
+items whose file is gone. A selection sent during a map waits for the browser and
+starts by itself. Follow it by `requestId`, or cancel it while it waits. With
+`newOnly=true`, `download_browser_profile` leaves out items whose file was deleted
+later.
 
 Use `inspect_social_media` and `download_social_media` for supported X, Reddit and
 TikTok collections, including media/date/post filters. Other gallery-dl URLs use

@@ -32,6 +32,7 @@ The older ledgers for [Downloads, History and Files](2026-12-19-downloads.md) an
 | Read why the downloads of a map did not start | `get_map_queue` returns `startFailures` |
 | Choose one format, or one video out of a post | `download_media` with `formatId` or `singleVideo` |
 | Download only what is new from a mapped profile | `newOnly` on the profile download tools |
+| See which OnlyFans files are on disk, then download or restore a selection, also during a map | `get_onlyfans_files` and `manage_onlyfans_files` |
 | See the cover of a download | `get_download_picture` returns an image |
 | Show a file in its folder, open its folder or source page | `open_download_file` with `target` |
 | Delete the files of a selection | `preview_delete_download_file` and `delete_download_file` with `downloadIds` |

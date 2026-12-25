@@ -49,6 +49,7 @@ import {
 import { recordDesktopEvent, startDesktopEventLog } from './lib/legacy/DesktopEventLog.entry'
 import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
 import { resumeFailedGroups, startFailurePause } from './lib/legacy/FailurePause.driver'
+import { onlyFansRecovery } from './lib/legacy/OnlyFansRecovery.entry'
 import { makePartyDesktop } from './lib/legacy/PartyDesktop.driver'
 import * as subscriptionApp from './lib/legacy/SubscriptionOwner.entry'
 import * as transcriptApp from './lib/legacy/TranscriptOwner.entry'
@@ -1144,7 +1145,10 @@ app.whenReady().then(async () => {
     desktopSubscriptions === undefined
       ? undefined
       : {
-          handlers: Layer.merge(partyHandlers, downloadGroupHandlers(resumeFailedGroups)),
+          handlers: Layer.merge(
+            partyHandlers,
+            downloadGroupHandlers({ resume: resumeFailedGroups, recovery: onlyFansRecovery })
+          ),
           stop: stopPartyHost
         }
   )

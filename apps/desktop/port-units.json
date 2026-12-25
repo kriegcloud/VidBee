@@ -398,6 +398,18 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/legacy/OnlyFansRecovery.entry.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/OnlyFansRecovery.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/DownloadReconciliation.driver.ts",
       "partition": "legacy",
       "capability": "parties",
@@ -5090,10 +5102,22 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/mcp/onlyfans-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/mcp/social-tools.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
       "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-onlyfans-files.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
     },
     {
       "file": "apps/desktop/test/mcp-social.spec.ts",

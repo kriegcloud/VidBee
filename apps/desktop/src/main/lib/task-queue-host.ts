@@ -1,7 +1,14 @@
+import type { OnlyFansDownload } from '@vidbee/downloader-core/onlyfans-profile'
 import { browserDownloadKey, instagramDownloadKey } from './legacy/DownloadReconciliation.driver'
-import { recoverSavedDownload, savedDownloadIsMissing } from './legacy/DownloadReconciliation.entry'
+import {
+  recoverSavedDownload,
+  restoreOnlyFansFile,
+  savedDownloadIsMissing,
+  verifyOnlyFansFiles
+} from './legacy/DownloadReconciliation.entry'
 import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
 import { announceBrowserMaps, announceInstagramMaps } from './legacy/MappingEnds.driver'
+import { makeOnlyFansRecovery } from './legacy/OnlyFansRecovery.driver'
 import { stopRemoteCaptionLifetime } from './legacy/RemoteCaptionLifetime.entry'
 /**
  * Desktop host for @vidbee/task-queue-legacy (NEX-131, A1 artifact).
@@ -87,6 +94,7 @@ import {
   offerGalleryMembers
 } from './parties/GalleryReports'
 import { validateGalleryPaths } from './parties/PartyFilesNode'
+import { withPartyHost } from './parties/PartyHost.entry'
 import { setDesktopTaskQueueRef } from './queue-ref'
 import { resumeOptions } from './retry-options'
 import { SubtitleDownloadExecutor } from './subtitle-download-executor'
@@ -241,13 +249,50 @@ export const getDesktopFanslyProfiles = (): FanslyProfiles => {
 }
 
 let onlyFansProfiles: OnlyFansProfiles | null = null
+let recovery: ReturnType<typeof makeOnlyFansRecovery> | undefined
+
+/** The single-source checker and Map all share the admissions of explicit selections. */
+export const getDesktopOnlyFansRecovery = () => {
+  recovery ??= makeOnlyFansRecovery({
+    closing: () => queueQuitting,
+    items: (url) => getDesktopOnlyFansProfiles().historicalProfile(url).items,
+    lastResponseAt: (url) => getDesktopOnlyFansProfiles().lastResponseAt(url),
+    mapping: () => getDesktopOnlyFansProfiles().isMapping(),
+    directory: resolveDesktopDownloadDir,
+    verify: verifyOnlyFansFiles,
+    restore: (url, id, directory) =>
+      restoreOnlyFansFile(
+        url,
+        id,
+        directory,
+        () =>
+          !(queueQuitting || getDesktopOnlyFansProfiles().isMapping()) &&
+          getDesktopOnlyFansProfiles()
+            .historicalProfile(url)
+            .items.some((item) => item.id === id && item.state === 'available')
+      ),
+    enqueue: (input) => getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input),
+    // Home drops its notice that the downloads of this map did not start.
+    started: (url) =>
+      Effect.runFork(
+        withPartyHost((host) =>
+          host.downloadsStarted([{ site: 'onlyfans', profile: url, listing: 'profile' }])
+        ).pipe(Effect.ignore)
+      )
+  })
+  return recovery
+}
+
 export const getDesktopOnlyFansProfiles = (): OnlyFansProfiles => {
   onlyFansProfiles ??= announceBrowserMaps(
     new OnlyFansProfiles(
       path.join(app.getPath('userData'), 'onlyfans-profiles'),
       resolveDesktopDownloadDir,
       undefined,
-      browserRecovery
+      {
+        ...browserRecovery,
+        enqueueNew: (input: OnlyFansDownload) => getDesktopOnlyFansRecovery().automatic(input)
+      }
     )
   )
   return onlyFansProfiles

@@ -1253,15 +1253,15 @@ const shiftAccountToolsSite = shiftSite([
 // 2026-12-25 (feat/mcp-events): the main process records changes for agents. The sends did not change.
 const shiftEventLogSite = shiftSite([
   [mainSite, 29, 46, 2],
-  [mainSite, 47, 57, 3],
-  [mainSite, 58, 444, 4],
-  [mainSite, 445, 462, 5],
-  [mainSite, 464, 522, 7],
-  [mainSite, 523, 543, 13],
-  [mainSite, 544, 878, 14],
-  [mainSite, 879, 882, 16],
-  [mainSite, 883, 1185, 20],
-  [mainSite, 1186, 99_999, 25],
+  [mainSite, 47, 58, 3],
+  [mainSite, 59, 445, 4],
+  [mainSite, 446, 463, 5],
+  [mainSite, 465, 523, 7],
+  [mainSite, 524, 544, 13],
+  [mainSite, 545, 879, 14],
+  [mainSite, 880, 883, 16],
+  [mainSite, 884, 1189, 20],
+  [mainSite, 1190, 99_999, 25],
 ]);
 // 2026-12-25 (download-notices-follow-up): a download by hand clears the notice of the same map, so
 // the dialog and the follow-up of a map share its name. The existing calls did not change.
@@ -1273,7 +1273,14 @@ const shiftNoticeFollowUpSite = shiftSite([
   [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 7],
   [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 1],
 ]);
-const shiftFailureNoticeSite = (site: CensusAnchor) => shiftNoticeFollowUpSite(shiftNoticeSite(site));
+// The OnlyFans recovery imports, handler wiring and dialog prop move existing download calls.
+const shiftRecoverySite = shiftSite([
+  [mainSite, 49, 1126, 1],
+  [mainSite, 1127, 99_999, 4],
+  [mappingDialogSite, 77, 1724, 1],
+  [mappingDialogSite, 1725, 99_999, 2],
+]);
+const shiftDownloadSite = (site: CensusAnchor) => shiftRecoverySite(shiftNoticeFollowUpSite(shiftNoticeSite(site)));
 // 2026-12-25 (feat/mcp-app-parity): the layout follows open start notices on every page. The existing
 // calls did not change.
 const shiftNoticeUpdatesSite = shiftSite([
@@ -1709,14 +1716,14 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(
                 A.map(expectedRow.producer, (site) =>
-                  shiftEventLogSite(shiftFailureNoticeSite(shiftPartySite(shiftMappingQueueSite(site))))
+                  shiftEventLogSite(shiftDownloadSite(shiftPartySite(shiftMappingQueueSite(site))))
                 )
               ),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
                   shiftNoticeUpdatesSite(
                     shiftAccountToolsSite(
-                      shiftFailureNoticeSite(
+                      shiftDownloadSite(
                         shiftSharedQueueSite(
                           shiftPartyLinkSite(
                             shiftGroupSelectionSite(

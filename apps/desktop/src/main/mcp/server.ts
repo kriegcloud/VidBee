@@ -21,6 +21,7 @@ import { createMcpEventTools } from './event-tools'
 import { createMcpExportTools } from './export-tools'
 import { createMcpFileTools } from './file-tools'
 import { createMcpHistoryTools } from './history-tools'
+import { createMcpOnlyFansTools } from './onlyfans-tools'
 import { createMcpPartyTools } from './party-tools'
 import { createMcpSettingsTools } from './settings-tools'
 import { createMcpSocialTools } from './social-tools'
@@ -43,7 +44,7 @@ const toolGroups = [
     id: 'tasks',
     tools: [...createMcpTaskTools(), ...createMcpDownloadTools(), ...createMcpHistoryTools()]
   },
-  { id: 'social', tools: createMcpSocialTools() },
+  { id: 'social', tools: [...createMcpSocialTools(), ...createMcpOnlyFansTools()] },
   { id: 'parties', tools: createMcpPartyTools() },
   { id: 'subscriptions', tools: createMcpSubscriptionTools() },
   { id: 'transcripts', tools: createMcpTranscriptTools() },

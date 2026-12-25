@@ -1346,6 +1346,38 @@ describe('the sites of the queue', () => {
     }
   })
 
+  it.each([8 * 60_000, 2 * 60 * 60_000])(
+    'retains a partial OnlyFans map after %i ms until retry',
+    async (limit) => {
+      const url = 'https://onlyfans.com/sample'
+      let now = 0
+      let retry = false
+      engine.onlyFansProfileCommand.mockImplementation(async (input: OnlyFansCommand) => {
+        if (input.action === 'map' && !retry) {
+          now += limit
+          return { state: 'mapping', items: [] }
+        }
+        const partial = now >= limit && !retry
+        return {
+          state: partial ? 'partial' : 'complete',
+          pages: limit === 480_000 ? 0 : 1,
+          items: [{ id: '1', state: 'available' }]
+        }
+      })
+      engine.downloadOnlyFansProfile.mockResolvedValue({ count: 1 })
+      const { queue } = await openDesktop()
+      await send(queue, { action: 'start', url })
+      await reaches(queue, 'finished')
+      expect((await view(queue))?.errors).toContainEqual(
+        expect.objectContaining({ code: 'incomplete', state: 'partial' })
+      )
+      expect(engine.downloadOnlyFansProfile).not.toHaveBeenCalled()
+      retry = true
+      await send(queue, { action: 'retry' })
+      await vi.waitFor(() => expect(engine.downloadOnlyFansProfile).toHaveBeenCalled())
+    }
+  )
+
   it('waits for the browser session to be released before it maps or downloads', async () => {
     const url = 'https://onlyfans.com/sample'
     let busy = 2

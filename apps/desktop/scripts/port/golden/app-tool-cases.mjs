@@ -10,7 +10,8 @@ export const APP_READ_TOOLS = [
   'list_download_groups',
   'get_download_picture',
   'get_subtitled_video_export',
-  'get_agent_options'
+  'get_agent_options',
+  'get_onlyfans_files'
 ]
 
 /** The fixture is signed out and offline, so account calls record the refusal an agent gets. */
@@ -45,4 +46,13 @@ export async function runAppToolCases(call) {
   await call('missing-file', 'save_agent_file', { ...thread, fileId: unknown })
   await call('list', 'manage_ai_skills', { action: 'list' })
   await call('unknown', 'manage_ai_skills', { action: 'unknown' })
+
+  // No map is saved in the fixture, so there are no files to check and nothing to queue.
+  const url = 'https://onlyfans.com/synthetic_creator'
+  const file = { url, action: 'download' }
+  await call('not-mapped', 'get_onlyfans_files', { url })
+  await call('missing-request', 'get_onlyfans_files', { url, requestId: unknown })
+  await call('other-site', 'get_onlyfans_files', { url: 'https://example.com/creator' })
+  await call('not-mapped', 'manage_onlyfans_files', { ...file, all: true })
+  await call('nothing-chosen', 'manage_onlyfans_files', file)
 }

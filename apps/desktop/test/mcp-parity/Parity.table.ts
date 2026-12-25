@@ -64,6 +64,10 @@ export const parityTable: Record<string, Route> = {
     'manage_task action=resume groupId cause list_download_groups',
     'problems in the list are the notices under a group; hiding one only concerns the window'
   ),
+  'DownloadGroups.OnlyFansRecovery': tool(
+    'get_onlyfans_files file recheck manage_onlyfans_files action=download|restore|cancel itemIds all requestId customDownloadPath',
+    'all=true replaces the two buttons that select items'
+  ),
   'Downloads.CancelDownload': tool('cancel_download'),
   'Downloads.CancelAllDownloads': tool('cancel_all_downloads'),
   'Downloads.GetVideoInfo': tool('get_video_info url'),
