@@ -402,6 +402,8 @@ const EditorCanvas = memo(function EditorCanvas({
 }) {
   return (
     <FilerobotImageEditor
+      // The package would cancel the unload after the app has shut down its data connection.
+      avoidChangesNotSavedAlertOnLeave
       Crop={CROP_CONFIG}
       defaultSavedImageName={name}
       defaultSavedImageQuality={EDITED_JPEG_QUALITY}

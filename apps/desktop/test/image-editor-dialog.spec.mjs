@@ -72,6 +72,10 @@ describe('ImageEditorDialog', () => {
     expect(app.inert).toBe(true)
   })
 
+  it('lets the window reload or quit while edits are unsaved', () => {
+    expect(editor.props.avoidChangesNotSavedAlertOnLeave).toBe(true)
+  })
+
   it('gives the editor translated text', () => {
     expect(editor.props.translations.cropTool).toBe('imageDetail.editor.crop')
     expect(editor.props.useBackendTranslations).toBe(false)
