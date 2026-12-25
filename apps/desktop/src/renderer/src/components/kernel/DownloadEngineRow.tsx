@@ -1,4 +1,11 @@
 import { Badge } from '@renderer/components/ui/badge'
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle
+} from '@renderer/components/ui/item'
 import type { YtDlpKernelStatus } from '@shared/types'
 import { LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -25,17 +32,17 @@ export function DownloadEngineRow({ status, actions }: DownloadEngineRowProps) {
         : 'text-muted-foreground'
 
   return (
-    <div className="flex items-center justify-between gap-4 px-6 py-3">
-      <div className="space-y-1">
-        <p className="font-medium leading-none">{t('about.downloadEngine.title')}</p>
-        <p className="text-muted-foreground text-sm">
+    <Item variant="muted">
+      <ItemContent className="min-w-0 basis-64">
+        <ItemTitle>{t('about.downloadEngine.title')}</ItemTitle>
+        <ItemDescription>
           {t('about.downloadEngine.versions', {
             nodeVersion: status.nodeVersion ?? '—',
             ytDlpVersion: status.ytDlpVersion ?? '—'
           })}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions className="max-w-full flex-wrap">
         <Badge
           aria-live="polite"
           className={`gap-1.5 ${statusClassName}`}
@@ -51,7 +58,7 @@ export function DownloadEngineRow({ status, actions }: DownloadEngineRowProps) {
           {t(`about.downloadEngine.status.${status.state}`)}
         </Badge>
         {actions}
-      </div>
-    </div>
+      </ItemActions>
+    </Item>
   )
 }

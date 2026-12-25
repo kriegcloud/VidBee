@@ -11,6 +11,7 @@ import { Input } from '@renderer/components/ui/input'
 import { Item } from '@renderer/components/ui/item'
 import { TabItem, TabPanel, Tabs, TabsList } from '@renderer/components/ui/tabs'
 import { aiPromptLabel } from '@renderer/lib/ai-prompt-label'
+import { errorDetail } from '@renderer/lib/error-detail'
 import { ipcServices } from '@renderer/lib/ipc'
 import { logger } from '@renderer/lib/logger'
 import { agentChatLaunchDraftAtom } from '@renderer/store/agent-chat-launch'
@@ -33,6 +34,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { aiPromptDescription } from '../../../../compatibility/shared/ai-prompts'
 import { GitHubSkillDialog } from './GitHubSkillDialog'
+import { LoadFailedRow } from './LoadFailedRow'
 import { SkillDetailsDialog } from './SkillDetailsDialog'
 
 const SKILL_CATEGORIES = [
@@ -56,7 +58,7 @@ function SkillCard({ prompt, onOpen }: { prompt: AiPrompt; onOpen: (prompt: AiPr
       <div className="flex items-center justify-between gap-3">
         <h3 className="min-w-0 flex-1 font-medium text-sm leading-5">
           <button
-            className="w-full cursor-pointer truncate text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+            className="w-full cursor-pointer truncate text-start after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
             onClick={() => onOpen(prompt)}
             title={label}
             type="button"
@@ -92,6 +94,7 @@ export function AiPromptsPanel() {
   const setLaunchDraft = useSetAtom(agentChatLaunchDraftAtom)
   const [query, setQuery] = useState('')
   const [snapshot, setSnapshot] = useState<AiSettingsSnapshot | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [selectedSkill, setSelectedSkill] = useState<AiPrompt | null>(null)
   const [githubOpen, setGithubOpen] = useState(false)
   const [installing, setInstalling] = useState(false)
@@ -106,8 +109,10 @@ export function AiPromptsPanel() {
   const refresh = useCallback(async (): Promise<void> => {
     try {
       setSnapshot(await ipcServices.ai.getSnapshot())
+      setLoadFailed(false)
     } catch (error) {
       logger.error('Failed to load AI prompts', error)
+      setLoadFailed(true)
     }
   }, [])
 
@@ -143,13 +148,8 @@ export function AiPromptsPanel() {
     if (!selectedSkill) {
       return
     }
-    try {
-      setSnapshot(await ipcServices.ai.deletePrompt(selectedSkill.name))
-      setDialogOpen(false)
-    } catch (error) {
-      logger.error('Failed to delete AI prompt', error)
-      toast.error(t('settings.ai.saveError'))
-    }
+    setSnapshot(await ipcServices.ai.deletePrompt(selectedSkill.name))
+    setDialogOpen(false)
   }
 
   /** Save sidebar visibility or automatic execution independently for the selected skill. */
@@ -223,7 +223,8 @@ export function AiPromptsPanel() {
     setInstalling(true)
     try {
       if (file.size > MAX_SKILL_UPLOAD_BYTES) {
-        throw new Error(t('settings.ai.skillUploadTooLarge'))
+        toast.error(t('settings.ai.skillUploadTooLarge'))
+        return
       }
       const skill = await ipcServices.ai.importSkillUpload({
         name: file.name,
@@ -231,7 +232,7 @@ export function AiPromptsPanel() {
       })
       await onInstalled(skill)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('settings.ai.saveError'))
+      toast.error(t('settings.ai.skillInstallError'), { description: errorDetail(error) })
     } finally {
       setInstalling(false)
       if (importInput.current) {
@@ -319,11 +320,11 @@ export function AiPromptsPanel() {
         <div className="relative min-w-48 flex-1 sm:max-w-xs">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
           />
           <Input
             aria-label={t('settings.ai.searchSkills')}
-            className="pl-9"
+            className="ps-9"
             onChange={(event) => setQuery(event.currentTarget.value)}
             placeholder={t('settings.ai.searchSkills')}
             type="search"
@@ -388,7 +389,11 @@ export function AiPromptsPanel() {
           )
 
           return (
-            <TabPanel aria-busy={!snapshot} key={category.value} value={category.value}>
+            <TabPanel
+              aria-busy={!(snapshot || loadFailed)}
+              key={category.value}
+              value={category.value}
+            >
               {snapshot ? (
                 <div className="grid @min-[36rem]:grid-cols-2 grid-cols-1 gap-2">
                   {visiblePrompts.map((prompt) => (
@@ -403,6 +408,14 @@ export function AiPromptsPanel() {
                     </p>
                   ) : null}
                 </div>
+              ) : loadFailed ? (
+                <LoadFailedRow
+                  message={t('settings.ai.loadError')}
+                  onRetry={() => {
+                    setLoadFailed(false)
+                    void refresh()
+                  }}
+                />
               ) : (
                 <p className="py-12 text-center text-muted-foreground text-sm" role="status">
                   {t('transcript.promptLoading')}

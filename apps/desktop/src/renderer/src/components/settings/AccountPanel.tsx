@@ -36,11 +36,14 @@ import type {
   DesktopInvitationOverview,
   DesktopInvitedUser
 } from '@shared/types/auth'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import { TABLE_CELL_CLASS, TABLE_HEAD_CLASS } from './account-table'
 import { CreditHistory } from './CreditHistory'
 import { CreditReservations } from './CreditReservations'
+import { SignInButton } from './SignInButton'
+import { usePagedList } from './use-paged-list'
 
 /** Normalize an Electron authentication failure for display. */
 function authenticationErrorMessage(error: unknown, fallback: string): string {
@@ -303,25 +306,56 @@ function AccountAvatar(props: { image: string | null; name: string; size?: 'larg
   )
 }
 
-/** Render invited users as a standard name / date / credits table. */
-function InvitedUsersTable(props: {
+/** Load the next page of a table, or explain why it is missing and offer to try again. */
+function LoadMoreFooter(props: {
+  error: boolean
+  loading: boolean
   nextCursor: string | null
   onLoadMore: () => void
-  users: DesktopInvitedUser[]
 }) {
+  const { t } = useTranslation()
+  if (!props.nextCursor) {
+    return null
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {props.error ? (
+        <p className="text-destructive text-xs" role="alert">
+          {t('settings.account.loadMoreError')}
+        </p>
+      ) : null}
+      <Button
+        aria-busy={props.loading}
+        disabled={props.loading}
+        onClick={props.onLoadMore}
+        size="sm"
+        variant="outline"
+      >
+        {t(props.error ? 'transcript.retry' : 'settings.account.loadMore')}
+      </Button>
+    </div>
+  )
+}
+
+/** Fetch further pages through the secure main bridge. */
+const fetchInvitedUsers = (cursor: string) => ipcServices.account.getInvitedUsers(cursor)
+const fetchGiftRecords = (cursor: string) => ipcServices.account.getGiftedCreditRecords(cursor)
+
+/** Render invited users as a standard name / date / credits table. */
+function InvitedUsersTable(props: { footer: ReactNode; users: DesktopInvitedUser[] }) {
   const { i18n, t } = useTranslation()
   return (
     <>
       <Table aria-label={t('settings.account.invitedListTitle')}>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className={`${TABLE_HEAD_CLASS} pl-0`}>
+            <TableHead className={`${TABLE_HEAD_CLASS} ps-0`}>
               {t('settings.account.invitedColumnName')}
             </TableHead>
             <TableHead className={`${TABLE_HEAD_CLASS} w-[8.5rem]`}>
               {t('settings.account.giftHistoryDate')}
             </TableHead>
-            <TableHead className={`${TABLE_HEAD_CLASS} w-20 pr-0 text-right`}>
+            <TableHead className={`${TABLE_HEAD_CLASS} w-20 pe-0 text-end`}>
               {t('settings.account.giftHistoryCredits')}
             </TableHead>
           </TableRow>
@@ -329,7 +363,7 @@ function InvitedUsersTable(props: {
         <TableBody>
           {props.users.map((invitedUser) => (
             <TableRow className="hover:bg-background/60" key={invitedUser.id}>
-              <TableCell className={`${TABLE_CELL_CLASS} pl-0`}>
+              <TableCell className={`${TABLE_CELL_CLASS} ps-0`}>
                 <div className="flex min-w-0 items-center gap-2.5">
                   <AccountAvatar image={invitedUser.image} name={invitedUser.name} size="small" />
                   <span className="truncate font-medium">{invitedUser.name}</span>
@@ -338,35 +372,27 @@ function InvitedUsersTable(props: {
               <TableCell className={`${TABLE_CELL_CLASS} text-muted-foreground`}>
                 {formatDate(invitedUser.createdAt, i18n.language)}
               </TableCell>
-              <TableCell className={`${TABLE_CELL_CLASS} pr-0 text-right font-medium tabular-nums`}>
+              <TableCell className={`${TABLE_CELL_CLASS} pe-0 text-end font-medium tabular-nums`}>
                 +{formatAiCredits(invitedUser.rewardCredits)}
               </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
-      {props.nextCursor ? (
-        <Button onClick={props.onLoadMore} size="sm" variant="outline">
-          {t('settings.account.loadMore')}
-        </Button>
-      ) : null}
+      {props.footer}
     </>
   )
 }
 
 /** Render gifted credit records as a standard reason / date / expires / credits table. */
-function GiftHistoryTable(props: {
-  nextCursor: string | null
-  onLoadMore: () => void
-  records: DesktopGiftedCreditRecord[]
-}) {
+function GiftHistoryTable(props: { footer: ReactNode; records: DesktopGiftedCreditRecord[] }) {
   const { i18n, t } = useTranslation()
   return (
     <>
       <Table aria-label={t('settings.account.giftHistoryTitle')}>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className={`${TABLE_HEAD_CLASS} pl-0`}>
+            <TableHead className={`${TABLE_HEAD_CLASS} ps-0`}>
               {t('settings.account.giftHistoryReason')}
             </TableHead>
             <TableHead className={`${TABLE_HEAD_CLASS} w-[8.5rem]`}>
@@ -375,7 +401,7 @@ function GiftHistoryTable(props: {
             <TableHead className={`${TABLE_HEAD_CLASS} w-[8.5rem]`}>
               {t('settings.account.giftHistoryExpires')}
             </TableHead>
-            <TableHead className={`${TABLE_HEAD_CLASS} w-20 pr-0 text-right`}>
+            <TableHead className={`${TABLE_HEAD_CLASS} w-20 pe-0 text-end`}>
               {t('settings.account.giftHistoryCredits')}
             </TableHead>
           </TableRow>
@@ -383,7 +409,7 @@ function GiftHistoryTable(props: {
         <TableBody>
           {props.records.map((record) => (
             <TableRow className="hover:bg-background/60" key={record.id}>
-              <TableCell className={`${TABLE_CELL_CLASS} whitespace-normal pl-0 font-medium`}>
+              <TableCell className={`${TABLE_CELL_CLASS} whitespace-normal ps-0 font-medium`}>
                 {t(`settings.account.giftReasons.${record.reason}`, {
                   name: record.relatedUser?.name ?? ''
                 })}
@@ -396,18 +422,14 @@ function GiftHistoryTable(props: {
                   t('settings.account.giftHistoryExpired', { date })
                 )}
               </TableCell>
-              <TableCell className={`${TABLE_CELL_CLASS} pr-0 text-right font-medium tabular-nums`}>
+              <TableCell className={`${TABLE_CELL_CLASS} pe-0 text-end font-medium tabular-nums`}>
                 +{formatAiCredits(record.credits)}
               </TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
-      {props.nextCursor ? (
-        <Button onClick={props.onLoadMore} size="sm" variant="outline">
-          {t('settings.account.loadMore')}
-        </Button>
-      ) : null}
+      {props.footer}
     </>
   )
 }
@@ -418,10 +440,10 @@ export function AccountPanel() {
   const [user, setUser] = useState<DesktopAuthUser | null>(null)
   const [credits, setCredits] = useState<DesktopAiCreditUsage | null>(null)
   const [overview, setOverview] = useState<DesktopInvitationOverview | null>(null)
-  const [invitedUsers, setInvitedUsers] = useState<DesktopInvitedUser[]>([])
-  const [invitedCursor, setInvitedCursor] = useState<string | null>(null)
-  const [giftRecords, setGiftRecords] = useState<DesktopGiftedCreditRecord[]>([])
-  const [giftCursor, setGiftCursor] = useState<string | null>(null)
+  const invited = usePagedList<DesktopInvitedUser>(fetchInvitedUsers)
+  const gifts = usePagedList<DesktopGiftedCreditRecord>(fetchGiftRecords)
+  const { cancel: cancelInvited, replace: replaceInvited } = invited
+  const { cancel: cancelGifts, replace: replaceGifts } = gifts
   const [loading, setLoading] = useState(true)
   const [accountDataLoading, setAccountDataLoading] = useState(false)
   const [working, setWorking] = useState(false)
@@ -553,10 +575,8 @@ export function AccountPanel() {
         return
       }
       setOverview(data.invitationOverview)
-      setInvitedUsers(data.invitedUsers.items)
-      setInvitedCursor(data.invitedUsers.nextCursor)
-      setGiftRecords(data.giftedCreditRecords.items)
-      setGiftCursor(data.giftedCreditRecords.nextCursor)
+      replaceInvited(data.invitedUsers)
+      replaceGifts(data.giftedCreditRecords)
     } catch {
       if (version === creditRequestVersion.current) {
         setAccountDataError(true)
@@ -566,7 +586,7 @@ export function AccountPanel() {
         setAccountDataLoading(false)
       }
     }
-  }, [refreshCreditData])
+  }, [refreshCreditData, replaceGifts, replaceInvited])
 
   useEffect(() => {
     let active = true
@@ -593,6 +613,8 @@ export function AccountPanel() {
 
     const removeAuthenticated = window.onAuthenticated((nextUser) => {
       creditRequestVersion.current++
+      cancelInvited()
+      cancelGifts()
       lastCreditData.current = undefined
       setUser(nextUser as DesktopAuthUser)
       void refreshAccountData()
@@ -601,6 +623,8 @@ export function AccountPanel() {
     })
     const removeUpdated = window.onUserUpdated((nextUser) => {
       creditRequestVersion.current++
+      cancelInvited()
+      cancelGifts()
       lastCreditData.current = undefined
       setUser(nextUser as DesktopAuthUser | null)
       if (nextUser) {
@@ -610,8 +634,8 @@ export function AccountPanel() {
         setCredits(null)
         setReservations(null)
         setOverview(null)
-        setInvitedUsers([])
-        setGiftRecords([])
+        replaceInvited(null)
+        replaceGifts(null)
       }
       setWorking(false)
     })
@@ -627,7 +651,7 @@ export function AccountPanel() {
       removeUpdated()
       removeError()
     }
-  }, [refreshAccountData, t])
+  }, [cancelGifts, cancelInvited, refreshAccountData, replaceGifts, replaceInvited, t])
 
   /** Open localized pricing and bind checkout to the current desktop account. */
   const topUpCredits = useCallback(async () => {
@@ -645,18 +669,6 @@ export function AccountPanel() {
     }
   }, [i18n.language, t, user])
 
-  /** Open the system browser at the GitHub sign-in flow. */
-  const signIn = useCallback(async () => {
-    setErrorMessage(null)
-    setWorking(true)
-    try {
-      await window.requestAuth()
-    } catch (error) {
-      setErrorMessage(authenticationErrorMessage(error, t('settings.account.error')))
-      setWorking(false)
-    }
-  }, [t])
-
   /** End the stored desktop session and reset the visible account. */
   const signOut = useCallback(async () => {
     setErrorMessage(null)
@@ -668,44 +680,28 @@ export function AccountPanel() {
       setReservations(null)
       setCredits(null)
       setOverview(null)
-      setInvitedUsers([])
-      setGiftRecords([])
+      replaceInvited(null)
+      replaceGifts(null)
     } catch (error) {
       setErrorMessage(authenticationErrorMessage(error, t('settings.account.error')))
     } finally {
       setWorking(false)
     }
-  }, [t])
+  }, [replaceGifts, replaceInvited, t])
 
   /** Copy the permanent invitation link to the system clipboard. */
   const copyInviteLink = useCallback(async () => {
     if (!overview) {
       return
     }
-    await navigator.clipboard.writeText(overview.inviteUrl)
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 1500)
-  }, [overview])
-
-  /** Append the next page of privacy-safe invited users. */
-  const loadMoreInvitedUsers = useCallback(async () => {
-    if (!invitedCursor) {
-      return
+    try {
+      await navigator.clipboard.writeText(overview.inviteUrl)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      toast.error(t('settings.account.copyInviteError'))
     }
-    const page = await ipcServices.account.getInvitedUsers(invitedCursor)
-    setInvitedUsers((current) => [...current, ...page.items])
-    setInvitedCursor(page.nextCursor)
-  }, [invitedCursor])
-
-  /** Append the next page of gifted credit records. */
-  const loadMoreGiftRecords = useCallback(async () => {
-    if (!giftCursor) {
-      return
-    }
-    const page = await ipcServices.account.getGiftedCreditRecords(giftCursor)
-    setGiftRecords((current) => [...current, ...page.items])
-    setGiftCursor(page.nextCursor)
-  }, [giftCursor])
+  }, [overview, t])
 
   if (loading) {
     return (
@@ -752,9 +748,12 @@ export function AccountPanel() {
                 {working ? t('settings.account.signingOut') : t('settings.account.signOut')}
               </Button>
             ) : (
-              <Button disabled={working} onClick={() => void signIn()}>
-                {working ? t('settings.account.signingIn') : t('settings.account.signIn')}
-              </Button>
+              <SignInButton
+                onFailure={(error) =>
+                  setErrorMessage(authenticationErrorMessage(error, t('settings.account.error')))
+                }
+                onStart={() => setErrorMessage(null)}
+              />
             )}
           </ItemActions>
         </Item>
@@ -842,9 +841,7 @@ export function AccountPanel() {
                   {t('settings.account.inviteTitle')}
                   <Badge variant="secondary">{t('settings.account.inviteLimitedBadge')}</Badge>
                 </ItemTitle>
-                <ItemDescription className="line-clamp-none">
-                  {t('settings.account.inviteDescription')}
-                </ItemDescription>
+                <ItemDescription>{t('settings.account.inviteDescription')}</ItemDescription>
               </div>
               {overview ? (
                 <>
@@ -885,29 +882,41 @@ export function AccountPanel() {
             </ItemContent>
           </Item>
 
-          {invitedUsers.length > 0 ? <ItemSeparator /> : null}
-          {invitedUsers.length > 0 ? (
+          {invited.items.length > 0 ? <ItemSeparator /> : null}
+          {invited.items.length > 0 ? (
             <Item className="items-start" variant="muted">
               <ItemContent className="gap-3">
                 <ItemTitle>{t('settings.account.invitedListTitle')}</ItemTitle>
                 <InvitedUsersTable
-                  nextCursor={invitedCursor}
-                  onLoadMore={() => void loadMoreInvitedUsers()}
-                  users={invitedUsers}
+                  footer={
+                    <LoadMoreFooter
+                      error={invited.error}
+                      loading={invited.loading}
+                      nextCursor={invited.nextCursor}
+                      onLoadMore={() => void invited.loadMore()}
+                    />
+                  }
+                  users={invited.items}
                 />
               </ItemContent>
             </Item>
           ) : null}
 
-          {giftRecords.length > 0 ? <ItemSeparator /> : null}
-          {giftRecords.length > 0 ? (
+          {gifts.items.length > 0 ? <ItemSeparator /> : null}
+          {gifts.items.length > 0 ? (
             <Item className="items-start" variant="muted">
               <ItemContent className="gap-3">
                 <ItemTitle>{t('settings.account.giftHistoryTitle')}</ItemTitle>
                 <GiftHistoryTable
-                  nextCursor={giftCursor}
-                  onLoadMore={() => void loadMoreGiftRecords()}
-                  records={giftRecords}
+                  footer={
+                    <LoadMoreFooter
+                      error={gifts.error}
+                      loading={gifts.loading}
+                      nextCursor={gifts.nextCursor}
+                      onLoadMore={() => void gifts.loadMore()}
+                    />
+                  }
+                  records={gifts.items}
                 />
               </ItemContent>
             </Item>

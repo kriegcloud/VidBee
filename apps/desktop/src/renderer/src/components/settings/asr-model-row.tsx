@@ -141,7 +141,7 @@ export const AsrModelRow = ({
             ) : null}
             {recommended && !isActive ? <Badge variant="outline">{t("settings.asrBestMatch")}</Badge> : null}
           </ItemTitle>
-          <ItemDescription className="line-clamp-none">
+          <ItemDescription>
             {t(`settings.asrTier.${tier}.tag`)} · {t(`settings.asrTier.${tier}.size`)} · {state}
             {status != null && status.bytes !== 0 && !Number.isNaN(status.bytes)
               ? ` (${formatBytes(status.bytes)})`

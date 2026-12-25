@@ -351,7 +351,7 @@ module.exports={
 const settingsAtom=seeded("settings",seed.settings);
 module.exports={
  settingsAtom,settingsLoadedAtom:seeded("settingsLoaded",true),
- saveSettingAtom:atom(null,(g,s,input)=>{receipt("saveSetting",input);s(settingsAtom,{...g(settingsAtom),[input.key]:input.value});}),
+ saveSettingAtom:atom(null,(g,s,input)=>{receipt("saveSetting",input);s(settingsAtom,{...g(settingsAtom),[input.key]:input.value});return Promise.resolve(true);}),
  saveAllSettingsAtom:action("saveAllSettings"),loadSettingsAtom:action("loadSettings"),
  enableDownloadNotificationsAtom:seeded("enableDownloadNotifications",true),
  cookieSetupRequestAtom:seeded("cookieSetupRequest",seed.cookieSetupRequest??null),

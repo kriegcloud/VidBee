@@ -9,6 +9,7 @@ import {
 } from '@renderer/components/ui/dialog'
 import { Input } from '@renderer/components/ui/input'
 import { Label } from '@renderer/components/ui/label'
+import { errorDetail } from '@renderer/lib/error-detail'
 import { ipcServices } from '@renderer/lib/ipc'
 import type { AiPrompt } from '@shared/ai-types'
 import type { GitHubSkillSource } from '@shared/skill-install'
@@ -32,7 +33,7 @@ export function GitHubSkillDialog({
   const [source, setSource] = useState<GitHubSkillSource | null>(null)
   const [path, setPath] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [failure, setFailure] = useState<{ detail: string } | null>(null)
   const installed = useRef<AiPrompt | null>(null)
 
   /** Resolve the link first, then install only the explicitly selected immutable skill. */
@@ -41,7 +42,7 @@ export function GitHubSkillDialog({
       return
     }
     setBusy(true)
-    setError('')
+    setFailure(null)
     try {
       if (source) {
         const skill = await ipcServices.ai.importGitHubSkill({
@@ -57,7 +58,7 @@ export function GitHubSkillDialog({
         setPath(result.paths[0])
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('settings.ai.skillInstallError'))
+      setFailure({ detail: errorDetail(reason) })
     } finally {
       setBusy(false)
     }
@@ -73,7 +74,7 @@ export function GitHubSkillDialog({
           setUrl('')
           setSource(null)
           setPath('')
-          setError('')
+          setFailure(null)
           if (skill) {
             void onInstalled(skill)
           }
@@ -103,7 +104,7 @@ export function GitHubSkillDialog({
                 setUrl(event.currentTarget.value)
                 setSource(null)
                 setPath('')
-                setError('')
+                setFailure(null)
               }}
               placeholder="https://github.com/owner/repository"
               required
@@ -129,10 +130,13 @@ export function GitHubSkillDialog({
               </select>
             </div>
           ) : null}
-          {error ? (
-            <p className="break-words text-destructive text-sm" role="alert">
-              {error}
-            </p>
+          {failure ? (
+            <div className="grid gap-1" role="alert">
+              <p className="text-destructive text-sm">{t('settings.ai.skillInstallError')}</p>
+              {failure.detail ? (
+                <p className="break-words text-muted-foreground text-xs">{failure.detail}</p>
+              ) : null}
+            </div>
           ) : null}
           <DialogFooter>
             <Button
