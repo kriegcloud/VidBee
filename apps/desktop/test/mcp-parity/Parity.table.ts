@@ -386,9 +386,6 @@ export const parityTable: Record<string, Route> = {
   'account:tasks-changed': internal(
     'refreshes the credits in an open window after an agent stopped a Cloud task'
   ),
-  'download:profile-started': internal(
-    'removes the notice on Home that these downloads did not start after an agent started them'
-  ),
   'ai:agent-event': twin('Ai.WatchAgentEvents'),
   'download:cancelled': twin('Downloads.Watch'),
   'download:completed': twin('Downloads.Watch'),

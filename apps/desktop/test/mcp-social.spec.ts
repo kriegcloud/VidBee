@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
+import * as Effect from 'effect/Effect'
+import * as Stream from 'effect/Stream'
 import { afterEach, describe, expect, vi } from 'vitest'
 
 const engine = vi.hoisted(() => ({
@@ -33,17 +35,20 @@ vi.mock('../src/main/lib/history-manager', () => ({
   historyManager: { getHistory: library.history }
 }))
 
-const send = vi.hoisted(() => vi.fn())
-vi.mock('electron', () => ({
-  BrowserWindow: {
-    getAllWindows: () => [
-      { isDestroyed: () => true },
-      { isDestroyed: () => false, webContents: { send } }
-    ]
-  }
+/** The party host of the desktop app. It hands started downloads to the shared mapping queue. */
+const host = vi.hoisted(() => ({ downloadsStarted: vi.fn() }))
+vi.mock('../src/main/lib/parties/PartyHost.entry', () => ({
+  withPartyHost: (run: (party: typeof host) => unknown) => run(host)
 }))
 
+import type { DownloadPart } from '../src/main/lib/parties/PartyDownloadPort'
+import { makePartyMapQueue } from '../src/main/lib/parties/PartyMapQueue'
 import { createMcpSocialTools } from '../src/main/mcp/social-tools'
+import {
+  browserStartName,
+  startName,
+  withDownloads
+} from '../src/renderer/src/lib/StartFailures.model'
 
 const tools = createMcpSocialTools()
 const invoke = (name: string, input: unknown, signal = new AbortController().signal) => {
@@ -383,9 +388,10 @@ describe('Desktop social MCP boundaries', () => {
       items: [{ sources }]
     })
   })
-  it('tells open windows which maps had their downloads started, and only then', async () => {
-    const started = () => send.mock.calls.splice(0)
-    const event = 'download:profile-started'
+  it('tells the mapping queue which downloads started, and only then', async () => {
+    const started = () => host.downloadsStarted.mock.calls.splice(0).flat()
+    const part = (site: string, profile: string, ...listings: string[]) =>
+      listings.map((listing) => ({ site, profile, listing }))
     const social = { url: profile.profileUrl, category: 'gallery' }
     const mapped = (total: number, downloaded = false) =>
       engine.getSocialProfile.mockReturnValue({
@@ -404,10 +410,10 @@ describe('Desktop social MCP boundaries', () => {
       })
     library.history.mockReturnValue([])
     library.active.mockReturnValue([])
-    send.mockReset()
+    host.downloadsStarted.mockReset().mockReturnValue(Effect.void)
 
     engine.queueSocialProfileItems.mockReset().mockResolvedValue({ count: 1 })
-    const socialStarted = [[event, ['social:vsco:test:gallery']]]
+    const socialStarted = [part('vsco', profile.profileUrl, 'gallery')]
     mapped(2)
     await invoke('download_social_profile_items', { ...social, ids: ['0'] })
     expect(started()).toEqual(socialStarted)
@@ -428,17 +434,23 @@ describe('Desktop social MCP boundaries', () => {
 
     const instagram = { inspectionId: 'scan', categories: ['posts', 'reels'] }
     engine.listInstagramProfiles.mockReturnValue([
-      { inspectionId: 'other', profile: { username: 'other' } },
-      { inspectionId: 'scan', profile: { username: 'Rei' } }
+      { inspectionId: 'other', profile: { profileUrl: 'https://www.instagram.com/other/' } },
+      { inspectionId: 'scan', profile: { profileUrl: 'https://www.instagram.com/rei/' } }
     ])
     engine.startInstagramProfileDownload.mockReset().mockResolvedValue({ tasks: [] })
     await invoke('download_instagram_profile', instagram)
-    expect(started()).toEqual([[event, ['instagram:@rei:posts', 'instagram:@rei:reels']]])
-    // The downloads run, so an unreadable list of saved maps does not fail the call.
+    expect(started()).toEqual([
+      part('instagram', 'https://www.instagram.com/rei/', 'posts', 'reels')
+    ])
+    // The downloads run, so neither an unreadable list of saved maps nor a closed library fails the call.
     engine.listInstagramProfiles.mockImplementationOnce(() => {
       throw new Error('Unreadable')
     })
     expect(await invoke('download_instagram_profile', instagram)).toEqual({ tasks: [] })
+    expect(started()).toEqual([])
+    host.downloadsStarted.mockReturnValueOnce(Effect.fail('unavailable'))
+    expect(await invoke('download_instagram_profile', instagram)).toEqual({ tasks: [] })
+    expect(started()).toHaveLength(1)
     engine.startInstagramProfileDownload.mockRejectedValueOnce(new Error('expired'))
     await expect(invoke('download_instagram_profile', instagram)).rejects.toThrow('expired')
     expect(started()).toEqual([])
@@ -450,10 +462,13 @@ describe('Desktop social MCP boundaries', () => {
     await browser('onlyfans', 'https://www.onlyfans.com/Rei/media')
     await browser('fansly', 'https://fansly.com/rei/posts')
     await browser('onlyfans', 'https://onlyfans.com/rei')
+    const chat = 'https://onlyfans.com/my/chats/chat/7'
+    await browser('onlyfans', `${chat}/gallery`)
     expect(started()).toEqual([
-      [event, ['browser:https://onlyfans.com/rei']],
-      [event, ['browser:https://fansly.com/rei']],
-      [event, ['browser:https://onlyfans.com/rei']]
+      part('onlyfans', 'https://onlyfans.com/rei', 'profile'),
+      part('fansly', 'https://fansly.com/rei', 'profile'),
+      part('onlyfans', 'https://onlyfans.com/rei', 'profile'),
+      part('onlyfans', `${chat}/gallery`, 'profile')
     ])
     engine.downloadFanslyProfile
       .mockReset()
@@ -472,7 +487,80 @@ describe('Desktop social MCP boundaries', () => {
     expect(started()).toEqual([])
     engine.fanslyProfileCommand.mockResolvedValue({ state: 'complete', items: [] })
     expect(await invoke('download_browser_profile', rest)).toEqual({ count: 0 })
-    expect(started()).toEqual([[event, ['browser:https://fansly.com/rei']]])
+    expect(started()).toEqual([part('fansly', 'https://fansly.com/rei', 'profile')])
+  })
+  it('clears the notices of Home for exactly the parts that an agent started', async () => {
+    const instagram = 'https://www.instagram.com/rei/'
+    const chat = 'https://onlyfans.com/my/chats/chat/7'
+    const purchases = 'https://onlyfans.com/my/collections/user-lists/purchased/posts/7'
+    engine.queueSocialProfileItems.mockReset().mockResolvedValue({ count: 1 })
+    engine.getSocialProfile.mockReturnValue({ ...profile, owner: 'Test' })
+    engine.startInstagramProfileDownload.mockReset().mockResolvedValue({ tasks: [] })
+    engine.listInstagramProfiles.mockReturnValue([
+      { inspectionId: 'scan', profile: { profileUrl: instagram } }
+    ])
+    engine.downloadOnlyFansProfile.mockReset().mockResolvedValue({ count: 1 })
+    engine.downloadFanslyProfile.mockReset().mockResolvedValue({ count: 1 })
+    const browser = (platform: string, url: string, ...names: string[]) => ({
+      names: names.length ? names : [browserStartName(url)],
+      tool: 'download_browser_profile',
+      input: { platform, url, itemIds: ['1'] }
+    })
+    const fansly = [
+      browserStartName('https://fansly.com/rei/posts'),
+      browserStartName('https://fansly.com/rei/media')
+    ]
+    const calls = [
+      {
+        names: [startName({ site: 'vsco', account: 'Test', category: 'gallery' })],
+        tool: 'download_social_profile_items',
+        input: { url: profile.profileUrl, category: 'gallery', ids: ['0'] }
+      },
+      {
+        names: [startName({ site: 'instagram', account: 'Rei', category: 'reels' })],
+        tool: 'download_instagram_profile',
+        input: { inspectionId: 'scan', categories: ['reels'] }
+      },
+      browser('onlyfans', 'https://www.onlyfans.com/Rei/media'),
+      browser('onlyfans', chat),
+      browser('onlyfans', `${chat}/gallery`),
+      browser('onlyfans', purchases),
+      browser('onlyfans', `${purchases}?postType=photos`),
+      // Both tabs of a Fansly profile share one saved map, so a download takes what either has found.
+      browser('fansly', 'https://fansly.com/rei', ...fansly),
+      browser('fansly', 'https://fansly.com/rei/posts', ...fansly)
+    ]
+    const names = [
+      ...new Set(calls.flatMap((call) => call.names)),
+      startName({ site: 'instagram', account: 'rei', category: 'posts' })
+    ]
+    expect(names).toHaveLength(10)
+    const failures = names.map((name) => ({
+      at: 1,
+      message: 'The folder is gone',
+      name,
+      owner: ''
+    }))
+    for (const { names: solved, tool, input } of calls) {
+      const queue = makePartyMapQueue({
+        accounts: () => Effect.succeed([]),
+        canMap: () => Effect.succeed(true),
+        closing: () => false,
+        describe: () => null,
+        download: () => Effect.succeed(true),
+        sources: () => Stream.empty,
+        store: { read: Effect.succeed(null), setAside: Effect.void, write: () => Effect.void }
+      })
+      host.downloadsStarted
+        .mockReset()
+        .mockImplementation((parts: DownloadPart[]) =>
+          Effect.forEach(parts, queue.started, { concurrency: 1, discard: true })
+        )
+      await invoke(tool, input)
+      const { downloads = [] } = await Effect.runPromise(queue.status({ after: 0 }))
+      const left = withDownloads({ downloads, notices: { failures, seen: 0 } }).failures
+      expect(names.filter((name) => !left.some((failure) => failure.name === name))).toEqual(solved)
+    }
   })
   it('selects every new unlocked browser item when no ids are given', async () => {
     const url = 'https://fansly.com/test'

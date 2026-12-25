@@ -1846,7 +1846,7 @@ export const requests = {
   Folders: S.Struct(party),
   SetFolder: FolderChange,
   AddLinks: S.Struct({ ...party, urls: S.Array(MediaAddress).check(S.isMinLength(1), S.isMaxLength(50)) }),
-  MapQueue: S.Struct({}),
+  MapQueue: S.Struct({ after: S.optionalKey(S.Finite.check(S.isGreaterThanOrEqualTo(0))) }),
   ControlMapQueue: MapQueueChange,
 };
 /**

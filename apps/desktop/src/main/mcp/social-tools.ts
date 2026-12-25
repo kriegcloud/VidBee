@@ -7,13 +7,16 @@ import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-
 import type { SocialMappedProfile } from '@vidbee/downloader-core-legacy/social-media-service'
 import { sanitizeOutput } from '@vidbee/task-queue-legacy'
 import { resolveProfileMappingSources } from '@vidbee/ui/lib/download-workflow'
-import { downloadBatches, mapIds, socialAutoDownloadIds } from '@vidbee/ui/lib/map-auto-download'
+import { downloadBatches, socialAutoDownloadIds } from '@vidbee/ui/lib/map-auto-download'
+import * as Effect from 'effect/Effect'
 import * as MutableHashSet from 'effect/MutableHashSet'
 import * as S from 'effect/Schema'
-import { BrowserWindow } from 'electron'
 import { z } from 'zod'
+import { browserRoute } from '../../shared/PartySourceUrls.model'
 import { downloadEngine } from '../lib/download-facade'
 import { historyManager } from '../lib/history-manager'
+import type { DownloadPart } from '../lib/parties/PartyDownloadPort'
+import { withPartyHost } from '../lib/parties/PartyHost.entry'
 import { admitInstagramMap } from './instagram-admission'
 import {
   defineMcpSchemaTool,
@@ -130,27 +133,20 @@ function newSocialItems(url: string, category: string, ids?: string[]) {
   return ids ? fresh.filter((id) => ids.includes(id)) : fresh
 }
 
-/** Open windows drop their notice that the downloads of these maps did not start. */
-function announceStarted(startedMaps: () => string[]): void {
+/** Home hears from the mapping queue that these downloads started, and drops its notice that they did not. */
+async function reportStarted(startedParts: () => DownloadPart[]): Promise<void> {
   try {
-    const ids = startedMaps()
-    if (!ids.length) {
-      return
-    }
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send('download:profile-started', ids)
-      }
-    }
+    const parts = startedParts()
+    await Effect.runPromise(withPartyHost((host) => host.downloadsStarted(parts)))
   } catch {
     // The downloads are queued. A notice that stays must not report the call as failed.
   }
 }
 
-const announceSocial = (url: string, category: string) =>
-  announceStarted(() => {
-    const { platform, owner } = downloadEngine.getSocialProfile(url)
-    return [mapIds.social(platform, owner, category)]
+const reportSocial = (url: string, category: string) =>
+  reportStarted(() => {
+    const { platform, profileUrl } = downloadEngine.getSocialProfile(url)
+    return [{ site: platform, profile: profileUrl, listing: category }]
   })
 
 const mapsOnly = (download: string) =>
@@ -252,7 +248,7 @@ export function createMcpSocialTools() {
         if (!selected.length) {
           // Without ids nothing of the category is left. With ids the other posts may still wait.
           if (!ids) {
-            announceSocial(url, key)
+            await reportSocial(url, key)
           }
           return { count: 0, ids: taskIds, remaining }
         }
@@ -268,7 +264,7 @@ export function createMcpSocialTools() {
           )
           // Posts that are left over still have to be started.
           if (!(newOnly && remaining)) {
-            announceSocial(url, key)
+            await reportSocial(url, key)
           }
           return { count, ids: taskIds, ...(newOnly ? { remaining } : {}) }
         } catch (error) {
@@ -355,12 +351,16 @@ export function createMcpSocialTools() {
       }),
       async (input) => {
         const result = await downloadEngine.startInstagramProfileDownload(input)
-        announceStarted(() =>
+        await reportStarted(() =>
           downloadEngine
             .listInstagramProfiles()
             .filter(({ inspectionId }) => inspectionId === input.inspectionId)
             .flatMap(({ profile }) =>
-              input.categories.map((name) => mapIds.instagram(profile.username, name))
+              input.categories.map((listing) => ({
+                site: 'instagram',
+                profile: profile.profileUrl,
+                listing
+              }))
             )
         )
         return result
@@ -452,7 +452,14 @@ export function createMcpSocialTools() {
         }
         // An unfinished map without new items started nothing, so its notice still holds.
         if (batches.length || selected.complete) {
-          announceStarted(() => [mapIds.browser(input.url)])
+          await reportStarted(() => [
+            {
+              site: platform,
+              // A tab of a profile belongs to the map of that profile. A chat or purchases have a map of their own.
+              profile: browserRoute(input.url)?.profileUrl ?? input.url,
+              listing: 'profile'
+            }
+          ])
         }
         return { count }
       },

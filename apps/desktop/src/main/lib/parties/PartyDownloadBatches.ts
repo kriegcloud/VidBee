@@ -21,11 +21,13 @@ const Scope = S.fromJsonString(M.DownloadScope);
 const Batch = S.Struct({ ...M.DownloadBatch.fields, scope: Scope });
 const Active = S.Struct({ batch: S.String, task: S.String });
 const Running = S.Struct({ ...Active.fields, site: S.String });
+const Part = S.Struct({ listing: S.String, profile: S.String, site: S.String });
 const Item = S.Struct({
   ...Active.fields,
   retry: S.Int,
   candidate: S.fromJsonString(
     S.Struct({
+      also: Part.pipe(S.Array, S.optionalKey),
       member: S.optionalKey(S.String),
       key: S.String,
       partyId: S.String,
@@ -181,7 +183,9 @@ const stage = Effect.fnUntraced(function* (
         FROM (SELECT value,CASE WHEN value->>'$.row.member' IS NULL THEN value->>'$.row.key'
           ELSE json_array('member',value->>'$.row.site',value->>'$.row.member') END planned FROM json_each(?))
         WHERE NOT EXISTS(SELECT 1 FROM download_item r WHERE r.identity=planned AND r.state IN ('pending','active'))
-        ON CONFLICT(batch,identity) DO NOTHING`,
+        ON CONFLICT(batch,identity) DO UPDATE SET candidate=json_insert(candidate,'$.also[#]',json_object(
+          'listing',excluded.candidate->>'$.listing','profile',excluded.candidate->>'$.profile',
+          'site',excluded.candidate->>'$.site'))`,
         token,
         encoded
       );
@@ -391,12 +395,13 @@ export const makeDownloadBatches = (port: DownloadPort) => {
     // Whoever goes on with a batch gives its sites a new count, here and in the queue.
     MutableHashMap.remove(streaks, input.id);
     if (port.startOver !== undefined && batch.changed === true && batch.phase === "running") {
-      const waiting = yield* app.db.rows(
+      // The queue counts by the posts it holds. After a stop those are often only the failed ones.
+      const open = yield* app.db.rows(
         TextId,
-        "SELECT task id FROM download_item WHERE batch=? AND state='pending'",
+        "SELECT task id FROM download_item WHERE batch=? AND state IN ('pending','active','failed')",
         input.id
       );
-      yield* port.startOver(A.map(waiting, (item) => item.id));
+      yield* port.startOver(A.map(open, (item) => item.id));
     }
     return batch;
   });
@@ -432,6 +437,11 @@ export const makeDownloadBatches = (port: DownloadPort) => {
             .pipe(Effect.orElseSucceed(() => "unavailable" as const))
         : "skipped";
       if (outcome !== "queued") yield* db.write(settle(db, item, outcome, false, false));
+      else if (port.started !== undefined)
+        yield* Effect.forEach(A.prepend(item.candidate.also ?? [], item.candidate), port.started, {
+          concurrency: 1,
+          discard: true,
+        });
     }
   });
   const step = (app: PartyServices) => Effect.ensuring(admit(app), announce(app.db));

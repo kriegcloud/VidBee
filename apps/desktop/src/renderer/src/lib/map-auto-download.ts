@@ -5,13 +5,12 @@ import {
   browserAutoDownloadIds,
   downloadBatches,
   instagramAutoDownload,
-  mapIds,
   socialAutoDownloadIds
 } from '@vidbee/ui/lib/map-auto-download'
-import i18n from '../i18n'
 import { clearStartFailures, reportStartFailure } from '../store/download-notices'
-import { ipcEvents, ipcServices } from './ipc'
+import { ipcServices } from './ipc'
 import { knownMapAutoDownload, readMapAutoDownload } from './map-queue-client'
+import { browserStartName, startName, startReason } from './StartFailures.model'
 
 /**
  * Downloads what a map found once the map finishes, so a mapped profile does not
@@ -26,25 +25,9 @@ const GIVE_UP_MS = 12 * 60 * 60 * 1000
 
 const following = new Set<string>()
 
-export { mapIds }
-
-/** An agent queued these downloads in the main process, so their notice no longer holds. */
-export const followAgentDownloads = (): (() => void) => {
-  const subscription = ipcEvents.on('download:profile-started', (ids) => {
-    if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) {
-      clearStartFailures(ids)
-    }
-  })
-  return () => ipcEvents.removeListener('download:profile-started', subscription)
-}
-
 /** The new group in the download list shows a start. Home shows a notice when there is none. */
-const failed = (id: string, owner: string, error: unknown): void => {
-  reportStartFailure({
-    id,
-    message: error instanceof Error ? error.message : i18n.t('notifications.downloadFailed'),
-    owner
-  })
+const failed = (name: string, owner: string, error: unknown): void => {
+  reportStartFailure({ message: startReason(error), name, owner })
 }
 
 const wait = (ms: number): Promise<void> =>
@@ -53,21 +36,19 @@ const wait = (ms: number): Promise<void> =>
   })
 
 /**
- * Runs `settle` once per run after `pending` reports the map has ended. `settle` returns false
- * when the map did not finish, so an earlier notice about its downloads still holds. `key` names
- * that notice. Several runs can share it, as the tabs of one browser profile do.
+ * Runs `settle` once per name after `pending` reports the map has ended. `settle` returns false
+ * when the map did not finish, so an earlier notice about its downloads still holds.
  */
 const follow = (
-  key: string,
+  name: string,
   owner: () => string,
   pending: () => Promise<boolean>,
-  settle: () => Promise<boolean>,
-  run = key
+  settle: () => Promise<boolean>
 ): void => {
-  if (!knownMapAutoDownload() || following.has(run)) {
+  if (!knownMapAutoDownload() || following.has(name)) {
     return
   }
-  following.add(run)
+  following.add(name)
   const deadline = Date.now() + GIVE_UP_MS
   void (async () => {
     try {
@@ -79,12 +60,12 @@ const follow = (
       }
       // The choice is read again here: turning it off mid-map cancels the download.
       if ((await readMapAutoDownload()) && (await settle())) {
-        clearStartFailures([key])
+        clearStartFailures([name])
       }
     } catch (error) {
-      failed(key, owner(), error)
+      failed(name, owner(), error)
     } finally {
-      following.delete(run)
+      following.delete(name)
     }
   })()
 }
@@ -116,7 +97,7 @@ export const downloadInstagramWhenMapped = (
       return
     }
     const { username } = inspection.profile
-    const id = mapIds.instagram(username, category)
+    const name = startName({ site: 'instagram', account: username, category })
     const input = instagramAutoDownload(inspection, category, since)
     try {
       if (input) {
@@ -126,9 +107,9 @@ export const downloadInstagramWhenMapped = (
           customDownloadPath
         })
       }
-      clearStartFailures([id])
+      clearStartFailures([name])
     } catch (error) {
-      failed(id, `@${username}`, error)
+      failed(name, `@${username}`, error)
     }
   })()
 }
@@ -167,7 +148,7 @@ export const downloadSocialWhenMapped = (
   const owner = mapped.owner.toLowerCase()
   let ran = false
   follow(
-    mapIds.social(mapped.platform, owner, category),
+    startName({ site: mapped.platform, account: owner, category }),
     () => `@${mapped.owner}`,
     async () => {
       const jobs = await ipcServices.download.listMappingJobs()
@@ -233,7 +214,7 @@ export const downloadBrowserProfileWhenMapped = (
     }
   }
   follow(
-    mapIds.browser(url),
+    browserStartName(url),
     () => browserProfileOwner(url, latest),
     async () => {
       latest = await command({ url, action: 'get' })
@@ -244,7 +225,6 @@ export const downloadBrowserProfileWhenMapped = (
         await send(itemIds)
       }
       return latest?.state === 'complete'
-    },
-    url
+    }
   )
 }

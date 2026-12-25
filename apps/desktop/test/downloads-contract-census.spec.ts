@@ -1267,22 +1267,13 @@ const shiftEventLogSite = shiftSite([
 // the dialog and the follow-up of a map share its name. The existing calls did not change.
 const shiftNoticeFollowUpSite = shiftSite([
   [mappingDialogSite, 75, 847, 2],
-  [mappingDialogSite, 848, 1702, 6],
-  [mappingDialogSite, 1703, 1775, 10],
-  [mappingDialogSite, 1776, 99_999, 20],
-  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 3],
-  [`${rendererRoot}lib/map-auto-download.ts`, 104, 104, 13],
-  [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 14],
+  [mappingDialogSite, 848, 1702, 8],
+  [mappingDialogSite, 1703, 1775, 12],
+  [mappingDialogSite, 1776, 99_999, 22],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 7],
+  [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 1],
 ]);
-// 2026-12-25 (feat/mcp-app-parity): an agent that starts the downloads of a map clears its notice, so
-// the layout listens for that and main shares the map names. The existing calls did not change.
-const shiftAgentStartSite = shiftSite([
-  [layoutSite, 47, 377, 1],
-  [layoutSite, 378, 99_999, 3],
-  [`${rendererRoot}lib/map-auto-download.ts`, 40, 99_999, 6],
-]);
-const shiftFailureNoticeSite = (site: CensusAnchor) =>
-  shiftAgentStartSite(shiftNoticeFollowUpSite(shiftNoticeSite(site)));
+const shiftFailureNoticeSite = (site: CensusAnchor) => shiftNoticeFollowUpSite(shiftNoticeSite(site));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1312,7 +1303,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 173, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 154, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
@@ -1350,7 +1341,7 @@ const mappingQueueRendererSites = [
   // 2026-12-25 (download-failure-notices): the notice opens the site for its browser check.
   {
     procedure: "Files.OpenExternal",
-    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 79, "invoke"),
+    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 80, "invoke"),
   },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.

@@ -1,4 +1,5 @@
 import { $DesktopId } from "@vidbee/identity/packages";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
 import { MapErrorCode, MapLabel } from "../../../shared/PartyMapQueue.model.js";
 
@@ -144,6 +145,34 @@ export const WindowBatch = S.fromJsonString(
  * @since 0.0.0
  */
 export type WindowBatch = typeof WindowBatch.Type;
+
+/**
+ * What became of the media that a finished map found. `started` means that every download has started or nothing was
+ * left to download, `later` that they wait until no mapper needs the browser session, and `skipped` that some were left
+ * out, because downloads are not wanted now or the site answered with an earlier map.
+ *
+ * **Example** (See whether a step is done)
+ *
+ * ```ts
+ * import type { MapOutcome } from "./PartyMapQueue.model.js"
+ * export const waits = (outcome: MapOutcome) => outcome === "later"
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const MapOutcome = LiteralKit(["started", "later", "skipped"]).pipe(
+  $I.annoteSchema("MapOutcome", {
+    description: "Whether the media of a finished map is downloading, waits or was left.",
+  })
+);
+/**
+ * Decoded outcome of one map. See {@link MapOutcome} for the codec.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type MapOutcome = typeof MapOutcome.Type;
 
 /**
  * A step that a site could not finish, with the site's own state and text when it gave any.

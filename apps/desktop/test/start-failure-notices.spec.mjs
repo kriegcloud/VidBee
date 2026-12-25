@@ -4,9 +4,7 @@ import { afterEach, beforeEach, expect, vi } from 'vitest'
 import {
   downloadBrowserProfileWhenMapped,
   downloadInstagramWhenMapped,
-  downloadSocialWhenMapped,
-  followAgentDownloads,
-  mapIds
+  downloadSocialWhenMapped
 } from '../src/renderer/src/lib/map-auto-download.js'
 import {
   clearStartFailures,
@@ -17,7 +15,6 @@ import {
 const main = vi.hoisted(() => ({
   downloadItems: vi.fn(),
   jobs: vi.fn(),
-  listeners: new Map(),
   social: vi.fn(),
   startInstagram: vi.fn()
 }))
@@ -27,17 +24,6 @@ vi.mock('../src/renderer/src/lib/map-queue-client.js', () => ({
   readMapAutoDownload: async () => true
 }))
 vi.mock('../src/renderer/src/lib/ipc.js', () => ({
-  ipcEvents: {
-    on: (channel, listener) => {
-      main.listeners.set(channel, listener)
-      return listener
-    },
-    removeListener: (channel, listener) => {
-      if (main.listeners.get(channel) === listener) {
-        main.listeners.delete(channel)
-      }
-    }
-  },
   ipcServices: {
     download: {
       downloadSocialProfileItems: main.downloadItems,
@@ -94,7 +80,7 @@ beforeEach(() => {
   main.startInstagram.mockReset().mockResolvedValue(undefined)
 })
 afterEach(() => {
-  clearStartFailures(notices().flatMap((notice) => notice.ids))
+  clearStartFailures(notices().flatMap((notice) => notice.names))
   vi.useRealTimers()
 })
 
@@ -103,7 +89,7 @@ it('names the profile whose downloads did not start, and drops the notice once t
   social('running')
   await settle()
   expect(notices()).toEqual([
-    { ids: ['social:vsco:rei:media'], message: 'The folder is gone', owner: '@Rei' }
+    { names: ['vsco:rei:media'], message: 'The folder is gone', owner: '@Rei', site: 'vsco' }
   ])
   expect(store.get(homeAttentionAtom)).toBe(true)
 
@@ -134,8 +120,8 @@ it('keeps the notice when the next map stops before its end', async () => {
   expect(main.downloadItems).toHaveBeenCalledTimes(1)
   expect(notices()).toHaveLength(1)
 
-  // The names of the maps are shared with the dialogs, which clear the notice after a download by hand.
-  clearStartFailures([mapIds.social('vsco', 'Rei', 'media')])
+  // The dialogs clear the notice under the same name after a download by hand.
+  clearStartFailures(['vsco:rei:media'])
   expect(notices()).toEqual([])
 })
 
@@ -164,9 +150,10 @@ it('shows one notice for the parts of a profile that fail for the same reason', 
   await settle()
   expect(notices()).toEqual([
     {
-      ids: ['instagram:@rei:posts', 'instagram:@rei:reels'],
       message: 'The folder is gone',
-      owner: '@Rei'
+      names: ['instagram:rei:posts', 'instagram:rei:reels'],
+      owner: '@Rei',
+      site: 'instagram'
     }
   ])
 
@@ -174,42 +161,18 @@ it('shows one notice for the parts of a profile that fail for the same reason', 
   main.startInstagram.mockResolvedValue(undefined)
   instagram('posts')
   await settle()
-  expect(notices().map((notice) => notice.ids)).toEqual([['instagram:@rei:reels']])
+  expect(notices().map((notice) => notice.names)).toEqual([['instagram:rei:reels']])
 })
 
-it('drops the notice when an agent started the downloads', async () => {
-  main.startInstagram.mockRejectedValue(new Error('The folder is gone'))
-  instagram('posts')
-  instagram('reels')
-  await settle()
-  const stop = followAgentDownloads()
-  const started = main.listeners.get('download:profile-started')
-  for (const payload of [undefined, 'instagram:@rei:posts', ['instagram:@rei:posts', 1]]) {
-    started(payload)
-  }
-  expect(notices()[0].ids).toHaveLength(2)
-  started([mapIds.instagram('Rei', 'posts')])
-  expect(notices().map((notice) => notice.ids)).toEqual([['instagram:@rei:reels']])
-  started([mapIds.instagram('Rei', 'reels')])
-  // The window opens a tab of the saved map that an agent names by its profile.
-  downloadBrowserProfileWhenMapped(
-    'https://fansly.com/rei/media',
-    undefined,
-    async () => ({
-      items: [{ id: 'new', state: 'available', downloaded: false }],
-      state: 'complete',
-      username: 'rei'
-    }),
-    async () => {
-      throw new Error('The folder is gone')
-    }
+it('shows the reason without the name of the call that failed', async () => {
+  main.startInstagram.mockRejectedValue(
+    new Error(
+      "Error invoking remote method 'download.startInstagramProfileDownload': Error: The folder is gone"
+    )
   )
+  instagram('posts')
   await settle()
-  expect(notices()).toHaveLength(1)
-  started([mapIds.browser('https://fansly.com/rei')])
-  expect(notices()).toEqual([])
-  stop()
-  expect(main.listeners.size).toBe(0)
+  expect(notices()).toMatchObject([{ message: 'The folder is gone' }])
 })
 
 it('names the creator of a browser profile, or shows the link when a chat has no name', async () => {
@@ -238,5 +201,10 @@ it('names the creator of a browser profile, or shows the link when a chat has no
     '@rei',
     'https://onlyfans.com/my/chats/chat/7',
     '@north'
+  ])
+  expect(notices().flatMap((notice) => notice.names)).toEqual([
+    'onlyfans:rei:profile',
+    'onlyfans:chat/7:messages',
+    'onlyfans:chat/8:messages'
   ])
 })

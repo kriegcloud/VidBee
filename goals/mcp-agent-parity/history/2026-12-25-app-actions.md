@@ -60,7 +60,7 @@ After a restart, or when events were pushed out, the answer has a `gap`. It name
 - A saved key is reused only for the same server. For another address the person enters it in Settings.
 - `save_prompt` on a built-in skill no longer takes over its automatic start.
 - `control_map_queue` start refuses the address of an account that is no longer linked, and names the account to use. An address that no party knows still starts.
-- A profile download that an agent starts shows the same notice in the window as one started there, with its failures and the retry button.
+- A profile download that an agent starts shows the same notice in the window as one started there, with its failures and the retry button. When Home already said that these downloads did not start, that notice goes away, also when the window was closed at the time.
 
 ## Stays with the person
 

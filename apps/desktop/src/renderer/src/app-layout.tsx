@@ -41,7 +41,6 @@ import {
 import { foundationClients, foundationEvents } from './lib/foundation'
 import { ipcEvents, ipcServices, publishVisibleIpc, visibleLegacyPorts } from './lib/ipc'
 import { logger } from './lib/logger'
-import { followAgentDownloads } from './lib/map-auto-download'
 import { continueDesktopSignIn, openSettingsTab } from './lib/settings-navigation'
 import { isInProgressTranscript } from './lib/transcript-library'
 import {
@@ -376,8 +375,6 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
     })
     return () => foundationEvents.removeListener('settings:changed', listener)
   }, [loadSettings])
-
-  useEffect(() => followAgentDownloads(), [])
 
   useEffect(() => {
     const off = ipcEvents.on('transcript:updated', (...args: unknown[]) => {
