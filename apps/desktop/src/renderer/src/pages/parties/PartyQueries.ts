@@ -139,12 +139,12 @@ export function usePartyQuery<A>(
   const [result, setResult] = useState<Result<A>>({ scope, loading: true })
   const [attempt, setAttempt] = useState(0)
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  const requestId = JSON.stringify([scope, revision, attempt])
   useEffect(() => {
     if (!enabled) {
       return
     }
     let active = true
-    const requestId = JSON.stringify([scope, revision, attempt])
     setResult((previous) => ({
       requestId,
       scope,
@@ -177,10 +177,12 @@ export function usePartyQuery<A>(
     return () => {
       active = false
     }
-  }, [scope, revision, attempt, enabled])
+  }, [scope, requestId, enabled])
   return {
+    // The effect above starts the read after this render. Until then the older data must not look
+    // current, or its controls would work for a moment and send an outdated version.
     ...(enabled && result.scope === scope
-      ? result
+      ? { ...result, loading: result.loading || result.requestId !== requestId }
       : { requestId: undefined, loading: enabled, data: undefined, error: undefined }),
     retry
   }
