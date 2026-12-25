@@ -7508,6 +7508,48 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/mcp-parity.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-parity/Parity.check.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-parity/Parity.model.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-parity/Parity.table.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-parity/SourceScan.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-parity/hostMocks.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-parity/ledger.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/mcp-server-texts.spec.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",

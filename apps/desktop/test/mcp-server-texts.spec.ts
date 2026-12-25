@@ -1,35 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
-
-// The texts need only the tool definitions, so every host behind the tools is empty.
-vi.mock('electron', () => ({ app: { getVersion: () => '0.0.0' }, nativeImage: {} }))
-vi.mock('../src/main/settings.compatibility', () => ({ settingsManager: {} }))
-vi.mock('../src/main/lib/agent-capability-host', () => ({ getAgentSettings: vi.fn() }))
-vi.mock('../src/main/lib/agent-chat-runner', () => ({}))
-vi.mock('../src/main/lib/agent-chat-store', () => ({}))
-vi.mock('../src/main/lib/agent-management-host', () => ({}))
-vi.mock('../src/main/lib/ai-prompt-runner', () => ({}))
-vi.mock('../src/main/lib/ai-store', () => ({}))
-vi.mock('../src/main/lib/download-facade', () => ({}))
-vi.mock('../src/main/lib/download-metadata', () => ({}))
-vi.mock('../src/main/lib/export-video-subtitles', () => ({}))
-vi.mock('../src/main/lib/extension-cookies', () => ({}))
-vi.mock('../src/main/lib/history-manager', () => ({}))
-vi.mock('../src/main/lib/markdown-pdf', () => ({}))
-vi.mock('../src/main/lib/mermaid-diagrams', () => ({}))
-vi.mock('../src/main/lib/parties/PartyOperations', () => ({}))
-vi.mock('../src/main/lib/settings-host', () => ({}))
-vi.mock('../src/main/lib/share-capture-window', () => ({}))
-vi.mock('../src/main/lib/share-image-split', () => ({}))
-vi.mock('../src/main/lib/subscriptions-host', () => ({}))
-vi.mock('../src/main/lib/task-queue-host', () => ({}))
-vi.mock('../src/main/lib/transcript-host', () => ({}))
-vi.mock('../src/main/lib/ytdlp-kernel-host', () => ({}))
-vi.mock('../src/main/lib/legacy/McpBrowserCookies.entry', () => ({}))
-vi.mock('../src/main/lib/legacy/McpFiles.entry', () => ({}))
-vi.mock('../src/main/utils/logger', () => ({ scopedLoggers: {} }))
-
+import { beforeAll, describe, expect, it } from 'vitest'
+import './mcp-parity/hostMocks'
 import { createDesktopMcpServer } from '../src/main/mcp/server'
 
 const client = new Client({ name: 'texts', version: '0.0.0' })

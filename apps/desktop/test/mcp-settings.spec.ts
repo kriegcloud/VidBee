@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { beforeEach, describe, expect, vi } from 'vitest'
@@ -6,10 +5,7 @@ import { createMcpSettingsTools } from '../src/main/mcp/settings-tools'
 import { settingsStoreLayer } from '../src/main/SettingsStore.driver'
 import { SettingsStore } from '../src/main/SettingsStore.service'
 import { makeSettings } from '../src/main/settings'
-import { BrowserCookiesRpcs } from '../src/shared/BrowserCookies.rpc'
 import { SettingKey } from '../src/shared/Settings.model'
-import { SettingsRpcs } from '../src/shared/Settings.rpc'
-import { TranscriptRpcs } from '../src/shared/Transcript.rpc'
 import { defaultSettings } from '../src/shared/types'
 import { WHATS_NEW_ID } from '../src/shared/whats-new'
 
@@ -195,36 +191,4 @@ describe('MCP settings', () => {
       )
     }
   })
-})
-it('accounts for each Transcript, Settings and BrowserCookies RPC once and names discoverable tools', () => {
-  const ledger = readFileSync(
-    new URL('../../../goals/mcp-agent-parity/history/2026-12-19-settings.md', import.meta.url),
-    'utf8'
-  )
-  const discovery: { result: { tools: { name: string }[] } } = JSON.parse(
-    readFileSync(new URL('./golden/mcp--tools-list.json', import.meta.url), 'utf8')
-  )
-  const names = discovery.result.tools.map((tool) => tool.name)
-  for (const [domain, group] of Object.entries({
-    Transcript: TranscriptRpcs,
-    Settings: SettingsRpcs,
-    BrowserCookies: BrowserCookiesRpcs
-  })) {
-    const section = ledger.split(`## ${domain}\n`)[1]?.split('\n## ')[0] ?? ''
-    const rows = [...section.matchAll(/^\| (\w+) \| (.+) \|$/gm)].filter(
-      (row) => row[1] !== 'Procedure'
-    )
-    expect(rows.map((row) => `${domain}.${row[1]}`).sort()).toEqual(
-      [...group.requests.keys()].sort()
-    )
-    for (const [, action, route] of rows) {
-      const toolsInRow = [...route.matchAll(/`([a-z]+_\w+)`/g)]
-      if (!toolsInRow.length) {
-        expect(route, action).toMatch(/^(?:Step 15 event replay)/)
-      }
-      for (const [, name] of toolsInRow) {
-        expect(names, action).toContain(name)
-      }
-    }
-  }
 })

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
 import { beforeEach, describe, expect, vi } from 'vitest'
 
@@ -23,9 +22,6 @@ vi.mock('../src/main/settings.compatibility', () => ({
 
 import { createMcpDownloadTools } from '../src/main/mcp/download-tools'
 
-import { DownloadsRpcs } from '../src/shared/Downloads.rpc'
-import { FilesRpcs } from '../src/shared/Files.rpc'
-import { HistoryRpcs } from '../src/shared/History.rpc'
 import {
   buildAudioFormatPreference,
   buildVideoFormatPreference
@@ -338,37 +334,4 @@ describe('Downloads MCP', () => {
       expect(method).not.toHaveBeenCalled()
     }
   })
-})
-
-it('accounts for each Downloads, History and Files RPC once and names discoverable tools', () => {
-  const ledger = readFileSync(
-    new URL('../../../goals/mcp-agent-parity/history/2026-12-19-downloads.md', import.meta.url),
-    'utf8'
-  )
-  const discovery: { result: { tools: { name: string }[] } } = JSON.parse(
-    readFileSync(new URL('./golden/mcp--tools-list.json', import.meta.url), 'utf8')
-  )
-  const names = discovery.result.tools.map((tool) => tool.name)
-  for (const [domain, group] of Object.entries({
-    Downloads: DownloadsRpcs,
-    History: HistoryRpcs,
-    Files: FilesRpcs
-  })) {
-    const section = ledger.split(`## ${domain}\n`)[1]?.split('\n## ')[0] ?? ''
-    const rows = [...section.matchAll(/^\| (\w+) \| (.+) \|$/gm)].filter(
-      (row) => row[1] !== 'Procedure'
-    )
-    expect(rows.map((row) => `${domain}.${row[1]}`).sort()).toEqual(
-      [...group.requests.keys()].sort()
-    )
-    for (const [, action, route] of rows) {
-      const toolsInRow = [...route.matchAll(/`([a-z]+_\w+)`/g)]
-      if (!toolsInRow.length) {
-        expect(route, action).toMatch(/^(?:Window|Host no-op|Event replay)/)
-      }
-      for (const [, name] of toolsInRow) {
-        expect(names, action).toContain(name)
-      }
-    }
-  }
 })
