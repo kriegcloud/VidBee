@@ -1291,6 +1291,7 @@
         "manage_task": "Jeda, lanjutkan, batalkan, coba ulang, hapus, atau ganti nama tugas",
         "configure_queue_group": "Atur jumlah tugas bersamaan per grup antrean",
         "inspect_media_engine": "Periksa format dan playlist; uji atau perbarui alat unduhan",
+        "list_download_groups": "Daftar grup unduhan",
         "list_download_history": "Cari riwayat unduhan",
         "list_subscriptions": "Jelajahi langganan",
         "get_subscription": "Baca pengaturan langganan",

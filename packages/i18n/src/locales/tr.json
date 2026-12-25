@@ -1291,6 +1291,7 @@
         "manage_task": "Görevleri duraklat, sürdür, iptal et, yeniden dene, kaldır veya yeniden adlandır",
         "configure_queue_group": "Kuyruk grubu eşzamanlılığını ayarla",
         "inspect_media_engine": "Biçimleri ve oynatma listelerini incele; indirme araçlarını denetle veya güncelle",
+        "list_download_groups": "İndirme gruplarını listele",
         "list_download_history": "İndirme geçmişinde ara",
         "list_subscriptions": "Abonelikleri görüntüle",
         "get_subscription": "Abonelik ayarlarını oku",

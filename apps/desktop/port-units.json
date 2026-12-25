@@ -1628,6 +1628,24 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/mcp/download-groups.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/public-text.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-task-retry.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/src/main/mcp/tool.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",

@@ -1291,6 +1291,7 @@
         "manage_task": "Pause, resume, cancel, retry, remove or rename tasks",
         "configure_queue_group": "Set queue group concurrency",
         "inspect_media_engine": "Inspect formats and playlists; probe or update download tools",
+        "list_download_groups": "List download groups",
         "list_download_history": "Search download history",
         "list_subscriptions": "Browse subscriptions",
         "get_subscription": "Read subscription settings",

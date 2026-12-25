@@ -1291,6 +1291,7 @@
         "manage_task": "Pausar, retomar, cancelar, tentar novamente, remover ou renomear tarefas",
         "configure_queue_group": "Definir simultaneidade do grupo de fila",
         "inspect_media_engine": "Examinar formatos e playlists; verificar ou atualizar ferramentas de download",
+        "list_download_groups": "Listar grupos de downloads",
         "list_download_history": "Pesquisar histórico de downloads",
         "list_subscriptions": "Explorar assinaturas",
         "get_subscription": "Ler configurações de assinatura",

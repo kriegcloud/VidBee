@@ -1291,6 +1291,7 @@
         "manage_task": "작업 일시 중지, 재개, 취소, 재시도, 제거 또는 이름 변경",
         "configure_queue_group": "대기열 그룹 동시 실행 수 설정",
         "inspect_media_engine": "형식 및 재생목록 확인, 다운로드 도구 진단 또는 업데이트",
+        "list_download_groups": "다운로드 그룹 목록 보기",
         "list_download_history": "다운로드 기록 검색",
         "list_subscriptions": "구독 탐색",
         "get_subscription": "구독 설정 읽기",

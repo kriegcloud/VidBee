@@ -1291,6 +1291,7 @@
         "manage_task": "暂停、恢复、取消、重试、移除或重命名任务",
         "configure_queue_group": "设置队列分组并发数",
         "inspect_media_engine": "查看格式与播放列表，检测或更新下载工具",
+        "list_download_groups": "列出下载分组",
         "list_download_history": "搜索下载历史",
         "list_subscriptions": "浏览订阅",
         "get_subscription": "读取订阅设置",

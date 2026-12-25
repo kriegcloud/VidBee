@@ -1291,6 +1291,7 @@
         "manage_task": "Aufgaben pausieren, fortsetzen, abbrechen, wiederholen, entfernen oder umbenennen",
         "configure_queue_group": "Parallelität einer Warteschlangengruppe festlegen",
         "inspect_media_engine": "Formate und Playlists prüfen; Download-Tools untersuchen oder aktualisieren",
+        "list_download_groups": "Downloadgruppen auflisten",
         "list_download_history": "Downloadverlauf durchsuchen",
         "list_subscriptions": "Abonnements anzeigen",
         "get_subscription": "Abonnementeinstellungen lesen",

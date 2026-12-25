@@ -1291,6 +1291,7 @@
         "manage_task": "Metti in pausa, riprendi, annulla, riprova, rimuovi o rinomina attività",
         "configure_queue_group": "Imposta le attività simultanee per gruppo di coda",
         "inspect_media_engine": "Esamina formati e playlist; verifica o aggiorna gli strumenti di download",
+        "list_download_groups": "Elenca gruppi di download",
         "list_download_history": "Cerca nella cronologia dei download",
         "list_subscriptions": "Esplora le iscrizioni",
         "get_subscription": "Leggi le impostazioni di iscrizione",
