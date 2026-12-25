@@ -192,7 +192,9 @@ or immutable recording build is mutated.
 Fifth-pass boundary: `test:foundation` enters the same empty-root Bubblewrap
 allow-list as the packaged launcher when namespaces are available. Only `/usr`,
 the selected Node/Bun directories, checkout, selected build and required `/etc`
-files are readable. The source runner points HOME, TMPDIR, BUN_TMPDIR and the
+files are readable. `/bin`, `/lib` and `/lib64` repeat the host's own links into
+`/usr` (Arch: `/lib64` is `usr/lib`, Ubuntu: `usr/lib64`), or bind a real
+directory where `/usr` is not merged. The source runner points HOME, TMPDIR, BUN_TMPDIR and the
 XDG directories into writable scratch. The rest of the source runner’s
 `/tmp` is read-only. Packaged launchers request a private writable tmpfs for
 runtime sockets and generated fixtures. Host home and profile trees, `/run`,
@@ -203,6 +205,13 @@ executes. Only `GITHUB_ACTIONS=true` (ephemeral hosted CI) or explicit
 prints that it is not containment acceptance. `VIDBEE_REQUIRE_CONTAINMENT=1`
 overrides both exceptions. Negative tests may skip only in that diagnostic mode.
 Packaged runs have no fallback.
+
+`containment.node.ts`, `scratch-io.node.ts` and `teardown.node.ts` test the
+boundary itself. They run harness code only and start their own Bubblewrap from
+the host, because Ubuntu's AppArmor profile refuses a namespace inside a
+Bubblewrap namespace. Every file that loads application source stays contained.
+The Show Home case loads Electron, which downloads its binary on first use; run
+`node node_modules/electron/install.js` once before the suite, as it has no network.
 
 `owned-process.mjs` starts a namespace supervisor. Closing its stdin requests
 teardown, followed by a bounded wait and direct-child termination if necessary.

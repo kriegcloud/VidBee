@@ -29983,6 +29983,13 @@
       "executable": true
     },
     {
+      "file": "scripts/desktop-foundation/scratch-io.node.ts",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",
+      "executable": true
+    },
+    {
       "file": "scripts/desktop-foundation/scratch-io.py",
       "package": "vidbee-workspace",
       "classification": "plan-exclusion",
