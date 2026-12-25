@@ -47,12 +47,18 @@ export async function runAppToolCases(call) {
   await call('list', 'manage_ai_skills', { action: 'list' })
   await call('unknown', 'manage_ai_skills', { action: 'unknown' })
 
-  // No map is saved in the fixture, so there are no files to check and nothing to queue.
+  // The fixture has a map of one creator. Nothing may be queued here: later cases count the tasks.
   const url = 'https://onlyfans.com/synthetic_creator'
-  const file = { url, action: 'download' }
-  await call('not-mapped', 'get_onlyfans_files', { url })
+  const unmapped = 'https://onlyfans.com/synthetic_unmapped'
+  await call('mapped', 'get_onlyfans_files', { url })
+  await call('not-mapped', 'get_onlyfans_files', { url: unmapped })
   await call('missing-request', 'get_onlyfans_files', { url, requestId: unknown })
   await call('other-site', 'get_onlyfans_files', { url: 'https://example.com/creator' })
-  await call('not-mapped', 'manage_onlyfans_files', { ...file, all: true })
-  await call('nothing-chosen', 'manage_onlyfans_files', file)
+  await call('nothing-missing', 'manage_onlyfans_files', { url, action: 'restore', all: true })
+  await call('not-mapped', 'manage_onlyfans_files', {
+    url: unmapped,
+    action: 'download',
+    all: true
+  })
+  await call('nothing-chosen', 'manage_onlyfans_files', { url, action: 'download' })
 }

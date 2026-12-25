@@ -3279,7 +3279,7 @@
       },
       {
         "name": "download_browser_profile",
-        "description": "Queue accessible mapped OnlyFans/Fansly items through the existing browser-session downloader. Pass up to 1000 itemIds from browser_profile_command, all with state available; one locked item rejects the call. newOnly=true skips items that are already saved, and without itemIds it queues every available item of this url that is not saved yet. Finish or stop mapping first. Returns count, the number of items queued by this call without those that were queued before; read list_tasks for them and cancel with manage_task. An error next to count means that queueing stopped there with up to remaining items left: solve the problem it names, then call again with newOnly=true. No authentication or media restrictions are bypassed.",
+        "description": "Queue accessible mapped OnlyFans/Fansly items through the existing browser-session downloader. Pass up to 1000 itemIds from browser_profile_command, all with state available; one locked item rejects the call. newOnly=true skips items that are already saved, and without itemIds it queues every available item of this url that is not saved yet. For OnlyFans it also leaves out items whose file was deleted later: get_onlyfans_files finds those, and manage_onlyfans_files restores them. Finish or stop mapping first, or use manage_onlyfans_files, which waits for the map. Returns count, the number of items queued by this call without those that were queued before; read list_tasks for them and cancel with manage_task. An error next to count means that queueing stopped there with up to remaining items left: solve the problem it names, then call again with newOnly=true. No authentication or media restrictions are bypassed.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -3313,6 +3313,125 @@
             }
           },
           "required": ["platform", "url"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "get_onlyfans_files",
+        "description": "Read which mapped items of one OnlyFans url are really on disk, also after VidBeep moved them to another folder, and what became of the selections sent with manage_onlyfans_files or in the window. Map the url first with browser_profile_command; each of its sources has a map and files of its own. While map is mapping more items can follow, and lastResponseAt is the time in ms of the last answer from OnlyFans. counts and items use these file states: present, missing (downloaded before, but no longer where it was saved: deleted, or moved or renamed outside VidBeep), never (not downloaded through this url yet), active (queued or running), unverified (downloaded once, but no record says where) and unavailable (nobody could tell whether the file is there, for example because its drive is not connected or the check took too long). file returns only the items in that state. access is available, locked, drm or unsupported, and only available items can be downloaded or restored. recheck=true reads the disk again. While checking is true, items and counts are left out: call again without recheck. requests lists the latest selections, newest first. With requestId the page holds the items of that selection that were skipped or failed, with the reason: a file state, access (no longer accessible), changed (the item changed in the meantime) or failed (it could not be queued).",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 4096,
+              "format": "uri"
+            },
+            "file": {
+              "type": "string",
+              "enum": [
+                "present",
+                "missing",
+                "never",
+                "active",
+                "unverified",
+                "unavailable"
+              ]
+            },
+            "requestId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "recheck": {
+              "default": false,
+              "type": "boolean"
+            },
+            "offset": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "default": 25,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": ["url"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "manage_onlyfans_files",
+        "description": "Download mapped OnlyFans items that were never downloaded, or restore the ones whose file is gone. Pass itemIds from get_onlyfans_files: download takes items with file never, restore takes items with file missing. all=true takes every such item that is accessible instead, but only what is mapped now and at most 10000 at once: remaining counts the others, and more can follow while map is mapping, so call it again for them. Someone may have deleted or moved a file on purpose, so ask the user before restoring all. Each item is checked again when its turn comes, and what does not fit any more is skipped with a reason, so nothing is downloaded twice for the same url. Media that was saved through another url of the same creator counts as never here and may be downloaded again. While a map uses the browser the selection has phase waiting and starts by itself afterwards; there is no need to stop the map. cancel withdraws a waiting selection by requestId; one that is running or done stays, so use list_tasks and manage_task for its downloads. Returns the selections with their phase and counts. Follow them with get_onlyfans_files and requestId until phase is done, and the queued downloads with list_tasks. A waiting selection is lost when the app quits. The files go into customDownloadPath, or else into the usual download folder. For Fansly use download_browser_profile.",
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 4096,
+              "format": "uri"
+            },
+            "action": {
+              "type": "string",
+              "enum": ["download", "restore", "cancel"]
+            },
+            "itemIds": {
+              "minItems": 1,
+              "maxItems": 1000,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{1,40}$"
+              }
+            },
+            "all": {
+              "default": false,
+              "type": "boolean"
+            },
+            "requestId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "customDownloadPath": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          "required": ["url", "action"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -7229,7 +7348,7 @@
       },
       {
         "name": "get_map_queue",
-        "description": "Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its runId names the run for control_map_queue; every start and every restart of VidBeep gives a new one. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, and current is the step under way. Poll it every few seconds until the phase is finished, cancelled or paused. stopping=true means that a pause or cancel waits for the current step to end. errors names the account and category that failed and why, for the first 100 of errorCount failures. An error without a label means that the accounts of the party could not be read: with state missing the party does not exist, so cancel the run; otherwise read get_party_status, then resume. finished with total 0 means that the party has no linked live accounts. problem=invalid means that saved progress could not be read: cancel it, then start again. problem=storageError means that progress could not be saved: resume or cancel once the disk has space and is writable. A finished map appears in list_party_mapped_posts after the library scan that follows it. If this tool fails with unavailable, the saved queue is unchanged.",
+        "description": "Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its runId names the run for control_map_queue; every start and every restart of VidBeep gives a new one. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, and current is the step under way. Poll it every few seconds until the phase is finished, cancelled or paused. stopping=true means that a pause or cancel waits for the current step to end. errors names the account and category that failed and why, for the first 100 of errorCount failures. An error without a label means that the accounts of the party could not be read: with state missing the party does not exist, so cancel the run; otherwise read get_party_status, then resume. finished with total 0 means that the party has no linked live accounts. problem=invalid means that saved progress could not be read: cancel it, then start again. problem=storageError means that progress could not be saved: resume or cancel once the disk has space and is writable. startFailures lists what was mapped since VidBeep started but could not start its downloads, newest first and at most 100 of startFailureCount: label, url and message with the reason, empty when none is known. It outlives the run, and a part leaves it once its downloads start: solve the problem, then retry the run or download the part. Home shows the same notices, and also those of maps that the user started by hand there, which only the window knows. A finished map appears in list_party_mapped_posts after the library scan that follows it. If this tool fails with unavailable, the saved queue is unchanged.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
