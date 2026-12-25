@@ -17,6 +17,7 @@ import type {
 } from '@renderer/store/transcript-playback'
 import { useMedia } from '@videojs/react'
 import { Audio, AudioPlayer, AudioSkin, usePlayer as useAudioPlayer } from '@videojs/react/audio'
+import { I18nProvider } from '@videojs/react/i18n'
 import { usePlayer as useVideoPlayer, Video, VideoPlayer, VideoSkin } from '@videojs/react/video'
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -124,7 +125,8 @@ function TranscriptPlayerFrame({
         )}
         style={isMini || isAudio ? undefined : transcriptPlayerAspectStyle(aspectRatio)}
       >
-        {children}
+        {/* The names of the player controls follow the language of the document. */}
+        <I18nProvider>{children}</I18nProvider>
       </div>
     </div>
   )

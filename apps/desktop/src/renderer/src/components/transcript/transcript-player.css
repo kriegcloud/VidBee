@@ -198,6 +198,11 @@
   border-radius: 1.5px;
 }
 
+/* A right-to-left page would put the minus sign of the remaining time behind the number. */
+.transcript-player :is(.media-time-value, .media-time-toggle) {
+  direction: ltr;
+}
+
 /* TranscriptPlayerNotice reports playback errors, with a translated text and Retry. */
 .transcript-player .media-dialog-backdrop,
 .transcript-player .media-dialog-popup,

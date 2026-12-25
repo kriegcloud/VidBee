@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { expect, it } from '@effect/vitest'
+import de from '@videojs/react/i18n/locales/de'
 import * as Effect from 'effect/Effect'
 import * as HashSet from 'effect/HashSet'
 import { createInstance } from 'i18next'
@@ -112,6 +113,30 @@ for (const isAudio of [false, true]) {
       })
   )
 }
+
+it.live('names the player controls in the language of the document', () =>
+  mounted(async ({ host, render }) => {
+    const { documentElement } = document
+    const { lang } = documentElement
+    const labels = () => controls(host).map((node) => node.getAttribute('aria-label'))
+    try {
+      documentElement.lang = 'en'
+      await render(TranscriptVideoJsPlayer, media)
+      const element = host.querySelector('video')
+      expect(labels()).toContain('Play')
+      documentElement.lang = 'de'
+      await vi.waitFor(async () => {
+        await act(async () => undefined)
+        expect(labels()).toContain(de.buttons.play)
+      })
+      expect(labels()).not.toContain('Play')
+      // Another language must not restart what is playing.
+      expect(host.querySelector('video')).toBe(element)
+    } finally {
+      documentElement.lang = lang
+    }
+  })
+)
 
 it.live('reports a source that cannot load, and recovers on Try again', () =>
   mounted(async ({ host, render }) => {
