@@ -45,7 +45,7 @@ export interface DownloadEventPorts {
     savedFileName: unknown,
     filePath: unknown
   ) => readonly string[];
-  readonly guidance: (error: string) => string | undefined;
+  readonly guidance: (error: string) => string;
   readonly hasActive: (id: string) => boolean;
   readonly hasConfiguredCookies: (browser: unknown, cookiesPath: unknown) => boolean;
   readonly invoke: (channel: string, ...args: readonly unknown[]) => Promise<unknown>;
@@ -202,7 +202,7 @@ export const useDownloadEvents = (ports: DownloadEventPorts): void => {
       const errorMessage = text(data?.error);
       ports.updateDownload({ id, changes: { status: "error", error: errorMessage } });
       const cookieFailureKind = ports.cookieFailureKind(errorMessage);
-      const guidance = ports.guidance(errorMessage) ?? ports.translate("notifications.downloadFailed");
+      const guidance = ports.translate(ports.guidance(errorMessage));
       if (cookieFailureKind !== null) {
         ports.toastError(guidance, {
           label: ports.translate("download.cookiesSetupAction"),

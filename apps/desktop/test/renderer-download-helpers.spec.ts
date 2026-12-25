@@ -328,26 +328,6 @@ const record = (id: string, extra: Record<string, unknown> = {}) => ({
 it(
   "pure download helpers match the pre-port modules",
   async () => {
-    const guidance = await pair("apps/desktop/src/renderer/src/lib/download-error-guidance.ts");
-    const samples = [
-      undefined,
-      null,
-      "",
-      "   ",
-      "  HTTP  ",
-      "SecretStorage not available",
-      "sign in to confirm you’re not a bot",
-      "Could not find cookies database in /Library/Safari",
-      "unable to extract video info",
-      "something else",
-    ];
-    for (const sample of samples) {
-      same(
-        (guidance.legacy.getDownloadErrorGuidance as (value: unknown) => unknown)(sample),
-        (guidance.port.getDownloadErrorGuidance as (value: unknown) => unknown)(sample)
-      );
-    }
-
     const focusEntry = "apps/desktop/src/renderer/src/lib/download-list-focus.ts";
     const focusLegacy = load(await bundle(focusEntry, "legacy"), {});
     const focusPort = load(await bundle(focusEntry, "port"), {});
@@ -1217,20 +1197,20 @@ it("unbound hooks match pre-port ipc calls, including StrictMode, rejection and 
   }
 });
 
-it("named mutants diverge from the pre-port guidance and tree", async () => {
+it("named mutants diverge from the current guidance and the pre-port tree", async () => {
   const guidanceEntry = "apps/desktop/src/renderer/src/lib/download-error-guidance.ts";
-  const legacy = load(await bundle(guidanceEntry, "legacy"), {});
+  const current = load(await bundle(guidanceEntry, "port"), {});
   const mutated = load(
     await bundle(guidanceEntry, "port", (text) => {
-      const needle = "secretstorage not available";
+      const needle = "requested format is not available";
       if (!text.includes(needle)) throw new Error("guidance mutant missed the bundled pattern");
-      return text.replaceAll(needle, "secretstorage-removed");
+      return text.replaceAll(needle, "requested-format-removed");
     }),
     {}
   );
   assert.notDeepEqual(
-    (legacy.getDownloadErrorGuidance as (value: string) => unknown)("SecretStorage not available"),
-    (mutated.getDownloadErrorGuidance as (value: string) => unknown)("SecretStorage not available")
+    (current.getDownloadErrorGuidance as (value: string) => unknown)("Requested format is not available"),
+    (mutated.getDownloadErrorGuidance as (value: string) => unknown)("Requested format is not available")
   );
   const treeEntry = "apps/desktop/src/renderer/src/lib/download-task-tree.ts";
   const legacyTree = load(await bundle(treeEntry, "legacy"), {});

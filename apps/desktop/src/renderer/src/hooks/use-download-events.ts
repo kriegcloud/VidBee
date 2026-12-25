@@ -175,7 +175,7 @@ export function useDownloadEvents() {
       const errorMessage = typeof data?.error === 'string' ? data.error : ''
       updateDownload({ id, changes: { status: 'error', error: errorMessage } })
       const cookieFailureKind = getCookieSetupFailureKind(errorMessage)
-      const guidance = getDownloadErrorGuidance(errorMessage) ?? t('notifications.downloadFailed')
+      const guidance = t(getDownloadErrorGuidance(errorMessage))
       if (cookieFailureKind) {
         toast.error(guidance, {
           action: {
