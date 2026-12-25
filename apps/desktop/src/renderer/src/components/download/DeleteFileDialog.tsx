@@ -12,6 +12,7 @@ import { atom, useAtom, useSetAtom, useStore } from 'jotai'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { planDownloadHistoryFileDeletion } from '../../../../shared/DownloadFileDeletion.model.js'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { PartyHistoryNotice } from '../../pages/parties/PartyShortcuts'
@@ -21,7 +22,6 @@ import {
   removeDownloadAtom,
   removeHistoryRecordAtom
 } from '../../store/downloads'
-import { planDownloadHistoryFileDeletion } from './UnifiedDownloadHistoryPresentation.model'
 
 /** The file waiting for an answer. Every row opens the one dialog of the list through this value. */
 export const deleteFileRequestAtom = atom<{ download: DownloadRecord; filePath: string } | null>(
