@@ -3103,7 +3103,7 @@
       },
       {
         "name": "list_party_profiles",
-        "description": "List account profiles with their claim state: claimed (owner names the party), unclaimed, ambiguous, duplicate or invalid. With partyId, only the accounts linked to that party. search matches the handle, site and address, also of joined accounts. accountId is what the other party tools take. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List profiles with standing (live or historical for a former handle) and claim state: claimed (owner names the party), unclaimed, ambiguous, duplicate or invalid. With partyId, only the accounts linked to that party. search matches the handle, site and address, also of joined accounts. accountId is what the other party tools take. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3162,7 +3162,7 @@
       },
       {
         "name": "resolve_party_accounts",
-        "description": "Check up to 100 profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links.",
+        "description": "Check up to 100 live profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3202,7 +3202,7 @@
       },
       {
         "name": "preview_party_accounts",
-        "description": "Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link adds profile addresses in urls, or one unclaimed accountId. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked: one row blocks the whole call, or every account belongs to this party already. Read state and owner of each row. unclaimed would be linked. claimed with this party as owner and duplicate change nothing and block nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party block all rows of the call. Leave the blocking addresses out and preview the others again. For an account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.",
+        "description": "Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link takes exactly one of urls (live profiles), one unclaimed accountId, or footprints (1–100 objects with site and handle for former names, without @ or a URL). Historical accounts are never mapped or downloaded. action=retire marks a linked accountId historical and keeps its claim and files. action=restore makes it live again. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked: one row blocks the whole call, or every account belongs to this party already. Read state and owner of each row. unclaimed would be linked. claimed with this party as owner and duplicate change nothing and block nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party block all rows of the call. Leave the blocking addresses out and preview the others again. For a live account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3215,7 +3215,34 @@
             },
             "action": {
               "type": "string",
-              "enum": ["link", "unlink", "transfer", "join", "split", "undo"]
+              "enum": [
+                "link",
+                "unlink",
+                "transfer",
+                "join",
+                "split",
+                "retire",
+                "restore",
+                "undo"
+              ]
+            },
+            "footprints": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "site": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+                  },
+                  "handle": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+                  }
+                },
+                "required": ["site", "handle"],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 100
             },
             "urls": {
               "type": "array",
@@ -3228,7 +3255,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 160,
-              "description": "accountId from list_party_profiles: the account to unlink, transfer, join or split. For link it may be an unclaimed account."
+              "description": "accountId from list_party_profiles: the account to retire, restore, unlink, transfer, join or split. For link it may be an unclaimed account."
             },
             "targetId": {
               "type": "string",
@@ -3255,8 +3282,6 @@
           },
           "required": ["partyId", "action"],
           "additionalProperties": false,
-          "title": "AccountDraft",
-          "description": "A proposed ownership or identity change that needs an impact preview.",
           "$defs": {
             "vidbee/shared/Parties.model/Id": {
               "type": "string",
@@ -3288,8 +3313,28 @@
                     "transfer",
                     "join",
                     "split",
+                    "retire",
+                    "restore",
                     "undo"
                   ]
+                },
+                "footprints": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "site": {
+                        "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+                      },
+                      "handle": {
+                        "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+                      }
+                    },
+                    "required": ["site", "handle"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 100
                 },
                 "urls": {
                   "type": "array",
@@ -3302,7 +3347,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 160,
-                  "description": "accountId from list_party_profiles: the account to unlink, transfer, join or split. For link it may be an unclaimed account."
+                  "description": "accountId from list_party_profiles: the account to retire, restore, unlink, transfer, join or split. For link it may be an unclaimed account."
                 },
                 "targetId": {
                   "type": "string",
@@ -3328,9 +3373,7 @@
                 }
               },
               "required": ["partyId", "action"],
-              "additionalProperties": false,
-              "title": "AccountDraft",
-              "description": "A proposed ownership or identity change that needs an impact preview."
+              "additionalProperties": false
             }
           }
         },
@@ -3350,7 +3393,7 @@
       },
       {
         "name": "apply_party_accounts",
-        "description": "Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read recentMaintenance in get_party_status before you preview again. Map newly linked accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.",
+        "description": "Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read recentMaintenance in get_party_status before you preview again. Map newly linked live accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6594,7 +6637,7 @@
       },
       {
         "name": "get_map_queue",
-        "description": "Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its runId names the run for control_map_queue; every start and every restart of VidBeep gives a new one. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, and current is the step under way. Poll it every few seconds until the phase is finished, cancelled or paused. stopping=true means that a pause or cancel waits for the current step to end. errors names the account and category that failed and why, for the first 100 of errorCount failures. An error without a label means that the accounts of the party could not be read: with state missing the party does not exist, so cancel the run; otherwise read get_party_status, then resume. finished with total 0 means that the party has no linked accounts. problem=invalid means that saved progress could not be read: cancel it, then start again. problem=storageError means that progress could not be saved: resume or cancel once the disk has space and is writable. A finished map appears in list_party_mapped_posts after the library scan that follows it. If this tool fails with unavailable, the saved queue is unchanged.",
+        "description": "Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its runId names the run for control_map_queue; every start and every restart of VidBeep gives a new one. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, and current is the step under way. Poll it every few seconds until the phase is finished, cancelled or paused. stopping=true means that a pause or cancel waits for the current step to end. errors names the account and category that failed and why, for the first 100 of errorCount failures. An error without a label means that the accounts of the party could not be read: with state missing the party does not exist, so cancel the run; otherwise read get_party_status, then resume. finished with total 0 means that the party has no linked live accounts. problem=invalid means that saved progress could not be read: cancel it, then start again. problem=storageError means that progress could not be saved: resume or cancel once the disk has space and is writable. A finished map appears in list_party_mapped_posts after the library scan that follows it. If this tool fails with unavailable, the saved queue is unchanged.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6616,7 +6659,7 @@
       },
       {
         "name": "control_map_queue",
-        "description": "Control the shared mapping queue. start maps every category of all accounts linked to partyId (from find_parties), or of the one profile at url (from list_party_profiles, or any supported profile address); with autoDownload on it also downloads what is new. It returns at once: follow the run with get_map_queue, which also reports an unknown party. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed; the answer holds the current queue. Give runId with pause, resume, retry and cancel, because the user or another agent may have started a new run since you read the queue: if runId is not the current run, the action is refused, and without it the action applies to whichever run is current, also one you did not start. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused or finished one. set_auto_download with enabled changes the choice for the window's maps too: turning it off also stops further downloads of the current run, and turning it on again lets a run that was started with it on download again; a run started with it off never downloads. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account. If saving fails with unavailable, a choice set by set_auto_download lasts only until VidBeep closes.",
+        "description": "Control the shared mapping queue. start maps every category of all live accounts linked to partyId (from find_parties), or of the one profile at url (from list_party_profiles, or any supported profile address); with autoDownload on it also downloads what is new. It returns at once: follow the run with get_map_queue, which also reports an unknown party. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed; the answer holds the current queue. Give runId with pause, resume, retry and cancel, because the user or another agent may have started a new run since you read the queue: if runId is not the current run, the action is refused, and without it the action applies to whichever run is current, also one you did not start. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused or finished one. set_auto_download with enabled changes the choice for the window's maps too: turning it off also stops further downloads of the current run, and turning it on again lets a run that was started with it on download again; a run started with it off never downloads. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account. If saving fails with unavailable, a choice set by set_auto_download lasts only until VidBeep closes.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",

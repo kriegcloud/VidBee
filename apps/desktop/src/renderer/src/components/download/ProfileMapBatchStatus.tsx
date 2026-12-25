@@ -1,4 +1,7 @@
-import type { OnlyFansProfileState } from '@vidbee/downloader-core/onlyfans-profile'
+import {
+  type OnlyFansProfileState,
+  onlyFansProfile
+} from '@vidbee/downloader-core/onlyfans-profile'
 import type {
   InstagramCategoryState,
   InstagramInspectionErrorCode
@@ -135,6 +138,13 @@ export function ProfileMapBatchStatus({
   const otherCheck = scope !== 'directory' && owner !== '' && owner !== scope
   const otherProfile = otherCheck && state.partyId === null
   const separateProfile = otherProfile && scope.startsWith('party:')
+  const singleOnlyFans =
+    state.phase === 'mapping' &&
+    !state.stopping &&
+    state.total === 1 &&
+    state.partyId === null &&
+    state.url &&
+    onlyFansProfile(state.url)
   const description = otherCheck ? scopeId : undefined
   const className = 'space-y-2 rounded-md border p-3 text-sm'
   const content = (
@@ -146,11 +156,13 @@ export function ProfileMapBatchStatus({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p id={progressRef ? statusId : undefined} role="status">
-          {t(`profileMapBatch.${state.stopping ? 'stopping' : state.phase}`, {
-            processed: state.processed,
-            total: state.total,
-            errors: state.errorCount
-          })}
+          {singleOnlyFans
+            ? t('onlyFans.mapping')
+            : t(`profileMapBatch.${state.stopping ? 'stopping' : state.phase}`, {
+                processed: state.processed,
+                total: state.total,
+                errors: state.errorCount
+              })}
           {ownerName && <bdi className="block break-words font-medium">{ownerName}</bdi>}
           {state.current && !separateProfile && (
             <span className="block break-all text-muted-foreground">

@@ -32,7 +32,12 @@ import type { MapErrorCode } from '../../../shared/PartyMapQueue.model'
 import type { downloadEngine } from '../download-facade'
 import { withPartyHost } from '../parties/PartyHost.entry'
 import type { MapQueuePort, MapSource } from '../parties/PartyMapQueue'
-import { CheckpointProblem, type MapAccount, MapProblem } from '../parties/PartyMapQueue.model'
+import {
+  CheckpointProblem,
+  type MapAccount,
+  type MapOutcome,
+  MapProblem
+} from '../parties/PartyMapQueue.model'
 import type { PartyServices } from '../parties/PartyServices'
 import { failureDetail } from '../parties/PartyStore'
 
@@ -229,7 +234,7 @@ export const makeMapQueuePort = ({
     url: string,
     signal: AbortSignal,
     wanted: Wanted
-  ) => {
+  ): Promise<boolean> => {
     if (resolveDownloadWorkflow(url).surface !== 'browser-profile') {
       throw problem('invalid')
     }
@@ -242,7 +247,7 @@ export const makeMapQueuePort = ({
       : engine.downloadOnlyFansProfile.bind(engine)
     for (const itemIds of downloadBatches(browserAutoDownloadIds(latest))) {
       if (!(await wanted())) {
-        break
+        return false
       }
       await afterBrowserRelease(
         'download',
@@ -251,13 +256,14 @@ export const makeMapQueuePort = ({
         signal
       )
     }
+    return true
   }
 
   const source = (
     key: string,
     category: string,
     labelKey: string,
-    map: (signal: AbortSignal, wanted: Wanted) => Promise<boolean>
+    map: (signal: AbortSignal, wanted: Wanted) => Promise<MapOutcome>
   ): MapSource => ({
     key,
     category,
@@ -285,16 +291,21 @@ export const makeMapQueuePort = ({
                 : incomplete(mapped?.errorCode ?? mapped?.state)
             }
             const input = instagramAutoDownload(inspection, category, since)
-            if (input && (await wanted())) {
-              await startDownloads(() =>
-                engine.startInstagramProfileDownload({
-                  ...input,
-                  newOnly: true,
-                  customDownloadPath: destination
-                })
-              )
+            if (!input) {
+              // A cancelled request answers with an earlier map, which says nothing about new posts.
+              return (mapped.mappedAt ?? 0) < since ? 'skipped' : 'started'
             }
-            return false
+            if (!(await wanted())) {
+              return 'skipped'
+            }
+            await startDownloads(() =>
+              engine.startInstagramProfileDownload({
+                ...input,
+                newOnly: true,
+                customDownloadPath: destination
+              })
+            )
+            return 'started'
           }
         )
       }
@@ -310,22 +321,26 @@ export const makeMapQueuePort = ({
           if (mapped?.state !== 'complete') {
             throw incomplete(mapped?.state, mapped?.error)
           }
-          if (mapped.items.some((item) => !item.downloaded) && (await wanted())) {
-            const ids = socialAutoDownloadIds(
-              profile,
-              key,
-              knownDownloadUrls(history(), engine.getActiveDownloads())
-            )
-            for (const batch of downloadBatches(ids)) {
-              if (!(await wanted())) {
-                break
-              }
-              await startDownloads(() =>
-                engine.downloadSocialProfileItems(social.profileUrl, key, batch, destination)
-              )
-            }
+          if (mapped.items.every((item) => item.downloaded)) {
+            return 'started'
           }
-          return false
+          if (!(await wanted())) {
+            return 'skipped'
+          }
+          const ids = socialAutoDownloadIds(
+            profile,
+            key,
+            knownDownloadUrls(history(), engine.getActiveDownloads())
+          )
+          for (const batch of downloadBatches(ids)) {
+            if (!(await wanted())) {
+              return 'skipped'
+            }
+            await startDownloads(() =>
+              engine.downloadSocialProfileItems(social.profileUrl, key, batch, destination)
+            )
+          }
+          return 'started'
         })
       }
       return
@@ -360,7 +375,7 @@ export const makeMapQueuePort = ({
           throw incomplete(mapped.state, mapped.error)
         }
         // Browser downloads use the same session as mapping. The queue admits them after every map.
-        return wanted()
+        return (await wanted()) ? 'later' : 'skipped'
       })
     }
     if (onlyFans && !onlyFans.purchasedUserId && !options.some(({ key }) => key === 'messages')) {

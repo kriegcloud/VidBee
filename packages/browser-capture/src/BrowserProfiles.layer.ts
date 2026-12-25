@@ -112,6 +112,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
       } | null = null;
       let login: ProcessRun | null = null;
       let active: {
+        lastResponseAt?: number;
         profileUrl: string;
         controller: AbortController;
         done: Deferred.Deferred<void, CaptureError>;
@@ -508,6 +509,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           for (const id of listedIds) MutableHashSet.add(seen, id);
           profile.pages += 1;
           lastResponse = yield* timers.now;
+          if (adapter.key === "onlyfans" && active?.controller.signal === signal) active.lastResponseAt = lastResponse;
           if (adapter.sideList?.(url) === true) return;
           finished = finished || (yield* attempt("feed complete", () => adapter.complete(payload)));
         });
@@ -1259,6 +1261,10 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         else yield* timing.turn("profile.stop.noContext");
       });
       return BrowserProfiles.of({
+        lastResponseAt: Effect.fn("BrowserProfiles.lastResponseAt")((url: string) =>
+          Effect.sync(() => (active?.profileUrl === url ? active.lastResponseAt : undefined))
+        ),
+        mapping: Effect.sync(() => active !== null),
         get,
         list: list(),
         command,

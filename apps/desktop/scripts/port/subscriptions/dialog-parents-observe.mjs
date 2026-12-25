@@ -180,7 +180,7 @@ export async function observe(mutation) {
             removeDownloadAtom: write()
           }
         }
-        // The download dialog clears the notices of failed starts. No fixture download fails to start.
+        // No fixture download fails to start, so the dialog has no notice to clear.
         if (id.endsWith('/store/download-notices')) {
           return { clearStartFailures: noop }
         }

@@ -85,10 +85,20 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
     choose: chooseFolder,
     mover: makeFileMover(task, relocate)
   })
+  const mapQueue = makePartyMapQueue(
+    makeMapQueuePort({
+      accounts: linkedMapAccounts,
+      canMap: canMapProfile,
+      closing,
+      engine: downloadEngine,
+      file: join(userData, 'map-queue.json'),
+      history: () => historyManager.getHistory()
+    })
+  )
   return {
     userData,
     logging: ManagedRuntime.make(DesktopMainLoggerLive),
-    downloads: makePartyDownloads(userData),
+    downloads: { ...makePartyDownloads(userData), started: mapQueue.started },
     portraits,
     pictures: makeAccountPictures(portraits, thumbnailCache),
     curation: makeCuration(
@@ -117,16 +127,7 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
       group: (id) => task(id)?.input.playlistId
     }),
     storage,
-    mapQueue: makePartyMapQueue(
-      makeMapQueuePort({
-        accounts: linkedMapAccounts,
-        canMap: canMapProfile,
-        closing,
-        engine: downloadEngine,
-        file: join(userData, 'map-queue.json'),
-        history: () => historyManager.getHistory()
-      })
-    ),
+    mapQueue,
     observeMaps: observeMappingEnds,
     collection: {
       read: (job) =>
