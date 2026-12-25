@@ -180,6 +180,10 @@ export async function observe(mutation) {
             removeDownloadAtom: write()
           }
         }
+        // No fixture download fails to start, so the dialog has no notice to clear.
+        if (id.endsWith('/store/download-notices')) {
+          return { clearStartFailures: noop }
+        }
         if (id.endsWith('/lib/ipc')) {
           return { ipcServices: ipc, ipcEvents: events }
         }
