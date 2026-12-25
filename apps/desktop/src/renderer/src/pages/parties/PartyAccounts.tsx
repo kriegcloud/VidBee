@@ -23,6 +23,7 @@ import {
   accountDraftUrls,
   canApplyAccountPreview,
   canPreviewAccountUrls,
+  isLiveProfile,
   partyAccountBatchLimit
 } from './PartyAccounts.model'
 import { PartyAccountsSources } from './PartyAccountsSources'
@@ -62,6 +63,8 @@ interface Preview {
 
 const actionLabels = {
   link: 'partyAccounts.applyLink',
+  retire: 'partyAccounts.retire',
+  restore: 'partyAccounts.restore',
   transfer: 'partyAccounts.applyTransfer',
   unlink: 'partyAccounts.applyUnlink',
   join: 'partyAccounts.applyJoin',
@@ -277,6 +280,7 @@ function AccountDialog({
           <bdi dir="ltr">{profile.url}</bdi>
         )}
       </span>
+      {!isLiveProfile(profile) && <strong>{t('partyAccounts.former')}</strong>}
       {profile.site && profile.account && (
         <span className="party-break party-muted">
           <bdi dir="ltr">{profile.url}</bdi>
@@ -332,7 +336,9 @@ function AccountDialog({
   const linkedRows = linked.data?.rows ?? []
   let seen = HashSet.empty<string>()
   let recycled = HashSet.empty<string>()
-  for (const profile of saved.data?.rows ?? []) {
+  // A former account cannot be linked by its address. Its row is in the linked list, where it can be restored.
+  const savedRows = (saved.data?.rows ?? []).filter(isLiveProfile)
+  for (const profile of savedRows) {
     if (HashSet.has(seen, profile.url)) {
       recycled = HashSet.add(recycled, profile.url)
     }
@@ -340,6 +346,7 @@ function AccountDialog({
   }
   const joinTargets = linkedRows.filter(
     (row) =>
+      isLiveProfile(row) &&
       row.accountId &&
       row.accountId !== correction?.accountId &&
       row.site === correction?.profile.site &&
@@ -427,7 +434,7 @@ function AccountDialog({
             <>
               {readMessage(linked)}
               <PartyMapAccounts
-                disabled={busy || linkedRows.length === 0}
+                disabled={busy || !(linkedRows.some(isLiveProfile) || linked.data?.next)}
                 fallback={dialogTitle}
                 partyId={partyId}
               />
@@ -442,41 +449,65 @@ function AccountDialog({
                       <li className="space-y-4" key={id ?? profile.url}>
                         {renderProfile(profile)}
                         <div className="party-account-actions">
-                          <Button
-                            disabled={busy}
-                            onClick={() => {
-                              onOpenChange(false)
-                              openPartyProfile(profile.url)
-                            }}
-                            size="sm"
-                            variant="ghost"
-                          >
-                            {t('partyAccounts.openProfile')}
-                          </Button>
+                          {isLiveProfile(profile) && (
+                            <Button
+                              disabled={busy}
+                              onClick={() => {
+                                onOpenChange(false)
+                                openPartyProfile(profile.url)
+                              }}
+                              size="sm"
+                              variant="ghost"
+                            >
+                              {t('partyAccounts.openProfile')}
+                            </Button>
+                          )}
                           {id && (
                             <>
                               <Button
                                 disabled={busy}
-                                onClick={() => {
-                                  clearPreview()
-                                  setCorrection({ action: 'join', profile, accountId: id })
-                                }}
+                                onClick={() =>
+                                  askPreview({
+                                    partyId,
+                                    accountId: id,
+                                    action: isLiveProfile(profile) ? 'retire' : 'restore'
+                                  })
+                                }
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
                               >
-                                {t('partyAccounts.join')}
+                                {t(
+                                  isLiveProfile(profile)
+                                    ? 'partyAccounts.retire'
+                                    : 'partyAccounts.restore'
+                                )}
                               </Button>
-                              <Button
-                                disabled={busy}
-                                onClick={() => {
-                                  clearPreview()
-                                  setCorrection({ action: 'split', profile, accountId: id })
-                                }}
-                                size="sm"
-                                variant="ghost"
-                              >
-                                {t('partyAccounts.split')}
-                              </Button>
+                              {isLiveProfile(profile) && (
+                                <>
+                                  <Button
+                                    disabled={busy}
+                                    onClick={() => {
+                                      clearPreview()
+                                      setCorrection({ action: 'join', profile, accountId: id })
+                                    }}
+                                    size="sm"
+                                    variant="ghost"
+                                  >
+                                    {t('partyAccounts.join')}
+                                  </Button>
+                                  <Button
+                                    disabled={busy}
+                                    onClick={() => {
+                                      clearPreview()
+                                      setCorrection({ action: 'split', profile, accountId: id })
+                                    }}
+                                    size="sm"
+                                    variant="ghost"
+                                  >
+                                    {t('partyAccounts.split')}
+                                  </Button>
+                                </>
+                              )}
                               <Button
                                 disabled={busy}
                                 onClick={() =>
@@ -490,7 +521,7 @@ function AccountDialog({
                             </>
                           )}
                         </div>
-                        {id && folders && (
+                        {id && isLiveProfile(profile) && folders && (
                           <PartyFolder
                             account={{
                               id,
@@ -670,9 +701,9 @@ function AccountDialog({
                   value={search}
                 />
                 {readMessage(saved)}
-                {saved.data?.rows.length ? (
+                {savedRows.length > 0 ? (
                   <ul className="party-account-list">
-                    {saved.data.rows.map((profile) => {
+                    {savedRows.map((profile) => {
                       const repeated = HashSet.has(recycled, profile.url)
                       const chosen = !repeated && HashSet.has(selectedProfileUrls, profile.url)
                       // A held profile cannot be chosen, and its row links to the holder.
@@ -729,7 +760,7 @@ function AccountDialog({
                     })}
                   </ul>
                 ) : (
-                  !(saved.loading || saved.error) && (
+                  !(saved.loading || saved.error || saved.data?.next) && (
                     <p className="text-muted-foreground text-sm">{t('partyAccounts.noSaved')}</p>
                   )
                 )}

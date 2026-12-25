@@ -2878,6 +2878,11 @@
     "unconfirmed": "未确认的链接：{{count}}。部分下载可能已经开始，请在首页查看。"
   },
   "partyAccounts": {
+    "former": "曾用用户名",
+    "retire": "停用账号",
+    "restore": "恢复账号",
+    "effect_retire": "保留账号及其文件，停止映射和下载此账号的内容。",
+    "effect_restore": "重新允许映射和下载此账号的内容。",
     "nav": "对象",
     "openParty": "打开 {{name}} · {{site}} / {{account}}",
     "linkToParty": "将账号关联到对象 · {{site}} / {{account}}",

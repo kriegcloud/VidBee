@@ -15,6 +15,7 @@ import type { AccountDraft, AccountPreview, Profile } from '../src/shared/Partie
 const instagram = 'https://www.instagram.com/northline/'
 const holder = { id: 'other', name: 'Northline', kind: 'collective' } as const
 const profile: Profile = {
+  standing: 'live',
   account: 'northline',
   accountId: 'instagram:northline',
   site: 'instagram',

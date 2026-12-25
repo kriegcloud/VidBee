@@ -73,6 +73,8 @@ const errorText = (t: TFunction, { code, label, message, state }: MapError): str
       return t('profileMapBatch.invalid')
     case 'chatMissing':
       return t('profileMapBatch.onlyFansChatMissing')
+    case 'downloadFailed':
+      return t('profileMapBatch.downloadsNotStarted')
     case 'previousFailure':
       return t('profileMapBatch.previousFailure')
     default: {

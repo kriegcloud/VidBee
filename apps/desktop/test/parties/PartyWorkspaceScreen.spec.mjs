@@ -149,7 +149,8 @@ const workspace = (id, check) =>
         'Parties.Status': async () => ({ revision: 1, pending: 0 }),
         'Parties.Get': async () => owner,
         'Parties.Find': async () => page([guest]),
-        'Parties.Profiles': async () => page([{ accountId: 'one', owner, ...source, url }]),
+        'Parties.Profiles': async () =>
+          page([{ accountId: 'one', owner, ...source, url, standing: 'live' }]),
         'Parties.Library': vi.fn(async (query) => page(query.confirmed ? [] : photos)),
         'Parties.Appearances': async (query) =>
           page(!query.verdict || query.verdict === 'unjudged' ? photos : [], 2),
@@ -1214,6 +1215,7 @@ it.live('selects a saved profile from anywhere in its row', () =>
       account,
       accountId: account,
       owner,
+      standing: 'live',
       url: url(account),
       state: owner ? 'claimed' : 'unclaimed',
       files: 1,
@@ -2018,6 +2020,32 @@ it.live('changes nothing after a cancelled folder dialog and explains a folder i
   })
 )
 
+it.live('labels a former account without mapping or folder controls', () =>
+  workspace('former', async ({ client, render }) => {
+    const owner = await client['Parties.Get']()
+    client['Parties.Profiles'] = async () =>
+      page([
+        {
+          ...source,
+          owner,
+          accountId: 'one',
+          standing: 'historical',
+          url: 'https://www.instagram.com/publisher/'
+        }
+      ])
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() =>
+      expect(find('[role="dialog"]')?.textContent).toContain(en.partyAccounts.former)
+    )
+    expect(button(en.profileMapBatch.mapLinked).disabled).toBe(true)
+    expect(button(en.partyAccounts.restore)).toBeTruthy()
+    expect(button(en.partyAccounts.openProfile)).toBeUndefined()
+    expect(find('[role="dialog"] .party-folder')).toBeNull()
+  })
+)
+
 it.live('gives a linked account its own folder inside the account list', () =>
   workspace('folder-account', async ({ client, render }) => {
     const copy = en.partyFolders
@@ -2491,7 +2519,15 @@ it.live('says that pasted accounts are already linked and offers the way back', 
 it.live('plans the download of a post that was never saved', () =>
   workspace('unsaved', async ({ client, render }) => {
     const url = 'https://www.instagram.com/publisher/'
-    const post = { ...source, url, profileUrl: url, author: null, expected: 2, saved: 0 }
+    const post = {
+      ...source,
+      standing: 'live',
+      url,
+      profileUrl: url,
+      author: null,
+      expected: 2,
+      saved: 0
+    }
     client['Parties.Mapped'].mockResolvedValue(
       page([
         { ...post, id: 'a', post: 'First', coverage: 'missing' },
@@ -2778,7 +2814,15 @@ it.live('marks the total of a heading as pending until the new search has answer
 it.live('counts the files queued for one post with a Parties text', () =>
   workspace('recover-one', async ({ client, render }) => {
     const url = 'https://www.instagram.com/publisher/'
-    const post = { ...source, url, profileUrl: url, author: null, expected: 2, saved: 1 }
+    const post = {
+      ...source,
+      standing: 'live',
+      url,
+      profileUrl: url,
+      author: null,
+      expected: 2,
+      saved: 1
+    }
     client['Parties.Mapped'].mockResolvedValue(
       page([{ ...post, id: 'a', post: 'First', coverage: 'partial', repair: 'repeat' }])
     )
@@ -2801,7 +2845,15 @@ it.live('counts the files queued for one post with a Parties text', () =>
 it.live('offers for each incomplete post only what can bring its files back', () =>
   workspace('repair-offers', async ({ client, render }) => {
     const url = 'https://www.instagram.com/publisher/'
-    const post = { ...source, url, profileUrl: url, author: null, expected: 2, saved: 1 }
+    const post = {
+      ...source,
+      standing: 'live',
+      url,
+      profileUrl: url,
+      author: null,
+      expected: 2,
+      saved: 1
+    }
     const rows = [
       ['a', 'partial', 'repeat', en.download.downloadBtn],
       ['b', 'unavailable', 'missing', p.planDownload],
@@ -2837,7 +2889,15 @@ for (const [name, counts, reason] of [
   it.live(`gives the reason on the post when a repeat starts nothing: ${name}`, () =>
     workspace(`repair-zero-${name}`, async ({ client, render }) => {
       const url = 'https://www.instagram.com/publisher/'
-      const post = { ...source, url, profileUrl: url, author: null, expected: 2, saved: 1 }
+      const post = {
+        ...source,
+        standing: 'live',
+        url,
+        profileUrl: url,
+        author: null,
+        expected: 2,
+        saved: 1
+      }
       client['Parties.Mapped'].mockResolvedValue(
         page(
           ['a', 'b'].map((id) => ({

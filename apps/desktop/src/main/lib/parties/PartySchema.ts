@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 16;
+export const schemaVersion = 17;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -210,7 +210,7 @@ export const secondSchema: ReadonlyArray<string> = [
 // Project the resolved accounts separately from the immutable observed locator.
 // Two members of one carousel can move to different accounts. A mapped post
 // without supported members has no owner while its locator remains ambiguous.
-const mappedOwners = [
+const mappedOwners = (withStanding: boolean) => [
   "DELETE FROM mapped_page WHERE mapped_id IN (SELECT id FROM dirty_map)",
   "DELETE FROM mapped_account WHERE mapped_id IN (SELECT id FROM dirty_map)",
   `INSERT OR IGNORE INTO mapped_account(mapped_id,account_id)
@@ -223,6 +223,7 @@ const mappedOwners = [
     JOIN account a ON a.id=m.observed_id
     WHERE NOT EXISTS(SELECT 1 FROM mapped_account WHERE mapped_id=m.id)
       AND NOT EXISTS(SELECT 1 FROM account other WHERE other.site=a.site AND other.handle=a.handle
+        ${withStanding ? "AND other.standing=a.standing" : ""}
         AND coalesce(other.canonical,other.id)<>coalesce(a.canonical,a.id))`,
 ];
 const pageCoverage = `INSERT INTO mapped_page(party_id,account_id,mapped_id,saved,coverage)
@@ -232,7 +233,7 @@ const pageCoverage = `INSERT INTO mapped_page(party_id,account_id,mapped_id,save
     FROM counts`;
 // Migration 3 runs before mapped_member exists, so it keeps the count-only projection it shipped with.
 const countedPages = [
-  ...mappedOwners,
+  ...mappedOwners(false),
   // The empty account scope combines all of a party's accounts. Count each
   // occurrence once even when a split or two reports give it several sources.
   `WITH counts AS (
@@ -272,7 +273,7 @@ const countedPages = [
  * @since 0.0.0
  */
 export const rebuildMapped = [
-  ...mappedOwners,
+  ...mappedOwners(true),
   `WITH held AS (
     SELECT c.party_id,CASE WHEN scope.all_accounts THEN '' ELSE r.account_id END AS scope_id,
       d.id,m.expected,o.id occurrence_id,o.available=1 AND q.item_id IS NULL live,
@@ -487,6 +488,19 @@ export const fifthSchema: ReadonlyArray<string> = [
   "PRAGMA user_version=5",
 ];
 
+const publisher = (withStanding: boolean) => `INSERT OR IGNORE INTO observation(
+    id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+  SELECT lower(hex(randomblob(16))),m.occurrence_id,a.id,coalesce(a.canonical,a.id),'posts',p.post,m.member,
+    'publisher:'||p.id,'collection-publisher','supported'
+  FROM social_post p JOIN social_member m ON m.post_id=p.id
+    JOIN social_actor u ON u.id=p.author_id JOIN account a ON a.id=u.account_id AND a.site=p.site
+  WHERE EXISTS (SELECT 1 FROM social_source s JOIN social_run r ON r.id=s.run_id
+    WHERE s.member_id=m.id AND r.listing='tagged')
+    ${withStanding ? "AND a.standing='live'" : ""}
+    AND NOT EXISTS (SELECT 1 FROM account other WHERE other.site=a.site AND other.handle=a.handle
+      ${withStanding ? "AND other.standing='live'" : ""}
+      AND coalesce(other.canonical,other.id)<>coalesce(a.canonical,a.id))`;
+
 /**
  * A publisher belongs to the post. Apply its known account to members acquired
  * through Tagged even if a particular member had no author field. An existing
@@ -502,16 +516,7 @@ export const fifthSchema: ReadonlyArray<string> = [
  * @category queries
  * @since 0.0.0
  */
-export const projectPublisher = `INSERT OR IGNORE INTO observation(
-    id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
-  SELECT lower(hex(randomblob(16))),m.occurrence_id,a.id,coalesce(a.canonical,a.id),'posts',p.post,m.member,
-    'publisher:'||p.id,'collection-publisher','supported'
-  FROM social_post p JOIN social_member m ON m.post_id=p.id
-    JOIN social_actor u ON u.id=p.author_id JOIN account a ON a.id=u.account_id AND a.site=p.site
-  WHERE EXISTS (SELECT 1 FROM social_source s JOIN social_run r ON r.id=s.run_id
-    WHERE s.member_id=m.id AND r.listing='tagged')
-    AND NOT EXISTS (SELECT 1 FROM account other WHERE other.site=a.site AND other.handle=a.handle
-      AND coalesce(other.canonical,other.id)<>coalesce(a.canonical,a.id))`;
+export const projectPublisher = publisher(true);
 
 /**
  * Backfill missing publisher observations without changing file-specific tags.
@@ -525,7 +530,7 @@ export const projectPublisher = `INSERT OR IGNORE INTO observation(
  * @category migrations
  * @since 0.0.0
  */
-export const sixthSchema: ReadonlyArray<string> = [projectPublisher, "PRAGMA user_version=6"];
+export const sixthSchema: ReadonlyArray<string> = [publisher(false), "PRAGMA user_version=6"];
 
 /**
  * Store normalized profile pictures with the party so they travel with backups.
@@ -801,10 +806,7 @@ export const fourteenthSchema: ReadonlyArray<string> = [
 ];
 
 /**
- * Keep every cause of incomplete evidence with the account it belongs to, and count the saved records that name no
- * account. A complete scan replaces both. `unreadable` separates a report whose details could not be read from one
- * that left files out. Reports kept by earlier versions do not say which of the two applies. `forgotten_file` counts
- * the ignored files of each download, so that one of them is not missed once it also leaves the disk. It names no path.
+ * Keep historical names separate from accounts eligible for collection.
  *
  * **Example** (Check the terminal version of migration 15)
  * ```ts
@@ -815,6 +817,27 @@ export const fourteenthSchema: ReadonlyArray<string> = [
  * @since 0.0.0
  */
 export const fifteenthSchema: ReadonlyArray<string> = [
+  "DROP VIEW IF EXISTS party_graph",
+  "ALTER TABLE account ADD COLUMN standing TEXT NOT NULL DEFAULT 'live' CHECK(standing IN ('live','historical'))",
+  ...graphSchema,
+  "PRAGMA user_version=15",
+];
+
+/**
+ * Keep every cause of incomplete evidence with the account it belongs to, and count the saved records that name no
+ * account. A complete scan replaces both. `unreadable` separates a report whose details could not be read from one
+ * that left files out. Reports kept by earlier versions do not say which of the two applies. `forgotten_file` counts
+ * the ignored files of each download, so that one of them is not missed once it also leaves the disk. It names no path.
+ *
+ * **Example** (Check the terminal version of migration 16)
+ * ```ts
+ * import { sixteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = sixteenthSchema.at(-1) === "PRAGMA user_version=16"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const sixteenthSchema: ReadonlyArray<string> = [
   `CREATE TABLE account_gap (
     account_id TEXT NOT NULL REFERENCES account ON DELETE CASCADE,
     cause TEXT NOT NULL CHECK(cause IN ('map','files')), listing TEXT NOT NULL, reference TEXT NOT NULL,
@@ -832,7 +855,7 @@ export const fifteenthSchema: ReadonlyArray<string> = [
   // Post details that could not be written into a saved file leave nothing missing in the library.
   `DELETE FROM pending_gap WHERE EXISTS(SELECT 1 FROM promoted_member k JOIN social_member m USING(occurrence_id)
     WHERE k.task_id=pending_gap.task_id AND m.embedding='failed')`,
-  "PRAGMA user_version=15",
+  "PRAGMA user_version=16",
 ];
 
 /**
@@ -840,17 +863,17 @@ export const fifteenthSchema: ReadonlyArray<string> = [
  * same item failed the whole change. The trigger now marks each item once and names the conflict rule itself. No other
  * trigger that marks items runs from the update of an upsert.
  *
- * **Example** (Check the terminal version of migration 16)
+ * **Example** (Check the terminal version of migration 17)
  * ```ts
- * import { sixteenthSchema } from "./PartySchema.js"
- * export const advancesVersion = sixteenthSchema.at(-1) === "PRAGMA user_version=16"
+ * import { seventeenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = seventeenthSchema.at(-1) === "PRAGMA user_version=17"
  * ```
  * @category migrations
  * @since 0.0.0
  */
-export const sixteenthSchema: ReadonlyArray<string> = [
+export const seventeenthSchema: ReadonlyArray<string> = [
   "DROP TRIGGER dirty_appearance_UPDATE",
   `CREATE TRIGGER dirty_appearance_UPDATE UPDATE ON appearance BEGIN
     INSERT INTO dirty SELECT OLD.item_id UNION SELECT NEW.item_id ON CONFLICT DO NOTHING; END`,
-  "PRAGMA user_version=16",
+  "PRAGMA user_version=17",
 ];

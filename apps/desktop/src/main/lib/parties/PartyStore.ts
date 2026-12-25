@@ -24,6 +24,7 @@ import {
   rebuildMapped,
   schemaVersion,
   secondSchema,
+  seventeenthSchema,
   seventhSchema,
   sixteenthSchema,
   sixthSchema,
@@ -295,7 +296,8 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 13 ? thirteenthSchema : []),
         ...(current < 14 ? fourteenthSchema : []),
         ...(current < 15 ? fifteenthSchema : []),
-        ...sixteenthSchema,
+        ...(current < 16 ? sixteenthSchema : []),
+        ...seventeenthSchema,
       ];
       yield* write(
         Effect.gen(function* () {

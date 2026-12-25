@@ -31,6 +31,7 @@ import {
   ninthSchema,
   schemaVersion,
   secondSchema,
+  seventeenthSchema,
   seventhSchema,
   sixteenthSchema,
   sixthSchema,
@@ -385,6 +386,39 @@ it.live('names a download that saved fewer files than it reported', () =>
   })
 )
 
+it.live('names no gap for a former account and keeps its return possible', () =>
+  Effect.gen(function* () {
+    const { app, db, party, map, media, task, scan } = yield* fixture()
+    const one = x('quartz_demo')
+    const id = yield* party('Quartz', one)
+    map(one, { posts: 'partial' })
+    yield* task('short', 'https://x.com/quartz_demo/status/1', [media('1.jpg')], {
+      context: captured(one),
+      output: { fileCount: 2 }
+    })
+    const change = Effect.fnUntraced(function* (action) {
+      const [{ accountId }] = (yield* app.directory.profiles(1, { partyId: id })).rows
+      const { token } = yield* app.directory.preview(1, { partyId: id, action, accountId })
+      yield* app.directory.apply(1, token)
+    })
+    const both = [
+      { cause: 'map', listings: ['posts'] },
+      { cause: 'files', count: 1 }
+    ]
+    yield* scan()
+    expect(yield* gapsOf(app, id)).toMatchObject(both)
+    yield* change('retire')
+    expect(yield* gapsOf(app, id)).toEqual([])
+    yield* scan()
+    expect(yield* gapsOf(app, id)).toEqual([])
+    expect(yield* db.number('SELECT count(*) n FROM account')).toBe(1)
+    expect((yield* app.db.metadata).partial).toBe(0)
+    yield* change('restore')
+    yield* scan()
+    expect(yield* gapsOf(app, id)).toMatchObject(both)
+  })
+)
+
 const summaryOf = (posts, downloaded, existing) => ({
   posts,
   images: downloaded + existing,
@@ -593,8 +627,8 @@ const reopenOlder = Effect.fnUntraced(function* ({ root, storage }, statements, 
 it.effect('brings a filled version 14 library to the schema of a new one', () =>
   Effect.gen(function* () {
     const { root, db, storage } = yield* fixture()
-    expect(schemaVersion).toBe(16)
-    expect(sixteenthSchema.at(-1)).toBe('PRAGMA user_version=16')
+    expect(schemaVersion).toBe(17)
+    expect(seventeenthSchema.at(-1)).toBe('PRAGMA user_version=17')
     const fresh = yield* schemaOf(db)
     const upgraded = yield* reopenOlder(
       { root, storage },
@@ -603,7 +637,7 @@ it.effect('brings a filled version 14 library to the schema of a new one', () =>
       UPDATE library SET partial=1,last_refresh=5;`
     )
     expect(yield* schemaOf(upgraded)).toEqual(fresh)
-    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(16)
+    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(17)
     expect(yield* upgraded.number('SELECT unattributed n FROM library')).toBe(0)
     expect(yield* upgraded.number('SELECT unreadable n FROM pending_gap')).toBe(1)
     const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
@@ -611,13 +645,13 @@ it.effect('brings a filled version 14 library to the schema of a new one', () =>
   })
 )
 
-it.effect('lets an answer change in a version 15 library that is opened again', () =>
+it.effect('lets an answer change in a version 16 library that is opened again', () =>
   Effect.gen(function* () {
     const { root, db, storage } = yield* fixture()
     const fresh = yield* schemaOf(db)
     const upgraded = yield* reopenOlder(
       { root, storage },
-      [...older, ...fifteenthSchema],
+      [...older, ...fifteenthSchema, ...sixteenthSchema],
       "INSERT INTO appearance VALUES('p','i','appears');"
     )
     expect(yield* schemaOf(upgraded)).toEqual(fresh)

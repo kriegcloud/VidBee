@@ -1,16 +1,18 @@
+import { $DesktopId } from "@vidbee/identity/packages";
 import * as A from "effect/Array";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as H from "effect/HashSet";
 import * as MutableHashSet from "effect/MutableHashSet";
 import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
-import { GapCause } from "../../../shared/Parties.model.js";
+import { GapCause, Profile } from "../../../shared/Parties.model.js";
 import { SourceProfile } from "../../../shared/PartySources.model.js";
 import { readPost } from "./PartyCollection.model.js";
 import { makeSocial } from "./PartySocial.js";
 import { fail, key, TextId } from "./PartyStore.js";
-import type { Portrait } from "../../../shared/Parties.model.js";
+import type { PartyFailure, Portrait } from "../../../shared/Parties.model.js";
 import type { SourceFile, SourcePost } from "../../../shared/PartySources.model.js";
 import type { MemberReport } from "./GalleryReports.js";
 import type { SocialMetadata } from "./PartyCollection.model.js";
@@ -26,7 +28,7 @@ import type { Store } from "./PartyStore.js";
  * import * as S from "effect/Schema"
  * export const available = S.is(Account)({
  *   id: "ig", site: "instagram", handle: "northline", url: "https://www.instagram.com/northline/",
- *   canonical: null, version: 1, owner: null
+ *   standing: "live", canonical: null, version: 1, owner: null
  * })
  * ```
  *
@@ -34,6 +36,7 @@ import type { Store } from "./PartyStore.js";
  * @since 0.0.0
  */
 export const Account = S.Struct({
+  standing: Profile.fields.standing,
   id: S.String,
   site: S.String,
   handle: S.String,
@@ -49,6 +52,36 @@ export const Account = S.Struct({
  * @since 0.0.0
  */
 export type Account = typeof Account.Type;
+type Standing = Account["standing"];
+const $I = $DesktopId.create("main/lib/parties/PartyEvidence");
+
+/**
+ * Resolve or create a locator within one standing in the current store transaction.
+ *
+ * **Example** (Look up a former name)
+ * ```ts
+ * import type { AccountIdentity } from "./PartyEvidence.js"
+ * import type { SourceProfile } from "../../../shared/PartySources.model.js"
+ * export const former = (service: AccountIdentity["Service"]) => (profile: SourceProfile) =>
+ *   service.accounts(profile, "historical")
+ * ```
+ * @category services
+ * @since 0.0.0
+ */
+export class AccountIdentity extends Context.Service<
+  AccountIdentity,
+  {
+    readonly accounts: (
+      profile: SourceProfile,
+      standing?: Standing
+    ) => Effect.Effect<ReadonlyArray<Account>, PartyFailure>;
+    readonly ensure: (
+      profile: SourceProfile,
+      standing?: Standing
+    ) => Effect.Effect<{ readonly account: Account; readonly ambiguous: boolean }, PartyFailure>;
+  }
+>()($I`AccountIdentity`) {}
+
 /**
  * Read original account identities and resolve claims through the canonical account when a rename has been joined.
  *
@@ -65,7 +98,7 @@ export type Account = typeof Account.Type;
  * @category queries
  * @since 0.0.0
  */
-export const accountQuery = `SELECT a.id,a.site,a.handle,a.url,a.version,a.canonical,c.party_id owner
+export const accountQuery = `SELECT a.id,a.site,a.handle,a.url,a.standing,a.version,a.canonical,c.party_id owner
   FROM account a LEFT JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)`;
 const Location = S.Struct({
   id: S.String,
@@ -172,7 +205,8 @@ export const waitingMatch = `s.state='uncertain' AND o.available=1 AND ${visible
 /**
  * Read what is incomplete for the party given as the first parameter, grouped by linked account and cause. A gap is
  * stored on the observed account. Accounts joined to a claim keep their gaps, and split accounts share a handle, so a
- * download counts only for the split account that owns its files.
+ * download counts only for the split account that owns its files. A former account is no longer collected, so it has no
+ * gaps.
  *
  * **Example** (Read the gaps of one party)
  *
@@ -192,9 +226,9 @@ export const gapQuery = `SELECT accountId,site,account,cause,
     json_group_array(DISTINCT listing ORDER BY listing) FILTER(WHERE listing<>'') listings,
     count(DISTINCT CASE WHEN cause='files' THEN reference END) count
   FROM (SELECT a.id accountId,a.site,a.handle account,x.cause,x.listing,x.reference
-    FROM claim c JOIN account a ON a.id=c.account_id
+    FROM claim c JOIN account a ON a.id=c.account_id AND a.standing='live'
     JOIN account twin ON twin.id=a.id OR twin.canonical=a.id
-    JOIN account seen ON seen.site=twin.site AND seen.handle=twin.handle
+    JOIN account seen ON seen.site=twin.site AND seen.handle=twin.handle AND seen.standing='live'
     JOIN account_gap x ON x.account_id=seen.id
     WHERE c.party_id=? AND (x.cause='map'
       OR EXISTS(SELECT 1 FROM observation WHERE task_id=x.reference AND account_id=a.id)
@@ -342,18 +376,17 @@ export type Shortage = {
  */
 export const makeEvidence = (db: Store) => {
   const social = makeSocial(db);
-  const accounts = (profile: SourceProfile) =>
+  const accounts = (profile: SourceProfile, standing: Standing = "live") =>
     db.rows(
       Account,
-      `${accountQuery} WHERE a.site=? AND a.handle=? ORDER BY a.rowid LIMIT 2`,
+      `${accountQuery} WHERE a.site=? AND a.handle=? AND a.standing=? ${standing === "historical" ? "AND a.canonical IS NULL" : ""} ORDER BY a.rowid LIMIT 2`,
       profile.site,
-      locator(profile.account)
+      locator(profile.account),
+      standing
     );
-  const ensure = Effect.fnUntraced(function* (profile: SourceProfile) {
-    const found = yield* accounts(profile);
-    const first = found[0];
-    if (first !== undefined) return { account: first, ambiguous: found.length > 1 };
+  const createAccount = Effect.fnUntraced(function* (profile: SourceProfile, standing: Standing) {
     const account: Account = {
+      standing,
       id: key(),
       site: profile.site,
       handle: locator(profile.account),
@@ -363,16 +396,34 @@ export const makeEvidence = (db: Store) => {
       owner: null,
     };
     yield* db.exec(
-      "INSERT INTO account(id,site,handle,url) VALUES(?,?,?,?)",
+      "INSERT INTO account(id,site,handle,url,standing) VALUES(?,?,?,?,?)",
       account.id,
       account.site,
       account.handle,
-      account.url
+      account.url,
+      standing
     );
     return { account, ambiguous: false };
   });
+  const ensure = Effect.fnUntraced(function* (profile: SourceProfile, standing: Standing = "live") {
+    const found = yield* accounts(profile, standing);
+    const first = found[0];
+    if (first !== undefined) return { account: first, ambiguous: found.length > 1 };
+    return yield* createAccount(profile, standing);
+  });
+  // Cached maps and completed tasks survive retirement. Neither replaying nor checking them may
+  // recreate a live row that would block restore. Explicit URL links still can.
+  const observed = Effect.fnUntraced(function* (profile: SourceProfile) {
+    const live = yield* accounts(profile);
+    const first = live[0];
+    if (first !== undefined) return { account: first, ambiguous: live.length > 1 };
+    if ((yield* accounts(profile, "historical")).length > 0) return;
+    return yield* createAccount(profile, "live");
+  });
   const remember = Effect.fnUntraced(function* (post: SourcePost) {
-    const { account } = yield* ensure(post.profile);
+    const found = yield* observed(post.profile);
+    if (found === undefined) return;
+    const { account } = found;
     yield* db.exec(
       `INSERT INTO mapped_post(id,observed_id,listing,post,url,expected,author,published,media)
       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(observed_id,listing,post) DO UPDATE SET
@@ -420,18 +471,18 @@ export const makeEvidence = (db: Store) => {
       );
     }
   });
-  const known = db.rows(SourceProfile, "SELECT site,handle account,url FROM account");
+  const known = db.rows(SourceProfile, "SELECT site,handle account,url FROM account WHERE standing='live'");
   const linked = db.rows(
     SourceProfile,
     `SELECT a.site,a.handle account,a.url FROM account a
-    JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)`
+    JOIN claim c ON c.account_id=coalesce(a.canonical,a.id) WHERE a.standing='live'`
   );
   const changed = db.number("SELECT total_changes() n");
   const importInventory = (profiles: ReadonlyArray<SourceProfile>, posts: ReadonlyArray<SourcePost>) =>
     db.write(
       Effect.gen(function* () {
         const before = yield* changed;
-        for (const profile of profiles) yield* ensure(profile);
+        for (const profile of profiles) yield* observed(profile);
         for (const post of posts) yield* remember(post);
         if ((yield* changed) !== before) yield* db.advance();
       })
@@ -439,7 +490,7 @@ export const makeEvidence = (db: Store) => {
   const hasPicture = (profile: SourceProfile) =>
     db.number(
       `SELECT EXISTS(SELECT 1 FROM account a JOIN account_picture t ON t.account_id=a.id
-        WHERE a.site=? AND a.handle=?) n`,
+        WHERE a.standing='live' AND a.site=? AND a.handle=?) n`,
       profile.site,
       locator(profile.account)
     );
@@ -448,8 +499,9 @@ export const makeEvidence = (db: Store) => {
     db.write(
       Effect.gen(function* () {
         const before = yield* changed;
-        const { account, ambiguous } = yield* ensure(profile);
-        if (ambiguous) return;
+        const found = yield* observed(profile);
+        if (found === undefined || found.ambiguous) return;
+        const { account } = found;
         yield* db.exec(
           `INSERT INTO account_picture(account_id,picture) VALUES(?,?)
           ON CONFLICT(account_id) DO UPDATE SET picture=excluded.picture WHERE ? AND picture<>excluded.picture`,
@@ -569,14 +621,16 @@ export const makeEvidence = (db: Store) => {
     yield* carryPosts(from.id, to.id);
   });
   const record = Effect.fnUntraced(function* ({ source, stamp, digest, social: supplied }: ObservationInput) {
-    const { account, ambiguous } = yield* ensure(source.profile);
+    const found = yield* observed(source.profile);
+    if (found === undefined) return;
+    const { account, ambiguous } = found;
     // A recycled locator can still be routed to source review after its original
     // account was unlinked. Retain the observed identity and never infer a claim.
     const reviewer =
       ambiguous && account.owner === null
         ? yield* db.first(
             Account,
-            `${accountQuery} WHERE a.site=? AND a.handle=? AND c.party_id IS NOT NULL
+            `${accountQuery} WHERE a.site=? AND a.handle=? AND a.standing='live' AND c.party_id IS NOT NULL
           ORDER BY a.rowid LIMIT 1`,
             account.site,
             account.handle
@@ -1011,6 +1065,8 @@ export const makeEvidence = (db: Store) => {
       JOIN observation b ON b.observed_id=m.observed_id AND b.listing=m.listing AND b.post=m.post
       JOIN occurrence o ON o.id=b.occurrence_id JOIN claim c ON c.account_id=b.account_id
       LEFT JOIN promoted_member pm ON pm.task_id=b.task_id AND pm.occurrence_id=o.id
+      JOIN account selected ON selected.id=b.account_id AND selected.standing='live'
+      JOIN account origin ON origin.id=m.observed_id AND origin.standing='live'
       WHERE m.id=? AND c.party_id=? AND (? IS NULL OR b.account_id=?)
         AND b.state IN ('supported','attached') AND o.available=0 AND o.current=1 AND b.task_id<>''
         AND NOT EXISTS (SELECT 1 FROM health_probe WHERE occurrence_id=o.id)
@@ -1116,13 +1172,18 @@ export const makeEvidence = (db: Store) => {
   });
   const settleGaps = Effect.fnUntraced(function* ({ gaps, checked }: FoundGaps) {
     const complete = MutableHashSet.empty<string>();
-    for (const profile of checked) MutableHashSet.add(complete, (yield* ensure(profile)).account.id);
+    for (const profile of checked) {
+      const seen = yield* observed(profile);
+      if (seen !== undefined) MutableHashSet.add(complete, seen.account.id);
+    }
     const wanted = MutableHashSet.empty<string>();
     const identity = (row: typeof StoredGap.Type) => A.join([row.account, row.cause, row.listing, row.reference], "\0");
     const stored = yield* db.rows(StoredGap, "SELECT account_id account,cause,listing,reference FROM account_gap");
     const before = H.fromIterable(A.map(stored, identity));
     for (const gap of gaps) {
-      const { account } = yield* ensure(gap.account);
+      const seen = yield* observed(gap.account);
+      if (seen === undefined) continue;
+      const { account } = seen;
       // A renamed account is checked under its present name.
       if (gap.cause === "map" && account.canonical !== null && MutableHashSet.has(complete, account.canonical))
         continue;
@@ -1178,8 +1239,7 @@ export const makeEvidence = (db: Store) => {
       })
     );
   return {
-    accounts,
-    ensure,
+    ...AccountIdentity.of({ accounts, ensure }),
     known,
     linked,
     importInventory,

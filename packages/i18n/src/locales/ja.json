@@ -2878,6 +2878,11 @@
     "unconfirmed": "未確認のリンク：{{count}}。一部は開始されている可能性があります。ホームでダウンロードを確認してください。"
   },
   "partyAccounts": {
+    "former": "以前のユーザー名",
+    "retire": "アカウントを休止",
+    "restore": "アカウントを再開",
+    "effect_retire": "アカウントとファイルを保持し、投稿のマッピングとダウンロードを停止します。",
+    "effect_restore": "このアカウントの投稿のマッピングとダウンロードを再び許可します。",
     "nav": "対象",
     "openParty": "{{name}} を開く · {{site}} / {{account}}",
     "linkToParty": "アカウントを対象に関連付ける · {{site}} / {{account}}",

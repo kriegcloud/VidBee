@@ -120,10 +120,11 @@ const mappedFiles = `SELECT 1 FROM observation b JOIN occurrence o ON o.id=b.occ
     AND b.state IN ('supported','attached') AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=o.item_id)`;
 const keptCopy = "EXISTS(SELECT 1 FROM occurrence v WHERE v.item_id=o.item_id AND v.available=1)";
 // Only "repeat" can restart a recorded download (see missingTasks). The planner refuses a post with a file it
-// cannot read and a post that a copy elsewhere completes, so those two give their reason instead.
-const mappedPosts = `SELECT m.id,a.site,a.handle account,m.listing,m.post,m.url,a.url profileUrl,m.author,m.expected,
+// cannot read and a post that a copy elsewhere completes, so those two give their reason instead. A former account is
+// no longer collected, so its posts have no repair.
+const mappedPosts = `SELECT m.id,a.standing,a.site,a.handle account,m.listing,m.post,m.url,a.url profileUrl,m.author,m.expected,
   p.saved,CASE WHEN p.coverage='missing' AND ?=1 THEN 'unknown' ELSE p.coverage END coverage,
-  CASE WHEN p.coverage NOT IN ('partial','unavailable') THEN NULL
+  CASE WHEN a.standing='historical' OR p.coverage NOT IN ('partial','unavailable') THEN NULL
     WHEN EXISTS(${mappedFiles} AND h.state IS NOT NULL) THEN 'unreadable'
     WHEN EXISTS(${mappedFiles} AND o.available=0 AND b.task_id<>'' AND b.task_id NOT LIKE 'publisher:%'
       AND NOT ${keptCopy}) THEN 'repeat'

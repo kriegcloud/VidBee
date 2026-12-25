@@ -290,6 +290,13 @@ const change = Effect.fnUntraced(function* (db: Store, { id, action }: M.Request
   return result;
 });
 
+/** A cancelled batch never goes on. An item that still waited in it would keep its post from every later batch. */
+const skipCancelled = (db: Store) =>
+  db.exec(
+    `UPDATE download_item SET state='skipped' WHERE state='pending' AND batch IN (
+    SELECT id FROM download_batch WHERE phase='cancelled')`
+  );
+
 const settle = Effect.fnUntraced(function* (
   db: Store,
   { task, batch }: typeof Active.Type,
@@ -303,6 +310,7 @@ const settle = Effect.fnUntraced(function* (
   // repeated failures is still in the queue, so the batch goes on with it.
   const state = settled ? outcome : polled && outcome !== "repeated" ? "failed" : "pending";
   yield* db.exec("UPDATE download_item SET state=? WHERE task=?", state, task);
+  yield* skipCancelled(db);
   if (!settled || repeated)
     yield* db.exec(
       "UPDATE download_batch SET phase='paused',reason=? WHERE id=? AND phase='running'",
@@ -394,19 +402,27 @@ export const makeDownloadBatches = (port: DownloadSource) => {
   ): Effect.Effect<M.DownloadPreview, M.PartyFailure> => stage(app, scope, client, session, port, admissions);
   const start = (app: PartyServices, input: M.Request<"StartDownloads">, client: number) =>
     admissions.withPermit(app.db.write(confirm(app.db, input.token, client, session)));
-  const control = (app: PartyServices, input: M.Request<"ControlDownloads">) =>
-    // Whoever goes on with a batch gives its sites a new count.
-    admissions.withPermit(
-      app.db
-        .write(change(app.db, input))
-        .pipe(Effect.tap(() => Effect.sync(() => MutableHashMap.remove(streaks, input.id))))
-    );
+  const control = Effect.fnUntraced(function* (app: PartyServices, input: M.Request<"ControlDownloads">) {
+    const batch = yield* app.db.write(change(app.db, input));
+    // Whoever goes on with a batch gives its sites a new count, here and in the queue.
+    MutableHashMap.remove(streaks, input.id);
+    if (port.startOver !== undefined && batch.changed === true && batch.phase === "running") {
+      const waiting = yield* app.db.rows(
+        TextId,
+        "SELECT task id FROM download_item WHERE batch=? AND state='pending'",
+        input.id
+      );
+      yield* port.startOver(A.map(waiting, (item) => item.id));
+    }
+    return batch;
+  }, admissions.withPermit);
   const interrupt = Effect.fnUntraced(function* ({ db }: PartyServices) {
     clear();
     yield* db.write(
       Effect.gen(function* () {
         yield* db.exec("DELETE FROM download_batch WHERE phase='preview'");
         yield* db.exec("UPDATE download_batch SET phase='paused',reason='interrupted' WHERE phase='running'");
+        yield* skipCancelled(db);
       })
     );
     yield* reconcile(db, port, streaks);
@@ -417,6 +433,11 @@ export const makeDownloadBatches = (port: DownloadSource) => {
     for (let slot = active; slot < windowSize; slot++) {
       const item = yield* db.write(claim(db));
       if (item === undefined) return;
+      // It can have finished in Home after the batch gave its place away.
+      if (port.status(item.task) === "completed") {
+        yield* db.write(settle(db, item, "completed", false, false));
+        continue;
+      }
       const current = yield* currentCandidate(app, item.candidate);
       const outcome = current
         ? yield* port.admit(app, item.candidate, item.target, item.task, item.retry === 1).pipe(

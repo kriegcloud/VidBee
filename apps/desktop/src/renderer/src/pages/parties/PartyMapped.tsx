@@ -143,7 +143,7 @@ export function PartyMapped({
   )
   const groups = MutableHashMap.empty<string, Post[]>()
   for (const post of posts.data?.rows ?? []) {
-    const key = JSON.stringify([post.profileUrl, post.listing])
+    const key = JSON.stringify([post.profileUrl, post.listing, post.standing])
     const group = Option.getOrUndefined(MutableHashMap.get(groups, key))
     if (group) {
       group.push(post)
@@ -183,7 +183,10 @@ export function PartyMapped({
               </Button>
             ) : (
               profiles
-                .filter((profile) => !accountId || profile.accountId === accountId)
+                .filter(
+                  (profile) =>
+                    profile.standing === 'live' && (!accountId || profile.accountId === accountId)
+                )
                 .map((profile) => (
                   <Button
                     key={profile.url}
@@ -211,7 +214,7 @@ export function PartyMapped({
               <h2 className="party-break">
                 <OriginLabel origin={origin} />
               </h2>
-              {origin.profileUrl && (
+              {origin.standing === 'live' && origin.profileUrl && (
                 <Button
                   onClick={() => openPartyProfile(origin.profileUrl)}
                   size="sm"
@@ -245,13 +248,15 @@ export function PartyMapped({
                           : t('parties.filesQueued', { count: repeated.count })}
                       </span>
                     )}
-                    <PostRepair
-                      onPlan={(policy, trigger) => void plan(post, policy, trigger)}
-                      onRepeat={() => void recover(post.id)}
-                      post={post}
-                      recovering={recovering !== undefined}
-                      refused={repeated?.id === post.id && repeated.reason !== null}
-                    />
+                    {post.standing === 'live' && (
+                      <PostRepair
+                        onPlan={(policy, trigger) => void plan(post, policy, trigger)}
+                        onRepeat={() => void recover(post.id)}
+                        post={post}
+                        recovering={recovering !== undefined}
+                        refused={repeated?.id === post.id && repeated.reason !== null}
+                      />
+                    )}
                     {post.expected === null
                       ? t('parties.savedFiles', { count: post.saved })
                       : t('parties.postFiles', { saved: post.saved, expected: post.expected })}

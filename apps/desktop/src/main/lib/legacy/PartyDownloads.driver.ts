@@ -36,8 +36,10 @@ import type { Candidate, Outcome, Target } from '../parties/PartyDownloadPort'
 import { withLost } from '../parties/PartyEvidence'
 import type { PartyServices } from '../parties/PartyServices'
 import { peekDesktopTaskQueueRef } from '../queue-ref'
+import { retryOptions } from '../retry-options'
 import { isDesktopTaskQueueReady } from '../task-queue-host'
 import { previewSavedDownload } from './DownloadReconciliation.entry'
+import { startOverFailedGroups } from './FailurePause.driver'
 import {
   formerFolders,
   isInside,
@@ -728,7 +730,10 @@ export function makePartyDownloads(root: string): DownloadSource {
         return status(id)
       })
     }
-    if (known && !retry) {
+    // Held here and started again in Home, it can have failed there for a reason that stops a batch.
+    // Without a new attempt, that old failure would stop the batch each time the user goes on.
+    const again = retry || (known?.status === 'failed' && outcome(known) !== 'failed')
+    if (known && !again) {
       return status(id)
     }
     const next = yield* plan(services, row, id)
@@ -775,8 +780,8 @@ export function makePartyDownloads(root: string): DownloadSource {
         if (identity(existing.input) !== identity(request.input)) {
           return 'unavailable'
         }
-        if (retry && (existing.status === 'failed' || existing.status === 'cancelled')) {
-          await queue.retryManual(id, existing.input.options)
+        if (again && (existing.status === 'failed' || existing.status === 'cancelled')) {
+          await queue.retryManual(id, retryOptions(existing))
         }
         return status(id)
       }
@@ -809,6 +814,7 @@ export function makePartyDownloads(root: string): DownloadSource {
     begin,
     status,
     cause,
+    startOver: startOverFailedGroups,
     prepare: (services, row) => begin()(services, row),
     admit
   }
