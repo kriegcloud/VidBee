@@ -75,7 +75,6 @@ import {
   CookieSetupFailure,
   cookiesSetupSelectedBrowserValue,
   cookiesSetupShowProfileField,
-  detectCookieProfile,
   loadCookiePlatform,
   openCookieFilesSettings,
   openCookieLink,
@@ -110,6 +109,7 @@ import { homeDownloadHistoryProps } from "../src/renderer/src/pages/HomePresenta
 import { APP_PROTOCOL_SCHEME } from "../src/shared/constants.js";
 import { buildVideoInfoDownloadMetadata } from "../src/shared/utils/video-info-metadata.js";
 import { bundleDownloadTsx } from "./renderer-download-tsx-parity.harness.js";
+import type { CookieHealth } from "@vidbee/downloader-core/cookie-setup";
 
 const compileSource = (contents: string, options: { loader: "ts" | "tsx"; format: "cjs" }) => {
   const output = buildSync({ stdin: { contents, loader: options.loader }, format: options.format, write: false });
@@ -879,7 +879,7 @@ const cookieBaseClosure = (
     body = `const ${name} = ${source.slice(asyncStart, end)}\n}`;
   } else {
     const start = source.indexOf(`const ${name} = async`);
-    const indent = ["validateProfilePath", "fetchPlatform", "detectProfilePath"].includes(name) ? "    " : "  ";
+    const indent = ["validateProfilePath", "fetchPlatform"].includes(name) ? "    " : "  ";
     const end = source.indexOf(`\n${indent}}`, start);
     assert.ok(start >= 0 && end > start, name);
     body = `${source.slice(start, end)}\n}`;
@@ -908,6 +908,7 @@ it("git cookie programs preserve browser/file success recovery and ordered write
       const save = async (input: unknown) => {
         trace.push(["save", input]);
         if (mode === "save-fail") throw error;
+        return true;
       };
       const profile = async (browser: unknown) => {
         trace.push(["profile", browser]);
@@ -967,7 +968,9 @@ it("git cookie programs preserve browser/file success recovery and ordered write
           validate: (path) => adapt(() => current.validate(path)),
         })
       );
-    assert.deepEqual(after, before, mode);
+    // A refused save used to be followed by the second save and a success notice. Now it ends the operation.
+    const secondSave = before.findLastIndex((entry) => Array.isArray(entry) && entry[0] === "save");
+    assert.deepEqual(after, mode === "save-fail" ? before.slice(0, secondSave) : before, mode);
   }
 });
 
@@ -1004,6 +1007,7 @@ it("git cookie health and validation preserve recovery publication and stale gua
           { browser: "firefox", profile: "Default", cookiesPath: "/cookies" },
           {
             inspect: () => adapt(inspect),
+            active: () => true,
             loading: (value) => after.push(["loading", value]),
             publish: (value) => after.push(["publish", value]),
             notify: (value) => after.push(["notify", value]),
@@ -1326,6 +1330,7 @@ it("git cookie health recovers a throwing publication callback before releasing 
       { browser: "firefox", profile: "Default", cookiesPath: "/cookies" },
       {
         inspect: () => Effect.succeed(health),
+        active: () => true,
         ...strict,
       }
     )
@@ -1333,7 +1338,75 @@ it("git cookie health recovers a throwing publication callback before releasing 
   assert.deepEqual(after, before);
 });
 
-it("git cookie help platform and profile programs preserve success failure and late detection", async () => {
+it("a superseded cookie health check changes nothing on screen", async () => {
+  const shown: unknown[] = [];
+  let latest = 0;
+  const check = (health: CookieHealth, wait: Promise<void>) => {
+    const request = ++latest;
+    return Effect.runPromise(
+      refreshCookieHealth(
+        { browser: "firefox", profile: "Default", cookiesPath: "" },
+        {
+          inspect: () => Effect.promise(() => wait).pipe(Effect.as(health)),
+          active: () => request === latest,
+          loading: (value) => shown.push(["loading", value]),
+          publish: (value) => shown.push(["publish", value]),
+          notify: (value) => shown.push(["notify", value]),
+          log: (...args) => shown.push(["log", ...args]),
+        }
+      )
+    );
+  };
+  const old: CookieHealth = { status: "expired", source: "file", sites: [] };
+  const current: CookieHealth = { status: "ok", source: "browser", sites: [] };
+  let release: () => void = () => {
+    throw new Error("missing release");
+  };
+  const slow = check(
+    old,
+    new Promise((resolve) => {
+      release = resolve;
+    })
+  );
+  await check(current, Promise.resolve());
+  release();
+  await slow;
+  assert.deepEqual(shown, [
+    ["loading", true],
+    ["loading", true],
+    ["publish", current],
+    ["notify", current],
+    ["loading", false],
+  ]);
+});
+
+it("cookie success appears only after every setting was saved", async () => {
+  for (const refused of ["none", "cookiesPath", "browserForCookies"]) {
+    const trace: string[] = [];
+    const ports = {
+      log: () => trace.push("log"),
+      success: (key: string) => trace.push(key),
+      error: (key: string) => trace.push(key),
+    };
+    const setting = (key: "browserForCookies" | "cookiesPath", value: string) =>
+      saveCookieSetting(key, value, { ...ports, save: () => Effect.succeed(key !== refused) });
+    await Effect.runPromise(
+      applyCookieBrowser("firefox", { ...ports, setting, profile: () => Effect.succeed("Default") })
+    );
+    await Effect.runPromise(
+      selectCookieFile({
+        ...ports,
+        setting,
+        select: () => Effect.succeed("/cookies.txt"),
+        validate: () => Effect.succeed({ valid: true }),
+      })
+    );
+    const key = refused === "none" ? "settings.cookiesSetup.applied" : "settings.saveError";
+    assert.deepEqual(trace, [key, key], refused);
+  }
+});
+
+it("git cookie help and platform programs preserve success and failure", async () => {
   for (const fail of [false, true]) {
     const error = new Error("fixture");
     const before: unknown[] = [];
@@ -1398,58 +1471,6 @@ it("git cookie help platform and profile programs preserve success failure and l
       assert.deepEqual(after, before, `files settings ${fail} ${opened}`);
     }
   }
-  const before: unknown[] = [];
-  const after: unknown[] = [];
-  let resolveOld: (path: string) => void = () => {
-    throw new Error("missing old resolver");
-  };
-  let resolveNew: (path: string) => void = () => {
-    throw new Error("missing new resolver");
-  };
-  const oldPending = new Promise<string>((resolve) => {
-    resolveOld = resolve;
-  });
-  const newPending = new Promise<string>((resolve) => {
-    resolveNew = resolve;
-  });
-  const native = cookieBaseClosure("detectProfilePath", {
-    browserForCookiesValue: "firefox",
-    buildBrowserCookiesSetting: oldBuildBrowserCookiesSetting,
-    ipcServices: { browserCookies: { getBrowserProfilePath: () => oldPending } },
-    handleSettingChange: cookieBaseClosure("handleSettingChange", {
-      saveSetting: async (input: object) => before.push(["save", input]),
-      logger: { error: (...args: unknown[]) => before.push(["log", ...args]) },
-      toast: {
-        success: (key: string) => before.push(["success", key]),
-        error: (key: string) => before.push(["error", key]),
-      },
-      t: (key: string) => key,
-    }),
-    logger: { error: (...args: unknown[]) => before.push(["log", ...args]) },
-  })();
-  const strict = Effect.runPromise(
-    detectCookieProfile("firefox", "", {
-      detect: () => Effect.promise(() => newPending),
-      setting: (key, value) =>
-        saveCookieSetting(key, value, {
-          save: (input) =>
-            Effect.sync(() => {
-              after.push(["save", input]);
-            }),
-          log: (...args) => after.push(["log", ...args]),
-          success: (key) => after.push(["success", key]),
-          error: (key) => after.push(["error", key]),
-        }),
-      log: (...args) => after.push(["log", ...args]),
-    })
-  );
-  before.push(["source-changed"]);
-  after.push(["source-changed"]);
-  resolveOld("/late");
-  resolveNew("/late");
-  await native;
-  await strict;
-  assert.deepEqual(after, before, "late profile publication retained");
 });
 
 it("git scalar matrix: retry gate, preview facts, confirm copy, default flags and thumbnail results", async () => {

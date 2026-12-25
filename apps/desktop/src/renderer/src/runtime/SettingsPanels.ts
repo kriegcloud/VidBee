@@ -20,14 +20,14 @@ export interface SettingsPanels {
     readonly activeTier: AsrTierId;
     readonly autoTranscribe: boolean;
     readonly concurrency: number;
-    readonly onChangeConcurrency: (value: number) => Promise<void>;
-    readonly onSelectTier: (tier: AsrTierId) => Promise<void>;
-    readonly onToggleAutoTranscribe: () => Promise<void>;
-    readonly showModels: boolean;
+    readonly onChangeConcurrency: (value: number) => Promise<boolean>;
+    readonly onSelectTier: (tier: AsrTierId) => Promise<boolean>;
+    readonly onToggleAutoTranscribe: () => Promise<boolean>;
+    readonly provider: AppSettings["transcriptionProvider"];
   }>;
   readonly CloudTranscriptionSettings: React.ComponentType<{
     readonly settings: AppSettings;
-    readonly onChange: (key: keyof AppSettings, value: AppSettings[keyof AppSettings]) => Promise<void>;
+    readonly onChange: (key: keyof AppSettings, value: AppSettings[keyof AppSettings]) => Promise<boolean>;
     readonly onOpenAccount: () => void;
   }>;
   readonly CookiesSetupPanel: React.ComponentType<{ readonly platform: string }>;

@@ -4,7 +4,7 @@ import { CONCURRENT_TRANSCRIPTION_CHOICES, clampMaxConcurrentTranscriptions } fr
 import * as A from "effect/Array";
 import * as HashSet from "effect/HashSet";
 import * as O from "effect/Option";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { displayGpuName, formatBytes, formatRam } from "./asr-model-shared";
 import type { AsrTierId } from "@vidbee/transcription/asr";
@@ -30,7 +30,7 @@ export const AsrModelPicker = ({
   concurrency,
   onChangeConcurrency,
   onSelectTier,
-  showModels = true,
+  provider,
   onToggleAutoTranscribe,
   ports,
 }: AsrModelPickerProps & { readonly ports: AsrPickerPorts }) => {
@@ -54,6 +54,10 @@ export const AsrModelPicker = ({
     useModelActions,
   } = ports;
   const { t, i18n } = useTranslation();
+  const autoId = useId();
+  const concurrencyId = useId();
+  const cloud = provider === "cloud";
+  const showModels = !cloud;
   const [status, setStatus] = useState<AsrModelStatusView | null>(null);
   const [busyTiers, setBusyTiers] = useState(() => HashSet.empty<AsrTierId>());
   const downloadingCount = HashSet.size(busyTiers) + (status?.pendingTiers.length ?? 0);
@@ -114,11 +118,22 @@ export const AsrModelPicker = ({
           <>
             <Item variant="muted">
               <ItemContent>
-                <ItemTitle>{t("settings.autoTranscribeAfterDownload")}</ItemTitle>
-                <ItemDescription>{t("settings.autoTranscribeAfterDownloadDescription")}</ItemDescription>
+                <ItemTitle id={`${autoId}-title`}>{t("settings.autoTranscribeAfterDownload")}</ItemTitle>
+                <ItemDescription id={`${autoId}-description`}>
+                  {t(
+                    cloud
+                      ? "settings.autoTranscribeAfterDownloadCloudDescription"
+                      : "settings.autoTranscribeAfterDownloadDescription"
+                  )}
+                </ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Switch checked={autoTranscribe ?? true} label="" onToggle={onToggleAutoTranscribe} />
+                <Switch
+                  aria-describedby={`${autoId}-description`}
+                  aria-labelledby={`${autoId}-title`}
+                  checked={autoTranscribe ?? true}
+                  onToggle={onToggleAutoTranscribe}
+                />
               </ItemActions>
             </Item>
             <ItemSeparator />
@@ -128,8 +143,14 @@ export const AsrModelPicker = ({
           <>
             <Item variant="muted">
               <ItemContent>
-                <ItemTitle>{t("settings.maxConcurrentTranscriptions")}</ItemTitle>
-                <ItemDescription>{t("settings.maxConcurrentTranscriptionsDescription")}</ItemDescription>
+                <ItemTitle id={`${concurrencyId}-title`}>{t("settings.maxConcurrentTranscriptions")}</ItemTitle>
+                <ItemDescription id={`${concurrencyId}-description`}>
+                  {t(
+                    cloud
+                      ? "settings.maxConcurrentTranscriptionsCloudDescription"
+                      : "settings.maxConcurrentTranscriptionsDescription"
+                  )}
+                </ItemDescription>
               </ItemContent>
               <ItemActions>
                 <Select
@@ -138,7 +159,11 @@ export const AsrModelPicker = ({
                   }}
                   value={clampMaxConcurrentTranscriptions(concurrency).toString()}
                 >
-                  <SelectTrigger className="w-20">
+                  <SelectTrigger
+                    aria-describedby={`${concurrencyId}-description`}
+                    aria-labelledby={`${concurrencyId}-title`}
+                    className="w-20"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

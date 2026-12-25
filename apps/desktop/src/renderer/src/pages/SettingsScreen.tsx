@@ -1,3 +1,6 @@
+import { DraftInput } from '@renderer/components/settings/DraftInput'
+import { isProxyAddress } from '@renderer/components/settings/proxy-address'
+import { SettingRow, SettingSwitchRow } from '@renderer/components/settings/SettingRow'
 import {
   SETTINGS_NAV_ITEMS,
   type SettingsNavTab,
@@ -23,7 +26,6 @@ import {
   SelectTrigger,
   SelectValue
 } from '@renderer/components/ui/select'
-import { Switch } from '@renderer/components/ui/switch'
 import { TabItem, TabPanel, Tabs, TabsList } from '@renderer/components/ui/tabs'
 import { TitleBar } from '@renderer/components/ui/title-bar'
 import { AGENT_PERMISSION_MODES, parseAgentPermissionMode } from '@shared/agent-permissions'
@@ -112,14 +114,17 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
 
   const autoLaunchSupported = platform === 'darwin' || platform === 'win32'
 
+  /** Save one setting and show an error when it was not saved. Resolves to whether it was saved. */
   const handleSettingChange = useCallback(
-    async (key: keyof typeof settings, value: (typeof settings)[keyof typeof settings]) => {
-      try {
-        await saveSetting({ key, value })
-      } catch (error) {
-        logger.error('[Settings] Failed to change setting', { key, value, error })
-        toast.error(t('settings.saveError') || 'Failed to save setting')
+    async (
+      key: keyof typeof settings,
+      value: (typeof settings)[keyof typeof settings]
+    ): Promise<boolean> => {
+      const saved = await saveSetting({ key, value })
+      if (!saved) {
+        toast.error(t('settings.saveError'))
       }
+      return saved
     },
     [saveSetting, t]
   )
@@ -201,8 +206,9 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
       return
     }
 
-    await saveSetting({ key: 'language', value })
-    await i18nInstance.changeLanguage(value)
+    if (await handleSettingChange('language', value)) {
+      await i18nInstance.changeLanguage(value)
+    }
   }
 
   const activeNavLabelKey =
@@ -213,10 +219,10 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
 
   return (
     <div className="flex h-full min-h-0 bg-background">
-      <aside className="flex w-60 shrink-0 flex-col border-border/60 border-r bg-muted/30">
+      <aside className="flex w-60 shrink-0 flex-col border-border/60 border-e bg-muted/30">
         <DragRegion className="h-10 shrink-0" />
         <div className="px-6 pt-1 pb-4">
-          <h1 className="pl-3 font-bold text-lg tracking-tight">{t('settings.title')}</h1>
+          <h1 className="ps-3 font-bold text-lg tracking-tight">{t('settings.title')}</h1>
         </div>
         <SettingsSectionNav activeTab={activeTab} onChange={handleTabChange} />
       </aside>
@@ -238,34 +244,37 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
               </TabPanel>
               <TabPanel className="space-y-4" value="general">
                 <ItemGroup>
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.downloadPath')}</ItemTitle>
-                      <ItemDescription>{t('settings.downloadPathDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
+                  <SettingRow
+                    description={t('settings.downloadPathDescription')}
+                    title={t('settings.downloadPath')}
+                  >
+                    {(label) => (
                       <div className="flex w-full max-w-md gap-2">
-                        <Input className="flex-1" readOnly value={settings.downloadPath} />
+                        <Input
+                          {...label}
+                          className="flex-1"
+                          readOnly
+                          value={settings.downloadPath}
+                        />
                         <Button onClick={handleSelectPath}>{t('settings.selectPath')}</Button>
                       </div>
-                    </ItemActions>
-                  </Item>
+                    )}
+                  </SettingRow>
 
                   <ItemSeparator />
 
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.theme')}</ItemTitle>
-                      <ItemDescription>{t('settings.themeDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
+                  <SettingRow
+                    description={t('settings.themeDescription')}
+                    title={t('settings.theme')}
+                  >
+                    {(label) => (
                       <Select
                         onValueChange={(value) =>
                           void handleThemeChange(value as 'light' | 'dark' | 'system')
                         }
                         value={theme ?? settings.theme ?? 'system'}
                       >
-                        <SelectTrigger className="w-32">
+                        <SelectTrigger {...label} className="w-32">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -274,22 +283,21 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                           <SelectItem value="system">{t('settings.system')}</SelectItem>
                         </SelectContent>
                       </Select>
-                    </ItemActions>
-                  </Item>
+                    )}
+                  </SettingRow>
 
                   <ItemSeparator />
 
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.language')}</ItemTitle>
-                      <ItemDescription>{t('settings.languageDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
+                  <SettingRow
+                    description={t('settings.languageDescription')}
+                    title={t('settings.language')}
+                  >
+                    {(label) => (
                       <Select
                         onValueChange={(value) => void handleLanguageChange(value as LanguageCode)}
                         value={currentLanguage.value}
                       >
-                        <SelectTrigger className="w-48">
+                        <SelectTrigger {...label} className="w-48">
                           <SelectValue placeholder={currentLanguage.name}>
                             <span lang={currentLanguage.hreflang}>{currentLanguage.name}</span>
                           </SelectValue>
@@ -309,45 +317,35 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                           })}
                         </SelectContent>
                       </Select>
-                    </ItemActions>
-                  </Item>
+                    )}
+                  </SettingRow>
                 </ItemGroup>
 
                 <ItemGroup>
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.oneClickDownload')}</ItemTitle>
-                      <ItemDescription>{t('settings.oneClickDownloadDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.oneClickDownload}
-                        label=""
-                        onToggle={() =>
-                          handleSettingChange('oneClickDownload', !settings.oneClickDownload)
-                        }
-                      />
-                    </ItemActions>
-                  </Item>
+                  <SettingSwitchRow
+                    checked={settings.oneClickDownload}
+                    description={t('settings.oneClickDownloadDescription')}
+                    onToggle={() =>
+                      void handleSettingChange('oneClickDownload', !settings.oneClickDownload)
+                    }
+                    title={t('settings.oneClickDownload')}
+                  />
 
                   {settings.oneClickDownload && (
                     <>
                       <ItemSeparator />
-                      <Item variant="muted">
-                        <ItemContent>
-                          <ItemTitle>{t('settings.oneClickDownloadType')}</ItemTitle>
-                          <ItemDescription>
-                            {t('settings.oneClickDownloadTypeDescription')}
-                          </ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
+                      <SettingRow
+                        description={t('settings.oneClickDownloadTypeDescription')}
+                        title={t('settings.oneClickDownloadType')}
+                      >
+                        {(label) => (
                           <Select
                             onValueChange={(value) =>
                               handleSettingChange('oneClickDownloadType', value)
                             }
                             value={settings.oneClickDownloadType}
                           >
-                            <SelectTrigger className="w-32">
+                            <SelectTrigger {...label} className="w-32">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -355,24 +353,21 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                               <SelectItem value="audio">{t('download.audio')}</SelectItem>
                             </SelectContent>
                           </Select>
-                        </ItemActions>
-                      </Item>
+                        )}
+                      </SettingRow>
                       <ItemSeparator />
-                      <Item variant="muted">
-                        <ItemContent>
-                          <ItemTitle>{t('settings.oneClickQuality')}</ItemTitle>
-                          <ItemDescription>
-                            {t('settings.oneClickQualityDescription')}
-                          </ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
+                      <SettingRow
+                        description={t('settings.oneClickQualityDescription')}
+                        title={t('settings.oneClickQuality')}
+                      >
+                        {(label) => (
                           <Select
                             onValueChange={(value) =>
                               handleSettingChange('oneClickQuality', value as OneClickQualityPreset)
                             }
                             value={settings.oneClickQuality}
                           >
-                            <SelectTrigger className="w-40">
+                            <SelectTrigger {...label} className="w-40">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -393,18 +388,15 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                               </SelectItem>
                             </SelectContent>
                           </Select>
-                        </ItemActions>
-                      </Item>
+                        )}
+                      </SettingRow>
                       <ItemSeparator />
-                      <Item variant="muted">
-                        <ItemContent>
-                          <ItemTitle>{t('settings.oneClickContainer')}</ItemTitle>
-                          <ItemDescription>
-                            {t('settings.oneClickContainerDescription')}
-                          </ItemDescription>
-                          <WebmThumbnailNotice container={settings.oneClickContainer} />
-                        </ItemContent>
-                        <ItemActions>
+                      <SettingRow
+                        description={t('settings.oneClickContainerDescription')}
+                        note={<WebmThumbnailNotice container={settings.oneClickContainer} />}
+                        title={t('settings.oneClickContainer')}
+                      >
+                        {(label) => (
                           <Select
                             onValueChange={(value) =>
                               handleSettingChange(
@@ -414,7 +406,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                             }
                             value={settings.oneClickContainer ?? 'auto'}
                           >
-                            <SelectTrigger className="w-40">
+                            <SelectTrigger {...label} className="w-40">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -435,8 +427,8 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                               </SelectItem>
                             </SelectContent>
                           </Select>
-                        </ItemActions>
-                      </Item>
+                        )}
+                      </SettingRow>
                     </>
                   )}
                 </ItemGroup>
@@ -444,45 +436,31 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                 <ItemGroup>
                   {platform === 'darwin' && (
                     <>
-                      <Item variant="muted">
-                        <ItemContent>
-                          <ItemTitle>{t('settings.hideDockIcon')}</ItemTitle>
-                          <ItemDescription>{t('settings.hideDockIconDescription')}</ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                          <Switch
-                            checked={settings.hideDockIcon}
-                            label=""
-                            onToggle={() =>
-                              handleSettingChange('hideDockIcon', !settings.hideDockIcon)
-                            }
-                          />
-                        </ItemActions>
-                      </Item>
+                      <SettingSwitchRow
+                        checked={settings.hideDockIcon}
+                        description={t('settings.hideDockIconDescription')}
+                        onToggle={() =>
+                          void handleSettingChange('hideDockIcon', !settings.hideDockIcon)
+                        }
+                        title={t('settings.hideDockIcon')}
+                      />
                       <ItemSeparator />
                     </>
                   )}
 
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.launchAtLogin')}</ItemTitle>
-                      <ItemDescription>
-                        {autoLaunchSupported
-                          ? t('settings.launchAtLoginDescription')
-                          : t('settings.launchAtLoginUnsupported')}
-                      </ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.launchAtLogin}
-                        disabled={!autoLaunchSupported}
-                        label=""
-                        onToggle={() =>
-                          handleSettingChange('launchAtLogin', !settings.launchAtLogin)
-                        }
-                      />
-                    </ItemActions>
-                  </Item>
+                  <SettingSwitchRow
+                    checked={settings.launchAtLogin}
+                    description={
+                      autoLaunchSupported
+                        ? t('settings.launchAtLoginDescription')
+                        : t('settings.launchAtLoginUnsupported')
+                    }
+                    disabled={!autoLaunchSupported}
+                    onToggle={() =>
+                      void handleSettingChange('launchAtLogin', !settings.launchAtLogin)
+                    }
+                    title={t('settings.launchAtLogin')}
+                  />
                 </ItemGroup>
               </TabPanel>
 
@@ -499,70 +477,38 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                 />
 
                 <ItemGroup>
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.downloadWithoutChannelSubfolders')}</ItemTitle>
-                      <ItemDescription>
-                        {t('settings.downloadWithoutChannelSubfoldersDescription')}
-                      </ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.downloadWithoutChannelSubfolders ?? false}
-                        label=""
-                        onToggle={() => {
-                          try {
-                            handleSettingChange(
-                              'downloadWithoutChannelSubfolders',
-                              !(settings.downloadWithoutChannelSubfolders ?? false)
-                            )
-                          } catch (error) {
-                            logger.error(
-                              '[Settings] Error changing downloadWithoutChannelSubfolders:',
-                              error
-                            )
-                          }
-                        }}
-                      />
-                    </ItemActions>
-                  </Item>
+                  <SettingSwitchRow
+                    checked={settings.downloadWithoutChannelSubfolders ?? false}
+                    description={t('settings.downloadWithoutChannelSubfoldersDescription')}
+                    onToggle={() =>
+                      void handleSettingChange(
+                        'downloadWithoutChannelSubfolders',
+                        !(settings.downloadWithoutChannelSubfolders ?? false)
+                      )
+                    }
+                    title={t('settings.downloadWithoutChannelSubfolders')}
+                  />
                 </ItemGroup>
 
                 <ItemGroup>
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.downloadSubtitles')}</ItemTitle>
-                      <ItemDescription>
-                        {t('settings.downloadSubtitlesDescription')}
-                      </ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.downloadSubtitles}
-                        label=""
-                        onToggle={() => {
-                          try {
-                            handleSettingChange('downloadSubtitles', !settings.downloadSubtitles)
-                          } catch (error) {
-                            logger.error('[Settings] Error toggling downloadSubtitles:', error)
-                          }
-                        }}
-                      />
-                    </ItemActions>
-                  </Item>
+                  <SettingSwitchRow
+                    checked={settings.downloadSubtitles}
+                    description={t('settings.downloadSubtitlesDescription')}
+                    onToggle={() =>
+                      void handleSettingChange('downloadSubtitles', !settings.downloadSubtitles)
+                    }
+                    title={t('settings.downloadSubtitles')}
+                  />
 
                   {settings.downloadSubtitles && (
                     <>
                       <ItemSeparator />
 
-                      <Item variant="muted">
-                        <ItemContent>
-                          <ItemTitle>{t('settings.subtitleLanguages')}</ItemTitle>
-                          <ItemDescription>
-                            {t('settings.subtitleLanguagesDescription')}
-                          </ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
+                      <SettingRow
+                        description={t('settings.subtitleLanguagesDescription')}
+                        title={t('settings.subtitleLanguages')}
+                      >
+                        {() => (
                           <SubtitleLanguagePicker
                             ariaLabel={t('settings.subtitleLanguages')}
                             emptyLabel={t('settings.subtitleLanguageEmpty')}
@@ -577,129 +523,72 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                             searchPlaceholder={t('settings.subtitleLanguageSearch')}
                             values={settings.subtitleLanguages}
                           />
-                        </ItemActions>
-                      </Item>
+                        )}
+                      </SettingRow>
 
                       <ItemSeparator />
 
-                      <Item variant="muted">
-                        <ItemContent>
-                          <ItemTitle>{t('settings.writeAutoSubs')}</ItemTitle>
-                          <ItemDescription>
-                            {t('settings.writeAutoSubsDescription')}
-                          </ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                          <Switch
-                            checked={settings.writeAutoSubs ?? true}
-                            label=""
-                            onToggle={() => {
-                              try {
-                                handleSettingChange(
-                                  'writeAutoSubs',
-                                  !(settings.writeAutoSubs ?? true)
-                                )
-                              } catch (error) {
-                                logger.error('[Settings] Error toggling writeAutoSubs:', error)
-                              }
-                            }}
-                          />
-                        </ItemActions>
-                      </Item>
+                      <SettingSwitchRow
+                        checked={settings.writeAutoSubs ?? true}
+                        description={t('settings.writeAutoSubsDescription')}
+                        onToggle={() =>
+                          void handleSettingChange(
+                            'writeAutoSubs',
+                            !(settings.writeAutoSubs ?? true)
+                          )
+                        }
+                        title={t('settings.writeAutoSubs')}
+                      />
 
                       <ItemSeparator />
 
-                      <Item variant="muted">
-                        <ItemContent>
-                          <ItemTitle>{t('settings.embedSubs')}</ItemTitle>
-                          <ItemDescription>{t('settings.embedSubsDescription')}</ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                          <Switch
-                            checked={settings.embedSubs ?? false}
-                            label=""
-                            onToggle={() => {
-                              try {
-                                handleSettingChange('embedSubs', !(settings.embedSubs ?? false))
-                              } catch (error) {
-                                logger.error('[Settings] Error toggling embedSubs:', error)
-                              }
-                            }}
-                          />
-                        </ItemActions>
-                      </Item>
+                      <SettingSwitchRow
+                        checked={settings.embedSubs ?? false}
+                        description={t('settings.embedSubsDescription')}
+                        onToggle={() =>
+                          void handleSettingChange('embedSubs', !(settings.embedSubs ?? false))
+                        }
+                        title={t('settings.embedSubs')}
+                      />
                     </>
                   )}
 
                   <ItemSeparator />
 
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.embedThumbnail')}</ItemTitle>
-                      <ItemDescription>{t('settings.embedThumbnailDescription')}</ItemDescription>
-                      <WebmThumbnailNotice container={settings.oneClickContainer} />
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.embedThumbnail ?? false}
-                        label=""
-                        onToggle={() => {
-                          try {
-                            handleSettingChange(
-                              'embedThumbnail',
-                              !(settings.embedThumbnail ?? false)
-                            )
-                          } catch (error) {
-                            logger.error('[Settings] Error toggling embedThumbnail:', error)
-                          }
-                        }}
-                      />
-                    </ItemActions>
-                  </Item>
+                  <SettingSwitchRow
+                    checked={settings.embedThumbnail ?? false}
+                    description={t('settings.embedThumbnailDescription')}
+                    note={<WebmThumbnailNotice container={settings.oneClickContainer} />}
+                    onToggle={() =>
+                      void handleSettingChange(
+                        'embedThumbnail',
+                        !(settings.embedThumbnail ?? false)
+                      )
+                    }
+                    title={t('settings.embedThumbnail')}
+                  />
 
                   <ItemSeparator />
 
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.embedMetadata')}</ItemTitle>
-                      <ItemDescription>{t('settings.embedMetadataDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.embedMetadata ?? false}
-                        label=""
-                        onToggle={() => {
-                          try {
-                            handleSettingChange('embedMetadata', !(settings.embedMetadata ?? false))
-                          } catch (error) {
-                            logger.error('[Settings] Error toggling embedMetadata:', error)
-                          }
-                        }}
-                      />
-                    </ItemActions>
-                  </Item>
+                  <SettingSwitchRow
+                    checked={settings.embedMetadata ?? false}
+                    description={t('settings.embedMetadataDescription')}
+                    onToggle={() =>
+                      void handleSettingChange('embedMetadata', !(settings.embedMetadata ?? false))
+                    }
+                    title={t('settings.embedMetadata')}
+                  />
 
                   <ItemSeparator />
 
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.embedChapters')}</ItemTitle>
-                      <ItemDescription>{t('settings.embedChaptersDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.embedChapters ?? true}
-                        label=""
-                        onToggle={() => {
-                          try {
-                            handleSettingChange('embedChapters', !(settings.embedChapters ?? true))
-                          } catch (error) {
-                            logger.error('[Settings] Error toggling embedChapters:', error)
-                          }
-                        }}
-                      />
-                    </ItemActions>
-                  </Item>
+                  <SettingSwitchRow
+                    checked={settings.embedChapters ?? true}
+                    description={t('settings.embedChaptersDescription')}
+                    onToggle={() =>
+                      void handleSettingChange('embedChapters', !(settings.embedChapters ?? true))
+                    }
+                    title={t('settings.embedChapters')}
+                  />
                 </ItemGroup>
               </TabPanel>
 
@@ -711,10 +600,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                       <ItemTitle id="agent-permissions-label">
                         {t('settings.agentManagementTools')}
                       </ItemTitle>
-                      <ItemDescription
-                        className="line-clamp-none text-pretty"
-                        id="agent-permissions-description"
-                      >
+                      <ItemDescription id="agent-permissions-description">
                         {t('settings.agentManagementToolsDescription')}
                       </ItemDescription>
                     </ItemContent>
@@ -779,135 +665,86 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                       )
                     )
                   }
-                  showModels={settings.transcriptionProvider !== 'cloud'}
+                  provider={settings.transcriptionProvider}
                 />
               </TabPanel>
 
               <TabPanel className="space-y-4" value="advanced">
                 <ItemGroup>
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.shareWatermark')}</ItemTitle>
-                      <ItemDescription>{t('settings.shareWatermarkDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.shareWatermark ?? false}
-                        label=""
-                        onToggle={() => {
-                          try {
-                            handleSettingChange(
-                              'shareWatermark',
-                              !(settings.shareWatermark ?? false)
-                            )
-                          } catch (error) {
-                            logger.error('[Settings] Error toggling shareWatermark:', error)
-                          }
-                        }}
-                      />
-                    </ItemActions>
-                  </Item>
+                  <SettingSwitchRow
+                    checked={settings.shareWatermark ?? false}
+                    description={t('settings.shareWatermarkDescription')}
+                    onToggle={() =>
+                      void handleSettingChange(
+                        'shareWatermark',
+                        !(settings.shareWatermark ?? false)
+                      )
+                    }
+                    title={t('settings.shareWatermark')}
+                  />
                 </ItemGroup>
 
                 <ItemGroup>
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.maxConcurrentDownloads')}</ItemTitle>
-                      <ItemDescription>
-                        {t('settings.maxConcurrentDownloadsDescription')}
-                      </ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      {(() => {
-                        try {
-                          const maxConcurrent = settings.maxConcurrentDownloads ?? 5
-                          const maxConcurrentStr = maxConcurrent.toString()
-                          return (
-                            <Select
-                              onValueChange={(value) => {
-                                try {
-                                  const numValue = Number(value)
-                                  handleSettingChange('maxConcurrentDownloads', numValue)
-                                } catch (error) {
-                                  logger.error(
-                                    '[Settings] Error changing max concurrent downloads:',
-                                    error
-                                  )
-                                }
-                              }}
-                              value={maxConcurrentStr}
-                            >
-                              <SelectTrigger className="w-20">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                                  <SelectItem key={num} value={num.toString()}>
-                                    {num}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          )
-                        } catch (error) {
-                          logger.error(
-                            '[Settings] Error rendering max concurrent downloads select:',
-                            error
-                          )
-                          return <div>Error loading max concurrent downloads setting</div>
+                  <SettingRow
+                    description={t('settings.maxConcurrentDownloadsDescription')}
+                    title={t('settings.maxConcurrentDownloads')}
+                  >
+                    {(label) => (
+                      <Select
+                        onValueChange={(value) =>
+                          void handleSettingChange('maxConcurrentDownloads', Number(value))
                         }
-                      })()}
-                    </ItemActions>
-                  </Item>
+                        value={String(settings.maxConcurrentDownloads ?? 5)}
+                      >
+                        <SelectTrigger {...label} className="w-20">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                            <SelectItem key={num} value={num.toString()}>
+                              {num}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </SettingRow>
 
                   <ItemSeparator />
 
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.proxy')}</ItemTitle>
-                      <ItemDescription>{t('settings.proxyDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      {(() => {
-                        try {
-                          const proxyValue = settings.proxy ?? ''
-                          return (
-                            <Input
-                              className="w-64"
-                              onChange={(e) => {
-                                try {
-                                  handleSettingChange('proxy', e.target.value)
-                                } catch (error) {
-                                  logger.error('[Settings] Error changing proxy:', error)
-                                }
-                              }}
-                              placeholder={t('settings.proxyPlaceholder')}
-                              value={proxyValue}
-                            />
-                          )
-                        } catch (error) {
-                          logger.error('[Settings] Error rendering proxy input:', error)
-                          return <div>Error loading proxy setting</div>
-                        }
-                      })()}
-                    </ItemActions>
-                  </Item>
+                  <SettingRow
+                    description={t('settings.proxyDescription')}
+                    title={t('settings.proxy')}
+                  >
+                    {(label) => (
+                      <div className="w-64 space-y-1">
+                        <DraftInput
+                          {...label}
+                          onCommit={(value) => handleSettingChange('proxy', value)}
+                          placeholder={t('settings.proxyPlaceholder')}
+                          validate={(value) =>
+                            isProxyAddress(value) ? null : t('settings.proxyInvalid')
+                          }
+                          value={settings.proxy ?? ''}
+                        />
+                      </div>
+                    )}
+                  </SettingRow>
 
                   <ItemSeparator />
 
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.downloadMirror')}</ItemTitle>
-                      <ItemDescription>{t('settings.downloadMirrorDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
+                  <SettingRow
+                    description={t('settings.downloadMirrorDescription')}
+                    title={t('settings.downloadMirror')}
+                  >
+                    {(label) => (
                       <Select
                         onValueChange={(value) => {
                           handleSettingChange('downloadMirror', value as DownloadMirror)
                         }}
                         value={settings.downloadMirror ?? defaultSettings.downloadMirror}
                       >
-                        <SelectTrigger className="w-52">
+                        <SelectTrigger {...label} className="w-52">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -918,108 +755,62 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                           </SelectItem>
                         </SelectContent>
                       </Select>
-                    </ItemActions>
-                  </Item>
+                    )}
+                  </SettingRow>
                 </ItemGroup>
 
                 <ItemGroup>
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.configFile')}</ItemTitle>
-                      <ItemDescription>{t('settings.configFileDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      {(() => {
-                        try {
-                          const configPathValue = settings.configPath ?? ''
-                          return (
-                            <div className="flex w-full max-w-md gap-2">
-                              <Input className="flex-1" readOnly value={configPathValue} />
-                              <Button onClick={handleSelectConfigFile}>
-                                {t('settings.selectPath')}
-                              </Button>
-                              <Button
-                                disabled={!configPathValue}
-                                onClick={() => {
-                                  try {
-                                    void handleSettingChange('configPath', '')
-                                  } catch (error) {
-                                    logger.error('[Settings] Error clearing config path:', error)
-                                  }
-                                }}
-                                variant="secondary"
-                              >
-                                {t('settings.clearConfigFile')}
-                              </Button>
-                            </div>
-                          )
-                        } catch (error) {
-                          logger.error('[Settings] Error rendering config file input:', error)
-                          return <div>Error loading config file setting</div>
-                        }
-                      })()}
-                    </ItemActions>
-                  </Item>
+                  <SettingRow
+                    description={t('settings.configFileDescription')}
+                    title={t('settings.configFile')}
+                  >
+                    {(label) => (
+                      <div className="flex w-full max-w-md gap-2">
+                        <Input
+                          {...label}
+                          className="flex-1"
+                          readOnly
+                          value={settings.configPath ?? ''}
+                        />
+                        <Button onClick={handleSelectConfigFile}>{t('settings.selectPath')}</Button>
+                        <Button
+                          disabled={!settings.configPath}
+                          onClick={() => void handleSettingChange('configPath', '')}
+                          variant="secondary"
+                        >
+                          {t('settings.clearConfigFile')}
+                        </Button>
+                      </div>
+                    )}
+                  </SettingRow>
                 </ItemGroup>
 
                 <ItemGroup>
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.enableDownloadNotifications')}</ItemTitle>
-                      <ItemDescription>
-                        {t('settings.enableDownloadNotificationsDescription')}
-                      </ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.enableDownloadNotifications ?? true}
-                        label=""
-                        onToggle={() => {
-                          try {
-                            handleSettingChange(
-                              'enableDownloadNotifications',
-                              !(settings.enableDownloadNotifications ?? true)
-                            )
-                          } catch (error) {
-                            logger.error(
-                              '[Settings] Error changing enable download notifications:',
-                              error
-                            )
-                          }
-                        }}
-                      />
-                    </ItemActions>
-                  </Item>
+                  <SettingSwitchRow
+                    checked={settings.enableDownloadNotifications ?? true}
+                    description={t('settings.enableDownloadNotificationsDescription')}
+                    onToggle={() =>
+                      void handleSettingChange(
+                        'enableDownloadNotifications',
+                        !(settings.enableDownloadNotifications ?? true)
+                      )
+                    }
+                    title={t('settings.enableDownloadNotifications')}
+                  />
 
                   <ItemSeparator />
 
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.rememberLastAudioLanguage')}</ItemTitle>
-                      <ItemDescription>
-                        {t('settings.rememberLastAudioLanguageDescription')}
-                      </ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.rememberLastAudioLanguage ?? true}
-                        label=""
-                        onToggle={() => {
-                          try {
-                            handleSettingChange(
-                              'rememberLastAudioLanguage',
-                              !(settings.rememberLastAudioLanguage ?? true)
-                            )
-                          } catch (error) {
-                            logger.error(
-                              '[Settings] Error changing rememberLastAudioLanguage:',
-                              error
-                            )
-                          }
-                        }}
-                      />
-                    </ItemActions>
-                  </Item>
+                  <SettingSwitchRow
+                    checked={settings.rememberLastAudioLanguage ?? true}
+                    description={t('settings.rememberLastAudioLanguageDescription')}
+                    onToggle={() =>
+                      void handleSettingChange(
+                        'rememberLastAudioLanguage',
+                        !(settings.rememberLastAudioLanguage ?? true)
+                      )
+                    }
+                    title={t('settings.rememberLastAudioLanguage')}
+                  />
                 </ItemGroup>
 
                 <section aria-labelledby="mcp-settings-heading" className="space-y-3 pt-2">
@@ -1153,27 +944,18 @@ const FilenameStylePicker = ({
 
       <ItemSeparator />
 
-      <Item variant="muted">
-        <ItemContent>
-          <ItemTitle>{t('settings.filenameViaVidBee')}</ItemTitle>
-          <ItemDescription>{t('settings.filenameViaVidBeeDescription')}</ItemDescription>
-        </ItemContent>
-        <ItemActions>
-          <Switch
-            checked={filenameViaVidBee}
-            label=""
-            onToggle={() => onFilenameViaVidBeeChange(!filenameViaVidBee)}
-          />
-        </ItemActions>
-      </Item>
+      <SettingSwitchRow
+        checked={filenameViaVidBee}
+        description={t('settings.filenameViaVidBeeDescription')}
+        onToggle={() => onFilenameViaVidBeeChange(!filenameViaVidBee)}
+        title={t('settings.filenameViaVidBee')}
+      />
 
       <ItemSeparator />
 
       <Item variant="muted">
         <ItemContent>
-          <ItemDescription className="line-clamp-none">
-            {t('settings.filenameStyleNote')}
-          </ItemDescription>
+          <ItemDescription>{t('settings.filenameStyleNote')}</ItemDescription>
         </ItemContent>
       </Item>
     </ItemGroup>

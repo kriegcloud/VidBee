@@ -325,6 +325,40 @@ const pinnedAdditions: ReadonlyArray<{
         '<div data-ui-stub="DialogDescription">history.confirmDeleteSelectedDescription:{"count":2}</div><p class="text-muted-foreground text-sm">partyAccounts.historyNotice</p></div>'
       ),
   },
+  {
+    since: "2026-12-25",
+    reason: "setting descriptions are no longer cut after two lines",
+    apply: (markup) =>
+      markup.replaceAll('class="line-clamp-2 text-balance font-normal', 'class="text-pretty font-normal'),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the profile warning is text below the field instead of a tooltip icon inside it",
+    apply: (markup) =>
+      markup
+        .replace(
+          '<div class="relative basis-full"><input data-ui-stub="Input" aria-label="settings.browserForCookiesProfile"',
+          '<div class="basis-full space-y-1"><input data-ui-stub="Input" aria-label="settings.browserForCookiesProfile"'
+        )
+        .replace(
+          'aria-label="settings.browserForCookiesProfile" class="w-full pr-10"',
+          'aria-label="settings.browserForCookiesProfile"'
+        ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the cookies file path and its hint are shown in full",
+    apply: (markup) =>
+      markup
+        .replaceAll(
+          ' truncate" data-slot="item-description">/tmp/cookies',
+          ' break-all" data-slot="item-description">/tmp/cookies'
+        )
+        .replaceAll(
+          ' truncate" data-slot="item-description">settings.cookiesSetup.fileShortHint',
+          '" data-slot="item-description">settings.cookiesSetup.fileShortHint'
+        ),
+  },
 ];
 
 const withPinnedAdditions = (markup: string): string =>
@@ -578,6 +612,8 @@ it("interaction: cookies panel browser profile change", async () => {
       await step(document, trace, "profile-edit", () => {
         input.value = "/profiles/new";
         input.dispatchEvent(new Event("input", { bubbles: true }));
+        // The base saves on each keystroke. The port saves once the field is left.
+        input.dispatchEvent(new Event("focusout", { bubbles: true }));
       });
     },
     interactionSeed
