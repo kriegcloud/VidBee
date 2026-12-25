@@ -25,6 +25,12 @@ export interface SchedulerOptions<E> {
   readonly dispatch: (id: string) => Effect.Effect<boolean, E>;
   readonly maxConcurrency: number;
 }
+interface Waiting {
+  readonly priority: number;
+  readonly seq: number;
+  readonly taskId: string;
+}
+type Parked = MutableHashMap.MutableHashMap<string, Waiting>;
 export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>) {
   const store = yield* TaskStore;
   const admission = yield* SourceAdmission;
@@ -32,9 +38,39 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
   const scope = yield* Effect.scope;
   const owner = yield* Effect.context<never>();
   const mutex = yield* Semaphore.make(1);
-  const ready = new MinHeap<{ taskId: string; priority: number; seq: number }>((a, b) =>
-    a.priority === b.priority ? a.seq - b.seq : a.priority - b.priority
-  );
+  const ready = new MinHeap<Waiting>((a, b) => (a.priority === b.priority ? a.seq - b.seq : a.priority - b.priority));
+  /**
+   * Tasks that cannot start now, by task ID. With thousands of them, looking at each one again for every added task
+   * blocks the host for seconds. `full` holds the tasks of full groups by group, until the group can have room.
+   * `held` holds the tasks that wait for their source or for a free download slot, until `look` is set.
+   */
+  const full = MutableHashMap.empty<string, Parked>();
+  const held: Parked = MutableHashMap.empty();
+  let look = false;
+  const park = (key: string, entry: Waiting) => {
+    const group = Option.getOrElse(MutableHashMap.get(full, key), (): Parked => MutableHashMap.empty());
+    MutableHashMap.set(group, entry.taskId, entry);
+    MutableHashMap.set(full, key, group);
+  };
+  const giveBack = (tasks: Parked) => {
+    for (const [, entry] of tasks) ready.push(entry);
+    MutableHashMap.clear(tasks);
+  };
+  const unpark = (key: string) => {
+    const group = MutableHashMap.get(full, key);
+    if (Option.isSome(group)) giveBack(group.value);
+    MutableHashMap.remove(full, key);
+  };
+  const parked = () => A.append(full.pipe(MutableHashMap.values, A.fromIterable), held);
+  const waitingCount = () => A.reduce(parked(), ready.size(), (sum, tasks) => sum + MutableHashMap.size(tasks));
+  const isWaiting = (id: string) =>
+    A.some(parked(), (tasks) => MutableHashMap.has(tasks, id)) ||
+    A.some(ready.toArray(), (entry) => entry.taskId === id);
+  const removeWaiting = (id: string) => {
+    const tasks = A.findFirst(parked(), (candidate) => MutableHashMap.has(candidate, id));
+    if (Option.isSome(tasks)) MutableHashMap.remove(tasks.value, id);
+    return ready.remove((entry) => entry.taskId === id) !== undefined || Option.isSome(tasks);
+  };
   const running = MutableHashSet.empty<string>();
   const reservations = MutableHashMap.empty<string, number>();
   let reservationSeq = 0;
@@ -55,7 +91,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
       reservations: MutableHashMap.size(reservations),
       leases: MutableHashMap.size(leases),
       groups: MutableHashMap.size(groups),
-      ready: ready.size(),
+      ready: waitingCount(),
     }));
   let seq = 0;
   let max = options.maxConcurrency;
@@ -66,6 +102,12 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
     const n = groupCount(key);
     if (n <= 1) MutableHashMap.remove(groups, key);
     else MutableHashMap.set(groups, key, n - 1);
+    unpark(key);
+  };
+  const leave = (id: string) => {
+    MutableHashSet.remove(running, id);
+    MutableHashMap.remove(reservations, id);
+    look = true;
   };
   const releaseAdmission = Effect.fnUntraced(function* (id: string) {
     const release = MutableHashMap.get(leases, id);
@@ -81,14 +123,16 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
     }).pipe(mutex.withPermits(1));
   });
   const pop = Effect.fnUntraced(function* () {
-    const skipped: Array<{ taskId: string; priority: number; seq: number }> = [];
-    let chosen: (typeof skipped)[number] | undefined;
     while (ready.size() > 0) {
       const top = ready.pop();
       if (top === undefined) break;
       const task = yield* store.get(top.taskId);
       if (task === undefined || MutableHashSet.has(running, top.taskId)) continue;
       const cap = Option.getOrElse(MutableHashMap.get(caps, task.groupKey), () => options.defaultMaxPerGroup ?? null);
+      if (cap !== null && groupCount(task.groupKey) >= cap) {
+        park(task.groupKey, top);
+        continue;
+      }
       let waits = false;
       if (downloadMax !== null && (task.kind === "transcription" || task.groupKey === TRANSCRIPTION_GROUP_KEY)) {
         let count = 0;
@@ -98,23 +142,21 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
         }
         waits = !canAdmitTranscription(count, downloadMax);
       }
-      if (waits || (cap !== null && groupCount(task.groupKey) >= cap)) {
-        skipped.push(top);
+      if (waits) {
+        MutableHashMap.set(held, top.taskId, top);
         continue;
       }
       if (options.admissionEnabled !== false && task.kind !== "transcription") {
         const release = yield* admission.tryAcquire(task.input.url);
         if (Option.isNone(release)) {
-          skipped.push(top);
+          MutableHashMap.set(held, top.taskId, top);
           continue;
         }
         MutableHashMap.set(leases, top.taskId, release.value);
       }
-      chosen = top;
-      break;
+      return top;
     }
-    for (const entry of skipped) ready.push(entry);
-    return chosen;
+    return undefined;
   });
   const rollback = Effect.fnUntraced(function* (id: string) {
     MutableHashSet.remove(dispatching, id);
@@ -122,8 +164,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
       Effect.gen(function* () {
         yield* releaseAdmission(id);
         if (MutableHashSet.has(running, id)) {
-          MutableHashSet.remove(running, id);
-          MutableHashMap.remove(reservations, id);
+          leave(id);
           const task = yield* store.get(id);
           if (task !== undefined && P.isTruthy(task.groupKey)) dec(task.groupKey);
         }
@@ -132,11 +173,13 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
   });
   const dispatch = Effect.fnUntraced(function* () {
     const ids: string[] = [];
-    const undispatched = new MinHeap<{ taskId: string; priority: number; seq: number }>((a, b) => a.seq - b.seq);
+    const undispatched = new MinHeap<Waiting>((a, b) => a.seq - b.seq);
     yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         yield* lock(
           Effect.gen(function* () {
+            if (look) giveBack(held);
+            look = false;
             while (MutableHashSet.size(running) < max && ready.size() > 0) {
               const candidate = yield* pop();
               if (candidate === undefined) break;
@@ -191,8 +234,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
   const ensureEnqueued = Effect.fnUntraced(function* (id: string, priority: number) {
     yield* lock(
       Effect.sync(() => {
-        if (!MutableHashSet.has(running, id) && !A.some(ready.toArray(), (entry) => entry.taskId === id))
-          ready.push({ taskId: id, priority, seq: ++seq });
+        if (!(MutableHashSet.has(running, id) || isWaiting(id))) ready.push({ taskId: id, priority, seq: ++seq });
       })
     );
     yield* dispatch();
@@ -200,12 +242,15 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
   });
   const detach = (effect: Effect.Effect<void>) =>
     effect.pipe(Effect.provideContext(owner), Effect.forkIn(scope, { startImmediately: true }), Effect.asVoid);
-  yield* Effect.acquireRelease(admission.subscribe(detach(dispatch())), (off) => Effect.sync(off));
+  const sourceIsFree = Effect.sync(() => {
+    look = true;
+  }).pipe(Effect.andThen(detach(dispatch())));
+  yield* Effect.acquireRelease(admission.subscribe(sourceIsFree), (off) => Effect.sync(off));
   return Scheduler.of({
     enqueue: ensureEnqueued,
     ensureEnqueued,
     dequeue: Effect.fnUntraced(function* (id) {
-      const result = yield* lock(Effect.sync(() => ready.remove((entry) => entry.taskId === id) != null));
+      const result = yield* lock(Effect.sync(() => removeWaiting(id)));
       yield* timing.turn("scheduler.dequeue.adoption.1");
       yield* timing.turn("scheduler.dequeue.adoption.2");
       return result;
@@ -216,8 +261,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
         Effect.gen(function* () {
           yield* releaseAdmission(id);
           if (!MutableHashSet.has(running, id)) return;
-          MutableHashSet.remove(running, id);
-          MutableHashMap.remove(reservations, id);
+          leave(id);
           const task = yield* store.get(id);
           if (task !== undefined && P.isTruthy(task.groupKey)) dec(task.groupKey);
         })
@@ -231,8 +275,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
             if (MutableHashSet.has(dispatching, id)) continue;
             const live = isLive(id);
             if (Effect.isEffect(live) ? yield* live : live) continue;
-            MutableHashSet.remove(running, id);
-            MutableHashMap.remove(reservations, id);
+            leave(id);
             yield* releaseAdmission(id);
           }
           MutableHashMap.clear(groups);
@@ -240,6 +283,8 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
             const task = yield* store.get(id);
             if (task !== undefined) inc(task.groupKey);
           }
+          for (const key of full.pipe(MutableHashMap.keys, A.fromIterable)) unpark(key);
+          look = true;
         })
       );
       yield* dispatch();
@@ -263,8 +308,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
             }
             if (!P.isTruthy(victim) || victim === undefined) break;
             demote.push(victim);
-            MutableHashSet.remove(running, victim);
-            MutableHashMap.remove(reservations, victim);
+            leave(victim);
             const task = yield* store.get(victim);
             if (task !== undefined && P.isTruthy(task.groupKey)) dec(task.groupKey);
           }
@@ -285,6 +329,7 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
       yield* lock(
         Effect.sync(() => {
           downloadMax = n;
+          look = true;
         })
       );
       yield* dispatch();
@@ -300,13 +345,14 @@ export const make = Effect.fnUntraced(function* <E>(options: SchedulerOptions<E>
               });
             MutableHashMap.set(caps, key, n);
           }
+          unpark(key);
         })
       );
       yield* detach(dispatch());
     }),
     stats: Effect.sync(() => ({
       running: MutableHashSet.size(running),
-      queued: ready.size(),
+      queued: waitingCount(),
       capacity: max,
       perGroup: R.fromEntries(groups),
     })),

@@ -1,4 +1,5 @@
 import { expect, layer } from "@effect/vitest";
+import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -130,6 +131,131 @@ layer(dependencies, { buildPerTest: true })((it) => {
       yield* scheduler.releaseSlot("second");
       expect(dispatched).toEqual(["first", "second", "asr"]);
       yield* scheduler.releaseSlot("asr");
+    })
+  );
+  it.effect("waiting tasks are not looked at again for every other task", () =>
+    Effect.gen(function* () {
+      const store = yield* TaskStore;
+      let looks = 0;
+      const counted = TaskStore.of({
+        ...store,
+        get: Effect.fnUntraced(function* (id) {
+          looks += 1;
+          return yield* store.get(id);
+        }),
+      });
+      const ids = A.makeBy(200, (index) => `task-${index}`);
+      const run = Effect.fnUntraced(function* (name: string, url: string, defaultMaxPerGroup: number | null) {
+        looks = 0;
+        const scheduler = yield* make({
+          maxConcurrency: 4,
+          defaultMaxPerGroup,
+          dispatch: () => Effect.succeed(true),
+          demote: () => Effect.void,
+        }).pipe(Effect.provideService(TaskStore, counted));
+        for (const id of ids) {
+          yield* store.insert({ ...task(`${name}-${id}`), input: { kind: "video", url } });
+          yield* scheduler.enqueue(`${name}-${id}`, 0);
+        }
+        const before = yield* scheduler.stats;
+        // The queue checks its waiting tasks regularly, one by one.
+        for (const id of ids) yield* scheduler.ensureEnqueued(`${name}-${id}`, 0);
+        const after = yield* scheduler.stats;
+        expect([before, after]).toMatchObject(A.makeBy(2, () => ({ running: 1, queued: 199 })));
+        expect(looks).toBeLessThan(3 * ids.length);
+      });
+      yield* run("full-group", "not an address", 1);
+      yield* run("busy-source", "https://example.com/video", null);
+    })
+  );
+  it.effect("tasks of a full group start in order when it has room again", () =>
+    Effect.gen(function* () {
+      const store = yield* TaskStore;
+      const started: string[] = [];
+      const scheduler = yield* make({
+        maxConcurrency: 4,
+        admissionEnabled: false,
+        dispatch: (id) => Effect.sync(() => started.push(id) > 0),
+        demote: () => Effect.void,
+      });
+      yield* scheduler.setMaxPerGroup("one", 1);
+      const add = Effect.fnUntraced(function* (id: string, groupKey: string, priority: number) {
+        yield* store.insert({ ...task(id), groupKey });
+        yield* scheduler.enqueue(id, priority);
+      });
+      yield* add("running", "one", 5);
+      yield* add("late", "one", 5);
+      yield* add("later", "one", 5);
+      yield* add("urgent", "one", 0);
+      yield* add("cancelled", "one", 0);
+      yield* add("other", "two", 5);
+      expect(started).toEqual(["running", "other"]);
+      const removed = yield* scheduler.dequeue("cancelled");
+      const removedAgain = yield* scheduler.dequeue("cancelled");
+      expect([removed, removedAgain]).toEqual([true, false]);
+      const waiting = yield* scheduler.stats;
+      expect(waiting).toMatchObject({ running: 2, queued: 3 });
+      yield* scheduler.releaseSlot("running");
+      expect(started).toEqual(["running", "other", "urgent"]);
+      // A slot whose task has died is found by the regular check.
+      yield* scheduler.sweepDeadSlots((id) => id !== "urgent");
+      expect(started).toEqual(["running", "other", "urgent", "late"]);
+      yield* scheduler.setMaxPerGroup("one", 2);
+      yield* Effect.yieldNow;
+      expect(started).toEqual(["running", "other", "urgent", "late", "later"]);
+      const done = yield* scheduler.stats;
+      expect(done).toMatchObject({ running: 3, queued: 0 });
+    })
+  );
+  it.effect("tasks of a busy source start in order when the source is free again", () =>
+    Effect.gen(function* () {
+      const admission = yield* SourceAdmission;
+      const store = yield* TaskStore;
+      const started: string[] = [];
+      const scheduler = yield* make({
+        maxConcurrency: 2,
+        dispatch: (id) => Effect.sync(() => started.push(id) > 0),
+        demote: () => Effect.void,
+      });
+      const add = Effect.fnUntraced(function* (id: string, url: string, priority: number) {
+        yield* store.insert({ ...task(id), groupKey: id, input: { kind: "video", url } });
+        yield* scheduler.enqueue(id, priority);
+      });
+      // Someone else, for example an account check, uses the source.
+      const other = yield* admission.tryAcquire("https://example.com/account");
+      yield* add("late", "https://example.com/1", 5);
+      yield* add("urgent", "https://example.com/2", 0);
+      yield* add("elsewhere", "https://example.org/1", 5);
+      expect(started).toEqual(["elsewhere"]);
+      if (Option.isSome(other)) yield* other.value;
+      yield* Effect.yieldNow;
+      expect(started).toEqual(["elsewhere", "urgent"]);
+      // All slots are in use now. The task that waited longer still goes first.
+      yield* add("last", "https://example.net/1", 5);
+      yield* scheduler.releaseSlot("urgent");
+      expect(started).toEqual(["elsewhere", "urgent", "late"]);
+      yield* scheduler.releaseSlot("elsewhere");
+      expect(started).toEqual(["elsewhere", "urgent", "late", "last"]);
+    })
+  );
+  it.effect("a transcription starts when the download limit is raised", () =>
+    Effect.gen(function* () {
+      const store = yield* TaskStore;
+      const started: string[] = [];
+      const scheduler = yield* make({
+        maxConcurrency: 4,
+        admissionEnabled: false,
+        dispatch: (id) => Effect.sync(() => started.push(id) > 0),
+        demote: () => Effect.void,
+      });
+      yield* scheduler.setMaxConcurrentDownloads(1);
+      yield* store.insert(task("download"));
+      yield* scheduler.enqueue("download", 0);
+      yield* store.insert({ ...task("asr"), kind: "transcription", groupKey: "transcription" });
+      yield* scheduler.enqueue("asr", 0);
+      expect(started).toEqual(["download"]);
+      yield* scheduler.setMaxConcurrentDownloads(2);
+      expect(started).toEqual(["download", "asr"]);
     })
   );
 });
