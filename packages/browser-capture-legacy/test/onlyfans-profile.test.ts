@@ -447,7 +447,7 @@ describe('OnlyFans browser mapping', () => {
       page.evaluate.mockImplementationOnce(async () => {
         expect(profiles.isMapping()).toBe(true)
         expect(profiles.get(url).pages).toBe(0)
-        expect(profiles.get(url).lastResponseAt).toBeUndefined()
+        expect(profiles.lastResponseAt(url)).toBeUndefined()
         now += limit === 'idle' ? 8 * 60000 : 2 * 60 * 60000
         if (limit === 'deadline') {
           events.emit('response', response('https://onlyfans.com/api2/v2/chats/7/messages', {
@@ -459,7 +459,7 @@ describe('OnlyFans browser mapping', () => {
       await profiles.command({ url, action: 'map' })
       await vi.waitFor(() => expect(profiles.isMapping()).toBe(false), { timeout: 6000 })
       expect(profiles.get(url)).toMatchObject({state: 'partial', pages: limit === 'idle' ? 0 : 1})
-      expect(profiles.get(url).lastResponseAt).toBeUndefined()
+      expect(profiles.lastResponseAt(url)).toBeUndefined()
     } finally {
       clock.mockRestore()
       await profiles.stop()
@@ -476,11 +476,11 @@ describe('OnlyFans browser mapping', () => {
       events.emit('response', response('https://onlyfans.com/api2/v2/chats/7/messages', {
         ...fixture, hasMore: true
       }))
-      await vi.waitFor(() => expect(profiles.get(url).lastResponseAt).toBeGreaterThanOrEqual(before))
+      await vi.waitFor(() => expect(profiles.lastResponseAt(url)).toBeGreaterThanOrEqual(before))
       expect(profiles.get(url).pages).toBe(1)
-      expect(profiles.get('https://onlyfans.com/other').lastResponseAt).toBeUndefined()
+      expect(profiles.lastResponseAt('https://onlyfans.com/other')).toBeUndefined()
       await profiles.command({ url, action: 'stop' })
-      expect(profiles.get(url).lastResponseAt).toBeUndefined()
+      expect(profiles.lastResponseAt(url)).toBeUndefined()
     } finally {
       await profiles.stop()
     }

@@ -46,6 +46,7 @@ export interface BrowserProfilesShape {
     input: OnlyFansDownload
   ) => Effect.Effect<{ count: number }, CaptureError>;
   readonly get: (url: string, projectPresence?: boolean) => Effect.Effect<OnlyFansProfile, CaptureError>;
+  readonly lastResponseAt: (url: string) => Effect.Effect<number | undefined>;
   readonly list: Effect.Effect<OnlyFansProfile[], CaptureError>;
   readonly mapping: Effect.Effect<boolean>;
   readonly stop: Effect.Effect<void, CaptureError>;

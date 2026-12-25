@@ -15,6 +15,7 @@ type Request = OnlyFansRecoveryView['requests'][number]
 type Issue = Request['skipped'][number]
 interface Host {
   items(url: string): readonly OnlyFansItem[]
+  lastResponseAt?(url: string): number | undefined
   mapping(): boolean
   closing(): boolean
   directory(): string
@@ -246,7 +247,9 @@ export const makeOnlyFansRecovery = (host: Host) => {
         selection.phase = 'cancelled'
       }
     }
+    const lastResponseAt = host.lastResponseAt?.(url)
     return {
+      ...(lastResponseAt === undefined ? {} : { lastResponseAt }),
       checking: profile.checking,
       files: profile.files,
       requests: profile.requests.map(({ directory: _directory, duplicates, ...request }) => ({

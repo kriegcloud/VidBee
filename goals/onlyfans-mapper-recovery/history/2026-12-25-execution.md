@@ -32,3 +32,7 @@ The combined desktop renderer passed typecheck:web and check:i18n for all 14 loc
 ## Browser reacquisition
 
 The integrated ten-file run passed 133 tests, including shared Fansly regressions. A further temporary-file test started a second map inside the final storage lookup. The queue now checks browser ownership immediately before adding or retrying a replacement. The selection remained waiting, then queued exactly once after release. All 20 reconciliation and five recovery queue cases passed together.
+
+## Interface compatibility
+
+The shared type parity check identified that even an optional activity field changed both services' existing profile response contracts. The active browser now exposes the time through the separate recovery response. Existing profile schemas and parity assertions remain unchanged. The parity compiler passed, and the ten-file integration run passed all 134 tests after this change.

@@ -156,14 +156,21 @@ const useOnlyFansRecovery = (recovery: Props['recovery'], url: string) => {
 }
 
 /** Page and item counts for a running map, with the time since OnlyFans last answered. */
-const MappingProgress = ({ profile, source }: { profile: OnlyFansProfile; source: string }) => {
+const MappingProgress = ({
+  profile,
+  source,
+  lastResponseAt
+}: {
+  profile: OnlyFansProfile
+  source: string
+  lastResponseAt: number | undefined
+}) => {
   const { t } = useTranslation()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  const { lastResponseAt } = profile
   return (
     <div className="text-muted-foreground text-sm">
       <p aria-live="polite" role="status">
@@ -584,6 +591,7 @@ export function OnlyFansProfileDialog({
         {mapOptions}
         {profile && mapping && !isFansly ? (
           <MappingProgress
+            lastResponseAt={files.view?.lastResponseAt}
             profile={profile}
             source={t(
               selectedSource && selectedSource.key !== 'profile'

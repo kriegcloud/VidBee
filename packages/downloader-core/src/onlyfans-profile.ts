@@ -80,7 +80,6 @@ export const OnlyFansProfileSchema = S.Struct({
   category: OnlyFansScanSchema.pipe(S.optional, S.mutableKey),
   updatedAt: S.Finite.pipe(S.mutableKey),
   pages: S.Finite.pipe(S.mutableKey),
-  lastResponseAt: S.Finite.pipe(S.optional, S.mutableKey),
   items: S.Array(OnlyFansItemSchema).pipe(S.mutable, S.mutableKey),
   error: S.String.pipe(S.optional, S.mutableKey),
 });
@@ -99,6 +98,7 @@ export const OnlyFansRecoveryRequestSchema = S.Struct({
 });
 const RecoveryIssue = S.Struct({ id: NumericId, reason: S.String });
 export const OnlyFansRecoveryViewSchema = S.Struct({
+  lastResponseAt: S.optional(S.Finite),
   checking: S.Boolean,
   files: S.Array(
     S.Struct({

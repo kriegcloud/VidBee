@@ -226,10 +226,10 @@ test('polls status until closed and checks files again when mapping ends', async
   const actions = []
   let state = 'mapping'
   const dialog = await open({
-    command: async () => profile({ lastResponseAt: Date.now() - 5000, state }),
+    command: async () => profile({ state }),
     recovery: async (request) => {
       actions.push(request.action)
-      return view()
+      return { ...view(), lastResponseAt: Date.now() - 5000 }
     }
   })
   assert.match(text(), /Last response 5 s ago/)

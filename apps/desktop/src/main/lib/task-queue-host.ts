@@ -255,6 +255,7 @@ export const getDesktopOnlyFansRecovery = () => {
   recovery ??= makeOnlyFansRecovery({
     closing: () => queueQuitting,
     items: (url) => getDesktopOnlyFansProfiles().historicalProfile(url).items,
+    lastResponseAt: (url) => getDesktopOnlyFansProfiles().lastResponseAt(url),
     mapping: () => getDesktopOnlyFansProfiles().isMapping(),
     directory: resolveDesktopDownloadDir,
     verify: verifyOnlyFansFiles,
@@ -263,7 +264,7 @@ export const getDesktopOnlyFansRecovery = () => {
         url,
         id,
         directory,
-        () => !queueQuitting && !getDesktopOnlyFansProfiles().isMapping()
+        () => !(queueQuitting || getDesktopOnlyFansProfiles().isMapping())
       ),
     enqueue: (input) => getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input)
   })

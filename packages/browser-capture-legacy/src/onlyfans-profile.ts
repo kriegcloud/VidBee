@@ -48,6 +48,9 @@ export class OnlyFansProfiles {
   isMapping(): boolean {
     return runLegacySync(this.runtime, Effect.flatMap(BrowserProfiles, profiles => profiles.mapping), captureError)
   }
+  lastResponseAt(url: string): number | undefined {
+    return runLegacySync(this.runtime, Effect.flatMap(BrowserProfiles, profiles => profiles.lastResponseAt(url)), captureError)
+  }
   historicalProfile(url: string): OnlyFansProfile {
     return runLegacySync(this.runtime, Effect.flatMap(BrowserProfiles, profiles => profiles.get(url, false)), captureError)
   }

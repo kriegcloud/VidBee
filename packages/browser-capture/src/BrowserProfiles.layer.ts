@@ -222,13 +222,6 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           MutableHashMap.set(profiles, key, profile);
         }
         const snapshot = structuredClone(profile);
-        // Activity belongs to this run only. Never write it to the saved profile.
-        if (
-          snapshot.state === "mapping" &&
-          active?.profileUrl === snapshot.profileUrl &&
-          active.lastResponseAt !== undefined
-        )
-          snapshot.lastResponseAt = active.lastResponseAt;
         if (projectPresence !== false && options.missingDownload !== undefined)
           for (const item of snapshot.items)
             if (item.downloaded && options.missingDownload(snapshot.profileUrl, item.id)) item.downloaded = false;
@@ -1268,6 +1261,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         else yield* timing.turn("profile.stop.noContext");
       });
       return BrowserProfiles.of({
+        lastResponseAt: (url) => Effect.sync(() => (active?.profileUrl === url ? active.lastResponseAt : undefined)),
         mapping: Effect.sync(() => active !== null),
         get,
         list: list(),

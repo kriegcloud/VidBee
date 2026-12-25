@@ -405,7 +405,7 @@ const evidenceFixture = async (probe) => {
   const noPaths = async () => []
   const verify = (items = [{ id: '1', downloaded: true }], paths = noPaths) =>
     worker.verifyOnlyFans(queue, profileUrl, items, root, paths)
-  const restore = (directory, paths = noPaths, canAdmit) =>
+  const restore = (directory, paths = noPaths, canAdmit = undefined) =>
     worker.restoreOnlyFans(queue, profileUrl, '1', root, paths, directory, canAdmit)
   return { root, queue, start, save, verify, restore }
 }
