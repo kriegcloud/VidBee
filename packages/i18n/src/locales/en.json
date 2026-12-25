@@ -538,7 +538,15 @@
     "restore": "Restore",
     "clear": "Clear",
     "open": "Open",
-    "filterResults": "Filter results"
+    "filterResults": "Filter results",
+    "remove": "Remove {{name}}",
+    "select": "Select",
+    "tabs": "Tabs",
+    "suggestions": "Suggestions",
+    "commandMenu": "Command menu",
+    "commandSearch": "Search for a command to run.",
+    "commandPlaceholder": "Type a command or search…",
+    "search": "Search…"
   },
   "notifications": {
     "copyFailed": "Failed to copy to clipboard",
@@ -711,7 +719,7 @@
       "invitedUsers": "People invited",
       "loadMore": "Load more",
       "loadMoreError": "More entries could not be loaded.",
-      "creditsDescription": "Used for transcription and AI skills on VidBee Cloud.",
+      "creditsDescription": "Used for transcription and AI skills on VidBeep Cloud.",
       "creditsError": "AI credits could not be loaded.",
       "creditsLoading": "Loading AI credits…",
       "creditsRemaining": "{{remaining}} remaining",
@@ -1037,12 +1045,12 @@
     "maxConcurrentTranscriptionsDescription": "How many transcripts can run at the same time. Each job uses this computer. Lowering this does not stop jobs that are already running",
     "maxConcurrentTranscriptionsCloudDescription": "How many transcripts can run at the same time, cloud and local together. For a cloud transcript, this computer only prepares and uploads the audio. Lowering this does not stop jobs that are already running",
     "cloudTranscription": {
-      "title": "VidBee Cloud transcription",
+      "title": "VidBeep Cloud transcription",
       "description": "Get high-quality multilingual transcripts with powerful cloud speech models, without model downloads or heavy recognition work on your computer.",
       "billing": "Cloud uses your AI credit balance and charges by audio second. Local transcription is free and stays on your computer.",
       "provider": "Transcription service",
       "local": "Local · Free",
-      "cloud": "VidBee Cloud · Paid",
+      "cloud": "VidBeep Cloud · Paid",
       "model": "Cloud speech model",
       "price_one": "{{credits}} credit per audio minute. Each clip is rounded up to the next second; completed clips are reused when retrying.",
       "price_other": "{{credits}} credits per audio minute. Each clip is rounded up to the next second; completed clips are reused when retrying.",
@@ -1068,8 +1076,8 @@
       "ownProviderDescription": "Advanced: connect your own model or billing.",
       "recommended": "Recommended",
       "signInForCloud": "Sign in",
-      "useVidbeeCloud": "Use VidBee Cloud",
-      "vidbeeCloud": "VidBee Cloud",
+      "useVidbeeCloud": "Use VidBeep Cloud",
+      "vidbeeCloud": "VidBeep Cloud",
       "vidbeeCloudDescription": "Ready to use with 50K AI credits included. No API key or provider setup required.",
       "vidbeeCloudPrivacy": "Transcript content is sent only when you run an AI action.",
       "vidbeeCloudSection": "Managed service",
@@ -1544,7 +1552,7 @@
     },
     "tubeAlfred": {
       "title": "YouTube captions (TubeAlfred)",
-      "description": "When yt-dlp gets no captions for a YouTube video, VidBee asks TubeAlfred for YouTube's own caption track before transcribing locally. Each transcript found uses one TubeAlfred credit; videos without captions cost nothing.",
+      "description": "When yt-dlp gets no captions for a YouTube video, VidBeep asks TubeAlfred for YouTube's own caption track before transcribing locally. Each transcript found uses one TubeAlfred credit; videos without captions cost nothing.",
       "valid_one": "Key works · {{credits}} credit left",
       "valid_other": "Key works · {{credits}} credits left",
       "missing": "No key saved. Auto-transcription of a YouTube video without captions uses local transcription; a transcript-only task for it ends without a transcript.",
@@ -1982,7 +1990,7 @@
     "promptOutput": "Skill result",
     "promptScrollToEnd": "Scroll to latest",
     "promptCopied": "Copied",
-    "promptCloudGenerated": "Generated with VidBee Cloud",
+    "promptCloudGenerated": "Generated with VidBeep Cloud",
     "promptNoProvider": "Set up an AI provider in Settings to run this skill.",
     "promptOpenSettings": "Open provider settings",
     "promptTryAgain": "Try again",
@@ -2015,21 +2023,21 @@
     "promptGuide": {
       "interrupted": "The AI response stopped before it finished.",
       "creditsExhausted": "This account does not have enough AI credits.",
-      "signInRequired": "Sign in to VidBee Cloud to use Ask AI right away, for free.",
+      "signInRequired": "Sign in to VidBeep Cloud to use Ask AI right away, for free.",
       "noProvider": "No AI provider is enabled, so this skill cannot run.",
       "missingApiKey": "The enabled provider is missing an API key.",
       "missingModel": "The enabled provider is missing a model ID.",
       "unknownPrompt": "This skill is no longer available.",
       "emptyTranscript": "This skill needs a finished transcript.",
       "auth": "The provider rejected the request. The API key or account is likely invalid.",
-      "authCloud": "VidBee Cloud rejected this request. Your session may have expired.",
+      "authCloud": "VidBeep Cloud rejected this request. Your session may have expired.",
       "network": "VidBeep could not reach the provider.",
-      "networkCloud": "VidBee Cloud could not be reached.",
+      "networkCloud": "VidBeep Cloud could not be reached.",
       "emptyOutput": "The provider finished without returning any text.",
-      "emptyOutputCloud": "VidBee Cloud finished without returning any text.",
+      "emptyOutputCloud": "VidBeep Cloud finished without returning any text.",
       "unknown": "The skill could not run.",
-      "unknownCloud": "VidBee Cloud could not finish this skill.",
-      "serviceErrorCloud": "VidBee Cloud's AI service rejected this request."
+      "unknownCloud": "VidBeep Cloud could not finish this skill.",
+      "serviceErrorCloud": "VidBeep Cloud's AI service rejected this request."
     },
     "promptSolutions": {
       "creditsExhausted": {
@@ -2039,7 +2047,7 @@
       },
       "signInRequired": {
         "s1": "Open Settings → Providers.",
-        "s2": "Sign in with GitHub under VidBee Cloud.",
+        "s2": "Sign in with GitHub under VidBeep Cloud.",
         "s3": "Run the skill again."
       },
       "noProvider": {
@@ -2083,7 +2091,7 @@
       "networkCloud": {
         "s1": "Check your internet connection.",
         "s2": "Open Account and confirm you are still signed in.",
-        "s3": "Try again in a moment. If this keeps happening, VidBee Cloud may be temporarily unavailable."
+        "s3": "Try again in a moment. If this keeps happening, VidBeep Cloud may be temporarily unavailable."
       },
       "emptyOutput": {
         "s1": "Open Settings → Providers and confirm the model ID is correct for this service.",
