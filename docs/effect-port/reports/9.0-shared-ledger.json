@@ -605,7 +605,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -614,7 +614,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -623,7 +623,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -632,7 +632,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -641,7 +641,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -650,7 +650,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -659,7 +659,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -668,7 +668,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -677,7 +677,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -686,7 +686,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -695,7 +695,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -704,7 +704,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -713,7 +713,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
@@ -722,7 +722,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "49793352c90dabcc0f73b4a29ef931eeb5fe8ce21c112d3416f6f0a19277943c"
+      "digest": "c4a2c93243abb126ac5e4660f56bfec0e95504dcf6eeda16214b2aeaf8b63d1e"
     },
     {
       "file": "apps/desktop/src/shared/PartySources.model.ts",
