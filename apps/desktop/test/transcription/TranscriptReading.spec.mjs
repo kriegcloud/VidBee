@@ -68,8 +68,16 @@ vi.mock('../../../../packages/ui/src/components/agent-workspace.js', async (impo
       groups
         .flatMap((group) => group.items)
         .flatMap((item) => [
-          createElement('button', { key: `r${item.id}`, onClick: () => onRename(item) }, `rename ${item.id}`),
-          createElement('button', { key: `d${item.id}`, onClick: () => onDelete(item) }, `delete ${item.id}`)
+          createElement(
+            'button',
+            { key: `r${item.id}`, onClick: () => onRename(item), type: 'button' },
+            `rename ${item.id}`
+          ),
+          createElement(
+            'button',
+            { key: `d${item.id}`, onClick: () => onDelete(item), type: 'button' },
+            `delete ${item.id}`
+          )
         ])
     )
 }))
@@ -84,7 +92,8 @@ const find = (selector) => document.querySelector(selector)
 const button = (text) =>
   [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text)
 const click = (node) => act(async () => node.click())
-const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((node) => node.textContent)
+const alerts = () =>
+  [...document.querySelectorAll('[role="alert"]')].map((node) => node.textContent)
 
 const mounted = (check) =>
   Effect.scoped(
@@ -363,7 +372,12 @@ it.live('shows loading, failure and Try again for the transcription models', () 
     let finish
     const status = vi
       .fn()
-      .mockImplementationOnce(() => new Promise((_, reject) => (finish = reject)))
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            finish = reject
+          })
+      )
       .mockResolvedValue({ downloads: [], recommended: [], tiers: [] })
     await render(AsrUpgradeDialog, {
       currentTier: null,
@@ -415,7 +429,12 @@ it.live('renames a conversation with Enter, once, and keeps the dialog open on f
   mounted(async ({ render }) => {
     ai.listAgentHistory.mockResolvedValue([chat])
     let fail
-    ai.renameAgentThread.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+    ai.renameAgentThread.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject
+        })
+    )
     ai.renameAgentThread.mockResolvedValue([{ ...chat, title: 'New title' }])
     await render(TranscriptPromptHistory, history)
     await vi.waitFor(() => expect(button('rename chat-1')).toBeDefined())
@@ -432,7 +451,10 @@ it.live('renames a conversation with Enter, once, and keeps the dialog open on f
     expect(alerts()).toEqual([transcript.promptHistoryRenameFailed])
     expect(field().value).toBe('New title')
     await submit()
-    expect(ai.renameAgentThread).toHaveBeenLastCalledWith({ threadId: 'chat-1', title: 'New title' })
+    expect(ai.renameAgentThread).toHaveBeenLastCalledWith({
+      threadId: 'chat-1',
+      title: 'New title'
+    })
     expect(field()).toBeNull()
   })
 )

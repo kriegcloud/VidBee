@@ -3590,7 +3590,8 @@ if (
     await flush(() => closeForm.click())
     for (const entry of subscriptionDownloads) {
       const article = [...document.querySelectorAll('article')].find(
-        (element) => element.querySelector('p[title]')?.getAttribute('title') === entry.title
+        (element) =>
+          element.querySelector('p[title], a[title]')?.getAttribute('title') === entry.title
       )
       assert(article, entry.title)
       await flush(() =>

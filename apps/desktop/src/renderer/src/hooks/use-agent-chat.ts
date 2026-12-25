@@ -339,7 +339,11 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
       }
     } catch (failure) {
       if (currentIdentity.current === identity) {
-        setError({ kind: 'action', message: t('agentChat.actionFailed'), detail: errorText(failure) })
+        setError({
+          kind: 'action',
+          message: t('agentChat.actionFailed'),
+          detail: errorText(failure)
+        })
       }
     }
   }, [identity, t])
@@ -367,7 +371,11 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
         }
       } catch (failure) {
         if (currentIdentity.current === identity) {
-          setError({ kind: 'action', message: t('agentChat.actionFailed'), detail: errorText(failure) })
+          setError({
+            kind: 'action',
+            message: t('agentChat.actionFailed'),
+            detail: errorText(failure)
+          })
         }
       }
     },
@@ -387,7 +395,11 @@ export function useAgentChat(downloadId: string, promptId: string, threadId?: st
         }
       } catch (failure) {
         if (currentIdentity.current === identity) {
-          setError({ kind: 'action', message: t('agentChat.actionFailed'), detail: errorText(failure) })
+          setError({
+            kind: 'action',
+            message: t('agentChat.actionFailed'),
+            detail: errorText(failure)
+          })
         }
       }
     },

@@ -86,7 +86,7 @@ export function TranscriptPromptHistory({
   const [pendingRename, setPendingRename] = useState<AgentThreadSummary | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
   const [loadFailed, setLoadFailed] = useState(false)
-  const [loadAttempt, setLoadAttempt] = useState(0)
+  const reload = useRef<(() => void) | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const savingRef = useRef(false)
@@ -158,17 +158,19 @@ export function TranscriptPromptHistory({
         })
       )
     }
+    reload.current = refresh
     refresh()
     const off = ipcEvents.on('ai:agent-event', onEvent)
     window.addEventListener('focus', refresh)
     window.addEventListener('online', refresh)
     return () => {
       cancelled = true
+      reload.current = null
       ipcEvents.removeListener('ai:agent-event', off)
       window.removeEventListener('focus', refresh)
       window.removeEventListener('online', refresh)
     }
-  }, [accept, loadAttempt, open])
+  }, [accept, open])
 
   /** Run one change from a dialog. The dialog stays open with an error when it fails. */
   const saveChange = async (
@@ -259,7 +261,7 @@ export function TranscriptPromptHistory({
               <Button
                 onClick={() => {
                   setLoadFailed(false)
-                  setLoadAttempt((attempt) => attempt + 1)
+                  reload.current?.()
                 }}
                 size="sm"
                 type="button"

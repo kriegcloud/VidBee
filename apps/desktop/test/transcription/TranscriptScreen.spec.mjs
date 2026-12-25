@@ -386,10 +386,7 @@ it.live(
         const before = orientation()
         const openEdit = editor()
         turnSplit()
-        yield* until(
-          () => orientation() !== before,
-          'split turned to the other orientation'
-        )
+        yield* until(() => orientation() !== before, 'split turned to the other orientation')
         expect(editor()).toBe(openEdit)
         expect(editor().value).toBe('First caption edit')
         turnSplit()

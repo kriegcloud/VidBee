@@ -535,7 +535,9 @@ export function AgentChat({
               {error ? (
                 <AgentChatNotice
                   error={error}
-                  onRetry={error.kind === 'load' ? retryLoad : promptUnsent ? retryPrompt : undefined}
+                  onRetry={
+                    error.kind === 'load' ? retryLoad : promptUnsent ? retryPrompt : undefined
+                  }
                 />
               ) : null}
               {imagesUnsupported ? (
