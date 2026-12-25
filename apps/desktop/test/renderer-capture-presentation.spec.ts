@@ -1512,7 +1512,10 @@ it("transcript caption share card StrictMode markup matches legacy", async () =>
     "TranscriptCaptionShareCard",
     captionCardProps
   );
-  assert.equal(legacyMarkup, portMarkup);
+  // Every caption line is now laid out in the direction of its own language.
+  const directed = legacyMarkup.replaceAll(/(<p class="whitespace-pre-wrap [^>]*)>/g, '$1 dir="auto">');
+  assert.notEqual(directed, legacyMarkup);
+  assert.equal(portMarkup, directed);
   assert.match(legacyMarkup, /Share this clip/);
   assert.match(legacyMarkup, /transcript-caption-share-card/);
 });
