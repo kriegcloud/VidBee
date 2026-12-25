@@ -288,7 +288,7 @@ export function TranscriptExportDialog({
           <div className="flex min-h-0 flex-col gap-6 overflow-y-auto p-6">
             <section className="space-y-3">
               <h3 className="font-medium text-sm">{t("transcript.export.styleLabel")}</h3>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {A.map(STYLES, (item) => {
                   const Icon = item.icon;
                   const selected = style === item.id;
@@ -296,7 +296,8 @@ export function TranscriptExportDialog({
                     <Button
                       aria-pressed={selected}
                       className={cn(
-                        "h-auto flex-col gap-2 px-2 py-3 font-normal",
+                        "h-auto min-w-0 flex-col gap-2 whitespace-normal px-2 py-3 font-normal",
+                        item.id === "video" && "col-span-2",
                         selected && "border-primary bg-primary/5"
                       )}
                       data-testid={`transcript-export-style-${item.id}`}

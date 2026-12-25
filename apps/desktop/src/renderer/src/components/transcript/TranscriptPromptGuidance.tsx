@@ -146,7 +146,7 @@ export function TranscriptPromptGuidance({
   } else if (interrupted) {
     guideKey = 'transcript.promptGuide.interrupted'
   }
-  const [authWorking, setAuthWorking] = useState(false)
+  const [authState, setAuthState] = useState<'idle' | 'opening' | 'opened'>('idle')
   const [authFailed, setAuthFailed] = useState(false)
   const isCloudSignIn = errorCode === 'sign-in-required'
   const isCreditsExhausted = errorCode === 'credits-exhausted'
@@ -162,12 +162,12 @@ export function TranscriptPromptGuidance({
       return
     }
     const removeAuthenticated = window.onAuthenticated(() => {
-      setAuthWorking(false)
+      setAuthState('idle')
       setAuthFailed(false)
       onRetry?.()
     })
     const removeError = window.onAuthError(() => {
-      setAuthWorking(false)
+      setAuthState('idle')
       setAuthFailed(true)
     })
     return () => {
@@ -178,12 +178,14 @@ export function TranscriptPromptGuidance({
 
   /** Start the browser-based GitHub handoff from contextual prompt guidance. */
   const signInForCloud = async (): Promise<void> => {
-    setAuthWorking(true)
+    setAuthState('opening')
     setAuthFailed(false)
     try {
       await window.requestAuth()
+      // Nobody tells us when the browser page is closed, so the person must be able to open it again.
+      setAuthState((current) => (current === 'opening' ? 'opened' : current))
     } catch {
-      setAuthWorking(false)
+      setAuthState('idle')
       setAuthFailed(true)
     }
   }
@@ -255,12 +257,18 @@ export function TranscriptPromptGuidance({
       <div className="flex flex-wrap gap-2">
         {isCloudSignIn ? (
           <Button
-            disabled={authWorking}
+            disabled={authState === 'opening'}
             onClick={() => void signInForCloud()}
             size="sm"
             type="button"
           >
-            {authWorking ? t('settings.account.signingIn') : t('settings.account.signIn')}
+            {authState === 'opening'
+              ? t('settings.account.signingIn')
+              : t(
+                  authState === 'opened'
+                    ? 'transcript.promptSignInReopen'
+                    : 'settings.account.signIn'
+                )}
           </Button>
         ) : null}
         {isCreditsExhausted ? (
