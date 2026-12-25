@@ -2,7 +2,7 @@
 type: Goal
 title: Verify OnlyFans files and queue recovery during checks
 description: Make local file status, selected transfers and current check progress visible in the desktop dialog.
-status: active
+status: done
 from: explorations/onlyfans-mapper-recovery
 ---
 
@@ -27,7 +27,7 @@ Use synthetic profiles, temporary files and a controlled clock. Leave the runnin
 - [x] In the dialog integration test, release the browser after a file reappears, access changes or an automatic task overlaps. Revalidate each item, prevent duplicates and show queued, skipped and failed counts with individual skip and failure reasons after reopening.
 - [x] In the single-profile dialog, start with saved items and zero fresh responses. Show the active source, waiting state, pages this run, known items and elapsed time since the last matching response. Verify delayed responses update progress. Keep finished-account counts for batches.
 - [x] Run ProfileMapQueue.spec.ts and the dialog tests with a controlled clock. Exercise pause, resume, cancellation, idle and overall limits, partial results, errors and retry. Verify accurate terminal states, applicable actions and browser release.
-- [ ] Run bun run check, bun run test, bun run deps:check, bun run port:check and bun run packets:check. Include shared Fansly regression coverage and distinguish local evidence from packaged or golden results.
+- [x] Run bun run check, bun run test, bun run deps:check, bun run port:check and bun run packets:check. Include shared Fansly regression coverage and distinguish local evidence from packaged or golden results.
 
 ## Decisions
 

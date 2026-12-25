@@ -49,3 +49,12 @@ The shared type parity check identified that even an optional activity field cha
 ## Contract census
 
 A worker on the initial host commit reported stale source coordinates for the existing Downloads.WatchDeeplink contract. On 6072cb68 the import and wiring changes also shifted renderer coordinates. The census now maps those moves without changing the frozen fixture. The census, browser mapping characterization and stateful comparison passed together (41 tests). The full repository check passed after formatting. All 55 service tests passed together on rerun with their original timeouts.
+
+## Acceptance and merge
+
+[PR 81](https://github.com/kriegcloud/VidBee/pull/81) merged into kriegcloud/VidBee main at 094ac7495c0aba17656bcb298b86507abb0548f0. The fetched merge contained the tested head ec97e9f17887ef2d28f82fb97a1e711603b2086e and had an identical file tree. All seven review threads were resolved. The final hosted status summary was neutral. The following evidence comes from the local worktree.
+
+- `bun run check`, `bun run deps:check`, `bun run port:check` and `bun run packets:check` passed. The check included 21 successful package tasks. The port check found zero violations across 30 configurations.
+- `bun run test` passed its first 12 chained stages. T3 restarted during the last stage. On the unchanged commit, `bun run test:subscriptions` then passed separately with 47 probes. Existing suite skips remained in effect.
+- The run included 729 desktop party tests, 181 bootstrap tests, 4,334 transport tests, 55 service tests, 130 foundation tests, all 31 package test tasks, 302 browser unit tests with three skips, 1,103 desktop tests and 5,909 downloads tests. The shared Fansly controls and mapping behavior passed. The merged fixtures retain main’s failure notice behavior and the OnlyFans recovery request.
+- Evidence covers temporary files, controlled time, mounted renderer fixtures and local characterization. No packaged application, packaged golden run, live OnlyFans account or owner profile was used. Pending recovery requests survive closing the dialog only within the current desktop session.
