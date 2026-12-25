@@ -271,7 +271,7 @@ export function OnlyFansProfileDialog({
           <p className="text-sm">{t(isFansly ? 'fansly.sessionHint' : 'onlyFans.sessionHint')}</p>
         )}
         {(error || profile?.error) && (
-          <p className="break-words text-destructive text-sm" role="alert">
+          <p className="break-words text-destructive text-sm" dir="auto" role="alert">
             {error || profile?.error}
           </p>
         )}

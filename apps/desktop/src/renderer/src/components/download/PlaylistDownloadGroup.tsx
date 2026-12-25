@@ -115,7 +115,9 @@ export function PlaylistDownloadGroup({
           </div>
           <div className="min-w-0 flex-1 text-left">
             <div className="flex min-w-0 items-center gap-1.5">
-              <p className="truncate font-medium text-foreground text-sm">{displayTitle}</p>
+              <p className="truncate font-medium text-foreground text-sm" dir="auto">
+                {displayTitle}
+              </p>
               {platformLabel && (
                 <span className="flex shrink-0 items-center gap-1 rounded-full border border-border px-1.5 py-px text-[10px] text-muted-foreground">
                   <DownloadPlatformIcon className="size-3 rounded-[2px]" domain={platformDomain} />

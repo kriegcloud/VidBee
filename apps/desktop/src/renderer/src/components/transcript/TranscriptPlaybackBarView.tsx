@@ -197,7 +197,9 @@ export function TranscriptPlaybackBarView({
           data-testid="transcript-playback-bar-seek-time"
           style={{ '--seek-preview': `${previewPercent}%` } as CSSProperties}
         >
-          {formatClock(previewTime)} / {formatClock(duration)}
+          <bdi>
+            {formatClock(previewTime)} / {formatClock(duration)}
+          </bdi>
         </div>
         <input
           aria-label={t('transcript.player.seek')}
@@ -259,13 +261,16 @@ export function TranscriptPlaybackBarView({
           />
         </div>
         <button className="min-w-0 flex-1 cursor-pointer text-left" onClick={onOpen} type="button">
-          <p className="truncate font-medium text-[15px] leading-5">{title}</p>
+          <p className="truncate font-medium text-[15px] leading-5" dir="auto">
+            {title}
+          </p>
           <p
             className={cn(
               'truncate text-[13px]',
               failed ? 'text-destructive' : 'text-muted-foreground',
               'leading-4'
             )}
+            dir="auto"
             role={failed ? 'alert' : undefined}
           >
             {failed ? failedText : currentLine || t('transcript.player.nowPlaying')}
@@ -273,7 +278,9 @@ export function TranscriptPlaybackBarView({
         </button>
         {failed ? null : (
           <span className="hidden shrink-0 text-[13px] text-muted-foreground tabular-nums sm:block">
-            {formatClock(currentTime)} / {formatClock(duration)}
+            <bdi>
+              {formatClock(currentTime)} / {formatClock(duration)}
+            </bdi>
           </span>
         )}
         <div className="flex shrink-0 items-center gap-0.5">

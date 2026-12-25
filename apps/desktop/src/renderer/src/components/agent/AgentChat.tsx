@@ -165,7 +165,7 @@ function AgentChatNotice({ error, onRetry }: { error: AgentChatError; onRetry?: 
   return (
     <div className="flex flex-col items-start gap-1.5 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-destructive" role="alert">
+        <p className="text-destructive" dir="auto" role="alert">
           {error.message}
         </p>
         {onRetry ? (

@@ -31,6 +31,7 @@ export function PlaylistPreviewCard({ playlist, entries, onClear }: PlaylistPrev
         <div className="min-w-0 flex-1 space-y-1">
           <CardTitle
             className="wrap-break-word truncate font-semibold text-base sm:text-lg"
+            dir="auto"
             title={playlist.title}
           >
             {playlist.title || t('playlist.untitled')}
@@ -86,6 +87,7 @@ export function PlaylistPreviewCard({ playlist, entries, onClear }: PlaylistPrev
                     ) : null}
                     <span
                       className="wrap-break-word min-w-0 flex-1 overflow-hidden truncate text-sm"
+                      dir="auto"
                       title={entry.title}
                     >
                       {entry.title}

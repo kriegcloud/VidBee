@@ -37,6 +37,14 @@ const textKeys = (dictionary: TranslationObject, prefix = ""): string[] =>
     typeof value === "string" ? [`${prefix}${key}`] : textKeys(value, `${prefix}${key}.`)
   );
 
+/** Texts that insert a name, error or size without isolating it from the text around it. */
+const bareInsertions = (dictionary: TranslationObject): string[] =>
+  A.flatMap(R.values(dictionary), (value) => {
+    if (typeof value !== "string") return bareInsertions(value);
+    const bare = /(?<!\u2068)\{\{(?:error|message|title|name|file|size|received|ram|gpu)\}\}/;
+    return bare.test(value) ? [value] : [];
+  });
+
 /** Plural families of the English dictionary, named without the category. */
 const pluralFamilies = (english: readonly string[]): string[] =>
   A.map(A.filter(english, Str.endsWith("_other")), Str.slice(0, -"_other".length));
@@ -87,6 +95,16 @@ describe("i18n models", () => {
       yield* decodeProfile({ language: "fr", preferChina: false });
       expect(S.is(LanguageCode)("unknown")).toBe(false);
       expect(S.is(TranslationDictionary)({ invalid: 42 })).toBe(false);
+    })
+  );
+  it.effect(
+    "keeps inserted names, errors and sizes in their own reading order in Arabic",
+    Effect.fnUntraced(function* () {
+      const dictionary = yield* decodeDictionary(translationResources.ar?.translation);
+      // Other work owns the Parties texts, so only the rest of the app is checked here.
+      const texts = R.filter(dictionary, (_, section) => !Str.startsWith("part")(section));
+      expect(bareInsertions(texts)).toEqual([]);
+      expect(bareInsertions({ failed: "فشل: {{error}}" })).toHaveLength(1);
     })
   );
   it("requires every plural category of the language and refuses forms without a family", () => {

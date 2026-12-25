@@ -12,6 +12,7 @@ import { useTranscriptConversation } from '@renderer/composition/TranscriptConve
 import { transcriptWidgetPorts } from '@renderer/composition/TranscriptWidgets'
 import { DesktopChromeContext, useTitleBar } from '@renderer/desktop-chrome'
 import { useCachedThumbnail } from '@renderer/hooks/use-cached-thumbnail'
+import i18n from '@renderer/i18n'
 import { plainTranslate } from '@renderer/lib/plain-translate'
 import { buildTranscriptPlaybackInput } from '@renderer/lib/transcript-playback-source'
 import { transcriptTabSearch } from '@renderer/lib/transcript-tab-search'
@@ -191,7 +192,7 @@ const downloadFieldsForInfo = (
         : null,
     tags: download.tags && download.tags.length > 0 ? download.tags.join(', ') : null,
     videoCodec: format?.vcodec && format.vcodec !== 'none' ? format.vcodec : null,
-    views: download.viewCount == null ? null : download.viewCount.toLocaleString(),
+    views: download.viewCount == null ? null : download.viewCount.toLocaleString(i18n.language),
     width: format?.width && !quality ? `${format.width}px` : null
   }
 }

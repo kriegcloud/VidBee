@@ -604,7 +604,9 @@ export function AiProviderDialog({
                   <div className="grid gap-1">
                     <p className="text-destructive text-sm">{t('settings.ai.testFailed')}</p>
                     {testResult.error ? (
-                      <p className="break-all text-muted-foreground text-xs">{testResult.error}</p>
+                      <p className="break-all text-muted-foreground text-xs" dir="auto">
+                        {testResult.error}
+                      </p>
                     ) : null}
                   </div>
                 ) : null}

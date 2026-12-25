@@ -1,6 +1,7 @@
 import { AlertCircle, Clock, Image, Loader2, LockKeyhole, UserRound } from 'lucide-react'
 import { type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
+import { formatDateTime } from '../../lib/format-date-time'
 import { Button } from './button'
 import { Checkbox } from './checkbox'
 import { RemoteImage } from './remote-image'
@@ -25,8 +26,7 @@ export interface InstagramCategoryPreview {
   retryAfter?: number
 }
 
-const formatRetryTime = (retryAfter: number): string =>
-  new Date(retryAfter).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const CLOCK_TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
 
 export interface InstagramProfilePreviewData {
   mapping?: { category: InstagramProfileCategory; state: 'queued' | 'running' }
@@ -100,7 +100,7 @@ export const InstagramProfilePreview = ({
   onSubscribe,
   subscribed = false
 }: InstagramProfilePreviewProps) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const categoryInputPrefix = useId()
 
   if (loading && !inspection) {
@@ -121,7 +121,7 @@ export const InstagramProfilePreview = ({
         <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
         <div>
           <p className="font-medium">{t('instagramProfile.scanFailed')}</p>
-          <p className="mt-1 break-words text-muted-foreground text-sm">{error}</p>
+          <p className="mt-1 break-words text-muted-foreground text-sm" dir="auto">{error}</p>
         </div>
       </div>
     )
@@ -146,6 +146,7 @@ export const InstagramProfilePreview = ({
       {error && (
         <p
           className="mb-3 rounded-lg border border-destructive/30 p-3 text-destructive text-sm"
+          dir="auto"
           role="alert"
         >
           {error}
@@ -342,7 +343,7 @@ export const InstagramProfilePreview = ({
                             t('profileCollections.rateLimited'),
                             summary.retryAfter
                               ? t('instagramProfile.retryAfter', {
-                                  time: formatRetryTime(summary.retryAfter)
+                                  time: formatDateTime(summary.retryAfter, i18n.language, CLOCK_TIME)
                                 })
                               : ''
                           ]

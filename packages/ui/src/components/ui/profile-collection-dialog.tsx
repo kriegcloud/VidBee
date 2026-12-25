@@ -206,6 +206,7 @@ export function ProfileCollectionDialog({
           {error && (
             <p
               className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-destructive text-sm"
+              dir="auto"
               role="alert"
             >
               {error}

@@ -255,7 +255,10 @@ function TranscriptPlaylistRow({
           ) : null}
         </span>
         <span className="min-w-0 flex-1">
-          <span className={cn('block truncate font-medium text-sm', isCurrent && 'text-primary')}>
+          <span
+            className={cn('block truncate font-medium text-sm', isCurrent && 'text-primary')}
+            dir="auto"
+          >
             {playbackInput.title}
           </span>
           <span
@@ -264,7 +267,9 @@ function TranscriptPlaylistRow({
               isCurrent ? 'text-primary' : 'text-muted-foreground'
             )}
           >
-            <span className="truncate">{subtitle}</span>
+            <span className="truncate" dir="auto">
+              {subtitle}
+            </span>
             {duration > 0 ? (
               <>
                 <span
@@ -277,7 +282,9 @@ function TranscriptPlaylistRow({
                   ·
                 </span>
                 <span className="shrink-0 tabular-nums">
-                  {formatClock(currentTime)} / {formatClock(duration)}
+                  <bdi>
+                    {formatClock(currentTime)} / {formatClock(duration)}
+                  </bdi>
                 </span>
               </>
             ) : null}

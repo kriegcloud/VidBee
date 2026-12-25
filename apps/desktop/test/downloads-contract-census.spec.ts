@@ -1279,6 +1279,23 @@ const shiftUiQaSite = shiftSite([
   [`${rendererRoot}components/media/ImageEditorDialog.tsx`, 173, 227, 77],
   [`${rendererRoot}components/download/DownloadParseErrorBanner.tsx`, 45, 67, 2],
 ]);
+// 2026-12-25 (fix/ui-qa-i18n): dates, sizes and outside text read correctly in Arabic. These ranges use the
+// coordinates after the shifts above. No call changed.
+const shiftUiI18nSite = shiftSite([
+  [downloadItemSite, 39, 178, 1],
+  [downloadItemSite, 190, 1126, -5],
+  [downloadItemSite, 1127, 1392, -4],
+  [downloadItemSite, 1394, 99_999, -2],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 141, 99_999, 2],
+  [`${rendererRoot}composition/TranscriptWidgets.ts`, 34, 41, 1],
+  [`${rendererRoot}composition/TranscriptWidgets.ts`, 42, 99_999, 2],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 8, 332, 1],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 334, 602, 3],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 604, 99_999, 5],
+  [pageSite, 277, 1187, 2],
+  [pageSite, 1188, 1199, 3],
+  [pageSite, 1200, 99_999, 4],
+]);
 const deleteFileDialogSite = `${rendererRoot}components/download/DeleteFileDialog.tsx`;
 /** The row's cancel, pause and resume calls run through one helper, and one dialog deletes a file. */
 const uiQaActionMoves: ReadonlyArray<readonly [from: number, to: number, path?: string]> = [
@@ -1743,11 +1760,11 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
                     ),
                     (site) => !isRemovedProfileLookup(site)
                   ),
-                  (site) => uiQaSite(shiftUiSweepSite(site))
+                  (site) => shiftUiI18nSite(uiQaSite(shiftUiSweepSite(site)))
                 ),
                 ...A.map(
                   A.filter(uiQaAddedSites, (entry) => entry.procedure === row.procedure),
-                  (entry) => entry.site
+                  (entry) => shiftUiI18nSite(entry.site)
                 ),
               ]),
             };

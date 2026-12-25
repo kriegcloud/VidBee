@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui
 import { DesktopChromeContext, useTitleBar } from '@renderer/desktop-chrome'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { DragRegion, NoDrag } from '@vidbee/ui/components/ui/drag-region'
+import { formatDateTime } from '@vidbee/ui/lib/format-date-time'
 import { resolveCreatorProfileGroup } from '@vidbee/ui/lib/saved-social-profile-groups'
 import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
 import { useAtomValue, useSetAtom } from 'jotai'
@@ -330,7 +331,9 @@ export function ImageDetail() {
             <ChevronLeft className="block size-4" />
           </Button>
         </NoDrag>
-        <h1 className="min-w-0 flex-1 truncate font-semibold text-sm leading-none">{title}</h1>
+        <h1 className="min-w-0 flex-1 truncate font-semibold text-sm leading-none" dir="auto">
+          {title}
+        </h1>
         {position && position.total > 1 ? (
           <NoDrag className="flex shrink-0 items-center gap-1">
             <Button
@@ -386,7 +389,7 @@ export function ImageDetail() {
       ? {
           key: 'downloaded',
           label: t('imageDetail.downloaded'),
-          value: new Date(downloadedAt).toLocaleString(i18n.language)
+          value: formatDateTime(downloadedAt, i18n.language)
         }
       : null,
     filePath
@@ -521,7 +524,7 @@ export function ImageDetail() {
                 {record?.status === 'error' && record.error ? (
                   <details className="max-w-md text-xs">
                     <summary className="cursor-pointer">{t('download.technicalDetails')}</summary>
-                    <p className="mt-1 select-text break-words font-mono text-[11px]">
+                    <p className="mt-1 select-text break-words font-mono text-[11px]" dir="auto">
                       {record.error}
                     </p>
                   </details>
@@ -600,7 +603,9 @@ export function ImageDetail() {
               {rows.map((row) => (
                 <div className="min-w-0" key={row.key}>
                   <dt className="text-muted-foreground text-xs">{row.label}</dt>
-                  <dd className="min-w-0">{row.value}</dd>
+                  <dd className="min-w-0">
+                    <bdi>{row.value}</bdi>
+                  </dd>
                 </div>
               ))}
             </dl>

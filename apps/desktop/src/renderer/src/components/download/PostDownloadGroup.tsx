@@ -137,7 +137,9 @@ export function PostDownloadGroup({
             {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium text-foreground text-xs">{title}</span>
+            <span className="block truncate font-medium text-foreground text-xs" dir="auto">
+              {title}
+            </span>
             <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
               {counts.map((count, index) => (
                 <Fragment key={count.key}>

@@ -259,7 +259,9 @@ function TranscriptHeader({
             />
           </NoDrag>
         ) : null}
-        <h1 className="truncate font-semibold text-sm leading-none">{title}</h1>
+        <h1 className="truncate font-semibold text-sm leading-none" dir="auto">
+          {title}
+        </h1>
       </div>
       <NoDrag className="flex shrink-0 items-center gap-1.5">
         {sourceSwitch}
