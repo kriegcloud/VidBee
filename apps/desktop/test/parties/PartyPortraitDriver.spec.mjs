@@ -139,10 +139,17 @@ for (const [name, red, blue] of [
     Effect.gen(function* () {
       const source = fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
       // FFmpeg before 8.1 reads only the first tile of a tiled HEIC and reports success.
-      const whole = execFileSync(
-        ffmpeg,
-        ['-loglevel', 'error', '-i', source, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']
-      )
+      const whole = execFileSync(ffmpeg, [
+        '-loglevel',
+        'error',
+        '-i',
+        source,
+        '-pix_fmt',
+        'rgb24',
+        '-f',
+        'rawvideo',
+        'pipe:1'
+      ])
       expect(
         whole.length,
         `${ffmpeg} does not assemble tiled HEIC. Use FFmpeg 8.1 or later, or install the app's own with "bun run --cwd apps/desktop setup".`
