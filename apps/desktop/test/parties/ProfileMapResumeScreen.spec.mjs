@@ -87,3 +87,45 @@ it('shows paused work in the Parties directory and retries only the remaining so
     window.localStorage.removeItem(fixture.storageKey)
   }
 })
+
+it('explains known technical errors and keeps the original text as a detail', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const known = {
+    'RateLimited: VK is limiting requests from this network. Retry later.': 'reason_limited',
+    'Error: AuthRequired: X rejected the dedicated browser cookies.': 'reason_signIn',
+    'Profile mapping stopped before traversal completed. Saved items were retained.':
+      'reason_stopped',
+    'No media pins were found on this Pinterest page.': 'reason_nothing',
+    network: 'reason_network',
+    'not-found': 'reason_missing'
+  }
+  const errors = [...Object.keys(known), 'Something new'].map((message, id) => ({
+    id: String(id),
+    label: 'Fixture',
+    message
+  }))
+  const snapshot = vi.spyOn(profileMapQueue, 'snapshot').mockReturnValue({
+    scope: 'directory',
+    phase: 'finished',
+    processed: 1,
+    total: 1,
+    errors,
+    stopping: false
+  })
+  try {
+    root.render(createElement(ProfileMapBatchStatus, { scope: 'directory' }))
+    await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(errors.length))
+    const rows = [...host.querySelectorAll('li')]
+    for (const [at, [message, reason]] of Object.entries(known).entries()) {
+      expect(rows[at].textContent).toBe(`Fixture · profileMapBatch.${reason}${message}`)
+      expect(rows[at].querySelector('small').textContent).toBe(message)
+    }
+    expect(rows.at(-1).textContent).toBe('Fixture · Something new')
+  } finally {
+    snapshot.mockRestore()
+    root.unmount()
+    host.remove()
+  }
+})
