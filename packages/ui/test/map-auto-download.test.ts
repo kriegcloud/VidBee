@@ -125,6 +125,38 @@ test('a post counts as known while it is saved, waiting or running, not after a 
   assert.deepEqual(['broken', 'failed', 'stopped', 'other'].map(has), [false, false, false, false])
 })
 
+test('a saved post counts as known whatever form its link has', () => {
+  const known = knownDownloadUrls(
+    [
+      { url: 'https://x.com/quartz_demo/status/17?s=20', status: 'completed' },
+      { url: 'https://twitter.com/quartz_demo/status/18/photo/2', status: 'completed' },
+      { url: 'https://www.reddit.com/r/quartz/comments/1abc/a_title/', status: 'completed' },
+      { url: 'https://www.tiktok.com/@quartz/video/19?lang=en', status: 'completed' },
+      { url: 'https://x.com/quartz_demo/media', status: 'completed' }
+    ],
+    [{ url: 'https://x.com/quartz_demo/status/20', status: 'downloading' }]
+  )
+  for (const url of [
+    'https://x.com/i/web/status/17',
+    'https://x.com/i/web/status/18',
+    'https://x.com/i/web/status/20',
+    'https://www.reddit.com/comments/1abc',
+    'https://www.tiktok.com/@quartz/photo/19',
+    'https://x.com/quartz_demo/media'
+  ]) {
+    assert.equal(known.has(url), true, url)
+  }
+  for (const url of [
+    'https://x.com/i/web/status/1',
+    'https://x.com/i/web/status/19',
+    'https://www.reddit.com/comments/1abcd',
+    'https://www.tiktok.com/@quartz/video/17',
+    'https://x.com/quartz_demo'
+  ]) {
+    assert.equal(known.has(url), false, url)
+  }
+})
+
 const STILL_MAPPING = 'Finish or stop OnlyFans mapping before downloading.'
 const STILL_BUSY = 'Another Fansly operation is running. Stop it or wait for it to finish.'
 

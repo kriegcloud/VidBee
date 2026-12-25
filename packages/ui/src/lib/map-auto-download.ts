@@ -1,5 +1,6 @@
 import type { InstagramProfileCategory, InstagramProfileInspection } from '@vidbee/downloader-core'
 import type { OnlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
+import { socialManifestPostKeyPrefix } from '@vidbee/downloader-core/social-media'
 import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-service'
 import * as MutableHashSet from 'effect/MutableHashSet'
 
@@ -35,18 +36,24 @@ interface ListedDownload {
   readonly status: string
 }
 
+/**
+ * A map and a person write the link of the same post differently, for example with or without
+ * the author. The post id tells that it is one post. Other links count only when they are equal.
+ */
+const postKey = (url: string): string => socialManifestPostKeyPrefix(url) ?? url
+
 /** Post URLs the download list already holds as saved, waiting or running. */
 export const knownDownloadUrls = (
   history: readonly ListedDownload[],
   active: readonly ListedDownload[]
 ): Pick<ReadonlySet<string>, 'has'> => {
   const known = MutableHashSet.fromIterable([
-    ...history.filter(({ status }) => status === 'completed').map(({ url }) => url),
+    ...history.filter(({ status }) => status === 'completed').map(({ url }) => postKey(url)),
     ...active
       .filter(({ status }) => status !== 'error' && status !== 'cancelled')
-      .map(({ url }) => url)
+      .map(({ url }) => postKey(url))
   ])
-  return { has: (url) => MutableHashSet.has(known, url) }
+  return { has: (url) => MutableHashSet.has(known, postKey(url)) }
 }
 
 /**
