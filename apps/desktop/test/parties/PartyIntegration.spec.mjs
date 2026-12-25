@@ -2157,7 +2157,11 @@ it.effect(
             )
           )
         })
-        f.boot()
+        const collected = []
+        f.boot({
+          record: ({ kind, collectionId }) =>
+            kind === 'partyCollectionChanged' && collected.push(collectionId)
+        })
         yield* mount()
         yield* fromPromise(async () => {
           const call = await client()
@@ -2193,6 +2197,8 @@ it.effect(
             })
           })
           expect(finalized).toBe(1)
+          const observed = rows.find((row) => row.listing === 'followers')
+          await eventually(() => expect(collected).toEqual([pending.id, observed.id]))
           expect(started).toEqual(['posts', 'followers'])
           const page = await call('SocialEvidence', {
             partyId,

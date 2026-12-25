@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "제공업체, 모델 및 저장된 Skill 관리",
         "list_tasks": "다운로드, 변환 및 전사 작업 탐색",
         "get_task": "작업 진행률, 오류 및 로그 읽기",
+        "get_desktop_events": "마지막 확인 이후 변경 사항",
         "get_queue_stats": "대기열 상태 및 동시 실행 수",
         "create_task": "미디어 다운로드, 변환, 자르기, 크기 조정 또는 전사",
         "download_media": "사용자 지정 옵션으로 동영상 또는 오디오 다운로드",

@@ -20,6 +20,7 @@ import { makePartyServices } from "./PartyServices.js";
 import { isAgent } from "./PartySession.js";
 import { fail, TextId } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
+import type { DesktopChange } from "../../../shared/DesktopEvents.model.js";
 import type {
   AddLinksResult,
   LinkResult,
@@ -114,6 +115,8 @@ export interface PartyDesktop {
     readonly observe: (onComplete: () => void, onRemoved: (taskId: string) => void) => () => void;
   };
   readonly reconcileDownloads?: Effect.Effect<void>;
+  /** Tell agents what changed in the library. It must not throw. */
+  readonly record?: (change: DesktopChange) => void;
   readonly recoverDownload?: (
     task: Readonly<Task>,
     paths: ReadonlyArray<{ readonly path: string; readonly stamp: string | null }>
@@ -141,7 +144,14 @@ export interface PartyDesktop {
  */
 export const makePartyHost = (desktop: PartyDesktop) => {
   const { storage, files, userData } = desktop;
-  const batches = desktop.downloads === undefined ? undefined : makeDownloadBatches(desktop.downloads);
+  const record = (change: DesktopChange) => desktop.record?.(change);
+  const batches =
+    desktop.downloads === undefined
+      ? undefined
+      : makeDownloadBatches({
+          ...desktop.downloads,
+          changed: (batchId, phase) => record({ kind: "partyBatchChanged", batchId, phase }),
+        });
   const admissions = Semaphore.makeUnsafe(1);
   let downloadWorker: Fiber.Fiber<void> | undefined;
   const healthRecovery = makeHealthRecovery(desktop);
@@ -227,6 +237,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       if (scan !== fiber) return;
       scan = undefined;
       incomplete = Exit.isFailure(exit);
+      record({ kind: "partyLibraryChanged", complete: !incomplete });
       if (requested) {
         requested = false;
         schedule();
@@ -268,6 +279,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     healthWorker = worker;
     worker.addObserver(() => {
       if (healthWorker === worker) healthWorker = undefined;
+      record({ kind: "partyHealthChanged" });
     });
   };
   const scanHealth = (input: Request<"ScanHealth">) =>
@@ -290,6 +302,9 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     );
   // One explicitly admitted listing at a time. Only storage work uses the gate.
   // The reader's scope owns the entire child process group, including on interruption.
+  const recordCollection = (collectionId: string | undefined) => {
+    if (collectionId !== undefined) record({ kind: "partyCollectionChanged", collectionId });
+  };
   const pump = (): void => {
     const port = desktop.collection;
     if (port === undefined || stopped || maintaining) return;
@@ -329,6 +344,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     fiber.addObserver((exit) => {
       if (reader !== fiber) return;
       reader = undefined;
+      recordCollection(runningId);
       runningId = undefined;
       if (enqueued || (Exit.isSuccess(exit) && exit.value)) {
         enqueued = true;
@@ -339,6 +355,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   const stopReader = Effect.gen(function* () {
     const active = reader;
     reader = undefined;
+    if (active !== undefined) recordCollection(runningId);
     runningId = undefined;
     enqueued = false;
     if (active !== undefined) yield* Fiber.interrupt(active);
@@ -351,7 +368,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     read((app) =>
       app.collections.cancel(input).pipe(
         Effect.tap(() => {
-          if (input.id !== runningId || reader === undefined) return Effect.void;
+          // The observer of the reader reports the collection that is running.
+          if (input.id !== runningId || reader === undefined) return Effect.sync(() => recordCollection(input.id));
           enqueued = true;
           return Fiber.interrupt(reader);
         })

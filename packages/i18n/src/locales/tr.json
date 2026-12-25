@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "Sağlayıcıları, modelleri ve kayıtlı Skill’leri yönet",
         "list_tasks": "İndirme, dönüştürme ve transkripsiyon görevlerini görüntüle",
         "get_task": "Görev ilerlemesini, hataları ve günlükleri oku",
+        "get_desktop_events": "Son denetimden bu yana değişiklikler",
         "get_queue_stats": "Kuyruk durumu ve eşzamanlılık",
         "create_task": "Medyayı indir, dönüştür, kırp, yeniden boyutlandır veya yazıya dök",
         "download_media": "Özel seçeneklerle video veya ses indir",

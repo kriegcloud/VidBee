@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "Anbieter, Modelle und gespeicherte Skills verwalten",
         "list_tasks": "Download-, Konvertierungs- und Transkriptionsaufgaben anzeigen",
         "get_task": "Aufgabenfortschritt, Fehler und Protokolle lesen",
+        "get_desktop_events": "Änderungen seit der letzten Abfrage",
         "get_queue_stats": "Warteschlangenstatus und Parallelität",
         "create_task": "Medien herunterladen, konvertieren, zuschneiden, skalieren oder transkribieren",
         "download_media": "Videos oder Audio mit eigenen Optionen herunterladen",

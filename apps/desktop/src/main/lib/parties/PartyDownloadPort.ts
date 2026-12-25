@@ -1,5 +1,5 @@
 import type * as Effect from "effect/Effect";
-import type { PartyFailure } from "../../../shared/Parties.model.js";
+import type { DownloadBatch, PartyFailure } from "../../../shared/Parties.model.js";
 import type { PartyServices } from "./PartyServices.js";
 /**
  * One mapped post or recovery receipt with local coverage evidence.
@@ -63,6 +63,8 @@ export type Prepared = {
  */
 export type DownloadPort = {
   readonly begin?: () => void;
+  /** Hear that a batch entered another phase. It must not throw. */
+  readonly changed?: (batchId: string, phase: DownloadBatch["phase"]) => void;
   readonly prepare: (app: PartyServices, row: Candidate) => Effect.Effect<Prepared, PartyFailure>;
   readonly admit: (
     app: PartyServices,

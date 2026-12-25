@@ -2,6 +2,8 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as HashMap from "effect/HashMap";
+import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import * as M from "../../../shared/Parties.model.js";
 import { candidates, currentCandidate } from "./PartyDownloadCandidates.js";
@@ -310,6 +312,26 @@ const claim = Effect.fnUntraced(function* (db: Store) {
  */
 export const makeDownloadBatches = (port: DownloadPort) => {
   let session = key();
+  let known = HashMap.empty<string, M.DownloadBatch["phase"]>();
+  const phases = Effect.fnUntraced(function* (db: Store) {
+    const rows: ReadonlyArray<Pick<M.DownloadBatch, "id" | "phase">> = yield* db.rows(
+      S.Struct({ id: S.String, phase: M.DownloadBatch.fields.phase }),
+      "SELECT id,phase FROM download_batch WHERE phase<>'preview'"
+    );
+    return HashMap.fromIterable(
+      A.map(rows, ({ id, phase }): readonly [string, M.DownloadBatch["phase"]] => [id, phase])
+    );
+  });
+  // Phases change in several statements, so compare them afterwards. A failed look must not fail the command.
+  const announce = (db: Store) =>
+    phases(db).pipe(
+      Effect.map((now) => {
+        const before = known;
+        known = now;
+        for (const [id, phase] of now) if (O.getOrNull(HashMap.get(before, id)) !== phase) port.changed?.(id, phase);
+      }),
+      Effect.ignore
+    );
   const clear = () => {
     port.begin?.();
     session = key();
@@ -320,10 +342,13 @@ export const makeDownloadBatches = (port: DownloadPort) => {
     client: number
   ): Effect.Effect<M.DownloadPreview, M.PartyFailure> => stage(app, scope, client, session, port);
   const start = (app: PartyServices, input: M.Request<"StartDownloads">, client: number) =>
-    app.db.write(confirm(app.db, input.token, client, session));
-  const control = (app: PartyServices, input: M.Request<"ControlDownloads">) => app.db.write(change(app.db, input));
+    app.db.write(confirm(app.db, input.token, client, session)).pipe(Effect.tap(() => announce(app.db)));
+  const control = (app: PartyServices, input: M.Request<"ControlDownloads">) =>
+    app.db.write(change(app.db, input)).pipe(Effect.tap(() => announce(app.db)));
   const interrupt = Effect.fnUntraced(function* ({ db }: PartyServices) {
     clear();
+    // The store was just opened. What it holds is not news, only what this step changes.
+    known = yield* Effect.orElseSucceed(phases(db), () => known);
     yield* db.write(
       Effect.gen(function* () {
         yield* db.exec("DELETE FROM download_batch WHERE phase='preview'");
@@ -331,8 +356,9 @@ export const makeDownloadBatches = (port: DownloadPort) => {
       })
     );
     yield* reconcile(db, port);
+    yield* announce(db);
   });
-  const step = Effect.fnUntraced(function* (app: PartyServices) {
+  const admit = Effect.fnUntraced(function* (app: PartyServices) {
     const { db } = app;
     const active = yield* reconcile(db, port);
     for (let slot = active; slot < windowSize; slot++) {
@@ -347,6 +373,7 @@ export const makeDownloadBatches = (port: DownloadPort) => {
       if (outcome !== "queued") yield* db.write(settle(db, item, outcome, false));
     }
   });
+  const step = (app: PartyServices) => Effect.ensuring(admit(app), announce(app.db));
   return {
     preview,
     start,

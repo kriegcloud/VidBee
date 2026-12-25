@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "管理服务商、模型和已保存 Skill",
         "list_tasks": "浏览下载、转换与转录任务",
         "get_task": "读取任务进度、错误与日志",
+        "get_desktop_events": "自上次查询以来的变更",
         "get_queue_stats": "队列状态与并发数",
         "create_task": "下载、转换、裁剪、调整尺寸或转录媒体",
         "download_media": "自定义选项下载视频或音频",

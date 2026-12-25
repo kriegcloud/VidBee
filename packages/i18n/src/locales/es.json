@@ -1284,6 +1284,7 @@
         "manage_ai_settings": "Gestionar proveedores, modelos y skills guardados",
         "list_tasks": "Explorar tareas de descarga, conversión y transcripción",
         "get_task": "Leer progreso, errores y registros de tareas",
+        "get_desktop_events": "Cambios desde la última comprobación",
         "get_queue_stats": "Estado de la cola y simultaneidad",
         "create_task": "Descargar, convertir, recortar, redimensionar o transcribir medios",
         "download_media": "Descargar vídeo o audio con opciones personalizadas",
