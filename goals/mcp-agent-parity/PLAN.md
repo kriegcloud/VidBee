@@ -71,3 +71,7 @@ Step 11 passed code, dependency, port and packet checks. The first aggregate tes
 Steps 16 to 19 passed the static checks on 2026-12-25: `bun run check`, `bun run deps:check`, `bun run port:check`, `bun run packets:check` and the locale check. The stages of `bun run test` ran separately and side by side at their unchanged limits, and all passed on the sources before `d457b90a`. That commit changes one tool description and its test. The long desktop list and `test:subscriptions` passed again on it, and so did all MCP specs (13 files, 141 tests), the latter with a 40-second limit per test.
 
 Packaged proof is separate. All 672 golden cases matched, but the golden run ended with its known DNS audit failure. The packaged Party journeys and an offline rehearsal over MCP passed. See the [folder and queue goldens](history/2026-12-24-goldens.md).
+
+Steps 2, 12, 14, 15, 20 and 21 passed the same checks on 2026-12-25 on commit `47fc7608`. All 13 stages of `bun run test` and all 7 stages of `bun run check` passed at their unchanged limits, run separately and side by side. `bun run deps:check`, `bun run port:check` and `bun run packets:check` passed too.
+
+On the package of that commit the Party journeys, the 100,000-item journey and the rehearsal over MCP passed. 630 golden cases matched. 16 of the 81 Downloads recordings differ because of intended changes to the answers. The [app action goldens](history/2026-12-25-app-goldens.md#downloads-recordings) list them.

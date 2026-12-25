@@ -64,6 +64,15 @@ After a restart, or when events were pushed out, the answer has a `gap`. It name
 - `control_map_queue` start refuses the address of an account that is no longer linked, and names the account to use. An address that no party knows still starts.
 - A profile download that an agent starts shows the same notice in the window as one started there, with its failures and the retry button. When Home already said that these downloads did not start, that notice goes away, also when the window was closed at the time and opens again before VidBeep quits.
 
+## Long queues
+
+`manage_onlyfans_files` with `all=true` can queue thousands of files with one call. Two causes then stopped the app for seconds, and both are fixed:
+
+- Queueing the files kept the main process busy without a break. The app now does other work between two files.
+- For every added task, and in its check every 15 seconds, the queue looked at all waiting tasks of a full group or a busy site again. A task that cannot start is now set aside until its group can have room, or a site or a download slot is free. The order of the tasks is the same. This also helps profile maps, playlists and downloads that a person starts.
+
+With a map of 10,000 files, 1,500 of them waiting, the app used to stop for two to four seconds at a time. Now no pause is longer than 0.15 seconds.
+
 ## Stays with the person
 
 | Action | Reason |
@@ -80,4 +89,5 @@ After a restart, or when events were pushed out, the answer has a `gap`. It name
 - An agent cannot arm a skill for the moment a transcript is ready. It waits for the transcript and starts the skill then.
 - `get_task` shows a yt-dlp command only for older downloads, because the app no longer saves one.
 - The problem report is text. The tool does not open the prepared issue page.
-- Real sign-ins, the account server, model providers, VidBee Cloud and GitHub were replaced by fakes in the tests.
+- Real sign-ins, the account server, model providers, VidBee Cloud and GitHub were replaced by fakes in the tests. The [app action goldens](2026-12-25-app-goldens.md) have the results of the packaged app.
+- Queueing a large OnlyFans selection takes minutes, because the app reads the whole map again for each file. The app stays usable meanwhile, and `get_onlyfans_files` shows the progress.

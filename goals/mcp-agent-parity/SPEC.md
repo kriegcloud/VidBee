@@ -44,7 +44,7 @@ Map every command, query, configuration change and event the Desktop window offe
 - [x] **Remaining domains mapped.** Each remaining census row has a tool or a recorded reason in the [action table](history/2026-12-25-app-actions.md#the-table).
 - [x] **Event replay.** `bunx --bun vitest run apps/desktop/test/mcp-event-replay.spec.ts` proves cursor continuity, independent readers and gap recovery. Keep the existing stateless HTTP transport. An agent can retrieve a transient event between polls and resume from its cursor without duplicates. Independent readers do not consume each other’s events. A stale cursor after eviction or restart reports a gap explicitly. Document which state queries can resynchronize a client and which lost events cannot be reconstructed.
 - [x] **Parity guard for all domains.** `bunx --bun vitest run apps/desktop/test/mcp-parity.spec.ts` fails when any renderer RPC procedure, legacy IPC method, channel or bridge name lacks a tool or a recorded exclusion.
-- [ ] **Repository checks.** `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check` pass, recorded in the [plan](PLAN.md#repository-checks).
+- [x] **Repository checks.** `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check` pass, recorded in the [plan](PLAN.md#repository-checks).
 
 ## Decisions
 
