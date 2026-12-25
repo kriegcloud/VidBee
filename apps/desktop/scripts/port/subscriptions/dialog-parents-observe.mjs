@@ -180,6 +180,11 @@ export async function observe(mutation) {
             removeDownloadAtom: write()
           }
         }
+        // The download dialog clears the notices of maps whose downloads did not start. No fixture maps a
+        // profile, and the real module would load the whole download store.
+        if (id.endsWith('/store/download-notices')) {
+          return { clearStartFailures: noop }
+        }
         if (id.endsWith('/lib/ipc')) {
           return { ipcServices: ipc, ipcEvents: events }
         }

@@ -4017,7 +4017,26 @@ if (
     )
 
     const groupRetry = i18n.t('playlist.groupRetryFailed', { count: 2 })
-    await clickControl(`button[aria-label="${groupRetry}"]`)
+    const headerRetry = `button[aria-label="${groupRetry}"]`
+    const groupNotices = () =>
+      [...document.querySelectorAll('[data-download-notice]')].filter((element) =>
+        element.textContent.includes('Fixture failed group item')
+      )
+    if (selectedApp) {
+      // Failures with one cause are retried from their notice, which starts them in one request
+      // of the main process. The header offers its own serial retry once that notice is dismissed.
+      const [notice] = groupNotices()
+      assert(notice)
+      assert(
+        [...notice.querySelectorAll('button')].some(
+          (button) => button.textContent.trim() === groupRetry
+        )
+      )
+      assert.equal(document.querySelector(headerRetry), null)
+      await clickControl('[data-download-notice] button', i18n.t('downloadNotice.dismiss'))
+    }
+    assert.equal(groupNotices().length, 0)
+    await clickControl(headerRetry)
     assert.deepEqual(retryIds(), [firstPicked.id, secondPicked.id, firstGroup.id])
     if (retryStream) {
       const request = boundRetries[2]

@@ -340,7 +340,31 @@ function mcpItemsCallExpectation(baseline) {
   return expected
 }
 
+/** list_subscription_items without a subscriptionId answers now, so its error is gone. */
+function mcpErrorsExpectation(baseline) {
+  const expected = structuredClone(baseline)
+  const mcp = expected[1].find((row) =>
+    row[1].some(([key, value]) => key === 'case' && value === 'mcp')
+  )
+  const errors = fieldValue(mcp, 'errors')[1]
+  const refused = errors.findIndex((error) => {
+    const message = fieldValue(error, 'message')
+    if (!message.startsWith('[')) {
+      return false
+    }
+    // queue_subscription_item still needs the field, but it names itemId as well.
+    const issues = JSON.parse(message)
+    return issues.length === 1 && issues[0].path[0] === 'subscriptionId'
+  })
+  assert(refused >= 0)
+  errors.splice(refused, 1)
+  return expected
+}
+
 export function cutoverExpectation(name, baseline) {
+  if (name === 'native-errors') {
+    return mcpErrorsExpectation(baseline)
+  }
   if (name === 'audit2-mcp') {
     return mcpItemsCallExpectation(baseline)
   }
