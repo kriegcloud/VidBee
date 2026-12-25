@@ -1,5 +1,6 @@
 import { open, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { thinkingDurationHeader } from '@vidbee/ui/lib/thinking-header'
 import { nativeImage, nativeTheme } from 'electron'
 import { z } from 'zod'
 import { artifactsForMessage } from '../../compatibility/shared/agent-markdown'
@@ -9,7 +10,7 @@ import {
   shareCardSourceByline,
   sharePromptUserText
 } from '../../compatibility/shared/types/share-card'
-import { selectedAgentMessages } from '../../shared/agent-chat'
+import { AGENT_WORKSPACE_ID, selectedAgentMessages } from '../../shared/agent-chat'
 import { getAgentChatStore } from '../lib/agent-chat-store'
 import { getPromptRunSnapshot } from '../lib/ai-prompt-runner'
 import { aiStore } from '../lib/ai-store'
@@ -28,13 +29,18 @@ import { getDesktopTaskQueue } from '../lib/task-queue-host'
 import { readTranscriptDetail } from '../lib/transcript-host'
 import { settingsManager } from '../settings.compatibility'
 import { defineMcpTool, mcpExportDirectory, mcpId, mcpLimit, mcpOffset, mcpPage } from './tool'
+import { windowText } from './window-text'
 
 const imageOptions = {
   directory: mcpExportDirectory,
   imageMode: z.enum(['long', 'pages']).default('long'),
   imageCount: z.number().int().min(1).max(50).optional(),
   includeCover: z.boolean().default(true),
-  tagline: z.string().max(200).default('Download. Transcribe locally. Ask AI.')
+  tagline: z
+    .string()
+    .max(200)
+    .optional()
+    .describe('Line at the foot of the image. Left out: the line of the window, in its language.')
 }
 const resultSelector = z.object({
   threadId: mcpId,
@@ -67,11 +73,15 @@ function sourceMetadata(downloadId: string) {
   return {
     title: task.input.title ?? history?.title ?? 'VidBeep',
     coverSrc: task.input.thumbnail ?? history?.thumbnail,
-    source: { url: task.input.url },
+    source: { url: task.input.url, label: windowText('transcript.info.url') },
     byline: shareCardSourceByline(undefined, history?.channel ?? history?.uploader),
     durationMs: task.output?.durationMs ?? undefined
   }
 }
+
+/** A standalone conversation has no media task, so its exports carry no title, cover or source link. */
+const conversationSource = (downloadId: string): Partial<ReturnType<typeof sourceMetadata>> =>
+  downloadId === AGENT_WORKSPACE_ID ? {} : sourceMetadata(downloadId)
 
 /** Read one owned assistant reply, including its cited artifacts. Skill runs stay listed but are not exportable. */
 function resolveSkillResult(input: z.output<typeof resultSelector>) {
@@ -88,27 +98,38 @@ function resolveSkillResult(input: z.output<typeof resultSelector>) {
     throw new Error('A non-empty assistant reply is required')
   }
   const run = thread.runs.find((item) => item.id === message.runId)
-  if (run && run.status !== 'completed') {
-    throw new Error('Wait for this assistant reply to complete before exporting')
+  // The window also exports what a stopped or failed run had written.
+  if (run?.status === 'running') {
+    throw new Error('Wait until this reply is finished, or stop it, before exporting')
   }
-  const prompt = aiStore.getSnapshot().prompts.find((item) => item.name === thread.promptId)
+  const { prompts } = aiStore.getSnapshot()
+  const prompt = prompts.find((item) => item.name === thread.promptId)
+  const promptTitle = prompt
+    ? aiPromptLabel(prompt, windowText)
+    : windowText('transcript.promptHistoryChat')
+  const source = conversationSource(thread.downloadId)
   const artifacts = artifactsForMessage(
     thread.artifacts,
     message.text,
     selectedAgentMessages({ ...thread, leafId: message.id }).map((item) => item.runId)
   )
   return {
-    ...sourceMetadata(thread.downloadId),
+    ...source,
+    fileTitle: `${source.title ?? 'VidBeep'} ${promptTitle}`,
     markdown: message.text,
-    promptTitle: prompt ? aiPromptLabel(prompt) : 'Agent',
+    promptTitle,
     threadId: thread.id,
     messageId: message.id,
     runId: run?.id,
     artifacts,
     thinkingLabel: message.thinkingMs
-      ? `Thought for ${Math.round(message.thinkingMs / 1000)} seconds`
+      ? thinkingDurationHeader(windowText, false, message.thinkingMs)
       : undefined,
-    userText: sharePromptUserText(thread.messages, message.id, prompt?.name)
+    userText: sharePromptUserText(thread.messages, message.id, promptTitle, prompt?.name),
+    userSkills: prompts.map((item) => ({
+      name: item.name,
+      label: aiPromptLabel(item, windowText)
+    }))
   }
 }
 
@@ -157,10 +178,15 @@ export function createMcpExportTools() {
   return [
     defineMcpTool(
       'list_skill_results',
-      'Discover saved one-shot skills and assistant replies on a media item. Results include selectors, completion status and available export formats. New/custom skills are supported automatically.',
-      z.object({ downloadId: mcpId, offset: mcpOffset, limit: mcpLimit }),
+      'List the saved assistant replies and skill runs of a media task or, without downloadId, the replies of all standalone conversations. Pass the selector of an agent_reply to export_skill_result or export_mermaid_diagram. Entries of kind skill come from start_ai_prompt: read them with get_ai_prompt_run; their formats are empty because they cannot be exported.',
+      z.object({
+        downloadId: mcpId.default(AGENT_WORKSPACE_ID),
+        offset: mcpOffset,
+        limit: mcpLimit
+      }),
       ({ downloadId, offset, limit }) => {
-        sourceMetadata(downloadId)
+        // Refuse an unknown media task instead of answering with an empty list.
+        conversationSource(downloadId)
         const results: SkillResultSummary[] = []
         for (const prompt of aiStore.getSnapshot().prompts) {
           const run = getPromptRunSnapshot(downloadId, prompt.name)
@@ -169,12 +195,12 @@ export function createMcpExportTools() {
           }
           results.push({
             kind: 'skill',
-            title: aiPromptLabel(prompt),
+            title: aiPromptLabel(prompt, windowText),
             selector: { downloadId, promptId: prompt.name },
             status: run.status,
             characters: run.text.length,
             updatedAt: run.updatedAt,
-            formats: ['md', 'pdf', 'png']
+            formats: []
           })
         }
         const store = getAgentChatStore()
@@ -195,7 +221,7 @@ export function createMcpExportTools() {
               status: run?.status ?? 'completed',
               characters: message.text.length,
               updatedAt: run?.updatedAt ?? message.createdAt,
-              formats: ['md', 'pdf', 'png']
+              formats: run?.status === 'running' ? [] : ['md', 'pdf', 'png']
             })
           }
         }
@@ -209,7 +235,7 @@ export function createMcpExportTools() {
     ),
     defineMcpTool(
       'export_skill_result',
-      'Export one assistant reply as Markdown, PDF or a branded PNG share image. Requires threadId and an optional messageId from an agent_reply in list_skill_results. downloadId+promptId skill records are not exportable: their screenshots are text placeholders. Embedded screenshots, source links and attribution match Desktop. PNG supports long posters or paginated images. Writes unique files to an optional absolute directory or library/Exports without dialogs.',
+      'Export one assistant reply, also a stopped or failed one, of any conversation as Markdown, PDF or a branded PNG share image. Requires threadId and an optional messageId from an agent_reply in list_skill_results. downloadId+promptId skill records are not exportable: their screenshots are text placeholders. Embedded screenshots, source links and attribution match Desktop. PNG supports long posters or paginated images. Writes unique files to an optional absolute directory or library/Exports without dialogs.',
       resultSelector.extend({ format: z.enum(['md', 'pdf', 'png']), ...imageOptions }),
       async (input, signal) => {
         const result = resolveSkillResult(input)
@@ -226,18 +252,15 @@ export function createMcpExportTools() {
               runId: result.runId,
               thinkingLabel: result.thinkingLabel,
               userText: result.userText,
-              tagline: input.tagline
+              userSkills: result.userSkills,
+              tagline: input.tagline ?? windowText('transcript.promptShareTagline')
             },
-            `${result.title} ${result.promptTitle}`,
+            result.fileTitle,
             input,
             signal
           )
         }
-        const outputPath = await libraryExportPath(
-          `${result.title} ${result.promptTitle}`,
-          input.format,
-          input.directory
-        )
+        const outputPath = await libraryExportPath(result.fileTitle, input.format, input.directory)
         if (input.format === 'pdf') {
           await writeMarkdownPdf(outputPath, { ...result, title: result.title }, signal, false)
         } else {
@@ -258,11 +281,12 @@ export function createMcpExportTools() {
     ),
     defineMcpTool(
       'export_mermaid_diagram',
-      "Export one Mermaid diagram from a completed assistant reply as PNG (default), JPG, SVG or MMD source. Requires threadId; messageId defaults to the latest non-empty reply in the selected branch. diagramIndex is zero-based in Markdown display order, including lists and blockquotes. theme defaults to Desktop's current light/dark theme. Renders with the same Pele plugin and raster exporter as Streamdown; raster edges are capped at 4096 pixels. Returns the saved path, bytes, diagram count and image dimensions. Writes a unique file under library/Exports using a private hidden window, with cancellation and no dialogs or clipboard access.",
+      "Export one Mermaid diagram from a finished, stopped or failed assistant reply as PNG (default), JPG, SVG or MMD source. Requires threadId; messageId defaults to the latest non-empty reply in the selected branch. diagramIndex is zero-based in Markdown display order, including lists and blockquotes. theme defaults to Desktop's current light/dark theme. Renders with the same Pele plugin and raster exporter as Streamdown; raster edges are capped at 4096 pixels. Returns the saved path, bytes, diagram count and image dimensions. Writes a unique file to an optional absolute directory or library/Exports using a private hidden window, with cancellation and no dialogs or clipboard access.",
       resultSelector.extend({
         diagramIndex: z.number().int().nonnegative().default(0),
         format: z.enum(['png', 'jpg', 'svg', 'mmd']).default('png'),
-        theme: z.enum(['light', 'dark']).optional()
+        theme: z.enum(['light', 'dark']).optional(),
+        directory: mcpExportDirectory
       }),
       async (input, signal) => {
         const result = resolveSkillResult(input)
@@ -291,8 +315,9 @@ export function createMcpExportTools() {
             : await exportMermaidDiagram({ source, format: input.format, theme }, signal)
         signal.throwIfAborted()
         const outputPath = await libraryExportPath(
-          `${result.title} diagram ${input.diagramIndex + 1}`,
-          input.format
+          `${result.title ?? 'VidBeep'} diagram ${input.diagramIndex + 1}`,
+          input.format,
+          input.directory
         )
         const file = await open(outputPath, 'wx')
         let complete = false
@@ -347,7 +372,7 @@ export function createMcpExportTools() {
           sourceByline: source.byline,
           durationMs: source.durationMs,
           coverSrc: options.includeCover ? source.coverSrc : undefined,
-          tagline: options.tagline,
+          tagline: options.tagline ?? windowText('transcript.promptShareTagline'),
           quote: {
             startMs: first.startMs,
             endMs: last.endMs,

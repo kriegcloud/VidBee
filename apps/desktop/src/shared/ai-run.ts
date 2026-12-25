@@ -11,7 +11,7 @@ import { recordFunction } from './RecordFunction.js'
 
 const $I = $DesktopId.create('shared/ai-run')
 
-import { type AiPromptErrorCode, type AiPromptRunSnapshot, AiPromptRunStatus } from './ai-types'
+import { AiPromptErrorCode, type AiPromptRunSnapshot, AiPromptRunStatus } from './ai-types'
 
 const TERMINAL_PROMPT_RUN_STATUSES = HS.fromIterable<AiPromptRunStatus>([
   'completed',
@@ -27,6 +27,10 @@ const CONNECTION_ERROR_DETAIL =
 const CLOUD_CONNECTION_DETAIL =
   'Could not reach VidBee Cloud. Check your internet connection, then try again.'
 const INCOMPLETE_STREAM_PATTERN = /stream ended without finish_reason/i
+const INTERRUPTED_PATTERN =
+  /connection stopped before the response finished|reached its output limit/i
+const CLOUD_SERVICE_PATTERN =
+  /Cloud AI provider (?:rejected|does not support)|configured Cloud AI model is unavailable/i
 
 /**
  * Empty snapshot used before the first run of a prompt.
@@ -422,6 +426,74 @@ export const aiPromptErrorNeedsProviderSettings = (code: AiPromptErrorCode | nul
   code === 'network' ||
   code === 'empty-output' ||
   code === 'unknown'
+
+/** Why an AI run failed, as the window explains it to the user.
+ *
+ * **Example** (Reject invalid AiFailureCause input)
+ *
+ * ```ts
+ * import { strictEqual } from 'node:assert'
+ * import * as S from 'effect/Schema'
+ * import { AiFailureCause } from './ai-run.js'
+ * strictEqual(S.is(AiFailureCause)(Symbol.for('invalid-model')), false)
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const AiFailureCause = LiteralKit([
+  'cloud-service',
+  'interrupted',
+  ...AiPromptErrorCode.literals
+]).pipe(
+  $I.annoteSchema('AiFailureCause', {
+    description: 'Cause of a failed AI run, including the two causes read from its message.'
+  })
+)
+/** Schema-derived cause of a failed AI run.
+ * @category type-level
+ * @since 0.0.0
+ */
+export type AiFailureCause = typeof AiFailureCause.Type
+
+/**
+ * Find the cause of a failed run. A message about the Cloud service or an interrupted reply says
+ * more than the saved code.
+ *
+ * @param failure Error text, saved code, and whether the run used VidBee Cloud.
+ *
+ * **Example** (An interrupted reply keeps its own cause)
+ *
+ * ```ts
+ * import { strictEqual } from 'node:assert'
+ * import { aiFailureCause } from './ai-run.js'
+ * strictEqual(
+ *   aiFailureCause({
+ *     error: 'The model reached its output limit',
+ *     errorCode: 'network',
+ *     usingCloud: false
+ *   }),
+ *   'interrupted'
+ * )
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const aiFailureCause = (failure: {
+  error?: string | null
+  errorCode?: AiPromptErrorCode | null
+  usingCloud: boolean
+}): AiFailureCause => {
+  const error = failure.error ?? ''
+  if (failure.usingCloud && CLOUD_SERVICE_PATTERN.test(error)) {
+    return 'cloud-service'
+  }
+  if (isIncompleteAiStreamError(error) || INTERRUPTED_PATTERN.test(error)) {
+    return 'interrupted'
+  }
+  return failure.errorCode ?? classifyAiPromptErrorBody(error)
+}
 
 /** Record contract for idlePromptRunSnapshot. structural for legacy construction.
  * @category ports

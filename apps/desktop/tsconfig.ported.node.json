@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/shared/TroubleshootMessage.model.ts",
     "src/main/lib/SavedKeyOrigin.model.ts",
     "src/main/lib/events/DesktopEventLog.layer.ts",
     "src/main/lib/events/DesktopEventLog.service.ts",

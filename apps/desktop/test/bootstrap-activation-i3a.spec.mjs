@@ -2266,8 +2266,10 @@ test('activated automatic skills peek without acquisition and MCP result discove
         'lib/agent-chat-runner': 'skillRunner',
         'lib/ai-prompt-runner': 'skillSnapshots',
         'lib/share-capture-window': 'captureImages',
-        'lib/share-image-split': 'splitImages'
+        'lib/share-image-split': 'splitImages',
+        'mcp/window-text': 'windowTexts'
       }
+      providers.windowTexts = { windowText: (key) => key }
       providers.skillRunner = {
         openAgentThread: (id, skill) => {
           calls.push(['open', id, skill])
@@ -2346,12 +2348,18 @@ test('activated automatic skills peek without acquisition and MCP result discove
       expect(f.ref.getDesktopTaskQueueRef()).toBe(q)
       expect(f.counts().routers).toBe(1)
       expect(f.counts().legacyQueues).toBe(revision ? 1 : 0)
-      return { calls, result, reads }
+      const formats = result.items.map((item) => item.formats)
+      const items = result.items.map(({ formats: _formats, ...item }) => item)
+      return { calls, result: { ...result, items }, reads, formats }
     } finally {
       await f.close()
     }
   }
-  expect(await run()).toStrictEqual(await run('f28d553c'))
+  const { formats, ...current } = await run()
+  const { formats: _offered, ...frozen } = await run('f28d553c')
+  expect(current).toStrictEqual(frozen)
+  // The frozen list offered exports of skill runs that the export tool refuses.
+  expect(formats).toEqual([[], [], []])
 })
 
 for (const family of ['history', 'local-import', 'library', 'queue']) {
@@ -2759,7 +2767,18 @@ test('activated MCP AI source lookup and directory peeks reuse the IPC queue wit
       ]
       providers.extraFiles = {
         'lib/agent-chat-runner': 'aiRunner',
-        'lib/ai-prompt-runner': 'promptRunner'
+        'lib/ai-prompt-runner': 'promptRunner',
+        'lib/agent-artifacts': 'unused',
+        'lib/agent-composer': 'unused',
+        'lib/agent-image-attachments': 'unused',
+        'lib/cloud-device': 'unused'
+      }
+      providers.unused = {
+        copyAgentArtifact: undefined,
+        dislikeCloudResult: undefined,
+        getAgentComposerOptions: undefined,
+        importAgentImageFiles: undefined,
+        resolveAgentImageFile: undefined
       }
       providers.aiRunner = {
         createAgentThread: (id) => {
@@ -2836,7 +2855,8 @@ test('activated MCP AI source lookup and directory peeks reuse the IPC queue wit
       await f.close()
     }
   }
-  expect(await run()).toEqual(await run('f28d553c'))
+  // The current tool adds fields to the state of a conversation; the frozen ones stay.
+  expect(await run()).toMatchObject(await run('f28d553c'))
 })
 
 for (const published of [false, true]) {

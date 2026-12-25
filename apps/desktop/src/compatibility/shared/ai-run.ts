@@ -2,6 +2,8 @@ import * as O from 'effect/Option'
 import * as Native from '../../shared/ai-run'
 import {
   AI_PROMPT_RECOVERY_DELAYS_MS as ReexportAI_PROMPT_RECOVERY_DELAYS_MS,
+  type AiFailureCause as ReexportAiFailureCause,
+  aiFailureCause as ReexportaiFailureCause,
   aiPromptErrorNeedsProviderSettings as ReexportaiPromptErrorNeedsProviderSettings,
   type ClassifyAiPromptErrorInput as ReexportClassifyAiPromptErrorInput,
   type FormatAiPromptErrorInput as ReexportFormatAiPromptErrorInput,
@@ -18,6 +20,8 @@ import {
 
 export {
   ReexportAI_PROMPT_RECOVERY_DELAYS_MS as AI_PROMPT_RECOVERY_DELAYS_MS,
+  type ReexportAiFailureCause as AiFailureCause,
+  ReexportaiFailureCause as aiFailureCause,
   ReexportaiPromptErrorNeedsProviderSettings as aiPromptErrorNeedsProviderSettings,
   type ReexportClassifyAiPromptErrorInput as ClassifyAiPromptErrorInput,
   type ReexportFormatAiPromptErrorInput as FormatAiPromptErrorInput,

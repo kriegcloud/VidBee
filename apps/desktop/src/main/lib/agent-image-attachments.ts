@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import type { ImageContent } from '@earendil-works/pi-ai'
-import { BrowserWindow, dialog, nativeImage } from 'electron'
+import { app, BrowserWindow, dialog, nativeImage } from 'electron'
 import {
   AGENT_MAX_MESSAGE_IMAGES,
   type AgentImageAttachment,
@@ -16,6 +17,34 @@ const MAX_IMAGE_EDGE = 2048
 // Cloud accepts a base64 image URL of at most 2.8 MB.
 const MAX_IMAGE_BYTES = 2_000_000
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp']
+
+/** Folders that no caller without a file picker may read from. */
+const privateFolders = () => [
+  ...['.ssh', '.aws', '.gnupg'].map((name) => path.join(homedir(), name)),
+  app.getPath('userData')
+]
+
+/**
+ * Check an image path that did not come from the file picker, and return its real location. Only a
+ * regular image file outside the private folders passes; a link does not.
+ */
+export async function resolveAgentImageFile(file: string): Promise<string> {
+  if (!IMAGE_EXTENSIONS.includes(path.extname(file).slice(1).toLowerCase())) {
+    throw new Error(`Choose a ${IMAGE_EXTENSIONS.join(', ')} file: ${file}`)
+  }
+  const info = await lstat(file).catch(() => null)
+  if (!info?.isFile()) {
+    throw new Error(`Expected an existing regular file, not a link or directory: ${file}`)
+  }
+  const resolved = await realpath(file)
+  const folders = await Promise.all(
+    privateFolders().map((folder) => realpath(folder).catch(() => folder))
+  )
+  if (folders.some((folder) => resolved.startsWith(`${folder}${path.sep}`))) {
+    throw new Error(`This folder is private: ${file}`)
+  }
+  return resolved
+}
 
 /** Decode and normalize selected image files before they can enter model requests. */
 export async function importAgentImageFiles(
