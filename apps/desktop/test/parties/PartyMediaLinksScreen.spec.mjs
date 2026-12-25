@@ -328,7 +328,8 @@ it.live('leaves text fields and dialogs alone and routes other links safely', ()
       expect(fixture.navigate).toHaveBeenCalledExactlyOnceWith({
         to: '/parties/$partyId',
         params: { partyId: 'band' },
-        search: { link: 'https://www.instagram.com/northline/' }
+        search: { link: 'https://www.instagram.com/northline/' },
+        resetScroll: false
       })
     )
     paste('https://www.youtube.com/playlist?list=PL123')

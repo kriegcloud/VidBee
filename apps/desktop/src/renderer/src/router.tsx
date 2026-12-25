@@ -16,6 +16,7 @@ import {
 import { reportRendererError } from './components/error/report-renderer-error'
 import { DesktopChromeContext } from './desktop-chrome'
 import { logger } from './lib/logger'
+import { scrollToTopSelectors } from './lib/scroll-areas'
 import { validateTranscriptTabSearch } from './lib/transcript-tab-search'
 import { transcriptRouteTransitionTypes } from './lib/transcript-view-transition'
 import { Home } from './pages/Home'
@@ -215,7 +216,8 @@ export const desktopRouter = createRouter({
         toPath: info.toLocation.pathname
       })
   },
-  scrollRestoration: true
+  scrollRestoration: true,
+  scrollToTopSelectors
 })
 
 declare module '@tanstack/react-router' {

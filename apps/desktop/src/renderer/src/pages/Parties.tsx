@@ -709,7 +709,13 @@ function PartyDetail({
   const handleAccountsOpen = (open: boolean) => {
     setAccountsOpen(open)
     if (!open && link) {
-      void navigate({ to: '/parties/$partyId', params: { partyId }, search: {}, replace: true })
+      void navigate({
+        to: '/parties/$partyId',
+        params: { partyId },
+        search: {},
+        replace: true,
+        resetScroll: false
+      })
     }
   }
   const refreshParty = () => {

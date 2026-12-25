@@ -85,6 +85,7 @@ function useTranscriptRouteNavigation() {
     (tab: string, threadId: string | null) => {
       void navigate({
         replace: true,
+        resetScroll: false,
         state: true,
         search: transcriptTabSearch(tab, threadId),
         to: '/downloads/$downloadId/transcript'

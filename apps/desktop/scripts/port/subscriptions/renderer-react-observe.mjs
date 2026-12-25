@@ -124,6 +124,7 @@ export async function observe(mutation) {
       foundationEvents: ipcEvents,
       foundationClients: { app: { getVersion: async () => 'fixture' } }
     },
+    './lib/scroll-areas': { MAIN_SCROLL_AREA: 'main' },
     './lib/transcript-playback': {
       isTranscriptDetailPathname: () => false,
       shouldShowPlaybackBar: () => false,

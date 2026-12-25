@@ -1219,6 +1219,15 @@ const shiftPartyLinkSite = shiftSite([
   [`${rendererRoot}pages/ImageDetail.tsx`, 1, 169, 3],
   [`${rendererRoot}pages/ImageDetail.tsx`, 170, 99_999, 4],
 ]);
+// 2026-12-25 (fix/ui-qa-shell): the window state events in the main process and the scroll
+// container ids in the layout and on the Settings page. The existing calls did not change.
+const shiftAppFrameSite = shiftSite([
+  [mainSite, 1, 589, 5],
+  [mainSite, 590, 99_999, 7],
+  [layoutSite, 1, 99_999, 1],
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 59, 230, 1],
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 231, 99_999, 4],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1656,13 +1665,17 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
             expectedRow = {
               ...expectedRow,
               wire: shiftMappingQueueSite(expectedRow.wire),
-              producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
+              producer: uniqueSorted(
+                A.map(expectedRow.producer, (site) => shiftAppFrameSite(shiftPartySite(shiftMappingQueueSite(site))))
+              ),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftPartyLinkSite(
-                    shiftGroupSelectionSite(
-                      shiftThumbnailSite(
-                        shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                  shiftAppFrameSite(
+                    shiftPartyLinkSite(
+                      shiftGroupSelectionSite(
+                        shiftThumbnailSite(
+                          shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                        )
                       )
                     )
                   )

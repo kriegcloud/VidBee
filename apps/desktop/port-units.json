@@ -1850,6 +1850,18 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/error/RouteErrorPage.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/error/report-renderer-error.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/feedback/FeedbackLinks.tsx",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -2841,6 +2853,12 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/prompt-markdown.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/scroll-areas.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["web"]
