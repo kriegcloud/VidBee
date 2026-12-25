@@ -1,5 +1,5 @@
 import { Scissors, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FailureCode } from '../../../../shared/Parties.model'
 import {
@@ -8,6 +8,7 @@ import {
   type Dashboard,
   type Edit,
   inspectCaption,
+  textLimits,
   wholeImage
 } from '../../../../shared/PartyCuration.model'
 import { Button } from '../../components/ui/button'
@@ -22,7 +23,7 @@ import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyQualityPreflight, qualityWarnings } from './PartyQualityPreflight'
 import { failureCode, fileName, usePartyQuery } from './PartyQueries'
-import { PartyDialogContent, PartyError } from './PartyUI'
+import { PartyDialogContent, PartyError, TooLong } from './PartyUI'
 
 type Row = Dashboard['rows'][number]
 const profiles = ['h3', 'krea'] as const
@@ -46,12 +47,14 @@ function usePreview(data: Dashboard, itemId: string, crop: Crop, enabled = true)
     itemId,
     crop
   }
-  return usePartyQuery(
+  const preview = usePartyQuery(
     JSON.stringify(request),
     data.revision,
     async () => (await partyClient())['Parties.PreviewCrop'](request),
     enabled
   )
+  // A decision stores the digest of this image, so a failed read shows and saves none.
+  return { ...preview, data: preview.error ? undefined : preview.data }
 }
 
 const referenceLimit = 3
@@ -126,6 +129,25 @@ function Editor({
   )
   const [trigger, setTrigger] = useState(data.trigger)
   const [use, setUse] = useState(data.use)
+  const limits = useId()
+  const tooLong =
+    trigger.length > textLimits.trigger ||
+    [use, edit.session, edit.framing, edit.outfit, edit.notes].some(
+      (text) => text.length > textLimits.label
+    ) ||
+    profiles.some((key) => edit[key].length > textLimits.caption)
+  /** The text stays in the field. Name the limit there and mark the field for assistive tools. */
+  const limited = (key: string, value: string, limit: number) => {
+    const id = `${limits}-${key}`
+    const over = value.length > limit
+    return {
+      field: { 'aria-describedby': over ? id : undefined, 'aria-invalid': over },
+      error: <TooLong id={id} limit={limit} value={value} />
+    }
+  }
+  const triggerLimit = limited('trigger', trigger, textLimits.trigger)
+  const useLimit = limited('use', use, textLimits.label)
+  const notesLimit = limited('notes', edit.notes, textLimits.label)
   const [referenceIds, setReferenceIds] = useState<string[]>([])
   const references = changed
     ? []
@@ -249,37 +271,43 @@ function Editor({
           <label>
             {t('curation.trigger')}
             <Input
-              maxLength={64}
+              {...triggerLimit.field}
               onChange={(e) => {
                 onDirty(true)
                 setTrigger(e.target.value)
               }}
               value={trigger}
             />
+            {triggerLimit.error}
           </label>
           <label>
             {t('curation.intended')}
             <Input
-              maxLength={160}
+              {...useLimit.field}
               onChange={(e) => {
                 onDirty(true)
                 setUse(e.target.value)
               }}
               value={use}
             />
+            {useLimit.error}
           </label>
         </fieldset>
         <fieldset aria-label={t('curation.imageDetails')} className="party-review-fields">
-          {(['session', 'framing', 'outfit'] as const).map((key) => (
-            <label key={key}>
-              {t(`curation.${key}`)}
-              <Input
-                maxLength={160}
-                onChange={(e) => update({ [key]: e.target.value })}
-                value={edit[key]}
-              />
-            </label>
-          ))}
+          {(['session', 'framing', 'outfit'] as const).map((key) => {
+            const { field, error } = limited(key, edit[key], textLimits.label)
+            return (
+              <label key={key}>
+                {t(`curation.${key}`)}
+                <Input
+                  {...field}
+                  onChange={(e) => update({ [key]: e.target.value })}
+                  value={edit[key]}
+                />
+                {error}
+              </label>
+            )
+          })}
           <label>
             {t('curation.angle')}
             <select onChange={(e) => update({ angle: e.target.value })} value={edit.angle}>
@@ -294,6 +322,7 @@ function Editor({
         </fieldset>
         {profiles.map((key) => {
           const { bytes, limit, issue } = inspectCaption({ profile: key, text: edit[key], trigger })
+          const { field, error } = limited(key, edit[key], textLimits.caption)
           return (
             <label key={key}>
               <span>
@@ -302,11 +331,12 @@ function Editor({
                 })}
               </span>
               <textarea
-                maxLength={4096}
+                {...field}
                 onChange={(e) => update({ [key]: e.target.value })}
                 rows={3}
                 value={edit[key]}
               />
+              {error}
               <small>
                 {bytes} / {limit} B
                 {issue && (edit[key] || edit.decision === 'train') && (
@@ -319,10 +349,11 @@ function Editor({
         <label>
           {t('curation.notes')}
           <Input
-            maxLength={160}
+            {...notesLimit.field}
             onChange={(e) => update({ notes: e.target.value })}
             value={edit.notes}
           />
+          {notesLimit.error}
         </label>
         <p className="party-muted">{t('curation.check')}</p>
         {(failure || changed) && (
@@ -338,7 +369,7 @@ function Editor({
             )}
             {failure && !changed && (
               <Button
-                disabled={failure.decision !== 'skip' && !measures}
+                disabled={tooLong || (failure.decision !== 'skip' && !measures)}
                 onClick={() => approve(failure.decision)}
                 size="sm"
                 variant="outline"
@@ -348,10 +379,16 @@ function Editor({
             )}
           </div>
         )}
+        {tooLong && (
+          <p className="party-field-error" id={`${limits}-save`}>
+            {t('curation.shorten')}
+          </p>
+        )}
         <div className="party-row party-decisions">
           {(['review', 'skip', 'evaluate', 'train'] as const).map((key) => (
             <Button
-              disabled={changed || (key !== 'skip' && !measures)}
+              aria-describedby={tooLong ? `${limits}-save` : undefined}
+              disabled={changed || tooLong || (key !== 'skip' && !measures)}
               key={key}
               onClick={() => approve(key)}
               size="sm"

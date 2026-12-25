@@ -9,7 +9,21 @@ const $I = $DesktopId.create("shared/PartyCuration.model");
 const count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
   $I.annoteSchema("count", { description: "A non-negative count, revision or timestamp." })
 );
-const label = S.String.check(S.isMaxLength(160)).pipe(
+/**
+ * The most UTF-16 units each kind of curation text can hold. A party name uses the label limit too.
+ *
+ * **Example** (Check a label before saving it)
+ *
+ * ```ts
+ * import { textLimits } from "./PartyCuration.model.js"
+ * export const fits = (text: string) => text.length <= textLimits.label
+ * ```
+ *
+ * @category constants
+ * @since 0.0.0
+ */
+export const textLimits = { label: 160, caption: 4096, trigger: 64 } as const;
+const label = S.String.check(S.isMaxLength(textLimits.label)).pipe(
   $I.annoteSchema("label", { description: "A bounded review label or optional setting." })
 );
 const id = S.NonEmptyString.check(S.isMaxLength(160)).pipe(
@@ -21,7 +35,7 @@ const digest = S.String.check(S.isPattern(/^[0-9a-f]{64}$/)).pipe(
 const percent = S.Int.check(S.isBetween({ minimum: 0, maximum: 100 })).pipe(
   $I.annoteSchema("percent", { description: "An integer percentage on the upright image." })
 );
-const caption = S.String.check(S.isMaxLength(4096)).pipe(
+const caption = S.String.check(S.isMaxLength(textLimits.caption)).pipe(
   $I.annoteSchema("caption", { description: "An editable caption before profile validation." })
 );
 const identity = { partyId: id, generation: count, revision: count };

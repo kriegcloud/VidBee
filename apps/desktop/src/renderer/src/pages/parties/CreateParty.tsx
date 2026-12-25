@@ -1,12 +1,13 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FailureCode, Party, PartyKind } from '../../../../shared/Parties.model'
+import { textLimits } from '../../../../shared/PartyCuration.model'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyDialog } from './PartyMaintenance'
 import { failureCode } from './PartyQueries'
-import { PartyError } from './PartyUI'
+import { PartyError, TooLong } from './PartyUI'
 
 const partyKinds = ['person', 'organization', 'collective'] as const
 
@@ -28,10 +29,12 @@ export function CreateParty({
   const [error, setError] = useState<FailureCode>()
   const [busy, setBusy] = useState(false)
   const request = useRef<{ name: string; kind: PartyKind; id: string } | undefined>(undefined)
+  const nameError = useId()
+  const trimmed = name.trim()
+  const tooLong = trimmed.length > textLimits.label
   const create = async (event: FormEvent) => {
     event.preventDefault()
-    const trimmed = name.trim()
-    if (!trimmed || busy) {
+    if (!trimmed || tooLong || busy) {
       return
     }
     if (request.current?.name !== trimmed || request.current.kind !== kind) {
@@ -60,19 +63,25 @@ export function CreateParty({
           close()
         }
       }}
-      description={link ? t('parties.chooseForLink', { url: link }) : t('parties.createHelp')}
+      description={
+        link
+          ? t('parties.chooseForLink', { url: link.replaceAll('\n', ', ') })
+          : t('parties.createHelp')
+      }
       title={t('parties.create')}
     >
       <form className="party-form" onSubmit={(event) => void create(event)}>
         <label>
           {t('parties.name')}
           <Input
+            aria-describedby={tooLong ? nameError : undefined}
+            aria-invalid={tooLong}
             disabled={busy}
-            maxLength={160}
             onChange={(event) => setName(event.target.value)}
             required
             value={name}
           />
+          <TooLong id={nameError} limit={textLimits.label} value={trimmed} />
         </label>
         <label>
           {t('parties.partyKind')}
@@ -98,7 +107,11 @@ export function CreateParty({
           <Button disabled={busy} onClick={close} type="button" variant="outline">
             {t('parties.cancel')}
           </Button>
-          <Button disabled={busy || !name.trim()} type="submit">
+          <Button
+            aria-describedby={tooLong ? nameError : undefined}
+            disabled={busy || tooLong || !trimmed}
+            type="submit"
+          >
             {t('parties.create')}
           </Button>
         </div>

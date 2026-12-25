@@ -15,6 +15,8 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
     'Parties.PreviewCrop': calls.preview
   })
 }))
+// Posters need the desktop bridge, which this screen does not.
+vi.mock('../../src/renderer/src/hooks/use-local-poster.js', () => ({ useLocalPoster: vi.fn() }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key, values) =>
@@ -266,6 +268,26 @@ it.live(
         expect(picker().disabled).toBe(false)
         expect(retry()).toBeUndefined()
         expect(calls.curate).toHaveBeenCalledTimes(5)
+
+        // A long text stays in the field. Saving waits until it fits.
+        const field = session()
+        change(field, 'x'.repeat(161))
+        yield* until(() => expect(field.getAttribute('aria-invalid')).toBe('true'))
+        expect(field.value).toHaveLength(161)
+        const problem = document.getElementById(field.getAttribute('aria-describedby'))
+        expect(problem.textContent).toBe('parties.tooLong')
+        for (const key of ['review', 'skip', 'evaluate', 'train']) {
+          expect(button(key).disabled).toBe(true)
+        }
+        expect(
+          document.getElementById(button('train').getAttribute('aria-describedby')).textContent
+        ).toBe('curation.shorten')
+        change(field, 'x'.repeat(160))
+        yield* until(() => expect(button('train').disabled).toBe(false))
+        expect(field.getAttribute('aria-invalid')).toBe('false')
+        change(captions()[0], 'x'.repeat(4097))
+        yield* until(() => expect(button('train').disabled).toBe(true))
+        expect(captions()[0].value).toHaveLength(4097)
       })
     ),
   20_000

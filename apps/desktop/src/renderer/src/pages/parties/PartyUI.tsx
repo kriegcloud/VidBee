@@ -1,9 +1,11 @@
 import * as HashSet from 'effect/HashSet'
+import * as MutableHashSet from 'effect/MutableHashSet'
 import type { TFunction } from 'i18next'
-import { FolderInput, Image, Music2, Video, X } from 'lucide-react'
+import { FolderInput, Image, Music2, Play, Video, X } from 'lucide-react'
 import {
   type ComponentProps,
   type ReactNode,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -13,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import type { FailureCode, Origin, Page, Tile } from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
 import { DialogClose, DialogContent } from '../../components/ui/dialog'
+import { useLocalPoster } from '../../hooks/use-local-poster'
 import { toLocalFileSrc } from '../../lib/local-file-src'
 import { fileName } from './PartyQueries'
 
@@ -53,14 +56,22 @@ export function PartyDialogContent({
   )
 }
 
-export function PartyError({ code, retry }: { code?: FailureCode; retry?: () => void }) {
+export function PartyError({
+  code,
+  message,
+  retry
+}: {
+  code?: FailureCode
+  message?: string
+  retry?: () => void
+}) {
   const { t } = useTranslation()
   if (!code) {
     return null
   }
   return (
     <div className="party-notice" role="alert">
-      <span>{t(`parties.error_${code}`)}</span>
+      <span>{message ?? t(`parties.error_${code}`)}</span>
       {retry && (
         <Button onClick={retry} size="sm" variant="outline">
           {t('parties.retry')}
@@ -68,6 +79,16 @@ export function PartyError({ code, retry }: { code?: FailureCode; retry?: () => 
       )}
     </div>
   )
+}
+
+/** Say why a text cannot be saved. The field keeps it, so nothing is lost. */
+export function TooLong({ id, limit, value }: { id: string; limit: number; value: string }) {
+  const { t } = useTranslation()
+  return value.length > limit ? (
+    <span className="party-field-error" id={id} role="alert">
+      {t('parties.tooLong', { limit, length: value.length })}
+    </span>
+  ) : null
 }
 
 export function PartyPageFooter<A>({
@@ -211,6 +232,51 @@ export function PartyCover({
   )
 }
 
+/** Videos without a poster in this window. Asking again on every scroll would only repeat it. */
+const failedPosters = MutableHashSet.empty<string>()
+
+function VideoPoster({ path }: { path: string }) {
+  const place = useRef<HTMLSpanElement>(null)
+  const [visible, setVisible] = useState(false)
+  const [failed, setFailed] = useState(() => MutableHashSet.has(failedPosters, path))
+  // A tile that leaves the screen sends no request, and the answer to an earlier one is ignored.
+  const poster = useLocalPoster(visible && !failed ? { directory: null, filePath: path } : null)
+  const settled = failed || !!poster
+  useEffect(() => {
+    const target = place.current
+    if (settled || !target) {
+      return
+    }
+    const observer = new IntersectionObserver((entries) =>
+      setVisible(entries.some((entry) => entry.isIntersecting))
+    )
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [settled])
+  const fail = () => {
+    MutableHashSet.add(failedPosters, path)
+    setFailed(true)
+  }
+  useEffect(() => {
+    if (poster === null) {
+      MutableHashSet.add(failedPosters, path)
+      setFailed(true)
+    }
+  }, [poster, path])
+  return (
+    <span className="party-tile-poster" ref={place}>
+      {poster && !failed ? (
+        <>
+          <img alt="" decoding="async" onError={fail} src={poster} />
+          <Play className="party-tile-play" size={16} />
+        </>
+      ) : (
+        <Video size={22} />
+      )}
+    </span>
+  )
+}
+
 export function TilePreview({ item }: { item: Tile }) {
   const [failed, setFailed] = useState<string>()
   const Icon = item.kind === 'video' ? Video : item.kind === 'audio' ? Music2 : Image
@@ -224,6 +290,8 @@ export function TilePreview({ item }: { item: Tile }) {
           onError={() => setFailed(item.path)}
           src={toLocalFileSrc(item.path)}
         />
+      ) : item.kind === 'video' && item.path ? (
+        <VideoPoster key={item.path} path={item.path} />
       ) : (
         <Icon size={22} />
       )}
@@ -283,12 +351,17 @@ interface FileSelection {
 export function PartyGallery({
   items,
   shown,
+  busy,
+  stale,
   onOpen,
   selection,
   children
 }: {
   items?: readonly Tile[]
   shown?: string
+  busy?: boolean
+  /** The items answer an earlier search or filter. Show them, but take no action on them. */
+  stale?: boolean
   onOpen: (item: Tile, trigger: HTMLButtonElement) => void
   selection?: FileSelection
   children: ReactNode
@@ -340,7 +413,11 @@ export function PartyGallery({
 
   return (
     <>
-      <ul className={shown ? 'party-gallery party-gallery-compact' : 'party-gallery'}>
+      <ul
+        aria-busy={busy}
+        className={shown ? 'party-gallery party-gallery-compact' : 'party-gallery'}
+        inert={stale}
+      >
         {items?.map((item) => {
           const checked = HashSet.has(selected, item.id)
           return (
