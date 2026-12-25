@@ -6,6 +6,7 @@ import type { TaskQueueAPI } from '@vidbee/task-queue-legacy'
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as MutableHashSet from 'effect/MutableHashSet'
 import * as Option from 'effect/Option'
+import { browserRoute } from '../../../shared/PartySourceUrls.model'
 import { deviceFromStamp, probePhysicalFile } from '../parties/PartyFilesNode'
 
 export const instagramDownloadKey = (url: string, category: string, count: number): string =>
@@ -43,8 +44,61 @@ export interface IndexedPath {
 }
 const maxMemberPaths = MAX_GALLERY_REPORT_PATHS
 
+export interface OnlyFansFileItem {
+  readonly id: string
+  readonly downloaded: boolean
+}
+export interface OnlyFansFileEvidence {
+  id: string
+  state: 'present' | 'missing' | 'unverified' | 'unavailable' | 'never' | 'active'
+  path?: string
+}
+interface Receipts {
+  active: boolean
+  /** Completed tasks, the newest first. */
+  readonly completed: Readonly<Task>[]
+}
+type IndexedPaths = (task: Readonly<Task>) => Promise<readonly IndexedPath[]>
+const maxFileChecks = 8
+
+const canonicalProfile = (url: string): string => browserRoute(url)?.profileUrl ?? url
+const hasSavedPath = (task: Readonly<Task>): boolean =>
+  Boolean(task.output?.filePath) && (task.output?.size ?? 0) > 0
+
+/** Read the queue once for every requested media ID, whatever folder or replacement saved it. */
+const browserReceipts = (
+  queue: Pick<TaskQueueAPI, 'list'>,
+  profileUrl: string,
+  ids: Iterable<string>
+) => {
+  const profile = canonicalProfile(profileUrl)
+  const found = MutableHashMap.empty<string, Receipts>()
+  for (const id of ids) {
+    MutableHashMap.set(found, id, { active: false, completed: [] })
+  }
+  for (const task of queue.list({ limit: Number.MAX_SAFE_INTEGER }).tasks) {
+    const { onlyFansProfile: source, onlyFansMediaId: id } = task.input.options ?? {}
+    if (typeof source !== 'string' || typeof id !== 'string') {
+      continue
+    }
+    const receipts = Option.getOrUndefined(MutableHashMap.get(found, id))
+    if (receipts === undefined || (source !== profile && canonicalProfile(source) !== profile)) {
+      continue
+    }
+    if (task.status === 'completed') {
+      receipts.completed.push(task)
+    } else if (task.status !== 'failed' && task.status !== 'cancelled') {
+      receipts.active = true
+    }
+  }
+  for (const [, { completed }] of found) {
+    completed.sort((a, b) => b.enteredStatusAt - a.enteredStatusAt || (a.id < b.id ? 1 : -1))
+  }
+  return found
+}
+
 /** A session cache of path observations. The worker only reads the queue and filesystem. */
-export const makeDownloadReconciliation = (probe = probePhysicalFile) => {
+export const makeDownloadReconciliation = (probe = probePhysicalFile, verificationMs = 30_000) => {
   const devices = MutableHashMap.empty<string, bigint>()
   const known = MutableHashMap.empty<string, { task: Readonly<Task>; state: State }>()
   const bySource = MutableHashMap.empty<string, MutableHashSet.MutableHashSet<string>>()
@@ -55,7 +109,9 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile) => {
     task: Readonly<Task>,
     home: string,
     signal?: AbortSignal,
-    indexedPaths: readonly IndexedPath[] = []
+    indexedPaths: readonly IndexedPath[] = [],
+    deadline?: AbortSignal,
+    cacheDevice = true
   ): Promise<State> => {
     const output = task.output
     if (task.status !== 'completed' || !output?.filePath || output.size <= 0) {
@@ -85,16 +141,18 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile) => {
       if (signal !== undefined) {
         await delay(20, undefined, { signal })
       }
+      deadline?.throwIfAborted()
       const expected =
-        Option.getOrUndefined(MutableHashMap.get(devices, path)) ??
-        Option.getOrUndefined(MutableHashMap.get(stamped, path))
+        Option.getOrUndefined(MutableHashMap.get(stamped, path)) ??
+        Option.getOrUndefined(MutableHashMap.get(devices, path))
       const result = await probe(path, expected, home)
+      deadline?.throwIfAborted()
       if (result.state === 'missing') {
         return 'missing'
       }
       if (result.state !== 'present') {
         uncertain = true
-      } else if (expected === undefined || expected === result.device) {
+      } else if (cacheDevice && (expected === undefined || expected === result.device)) {
         // Another number may be the same drive after a restart, or a stray file in the
         // empty mount folder of an unplugged one. Never let it confirm a later deletion.
         MutableHashMap.set(devices, path, result.device)
@@ -154,7 +212,166 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile) => {
     }
     return missing
   }
-  return { inspect, step, isMissing }
+
+  /** Check every copy of one media item. A copy that is here outweighs copies that are gone. */
+  const inspectCopies = async (
+    completed: readonly Readonly<Task>[],
+    home: string,
+    indexedPaths: IndexedPaths,
+    deadline: AbortSignal
+  ): Promise<{ state: State | 'unverified'; path?: string }> => {
+    const checked = MutableHashSet.empty<string>()
+    let state: State | 'unverified' = 'unverified'
+    let recorded: string | undefined
+    for (const task of completed) {
+      const path = task.output?.filePath
+      // The newest receipt speaks for a path that was saved more than once.
+      if (!(path && hasSavedPath(task)) || MutableHashSet.has(checked, path)) {
+        continue
+      }
+      MutableHashSet.add(checked, path)
+      deadline.throwIfAborted()
+      // A file in a disconnected mount folder cannot establish the saved device.
+      let copy = await inspect(task, home, undefined, [], deadline, false)
+      if (copy !== 'present') {
+        // Only an absent file needs the library, which knows the drive that held it.
+        deadline.throwIfAborted()
+        const paths = await indexedPaths(task)
+        deadline.throwIfAborted()
+        copy = paths.length === 0 ? copy : await inspect(task, home, undefined, paths, deadline)
+      }
+      if (copy === 'present') {
+        const file =
+          path === task.output?.collectionSummary?.manifestPath
+            ? task.output.memberPaths?.[0]
+            : path
+        return file === undefined ? { state: copy } : { state: copy, path: file }
+      }
+      if (state !== 'unavailable') {
+        if (recorded === undefined || copy === 'unavailable') {
+          recorded = path
+        }
+        state = copy
+      }
+    }
+    return recorded ? { state, path: recorded } : { state }
+  }
+
+  /** Answer from the queue and the recorded paths alone, without waiting for the background pass. */
+  const verifyOnlyFans = async (
+    queue: Pick<TaskQueueAPI, 'list'>,
+    profileUrl: string,
+    items: readonly OnlyFansFileItem[],
+    home: string,
+    indexedPaths: IndexedPaths
+  ): Promise<OnlyFansFileEvidence[]> => {
+    const downloaded = MutableHashMap.empty<string, boolean>()
+    for (const item of items) {
+      const earlier = Option.getOrElse(MutableHashMap.get(downloaded, item.id), () => false)
+      MutableHashMap.set(downloaded, item.id, earlier || item.downloaded)
+    }
+    const ids = [...MutableHashMap.keys(downloaded)]
+    if (!ids.length) {
+      return []
+    }
+    const before = browserReceipts(queue, profileUrl, ids)
+    const copies = MutableHashMap.empty<string, Awaited<ReturnType<typeof inspectCopies>>>()
+    const pending = before[Symbol.iterator]()
+    // A stalled mount must not keep the dialog or the admission queue waiting
+    // forever. Stop issuing probes at the deadline and discard late answers.
+    const deadline = new AbortController()
+    const timeout = delay(verificationMs, undefined, { signal: deadline.signal, ref: false }).then(
+      () => deadline.abort(),
+      () => undefined
+    )
+    const work = async () => {
+      for (
+        let next = pending.next();
+        !(next.done || deadline.signal.aborted);
+        next = pending.next()
+      ) {
+        const [id, { completed }] = next.value
+        const copy = await inspectCopies(completed, home, indexedPaths, deadline.signal).catch(
+          () => ({
+            state: 'unavailable' as const
+          })
+        )
+        if (!deadline.signal.aborted) {
+          MutableHashMap.set(copies, id, copy)
+        }
+      }
+    }
+    try {
+      await Promise.race([
+        Promise.all(Array.from({ length: Math.min(maxFileChecks, ids.length) }, work)),
+        timeout
+      ])
+    } finally {
+      deadline.abort()
+    }
+    // Downloads can start, finish or move while the files are checked.
+    const after = browserReceipts(queue, profileUrl, ids)
+    return ids.map((id): OnlyFansFileEvidence => {
+      const found = Option.getOrElse(MutableHashMap.get(copies, id), () => ({
+        state: 'unavailable' as const
+      }))
+      const then = Option.getOrUndefined(MutableHashMap.get(before, id))?.completed ?? []
+      const now = Option.getOrUndefined(MutableHashMap.get(after, id))
+      if (now?.active && found.state !== 'present') {
+        return { id, state: 'active' }
+      }
+      const settled =
+        now?.completed.length === then.length &&
+        then.every((task, index) => sameCompletion(now.completed[index], task))
+      if (!settled) {
+        return { id, state: 'unavailable' }
+      }
+      if (then.length > 0) {
+        return { id, ...found }
+      }
+      // The map can remember a download whose receipt has left the queue.
+      const known = Option.getOrElse(MutableHashMap.get(downloaded, id), () => false)
+      return { id, state: known ? 'unverified' : 'never' }
+    })
+  }
+
+  /** Recover the newest copy, only while every known copy is still confirmed as deleted. */
+  const restoreOnlyFans = async (
+    queue: Pick<TaskQueueAPI, 'get' | 'list' | 'add' | 'retryManual'>,
+    profileUrl: string,
+    id: string,
+    home: string,
+    indexedPaths: IndexedPaths,
+    directory?: string,
+    canAdmit?: () => boolean
+  ): Promise<boolean> => {
+    const receipts = Option.getOrUndefined(
+      MutableHashMap.get(browserReceipts(queue, profileUrl, [id]), id)
+    )
+    const newest = receipts?.completed.find(hasSavedPath)
+    if (newest === undefined) {
+      return false
+    }
+    const verify = async (): Promise<State> => {
+      const [evidence] = await verifyOnlyFans(
+        queue,
+        profileUrl,
+        [{ id, downloaded: true }],
+        home,
+        indexedPaths
+      )
+      return evidence?.state === 'missing' ? 'missing' : 'unavailable'
+    }
+    const restored = await restoreMissingDownload(
+      queue,
+      newest,
+      verify,
+      directory ? { customDownloadPath: directory, downloadPath: directory } : undefined,
+      canAdmit
+    )
+    return restored !== undefined
+  }
+  return { inspect, step, isMissing, verifyOnlyFans, restoreOnlyFans }
 }
 
 export const downloadReconciliation = makeDownloadReconciliation()
@@ -187,7 +404,8 @@ export const restoreMissingDownload = async (
   queue: Pick<TaskQueueAPI, 'get' | 'add' | 'retryManual'>,
   original: Readonly<Task>,
   inspect: (task: Readonly<Task>) => Promise<State>,
-  options?: Task['input']['options']
+  options?: Task['input']['options'],
+  canAdmit?: () => boolean
 ): Promise<string | undefined> => {
   let task = original
   for (let depth = 0; depth < 128; depth += 1) {
@@ -209,10 +427,26 @@ export const restoreMissingDownload = async (
     if (existing !== undefined && existing.status !== 'failed' && existing.status !== 'cancelled') {
       return undefined
     }
+    // A new map can acquire the browser during the final asynchronous disk check.
+    if (canAdmit && !canAdmit()) {
+      return undefined
+    }
     MutableHashSet.add(pendingRestorations, id)
     try {
       if (existing !== undefined) {
         await queue.retryManual(id, { ...existing.input.options, ...options })
+        // A concurrent retry can win and make retryManual a no-op.
+        const accepted = queue.get(id)
+        if (!accepted || accepted.status === 'failed' || accepted.status === 'cancelled') {
+          return undefined
+        }
+        if (
+          options?.customDownloadPath !== undefined &&
+          (accepted.input.options?.customDownloadPath !== options.customDownloadPath ||
+            accepted.input.options?.downloadPath !== options.downloadPath)
+        ) {
+          return undefined
+        }
         return id
       }
       const enqueued = await queue.add({
