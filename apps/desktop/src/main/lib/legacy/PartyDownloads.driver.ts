@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { fanslyAdapter } from '@vidbee/browser-capture/fansly-profile'
 import { onlyFansAdapter } from '@vidbee/browser-capture/onlyfans-profile'
 import { resolveDownloadTaskKind, shouldUseGalleryDl } from '@vidbee/downloader-core'
+import { failureCause, pausedCauseKey } from '@vidbee/downloader-core/DownloadFailure.model'
 import { isMappedProfilePostUrl } from '@vidbee/downloader-core/mapped-profile-source'
 import { OnlyFansProfileSchema } from '@vidbee/downloader-core/onlyfans-profile'
 import {
@@ -32,7 +33,9 @@ import { buildDownloadTaskInput } from '../DownloadsControl.driver'
 import type { Candidate, DownloadPort, Outcome, Target } from '../parties/PartyDownloadPort'
 import type { PartyServices } from '../parties/PartyServices'
 import { peekDesktopTaskQueueRef } from '../queue-ref'
+import { retryOptions } from '../retry-options'
 import { previewSavedDownload } from './DownloadReconciliation.entry'
+import { startOverFailedGroups } from './FailurePause.driver'
 import {
   formerFolders,
   isInside,
@@ -409,6 +412,9 @@ async function storage(path: string, anchor: string): Promise<Target> {
   }
 }
 
+/** The queue paused this download, because others of its group failed again and again. */
+const isHeld = (task: Readonly<Task>) =>
+  task.status === 'paused' && pausedCauseKey(task.statusReason) !== null
 function outcome(task: Readonly<Task> | undefined): Outcome {
   if (!task) {
     return 'unavailable'
@@ -420,7 +426,7 @@ function outcome(task: Readonly<Task> | undefined): Outcome {
     return 'skipped'
   }
   if (task.status !== 'failed') {
-    return 'queued'
+    return isHeld(task) ? 'repeated' : 'queued'
   }
   switch (task.lastError?.category) {
     case 'network-transient':
@@ -442,6 +448,8 @@ const status = (id: string): Outcome => {
   const queue = peekDesktopTaskQueueRef()
   return queue ? outcome(queue.get(id)) : 'queued'
 }
+const cause = (id: string) =>
+  failureCause(peekDesktopTaskQueueRef()?.get(id)?.lastError?.rawMessage)
 const invalid = () => PartyFailure.make({ code: 'unavailable' })
 const io = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: invalid })
 const unavailable = { state: 'unavailable', target: { path: '', free: null, volume: '' } } as const
@@ -682,7 +690,17 @@ export function makePartyDownloads(root: string): DownloadPort {
     if (!queue) {
       return yield* Effect.fail(invalid())
     }
-    if (queue.get(id) && !retry) {
+    const known = queue.get(id)
+    if (known && isHeld(known)) {
+      return yield* io(async () => {
+        await queue.resume(id)
+        return status(id)
+      })
+    }
+    // Held here and started again in Home, it can have failed there for a reason that stops a batch.
+    // Without a new attempt, that old failure would stop the batch each time the user goes on.
+    const again = retry || (known?.status === 'failed' && outcome(known) !== 'failed')
+    if (known && !again) {
       return status(id)
     }
     const next = yield* plan(services, row, id, false)
@@ -729,8 +747,8 @@ export function makePartyDownloads(root: string): DownloadPort {
         if (identity(existing.input) !== identity(request.input)) {
           return 'unavailable'
         }
-        if (retry && (existing.status === 'failed' || existing.status === 'cancelled')) {
-          await queue.retryManual(id, existing.input.options)
+        if (again && (existing.status === 'failed' || existing.status === 'cancelled')) {
+          await queue.retryManual(id, retryOptions(existing))
         }
         return status(id)
       }
@@ -744,6 +762,8 @@ export function makePartyDownloads(root: string): DownloadPort {
   return {
     begin,
     status,
+    cause,
+    startOver: startOverFailedGroups,
     prepare: (services, row) =>
       prepare(services, row).pipe(Effect.orElseSucceed(() => unavailable)),
     admit

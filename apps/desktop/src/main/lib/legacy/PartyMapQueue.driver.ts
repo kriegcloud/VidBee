@@ -51,6 +51,7 @@ export type MapEngine = Pick<
 >
 interface MapQueueDesktop {
   readonly accounts: MapQueuePort['accounts']
+  readonly canMap: MapQueuePort['canMap']
   readonly closing: () => boolean
   readonly engine: MapEngine
   readonly file: string
@@ -79,6 +80,15 @@ const mapperJob = <A>(run: (signal: AbortSignal) => Promise<A>) =>
     )
     return Effect.promise(() => settled)
   })
+
+/** The map worked. Only the downloads of what it found could not start. */
+const startDownloads = async (start: () => Promise<unknown>): Promise<void> => {
+  try {
+    await start()
+  } catch (error) {
+    throw problem('downloadFailed', undefined, error instanceof Error ? error.message : undefined)
+  }
+}
 
 const instagramErrors: Readonly<Record<string, MapErrorCode>> = {
   'rate-limited': 'rateLimited',
@@ -111,7 +121,7 @@ export const linkedMapAccounts: MapQueuePort['accounts'] = Effect.fn('PartyMapQu
         )
       ).pipe(Effect.mapError((failure) => problem('failed', failure.code)))
       for (const row of page.rows) {
-        if (!MutableHashSet.has(seen, row.url)) {
+        if (row.standing === 'live' && !MutableHashSet.has(seen, row.url)) {
           MutableHashSet.add(seen, row.url)
           accounts.push({ url: row.url, name: row.account, site: row.site })
         }
@@ -124,9 +134,15 @@ export const linkedMapAccounts: MapQueuePort['accounts'] = Effect.fn('PartyMapQu
   Effect.retry({ times: 3, while: ({ state }) => state === 'staleCursor' })
 )
 
+export const canMapProfile: MapQueuePort['canMap'] = (partyId, url) =>
+  withPartyHost((host) => host.read((app) => app.directory.canMap(partyId, url))).pipe(
+    Effect.mapError((failure) => problem('failed', failure.code))
+  )
+
 /** Borrow the mappers and the download list for the shared mapping queue. */
 export const makeMapQueuePort = ({
   accounts,
+  canMap,
   closing,
   engine,
   file,
@@ -294,11 +310,13 @@ export const makeMapQueuePort = ({
             }
             const input = instagramAutoDownload(inspection, category, since)
             if (input && (await wanted())) {
-              await engine.startInstagramProfileDownload({
-                ...input,
-                newOnly: true,
-                customDownloadPath: destination
-              })
+              await startDownloads(() =>
+                engine.startInstagramProfileDownload({
+                  ...input,
+                  newOnly: true,
+                  customDownloadPath: destination
+                })
+              )
             }
             return false
           }
@@ -322,7 +340,9 @@ export const makeMapQueuePort = ({
               if (!(await wanted())) {
                 break
               }
-              await engine.downloadSocialProfileItems(social.profileUrl, key, batch, destination)
+              await startDownloads(() =>
+                engine.downloadSocialProfileItems(social.profileUrl, key, batch, destination)
+              )
             }
           }
           return false
@@ -386,6 +406,7 @@ export const makeMapQueuePort = ({
     Effect.tryPromise({ try: run, catch: () => CheckpointProblem.make({}) })
   return {
     accounts,
+    canMap,
     closing,
     describe,
     download: (account, key, wanted) =>

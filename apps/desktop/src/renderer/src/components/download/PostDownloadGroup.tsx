@@ -11,13 +11,17 @@ import {
 import { Fragment, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { useGroupNotices } from '../../hooks/use-download-notices'
 import { useRowThumbnail } from '../../hooks/use-row-thumbnail'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { describeSourcePost, resolveMediaKind } from '../../lib/MediaKind.model'
 import type { DownloadRecord } from '../../store/downloads'
 import { Button } from '../ui/button'
-import { summarizePlaylistGroup } from './PlaylistDownloadGroupPresentation.model'
+import {
+  playlistGroupRecordStatus,
+  summarizePlaylistGroup
+} from './PlaylistDownloadGroupPresentation.model'
 
 /** Thumbnails shown in a post header before the "+N" counter. */
 const POST_STRIP_LIMIT = 6
@@ -76,13 +80,15 @@ export function PostDownloadGroup({
 }: PostDownloadGroupProps) {
   const { t } = useTranslation()
   const summary = summarizePlaylistGroup({
-    statuses: records.map((record) => record.status),
+    statuses: records.map(playlistGroupRecordStatus),
     totalCount: records.length
   })
   const post = describeSourcePost({ title: records[0]?.title, url })
   const title = post.postId ? t('playlist.postTitle', { id: post.postId }) : url
   const toggleLabel = expanded ? t('playlist.groupCollapse') : t('playlist.groupExpand')
-  const failedRecords = records.filter((record) => record.status === 'error')
+  // The notices under the header above already retry the rest.
+  const { uncovered } = useGroupNotices(records)
+  const retryLabel = t('playlist.groupRetryFailed', { count: uncovered.length })
   const canOpen = isBrowserOpenableUrl(url)
   const counts: { key: string; label: string; failed?: boolean }[] = [
     { key: 'items', label: t('playlist.postItems', { count: summary.total }) },
@@ -93,6 +99,9 @@ export function PostDownloadGroup({
   ]
   if (summary.active > 0) {
     counts.push({ key: 'active', label: t('playlist.groupActive', { count: summary.active }) })
+  }
+  if (summary.paused > 0) {
+    counts.push({ key: 'paused', label: t('playlist.groupPaused', { count: summary.paused }) })
   }
   if (summary.failed > 0) {
     counts.push({
@@ -162,21 +171,21 @@ export function PostDownloadGroup({
         </button>
         <div className="flex shrink-0 items-center gap-1 pr-2">
           {partyShortcut}
-          {failedRecords.length > 0 && onRetryFailed ? (
+          {uncovered.length > 0 && onRetryFailed ? (
             <Button
-              aria-label={t('playlist.groupRetryFailed', { count: failedRecords.length })}
+              aria-label={retryLabel}
               className="h-6 gap-1 rounded-full px-2 text-xs"
               onClick={(event) => {
                 event.stopPropagation()
-                onRetryFailed(records)
+                onRetryFailed([...uncovered])
               }}
               size="sm"
-              title={t('playlist.groupRetryFailed', { count: failedRecords.length })}
+              title={retryLabel}
               type="button"
               variant="ghost"
             >
               <RotateCw className="h-3.5 w-3.5" />
-              {t('playlist.groupRetryFailed', { count: failedRecords.length })}
+              {retryLabel}
             </Button>
           ) : null}
           {canOpen ? (

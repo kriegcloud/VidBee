@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
 import { vi } from 'vitest'
 import {
   accountKey,
@@ -16,10 +17,10 @@ import {
 import { makePartyDownloads } from '../../src/main/lib/legacy/PartyDownloads.driver.js'
 import { setDesktopTaskQueueRef } from '../../src/main/lib/queue-ref.js'
 
-const host = vi.hoisted(() => ({ root: '', inspect: vi.fn() }))
+const host = vi.hoisted(() => ({ root: '', settings: {}, inspect: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => host.root } }))
 vi.mock('../../src/main/settings.compatibility.js', () => ({
-  settingsManager: { getAll: () => ({ downloadPath: host.root }) }
+  settingsManager: { getAll: () => ({ downloadPath: host.root, ...host.settings }) }
 }))
 vi.mock('../../src/main/lib/command-utils.js', () => ({ toSharedSettings: (value) => value }))
 vi.mock('../../src/main/lib/legacy/DownloadReconciliation.entry.js', () => ({
@@ -85,6 +86,9 @@ const fixture = async (check) => {
       return { id: request.id }
     }),
     setMaxPerGroup: vi.fn(async () => {}),
+    resume: vi.fn(async (id) => {
+      Object.assign(tasks.get(id), { status: 'queued', statusReason: 'resume' })
+    }),
     retryManual: vi.fn(async (id) => {
       tasks.get(id).status = 'queued'
     })
@@ -175,6 +179,82 @@ it('indexes saved social posts once and checks volume, space, exact queue ID and
     expect((await prepare(row)).state).toBe('duplicate')
     expect((await prepare({ ...row, kind: 'partial', partial: true })).state).toBe('eligible')
     expect(port.status('lost')).toBe('unavailable')
+  }))
+
+it('continues a task that the queue paused after repeated failures, and no other paused task', () =>
+  fixture(async ({ map, queue, port, tasks, prepare, admit }) => {
+    map('social', social)
+    const { target } = await prepare(row)
+    expect(await admit(row, target)).toBe('queued')
+    const task = tasks.get('task')
+
+    Object.assign(task, { status: 'paused', statusReason: 'user' })
+    expect(port.status('task')).toBe('queued')
+    expect(await admit(row, target)).toBe('queued')
+    expect(queue.resume).not.toHaveBeenCalled()
+
+    task.statusReason = 'repeated-failure:browser-check'
+    expect(port.status('task')).toBe('repeated')
+    expect(await admit(row, target)).toBe('queued')
+    expect(queue.resume).toHaveBeenCalledExactlyOnceWith('task')
+    expect(queue.add).toHaveBeenCalledTimes(1)
+
+    expect(Option.isNone(port.cause('task'))).toBe(true)
+    task.lastError = { rawMessage: 'HTTP Error 403: Cloudflare challenge' }
+    expect(Option.getOrThrow(port.cause('task')).kind).toBe('browser-check')
+    task.lastError = { rawMessage: 'HTTP Error 404: Not Found' }
+    expect(Option.isNone(port.cause('task'))).toBe(true)
+  }))
+
+it('tries a download again that was held here and then failed in Home', () =>
+  fixture(async ({ map, queue, port, tasks, prepare, admit }) => {
+    map('social', social)
+    const { target } = await prepare(row)
+    expect(await admit(row, target)).toBe('queued')
+    const task = tasks.get('task')
+
+    for (const category of ['auth-required', 'http-429', 'network-transient']) {
+      Object.assign(task, { status: 'failed', lastError: { category } })
+      expect(port.status('task')).not.toBe('failed')
+      expect(await admit(row, target)).toBe('queued')
+    }
+    expect(queue.retryManual).toHaveBeenCalledTimes(3)
+
+    // A post that is gone stays failed, and a download the user cancelled stays cancelled.
+    Object.assign(task, { status: 'failed', lastError: { category: 'not-found' } })
+    expect(await admit(row, target)).toBe('failed')
+    task.status = 'cancelled'
+    expect(await admit(row, target)).toBe('skipped')
+    expect(queue.retryManual).toHaveBeenCalledTimes(3)
+  }))
+
+it('retries with the sign-in and proxy of this moment and keeps the other options', () =>
+  fixture(async ({ map, queue, tasks, prepare, admit }) => {
+    map('social', social)
+    const { target } = await prepare(row)
+    await admit(row, target)
+    const task = tasks.get('task')
+    const { options } = task.input
+    Object.assign(task, { status: 'failed', lastError: { category: 'auth-required' } })
+    host.settings = {
+      browserForCookies: 'none',
+      cookiesPath: '/new-cookies.txt',
+      proxy: 'http://p'
+    }
+    try {
+      expect(await admit(row, target, 'task', true)).toBe('queued')
+    } finally {
+      host.settings = {}
+    }
+    expect(queue.retryManual).toHaveBeenCalledExactlyOnceWith('task', {
+      ...options,
+      settings: {
+        ...options.settings,
+        browserForCookies: 'none',
+        cookiesPath: '/new-cookies.txt',
+        proxy: 'http://p'
+      }
+    })
   }))
 
 it('routes an Instagram gallery to its saved folder and refuses a removed destination', () =>
