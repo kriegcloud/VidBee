@@ -94,7 +94,7 @@ export async function observe(mutation) {
   }
   h = await reactHost(mutation, {
     jotai: Jotai,
-    'react-i18next': { useTranslation: () => ({ t: (key) => key }) },
+    'react-i18next': { useTranslation: () => ({ i18n: { language: 'en' }, t: (key) => key }) },
     'next-themes': { useTheme: () => ({ setTheme: noop }) },
     '@tanstack/react-router': {
       useRouteContext: () => ({ platform: 'linux' }),

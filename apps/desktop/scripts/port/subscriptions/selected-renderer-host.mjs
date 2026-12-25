@@ -239,6 +239,8 @@ function feedCardExpectation(baseline) {
     completed: `${items}.actions.inLibrary`,
     notQueued: `${items}.actions.download`
   }
+  // Dates follow the app language since 2026-12-25.
+  const localDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
   const expected = structuredClone(baseline)
   let changed = 0
   for (const row of expected[1]) {
@@ -252,10 +254,12 @@ function feedCardExpectation(baseline) {
     }
     for (const entry of texts) {
       const before = entry[1]
-      entry[1] = before.replaceAll(
-        /subscriptions\.items\.status\.queued(subscriptions\.items\.tooltip\.downloadStatus:(subscriptions\.items\.status\.(?:completed|downloading)))/g,
-        '$2$1'
-      )
+      entry[1] = before
+        .replaceAll('1970-01-01 00:00', localDate.format(0))
+        .replaceAll(
+          /subscriptions\.items\.status\.queued(subscriptions\.items\.tooltip\.downloadStatus:(subscriptions\.items\.status\.(?:completed|downloading)))/g,
+          '$2$1'
+        )
       if (answeredWithoutRecord) {
         // The first answers arrive while only the last card is in the window.
         const from = entry[0] === 'afterWindowCleanup' ? entry[1].lastIndexOf(pending) : 0

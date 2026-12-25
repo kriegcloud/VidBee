@@ -523,12 +523,12 @@ const pinnedAdditions: ReadonlyArray<{
   },
 ];
 
-/** 2026-12-25: a link without video says so. The base list of a fixture without formats was empty. */
-const withEmptyFormatsText = (result: MountResult): MountResult => {
+/** 2026-12-25: a link without video or audio says so. The base list of a fixture without formats was empty. */
+const withEmptyFormatsText = (result: MountResult, tab: "Video" | "Audio" = "Video"): MountResult => {
   const addText = (markup: string) =>
     markup.replace(
       /<\/div><\/div><\/div>$/,
-      '<p class="px-2.5 py-2 text-muted-foreground text-xs" role="status">download.linkHasNoVideo</p></div></div></div>'
+      `<p class="px-2.5 py-2 text-muted-foreground text-xs" role="status">download.linkHasNo${tab}</p></div></div></div>`
     );
   return {
     markup: addText(result.markup),
@@ -999,7 +999,7 @@ it("interaction: single video audio tab publishes state", async () => {
     },
     { ...interactionSeed, controlledVideo: true }
   );
-  assertPair(withEmptyFormatsText(pair.legacy), pair.port, "single-tab");
+  assertPair(withEmptyFormatsText(pair.legacy, "Audio"), pair.port, "single-tab");
   assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "callback" && e[1] === "video-state"));
 }, 180_000);
 

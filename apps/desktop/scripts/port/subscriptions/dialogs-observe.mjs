@@ -48,7 +48,7 @@ export async function observe(mutation) {
           return Promise.resolve({ feedUrl: 'feed' })
         }
       },
-      'react-i18next': { useTranslation: () => ({ t: (x) => x }) },
+      'react-i18next': { useTranslation: () => ({ i18n: { language: 'en' }, t: (x) => x }) },
       sonner: { toast: { error: (x) => trace.push(['toast', x]) } },
       '../../lib/logger': { logger: { error: (...args) => trace.push(['log', ...args]) } }
     })
@@ -99,7 +99,7 @@ export async function observe(mutation) {
       ],
       useSetAtom: () => async (input) => trace.push(['create', input])
     },
-    'react-i18next': { useTranslation: () => ({ t: (x) => x }) },
+    'react-i18next': { useTranslation: () => ({ i18n: { language: 'en' }, t: (x) => x }) },
     sonner: {
       toast: { success: (x) => trace.push(['success', x]), error: (x) => trace.push(['error', x]) }
     },

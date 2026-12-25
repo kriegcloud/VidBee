@@ -103,7 +103,7 @@ export async function observe(mutation) {
     let selected
     h = await reactHost(mutation, {
       jotai: Jotai,
-      'react-i18next': { useTranslation: () => ({ t }) },
+      'react-i18next': { useTranslation: () => ({ i18n: { language: 'en' }, t }) },
       sonner: {
         toast: {
           error: (key) => trace.push(['toast-error', key]),
@@ -179,6 +179,10 @@ export async function observe(mutation) {
             addDownloadAtom: write(),
             removeDownloadAtom: write()
           }
+        }
+        // No fixture download fails to start, so the dialog has no notice to clear.
+        if (id.endsWith('/store/download-notices')) {
+          return { clearStartFailures: noop }
         }
         if (id.endsWith('/lib/ipc')) {
           return { ipcServices: ipc, ipcEvents: events }
