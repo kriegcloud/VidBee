@@ -1,0 +1,20 @@
+# Local desktop face worker
+
+Run `bun run setup:faces` from the repository root before development or an unpacked Linux build. The Linux release script runs this step automatically. It requires Bun and uv. Setup stages a private copy of uv-managed CPython, OpenCV and NumPy with versions pinned in the root package manifest. Staged assets are ignored by Git. Linux is the validation target. Other platforms need an equivalent Python environment and separate packaging validation.
+
+Setup verifies the published Git LFS SHA-256 for each model at [OpenCV Zoo revision 48b10fa](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models). Set `VIDBEE_FACE_MODELS` to an existing directory containing both files to stage a local copy. The worker uses local files only. `VIDBEE_FACE_PYTHON` overrides its interpreter for isolated testing.
+
+| Model | File | Upstream terms |
+| --- | --- | --- |
+| YuNet | face_detection_yunet_2023mar.onnx | [MIT](licenses/face_detection_yunet.txt) |
+| SFace | face_recognition_sface_2021dec.onnx | [Apache 2.0](licenses/face_recognition_sface.txt) |
+
+The worker sends one JSON record per detection over a private pipe. Never log stdout or save records with test reports. Coordinates are relative to the displayed frame. Scores measure detection confidence. The host compares normalized embeddings separately. No face match establishes an appearance without review.
+
+## Verification
+
+Run `uv run --no-project --with opencv-python-headless --with onnx python -B -m unittest discover -s scripts/face-recognition/tests` for synthetic detector and video fixtures. Run `bunx --bun vitest run apps/desktop/test/parties/PartyFaces.spec.mjs apps/desktop/test/parties/PartyFacesScreen.spec.mjs` for disposable database and renderer tests.
+
+For a real local smoke test, set `VIDBEE_FACE_TEST_PHOTO` to an absolute path to a permitted single-face image and repeat the Vitest command after setup. The test checks the worker protocol and persistence. A single sample cannot establish accuracy. Evaluate matches with independent labeled files before choosing thresholds.
+
+The face index has dedicated tables in the Parties database. Disabling preserves them. Managed library backups omit the index and restore with recognition off to prevent a restore from bringing back deleted face data. File-level judgments remain part of the library.

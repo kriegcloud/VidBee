@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
-import { app, dialog } from 'electron'
+import { app, dialog, webContents } from 'electron'
 import { PartyFailure } from '../../../shared/Parties.model'
 import { settingsManager } from '../../settings.compatibility'
 import { resolveBundledResourcesPath } from '../bundled-resources-path'
@@ -38,6 +38,7 @@ import {
 } from './PartyDestinations.driver'
 import { makePartyDownloads } from './PartyDownloads.driver'
 import { exportPartyGraph } from './PartyExport.driver'
+import { makeFaceDriver } from './PartyFaces.driver'
 import { makePartyFolders } from './PartyFolders.driver'
 import { makePartyLinks } from './PartyLinks.driver'
 import { linkedMapAccounts, makeMapQueuePort } from './PartyMapQueue.driver'
@@ -84,6 +85,18 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
   })
   return {
     userData,
+    faces: makeFaceDriver(
+      app.isPackaged
+        ? join(process.resourcesPath, 'face-recognition')
+        : join(app.getAppPath(), '../../scripts/face-recognition'),
+      () =>
+        webContents
+          .getAllWebContents()
+          .some((view) => !view.isDestroyed() && view.isCurrentlyAudible()) ||
+        getDesktopTaskQueueRef()
+          .list({ status: 'running', limit: 100, cursor: null })
+          .tasks.some((row) => row.kind === 'transcription')
+    ),
     downloads: makePartyDownloads(userData),
     portraits,
     pictures: makeAccountPictures(portraits, thumbnailCache),

@@ -24,7 +24,7 @@
     "build:unpack": "bun run setup && bun run build && electron-builder --dir",
     "build:win": "bun run setup && node scripts/check-ytdlp.js win && bun run build && electron-builder --win --publish never && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-windows-portable-folder.ps1",
     "build:mac": "bun run setup && node scripts/check-ytdlp.js mac && bun run build && electron-builder --mac --publish never",
-    "build:linux": "bun run setup && node scripts/check-ytdlp.js linux && bun run build && electron-builder --linux --publish never",
+    "build:linux": "bun ../../scripts/face-recognition/setup.mjs && bun run setup && node scripts/check-ytdlp.js linux && bun run build && electron-builder --linux --publish never",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "fix": "biome check --write --config-path ../../biome.legacy.jsonc ."

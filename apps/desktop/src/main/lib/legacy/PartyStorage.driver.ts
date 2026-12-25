@@ -443,6 +443,13 @@ export function makePartyStorage(userData: string): StorageOwner {
                 ) {
                   yield* copy.store.exec('DELETE FROM pending_gap')
                 }
+                // Restoring a managed snapshot must never resurrect a deleted face index.
+                if (
+                  (yield* copy.store.number('SELECT user_version n FROM pragma_user_version')) >= 15
+                ) {
+                  yield* copy.store.exec('DELETE FROM face_job')
+                  yield* copy.store.exec('UPDATE face_settings SET enabled=0, paused=0, since=NULL')
+                }
                 yield* copy.store.exec('UPDATE library SET cleanup=0')
               })
             )

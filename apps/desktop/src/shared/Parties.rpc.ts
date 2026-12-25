@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as S from "effect/Schema";
 import * as M from "./Parties.model.js";
 import { Dashboard, Preview } from "./PartyCuration.model.js";
+import { FaceCommand, FaceLookup, FaceMedia, FacePage } from "./PartyFaces.model.js";
 import { FolderResult, PartyFolders } from "./PartyFolders.model.js";
 import { MapQueueResult, MapQueueStatus } from "./PartyMapQueue.model.js";
 
@@ -44,6 +45,8 @@ export const PartyRpcs = RpcGroup.make(
   operation("Status", M.Status),
   operation("Health", M.HealthReport),
   operation("ScanHealth", M.HealthScan),
+  Rpc.make("Parties.Faces", { payload: FaceCommand, success: FacePage, error: M.PartyFailure }),
+  Rpc.make("Parties.FaceMedia", { payload: FaceLookup, success: FaceMedia, error: M.PartyFailure }),
   operation("PreviewRecovery", M.HealthPreview),
   operation("ApplyRecovery", M.HealthResult),
   operation("PreviewDownloads", M.DownloadPreview),

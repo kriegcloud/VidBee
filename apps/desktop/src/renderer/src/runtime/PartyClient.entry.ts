@@ -58,6 +58,8 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
     "Parties.Status": invoke(client["Parties.Status"]),
     "Parties.Health": invoke(client["Parties.Health"]),
     "Parties.ScanHealth": invoke(client["Parties.ScanHealth"]),
+    "Parties.Faces": invoke(client["Parties.Faces"]),
+    "Parties.FaceMedia": invoke(client["Parties.FaceMedia"]),
     "Parties.PreviewRecovery": invoke(client["Parties.PreviewRecovery"]),
     "Parties.ApplyRecovery": invoke(client["Parties.ApplyRecovery"]),
     "Parties.PreviewDownloads": invoke(client["Parties.PreviewDownloads"]),

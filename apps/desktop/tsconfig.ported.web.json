@@ -251,6 +251,7 @@
     "src/shared/PartyCurationRules.model.ts",
     "src/shared/PartyMaintenance.model.ts",
     "src/shared/PartyMapQueue.model.ts",
+    "src/shared/PartyFaces.model.ts",
     "src/shared/PartyFolders.model.ts",
     "src/shared/PartySources.model.ts"
   ],
