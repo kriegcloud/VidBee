@@ -351,6 +351,13 @@ export function PartyViewer({
   )
 
   const current = checked.error ? undefined : checked.data
+  // Verification renames the item inside one viewer session. Keep the opened file
+  // playing until the new identity is confirmed. Any failure closes it.
+  const opened = useRef<Tile | undefined>(undefined)
+  const media = checked.error ? undefined : (checked.data ?? opened.current)
+  useEffect(() => {
+    opened.current = media
+  }, [media])
   useLayoutEffect(() => {
     const previous = focusedControl.current
     if (
@@ -369,8 +376,8 @@ export function PartyViewer({
     }
   }, [current, itemId, version, onItem])
   const canEdit = !(busy || checked.loading) && current !== undefined
-  const src = current?.path ? toLocalFileSrc(current.path) : undefined
-  const expected = answer.data
+  const src = media?.path ? toLocalFileSrc(media.path) : undefined
+  const expected = answer.error ? undefined : answer.data
   const displayVerdict = expected?.expected ?? 'unjudged'
   // A missing row alone can also mean the file moved beyond the loaded page.
   const outsideFilter =
@@ -474,23 +481,10 @@ export function PartyViewer({
     })
   }
 
-  if (checked.error) {
-    // Loss of membership, including a forget in a second window, invalidates
-    // the pinned selection as well as the image or video element.
-    return (
-      <PartyError
-        code={checked.error}
-        retry={() => {
-          closeButton.current?.focus()
-          checked.retry()
-        }}
-      />
-    )
-  }
   const fileInfo = (
     <>
       <h2 className="party-break">
-        {fileName(current?.path ?? item.path) || t(`parties.kind_${item.kind}`)}
+        {fileName(media?.path ?? item.path) || t(`parties.kind_${item.kind}`)}
       </h2>
       <p className="party-row party-muted">
         <span>
@@ -540,9 +534,9 @@ export function PartyViewer({
     >
       <div className="party-stage-column">
         <div className="party-stage" data-kind={item.kind}>
-          {src && decodeFailed !== src && current?.kind === 'image' && (
+          {src && decodeFailed !== src && media?.kind === 'image' && (
             <ZoomPanImage
-              alt={fileName(current.path)}
+              alt={fileName(media.path)}
               className="h-full w-full"
               key={src}
               label={t('parties.imageViewer')}
@@ -551,18 +545,28 @@ export function PartyViewer({
               src={src}
             />
           )}
-          {src && current?.kind !== 'image' && current && (
+          {src && media && media.kind !== 'image' && (
             <TranscriptVideoJsPlayer
               captionsSrc={null}
-              isAudio={current.kind === 'audio'}
+              isAudio={media.kind === 'audio'}
               key={src}
               onSeekReady={noop}
               onTime={noop}
               src={src}
-              title={fileName(current.path)}
+              title={fileName(media.path)}
             />
           )}
-          {!src && (
+          {/* Loss of membership, including a forget in a second window, closes the file.
+              The frame stays, so the next file is one step away. */}
+          <PartyError
+            code={checked.error}
+            message={checked.error === 'unavailable' ? t('parties.fileUnavailable') : undefined}
+            retry={() => {
+              closeButton.current?.focus()
+              checked.retry()
+            }}
+          />
+          {!(src || checked.error) && (
             <p className="party-muted" role="status">
               {t(checked.loading ? 'parties.checkingMedia' : 'parties.mediaUnavailable')}
             </p>
@@ -586,7 +590,6 @@ export function PartyViewer({
             </EmptyPartyView>
           )}
         </div>
-        <PartyError code={checked.error} retry={checked.retry} />
         <div className="party-row party-between party-viewer-controls">
           <div className="party-row">
             <Button
@@ -649,156 +652,161 @@ export function PartyViewer({
           </div>
         )}
       </div>
-      <aside className="party-inspector">
-        {!review && fileInfo}
-        {item.kind !== 'audio' && (
-          <section className="party-section party-appearance">
-            {review ? (
-              <>
-                {outsideFilter && (
-                  <p className="party-notice" role="status">
-                    {t('parties.reviewedOutsideFilter')}
-                  </p>
-                )}
-                <ReviewTarget
-                  busy={busy}
-                  onTarget={(value) => {
-                    onTarget(value)
-                    setNotice(undefined)
-                    setError(undefined)
-                  }}
-                  question={t(
-                    item.kind === 'video' ? 'parties.reviewVideo' : 'parties.reviewImage',
-                    { name: target.name }
+      {checked.error !== 'missing' && (
+        <aside className="party-inspector">
+          {!review && fileInfo}
+          {item.kind !== 'audio' && (
+            <section className="party-section party-appearance">
+              {review ? (
+                <>
+                  {outsideFilter && (
+                    <p className="party-notice" role="status">
+                      {t('parties.reviewedOutsideFilter')}
+                    </p>
                   )}
-                  questionId={questionId}
-                  revision={revision}
-                  target={target}
-                />
-                <PartyError code={answer.error} retry={answer.retry} />
-                <fieldset aria-labelledby={questionId} className="party-segments">
-                  <button
-                    aria-pressed={displayVerdict === 'appears'}
-                    disabled={!canEdit || answer.loading || !!answer.error || !expected}
-                    onClick={() => judge('appears')}
-                    type="button"
-                  >
-                    {t('parties.verdict_appears')}
-                  </button>
-                  <button
-                    aria-pressed={displayVerdict === 'absent'}
-                    disabled={!canEdit || answer.loading || !!answer.error || !expected}
-                    onClick={() => judge('absent')}
-                    type="button"
-                  >
-                    {t('parties.verdict_absent')}
-                  </button>
-                  <button
-                    disabled={
-                      !canEdit || answer.loading || !!answer.error || displayVerdict === 'unjudged'
-                    }
-                    onClick={() => judge('unjudged')}
-                    type="button"
-                  >
-                    {t('parties.clearAnswer')}
-                  </button>
-                </fieldset>
-                {!answer.error && (
-                  <p className="party-muted">
-                    {t(answer.loading ? 'parties.loading' : `parties.verdict_${displayVerdict}`)}
-                  </p>
-                )}
-                {savedAnswer && (
-                  <p className="party-notice" role="status">
-                    {t(`parties.saved_${displayVerdict}`, { name: target.name })}
-                  </p>
-                )}
-              </>
-            ) : (
-              <div className="party-row party-between">
-                <h3>{t('parties.appearances')}</h3>
-                <Button onClick={onReview} size="sm" variant="outline">
-                  {t('parties.reviewAppearances')}
+                  <ReviewTarget
+                    busy={busy}
+                    onTarget={(value) => {
+                      onTarget(value)
+                      setNotice(undefined)
+                      setError(undefined)
+                    }}
+                    question={t(
+                      item.kind === 'video' ? 'parties.reviewVideo' : 'parties.reviewImage',
+                      { name: target.name }
+                    )}
+                    questionId={questionId}
+                    revision={revision}
+                    target={target}
+                  />
+                  <PartyError code={answer.error} retry={answer.retry} />
+                  <fieldset aria-labelledby={questionId} className="party-segments">
+                    <button
+                      aria-pressed={displayVerdict === 'appears'}
+                      disabled={!canEdit || answer.loading || !!answer.error || !expected}
+                      onClick={() => judge('appears')}
+                      type="button"
+                    >
+                      {t('parties.verdict_appears')}
+                    </button>
+                    <button
+                      aria-pressed={displayVerdict === 'absent'}
+                      disabled={!canEdit || answer.loading || !!answer.error || !expected}
+                      onClick={() => judge('absent')}
+                      type="button"
+                    >
+                      {t('parties.verdict_absent')}
+                    </button>
+                    <button
+                      disabled={
+                        !canEdit ||
+                        answer.loading ||
+                        !!answer.error ||
+                        displayVerdict === 'unjudged'
+                      }
+                      onClick={() => judge('unjudged')}
+                      type="button"
+                    >
+                      {t('parties.clearAnswer')}
+                    </button>
+                  </fieldset>
+                  {!answer.error && (
+                    <p className="party-muted">
+                      {t(answer.loading ? 'parties.loading' : `parties.verdict_${displayVerdict}`)}
+                    </p>
+                  )}
+                  {savedAnswer && (
+                    <p className="party-notice" role="status">
+                      {t(`parties.saved_${displayVerdict}`, { name: target.name })}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <div className="party-row party-between">
+                  <h3>{t('parties.appearances')}</h3>
+                  <Button onClick={onReview} size="sm" variant="outline">
+                    {t('parties.reviewAppearances')}
+                  </Button>
+                </div>
+              )}
+            </section>
+          )}
+          <PartyError code={error} />
+          {review && fileInfo}
+          {item.kind === 'image' && (
+            <section className="party-section">
+              <h3 className="party-break" id={referencesId}>
+                {t('parties.references')}
+                {ownerLabel}
+              </h3>
+              <div className="party-row">
+                <Button
+                  aria-describedby={showOwner ? referencesId : undefined}
+                  disabled={!canEdit}
+                  onClick={() => reference(current?.reference ? 'remove' : 'add')}
+                  size="sm"
+                  variant="outline"
+                >
+                  {t(current?.reference ? 'parties.removeReference' : 'parties.addReference')}
+                </Button>
+                <Button
+                  aria-describedby={showOwner ? referencesId : undefined}
+                  disabled={!canEdit}
+                  onClick={() => reference(current?.cover ? 'uncover' : 'cover')}
+                  size="sm"
+                  variant="outline"
+                >
+                  {t(current?.cover ? 'parties.clearCover' : 'parties.setCover')}
                 </Button>
               </div>
-            )}
-          </section>
-        )}
-        <PartyError code={error} />
-        {review && fileInfo}
-        {item.kind === 'image' && (
+              {saved?.kind === 'reference' && (
+                <p className="party-notice" role="status">
+                  {t('parties.referenceSaved')}
+                </p>
+              )}
+            </section>
+          )}
+          <ItemDetails itemId={itemId} partyId={partyId} revision={revision} />
           <section className="party-section">
-            <h3 className="party-break" id={referencesId}>
-              {t('parties.references')}
+            <h3 className="party-break" id={visibilityId}>
+              {t('parties.visibility')}
               {ownerLabel}
             </h3>
+            <p className="party-muted">{t('parties.hideHelp')}</p>
             <div className="party-row">
               <Button
-                aria-describedby={showOwner ? referencesId : undefined}
+                aria-describedby={showOwner ? visibilityId : undefined}
                 disabled={!canEdit}
-                onClick={() => reference(current?.reference ? 'remove' : 'add')}
+                onClick={exclude}
                 size="sm"
                 variant="outline"
               >
-                {t(current?.reference ? 'parties.removeReference' : 'parties.addReference')}
+                {t('parties.exclude')}
               </Button>
-              <Button
-                aria-describedby={showOwner ? referencesId : undefined}
-                disabled={!canEdit}
-                onClick={() => reference(current?.cover ? 'uncover' : 'cover')}
-                size="sm"
-                variant="outline"
-              >
-                {t(current?.cover ? 'parties.clearCover' : 'parties.setCover')}
-              </Button>
+              {onForget && (
+                <Button
+                  disabled={!canEdit}
+                  onClick={() => {
+                    void edit(async (identity) =>
+                      onForget({
+                        ...item,
+                        id: identity.itemId,
+                        version: identity.version,
+                        verified: true
+                      })
+                    )
+                  }}
+                  size="sm"
+                  variant="ghost"
+                >
+                  {t('parties.forget')}
+                </Button>
+              )}
             </div>
-            {saved?.kind === 'reference' && (
-              <p className="party-notice" role="status">
-                {t('parties.referenceSaved')}
-              </p>
-            )}
           </section>
-        )}
-        <ItemDetails itemId={itemId} partyId={partyId} revision={revision} />
-        <section className="party-section">
-          <h3 className="party-break" id={visibilityId}>
-            {t('parties.visibility')}
-            {ownerLabel}
-          </h3>
-          <p className="party-muted">{t('parties.hideHelp')}</p>
-          <div className="party-row">
-            <Button
-              aria-describedby={showOwner ? visibilityId : undefined}
-              disabled={!canEdit}
-              onClick={exclude}
-              size="sm"
-              variant="outline"
-            >
-              {t('parties.exclude')}
-            </Button>
-            {onForget && (
-              <Button
-                disabled={!canEdit}
-                onClick={() => {
-                  void edit(async (identity) =>
-                    onForget({
-                      ...item,
-                      id: identity.itemId,
-                      version: identity.version,
-                      verified: true
-                    })
-                  )
-                }}
-                size="sm"
-                variant="ghost"
-              >
-                {t('parties.forget')}
-              </Button>
-            )}
-          </div>
-        </section>
-        <PartyItemSocial itemId={itemId} partyId={partyId} revision={revision} />
-      </aside>
+          <PartyItemSocial itemId={itemId} partyId={partyId} revision={revision} />
+        </aside>
+      )}
     </div>
   )
 }

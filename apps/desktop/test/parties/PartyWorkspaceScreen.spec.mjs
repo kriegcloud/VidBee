@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
+import * as S from 'effect/Schema'
 import { createInstance } from 'i18next'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -17,9 +18,15 @@ import {
   partyListing,
   partySite
 } from '../../src/renderer/src/pages/parties/PartyUI.js'
+import { requests } from '../../src/shared/Parties.model.js'
+import { textLimits } from '../../src/shared/PartyCuration.model.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
-const fixture = vi.hoisted(() => ({ client: {}, navigate: vi.fn() }))
+const fixture = vi.hoisted(() => ({ client: {}, navigate: vi.fn(), poster: vi.fn() }))
+vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
+  ipcServices: { thumbnail: { getLocalPoster: fixture.poster } },
+  ipcEvents: { on: vi.fn(), removeListener: vi.fn() }
+}))
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   partyClient: async () => fixture.client
 }))
@@ -53,7 +60,7 @@ vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
   ZoomPanImage: () => null
 }))
 vi.mock('../../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js', () => ({
-  TranscriptVideoJsPlayer: () => null
+  TranscriptVideoJsPlayer: ({ src }) => createElement('video', { src })
 }))
 vi.mock('../../src/renderer/src/store/downloads.js', () => ({ downloadRecordsAtom: null }))
 vi.mock('../../src/renderer/src/store/transcripts.js', () => ({ transcriptMapAtom: null }))
@@ -821,11 +828,20 @@ for (const boundary of ['page', 'media']) {
           }
           failing = false
           pending.reject({ code: 'unavailable' })
+          // A failed page keeps the gallery. A failed file keeps its viewer and the way onward.
           const error = pageEnd
             ? '.party-view-content > [role="alert"]'
-            : '.party-selected > [role="alert"]'
-          await wait(() => expect(find(error)?.textContent).toContain(p.error_unavailable))
-          expect(document.activeElement === (leave ? search : button(p.closeViewer))).toBe(true)
+            : '.party-stage [role="alert"]'
+          await wait(() =>
+            expect(find(error)?.textContent).toContain(
+              pageEnd ? p.error_unavailable : p.fileUnavailable
+            )
+          )
+          expect(document.querySelectorAll('.party-tile')).toHaveLength(3)
+          expect(button(p.next).disabled).toBe(false)
+          expect(
+            document.activeElement === (leave ? search : button(pageEnd ? p.closeViewer : p.next))
+          ).toBe(true)
           const retry = button(p.retry, find(error))
           retry.focus()
           retry.click()
@@ -1234,7 +1250,8 @@ it.live('only explains a filter change when a refreshed, editable owner verdict 
     expect(find('.party-inspector h2').textContent).toBe('lake.jpg')
     unavailable = true
     button(p.refresh).click()
-    await wait(() => expect(find('.party-selected > [role="alert"]')).toBeTruthy())
+    await wait(() => expect(find('.party-stage [role="alert"]')).toBeTruthy())
+    expect(appear().disabled).toBe(true)
     expect(document.body.textContent).not.toContain(p.reviewedOutsideFilter)
   })
 )
@@ -1510,4 +1527,540 @@ it.live(
       await wait(() => expect(onForgot).toHaveBeenCalledWith(3))
       expect(client['Parties.Forget']).toHaveBeenCalledExactlyOnceWith({ token: 'token-2' })
     })
+)
+
+const cannotReload = (client, names) => {
+  let failing = false
+  const failure = { code: 'unavailable' }
+  for (const name of names) {
+    const answer = client[name]
+    client[name] = vi.fn(async (input) => {
+      if (failing) {
+        throw failure
+      }
+      return answer(input)
+    })
+  }
+  return (next, code = 'unavailable') => {
+    failing = next
+    failure.code = code
+  }
+}
+
+it.live('keeps the loaded party and typed addresses after a reload that fails for a moment', () =>
+  workspace('reload', async ({ client, render }) => {
+    let revision = 1
+    client['Parties.Status'] = async () => ({ revision, pending: 0 })
+    const rows = (answer) => async (input) => ({ ...(await answer(input)), revision })
+    client['Parties.Profiles'] = rows(client['Parties.Profiles'])
+    client['Parties.Library'] = rows(client['Parties.Library'])
+    const fail = cannotReload(client, ['Parties.Get', 'Parties.Library', 'Parties.Profiles'])
+    render()
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(button(en.partyAccounts.link)).toBeTruthy())
+    button(en.partyAccounts.link).click()
+    await wait(() => expect(find('[role="dialog"] textarea')).toBeTruthy())
+    const field = find('[role="dialog"] textarea')
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(
+      field,
+      'https://x.com/typed'
+    )
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    fail(true)
+    revision = 2
+    await wait(() =>
+      expect(find('.party-view-content > [role="alert"]')?.textContent).toContain(
+        p.error_unavailable
+      )
+    )
+    expect(document.querySelectorAll('.party-tile')).toHaveLength(3)
+    expect(find('.party-gallery').inert).toBe(false)
+    expect(find('[role="dialog"] textarea') === field).toBe(true)
+    expect(field.value).toBe('https://x.com/typed')
+    // A library that is gone or replaced must not stay on screen.
+    fail(true, 'missing')
+    revision = 3
+    await wait(() => expect(find('.party-heading')).toBeNull())
+    expect(find('[role="dialog"]')).toBeNull()
+  })
+)
+
+it.live('shows the previous files, dimmed and inactive, until a search has settled', () =>
+  workspace('search', async ({ client, render }) => {
+    const pending = Promise.withResolvers()
+    client['Parties.Library'].mockImplementation(async ({ search }) =>
+      search ? pending.promise : page(photos)
+    )
+    render()
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+    const field = find('.party-library-search input')
+    field.focus()
+    for (const text of ['l', 'la', 'lak']) {
+      input(field, text)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    expect(find('.party-gallery').inert).toBe(true)
+    expect(find('.party-gallery').getAttribute('aria-busy')).toBe('true')
+    await wait(() =>
+      expect(client['Parties.Library']).toHaveBeenLastCalledWith({
+        partyId: 'search',
+        search: 'lak',
+        limit: 48
+      })
+    )
+    expect(client['Parties.Library'].mock.calls.filter(([query]) => query.search)).toHaveLength(1)
+    expect(document.querySelectorAll('.party-tile')).toHaveLength(3)
+    pending.resolve(page([photos[0]]))
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
+    expect(find('.party-gallery').inert).toBe(false)
+    expect(document.activeElement).toBe(field)
+  })
+)
+
+it.live('keeps the directory in place while a search loads', () =>
+  workspace(undefined, async ({ client, render }) => {
+    const pending = Promise.withResolvers()
+    client['Parties.Find'] = vi.fn(async ({ search }) => (search ? pending.promise : page([guest])))
+    render()
+    await wait(() => expect(document.querySelectorAll('.party-entry')).toHaveLength(1))
+    for (const text of ['n', 'no', 'nor']) {
+      input(find('.party-directory-toolbar input'), text)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    await wait(() =>
+      expect(client['Parties.Find']).toHaveBeenLastCalledWith({ search: 'nor', limit: 48 })
+    )
+    expect(client['Parties.Find'].mock.calls.filter(([query]) => query.search)).toHaveLength(1)
+    expect(find('.party-directory').inert).toBe(true)
+    expect(document.querySelectorAll('.party-entry')).toHaveLength(1)
+    pending.resolve(page([]))
+    await wait(() => expect(document.body.textContent).toContain(p.noMatches))
+    expect(document.querySelectorAll('.party-entry')).toHaveLength(0)
+  })
+)
+
+const clip = {
+  ...photos[0],
+  id: 'clip',
+  kind: 'video',
+  version: 1,
+  verified: false,
+  path: '/fixture/clip.mp4'
+}
+
+it.live('keeps a video playing while its answer verifies it as another item', () =>
+  workspace('verify', async ({ client, render }) => {
+    const merged = { ...clip, id: 'merged', version: 5, verified: true }
+    const checked = Promise.withResolvers()
+    let revision = 1
+    client['Parties.Status'] = async () => ({ revision, pending: 0 })
+    client['Parties.Appearances'] = async ({ verdict }) =>
+      page(!verdict || verdict === 'unjudged' ? [revision === 1 ? clip : merged] : [], revision)
+    client['Parties.Details'] = async () => page([], revision)
+    client['Parties.Profiles'] = async () => page([], revision)
+    client['Parties.OpenMedia'] = vi.fn(async ({ itemId }) =>
+      itemId === 'clip' ? clip : checked.promise
+    )
+    client['Parties.Verify'] = vi.fn(async () => merged)
+    client['Parties.Judge'].mockImplementation(async () => {
+      revision = 2
+      return { revision }
+    })
+    render()
+    await wait(() => expect(button(p.appearances)).toBeTruthy())
+    button(p.appearances).click()
+    await wait(() => expect(find('.party-stage video')).toBeTruthy())
+    const player = find('.party-stage video')
+    const appear = () => button(p.verdict_appears, find('.party-appearance'))
+    await wait(() => expect(appear().disabled).toBe(false))
+    appear().click()
+    await wait(() =>
+      expect(client['Parties.Judge']).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ itemId: 'merged', version: 5, verdict: 'appears' })
+      )
+    )
+    await wait(() =>
+      expect(client['Parties.OpenMedia']).toHaveBeenLastCalledWith({
+        partyId: 'verify',
+        itemId: 'merged',
+        version: 5
+      })
+    )
+    expect(find('.party-stage video') === player).toBe(true)
+    expect(appear().disabled).toBe(true)
+    checked.resolve(merged)
+    await wait(() => expect(appear().disabled).toBe(false))
+    expect(find('.party-stage video') === player).toBe(true)
+    // A lost file must not keep playing.
+    client['Parties.OpenMedia'].mockRejectedValue({ code: 'missing' })
+    revision = 3
+    await wait(() => expect(find('.party-stage [role="alert"]')).toBeTruthy())
+    expect(find('.party-stage video')).toBeNull()
+    expect(find('.party-inspector')).toBeNull()
+  })
+)
+
+it.live('follows verified files in the selection and names the ones that changed', () =>
+  workspace('selection', async ({ client, render }) => {
+    let revision = 1
+    let rows = [clip, ...photos]
+    client['Parties.Status'] = async () => ({ revision, pending: 0 })
+    client['Parties.Profiles'] = async () => page([], revision)
+    client['Parties.Library'].mockImplementation(async () => page(rows, revision))
+    client['Parties.OpenMedia'] = vi.fn(async ({ itemId }) => {
+      if (itemId === 'clip') {
+        return { ...clip, id: 'lake', version: 7 }
+      }
+      return Promise.reject({ code: 'missing' })
+    })
+    render()
+    await wait(() => expect(document.querySelectorAll('.party-file-select')).toHaveLength(4))
+    for (const box of [...document.querySelectorAll('.party-file-select')].slice(0, 3)) {
+      box.click()
+    }
+    const move = (count) => button(p.moveSelected.replace('{{count}}', String(count)))
+    await wait(() => expect(move(3)).toBeTruthy())
+    // Verification joins the clip to the selected lake file. Two files remain.
+    rows = [photos[0], { ...photos[1], version: 9 }, photos[2]]
+    revision = 2
+    await wait(() => expect(move(2)).toBeTruthy())
+    expect(client['Parties.OpenMedia']).toHaveBeenCalledWith({
+      partyId: 'selection',
+      itemId: 'clip',
+      version: 1
+    })
+    client['Parties.MoveMedia'].mockResolvedValueOnce({
+      moved: 0,
+      cancelled: false,
+      changed: ['trail']
+    })
+    move(2).click()
+    await wait(() =>
+      expect(find('.party-move-feedback')?.textContent).toBe(
+        p.moveChanged.replace('{{names}}', 'trail.jpg')
+      )
+    )
+    expect(client['Parties.MoveMedia']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'selection',
+      scope: {
+        items: [
+          { id: 'lake', version: 7 },
+          { id: 'trail', version: 8 }
+        ]
+      }
+    })
+    expect(move(1)).toBeTruthy()
+    expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(1)
+  })
+)
+
+it.live('asks for posters of visible videos only and remembers a failure', () =>
+  workspace('posters', async ({ client, render }) => {
+    const observed = []
+    const original = globalThis.IntersectionObserver
+    globalThis.IntersectionObserver = class {
+      constructor(callback) {
+        this.callback = callback
+      }
+      observe(target) {
+        observed.push({ target, show: (isIntersecting) => this.callback([{ isIntersecting }]) })
+      }
+      disconnect() {}
+    }
+    try {
+      const videos = ['one', 'two', 'three'].map((id) => ({
+        ...clip,
+        id,
+        path: `/fixture/poster-${id}.mp4`
+      }))
+      client['Parties.Library'].mockImplementation(async () => page(videos))
+      const left = Promise.withResolvers()
+      fixture.poster.mockImplementation(async ({ filePath }) =>
+        filePath.includes('one')
+          ? 'vidbee://one.jpg'
+          : filePath.includes('two')
+            ? null
+            : left.promise
+      )
+      render()
+      await wait(() => expect(observed).toHaveLength(3))
+      expect(fixture.poster).not.toHaveBeenCalled()
+      observed[0].show(true)
+      observed[1].show(true)
+      const tiles = () => document.querySelectorAll('.party-tile-media')
+      await wait(() =>
+        expect(tiles()[0].querySelector('img')?.getAttribute('src')).toBe('vidbee://one.jpg')
+      )
+      expect(tiles()[0].querySelector('.party-tile-play')).toBeTruthy()
+      expect(tiles()[1].querySelector('img')).toBeNull()
+      expect(tiles()[1].querySelector('svg')).toBeTruthy()
+      expect(fixture.poster).toHaveBeenCalledTimes(2)
+      // The answer for a tile that left the screen is ignored.
+      observed[2].show(true)
+      await wait(() => expect(fixture.poster).toHaveBeenCalledTimes(3))
+      observed[2].show(false)
+      left.resolve('vidbee://three.jpg')
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(tiles()[2].querySelector('img')).toBeNull()
+      // A new gallery does not ask again for the video without a poster.
+      observed.length = 0
+      button(p.mapped).click()
+      await wait(() => expect(tiles()).toHaveLength(0))
+      button(p.library).click()
+      await wait(() => expect(observed).toHaveLength(2))
+    } finally {
+      globalThis.IntersectionObserver = original
+      fixture.poster.mockReset()
+    }
+  })
+)
+
+it.live('keeps a long party name and says why it cannot be saved', () =>
+  workspace(undefined, async ({ client, render }) => {
+    client['Parties.Create'] = vi.fn()
+    render()
+    await wait(() => expect(button(p.create)).toBeTruthy())
+    button(p.create).click()
+    await wait(() => expect(find('[role="dialog"] form input')).toBeTruthy())
+    const field = find('[role="dialog"] form input')
+    const submit = () => find('[role="dialog"] button[type="submit"]')
+    input(field, 'n'.repeat(161))
+    await wait(() => expect(field.getAttribute('aria-invalid')).toBe('true'))
+    expect(field.value).toHaveLength(161)
+    expect(document.getElementById(field.getAttribute('aria-describedby')).textContent).toBe(
+      p.tooLong.replace('{{limit}}', '160').replace('{{length}}', '161')
+    )
+    expect(submit().disabled).toBe(true)
+    field.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    expect(client['Parties.Create']).not.toHaveBeenCalled()
+    input(field, 'n'.repeat(160))
+    await wait(() => expect(submit().disabled).toBe(false))
+    expect(field.getAttribute('aria-invalid')).toBe('false')
+    const create = S.is(requests.Create)
+    const request = { kind: 'person', requestId: 'r' }
+    expect(create({ ...request, name: 'n'.repeat(textLimits.label) })).toBe(true)
+    expect(create({ ...request, name: 'n'.repeat(textLimits.label + 1) })).toBe(false)
+  })
+)
+
+it.live('says that pasted accounts are already linked and offers the way back', () =>
+  workspace('linked', async ({ client, render }) => {
+    const owner = await client['Parties.Get']()
+    const url = 'https://www.instagram.com/publisher/'
+    const row = { ...source, url, accountId: 'one', owner, state: 'claimed', files: 1, posts: 1 }
+    const draft = (rows) => ({
+      ...page([]),
+      rows,
+      token: null,
+      changes: 0,
+      files: 0,
+      posts: 0,
+      uncertain: 0,
+      gained: 0,
+      existing: 0,
+      lost: 0,
+      retainedByAccount: 0,
+      retainedByAppearance: 0
+    })
+    fixture.link = url
+    client['Parties.PreviewAccounts'] = vi
+      .fn()
+      .mockResolvedValueOnce(draft([{ ...row, owner: null, state: 'invalid' }]))
+      .mockResolvedValue(draft([row, { ...row, owner: null, state: 'duplicate' }]))
+    render()
+    const preview = () => button(en.partyAccounts.previewLink)
+    await wait(() => expect(preview()?.disabled).toBe(false))
+    preview().click()
+    await wait(() => expect(document.body.textContent).toContain(en.partyAccounts.previewBlocked))
+    expect(button(en.partyAccounts.backToLinked)).toBeUndefined()
+    button(en.partyAccounts.cancelPreview).click()
+    await wait(() => expect(preview()?.disabled).toBe(false))
+    preview().click()
+    await wait(() => expect(document.body.textContent).toContain(en.partyAccounts.allLinked))
+    expect(document.body.textContent).not.toContain(en.partyAccounts.previewBlocked)
+    const review = find(`section[aria-label="${en.partyAccounts.preview}"]`)
+    expect(button(en.partyAccounts.applyLink, review)).toBeUndefined()
+    button(en.partyAccounts.backToLinked).click()
+    await wait(() => expect(button(en.partyAccounts.openProfile)).toBeTruthy())
+  })
+)
+
+it.live('plans the download of a post that was never saved', () =>
+  workspace('unsaved', async ({ client, render }) => {
+    const url = 'https://www.instagram.com/publisher/'
+    const post = { ...source, url, profileUrl: url, author: null, expected: 2, saved: 0 }
+    client['Parties.Mapped'].mockResolvedValue(
+      page([
+        { ...post, id: 'a', post: 'First', coverage: 'missing' },
+        { ...post, id: 'b', post: 'Second', coverage: 'saved' }
+      ])
+    )
+    client['Parties.DownloadBatches'] = async () => []
+    client['Parties.Health'] = async () => ({
+      sources: [{ partyId: 'unsaved', accountId: 'one', party: 'Northline', ...source }]
+    })
+    client['Parties.PreviewDownloads'] = vi.fn(async () => new Promise(() => undefined))
+    render()
+    await wait(() => expect(button(p.mapped)).toBeTruthy())
+    button(p.mapped).click()
+    await wait(() => expect(button(p.planDownload)).toBeTruthy())
+    expect(document.querySelectorAll('.party-post button')).toHaveLength(1)
+    button(p.planDownload).click()
+    await wait(() => expect(find('[data-testid="downloads-preview"]')?.disabled).toBe(false))
+    find('[data-testid="downloads-preview"]').click()
+    await wait(() =>
+      expect(client['Parties.PreviewDownloads']).toHaveBeenCalledExactlyOnceWith({
+        partyIds: ['unsaved'],
+        accountIds: ['one'],
+        listings: [],
+        policy: 'new',
+        media: 'all'
+      })
+    )
+  })
+)
+
+it.live('returns a cancelled forget to its row in Unavailable files', () =>
+  workspace('return', async ({ client, render }) => {
+    const owner = await client['Parties.Get']()
+    removableFiles(client)
+    client['Parties.Get'] = async () => ({ ...owner, unavailable: 2 })
+    client['Parties.Unavailable'] = async () => page(photos.slice(0, 2))
+    render()
+    await wait(() => expect(find('.party-secondary-files button')).toBeTruthy())
+    find('.party-secondary-files button').click()
+    const forgets = () =>
+      [...document.querySelectorAll('.party-settings-list button')].filter((node) => !node.disabled)
+    await wait(() => expect(forgets()).toHaveLength(2))
+    forgets()[1].click()
+    await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
+    client['Parties.Forget'].mockRejectedValueOnce({ code: 'cleanup' })
+    button(p.confirmForget).click()
+    await wait(() => expect(find('[role="dialog"] [role="alert"]')).toBeTruthy())
+    button(p.cancel).click()
+    await wait(() => expect(document.activeElement === forgets()[1]).toBe(true))
+  })
+)
+
+it.live('keeps a failed restore apart from the list error and never repeats it by itself', () =>
+  workspace('restore', async ({ client, render }) => {
+    client['Parties.Exclusions'] = vi
+      .fn()
+      .mockResolvedValueOnce(page(photos.slice(0, 1)))
+      .mockRejectedValueOnce({ code: 'unavailable' })
+      .mockResolvedValue(page(photos.slice(0, 1)))
+    client['Parties.SetExcluded'] = vi.fn(() => Promise.reject({ code: 'conflict' }))
+    render()
+    await wait(() => expect(find('.party-secondary-files button:last-child')).toBeTruthy())
+    find('.party-secondary-files button:last-child').click()
+    await wait(() => expect(button(p.restoreItem)?.disabled).toBe(false))
+    button(p.restoreItem).click()
+    const alerts = () =>
+      [...document.querySelectorAll('[role="dialog"] [role="alert"]')].map(
+        (node) => node.querySelector('span').textContent
+      )
+    await wait(() => expect(alerts()).toEqual([p.error_conflict, p.error_unavailable]))
+    button(p.retry, find('[role="dialog"]')).click()
+    await wait(() => expect(alerts()).toEqual([p.error_conflict]))
+    expect(client['Parties.SetExcluded']).toHaveBeenCalledTimes(1)
+    client['Parties.SetExcluded'].mockResolvedValue({ revision: 1 })
+    button(p.restoreItem).click()
+    await wait(() => expect(alerts()).toEqual([]))
+  })
+)
+
+it.live('finds a chosen account past the first page and gives up only when it is gone', () =>
+  workspace('late-account', async ({ client, render }) => {
+    const owner = await client['Parties.Get']()
+    const row = (accountId) => ({
+      accountId,
+      owner,
+      ...source,
+      account: accountId,
+      url: `https://www.instagram.com/${accountId}/`
+    })
+    let late = true
+    const second = Promise.withResolvers()
+    client['Parties.Profiles'] = async ({ cursor, limit }) => {
+      if (!cursor) {
+        return { ...page([row('early')]), next: 'more', total: 2 }
+      }
+      if (limit === 100) {
+        await second.promise
+      }
+      return page(late ? [row('late')] : [])
+    }
+    render()
+    await wait(() => expect(button(p.moreAccounts)?.disabled).toBe(false))
+    button(p.moreAccounts).click()
+    await wait(() => expect(find('.party-filters option[value="late"]')).toBeTruthy())
+    const filter = find('.party-filters select')
+    filter.value = 'late'
+    filter.dispatchEvent(new Event('change', { bubbles: true }))
+    await wait(() => expect(button(p.moveAccount)?.disabled).toBe(false))
+    // The screen remembers the filter, but a new visit starts with one page of accounts.
+    render(null)
+    await wait(() => expect(find('.party-page')).toBeNull())
+    render()
+    const option = () => find('.party-filters option[value="late"]')?.textContent
+    await wait(() => expect(option()).toBe(p.loading))
+    expect(button(p.moveAccount).disabled).toBe(true)
+    second.resolve()
+    await wait(() => expect(option()).toBe('Instagram · late'))
+    expect(button(p.moveAccount).disabled).toBe(false)
+    late = false
+    render(null)
+    await wait(() => expect(find('.party-page')).toBeNull())
+    render()
+    await wait(() => expect(option()).toBe(p.accountUnavailable))
+    expect(button(p.moveAccount).disabled).toBe(true)
+  })
+)
+
+it.live('names what a collection still needs and moves focus there', () =>
+  workspace('collect', async ({ client, render }) => {
+    client['Parties.Collect'] = vi.fn()
+    client['Parties.SocialEvidence'] = vi.fn(async ({ search }) =>
+      search
+        ? new Promise(() => undefined)
+        : page([{ id: 'r', kind: 'caption', site: 'x', observedAt: 1, text: 'One' }])
+    )
+    render()
+    await wait(() => expect(find('.party-social-trigger')).toBeTruthy())
+    await wait(() => expect(find('.party-filters option[value="one"]')).toBeTruthy())
+    find('.party-social-trigger').click()
+    const start = () => button(en.partySocial.start)
+    const reason = () =>
+      document.getElementById(start().getAttribute('aria-describedby'))?.textContent
+    await wait(() => expect(reason()).toBe(en.partySocial.missing_account))
+    expect(start().getAttribute('aria-disabled')).toBe('true')
+    start().click()
+    const select = find('.party-social-panel select')
+    expect(document.activeElement).toBe(select)
+    select.value = 'one'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await wait(() => expect(reason()).toBe(en.partySocial.missing_listing))
+    start().click()
+    expect(document.activeElement).toBe(find('.party-social-options input'))
+    expect(client['Parties.Collect']).not.toHaveBeenCalled()
+    document.activeElement.click()
+    await wait(() => expect(start().getAttribute('aria-disabled')).toBe('false'))
+    // Saved records keep their previous rows during a search in the same way.
+    button(en.partySocial.evidence).click()
+    await wait(() => expect(find('.party-social-text')).toBeTruthy())
+    input(find('.party-social-search input'), 'tw')
+    input(find('.party-social-search input'), 'two')
+    await wait(() => expect(client['Parties.SocialEvidence']).toHaveBeenCalledTimes(2))
+    expect(find('.party-social-text')?.textContent).toBe('One')
+    expect(find('.party-social-list').inert).toBe(true)
+  })
+)
+
+it.live('leaves out a count of zero while the library refreshes', () =>
+  workspace('scanning', async ({ client, render }) => {
+    client['Parties.Status'] = async () => ({ revision: 1, pending: 0, scanning: true })
+    render()
+    await wait(() => expect(find('.party-index [role="status"]')?.textContent).toBe(p.refreshing))
+  })
 )

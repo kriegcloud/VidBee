@@ -28,7 +28,7 @@ import { PartyAccountsSources } from './PartyAccountsSources'
 import { openPartyProfile } from './PartyLauncher'
 import { PartyMapAccounts } from './PartyMapAccounts'
 import { failureCode, usePartyPages, usePartyQuery } from './PartyQueries'
-import { partyProfileLink } from './PartyShortcuts.model'
+import { partyProfileLink, partyProfileLinks } from './PartyShortcuts.model'
 import { PartyDialogContent, partySite } from './PartyUI'
 
 interface PartyAccountsProps {
@@ -87,7 +87,7 @@ function AccountDialog({
   initialSection = 'linked'
 }: PartyAccountsProps) {
   const { t } = useTranslation()
-  const prefill = partyProfileLink(initialUrl) ?? ''
+  const prefill = partyProfileLinks(initialUrl).join('\n')
   const [section, setSection] = useState<Section>(prefill ? 'link' : initialSection)
   const [paste, setPaste] = useState(prefill)
   const [search, setSearch] = useState('')
@@ -343,6 +343,12 @@ function AccountDialog({
             (row.owner !== null && row.owner.id !== partyId)
         )
       : []
+  const allLinked =
+    preview?.draft.action === 'link' &&
+    preview.data.revision >= revision &&
+    preview.data.rows.length > 0 &&
+    excludedPreviewRows.length === 0 &&
+    preview.data.rows.every((row) => row.owner?.id === partyId || row.state === 'duplicate')
 
   return (
     <Dialog
@@ -797,16 +803,31 @@ function AccountDialog({
               {blocked && (
                 <p className="text-muted-foreground text-sm" role="status">
                   {t(
-                    preview.data.revision >= revision
-                      ? 'partyAccounts.previewBlocked'
-                      : 'partyAccounts.refreshPreview'
+                    allLinked
+                      ? 'partyAccounts.allLinked'
+                      : preview.data.revision >= revision
+                        ? 'partyAccounts.previewBlocked'
+                        : 'partyAccounts.refreshPreview'
                   )}
                 </p>
               )}
               <div className="party-row">
-                <Button disabled={busy || Boolean(blocked)} onClick={apply} size="sm">
-                  {t(actionLabels[preview.draft.action])}
-                </Button>
+                {allLinked ? (
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      chooseSection('linked')
+                      dialogTitle.current?.focus()
+                    }}
+                    size="sm"
+                  >
+                    {t('partyAccounts.backToLinked')}
+                  </Button>
+                ) : (
+                  <Button disabled={busy || Boolean(blocked)} onClick={apply} size="sm">
+                    {t(actionLabels[preview.draft.action])}
+                  </Button>
+                )}
                 {preview.data.revision < revision && (
                   <Button
                     disabled={busy}

@@ -6,10 +6,11 @@ import { useNavigate } from '@tanstack/react-router'
 import { classifyDataTransfer } from '@vidbee/ui/lib/ingest'
 import { isPlaylistLikeUrl } from '@vidbee/ui/lib/url-kind'
 import { shouldIgnoreAddUrlShortcutTarget } from '@vidbee/ui/lib/use-add-url-shortcut'
+import * as MutableHashSet from 'effect/MutableHashSet'
 import { useStore } from 'jotai'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { type ExternalToast, toast } from 'sonner'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { addDownloadAtom, downloadRecordsAtom, removeDownloadAtom } from '../../store/downloads'
@@ -30,6 +31,10 @@ import { failureCode } from './PartyQueries'
 const takesText = (target: EventTarget | null): boolean =>
   shouldIgnoreAddUrlShortcutTarget(target) &&
   !(target instanceof HTMLInputElement && ['checkbox', 'radio', 'button'].includes(target.type))
+
+/** Addresses that a paste is still handling, each with its party. */
+const inFlight = MutableHashSet.empty<string>()
+const flightKey = (partyId: string, url: string) => JSON.stringify([partyId, url])
 
 /** Download pasted media links with the one-click settings and link them to the open party. */
 export function usePartyPaste(party: { readonly id: string; readonly name: string } | undefined) {
@@ -128,28 +133,61 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
   }
 
   const ingest = async (urls: string[], target: { readonly id: string; readonly name: string }) => {
+    // Reading a link can take several network requests, so show at once that the paste arrived.
+    const progress = toast.loading(t('partyMedia.checking', { name: target.name }))
+    let shown = false
+    /** The last message takes the place of the progress toast. */
+    const finish = (kind: 'success' | 'error', message: string, options?: ExternalToast) => {
+      toast[kind](message, shown ? options : { ...options, id: progress })
+      shown = true
+    }
+    const fail = (message: string, description: string) => {
+      if (urls.length === 1) {
+        finish('error', message, { description })
+      } else {
+        toast.error(message, { description })
+      }
+    }
+    try {
+      await handleLinks(urls, target, finish, fail)
+    } catch (error) {
+      logger.error('Failed to handle pasted party links:', error)
+      finish('error', t(`parties.error_${failureCode(error)}`))
+    } finally {
+      if (!shown) {
+        toast.dismiss(progress)
+      }
+    }
+  }
+
+  const handleLinks = async (
+    urls: string[],
+    target: { readonly id: string; readonly name: string },
+    finish: (kind: 'success' | 'error', message: string, options?: ExternalToast) => void,
+    fail: (message: string, description: string) => void
+  ) => {
     const started: string[] = []
     const existing: string[] = []
-    let profile: string | undefined
+    const profiles: string[] = []
     for (const pasted of urls) {
       try {
         // Short links hide whether they name a profile or a post.
         const link = classifyPastedLink(await ipcServices.download.resolveUrl(pasted))
         if (link.kind === 'profile') {
-          profile ??= link.url
+          profiles.push(link.url)
         } else if (link.kind === 'collection') {
-          toast.error(t('partyMedia.collection'), { description: link.url })
+          fail(t('partyMedia.collection'), link.url)
         } else {
           const result = await start(link.url)
           if (result.started.length + result.existing.length === 0) {
-            toast.error(t('partyMedia.failed'), { description: link.url })
+            fail(t('partyMedia.failed'), link.url)
           }
           started.push(...result.started)
           existing.push(...result.existing)
         }
       } catch (error) {
         logger.error('Failed to start a pasted party link:', error)
-        toast.error(t('partyMedia.failed'), { description: pasted })
+        fail(t('partyMedia.failed'), pasted)
       }
     }
     const pastedIds = [...started, ...existing]
@@ -158,7 +196,8 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
       const total = outcome.linked + outcome.waiting
       const linked = started.filter((id) => outcome.taskIds.includes(id))
       if (total > 0) {
-        toast.success(
+        finish(
+          'success',
           t(linked.length > 0 ? 'partyMedia.started' : 'partyMedia.existing', {
             count: total,
             name: target.name
@@ -174,13 +213,14 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
           }
         )
       } else if (!outcome.failure) {
-        toast.error(t('partyMedia.noFiles'))
+        finish('error', t('partyMedia.noFiles'))
       }
       if (outcome.failure) {
         const { reason } = outcome.failure
         logger.error('Failed to link pasted media to a party:', reason)
         const unlinked = started.filter((id) => !outcome.taskIds.includes(id))
-        toast.error(
+        finish(
+          'error',
           t(`parties.error_${failureCode(reason)}`),
           unlinked.length > 0
             ? {
@@ -193,11 +233,11 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
       }
     }
     // Reading the links can take a while. Do not call the user back to a page they have left.
-    if (profile && mounted.current) {
+    if (profiles.length > 0 && mounted.current) {
       void navigate({
         to: '/parties/$partyId',
         params: { partyId: target.id },
-        search: { link: profile }
+        search: { link: profiles.join('\n') }
       })
     }
   }
@@ -220,7 +260,18 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
       const { urls } = classifyDataTransfer(event.clipboardData)
       if (urls.length > 0) {
         event.preventDefault()
-        void run(urls, target)
+        const fresh = urls.filter((url) => !MutableHashSet.has(inFlight, flightKey(target.id, url)))
+        if (fresh.length === 0) {
+          return
+        }
+        for (const url of fresh) {
+          MutableHashSet.add(inFlight, flightKey(target.id, url))
+        }
+        void run(fresh, target).finally(() => {
+          for (const url of fresh) {
+            MutableHashSet.remove(inFlight, flightKey(target.id, url))
+          }
+        })
       }
     }
     window.addEventListener('paste', handlePaste)

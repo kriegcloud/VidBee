@@ -42,6 +42,10 @@ const fixture = vi.hoisted(() => {
     }
   }
 })
+vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
+  ipcServices: { thumbnail: { getLocalPoster: async () => null } },
+  ipcEvents: { on: vi.fn(), removeListener: vi.fn() }
+}))
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   partyClient: async () => fixture.client
 }))

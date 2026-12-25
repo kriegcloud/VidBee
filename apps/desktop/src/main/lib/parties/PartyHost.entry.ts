@@ -48,8 +48,12 @@ export interface PartyDesktop {
   readonly destinations?: {
     readonly move: (
       db: PartyServices["db"],
-      input: Request<"MoveMedia">
-    ) => Effect.Effect<{ moved: number; cancelled: boolean; incomplete?: number }, PartyFailure>;
+      input: Request<"MoveMedia">,
+      resolved: PartyServices["session"]["resolved"]
+    ) => Effect.Effect<
+      { moved: number; cancelled: boolean; incomplete?: number; changed?: ReadonlyArray<string> },
+      PartyFailure
+    >;
     readonly nameImages: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
   readonly downloads?: DownloadPort;
@@ -623,7 +627,12 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         })
       ),
     moveMedia: (input: Request<"MoveMedia">) =>
-      maintain(Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable"))),
+      maintain(
+        Effect.flatMap(
+          acquire,
+          (app) => desktop.destinations?.move(app.db, input, app.session.resolved) ?? fail("unavailable")
+        )
+      ),
     linkMedia,
     previewAccounts,
     applyAccounts,

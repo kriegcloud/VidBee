@@ -130,6 +130,15 @@ describe('Parties profile shortcuts', () => {
     }
   })
 
+  it('keeps several profile addresses in one bounded route value', () => {
+    const other = 'https://www.instagram.com/southline/'
+    expect(
+      validatePartyLinkSearch({ link: `${instagram}\n${other} ${instagram} not-an-address` })
+    ).toEqual({ link: `${instagram}\n${other}` })
+    const many = Array.from({ length: 120 }, (_, at) => `https://www.instagram.com/line${at}/`)
+    expect(validatePartyLinkSearch({ link: many.join('\n') }).link?.split('\n')).toHaveLength(100)
+  })
+
   it('uses identifiable Home sources and excludes feed or ambiguous inputs', () => {
     expect(historyPartyProfile(instagram)).toBe(instagram)
     expect(historyPartyProfile('https://instagram.com/northline/reel/C123/')).toBe(instagram)

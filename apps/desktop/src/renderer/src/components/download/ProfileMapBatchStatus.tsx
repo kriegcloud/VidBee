@@ -7,6 +7,34 @@ import {
   useProfileMapQueue
 } from '../../lib/batch-profile-mapping'
 
+// The site readers and the Instagram scan report English technical text or a short code.
+const knownReasons = [
+  [/\bRateLimited:|^rate-limited$/, 'reason_limited'],
+  [/\bAuthRequired:|^auth-required$/, 'reason_signIn'],
+  [/mapping stopped before/, 'reason_stopped'],
+  [
+    /\b(X returned no downloadable posts|No media pins were found|No posts were found|No accessible Facebook photos)/,
+    'reason_nothing'
+  ],
+  [/^network$/, 'reason_network'],
+  [/^not-found$/, 'reason_missing']
+] as const
+
+function ErrorText({ message }: { message: string }) {
+  const { t } = useTranslation()
+  const reason = knownReasons.find(([pattern]) => pattern.test(message))?.[1]
+  return reason ? (
+    <>
+      {t(`profileMapBatch.${reason}`)}
+      <small className="block text-muted-foreground" lang="en">
+        {message}
+      </small>
+    </>
+  ) : (
+    message
+  )
+}
+
 export function ProfileMapBatchStatus({
   scope,
   progressRef
@@ -88,7 +116,8 @@ export function ProfileMapBatchStatus({
           <ul className="max-h-40 list-disc space-y-1 overflow-auto pl-5">
             {state.errors.map(({ id, label, message }) => (
               <li className="break-words" key={id}>
-                {label && !separateProfile ? `${label} · ${message}` : message}
+                {label && !separateProfile && `${label} · `}
+                <ErrorText message={message} />
               </li>
             ))}
           </ul>

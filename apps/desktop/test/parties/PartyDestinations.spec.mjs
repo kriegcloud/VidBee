@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
+import { vi } from 'vitest'
 import {
   makeMediaDestinations,
   QueueRollbackFailure,
@@ -90,7 +91,7 @@ it('moves just the selected asset and preserves unrelated account destinations',
   fixture(async ({ root, db, file, target, directory, make }) => {
     const owner = make(async () => {})
     const request = { partyId: 'p', scope: { items: [{ id: 'i', version: 1 }] } }
-    await Effect.runPromise(owner.move(db, request))
+    await Effect.runPromise(owner.move(db, request, () => undefined))
     expect(existsSync(file)).toBe(false)
     expect(readFileSync(target, 'utf8')).toBe('fixture')
     expect(routePartyTask(root, { input }).input.options.customDownloadPath).toBe(directory)
@@ -98,6 +99,51 @@ it('moves just the selected asset and preserves unrelated account destinations',
       routePartyTask(root, { input: { ...input, url: `${input.url}other` } }).input.options
         .customDownloadPath
     ).toBeUndefined()
+  }))
+const read = (db, path) =>
+  Effect.runPromise(db.number('SELECT count(*) n FROM occurrence WHERE path=?', path))
+it('follows a selected file through verification but never to other content', () =>
+  fixture(async ({ root, db, file, target, directory }) => {
+    const pick = vi.fn(async () => directory)
+    const owner = makeMediaDestinations(
+      root,
+      pick,
+      () => ({ input }),
+      async () => {}
+    )
+    const verified =
+      (itemId, path = file) =>
+      (id, version) =>
+        id === 'provisional' || (id === 'i' && version === 1) ? { itemId, path } : undefined
+    const move = (items, resolved) =>
+      Effect.runPromise(owner.move(db, { partyId: 'p', scope: { items } }, resolved))
+    const pinned = [{ id: 'i', version: 1 }]
+    const unchanged = async (result, ids) => {
+      expect(await result).toEqual({ moved: 0, cancelled: false, changed: ids })
+      expect(readFileSync(file, 'utf8')).toBe('fixture')
+      expect(existsSync(target)).toBe(false)
+      expect(pick).not.toHaveBeenCalled()
+    }
+    // Verification adds one to the version. A second change after it is an edit.
+    await Effect.runPromise(db.exec('UPDATE content SET version=3 WHERE id=?', 'i'))
+    await unchanged(move(pinned, verified('i')), ['i'])
+    await Effect.runPromise(db.exec('UPDATE content SET version=2 WHERE id=?', 'i'))
+    // Without a verification of this file, the newer version is a content change.
+    await unchanged(
+      move(pinned, () => undefined),
+      ['i']
+    )
+    // A joined file moves only from the path that was read.
+    const joined = [{ id: 'provisional', version: 4 }]
+    await unchanged(move(joined, verified('i', '/elsewhere.jpg')), ['provisional'])
+    // One changed file keeps the others in place too, so the move can be reviewed as a whole.
+    await unchanged(move([...pinned, { id: 'gone', version: 1 }], verified('i')), ['gone'])
+    expect(await move([...pinned, ...joined], verified('i'))).toEqual({
+      moved: 1,
+      cancelled: false
+    })
+    expect(readFileSync(target, 'utf8')).toBe('fixture')
+    expect(await read(db, target)).toBe(1)
   }))
 it('retains the original and removes the staged copy when the queue rejects relocation', () =>
   fixture(async ({ db, file, target, make }) => {

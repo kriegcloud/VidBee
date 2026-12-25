@@ -19,7 +19,7 @@ import {
 } from '../../components/ui/dialog'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyDialog } from './PartyMaintenance'
-import { failureCode, usePartyQuery } from './PartyQueries'
+import { failureCode, usePartyPoll, usePartyQuery, usePartyRetained } from './PartyQueries'
 import { PartyDialogContent, PartyError, partyListing, partySite } from './PartyUI'
 
 const states = [
@@ -105,29 +105,26 @@ function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
   const [preview, setPreview] = useState<HealthPreview>()
   const [result, setResult] = useState<HealthResult>()
   const heading = useRef<HTMLHeadingElement>(null)
-  const query = usePartyQuery(JSON.stringify([scope, state, offset]), revision, async () =>
-    (await partyClient())['Parties.Health']({
+  const query = usePartyQuery(JSON.stringify([scope, state, offset]), revision, async () => {
+    const page = await (await partyClient())['Parties.Health']({
       ...scope,
       ...(state ? { state } : {}),
       offset,
       limit: pageSize
     })
-  )
-  const report = query.data
+    // The report stays on screen while the next page loads, so it carries its own offset.
+    return { ...page, offset }
+  })
+  const { data: report, held } = usePartyRetained(query, scopeKey(scope), true)
+  const lastPage = report !== undefined && report.offset + pageSize >= report.total
   const scan = report?.scan
   const action = scan?.phase === 'running' ? 'pause' : scan?.phase === 'paused' ? 'resume' : 'start'
   const ScanIcon = action === 'pause' ? Pause : action === 'resume' ? Play : ScanSearch
 
-  useEffect(() => {
-    if (scan?.phase !== 'running' || query.loading) {
-      return
-    }
-    const timer = window.setTimeout(query.retry, 1000)
-    return () => window.clearTimeout(timer)
-  }, [scan, query.loading, query.retry])
+  usePartyPoll(query, scan && scan.phase === 'running', 1000)
 
   useEffect(() => {
-    if (report && offset > 0 && offset >= report.total) {
+    if (report?.offset === offset && offset > 0 && offset >= report.total) {
       setOffset(0)
     }
   }, [report, offset])
@@ -135,12 +132,13 @@ function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
   const showPage = (next: number, filter?: HealthState) => {
     setState(filter)
     setOffset(next)
-    heading.current?.focus()
   }
 
   const change = (next?: typeof selection) => {
     setSelection(next)
     showPage(0)
+    // Another scope starts a new report, which removes the button that was pressed.
+    heading.current?.focus()
     setError(undefined)
     setResult(undefined)
   }
@@ -344,15 +342,19 @@ function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
             <div className="party-row party-between">
               <span role="status">
                 {t('partyHealth.range', {
-                  first: offset + 1,
-                  last: offset + report.rows.length,
+                  first: report.offset + 1,
+                  last: report.offset + report.rows.length,
                   total: report.total
                 })}
               </span>
               <div className="party-row">
                 <Button
-                  disabled={busy || !offset}
-                  onClick={() => showPage(offset - pageSize, state)}
+                  aria-disabled={busy || held || report.offset === 0}
+                  onClick={() => {
+                    if (!(busy || held) && report.offset > 0) {
+                      showPage(report.offset - pageSize, state)
+                    }
+                  }}
                   size="sm"
                   variant="outline"
                 >
@@ -360,8 +362,12 @@ function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
                   {t('partyHealth.previous')}
                 </Button>
                 <Button
-                  disabled={busy || offset + pageSize >= report.total}
-                  onClick={() => showPage(offset + pageSize, state)}
+                  aria-disabled={busy || held || lastPage}
+                  onClick={() => {
+                    if (!(busy || held || lastPage)) {
+                      showPage(report.offset + pageSize, state)
+                    }
+                  }}
                   size="sm"
                   variant="outline"
                 >
@@ -371,7 +377,7 @@ function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
               </div>
             </div>
           )}
-          <ul>
+          <ul aria-busy={held && query.loading} inert={held}>
             {report.rows.map((row) => {
               const { partyId, accountId, listing, mappedId } = row
               const postScope = { partyId, accountId, listing, mappedId }
