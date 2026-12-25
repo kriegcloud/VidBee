@@ -172,6 +172,22 @@ A batch pauses with the reason `repeated` after five posts of one site failed in
 a row for the same reason, for example a browser check. Read the error of a
 failed post with `get_task`, solve it with the user, then use `retry`.
 
+## Download groups that stopped
+
+`list_download_groups` returns the groups of the Download page. A group with
+`problems` failed several times in a row and waits. Solve the cause with the
+user, then call `manage_task` with `action` set to `resume` and the `groupId`. To
+try failed downloads again, use `retry` with `groupId` or a list of `ids`.
+
+## Learn what changed
+
+Call `get_desktop_events` without `after` to get the latest events and a cursor
+in `next`. Pass it unchanged as `after` in the next call to read only what
+changed since. The
+answer comes at once, so ask again when you need to know, not in a tight loop. A
+`gap` means that events were lost, for example after a restart. It names the
+tools that read the present state.
+
 ## Design servers in this repository
 
 Separately from VidBee's own server, the repository configures two design servers

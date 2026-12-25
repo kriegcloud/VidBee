@@ -9,7 +9,7 @@ description: Census the Desktop surface, map Parties first, then the remaining d
 | # | Step | Status | Evidence |
 | --- | --- | --- | --- |
 | 1 | Census every renderer RPC group and legacy IPC service with current MCP coverage. | done | [Census](history/2026-12-16-census.md) |
-| 2 | Turn the census into one ledger row per user action, removing the RPC and legacy facade overlap. | todo | |
+| 2 | Turn the census into one ledger row per user action, removing the RPC and legacy facade overlap. | done | [Action table](history/2026-12-25-app-actions.md#the-table) |
 | 3 | Share one Parties operation table between the renderer RPC layer and the MCP server. | done | [`PartyOperations.ts`](../../apps/desktop/src/main/lib/parties/PartyOperations.ts) |
 | 4 | Add Effect-Schema MCP tools so tool input reuses the RPC contract. | done | `defineMcpSchemaTool` in [`tool.ts`](../../apps/desktop/src/main/mcp/tool.ts) |
 | 5 | Expose all 37 Parties procedures and account mapping, with a chosen path for each of the four file dialogs. | done | [Parties map](history/2026-12-16-parties.md) |
@@ -19,22 +19,22 @@ description: Census the Desktop surface, map Parties first, then the remaining d
 | 9 | Decide how agents get map auto-download. Decided 2026-12-18: explicit download tools; the window loop stays window-only. Step 18 replaces this. | done | [Window-only](history/2026-12-16-parties.md#window-only) |
 | 10 | Map and implement Downloads, History and Files. | done | [64 procedures, tool routes and window exclusions](history/2026-12-19-downloads.md) |
 | 11 | Map and implement Transcript, Settings and BrowserCookies. | done | [44 procedures and verification](history/2026-12-19-settings.md) |
-| 12 | Map and implement AI, account, ShareCapture and Thumbnail; record window-only exclusions. | todo | |
+| 12 | Map and implement AI, account, ShareCapture and Thumbnail; record window-only exclusions. | done | [App actions](history/2026-12-25-app-actions.md) |
 | 13 | Decide how agents receive Desktop events. | done | [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md) |
-| 14 | Add an all-domain parity guard test over RPC procedures and IPC handlers. | todo | |
-| 15 | Implement bounded event replay over stateless MCP. Map event sources, document recovery reads and test cursor continuity, overflow and restart. | todo | [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md) |
+| 14 | Add an all-domain parity guard test over RPC procedures and IPC handlers. | done | `apps/desktop/test/mcp-parity.spec.ts` |
+| 15 | Implement bounded event replay over stateless MCP. Map event sources, document recovery reads and test cursor continuity, overflow and restart. | done | [Event replay](history/2026-12-25-app-actions.md#event-replay), `apps/desktop/test/mcp-event-replay.spec.ts`, [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md) |
 | 16 | Census party actions the window performs outside the Parties RPC, and check each against its tool. | done | [Party actions](history/2026-12-24-party-actions.md) |
 | 17 | Give a party its own download folder in the window and through MCP: read, set, clear, optional move. | done | [ledger](history/2026-12-24-party-actions.md#folders), [layout](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-layout.md), [existing files](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-existing-files.md), [scope](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-scope.md) |
 | 18 | Move the mapping queue into the main process and share it between the window and MCP. | done | [ledger](history/2026-12-24-party-actions.md#mapping-queue), [shared queue decision](../../explorations/mcp-agent-parity/decisions/2026-12-24-shared-mapping-queue.md) |
 | 19 | Close the remaining gaps from the step 16 census. | done | [Tools and open rows](history/2026-12-24-party-actions.md#open) |
 | 20 | Remove the user name and password from every address that agents see. | done | [decision](../../explorations/mcp-agent-parity/decisions/2026-12-25-hide-sign-ins.md), `apps/desktop/test/mcp-results.spec.ts` |
-| 21 | Rename a party in the window and through MCP. | doing | [decision](../../explorations/mcp-agent-parity/decisions/2026-12-25-party-edits.md) |
+| 21 | Rename a party in the window and through MCP. | done | [decision](../../explorations/mcp-agent-parity/decisions/2026-12-25-party-edits.md) |
 
 ## Current boundary
 
-Downloads, History and Files have command and query routes or recorded exclusions. Transcript, Settings and BrowserCookies now have routes for all 40 commands and queries. The two Downloads streams, three Transcript streams and Settings change stream remain part of step 15. Step 12 covers the remaining domains.
+Every action of the window has a tool or a recorded reason, and the [guard](history/2026-12-25-app-actions.md#the-table) keeps it that way. A new window action needs a row in the table before the tests pass.
 
-Parties are mapped, implemented, rehearsed live in an isolated offline instance and covered by goldens. Party folders, the shared mapping queue and pasted links reached the window and the tools together on 2026-12-24. The [party actions ledger](history/2026-12-24-party-actions.md) names what stays open, mostly for steps 12 and 15. A map of a real site remains unproven here, because every rehearsal runs offline.
+Parties are mapped, implemented, rehearsed live in an isolated offline instance and covered by goldens. Party folders, the shared mapping queue and pasted links reached the window and the tools together on 2026-12-24. A map of a real site remains unproven here, because every rehearsal runs offline.
 
 ## Choices
 
