@@ -156,7 +156,12 @@ const connect = (
   })
 
 const Digest = S.Struct({ sha: S.String })
-const PendingGap = S.Struct({ taskId: S.String, created: S.Int, completed: S.Int })
+const PendingGap = S.Struct({
+  taskId: S.String,
+  created: S.Int,
+  completed: S.Int,
+  unreadable: S.Int
+})
 const PendingReport = S.Struct({
   cursor: S.Int,
   taskId: S.String,
@@ -180,7 +185,7 @@ const retainLiveReports = Effect.fnUntraced(function* (
   while (true) {
     const gaps = yield* current.rows(
       PendingGap,
-      'SELECT task_id taskId,created,completed FROM pending_gap WHERE task_id>? ORDER BY task_id LIMIT 128',
+      'SELECT task_id taskId,created,completed,unreadable FROM pending_gap WHERE task_id>? ORDER BY task_id LIMIT 128',
       after
     )
     yield* incoming.write(
@@ -189,10 +194,11 @@ const retainLiveReports = Effect.fnUntraced(function* (
           after = gap.taskId
           if (live(gap.taskId, gap.created, gap.completed)) {
             yield* incoming.exec(
-              'INSERT INTO pending_gap VALUES(?,?,?)',
+              'INSERT INTO pending_gap(task_id,created,completed,unreadable) VALUES(?,?,?,?)',
               gap.taskId,
               gap.created,
-              gap.completed
+              gap.completed,
+              gap.unreadable
             )
           }
         }

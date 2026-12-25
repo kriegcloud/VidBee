@@ -1211,7 +1211,8 @@ it.effect('P1 keeps one observation per member when replaying a promoted gallery
         expect(await sourcePaths()).toEqual([a, b])
         expect(pendingPaths(f)).toEqual([])
         f.complete({ ...task, enteredStatusAt: task.enteredStatusAt + 1 })
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        // The new completion has no report, but the library follows both of its files.
+        expect(await refresh(call)).toMatchObject({ partial: false })
         expect(await sourcePaths()).toEqual([a, b])
         f.checkBytes()
       })

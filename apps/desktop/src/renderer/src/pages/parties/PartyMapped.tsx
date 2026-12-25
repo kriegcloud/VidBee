@@ -14,14 +14,12 @@ export function PartyMapped({
   accountFilter,
   partyId,
   accountId,
-  libraryPartial,
   revision,
   profiles
 }: {
   accountFilter: ReactNode
   partyId: string
   accountId: string
-  libraryPartial?: boolean
   revision: number
   profiles: readonly Profile[]
 }) {
@@ -178,12 +176,7 @@ export function PartyMapped({
           </section>
         )
       })}
-      <PartyPageFooter
-        loading={posts.loading}
-        more={posts.more}
-        page={posts.data}
-        partial={posts.data?.partial || libraryPartial}
-      />
+      <PartyPageFooter loading={posts.loading} more={posts.more} page={posts.data} />
     </section>
   )
 }

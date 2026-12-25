@@ -90,7 +90,8 @@ const app = (check) =>
           cover: null,
           unavailable: 0,
           excluded: 0,
-          uncertain: 0
+          uncertain: 0,
+          gaps: []
         }),
         'Parties.Find': async () => page([]),
         'Parties.Profiles': async () => page([]),

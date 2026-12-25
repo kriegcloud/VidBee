@@ -149,9 +149,6 @@ export function PartyAccountsSources({
       )}
       {page && (
         <>
-          {page.partial && (
-            <p className="text-muted-foreground text-sm">{t('partyAccounts.partial')}</p>
-          )}
           {page.rows.length > 0 ? (
             <ul className="party-account-list text-sm">{page.rows.map(renderRow)}</ul>
           ) : (

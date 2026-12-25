@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
-import { showTile, visible } from "./PartyEvidence.js";
+import { pageMeta, showTile, visible } from "./PartyEvidence.js";
 import { fail } from "./PartyStore.js";
 import type { Directory } from "./PartyDirectory.js";
 import type { Session } from "./PartySession.js";
@@ -172,7 +172,7 @@ export const makeLibrary = ({
         }
         const conditions = A.join(where, " AND ");
         const total = yield* db.number(`SELECT count(*) n FROM ${table} g WHERE ${conditions}`, ...args);
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db, input.partyId);
         return yield* session.page(
           client,
           view,
@@ -197,7 +197,8 @@ export const makeLibrary = ({
     db.read(
       Effect.gen(function* () {
         yield* directory.requireParty(input.partyId);
-        const meta = yield* db.metadata;
+        const { partial: incomplete } = yield* db.metadata;
+        const meta = yield* pageMeta(db, input.partyId);
         const args = [input.partyId, input.accountId ?? ""];
         const where = `p.party_id=? AND p.account_id=?${input.missing === true ? " AND p.coverage<>'saved'" : ""}`;
         const total = yield* db.number(`SELECT count(*) n FROM mapped_page p WHERE ${where}`, ...args);
@@ -211,7 +212,7 @@ export const makeLibrary = ({
             db.rows(
               M.Post,
               `${mappedPosts} WHERE ${where} AND p.mapped_id>? ORDER BY p.mapped_id LIMIT ?`,
-              meta.partial,
+              incomplete,
               ...args,
               after?.id ?? "",
               limit
@@ -224,7 +225,7 @@ export const makeLibrary = ({
     db.read(
       Effect.gen(function* () {
         yield* directory.requireParty(input.partyId);
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db, input.partyId);
         const args = [input.partyId, input.state ?? "uncertain", input.accountId ?? null, input.accountId ?? null];
         const from = `${sourceFrom} JOIN claim c ON c.account_id=s.account_id WHERE c.party_id=? AND s.state=?
       AND (? IS NULL OR s.account_id=?) AND o.available=1 AND ${visible}`;
@@ -284,7 +285,7 @@ export const makeLibrary = ({
     );
   const partyCount = (id: string) => db.number(`${detailParties} SELECT count(*) n FROM affected`, id, id, id, id, id);
   const section = Effect.fnUntraced(function* (client: number, input: M.Request<"Details">, view: string) {
-    const meta = yield* db.metadata;
+    const meta = yield* pageMeta(db, input.partyId);
     const id = input.itemId;
     if (input.section === "parties") {
       const total = yield* partyCount(id);

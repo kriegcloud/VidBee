@@ -4,9 +4,10 @@ import * as Effect from "effect/Effect";
 import * as MutableHashSet from "effect/MutableHashSet";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import * as Struct from "effect/Struct";
 import * as M from "../../../shared/Parties.model.js";
 import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
-import { Account, accountQuery, showTile, visible } from "./PartyEvidence.js";
+import { Account, accountQuery, gapQuery, pageMeta, showTile, visible } from "./PartyEvidence.js";
 import { fail, key } from "./PartyStore.js";
 import type { SourceProfile } from "../../../shared/PartySources.model.js";
 import type { Evidence } from "./PartyEvidence.js";
@@ -34,6 +35,8 @@ const partyQuery = `SELECT ${summaryColumns},
   (SELECT count(*) FROM reference r WHERE r.party_id=p.id) AS "references",
   (SELECT id FROM correction WHERE party_id=p.id ORDER BY revision DESC LIMIT 1) undoId
   FROM party p WHERE p.id=?`;
+const PartyRow = S.Struct(Struct.omit(M.Party.fields, ["gaps"]));
+const GapRow = S.Struct({ ...M.AccountGap.fields, listings: S.fromJsonString(M.AccountGap.fields.listings) });
 const CorrectionRow = S.Struct({
   id: S.String,
   party_id: S.String,
@@ -87,7 +90,11 @@ export const makeDirectory = ({
   readonly evidence: Evidence;
   readonly session: Session;
 }) => {
-  const get = (partyId: string) => db.one(M.Party, partyQuery, partyId);
+  const get = Effect.fnUntraced(function* (partyId: string) {
+    const party = yield* db.one(PartyRow, partyQuery, partyId);
+    const gaps = yield* db.rows(GapRow, gapQuery, partyId);
+    return { ...party, gaps } satisfies M.Party;
+  });
   const requireParty = (partyId: string) => db.one(M.PartyLabel, "SELECT id,name,kind FROM party WHERE id=?", partyId);
   const create = (input: M.Request<"Create">) =>
     db.write(
@@ -123,7 +130,7 @@ export const makeDirectory = ({
       SELECT 1 FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
         WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0))`;
         const total = yield* db.number(`SELECT count(*) n ${from}`, search, search);
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db);
         return yield* session.page(
           client,
           "find",
@@ -212,7 +219,7 @@ export const makeDirectory = ({
           `SELECT count(*) n FROM account a LEFT JOIN claim c ON c.account_id=a.id ${where}`,
           ...args
         );
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db, input.partyId);
         return yield* session.page(
           client,
           "profiles",

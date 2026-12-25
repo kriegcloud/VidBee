@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 14;
+export const schemaVersion = 15;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -798,4 +798,31 @@ export const fourteenthSchema: ReadonlyArray<string> = [
   "DROP VIEW IF EXISTS party_graph",
   ...graphSchema,
   "PRAGMA user_version=14",
+];
+
+/**
+ * Keep every cause of incomplete evidence with the account it belongs to, and count the saved records that name no
+ * account. A complete scan replaces both. `unreadable` separates a report whose details could not be read from one
+ * that left files out. Reports kept by earlier versions do not say which of the two applies.
+ *
+ * **Example** (Check the terminal version of migration 15)
+ * ```ts
+ * import { fifteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = fifteenthSchema.at(-1) === "PRAGMA user_version=15"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const fifteenthSchema: ReadonlyArray<string> = [
+  `CREATE TABLE account_gap (
+    account_id TEXT NOT NULL REFERENCES account ON DELETE CASCADE,
+    cause TEXT NOT NULL CHECK(cause IN ('map','files')), listing TEXT NOT NULL, reference TEXT NOT NULL,
+    PRIMARY KEY(account_id,cause,listing,reference)
+  ) STRICT`,
+  "ALTER TABLE library ADD COLUMN unattributed INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE pending_gap ADD COLUMN unreadable INTEGER NOT NULL DEFAULT 1",
+  // Post details that could not be written into a saved file leave nothing missing in the library.
+  `DELETE FROM pending_gap WHERE EXISTS(SELECT 1 FROM promoted_member k JOIN social_member m USING(occurrence_id)
+    WHERE k.task_id=pending_gap.task_id AND m.embedding='failed')`,
+  "PRAGMA user_version=15",
 ];

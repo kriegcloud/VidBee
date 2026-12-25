@@ -5,7 +5,7 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
 import { permitsListing } from "./PartyCollection.model.js";
-import { Account, accountQuery, showTile } from "./PartyEvidence.js";
+import { Account, accountQuery, pageMeta, showTile } from "./PartyEvidence.js";
 import { fail, key, TextId } from "./PartyStore.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
 import type { Evidence } from "./PartyEvidence.js";
@@ -286,7 +286,7 @@ export const makeCollections = ({
     db.read(
       Effect.gen(function* () {
         const total = yield* db.number(`SELECT count(*) n ${historyFrom}`, input.partyId);
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db, input.partyId);
         return yield* session.page(
           client,
           "collections",
@@ -320,7 +320,7 @@ export const makeCollections = ({
         const from = `FROM (${list ? relations : statements[section]}) e
       WHERE instr(lower(e.text||' '||e.tokens||' @'||coalesce(e.account,'')),?)>0`;
         const total = yield* db.number(`SELECT count(*) n ${from}`, ...args, search);
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db, input.partyId);
         return yield* session.page(
           client,
           "social",

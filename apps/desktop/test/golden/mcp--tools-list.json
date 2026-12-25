@@ -2746,7 +2746,7 @@
       },
       {
         "name": "get_party_status",
-        "description": "Read Parties library health: revision, scan progress, unverified items, recovery state and withheld files. Read this first and after mutations.",
+        "description": "Read Parties library health: revision, scan progress, unverified items, recovery state and withheld files. partial covers the whole library: an account has a gap, a saved record could not be read or matched to an account (counted in unattributed) or the last scan did not finish. Read gaps in get_party to see which account is concerned. Read this first and after mutations.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -2818,7 +2818,7 @@
       },
       {
         "name": "find_parties",
-        "description": "Search the party directory by name. Rows carry id, kind, account/item counts and confirmed appearances. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "description": "Search the party directory by name. Rows carry id, kind, account/item counts and confirmed appearances. partial means that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -2868,7 +2868,7 @@
       },
       {
         "name": "get_party",
-        "description": "Read one party header: name, kind, cover and counts. Use list_party_profiles for its accounts.",
+        "description": "Read one party header: name, kind, cover and counts. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, cause files counts downloads with fewer files than reported (see get_party_health). gaps is empty when every account is fully checked. Use list_party_profiles for its accounts.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4137,7 +4137,7 @@
       },
       {
         "name": "list_party_sources",
-        "description": "List source associations for a party's files, filtered by account and review state. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "description": "List source associations for a party's files, filtered by account and review state. partial means that this party has gaps or that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",

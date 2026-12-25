@@ -20,7 +20,8 @@
               "excluded": 0,
               "unavailable": 0,
               "references": 0,
-              "undoId": null
+              "undoId": null,
+              "gaps": []
             }
           }
         }
@@ -41,7 +42,8 @@
         "excluded": 0,
         "unavailable": 0,
         "references": 0,
-        "undoId": null
+        "undoId": null,
+        "gaps": []
       }
     }
   }

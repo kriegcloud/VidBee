@@ -247,7 +247,8 @@ export const Summary = S.Struct({
  */
 export type Summary = typeof Summary.Type;
 /**
- * Scan and recovery state at a committed library revision. A partial scan has incomplete coverage.
+ * Scan and recovery state at a committed library revision. `partial` covers the whole library: an account has a gap,
+ * a saved record could not be matched to an account, or the last scan did not finish.
  *
  * **Example** (Show progress while a local scan runs)
  *
@@ -261,6 +262,7 @@ export type Summary = typeof Summary.Type;
  *     revision: 8,
  *     scanning: true,
  *     partial: true,
+ *     unattributed: 1,
  *     pending: 2,
  *     verified: 6,
  *     withheld: false,
@@ -278,7 +280,13 @@ export type Summary = typeof Summary.Type;
 export const Status = S.Struct({
   revision: Count,
   scanning: S.Boolean,
-  partial: S.Boolean,
+  partial: S.Boolean.annotate({
+    description:
+      "Something in the library is incomplete: an account gap, an unattributed record or an incomplete last scan.",
+  }),
+  unattributed: Count.annotate({
+    description: "Saved records that could not be read or matched to an account.",
+  }),
   pending: Count,
   verified: Count,
   withheld: S.Boolean,
@@ -347,7 +355,83 @@ export const Profile = S.Struct({
  */
 export type Profile = typeof Profile.Type;
 /**
- * Selected directory entry with counts for its library views. The nullable undo ID identifies an available account correction to reverse.
+ * Why the evidence of an account is incomplete: `map` when a check of its posts stopped before the end, `files` when
+ * a download reported more files than were found.
+ *
+ * **Example** (Choose the action that can close a gap)
+ *
+ * ```ts
+ * import { GapCause } from "./Parties.model.js"
+ *
+ * export const action = (cause: GapCause) => GapCause.is.map(cause) ? "check the posts again" : "check the files"
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const GapCause = LiteralKit(["map", "files"]).pipe(
+  $I.annoteSchema("GapCause", { description: "The reason why the evidence of an account is incomplete." })
+);
+/**
+ * Decoded reason for an account gap. See {@link GapCause} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type GapCause = typeof GapCause.Type;
+/**
+ * One cause of incomplete evidence, attributed to the linked account it belongs to.
+ *
+ * **Example** (Name the lists that a check did not finish)
+ *
+ * ```ts
+ * import * as A from "effect/Array"
+ * import * as Effect from "effect/Effect"
+ * import * as S from "effect/Schema"
+ * import { AccountGap } from "./Parties.model.js"
+ *
+ * export const unfinished = Effect.gen(function* () {
+ *   const gap = yield* S.decodeEffect(AccountGap)({
+ *     accountId: "acct-41",
+ *     site: "instagram",
+ *     account: "quartz_demo",
+ *     cause: "map",
+ *     listings: ["posts", "reels"],
+ *     count: 0,
+ *   })
+ *   return `${gap.account}: ${A.join(gap.listings, ", ")}`
+ * })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const AccountGap = S.Struct({
+  accountId: Id,
+  site: S.String,
+  account: S.String,
+  cause: GapCause,
+  listings: S.Array(S.String).annotate({
+    description: "For cause map: the lists that stopped before their end. Empty when the map does not name them.",
+  }),
+  count: Count.annotate({
+    description: "For cause files: the downloads that reported more files than were found. Zero for cause map.",
+  }),
+}).pipe(
+  $I.annoteSchema("AccountGap", {
+    description: "A cause of incomplete evidence and the linked account whose check can resolve it.",
+  })
+);
+/**
+ * Decoded account gap. See {@link AccountGap} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type AccountGap = typeof AccountGap.Type;
+/**
+ * Selected directory entry with counts for its library views. `gaps` is empty once every linked account is fully checked. The nullable undo ID
+ * identifies an available account correction to reverse.
  *
  * **Example** (Render the selected party's review badges)
  *
@@ -365,6 +449,7 @@ export type Profile = typeof Profile.Type;
  *     unavailable: 0,
  *     references: 1,
  *     undoId: null,
+ *     gaps: [],
  *   })
  *   return { mappedPosts: selected.mapped, sourcesToReview: selected.uncertain }
  * })
@@ -381,6 +466,9 @@ export const Party = S.Struct({
   unavailable: Count,
   references: Count,
   undoId: S.NullOr(Id),
+  gaps: S.Array(AccountGap).annotate({
+    description: "What is still incomplete for the linked accounts of this party.",
+  }),
 }).pipe(
   $I.annoteSchema("Party", {
     description: "The selected party and its view counts, with the latest available account correction.",

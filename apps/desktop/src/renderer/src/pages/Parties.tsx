@@ -41,7 +41,8 @@ import { CreateParty } from './parties/CreateParty'
 import { PartyAccounts } from './parties/PartyAccounts'
 import { PartyCuration } from './parties/PartyCuration'
 import { PartyDownloads } from './parties/PartyDownloads'
-import { PartyHealth } from './parties/PartyHealth'
+import { PartyGaps } from './parties/PartyGaps'
+import { type HealthSelection, PartyHealth, PartyHealthDialog } from './parties/PartyHealth'
 import {
   ForgetPartyItem,
   PartyExclusions,
@@ -276,12 +277,7 @@ function Directory({
           </li>
         ))}
       </ul>
-      <PartyPageFooter
-        loading={rows.loading}
-        more={rows.more}
-        page={rows.data}
-        partial={rows.data?.partial || index.status?.partial}
-      />
+      <PartyPageFooter loading={rows.loading} more={rows.more} page={rows.data} />
       <IndexControls index={index} onMaintenance={onMaintenance} reportedError={rows.error} />
       {creating && (
         <CreateParty
@@ -380,6 +376,7 @@ function PartyDetail({
   const accountSelect = useRef<HTMLSelectElement>(null)
   const librarySearch = useRef<HTMLInputElement>(null)
   const [accountsOpen, setAccountsOpen] = useState(!!link)
+  const [healthCheck, setHealthCheck] = useState<HealthSelection>()
   const [exclusionsOpen, setExclusionsOpen] = useState(false)
   const [unavailableOpen, setUnavailableOpen] = useState(false)
   const [forget, setForget] = useState<{ item: Tile; originalId: string }>()
@@ -475,8 +472,7 @@ function PartyDetail({
       return {
         unjudged: pages[0]?.total,
         appears: pages[1]?.total,
-        absent: pages[2]?.total,
-        partial: pages.some((page) => page.partial)
+        absent: pages[2]?.total
       }
     },
     view === 'appearances'
@@ -900,6 +896,15 @@ function PartyDetail({
               </button>
             ))}
           </nav>
+          <PartyGaps
+            onCheckFiles={(gap) =>
+              setHealthCheck({
+                scope: { partyId, accountId: gap.accountId },
+                label: `${partySite(gap.site)} · ${gap.account}`
+              })
+            }
+            party={data}
+          />
           <PartyError code={profiles.error} retry={profiles.retry} />
           {view !== 'mapped' && (
             <div className="party-row party-toolbar">
@@ -1024,7 +1029,6 @@ function PartyDetail({
               accountFilter={accountFilter}
               accountId={accountId}
               key={JSON.stringify([partyId, accountId])}
-              libraryPartial={index.status?.partial}
               partyId={partyId}
               profiles={accounts}
               revision={index.revision}
@@ -1191,16 +1195,7 @@ function PartyDetail({
                 }
                 shown={shown?.id}
               >
-                <PartyPageFooter
-                  loading={media.loading}
-                  more={media.more}
-                  page={media.data}
-                  partial={
-                    media.data?.partial ||
-                    index.status?.partial ||
-                    (view === 'appearances' && counts.data?.partial)
-                  }
-                />
+                <PartyPageFooter loading={media.loading} more={media.more} page={media.data} />
                 {view === 'library' && !hasFilters && !!tiles?.length && (
                   <p className="party-muted">{t('partyMedia.pasteHint')}</p>
                 )}
@@ -1246,6 +1241,15 @@ function PartyDetail({
                 }
               : undefined
           }
+          partyId={partyId}
+          revision={index.revision}
+        />
+      )}
+      {healthCheck && (
+        <PartyHealthDialog
+          close={() => setHealthCheck(undefined)}
+          initial={healthCheck}
+          name={data?.name}
           partyId={partyId}
           revision={index.revision}
         />

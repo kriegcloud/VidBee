@@ -113,7 +113,8 @@ const workspace = (id, check) =>
         cover: null,
         unavailable: 0,
         excluded: 0,
-        uncertain: 2
+        uncertain: 2,
+        gaps: []
       }
       const url = 'https://www.instagram.com/publisher/'
       const client = {
@@ -365,7 +366,7 @@ it.live(
 )
 
 it.live(
-  'shows one library error with a working retry, then one notice for incomplete results',
+  'shows one library error with a working retry, and nothing in the directory about open checks',
   () =>
     workspace(undefined, async ({ client, render }) => {
       client['Parties.Status'] = vi.fn(async () => {
@@ -389,7 +390,8 @@ it.live(
       await wait(() => expect(find('.party-entry strong')?.textContent).toBe(guest.name))
       button(p.refresh).click()
       await wait(() => expect(find('[role="alert"]')).toBeNull())
-      expect(document.body.textContent.split(p.partial).length - 1).toBe(1)
+      expect(find('.party-page-footer').textContent).toBe('')
+      expect(find('.party-gaps')).toBeNull()
     })
 )
 
@@ -1483,7 +1485,7 @@ it.live(
       show(1)
       await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
       expect(find('.party-impact').textContent).toContain(p.forgetStays)
-      expect(document.body.textContent.split(p.partial).length - 1).toBe(1)
+      expect(document.body.textContent.split(p.forgetGaps).length - 1).toBe(1)
       expect(
         [...document.querySelectorAll('.party-metrics dd')].map((node) => node.textContent)
       ).toEqual(['1', '1', '2', '0', '0'])

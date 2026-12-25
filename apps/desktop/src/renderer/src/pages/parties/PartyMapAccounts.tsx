@@ -13,8 +13,12 @@ import type { MapAccount } from '../../lib/profile-map-queue'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { partySite } from './PartyUI'
 
-/** Snapshot the linked accounts through the same paged route as Manage accounts. */
-export async function loadLinkedMapAccounts(partyId: string, signal: AbortSignal) {
+/** Snapshot the linked accounts, or only one, through the same paged route as Manage accounts. */
+export async function loadLinkedMapAccounts(
+  partyId: string,
+  signal: AbortSignal,
+  accountId?: string
+) {
   const client = await partyClient()
   const accounts: MapAccount[] = []
   const seen = MutableHashSet.empty<string>()
@@ -27,6 +31,9 @@ export async function loadLinkedMapAccounts(partyId: string, signal: AbortSignal
       ...(cursor ? { cursor } : {})
     })
     for (const row of page.rows) {
+      if (accountId !== undefined && row.accountId !== accountId) {
+        continue
+      }
       if (!MutableHashSet.has(seen, row.url)) {
         MutableHashSet.add(seen, row.url)
         accounts.push({ url: row.url, label: `${row.account} · ${partySite(row.site)}` })

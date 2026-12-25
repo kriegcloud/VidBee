@@ -209,7 +209,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'get_party_status',
       'Status',
-      'Read Parties library health: revision, scan progress, unverified items, recovery state and withheld files. Read this first and after mutations.',
+      'Read Parties library health: revision, scan progress, unverified items, recovery state and withheld files. partial covers the whole library: an account has a gap, a saved record could not be read or matched to an account (counted in unattributed) or the last scan did not finish. Read gaps in get_party to see which account is concerned. Read this first and after mutations.',
       read
     ),
     procedure(
@@ -221,13 +221,13 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'find_parties',
       'Find',
-      `Search the party directory by name. Rows carry id, kind, account/item counts and confirmed appearances. ${paging}`,
+      `Search the party directory by name. Rows carry id, kind, account/item counts and confirmed appearances. partial means that no scan has finished yet. ${paging}`,
       read
     ),
     procedure(
       'get_party',
       'Get',
-      'Read one party header: name, kind, cover and counts. Use list_party_profiles for its accounts.',
+      'Read one party header: name, kind, cover and counts. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, cause files counts downloads with fewer files than reported (see get_party_health). gaps is empty when every account is fully checked. Use list_party_profiles for its accounts.',
       read
     ),
     defineMcpSchemaTool(
@@ -354,7 +354,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'list_party_sources',
       'Sources',
-      `List source associations for a party's files, filtered by account and review state. ${paging}`,
+      `List source associations for a party's files, filtered by account and review state. partial means that this party has gaps or that no scan has finished yet. ${paging}`,
       read
     ),
     procedure(

@@ -36,10 +36,16 @@ const countPosts = (counts: HealthCounts) => states.reduce((sum, key) => sum + c
 const scopeKey = (scope: HealthScope) =>
   JSON.stringify([scope.partyId, scope.accountId, scope.listing, scope.mappedId, scope.itemId])
 
+export interface HealthSelection {
+  scope: HealthScope
+  label: string
+}
 interface HealthProps {
   partyId?: string
   name?: string
   revision: number
+  /** Start at a part of the party, such as one account. */
+  initial?: HealthSelection
 }
 
 export function PartyHealth(props: HealthProps) {
@@ -63,10 +69,33 @@ export function PartyHealth(props: HealthProps) {
   )
 }
 
-function HealthPanel({ partyId, name, revision }: HealthProps) {
+/** The same check, opened by another control for a part of the party. */
+export function PartyHealthDialog({ close, ...props }: HealthProps & { close: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) {
+          close()
+        }
+      }}
+      open
+    >
+      <PartyDialogContent className="party-health">
+        <DialogHeader>
+          <DialogTitle>{t('partyHealth.title')}</DialogTitle>
+          <DialogDescription>{t('partyHealth.description')}</DialogDescription>
+        </DialogHeader>
+        <HealthPanel {...props} />
+      </PartyDialogContent>
+    </Dialog>
+  )
+}
+
+function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
   const { t } = useTranslation()
   const base: HealthScope = partyId ? { partyId } : {}
-  const [selection, setSelection] = useState<{ scope: HealthScope; label: string }>()
+  const [selection, setSelection] = useState<HealthSelection | undefined>(initial)
   const scope = selection?.scope ?? base
   const label = selection?.label ?? name ?? t('partyHealth.global')
   const [state, setState] = useState<HealthState>()

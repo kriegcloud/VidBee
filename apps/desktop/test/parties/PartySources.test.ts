@@ -310,7 +310,13 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       expect(scan.files).toHaveLength(14);
       expect(A.every(scan.files, (file) => !file.uncertain)).toBe(true);
       expect(scan.partial).toBe(true);
-      expect(scan.issues).toContainEqual({ kind: "coverage", reference: "instagram" });
+      expect(scan.issues).toContainEqual(
+        expect.objectContaining({
+          kind: "coverage",
+          reference: "instagram",
+          account: expect.objectContaining({ site: "instagram", account: "atlas" }),
+        })
+      );
       expect(
         O.getOrUndefined(A.findFirst(scan.posts, ({ profile }) => profile.site === "facebook"))?.author
       ).toBeUndefined();
@@ -538,7 +544,7 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       expect(scan.issues).toEqual(
         expect.arrayContaining([
           { kind: "inventory", reference: "social-profiles/bad.json" },
-          { kind: "output", reference: "missing" },
+          expect.objectContaining({ kind: "output", reference: "missing" }),
         ])
       );
     })

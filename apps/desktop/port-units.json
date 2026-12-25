@@ -104,6 +104,18 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/lib/party-check-refresh.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyGaps.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyMapAccounts.tsx",
       "partition": "legacy",
       "capability": "parties",

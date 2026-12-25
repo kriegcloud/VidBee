@@ -1,9 +1,11 @@
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as H from "effect/HashSet";
+import * as MutableHashSet from "effect/MutableHashSet";
 import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import { GapCause } from "../../../shared/Parties.model.js";
 import { SourceProfile } from "../../../shared/PartySources.model.js";
 import { readPost } from "./PartyCollection.model.js";
 import { makeSocial } from "./PartySocial.js";
@@ -147,6 +149,58 @@ export const visible = `(i.sha IS NOT NULL OR (NOT EXISTS(SELECT 1 FROM ignored)
  */
 export const showTile = `(g.verified=1 OR (NOT EXISTS(SELECT 1 FROM ignored)
   AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=g.item_id)))`;
+/**
+ * Read what is incomplete for the party given as the first parameter, grouped by linked account and cause. A gap is
+ * stored on the observed account. Accounts joined to a claim keep their gaps, and split accounts share a handle, so a
+ * download counts only for the split account that owns its files.
+ *
+ * **Example** (Read the gaps of one party)
+ *
+ * ```ts
+ * import * as S from "effect/Schema"
+ * import { AccountGap } from "../../../shared/Parties.model.js"
+ * import { gapQuery } from "./PartyEvidence.js"
+ * import type { Store } from "./PartyStore.js"
+ * const Row = S.Struct({ ...AccountGap.fields, listings: S.fromJsonString(AccountGap.fields.listings) })
+ * export const gaps = (db: Store) => (id: string) => db.rows(Row, gapQuery, id)
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const gapQuery = `SELECT accountId,site,account,cause,
+    json_group_array(DISTINCT listing ORDER BY listing) FILTER(WHERE listing<>'') listings,
+    count(DISTINCT CASE WHEN cause='files' THEN reference END) count
+  FROM (SELECT a.id accountId,a.site,a.handle account,x.cause,x.listing,x.reference
+    FROM claim c JOIN account a ON a.id=c.account_id
+    JOIN account twin ON twin.id=a.id OR twin.canonical=a.id
+    JOIN account seen ON seen.site=twin.site AND seen.handle=twin.handle
+    JOIN account_gap x ON x.account_id=seen.id
+    WHERE c.party_id=? AND (x.cause='map'
+      OR EXISTS(SELECT 1 FROM observation WHERE task_id=x.reference AND account_id=a.id)
+      OR NOT EXISTS(SELECT 1 FROM observation WHERE task_id=x.reference AND observed_id=x.account_id)))
+  GROUP BY accountId,cause ORDER BY cause DESC,site,account,accountId`;
+/**
+ * Metadata for one page of results. A page is partial when no scan has finished yet, or when the given party has gaps.
+ *
+ * **Example** (Read the metadata for a list of one party)
+ *
+ * ```ts
+ * import { pageMeta } from "./PartyEvidence.js"
+ * import type { Store } from "./PartyStore.js"
+ * export const forParty = (db: Store) => (id: string) => pageMeta(db, id)
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const pageMeta = Effect.fnUntraced(function* (db: Store, partyId?: string) {
+  const meta = yield* db.metadata;
+  const open =
+    meta.last_refresh === null ||
+    (partyId !== undefined && (yield* db.number(`SELECT EXISTS(${gapQuery}) n`, partyId)) === 1);
+  return { ...meta, partial: open ? 1 : 0 };
+});
 const mediaKind = (path: string) =>
   /\.(?:jpe?g|png|webp|gif|avif|hei[cf]|bmp|tiff?|jxl)$/i.test(path)
     ? "image"
@@ -155,6 +209,7 @@ const mediaKind = (path: string) =>
       : "video";
 const Item = S.Struct({ id: S.String, sha: S.NullOr(S.String), version: S.Int });
 const Pending = S.Struct({ path: S.String, stamp: S.NullOr(S.String) });
+const StoredGap = S.Struct({ account: S.String, cause: GapCause, listing: S.String, reference: S.String });
 const MappedMember = S.Struct({ member: S.String, listed: S.Int });
 const encodeStaged = S.encodeOption(S.fromJsonString(S.Unknown));
 const locator = (handle: string) => Str.toLowerCase(Str.trim(handle));
@@ -169,6 +224,42 @@ export type ObservationInput = {
   readonly stamp: string;
   readonly digest?: string;
   readonly social?: { readonly runId: string; readonly metadata: SocialMetadata };
+};
+
+/**
+ * One cause of incomplete evidence found by a scan, on the account as it was observed.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type FoundGap = {
+  readonly account: SourceProfile;
+  readonly cause: GapCause;
+  readonly listing?: string;
+  readonly reference: string;
+};
+/**
+ * Everything that one complete scan found incomplete. `checked` names the profiles whose saved map has no open list.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type FoundGaps = {
+  readonly gaps: ReadonlyArray<FoundGap>;
+  readonly checked: ReadonlyArray<SourceProfile>;
+  readonly unattributed: number;
+};
+/**
+ * Files that a download or a map names for one post, compared with the files that the library knows.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type Shortage = {
+  readonly expected: number;
+  readonly found: number;
+  readonly lost: ReadonlyArray<string>;
+  readonly post?: string;
 };
 
 /**
@@ -731,7 +822,7 @@ export const makeEvidence = (db: Store) => {
           report.attemptId
         );
         yield* db.exec("DELETE FROM pending_gap WHERE task_id=?", report.taskId);
-        let partial = report.partial === true;
+        let unreadable = false;
         for (const { path, stamp, metadata } of report.members) {
           yield* db.exec(
             `INSERT OR IGNORE INTO pending_member(task_id,attempt_id,created,completed,path,stamp)
@@ -747,11 +838,7 @@ export const makeEvidence = (db: Store) => {
           // A downloader frame can also carry transient request metadata.
           const receipt = metadata === undefined ? O.none() : readPost(metadata);
           const normalized = O.flatMap(receipt, encodeStaged);
-          if (
-            (metadata !== undefined && O.isNone(normalized)) ||
-            (O.isSome(receipt) && receipt.value.embedding === "failed")
-          )
-            partial = true;
+          if (metadata !== undefined && O.isNone(normalized)) unreadable = true;
           if (O.isSome(normalized))
             yield* db.exec(
               `INSERT OR IGNORE INTO pending_social(task_id,path,metadata)
@@ -763,8 +850,14 @@ export const makeEvidence = (db: Store) => {
               report.attemptId
             );
         }
-        if (partial)
-          yield* db.exec("INSERT INTO pending_gap VALUES(?,?,?)", report.taskId, report.createdAt, completed);
+        if (unreadable || report.partial === true)
+          yield* db.exec(
+            "INSERT INTO pending_gap(task_id,created,completed,unreadable) VALUES(?,?,?,?)",
+            report.taskId,
+            report.createdAt,
+            completed,
+            report.partial === true ? 0 : 1
+          );
       })
     );
   const pending = (taskId: string, created: number, completed: number) =>
@@ -837,7 +930,9 @@ export const makeEvidence = (db: Store) => {
         yield* db.exec("DELETE FROM pending_member WHERE task_id=?", taskId);
         yield* db.exec("DELETE FROM pending_gap WHERE task_id=?", taskId);
         yield* db.exec("DELETE FROM discovery WHERE task_id=?", taskId);
-        if ((yield* db.number("SELECT changes() n")) > 0) yield* db.advance();
+        const listed = yield* db.number("SELECT changes() n");
+        yield* db.exec("DELETE FROM account_gap WHERE cause='files' AND reference=?", taskId);
+        if (listed + (yield* db.number("SELECT changes() n")) > 0) yield* db.advance();
       })
     );
   const liveBatch = (after: string, limit = 48) =>
@@ -863,12 +958,91 @@ export const makeEvidence = (db: Store) => {
       after?.saved ?? null,
       after?.id ?? ""
     );
-  const refresh = (time: number, partial: boolean) =>
+  // Deleting the file or replacing it does not make the download incomplete. Count every known file of the post, or
+  // of the task when the post is not known, and the reported paths that the library already follows.
+  const accounted = Effect.fnUntraced(function* (
+    { post, expected, found, lost }: Shortage,
+    task: string,
+    account?: SourceProfile
+  ) {
+    let followed = 0;
+    for (const path of lost)
+      followed += yield* db.number("SELECT EXISTS(SELECT 1 FROM occurrence WHERE path=? AND current=1) n", path);
+    if (found + followed >= expected) return true;
+    const members = (where: string, ...args: ReadonlyArray<string>) =>
+      db.number(
+        `SELECT count(DISTINCT CASE WHEN member<>'' THEN 'm'||member ELSE 'f'||id END) n FROM (
+          SELECT o.id,max(s.member) member FROM observation s JOIN occurrence o ON o.id=s.occurrence_id
+          WHERE ${where} AND o.current=1 GROUP BY o.id)`,
+        ...args
+      );
+    if (post !== undefined && account !== undefined) {
+      const [observed] = yield* accounts(account);
+      return observed !== undefined && (yield* members("s.observed_id=? AND s.post=?", observed.id, post)) >= expected;
+    }
+    return (yield* members("s.task_id=?", task)) >= expected;
+  });
+  const settleGaps = Effect.fnUntraced(function* ({ gaps, checked }: FoundGaps) {
+    const complete = MutableHashSet.empty<string>();
+    for (const profile of checked) MutableHashSet.add(complete, (yield* ensure(profile)).account.id);
+    const wanted = MutableHashSet.empty<string>();
+    const identity = (row: typeof StoredGap.Type) => A.join([row.account, row.cause, row.listing, row.reference], "\0");
+    const stored = yield* db.rows(StoredGap, "SELECT account_id account,cause,listing,reference FROM account_gap");
+    const before = H.fromIterable(A.map(stored, identity));
+    for (const gap of gaps) {
+      const { account } = yield* ensure(gap.account);
+      // A renamed account is checked under its present name.
+      if (gap.cause === "map" && account.canonical !== null && MutableHashSet.has(complete, account.canonical))
+        continue;
+      const row = { account: account.id, cause: gap.cause, listing: gap.listing ?? "", reference: gap.reference };
+      if (MutableHashSet.has(wanted, identity(row))) continue;
+      MutableHashSet.add(wanted, identity(row));
+      if (!H.has(before, identity(row)))
+        yield* db.exec(
+          "INSERT INTO account_gap(account_id,cause,listing,reference) VALUES(?,?,?,?)",
+          row.account,
+          row.cause,
+          row.listing,
+          row.reference
+        );
+    }
+    for (const row of stored)
+      if (!MutableHashSet.has(wanted, identity(row)))
+        yield* db.exec(
+          "DELETE FROM account_gap WHERE account_id=? AND cause=? AND listing=? AND reference=?",
+          row.account,
+          row.cause,
+          row.listing,
+          row.reference
+        );
+  });
+  /** Saved records that the last complete scan could not read and that name no account. */
+  const unattributed = db.number("SELECT unattributed n FROM library WHERE singleton=1");
+  // Only a complete scan passes what it found. Without it the earlier gaps and the time of the last scan stay.
+  const refresh = (time: number, incomplete: boolean, found?: FoundGaps) =>
     db.write(
       Effect.gen(function* () {
         const old = yield* db.metadata;
-        yield* db.exec("UPDATE library SET last_refresh=?,partial=?", time, partial ? 1 : 0);
-        if (old.partial !== (partial ? 1 : 0) || old.last_refresh === null) yield* db.advance();
+        const recorded = yield* unattributed;
+        const before = yield* changed;
+        if (found !== undefined) yield* settleGaps(found);
+        const moved = (yield* changed) !== before;
+        const nameless = found?.unattributed ?? recorded;
+        const partial =
+          incomplete || nameless > 0 || (yield* db.number("SELECT EXISTS(SELECT 1 FROM account_gap) n")) === 1;
+        yield* db.exec(
+          "UPDATE library SET last_refresh=?,partial=?,unattributed=?",
+          found === undefined ? old.last_refresh : time,
+          partial ? 1 : 0,
+          nameless
+        );
+        if (
+          moved ||
+          old.partial !== (partial ? 1 : 0) ||
+          recorded !== nameless ||
+          (old.last_refresh === null && found !== undefined)
+        )
+          yield* db.advance();
       })
     );
   return {
@@ -902,6 +1076,8 @@ export const makeEvidence = (db: Store) => {
     liveBatch,
     toVerify,
     copies,
+    accounted,
+    unattributed,
     refresh,
     hasIgnores,
     forgetContent,
