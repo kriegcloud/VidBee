@@ -1940,6 +1940,7 @@
     "asrIdle": "Si estos subtítulos no te convencen, genera una transcripción local en este equipo.",
     "noSpeech": "Sin voz",
     "noSpeechDetail": "No se detectó voz en este archivo. Aun así, puedes hacer una transcripción completa.",
+    "noTranscript": "Aún no hay transcripción",
     "error": "Error de transcripción",
     "errorHint": "La transcripción se detuvo antes de terminar. Puedes reintentar.",
     "errorNoAudio": "Este archivo no tiene pista de audio, así que no se puede generar una transcripción.",

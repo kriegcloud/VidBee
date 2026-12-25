@@ -1940,6 +1940,7 @@
     "asrIdle": "Se estas legendas não estiverem boas o suficiente, gere uma transcrição local neste computador.",
     "noSpeech": "Sem fala",
     "noSpeechDetail": "Nenhuma fala foi detectada neste arquivo. Você ainda pode fazer uma transcrição completa.",
+    "noTranscript": "Ainda não há transcrição",
     "error": "Erro na transcrição",
     "errorHint": "A transcrição parou antes de terminar. Tente novamente.",
     "errorNoAudio": "Este arquivo não tem faixa de áudio, então uma transcrição não pode ser gerada.",

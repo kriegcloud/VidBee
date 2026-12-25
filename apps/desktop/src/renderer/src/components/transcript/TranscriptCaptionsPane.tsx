@@ -334,6 +334,7 @@ export const makeTranscriptCaptionsPane = ({
     failed = false,
     noSpeech,
     noSpeechDetail,
+    noTranscript = false,
     onCancel,
     onRetry,
     onSeek,
@@ -468,7 +469,8 @@ export const makeTranscriptCaptionsPane = ({
     matchesRef.current = matches;
     const showSearch = ready && !running;
     const showLines = ready || running || displaySegments.length > 0;
-    const showAsrIdle = Boolean(onStart) && !ready && !running && !failed && !noSpeech && displaySegments.length === 0;
+    const showAsrIdle =
+      Boolean(onStart) && !noTranscript && !ready && !running && !failed && !noSpeech && displaySegments.length === 0;
     const indexById = useMemo(
       () => HashMap.fromIterable(A.map(visibleSegments, (segment, index) => [segment.id, index] as const)),
       [visibleSegments]
@@ -1582,6 +1584,23 @@ export const makeTranscriptCaptionsPane = ({
                   <Sparkles />
                   {t("transcript.transcribe")}
                 </Button>
+              </div>
+            ) : null}
+            {noTranscript ? (
+              <div
+                className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center"
+                data-testid="transcript-none"
+              >
+                <div className="flex max-w-sm flex-col gap-1 text-sm">
+                  <p className="font-medium">{t("transcript.noTranscript")}</p>
+                  {onStart == null ? <p className="text-muted-foreground">{t("transcript.mediaMissing")}</p> : null}
+                </div>
+                {onStart == null ? null : (
+                  <Button onClick={onStart} size="sm" type="button">
+                    <Sparkles />
+                    {t("transcript.transcribe")}
+                  </Button>
+                )}
               </div>
             ) : null}
             {noSpeech ? <p className="px-4 pt-4 text-muted-foreground text-sm">{noSpeechDetail}</p> : null}

@@ -628,7 +628,7 @@ export function TranscriptVideoJsPlayer({
     : t('transcript.player.failedTitle')
   const failedNotice = (
     <TranscriptPlayerNotice
-      detail={t('transcript.player.failedDetail')}
+      detail={captionsSrc ? t('transcript.player.failedDetail') : undefined}
       onRetry={
         prepareError
           ? onRetryPrepare

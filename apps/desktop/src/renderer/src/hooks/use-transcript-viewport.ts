@@ -87,6 +87,8 @@ export const useTranscriptViewport = ({
     hadListedTranscript.current = false;
     setHoldingAsrIdle(false);
     setSnapshot(null);
+    // The lines of the previous download must not stand on the page of this one.
+    setPartials(emptySegments);
     void refresh()
       .then((next) => {
         if (!active) return;

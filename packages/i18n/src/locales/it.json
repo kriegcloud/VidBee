@@ -1940,6 +1940,7 @@
     "asrIdle": "Se questi sottotitoli non ti bastano, genera una trascrizione locale su questo computer.",
     "noSpeech": "Nessun parlato",
     "noSpeechDetail": "In questo file non è stato rilevato parlato. Puoi comunque avviare una trascrizione completa.",
+    "noTranscript": "Ancora nessuna trascrizione",
     "error": "Errore di trascrizione",
     "errorHint": "La trascrizione si è interrotta prima della fine. Puoi riprovare.",
     "errorNoAudio": "Questo file non ha una traccia audio, quindi non è possibile generare una trascrizione.",

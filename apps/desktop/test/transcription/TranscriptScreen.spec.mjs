@@ -6,6 +6,7 @@ import { createStore, Provider } from 'jotai'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, vi } from 'vitest'
+import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import { makeVisibleRendererBinding } from '../../src/renderer/src/legacy/RendererBinding.entry.js'
 import { makeTranscriptBinding } from '../../src/renderer/src/runtime/TranscriptBinding.entry.js'
 import { bindTranscriptRegistry } from '../../src/renderer/src/store/transcript-map.atom.js'
@@ -101,7 +102,7 @@ it.live(
                   { 'data-testid': 'visible-cues' },
                   A.map(cues, (cue) => cue.text).join(', ')
                 ),
-                props.ready && !props.running
+                (props.ready && !props.running) || props.noTranscript
                   ? createElement(TranscriptCaptionsPane, { ...props, embedded: true })
                   : null
               )
@@ -503,6 +504,42 @@ it.live(
         creditsWatcher.observe(accountToken, 1, undefined)
         yield* fromPromise(() => forced)
         expect(delivery).toEqual({ creditRefreshes: 2, thread: undefined })
+        // A download without a transcript says so. It never leaves the pane empty.
+        const none = () => host.querySelector('[data-testid="transcript-none"]')
+        const { noTranscript, mediaMissing, transcribe } = en.transcript
+        const open = Effect.fnUntraced(function* (downloadId, index) {
+          yield* fromPromise(() =>
+            app.navigate({ to: '/downloads/$downloadId/transcript', params: { downloadId } })
+          )
+          yield* until(() => count('Transcript.GetForDownload', index + 1))
+          yield* tick
+          expect(none()).toBeNull()
+          return opened(index)
+        })
+        const missing = yield* open('c', 2)
+        missing.reply(completion({ value: detail('c') }))
+        yield* until(() => none() !== null, 'pane without a transcript and without a file')
+        expect(none().textContent).toBe(noTranscript + mediaMissing)
+        // The page starts a transcript by itself. When that fails, the pane offers it again.
+        const idle = yield* open('d', 3)
+        idle.reply(completion({ value: { ...detail('d'), sourceFilePath: '/clip.mp4' } }))
+        yield* until(() => count('Transcript.Start', 2), 'automatic start')
+        world.request('Transcript.Start', 1).reply({
+          exit: {
+            _tag: 'Failure',
+            error: TranscriptOperationError.make({
+              operation: 'start',
+              legacyName: 'Error',
+              message: 'start failed'
+            })
+          },
+          cuts: []
+        })
+        yield* until(() => none() !== null, 'pane with a file and without a transcript')
+        expect(none().textContent).toBe(noTranscript + transcribe)
+        none().querySelector('button').click()
+        yield* until(() => count('Transcript.Start', 3), 'start from the pane')
+        expect(world.request('Transcript.Start', 2).payload).toMatchObject({ downloadId: 'd' })
         const { CloudTranscriptionSettings } = yield* fromPromise(
           () => import('../../src/renderer/src/composition/AsrSettings.js')
         )

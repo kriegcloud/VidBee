@@ -1895,6 +1895,7 @@
     "asrIdle": "Jika takarir saat ini kurang memuaskan, Anda bisa membuat transkrip lokal di komputer ini.",
     "noSpeech": "Tidak ada ucapan",
     "noSpeechDetail": "Tidak ada ucapan yang terdeteksi di file ini. Anda tetap dapat menjalankan transkripsi penuh.",
+    "noTranscript": "Belum ada transkrip",
     "error": "Kesalahan transkripsi",
     "errorHint": "Transkripsi berhenti sebelum selesai. Coba lagi.",
     "errorNoAudio": "Berkas ini tidak memiliki trek audio, jadi transkrip tidak dapat dibuat.",

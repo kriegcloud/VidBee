@@ -1895,6 +1895,7 @@
     "asrIdle": "Mevcut altyazılardan memnun değilseniz, bu bilgisayarda yerel bir döküm oluşturabilirsiniz.",
     "noSpeech": "Konuşma yok",
     "noSpeechDetail": "Bu dosyada konuşma algılanmadı. Yine de tam döküm çalıştırabilirsiniz.",
+    "noTranscript": "Henüz döküm yok",
     "error": "Döküm hatası",
     "errorHint": "Transkripsiyon bitmeden durdu. Yeniden deneyebilirsiniz.",
     "errorNoAudio": "Bu dosyada ses parçası yok, bu yüzden transkript oluşturulamaz.",

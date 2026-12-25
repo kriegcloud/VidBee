@@ -1940,6 +1940,7 @@
     "asrIdle": "Si ces sous-titres ne vous conviennent pas, générez une transcription locale sur cet ordinateur.",
     "noSpeech": "Aucune parole",
     "noSpeechDetail": "Aucune parole n’a été détectée dans ce fichier. Vous pouvez tout de même lancer une transcription complète.",
+    "noTranscript": "Pas encore de transcription",
     "error": "Erreur de transcription",
     "errorHint": "La transcription s’est arrêtée avant la fin. Réessayez.",
     "errorNoAudio": "Ce fichier n’a pas de piste audio, une transcription ne peut pas être générée.",

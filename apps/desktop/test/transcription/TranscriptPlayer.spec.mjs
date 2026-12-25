@@ -146,6 +146,10 @@ it.live('reports a source that cannot load, and recovers on Try again', () =>
     await act(async () => host.querySelector('source').dispatchEvent(new Event('error')))
     expect(onPlaybackFailed).toHaveBeenLastCalledWith(true)
     expect(host.textContent).toContain(player.failedTitle)
+    // Without captions there is no transcript to read instead.
+    expect(host.textContent).not.toContain(player.failedDetail)
+    await render(TranscriptVideoJsPlayer, { ...media, captionsSrc: 'blob:a', onPlaybackFailed })
+    expect(host.textContent).toContain(player.failedDetail)
     const retry = [...host.querySelectorAll('button')].find(
       (node) => node.textContent.trim() === player.retry
     )

@@ -6,9 +6,11 @@ import { TranscriptSourceSwitch } from "@renderer/components/transcript/Transcri
 import { TranscriptSpeakersPane } from "@renderer/components/transcript/TranscriptSpeakersPane";
 import { segmentAtTime } from "@renderer/lib/transcript-index";
 import {
+  hasNoTranscript,
   isInProgressTranscript,
   needsTranscriptRetry,
   resolveTranscriptWorkspaceView,
+  shouldAutoStartAsr,
   shouldOfferAsrStart,
   transcriptProgressLabelKey,
 } from "@renderer/lib/transcript-library";
@@ -545,8 +547,10 @@ export function TranscriptPage({
   const transcriptOrigin: "ai" | "human" =
     snapshot?.sourceKind === "asr" || selectedTranscriptSource?.auto === true ? "ai" : "human";
   const fromCaptions = viewingCaptions;
+  const noTranscript = !holdingAsrIdle && segments.length === 0 && hasNoTranscript(snapshot);
   const canStartAsr =
     holdingAsrIdle ||
+    (noTranscript && snapshot !== null && shouldAutoStartAsr(snapshot)) ||
     shouldOfferAsrStart({
       failed,
       noSpeech,
@@ -715,6 +719,7 @@ export function TranscriptPage({
             hasStoredTranscript={!holdingAsrIdle && Boolean(snapshot?.record)}
             noSpeech={noSpeech}
             noSpeechDetail={t("transcript.noSpeechDetail")}
+            noTranscript={noTranscript}
             onCancel={running ? () => void handleCancel() : undefined}
             onOpenDownload={openDownload}
             onRetry={failed ? () => void handleRetry() : undefined}

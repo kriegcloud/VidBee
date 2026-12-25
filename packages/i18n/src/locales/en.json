@@ -1895,6 +1895,7 @@
     "asrIdle": "If you're not happy with these captions, generate a local transcript on this computer.",
     "noSpeech": "No speech",
     "noSpeechDetail": "No speech was detected in this file. You can still run a full transcript.",
+    "noTranscript": "No transcript yet",
     "error": "Transcript error",
     "errorHint": "Transcription stopped before it finished. Retry to try again.",
     "errorNoAudio": "This file has no audio track, so a transcript cannot be generated.",

@@ -1895,6 +1895,7 @@
     "asrIdle": "Wenn Ihnen die Untertitel nicht gut genug sind, können Sie hier eine lokale Abschrift erstellen.",
     "noSpeech": "Keine Sprache",
     "noSpeechDetail": "In dieser Datei wurde keine Sprache erkannt. Sie können sie trotzdem vollständig transkribieren.",
+    "noTranscript": "Noch kein Transkript",
     "error": "Transkriptionsfehler",
     "errorHint": "Die Transkription wurde vorzeitig beendet. Bitte erneut versuchen.",
     "errorNoAudio": "Diese Datei hat keine Tonspur, daher kann kein Transkript erstellt werden.",

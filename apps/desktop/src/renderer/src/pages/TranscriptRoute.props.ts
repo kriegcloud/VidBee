@@ -45,6 +45,8 @@ export interface TranscriptSidePanelProps {
   hasStoredTranscript?: boolean | undefined;
   noSpeech: boolean;
   noSpeechDetail: string;
+  /** Nothing was transcribed for this download and nothing is about to be. */
+  noTranscript?: boolean | undefined;
   /** Stop an in-flight local ASR run. */
   onCancel?: (() => void) | undefined;
   /** Open another video's transcript from conversation history. */
@@ -222,6 +224,8 @@ export interface TranscriptCaptionsPaneProps {
   failed?: boolean | undefined;
   noSpeech: boolean;
   noSpeechDetail: string;
+  /** Nothing was transcribed for this download and nothing is about to be. */
+  noTranscript?: boolean | undefined;
   /** Stop an in-flight local ASR run. */
   onCancel?: (() => void) | undefined;
   /** Retry a failed local ASR run. */

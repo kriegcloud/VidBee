@@ -33,6 +33,7 @@ export function TranscriptSidePanel(props: TranscriptSidePanelProps & { readonly
     failed = false,
     noSpeech,
     noSpeechDetail,
+    noTranscript = false,
     onCancel,
     onRetry,
     onSeek,
@@ -68,6 +69,7 @@ export function TranscriptSidePanel(props: TranscriptSidePanelProps & { readonly
             failed={failed}
             noSpeech={noSpeech}
             noSpeechDetail={noSpeechDetail}
+            noTranscript={noTranscript}
             onCancel={onCancel}
             onRetry={onRetry}
             onSeek={onSeek}
