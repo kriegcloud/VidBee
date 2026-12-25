@@ -451,6 +451,14 @@
     "tools": "Herramientas",
     "theme": "Tema:"
   },
+  "controls": {
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "clear": "Borrar",
+    "open": "Abrir",
+    "filterResults": "Filtrar resultados"
+  },
   "notifications": {
     "copyFailed": "Error al copiar al portapapeles",
     "downloadCompleted": "Descarga completada",
@@ -1514,6 +1522,7 @@
     "progressLabel": "Progreso de preparación del motor de descarga",
     "reportIssue": "Informar en GitHub",
     "retry": "Intentar de nuevo",
+    "retryFailed": "El nuevo intento ha fallado. Copia el registro o informa del problema.",
     "retrying": "Intentándolo de nuevo…",
     "title": "Preparando VidBeep",
     "validating": "Verificando el motor de descarga…"

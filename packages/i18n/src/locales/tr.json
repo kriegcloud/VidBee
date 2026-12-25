@@ -451,6 +451,14 @@
     "tools": "Araçlar",
     "theme": "Tema:"
   },
+  "controls": {
+    "minimize": "Simge durumuna küçült",
+    "maximize": "Ekranı kapla",
+    "restore": "Önceki boyuta getir",
+    "clear": "Temizle",
+    "open": "Aç",
+    "filterResults": "Sonuçları filtrele"
+  },
   "notifications": {
     "copyFailed": "Panoya kopyalanamadı",
     "downloadCompleted": "İndirme tamamlandı",
@@ -1514,6 +1522,7 @@
     "progressLabel": "İndirme motoru hazırlama ilerlemesi",
     "reportIssue": "GitHub’da bildir",
     "retry": "Yeniden dene",
+    "retryFailed": "Yeniden deneme başarısız oldu. Günlüğü kopyalayın veya sorunu bildirin.",
     "retrying": "Yeniden deneniyor…",
     "title": "VidBeep hazırlanıyor",
     "validating": "İndirme motoru doğrulanıyor…"

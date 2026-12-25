@@ -451,6 +451,14 @@
     "tools": "工具",
     "theme": "主題："
   },
+  "controls": {
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "還原",
+    "clear": "清除",
+    "open": "開啟",
+    "filterResults": "篩選結果"
+  },
   "notifications": {
     "copyFailed": "複製到剪貼簿失敗",
     "downloadCompleted": "下載完成",
@@ -1514,6 +1522,7 @@
     "progressLabel": "下載引擎準備進度",
     "reportIssue": "在 GitHub 上回報",
     "retry": "再試一次",
+    "retryFailed": "再試一次失敗。請複製日誌或回報問題。",
     "retrying": "正在重試…",
     "title": "正在準備 VidBeep",
     "validating": "正在驗證下載引擎…"
