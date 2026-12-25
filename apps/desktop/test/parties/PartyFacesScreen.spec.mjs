@@ -1,0 +1,346 @@
+// @vitest-environment happy-dom
+import { expect, it } from '@effect/vitest'
+import * as Effect from 'effect/Effect'
+import { createElement, useEffect } from 'react'
+import { createRoot } from 'react-dom/client'
+import { vi } from 'vitest'
+import { PartyFaces } from '../../src/renderer/src/pages/parties/PartyFaces.js'
+import { groupFaces } from '../../src/renderer/src/pages/parties/PartyFaces.model.js'
+import { fromPromise } from '../LegacyRejectionTest.driver.js'
+
+const fixture = vi.hoisted(() => ({ client: {}, seek: vi.fn() }))
+vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
+  partyClient: async () => fixture.client
+}))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key, values) => (values?.name ? `${key} ${values.name}` : key)
+  })
+}))
+vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
+vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
+  ZoomPanImage: ({ src }) => createElement('img', { 'data-testid': 'faces-image', src })
+}))
+vi.mock('../../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js', () => ({
+  TranscriptVideoJsPlayer: ({ onSeekReady, onTime, src }) => {
+    useEffect(() => {
+      onSeekReady(fixture.seek)
+      // The first clock report comes before the length is known.
+      onTime(0, 0)
+      onTime(0, 90)
+    }, [onSeekReady, onTime])
+    return createElement('div', { 'data-testid': 'faces-video', 'data-src': src })
+  }
+}))
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+}
+
+const face = (id, changes) => ({
+  id,
+  itemId: `item-${id}`,
+  groupId: 'g1',
+  partyId: null,
+  kind: 'image',
+  crop: 'AAAA',
+  seconds: 0,
+  reference: false,
+  confirmed: false,
+  suggested: false,
+  score: 0.5,
+  ...changes
+})
+const rows = [
+  face('n1', { partyId: 'rei', confirmed: true, reference: true }),
+  face('n2', { partyId: 'rei', confirmed: true }),
+  face('u1'),
+  face('v2', { kind: 'video', itemId: 'clip', seconds: 42 }),
+  face('v1', { kind: 'video', itemId: 'clip', seconds: 7 }),
+  face('s1', { partyId: 'rei', suggested: true }),
+  face('s2', { partyId: 'rei', suggested: true })
+]
+const all = (id, root = document) => [...root.querySelectorAll(`[data-testid="faces-${id}"]`)]
+const get = (id, root) => all(id, root)[0]
+const group = (kind) => document.querySelector(`[data-kind="${kind}"]`)
+const wait = (assertion) => vi.waitFor(assertion, { interval: 10 })
+const click = async (id, root) => {
+  await wait(() => expect(get(id, root())?.disabled).toBe(false))
+  get(id, root()).click()
+}
+const page = () => document
+const section = (kind) => () => group(kind) ?? undefined
+
+const scenario = (report, props, test) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const root = createRoot(host)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          root.unmount()
+          host.remove()
+          vi.clearAllMocks()
+        })
+      )
+      const state = {
+        enabled: true,
+        paused: false,
+        pending: 0,
+        completed: 5,
+        failed: 0,
+        total: 7,
+        rows,
+        revision: 9,
+        error: null,
+        ...report
+      }
+      const answer = (input) => ({
+        ...state,
+        rows: state.rows.slice(input.offset ?? 0, (input.offset ?? 0) + (input.limit ?? 48))
+      })
+      const faces = vi.fn(async (input) => answer(input))
+      fixture.client = {
+        'Parties.Faces': faces,
+        'Parties.FaceMedia': vi.fn(async ({ id }) => ({
+          url: `vidbee://${id}`,
+          seconds: 0,
+          kind: id.startsWith('v') ? 'video' : 'image'
+        })),
+        'Parties.Get': vi.fn(async ({ partyId }) => ({ id: partyId, name: 'Rei' })),
+        'Parties.Find': vi.fn(async () => ({
+          rows: [
+            { id: 'band', name: 'Northline', kind: 'organization' },
+            { id: 'rei', name: 'Rei', kind: 'person' },
+            { id: 'mio', name: 'Mio', kind: 'person' }
+          ],
+          next: null,
+          total: 3,
+          revision: 1,
+          partial: false
+        })),
+        'Parties.Create': vi.fn(async ({ name }) => ({ id: 'new', name, kind: 'person' }))
+      }
+      const edits = () =>
+        faces.mock.calls.map(([input]) => input).filter((input) => input.action !== 'list')
+      root.render(createElement(PartyFaces, { revision: 1, ...props }))
+      yield* fromPromise(async () => {
+        await click('open', page)
+        await wait(() =>
+          expect(
+            document.querySelector('.party-health-progress, [data-testid="faces-enable"]')
+          ).toBeTruthy()
+        )
+        await test({ answer, edits, faces, state })
+      })
+    })
+  )
+
+it('groups suggestions, unnamed people and named people, with video moments in order', () => {
+  const groups = groupFaces(rows)
+  expect(groups.map(({ kind }) => kind)).toEqual(['suggested', 'unnamed', 'named'])
+  expect(groups[1].images.map(({ id }) => id)).toEqual(['u1'])
+  expect(groups[1].videos).toHaveLength(1)
+  expect(groups[1].videos[0].moments.map(({ id }) => id)).toEqual(['v1', 'v2'])
+})
+
+it.live('explains the stored data before turning on, and deletes only after agreement', () =>
+  scenario({ enabled: false }, {}, async ({ edits }) => {
+    expect(document.body.textContent).toContain('partyFaces.offHelp')
+    expect(get('group')).toBeUndefined()
+    await click('delete', page)
+    await wait(() => expect(get('delete-confirm')).toBeTruthy())
+    expect(get('delete-confirm').disabled).toBe(true)
+    get('delete-agree').click()
+    await click('delete-confirm', page)
+    await wait(() => expect(edits()).toEqual([{ action: 'delete', revision: 9, confirmed: true }]))
+    await wait(() => expect(get('delete-confirm')).toBeUndefined())
+    await click('enable', page)
+    await wait(() => expect(edits().at(-1)).toEqual({ action: 'enable', revision: 9 }))
+  })
+)
+
+it.live('sends each control with the revision current at that moment', () =>
+  scenario({ pending: 3 }, {}, async ({ edits, state }) => {
+    expect(document.querySelector('progress').max).toBe(8)
+    state.revision = 12
+    await click('pause', page)
+    await wait(() => expect(edits()).toEqual([{ action: 'pause', revision: 12 }]))
+    state.paused = true
+    await click('scan', page)
+    await click('resume', page)
+    await click('disable', page)
+    await wait(() =>
+      expect(edits().map(({ action }) => action)).toEqual(['pause', 'scan', 'resume', 'disable'])
+    )
+  })
+)
+
+it.live('names a whole unnamed group, and offers only people', () =>
+  scenario({}, {}, async ({ edits }) => {
+    await click('assign', section('unnamed'))
+    await wait(() => expect(all('person')).toHaveLength(2))
+    all('person')[1].click()
+    await wait(() =>
+      expect(edits()).toEqual([
+        { action: 'assign', ids: ['u1', 'v2', 'v1'], partyId: 'mio', revision: 9 }
+      ])
+    )
+    await wait(() => expect(document.activeElement).toBe(get('notice')))
+  })
+)
+
+it.live('names only the selected faces with a person created on the way', () =>
+  scenario({}, {}, async ({ edits }) => {
+    get('select', group('unnamed')).click()
+    await click('assign', section('unnamed'))
+    await click('new-person', page)
+    await wait(() => expect(document.querySelector('.party-form input')).toBeTruthy())
+    const input = document.querySelector('.party-form input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Aki')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await wait(() =>
+      expect(document.querySelector('.party-form [type="submit"]').disabled).toBe(false)
+    )
+    document.querySelector('.party-form [type="submit"]').click()
+    await wait(() =>
+      expect(edits()).toEqual([{ action: 'assign', ids: ['u1'], partyId: 'new', revision: 9 }])
+    )
+  })
+)
+
+it.live('keeps confirming, rejecting and approving references apart', () =>
+  scenario({}, {}, async ({ edits }) => {
+    await wait(() => expect(group('suggested').textContent).toContain('Rei'))
+    expect(get('confirm', group('suggested')).disabled).toBe(true)
+    get('select-all', group('suggested')).click()
+    await click('confirm', section('suggested'))
+    await wait(() => expect(edits()).toHaveLength(1))
+    await wait(() => expect(get('select-all', group('suggested')).disabled).toBe(false))
+    get('select', group('suggested')).click()
+    await click('reject', section('suggested'))
+    await wait(() => expect(edits()).toHaveLength(2))
+    await wait(() => expect(get('select-all', group('named')).disabled).toBe(false))
+    get('select-all', group('named')).click()
+    await click('approve', section('named'))
+    await wait(() =>
+      expect(edits()).toEqual([
+        { action: 'confirm', ids: ['s1', 's2'], partyId: 'rei', revision: 9 },
+        { action: 'reject', ids: ['s1'], partyId: 'rei', revision: 9 },
+        // n1 is already a reference.
+        { action: 'approve', ids: ['n2'], partyId: 'rei', revision: 9 }
+      ])
+    )
+  })
+)
+
+it.live('asks what happens to the last supporting appearance, then resubmits the batch', () =>
+  scenario({}, {}, async ({ answer, edits, faces }) => {
+    faces.mockImplementation(async (input) => {
+      if (input.action === 'correct' && !input.decision) {
+        throw Object.assign(new Error('conflict'), { code: 'conflict' })
+      }
+      return answer(input)
+    })
+    get('select-all', group('named')).click()
+    await click('remove', section('named'))
+    await click('review', page)
+    await wait(() =>
+      expect(edits()).toEqual([
+        { action: 'correct', ids: ['n1', 'n2'], revision: 9 },
+        { action: 'correct', ids: ['n1', 'n2'], revision: 9, decision: 'review' }
+      ])
+    )
+    await wait(() => expect(get('review')).toBeUndefined())
+    get('select', group('named')).click()
+    await click('move', section('named'))
+    // The person the faces already have is not a destination.
+    await wait(() => expect(all('person')).toHaveLength(1))
+    get('person').click()
+    await click('keep', page)
+    await wait(() =>
+      expect(edits().at(-1)).toEqual({
+        action: 'correct',
+        ids: ['n1'],
+        partyId: 'mio',
+        revision: 9,
+        decision: 'keep'
+      })
+    )
+  })
+)
+
+it.live('shows other failures without asking for a decision', () =>
+  scenario({}, {}, async ({ answer, faces }) => {
+    faces.mockImplementation(async (input) => {
+      if (input.action === 'confirm') {
+        throw Object.assign(new Error('conflict'), { code: 'conflict' })
+      }
+      return answer(input)
+    })
+    get('select-all', group('suggested')).click()
+    await click('confirm', section('suggested'))
+    await wait(() =>
+      expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+        'parties.error_conflict'
+      )
+    )
+    expect(get('keep')).toBeUndefined()
+  })
+)
+
+it.live('opens a video at the chosen moment, jumps between moments and scans it deeply', () =>
+  scenario({}, {}, async ({ edits }) => {
+    await click('deep', section('unnamed'))
+    await wait(() => expect(edits()).toEqual([{ action: 'deep', ids: ['v2'], revision: 9 }]))
+    all('tile', group('unnamed'))[2].click()
+    await wait(() => expect(get('video')?.dataset.src).toBe('vidbee://v2'))
+    await wait(() => expect(fixture.seek.mock.calls).toEqual([[42]]))
+    get('jump').click()
+    expect(fixture.seek).toHaveBeenLastCalledWith(7)
+  })
+)
+
+it.live('limits the list to one person and leaves deleting to the directory', () =>
+  scenario({}, { partyId: 'rei', name: 'Rei' }, async ({ faces }) => {
+    expect(faces).toHaveBeenCalledWith({ action: 'list', partyId: 'rei', offset: 0, limit: 48 })
+    expect(get('delete')).toBeUndefined()
+    expect(fixture.client['Parties.Get']).not.toHaveBeenCalled()
+  })
+)
+
+it.live('loads further pages without repeating a face', () =>
+  scenario({ rows: Array.from({ length: 50 }, (_, index) => face(`f${index}`)) }, {}, async () => {
+    await wait(() => expect(all('tile')).toHaveLength(48))
+    document.querySelector('.party-page-footer button').click()
+    await wait(() => expect(all('tile')).toHaveLength(50))
+    expect(document.querySelector('.party-page-footer')).toBeNull()
+  })
+)
+
+it.live('reports a host without face recognition', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const root = createRoot(host)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          root.unmount()
+          host.remove()
+        })
+      )
+      fixture.client = {}
+      root.render(createElement(PartyFaces, { revision: 1 }))
+      yield* fromPromise(async () => {
+        await click('open', page)
+        await wait(() =>
+          expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+            'parties.error_unavailable'
+          )
+        )
+      })
+    })
+  )
+)

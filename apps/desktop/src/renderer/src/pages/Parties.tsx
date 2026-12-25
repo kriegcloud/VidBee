@@ -41,6 +41,7 @@ import { CreateParty } from './parties/CreateParty'
 import { PartyAccounts } from './parties/PartyAccounts'
 import { PartyCuration } from './parties/PartyCuration'
 import { PartyDownloads } from './parties/PartyDownloads'
+import { PartyFaces } from './parties/PartyFaces'
 import { PartyFolder, usePartyFolders } from './parties/PartyFolder'
 import { PartyHealth } from './parties/PartyHealth'
 import {
@@ -224,6 +225,7 @@ function Directory({
         <PartyTools>
           <PartyDownloads />
           <PartyHealth revision={index.revision} />
+          <PartyFaces revision={index.revision} />
         </PartyTools>
       </div>
       <PartyError code={rows.error} retry={rows.retry} />
@@ -890,7 +892,10 @@ function PartyDetail({
               <PartyDownloads name={data.name} partyId={partyId} />
               <PartyHealth name={data.name} partyId={partyId} revision={index.revision} />
               {data.kind === 'person' && (
-                <PartyCuration name={data.name} partyId={partyId} revision={index.revision} />
+                <>
+                  <PartyFaces name={data.name} partyId={partyId} revision={index.revision} />
+                  <PartyCuration name={data.name} partyId={partyId} revision={index.revision} />
+                </>
               )}
             </PartyTools>
           </header>

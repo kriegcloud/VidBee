@@ -1023,6 +1023,10 @@ div:has(> .party-page) {
   border-radius: 0.375rem;
   cursor: pointer;
 }
+button.party-link-option {
+  inline-size: 100%;
+  text-align: start;
+}
 .party-link-option:hover {
   background: var(--accent);
 }
@@ -1105,6 +1109,26 @@ div:has(> .party-page) {
 .party-portrait-options .party-tile-media,
 .party-settings-list .party-tile-media {
   background: var(--party-ground);
+}
+.party-faces {
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.75rem;
+}
+.party-faces .party-tile-media {
+  aspect-ratio: 1;
+}
+.party-faces .party-tile-label {
+  margin-block-start: 0.375rem;
+}
+.party-face-group,
+.party-face-video {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.party-face-group {
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--party-line);
 }
 .party-dialog.party-accounts-dialog {
   max-inline-size: min(48rem, calc(100% - 1.5rem));
