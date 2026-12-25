@@ -1893,6 +1893,8 @@
         "emptyHint": "Reproduza um download ou adicione-o pelo menu de contexto.",
         "add": "Adicionar à lista de reprodução",
         "addedCount": "{{count}} adicionados à lista de reprodução",
+        "alreadyAdded": "Já está na lista de reprodução",
+        "notPlayableCount": "Não adicionados, sem arquivo reproduzível: {{count}}",
         "remove": "Remover da lista de reprodução",
         "moveUp": "Mover para cima",
         "moveDown": "Mover para baixo",

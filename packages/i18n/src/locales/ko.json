@@ -1893,6 +1893,8 @@
         "emptyHint": "다운로드를 재생하거나 오른쪽 클릭 메뉴에서 추가하세요.",
         "add": "재생목록에 추가",
         "addedCount": "{{count}}개를 재생목록에 추가했습니다",
+        "alreadyAdded": "이미 재생목록에 있습니다",
+        "notPlayableCount": "재생할 수 있는 파일이 없어 추가하지 않은 항목: {{count}}개",
         "remove": "재생목록에서 제거",
         "moveUp": "위로 이동",
         "moveDown": "아래로 이동",

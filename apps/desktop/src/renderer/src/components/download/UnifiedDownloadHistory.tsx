@@ -16,6 +16,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@renderer/components/ui/dropdown-menu'
+import { plainTranslate } from '@renderer/lib/plain-translate'
 import { cn } from '@renderer/lib/utils'
 import { DownloadEmptyState } from '@vidbee/ui/components/ui/download-empty-state'
 import {
@@ -63,6 +64,8 @@ import { takeDownloadListFocus } from '../../lib/download-list-focus'
 import { buildDownloadListModel } from '../../lib/download-list-rows'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
+import { resolveMediaKind } from '../../lib/MediaKind.model'
+import { queueFileCheck } from '../../lib/media-requests'
 import { buildTranscriptPlaybackInput } from '../../lib/transcript-playback-source'
 import { flyCoverToPlaylistButton } from '../../lib/transcript-playlist-fly'
 import { partyLinkRequestAtom } from '../../pages/parties/PartyLinkItem'
@@ -76,8 +79,7 @@ import {
   removeHistoryRecordsByPlaylistAtom
 } from '../../store/downloads'
 import { settingsAtom } from '../../store/settings'
-import { takePlaybackSessionAtom } from '../../store/transcript-playback'
-import { addPlaybackPlaylistItemsAtom } from '../../store/transcript-playlist'
+import { addPlaybackPlaylistItemsAtom, playbackPlaylistAtom } from '../../store/transcript-playlist'
 import { transcriptMapAtom } from '../../store/transcripts'
 import { ScrollArea } from '../ui/scroll-area'
 import { DeleteFileDialog } from './DeleteFileDialog'
@@ -92,6 +94,7 @@ import {
   tryFileOperationPaths
 } from './DownloadRowOperations.model'
 import { DownloadSelectionContextMenuItems } from './DownloadSelectionContextMenuItems'
+import { resolveDownloadContents } from './download-contents'
 import { usePlaylistExpanded } from './playlist-expanded-state'
 import {
   deleteDownloadHistoryFiles,
@@ -168,7 +171,6 @@ export function UnifiedDownloadHistory({
   const removeHistoryRecords = useSetAtom(removeHistoryRecordsAtom)
   const removeHistoryRecordsByPlaylist = useSetAtom(removeHistoryRecordsByPlaylistAtom)
   const addPlaylistItems = useSetAtom(addPlaybackPlaylistItemsAtom)
-  const takePlaybackSession = useSetAtom(takePlaybackSessionAtom)
   const store = useStore()
   const requestPartyLink = useSetAtom(partyLinkRequestAtom)
   const settings = useAtomValue(settingsAtom)
@@ -395,48 +397,86 @@ export function UnifiedDownloadHistory({
     setConfirmAction({ type: 'delete-selected', ids: Array.from(selectedIds) })
   }
 
+  /** Tell whether a row has an audio or video file that is still on disk. */
+  const hasPlayableFile = async (record: DownloadRecord): Promise<boolean> => {
+    const transcript = store.get(transcriptMapAtom)[record.id]
+    const mediaKind = resolveMediaKind(record)
+    const { media } = resolveDownloadContents({
+      download: record,
+      mediaKind,
+      t: plainTranslate(t),
+      transcript
+    })
+    if (media === null || mediaKind === 'image' || record.collectionSummary) {
+      return false
+    }
+    const { filePath } = buildTranscriptPlaybackInput({
+      download: record,
+      downloadId: record.id,
+      fallbackTitle: record.title,
+      snapshot: transcript ?? null
+    })
+    const paths = [
+      ...(filePath ? [filePath] : []),
+      ...(record.downloadPath && record.title
+        ? buildFilePathCandidates(
+            record.downloadPath,
+            record.title,
+            resolveDownloadExtension(record),
+            record.savedFileName
+          )
+        : [])
+    ]
+    const findFile = async (): Promise<boolean> => {
+      for (const path of paths) {
+        if (await ipcServices.fs.fileExists(path)) {
+          return true
+        }
+      }
+      return false
+    }
+    try {
+      return (await queueFileCheck(findFile)) ?? false
+    } catch (error) {
+      logger.warn('Failed to check a file for the playlist:', error)
+      // Only a check that answered may call a recorded file missing.
+      return filePath !== null
+    }
+  }
+
   /**
-   * Queue the selected downloads and start the first playable item.
+   * Add the playable part of the selection to the end of the playlist, in list order. What is
+   * playing keeps playing, and nothing starts.
    */
-  const handleAddSelectedToPlaylist = (): void => {
-    const selectedInOrder = selectedRecords.map((record) => record.id)
-    if (selectedInOrder.length === 0) {
+  const handleAddSelectedToPlaylist = async (): Promise<void> => {
+    if (selectedRecords.length === 0) {
       return
     }
-    addPlaylistItems(selectedInOrder)
-    const transcriptMap = store.get(transcriptMapAtom)
-    const recordsById = new Map(historyRecords.map((record) => [record.id, record]))
-    const firstPlayable = selectedInOrder
-      .map((id) => recordsById.get(id) ?? null)
-      .find((record) => {
-        if (!record) {
-          return false
-        }
-        return Boolean(
-          buildTranscriptPlaybackInput({
-            download: record,
-            downloadId: record.id,
-            fallbackTitle: record.title,
-            snapshot: transcriptMap[record.id] ?? null
-          }).filePath
-        )
-      })
-    if (firstPlayable) {
-      const playbackInput = buildTranscriptPlaybackInput({
-        download: firstPlayable,
-        downloadId: firstPlayable.id,
-        fallbackTitle: firstPlayable.title,
-        snapshot: transcriptMap[firstPlayable.id] ?? null
-      })
-      takePlaybackSession(playbackInput)
-      const row = listRef.current?.querySelector(`[data-download-id="${firstPlayable.id}"]`)
+    const checks = await Promise.all(selectedRecords.map(hasPlayableFile))
+    const playable = selectedRecords.filter((_record, index) => checks[index])
+    if (playable.length === 0) {
+      toast.error(t('transcript.mediaMissing'))
+      return
+    }
+    const queued = store.get(playbackPlaylistAtom)
+    const firstNew = playable.find((record) => !queued.includes(record.id))
+    const added = addPlaylistItems(playable.map((record) => record.id))
+    const skipped = selectedRecords.length - playable.length
+    const rest =
+      skipped > 0
+        ? { description: t('transcript.player.playlist.notPlayableCount', { count: skipped }) }
+        : undefined
+    if (firstNew) {
+      const row = listRef.current?.querySelector(`[data-download-id="${firstNew.id}"]`)
       const image = row?.querySelector('img')
       flyCoverToPlaylistButton({
         from: row?.querySelector('.aspect-video')?.getBoundingClientRect() ?? null,
-        src: image?.currentSrc || image?.src || firstPlayable.thumbnail || null
+        src: image?.currentSrc || image?.src || firstNew.thumbnail || null
       })
+      toast.success(t('transcript.player.playlist.addedCount', { count: added }), rest)
+    } else {
+      toast.info(t('transcript.player.playlist.alreadyAdded'), rest)
     }
-    toast.success(t('transcript.player.playlist.addedCount', { count: selectedInOrder.length }))
     clearSelection()
   }
 
@@ -664,7 +704,7 @@ export function UnifiedDownloadHistory({
   const selectionMenu =
     selectedRecords.length > 0 ? (
       <DownloadSelectionContextMenuItems
-        onAddToPlaylist={handleAddSelectedToPlaylist}
+        onAddToPlaylist={() => void handleAddSelectedToPlaylist()}
         onDelete={handleRequestDeleteSelected}
         records={[...selectedRecords] as DownloadRecord[]}
       />
@@ -886,7 +926,7 @@ export function UnifiedDownloadHistory({
             countLabel={selectionSummary}
             deleteLabel={t('history.deleteSelected')}
             linkToPartyLabel={t('partyMedia.link')}
-            onAddToPlaylist={handleAddSelectedToPlaylist}
+            onAddToPlaylist={() => void handleAddSelectedToPlaylist()}
             onDelete={handleRequestDeleteSelected}
             onLinkToParty={linkableIds.length > 0 ? () => requestPartyLink(linkableIds) : undefined}
             onToggleSelectAll={toggleSelectAll}

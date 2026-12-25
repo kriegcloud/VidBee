@@ -1893,6 +1893,8 @@
         "emptyHint": "Putar unduhan atau tambahkan dari menu klik kanannya.",
         "add": "Tambahkan ke daftar putar",
         "addedCount": "{{count}} ditambahkan ke daftar putar",
+        "alreadyAdded": "Sudah ada di daftar putar",
+        "notPlayableCount": "Tidak ditambahkan, tidak ada file yang dapat diputar: {{count}}",
         "remove": "Hapus dari daftar putar",
         "moveUp": "Pindahkan ke atas",
         "moveDown": "Pindahkan ke bawah",

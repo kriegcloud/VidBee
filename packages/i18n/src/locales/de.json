@@ -1893,6 +1893,8 @@
         "emptyHint": "Spiele einen Download ab oder füge ihn über das Kontextmenü hinzu.",
         "add": "Zur Wiedergabeliste hinzufügen",
         "addedCount": "{{count}} zur Wiedergabeliste hinzugefügt",
+        "alreadyAdded": "Bereits in der Wiedergabeliste",
+        "notPlayableCount": "Nicht hinzugefügt, keine abspielbare Datei: {{count}}",
         "remove": "Aus Wiedergabeliste entfernen",
         "moveUp": "Nach oben verschieben",
         "moveDown": "Nach unten verschieben",

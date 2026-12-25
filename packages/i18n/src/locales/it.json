@@ -1893,6 +1893,8 @@
         "emptyHint": "Riproduci un download o aggiungilo dal menu contestuale.",
         "add": "Aggiungi alla playlist",
         "addedCount": "{{count}} aggiunti alla playlist",
+        "alreadyAdded": "Già nella playlist",
+        "notPlayableCount": "Non aggiunti, nessun file riproducibile: {{count}}",
         "remove": "Rimuovi dalla playlist",
         "moveUp": "Sposta in alto",
         "moveDown": "Sposta in basso",

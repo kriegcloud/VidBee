@@ -2078,6 +2078,8 @@
         "emptyHint": "Play a download or add one from its right-click menu.",
         "add": "Add to playlist",
         "addedCount": "{{count}} added to playlist",
+        "alreadyAdded": "Already in the playlist",
+        "notPlayableCount": "Not added, no playable file: {{count}}",
         "remove": "Remove from playlist",
         "moveUp": "Move up",
         "moveDown": "Move down",

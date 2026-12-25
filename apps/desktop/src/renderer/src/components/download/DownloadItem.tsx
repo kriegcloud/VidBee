@@ -86,6 +86,7 @@ import {
   playbackSessionAtom,
   takePlaybackSessionAtom
 } from '../../store/transcript-playback'
+import { addPlaybackPlaylistItemsAtom } from '../../store/transcript-playlist'
 import { transcriptMapAtom } from '../../store/transcripts'
 import { useAppInfo } from '../feedback/FeedbackLinks'
 import { TranscriptAudioEqualizer } from '../transcript/TranscriptAudioEqualizer'
@@ -210,6 +211,7 @@ export function DownloadItem({
   const agentTaskAiSnapshot = useAtomValue(agentTaskAiSnapshotAtom)
   const playbackSession = useAtomValue(playbackSessionAtom)
   const takePlaybackSession = useSetAtom(takePlaybackSessionAtom)
+  const addPlaylistItems = useSetAtom(addPlaybackPlaylistItemsAtom)
   const playbackPlaying = useAtomValue(playbackPlayingAtom)
   const isNowPlaying = isNowPlayingLibraryItem(playbackSession, download.id)
   const addDownload = useSetAtom(addDownloadAtom)
@@ -683,10 +685,20 @@ export function DownloadItem({
   }
 
   /**
-   * Queue this media from the context menu and confirm it with a cover fly.
+   * Add this media to the end of the playlist. What is playing keeps playing, and nothing starts.
    */
   const handleAddToPlaylist = (): void => {
-    handlePlayNow()
+    if (isFileMissing || !playableInput.filePath) {
+      toast.error(t('transcript.mediaMissing'))
+      return
+    }
+    const added = addPlaylistItems([download.id])
+    if (added === 0) {
+      toast.info(t('transcript.player.playlist.alreadyAdded'))
+      return
+    }
+    flyCoverToPlaylist()
+    toast.success(t('transcript.player.playlist.addedCount', { count: added }))
   }
 
   const isPausedDownload = download.subStatus === 'paused' || download.internalStatus === 'paused'
@@ -1454,7 +1466,7 @@ export function DownloadItem({
             onTranscriptRetry={() => {
               void handleRetryTranscript()
             }}
-            showAddToPlaylist={isImage || isFileMissing ? false : undefined}
+            showAddToPlaylist={isImage ? false : undefined}
             showTranscriptRetry={!isImage && transcriptListState === 'failed'}
             sourceUrl={download.url}
           />

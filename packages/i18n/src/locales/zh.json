@@ -1905,6 +1905,8 @@
         "emptyHint": "播放一个下载项目，或从右键菜单添加。",
         "add": "添加到播放列表",
         "addedCount": "已将 {{count}} 项加入播放列表",
+        "alreadyAdded": "已在播放列表中",
+        "notPlayableCount": "未加入（没有可播放的文件）：{{count}} 项",
         "remove": "移出播放列表",
         "moveUp": "向上移动",
         "moveDown": "向下移动",

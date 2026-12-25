@@ -1893,6 +1893,8 @@
         "emptyHint": "播放下載項目，或從右鍵選單加入。",
         "add": "加入播放列表",
         "addedCount": "已將 {{count}} 項加入播放列表",
+        "alreadyAdded": "已在播放列表中",
+        "notPlayableCount": "未加入（沒有可播放的檔案）：{{count}} 項",
         "remove": "從播放列表移除",
         "moveUp": "向上移動",
         "moveDown": "向下移動",

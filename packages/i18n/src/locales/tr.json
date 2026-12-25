@@ -1893,6 +1893,8 @@
         "emptyHint": "Bir indirmeyi oynatın veya sağ tıklama menüsünden ekleyin.",
         "add": "Oynatma listesine ekle",
         "addedCount": "{{count}} öğe oynatma listesine eklendi",
+        "alreadyAdded": "Zaten oynatma listesinde",
+        "notPlayableCount": "Eklenmedi, oynatılabilir dosya yok: {{count}}",
         "remove": "Oynatma listesinden kaldır",
         "moveUp": "Yukarı taşı",
         "moveDown": "Aşağı taşı",

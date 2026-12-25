@@ -1893,6 +1893,8 @@
         "emptyHint": "Reproduce una descarga o añádela desde el menú contextual.",
         "add": "Añadir a la lista",
         "addedCount": "{{count}} añadidos a la lista",
+        "alreadyAdded": "Ya está en la lista",
+        "notPlayableCount": "No añadidos, sin archivo reproducible: {{count}}",
         "remove": "Quitar de la lista",
         "moveUp": "Mover arriba",
         "moveDown": "Mover abajo",

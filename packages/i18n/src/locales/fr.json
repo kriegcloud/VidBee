@@ -1893,6 +1893,8 @@
         "emptyHint": "Lisez un téléchargement ou ajoutez-le depuis son menu contextuel.",
         "add": "Ajouter à la liste de lecture",
         "addedCount": "{{count}} ajouté(s) à la liste de lecture",
+        "alreadyAdded": "Déjà dans la liste de lecture",
+        "notPlayableCount": "Non ajoutés, aucun fichier lisible : {{count}}",
         "remove": "Retirer de la liste de lecture",
         "moveUp": "Déplacer vers le haut",
         "moveDown": "Déplacer vers le bas",

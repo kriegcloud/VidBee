@@ -1222,10 +1222,10 @@ const shiftPartyLinkSite = shiftSite([
 // CENSUS-QA-BEGIN
 // 2026-12-25 (fix/ui-qa-home): the interface fixes on the download screens move the existing calls.
 const shiftUiQaSite = shiftSite([
-  [downloadItemSite, 257, 286, 11],
-  [downloadItemSite, 359, 517, 75],
-  [downloadItemSite, 545, 599, 53],
-  [downloadItemSite, 778, 784, 72],
+  [downloadItemSite, 257, 286, 13],
+  [downloadItemSite, 359, 517, 77],
+  [downloadItemSite, 545, 599, 55],
+  [downloadItemSite, 778, 784, 84],
   [mappingDialogSite, 93, 165, 12],
   [mappingDialogSite, 250, 257, -11],
   [mappingDialogSite, 271, 334, -13],
@@ -1240,9 +1240,9 @@ const shiftUiQaSite = shiftSite([
   [mappingDialogSite, 1182, 1419, -20],
   [mappingDialogSite, 1426, 1489, -8],
   [mappingDialogSite, 1688, 99_999, -16],
-  [mappingHistorySite, 83, 279, 1],
-  [mappingHistorySite, 280, 460, 3],
-  [mappingHistorySite, 489, 576, 7],
+  [mappingHistorySite, 171, 279, 3],
+  [mappingHistorySite, 437, 460, 43],
+  [mappingHistorySite, 489, 576, 47],
   [`${rendererRoot}pages/ImageDetail.tsx`, 39, 162, 2],
   [`${rendererRoot}pages/ImageDetail.tsx`, 163, 411, 4],
   [`${rendererRoot}pages/ImageDetail.tsx`, 415, 500, 10],
@@ -1252,9 +1252,9 @@ const shiftUiQaSite = shiftSite([
 const deleteFileDialogSite = `${rendererRoot}components/download/DeleteFileDialog.tsx`;
 /** The row's cancel, pause and resume calls run through one helper, and one dialog deletes a file. */
 const uiQaActionMoves: ReadonlyArray<readonly [from: number, to: number, path?: string]> = [
-  [317, 330],
-  [334, 364],
-  [348, 375],
+  [317, 332],
+  [334, 366],
+  [348, 377],
   [524, 85, deleteFileDialogSite],
   [539, 95, deleteFileDialogSite],
 ];
@@ -1264,9 +1264,11 @@ const uiQaSite = (site: CensusAnchor): CensusAnchor => {
 };
 // A completed row whose file is gone starts a new download through the existing procedure.
 const uiQaAddedSites: ReadonlyArray<{ readonly procedure: string; readonly site: CensusAnchor }> = [
-  { procedure: "Downloads.StartDownload", site: anchor(downloadItemSite, 395, "invoke") },
+  { procedure: "Downloads.StartDownload", site: anchor(downloadItemSite, 397, "invoke") },
   // The question before a deletion reads the recorded files of the other downloads.
   { procedure: "History.GetHistoryById", site: anchor(deleteFileDialogSite, 57, "invoke") },
+  // A selection adds only downloads whose file is still there.
+  { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 432, "invoke") },
 ];
 // CENSUS-QA-END
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
