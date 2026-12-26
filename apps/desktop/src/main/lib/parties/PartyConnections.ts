@@ -10,7 +10,7 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as C from "../../../shared/PartyConnections.model.js";
 import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
-import { pageMeta } from "./PartyEvidence.js";
+import { pageMeta, showTile } from "./PartyEvidence.js";
 import { encodePartyJson, fail, key } from "./PartyStore.js";
 import type { PartyFailure, PartyLabel, Request } from "../../../shared/Parties.model.js";
 import type { Session } from "./PartySession.js";
@@ -84,7 +84,7 @@ items(id,kind,relation,direction,label,value,site,url,source,observed,acquired,c
   SELECT 'reason/'||d.id,'evidence','reviewed','out','',d.reason,a.site,'',o.source,o.observed,d.decided,o.status,
     'account/'||d.account_id,'ready',o.run,c.id,a.handle
   FROM review_decision d JOIN review_candidate c ON c.id=d.candidate_id
-    JOIN observations o ON o.id=d.evidence_id JOIN focus p ON p.id=c.party_id
+    JOIN observations o ON o.id=d.evidence_id AND o.run=d.run_id JOIN focus p ON p.id=c.party_id
     JOIN claim k ON k.account_id=c.linked_id AND k.party_id=p.id
     JOIN account a ON a.id=k.account_id AND a.standing='live' AND a.canonical IS NULL
   WHERE d.state='accepted' AND c.state='accepted' AND d.account_id=k.account_id
@@ -92,7 +92,7 @@ items(id,kind,relation,direction,label,value,site,url,source,observed,acquired,c
   UNION ALL
   SELECT 'media/'||g.item_id,'media','library','out','',g.kind,'','','library',NULL,g.saved,'',NULL,
     CASE WHEN g.verified=1 THEN 'ready' ELSE 'verify' END,NULL,NULL,''
-  FROM focus p JOIN gallery g ON g.party_id=p.id WHERE g.excluded=0
+  FROM focus p JOIN gallery g ON g.party_id=p.id WHERE g.excluded=0 AND ${showTile}
     ${selected ? "AND g.item_id IN (SELECT substr(id,7) FROM chosen WHERE id LIKE 'media/%')" : ""}
   UNION ALL
   SELECT 'archive/'||o.id,'media','library','out',o.label,o.value,'','',o.source,o.observed,o.started,o.status,NULL,

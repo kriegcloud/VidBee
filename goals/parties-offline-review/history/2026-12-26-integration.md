@@ -264,6 +264,28 @@ rejected it. With distinct request IDs, each of the four restarts checked
 1,000 positions, the queue, the Connections list and replay of each batch.
 The order of the two addresses and the earlier decision varied by Party.
 
+## Third independent review
+
+The integrity review of `eb44207a` on `eb3348a8` identified five cases.
+Each failed in a disposable library before the corresponding correction.
+The [account tests](../../../apps/desktop/test/parties/PartyDiscovery.spec.mjs)
+and [library visibility test](../../../apps/desktop/test/parties/PartyCounts.spec.mjs)
+exercise the following results.
+
+| Case | Result after correction |
+| --- | --- |
+| Undo Split leaves the same owner | The source claim stays intact while its version advances. After restart the original acceptance, photo, explanation and one-account Unlink preview remain available. Real transfers and Unlink still withdraw the old acceptance. |
+| A handle becomes ambiguous or unique again | The original saved account keeps its decision. A bare URL stays ambiguous while two accounts match. Each saved account uses its own provider ID for scoring. A newly observed ID can still reopen a decision. |
+| Forget with unverified media | Connections applies the gallery visibility rule before counting or paging. Clearing the last ignore leaves quarantined files hidden until verification. The friend preview omits those files. |
+| Undo Join after only one account supplied a provider ID | The observed handle supplies its own ID. A joined name still participates in conflict checks. Separating the accounts preserves the original rejection and score unless the second account actually supplied its own new ID. |
+| Two imports contain the same observation at different positions | The surviving batch supplies the position, date and member together. Decisions preserve the supporting batch at the time of review. Withdrawing it removes a selected explanation on the next friend read without removing the reviewed account. |
+
+All 1,177 tests in 64 Parties files passed after these changes.
+A separate run read 2,500 selected profiles in 25 pages in 1,844 ms.
+Restart and receipt replay preserved 100 acceptances. One correction left
+99 links. Two Join and Undo cycles checked ten histories and 1,000 pasted
+positions after each of four restarts.
+
 ## Rechecking the integrated main branch
 
 The settings captures on main and the feature had the same difference from

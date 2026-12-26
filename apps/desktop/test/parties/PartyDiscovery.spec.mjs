@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Deferred from 'effect/Deferred'
 import * as Effect from 'effect/Effect'
@@ -621,17 +623,217 @@ it.effect(
   })
 )
 
+for (const ownId of [null, '202']) {
+  it.effect(
+    `keeps an identifier with its original handle after Undo Join (target ID ${ownId})`,
+    Effect.fnUntraced(function* () {
+      const app = yield* fixture()
+      const before = yield* app.discovery.discover(1, start([renamedRei]))
+      const [initial] = (yield* review(app, before)).rows
+      yield* app.discovery.decide(1, decision(initial.candidate, 'reject'))
+      yield* app.db.exec("INSERT INTO social_actor VALUES('former','x','x/rei','rei','101','a')")
+      const target = yield* joinRei(app)
+      if (ownId !== null) {
+        yield* app.db.exec(
+          "INSERT INTO social_actor VALUES('current','x','x/new_rei','new_rei',?,?)",
+          ownId,
+          target
+        )
+      }
+      const during = yield* app.discovery.discover(1, start([renamedRei], 'during'))
+      const { undoId } = yield* app.directory.get('p')
+      yield* manual(app, { partyId: 'p', action: 'undo', undoId })
+      const again = yield* app.open()
+      const state = ownId === null ? 'rejected' : 'pending'
+      const [current] = (yield* review(again, during)).rows
+      expect(current).toMatchObject({
+        accountId: target,
+        native: ownId,
+        state,
+        score: initial.score + (ownId === null ? 0 : 2),
+        contradictions: 0
+      })
+      expect((yield* again.discovery.review(1, check('queue'))).total).toBe(ownId === null ? 0 : 1)
+      const former = yield* again.discovery.discover(1, start([first], 'after'))
+      expect((yield* review(again, former)).rows[0]).toMatchObject({
+        accountId: 'a',
+        native: '101'
+      })
+      expect((yield* review(again, before)).rows[0]).toMatchObject({ native: null, state })
+      yield* again.db.validate()
+    })
+  )
+}
+
+const withPhoto = Effect.fnUntraced(function* () {
+  const app = yield* fixture()
+  const path = join(app.root, 'photo.jpg')
+  writeFileSync(path, 'fixture')
+  yield* manual(app, { partyId: 'p', action: 'link', accountId: 'a' })
+  yield* app.evidence.ingest([
+    {
+      stamp: 'stamp',
+      digest: yield* app.db.digest('fixture'),
+      source: {
+        path,
+        profile: { site: 'x', account: 'rei', url: first },
+        listing: 'posts',
+        post: '42',
+        taskId: 'task',
+        reason: 'publisher',
+        uncertain: false,
+        savedAt: 1
+      }
+    }
+  ])
+  yield* manual(app, { partyId: 'p', action: 'unlink', accountId: 'a' })
+  return app
+})
+const splitRei = Effect.fnUntraced(function* (app) {
+  const { id } = yield* app.db.one(
+    S.Struct({ id: S.String }),
+    "SELECT id FROM observation WHERE account_id='a'"
+  )
+  yield* manual(app, { partyId: 'p', action: 'split', accountId: 'a', observationIds: [id] })
+  const { rows } = yield* app.directory.profiles(1, { partyId: 'p' })
+  return rows.find((row) => row.accountId !== 'a').accountId
+})
+
+it.effect(
+  'preserves the accepted claim, its explanation and Unlink after Undo Split and restart',
+  Effect.fnUntraced(function* () {
+    const app = yield* withPhoto()
+    const run = yield* app.discovery.discover(1, start([first]))
+    const [{ candidate }] = (yield* review(app, run)).rows
+    const preview = yield* app.discovery.preview(1, proposed([candidate]))
+    yield* app.apply(preview.token)
+    const evidence = (store) => store.connections.list(1, { partyId: 'p', kind: 'evidence' })
+    const [reason] = (yield* evidence(app)).rows
+    yield* splitRei(app)
+    const { undoId } = yield* app.directory.get('p')
+    yield* manual(app, { partyId: 'p', action: 'undo', undoId })
+    const again = yield* app.open()
+    const [accepted] = (yield* review(again, run)).rows
+    expect(accepted).toMatchObject({ accountId: 'a', owner: 'p', files: 1, state: 'accepted' })
+    expect((yield* again.discovery.history(1, { partyId: 'p' })).rows).toMatchObject([
+      { reason: 'accept', accountId: 'a' }
+    ])
+    expect((yield* evidence(again)).rows).toEqual([reason])
+    const correction = yield* again.discovery.preview(1, proposed([accepted.candidate], 'unlink'))
+    expect(correction.rows).toMatchObject([{ accountId: 'a', files: 1 }])
+    yield* again.db.validate()
+  })
+)
+
+for (const action of ['reject', 'unlink']) {
+  for (const splitFirst of [true, false]) {
+    it.effect(
+      `retains a saved account's ${action} across ${splitFirst ? 'retiring a namesake' : 'splitting a handle'}`,
+      Effect.fnUntraced(function* () {
+        const app = yield* withPhoto()
+        const link = () => manual(app, { partyId: 'p', action: 'link', accountId: 'a' })
+        const unlink = () => manual(app, { partyId: 'p', action: 'unlink', accountId: 'a' })
+        const split = Effect.fnUntraced(function* () {
+          yield* link()
+          const other = yield* splitRei(app)
+          yield* unlink()
+          return other
+        })
+        const namesake = splitFirst ? yield* split() : null
+        const run = yield* app.discovery.discover(1, start([], 'saved', ['a']))
+        const [{ candidate }] = (yield* review(app, run)).rows
+        if (action === 'reject') {
+          yield* app.discovery.decide(1, decision(candidate, 'reject'))
+        } else {
+          const preview = yield* app.discovery.preview(1, proposed([candidate]))
+          yield* app.apply(preview.token)
+          const [accepted] = (yield* review(app, run)).rows
+          const undo = yield* app.discovery.preview(1, proposed([accepted.candidate], 'unlink'))
+          yield* app.apply(undo.token)
+        }
+        const other = namesake ?? (yield* split())
+        if (splitFirst) {
+          yield* manual(app, { partyId: 'p', action: 'retire', accountId: other })
+        }
+        const again = yield* app.open()
+        const replay = yield* again.discovery.discover(1, start([], 'replay', ['a']))
+        const state = action === 'reject' ? 'rejected' : 'withdrawn'
+        expect((yield* review(again, replay)).rows).toMatchObject([
+          { accountId: 'a', state, candidate: { id: candidate.id } }
+        ])
+        expect((yield* again.discovery.review(1, check('queue'))).total).toBe(0)
+        if (!splitFirst) {
+          const separate = yield* again.discovery.discover(1, start([first], 'other', [other]))
+          const [saved, bare] = (yield* review(again, separate)).rows
+          expect(saved).toMatchObject({ state: 'pending', accountId: other })
+          expect(saved.candidate.id).not.toBe(candidate.id)
+          expect(bare).toMatchObject({ problem: 'ambiguous', accountId: null })
+          expect(bare.candidate.id).not.toBe(candidate.id)
+          yield* failWith(again.discovery.preview(1, proposed([bare.candidate])), 'conflict')
+        }
+        yield* again.db.exec("INSERT INTO social_actor VALUES('actor','x','x/rei','rei','101','a')")
+        const novel = yield* again.discovery.discover(1, start([], 'new-id', ['a']))
+        expect((yield* review(again, novel)).rows).toMatchObject([
+          { native: '101', state: 'pending', candidate: { id: candidate.id } }
+        ])
+        yield* again.db.validate()
+      })
+    )
+  }
+}
+
+it.effect(
+  'preserves a saved rejection when an ambiguous paste becomes unique and splits again',
+  Effect.fnUntraced(function* () {
+    const app = yield* withPhoto()
+    yield* manual(app, { partyId: 'p', action: 'link', accountId: 'a' })
+    yield* splitRei(app)
+    const batch = yield* app.discovery.discover(1, start([first], 'together', ['a']))
+    const [saved, bare] = (yield* review(app, batch)).rows
+    yield* app.discovery.decide(1, decision(saved.candidate, 'reject'))
+    const { undoId } = yield* app.directory.get('p')
+    yield* manual(app, { partyId: 'p', action: 'undo', undoId })
+    const again = yield* app.open()
+    const same = yield* again.discovery.discover(1, start([first], 'sole', ['a']))
+    for (const run of [batch, same]) {
+      const { rows } = yield* review(again, run)
+      expect(rows.map((row) => row.candidate.id)).toEqual([saved.candidate.id, saved.candidate.id])
+      expect(rows.map((row) => row.state)).toEqual(['rejected', 'rejected'])
+    }
+    expect((yield* again.discovery.review(1, check('queue'))).total).toBe(0)
+    yield* splitRei(again)
+    expect((yield* review(again, batch)).rows).toMatchObject([
+      { accountId: 'a', state: 'rejected', candidate: { id: saved.candidate.id } },
+      { accountId: null, problem: 'ambiguous', candidate: { id: bare.candidate.id } }
+    ])
+    yield* again.db.validate()
+  })
+)
+
+it.effect(
+  'ranks split saved profiles independently when each has a different provider ID',
+  Effect.fnUntraced(function* () {
+    const app = yield* withPhoto()
+    yield* manual(app, { partyId: 'p', action: 'link', accountId: 'a' })
+    const other = yield* splitRei(app)
+    yield* manual(app, { partyId: 'p', action: 'unlink', accountId: 'a' })
+    yield* app.db.exec(
+      `INSERT INTO social_actor VALUES('old','x','native:101','rei','101','a'),
+        ('new','x','native:202','rei','202',?)`,
+      other
+    )
+    const run = yield* app.discovery.discover(1, start([], 'split', ['a', other]))
+    expect((yield* review(app, run)).rows).toMatchObject([
+      { native: '101', score: 6, accountId: 'a', problem: 'split' },
+      { native: '202', score: 6, accountId: other, problem: 'linked' }
+    ])
+  })
+)
+
 it.effect(
   'keeps a retired acceptance and its file separate from a new account at the same address',
   Effect.fnUntraced(function* () {
-    const app = yield* fixture()
-    yield* app.db.exec("INSERT INTO content(id,kind,sha) VALUES('item','image','image-hash')")
-    yield* app.db.exec(
-      "INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES('file','item','image.jpg','stamp',1)"
-    )
-    yield* app.db.exec(
-      "INSERT INTO observation VALUES('photo','file','a','a','posts','42','1','task','publisher','supported',1)"
-    )
+    const app = yield* withPhoto()
     const run = yield* app.discovery.discover(1, start([first]))
     const [{ candidate }] = (yield* review(app, run)).rows
     const preview = yield* app.discovery.preview(1, proposed([candidate]))
@@ -1395,6 +1597,108 @@ it.effect(
       contradictions: 0
     })
     yield* db.validate()
+  })
+)
+
+const importRows = (discovery) =>
+  Effect.fnUntraced(function* (member, positions) {
+    const rows = [
+      { ...field, kind: 'fact', url: '', native: null, namespace: null, value: 'Name' },
+      { ...field, position: 2, member }
+    ]
+    const { token } = yield* discovery.stage(1, 'p', { ...data, rows })
+    return yield* discovery.importParticipant(1, { partyId: 'p', token, positions })
+  })
+
+it.effect(
+  'removes a selected explanation on the next friend read when its original import is withdrawn',
+  Effect.fnUntraced(function* () {
+    const copied = []
+    const app = yield* fixture({
+      generation: () => 0,
+      copy: (token) => Effect.sync(() => copied.push(token))
+    })
+    const { discovery, connections } = app
+    const load = importRows(discovery)
+    const first = yield* load('original.json', [1, 2])
+    const [, row] = (yield* review(app, first)).rows
+    const preview = yield* discovery.preview(1, proposed([row.candidate]))
+    yield* app.apply(preview.token)
+    const { accountId } = (yield* review(app, first)).rows[1]
+    const [reason] = (yield* connections.list(1, { partyId: 'p', kind: 'evidence' })).rows
+    const { token } = yield* connections.preview(1, {
+      partyId: 'p',
+      name: 'Friend',
+      records: [`account/${accountId}`, reason.id]
+    })
+    const published = yield* connections.publish(1, { partyId: 'p', token })
+    yield* connections.connect(published)
+    const { client } = yield* connections.identify(copied[0])
+    const read = () => connections.friend(copied[0], client)
+    const earlier = yield* read()
+    expect(earlier.records.map((record) => record.kind)).toEqual(['account', 'evidence'])
+    const later = yield* load('later.json', [2])
+    expect(yield* read()).toEqual(earlier)
+    yield* discovery.withdraw({ partyId: 'p', runId: first.id })
+    expect((yield* read()).records).toMatchObject([{ kind: 'account' }])
+    expect((yield* review(app, later)).rows[0]).toMatchObject({ accountId, state: 'accepted' })
+    expect((yield* discovery.history(1, { partyId: 'p' })).rows).toMatchObject([
+      { reason: 'accept', runId: first.id }
+    ])
+  })
+)
+
+it.effect(
+  'keeps positions and decisions with their supporting import when a repeated row moves',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const { discovery } = app
+    const load = importRows(discovery)
+    const first = yield* load('original.json', [1, 2])
+    const [, original] = (yield* review(app, first)).rows
+    const { id: candidateId } = original.candidate
+    expect(original).toMatchObject({
+      position: 2,
+      acquired: first.started,
+      member: 'original.json'
+    })
+    yield* discovery.decide(1, decision(original.candidate, 'defer'))
+    yield* TestClock.adjust('1 hour')
+    const later = yield* load('later.json', [2])
+    yield* discovery.withdraw({ partyId: 'p', runId: first.id })
+    const expected = {
+      id: original.id,
+      position: 1,
+      runId: later.id,
+      acquired: later.started,
+      member: 'later.json',
+      origins: 1,
+      state: 'deferred'
+    }
+    expect((yield* review(app, later)).rows).toMatchObject([expected])
+    for (const args of [
+      check('queue'),
+      check('candidate', { candidateId }),
+      check('evidence', { candidateId })
+    ]) {
+      expect((yield* discovery.review(1, args)).rows).toMatchObject([expected])
+    }
+    const [row] = (yield* discovery.review(1, check('queue'))).rows
+    const preview = yield* discovery.preview(1, proposed([row.candidate]))
+    yield* app.apply(preview.token)
+    const { rows } = yield* app.connections.list(1, { partyId: 'p', kind: 'evidence' })
+    expect(rows).toMatchObject([{ runId: later.id, value: 'accept' }])
+    const { accountId } = (yield* review(app, later)).rows[0]
+    yield* manual(app, { partyId: 'p', action: 'unlink', accountId })
+    yield* discovery.withdraw({ partyId: 'p', runId: later.id })
+    const again = yield* app.open()
+    const history = yield* again.discovery.history(1, { partyId: 'p', candidateId })
+    expect(history.rows.toSorted((a, b) => a.version - b.version)).toMatchObject([
+      { reason: 'defer', evidenceId: original.id, runId: first.id },
+      { reason: 'accept', evidenceId: original.id, runId: later.id },
+      { reason: 'ownershipChanged', evidenceId: original.id, runId: later.id }
+    ])
+    yield* again.db.validate()
   })
 )
 

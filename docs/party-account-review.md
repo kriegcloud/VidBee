@@ -46,7 +46,10 @@ If you retire a profile you accepted, its original decision and files stay
 with that account. Pasting the address again opens a separate review. A new
 current account with that name can prevent a later restore. If several saved
 accounts share a handle, inspect the specific saved account separately. Use
-the transfer flow to change an existing owner.
+the transfer flow to change an existing owner. A rejection or withdrawal
+stays with the saved account if another account starts or stops using its
+handle. Undo Split also keeps the original account's acceptance and its
+Unlink action when the owner stayed the same.
 
 ## Bring in more evidence
 
@@ -72,7 +75,11 @@ check, open **Sources → View batch** on the Party that started it and choose
 **Cancel**. A blocked or partial check leaves a gap. No result starts a
 follow-up search. **Withdraw source**
 removes its support for suggestions and sharing while preserving history and
-reviewed links. Use **Unlink** to change ownership.
+reviewed links. If two imports contain the same observation, the remaining
+import still supports it. History keeps the batch used to make each decision.
+An explanation from the withdrawn batch disappears from a friend's next
+read, even when another import contains the same link. Use **Unlink** to
+change ownership.
 
 ## Preview what a friend's agent can read
 

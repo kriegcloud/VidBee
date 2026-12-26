@@ -242,6 +242,41 @@ it.effect('counts every file of a party once and opens exactly the counted files
   })
 )
 
+it.effect('keeps Connections media aligned with the gallery through Forget and verification', () =>
+  Effect.gen(function* () {
+    const { app, party, save } = yield* fixture()
+    const profile = instagram('quartz_demo')
+    const partyId = yield* party('Quartz', profile)
+    const prior = yield* save('unrelated.jpg', [{ profile }])
+    const file = yield* save('unverified.jpg', [{ profile }], false)
+    const media = () => app.connections.list(-1, { partyId, kind: 'media' })
+    const id = `media/${file.itemId}`
+    const before = yield* media()
+    expect(before.total).toBe(2)
+    expect(before.rows.find((row) => row.id === id)).toMatchObject({ choice: 'verify' })
+    const preview = yield* app.library.previewForget(1, {
+      partyId,
+      itemId: prior.itemId,
+      version: prior.version
+    })
+    yield* app.recovery.forget(1, preview.token)
+    const withheld = Effect.fnUntraced(function* () {
+      expect(yield* parts(app, partyId)).toMatchObject({ items: 0, withheld: 1 })
+      expect(yield* media()).toMatchObject({ total: 0, rows: [] })
+      const selected = yield* app.connections.preview(1, { partyId, name: 'Friend', records: [id] })
+      expect(selected).toMatchObject({ omitted: [id], view: { records: [] } })
+    })
+    yield* withheld()
+    const ignores = yield* app.recovery.list(1, {})
+    yield* app.recovery.clear(1, { id: ignores.rows[0].id, revision: ignores.revision })
+    yield* withheld()
+    yield* app.evidence.publish(file, digest(file.path))
+    expect(yield* parts(app, partyId)).toMatchObject({ items: 1, withheld: 0 })
+    expect(yield* media()).toMatchObject({ total: 1, rows: [{ id, choice: 'ready' }] })
+    yield* app.db.validate()
+  })
+)
+
 it.effect('moves a waiting file into the library when its source is attached', () =>
   Effect.gen(function* () {
     const { app, party, save } = yield* fixture()

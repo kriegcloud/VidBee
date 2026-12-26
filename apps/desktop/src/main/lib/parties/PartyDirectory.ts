@@ -611,8 +611,15 @@ export const makeDirectory = ({
   });
   const claim = Effect.fnUntraced(function* (id: string, partyId: string | null) {
     yield* endCollection(id);
-    yield* db.exec("DELETE FROM claim WHERE account_id=?", id);
-    if (partyId !== null) yield* db.exec("INSERT INTO claim(account_id,party_id) VALUES(?,?)", id, partyId);
+    // Undo Split changes the source version but leaves its claim intact.
+    // Deleting that claim would withdraw a still valid review decision.
+    yield* db.exec("DELETE FROM claim WHERE account_id=? AND party_id IS NOT ?", id, partyId);
+    if (partyId !== null)
+      yield* db.exec(
+        "INSERT INTO claim(account_id,party_id) VALUES(?,?) ON CONFLICT(account_id) DO NOTHING",
+        id,
+        partyId
+      );
     yield* db.exec("UPDATE account SET version=version+1 WHERE id=?", id);
   });
   const setStanding = Effect.fnUntraced(function* (id: string, standing: Account["standing"]) {
@@ -768,6 +775,7 @@ export const makeDirectory = ({
     if (input.action === "retire" || input.action === "restore") {
       yield* setStanding(source.id, input.action === "retire" ? "historical" : "live");
     } else if (input.action === "split") {
+      yield* discovery.beforeSplit(source.id);
       yield* endCollection(source.id);
       targetId = key();
       yield* db.exec(

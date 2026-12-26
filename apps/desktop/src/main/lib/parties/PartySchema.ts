@@ -1099,13 +1099,17 @@ export const twentySecondSchema: ReadonlyArray<string> = [
     SELECT e.id,d.run_id,d.position,e.candidate_id,e.duplicate_of,e.origin,e.data
       FROM discovery_repeat d JOIN discovery_resolved e ON e.id=d.evidence_id`,
   `CREATE VIEW discovery_current AS
-    SELECT e.id,e.sequence,e.position,e.recorded_id,e.candidate_id,e.duplicate_of,e.origin,e.data,
-      CASE WHEN r.withdrawn IS NULL OR e.fingerprint IS NULL THEN e.run_id ELSE
-        coalesce((SELECT d.run_id FROM discovery_repeat d JOIN discovery_run s ON s.id=d.run_id
-          WHERE d.evidence_id=e.id AND s.withdrawn IS NULL ORDER BY d.rowid LIMIT 1),e.run_id) END run_id
-    FROM discovery_resolved e JOIN discovery_run r ON r.id=e.run_id`,
+    SELECT e.id,e.sequence,coalesce(active.position,e.position) position,
+      e.recorded_id,e.candidate_id,e.duplicate_of,e.origin,e.data,coalesce(active.run_id,e.run_id) run_id
+    FROM discovery_resolved e JOIN discovery_run r ON r.id=e.run_id
+    LEFT JOIN discovery_repeat active ON active.rowid=CASE WHEN r.withdrawn IS NOT NULL AND e.fingerprint IS NOT NULL
+      THEN (SELECT d.rowid FROM discovery_repeat d JOIN discovery_run s ON s.id=d.run_id
+        WHERE d.evidence_id=e.id AND s.withdrawn IS NULL ORDER BY d.rowid LIMIT 1) END`,
+  // A decision keeps the source the reviewer saw, even when another batch
+  // later becomes the only remaining occurrence of the same evidence.
   `CREATE TABLE review_decision (
     id TEXT PRIMARY KEY, candidate_id TEXT NOT NULL REFERENCES review_candidate ON DELETE CASCADE,
+    run_id TEXT NOT NULL REFERENCES discovery_run ON DELETE CASCADE,
     evidence_id TEXT NOT NULL REFERENCES discovery_evidence ON DELETE CASCADE, version INTEGER NOT NULL,
     state TEXT NOT NULL, account_id TEXT, actor INTEGER NOT NULL, decided INTEGER NOT NULL,
     reason TEXT NOT NULL, UNIQUE(candidate_id,version)
@@ -1117,10 +1121,11 @@ export const twentySecondSchema: ReadonlyArray<string> = [
   ) STRICT`,
   // Also cover ordinary Unlink, transfer, join and undo outside the review panel.
   `CREATE TRIGGER withdraw_claim AFTER DELETE ON claim BEGIN
-    INSERT INTO review_decision(id,candidate_id,evidence_id,version,state,account_id,actor,decided,reason)
-      SELECT lower(hex(randomblob(16))),id,evidence_id,version+1,'withdrawn',linked_id,0,
-        CAST(unixepoch('subsec')*1000 AS INTEGER),'ownershipChanged' FROM review_candidate
-      WHERE linked_id=OLD.account_id AND party_id=OLD.party_id AND state='accepted';
+    INSERT INTO review_decision(id,candidate_id,evidence_id,run_id,version,state,account_id,actor,decided,reason)
+      SELECT lower(hex(randomblob(16))),c.id,c.evidence_id,e.run_id,c.version+1,'withdrawn',c.linked_id,0,
+        CAST(unixepoch('subsec')*1000 AS INTEGER),'ownershipChanged'
+      FROM review_candidate c JOIN discovery_current e ON e.id=c.evidence_id
+      WHERE c.linked_id=OLD.account_id AND c.party_id=OLD.party_id AND c.state='accepted';
     UPDATE review_candidate SET state='withdrawn',version=version+1,updated=CAST(unixepoch('subsec')*1000 AS INTEGER)
       WHERE linked_id=OLD.account_id AND party_id=OLD.party_id AND state='accepted';
   END`,

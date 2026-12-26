@@ -72,11 +72,17 @@ const base = {
   visible: null,
   revoked: null,
 } as const;
-// Social collection retains the account that supplied each ID, including
-// observations made before its handle was joined to the current one.
-const socialIdentity = `SELECT DISTINCT native id FROM social_actor
-  WHERE account_id IN (SELECT id FROM account WHERE id=? OR canonical=?) AND native IS NOT NULL LIMIT 2`;
+// Only the observed account can supply an ID to an observation. Compare all
+// currently joined names when checking a claim for conflicting identities.
+const socialIdentity = (joined: boolean) => `SELECT DISTINCT native id FROM social_actor WHERE
+  account_id ${joined ? "IN (SELECT id FROM account WHERE id=? OR canonical=?)" : "=?"} AND native IS NOT NULL LIMIT 2`;
 const groupIds = "SELECT id FROM review_candidate WHERE coalesce(joined_id,id)=?";
+// A split gives the original account a stable saved locator. While the name
+// is ambiguous only an explicit choice can refer to that account. Once unique,
+// an address and a saved choice again identify the same account.
+const identifies = `c.locator IN ('saved/'||a.id,a.site||'/'||a.handle)
+  AND a.standing='live' AND NOT EXISTS (SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
+    AND b.standing='live' AND b.id<>a.id)`;
 // A live joined name may represent just one account. Prefer an accepted claim,
 // then the latest recorded decision, then the current handle. SQLite row order
 // breaks same-millisecond decision ties. Never combine different Parties.
@@ -85,11 +91,8 @@ const regroup = `WITH names AS (
     PARTITION BY c.party_id,coalesce(a.canonical,a.id)
     ORDER BY (c.state='accepted') DESC,
       (SELECT max(d.rowid) FROM review_decision d WHERE d.candidate_id=c.id) DESC,
-      (a.canonical IS NULL) DESC,c.id) leader
-  FROM account a JOIN review_candidate c ON c.locator=a.site||'/'||a.handle
-  WHERE a.standing='live' AND (a.canonical IS NOT NULL OR EXISTS(SELECT 1 FROM account b WHERE b.canonical=a.id))
-    AND NOT EXISTS (SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
-      AND b.standing='live' AND b.id<>a.id)
+      (a.canonical IS NULL) DESC,(c.locator='saved/'||a.id) DESC,c.id) leader
+  FROM account a JOIN review_candidate c ON ${identifies}
 )
 SELECT c.id,c.joined_id prior,nullif(n.leader,c.id) target FROM review_candidate c
   LEFT JOIN names n ON n.id=c.id WHERE c.joined_id IS NOT nullif(n.leader,c.id)`;
@@ -114,14 +117,15 @@ const priorSuppression = `SELECT d.state FROM review_decision d
     AND changed.version=(SELECT max(version) FROM review_decision WHERE candidate_id=changed.candidate_id)
   ORDER BY d.version DESC LIMIT 1`;
 const named = (site: string, account: string) => `${site}/${account}`;
-const decision = `INSERT INTO review_decision(id,candidate_id,evidence_id,version,state,account_id,actor,decided,reason)
-  SELECT ?,id,evidence_id,version,state,linked_id,?,?,? FROM review_candidate WHERE id=?`;
+const decision = `INSERT INTO review_decision(id,candidate_id,evidence_id,run_id,version,state,account_id,actor,decided,reason)
+  SELECT ?,c.id,c.evidence_id,e.run_id,c.version,c.state,c.linked_id,?,?,?
+  FROM review_candidate c JOIN discovery_current e ON e.id=c.evidence_id WHERE c.id=?`;
 // Score the entire queue before seeking a page. The same expression supplies the explanation
 // and the preview check. A follow counts once per independently claimed account, never itself.
 // Start with this Party's recorded candidates so the effective-ID expression
 // cannot force a scan of every observation for each row of a page.
 const scoring = (single: boolean) => `WITH votes AS (
-  SELECT c.id,c.site,c.handle,c.party_id,c.native,c.namespace,c.evidence_id,e.origin,
+  SELECT c.id,c.locator,c.site,c.handle,c.party_id,c.native,c.namespace,c.evidence_id,e.origin,
     coalesce(json_extract(e.data,'$.observed'),r.started) seen,
     json_extract(e.data,'$.verified') IS 1 verified,
     json_extract(e.data,'$.revoked') IS 1 OR
@@ -134,7 +138,7 @@ const scoring = (single: boolean) => `WITH votes AS (
   WHERE member.party_id=? ${single ? "AND coalesce(member.joined_id,member.id)=?" : "AND c.state IN ('pending','deferred')"}
     AND r.withdrawn IS NULL AND e.duplicate_of IS NULL
 ), signals AS (
-  SELECT v.id,v.site,v.handle,v.party_id,v.native,v.namespace,v.evidence_id,
+  SELECT v.id,v.locator,v.site,v.handle,v.party_id,v.native,v.namespace,v.evidence_id,
     count(DISTINCT CASE WHEN NOT contrary THEN origin END) origins,
     count(DISTINCT CASE WHEN contrary THEN origin END) contradictions,
     coalesce(max(CASE WHEN NOT contrary THEN seen END),0) lastSeen,
@@ -146,6 +150,7 @@ const scoring = (single: boolean) => `WITH votes AS (
       JOIN social_run r ON r.id=f.run_id JOIN claim k ON k.account_id=r.account_id
       JOIN account parent ON parent.id=k.account_id
       WHERE k.party_id=s.party_id AND a.site=s.site AND a.handle=s.handle AND r.status='observed'
+      AND (a.account_id IS NULL OR s.locator IN ('saved/'||a.account_id,a.site||'/'||a.handle))
       AND parent.standing='live' AND NOT EXISTS (
         SELECT 1 FROM account name WHERE name.site=s.site AND name.handle=s.handle AND name.standing='live'
           AND coalesce(name.canonical,name.id)=parent.id)
@@ -154,6 +159,7 @@ const scoring = (single: boolean) => `WITH votes AS (
       ON b.id=coalesce(a.canonical,a.id) OR b.canonical=coalesce(a.canonical,a.id)
       JOIN social_actor x ON x.account_id=b.id
       WHERE a.site=s.site AND a.handle=s.handle AND a.standing='live' AND x.native IS NOT NULL
+      AND s.locator IN ('saved/'||a.id,a.site||'/'||a.handle)
       GROUP BY coalesce(a.canonical,a.id)
       HAVING count(DISTINCT x.native)>1 OR (s.namespace=s.site AND min(x.native)<>s.native)) collision
   FROM signals s
@@ -298,18 +304,25 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
     const account = saved ?? (matches.length === 1 ? matches[0] : undefined);
     const split = saved !== undefined && matches.length > 1;
     const accountId = account?.canonical ?? account?.id;
-    const recordedLocator = split ? `saved/${saved.id}` : named(parsed.site, parsed.account);
+    const addressLocator = named(parsed.site, parsed.account);
+    const recordedLocator =
+      account !== undefined &&
+      (split ||
+        (yield* db.number(
+          "SELECT EXISTS(SELECT 1 FROM review_candidate WHERE party_id=? AND locator='saved/'||?) n",
+          partyId,
+          account.id
+        )) === 1)
+        ? `saved/${account.id}`
+        : addressLocator;
     let locator = recordedLocator;
     if (accountId !== undefined && !split) {
       // A later paste can use another handle joined to the same live account.
       // Reuse its decision only while the other name is also unambiguous.
       const prior = yield* db.first(
         TextId,
-        `SELECT c.locator id FROM account a JOIN review_candidate c
-          ON c.party_id=? AND c.locator=a.site||'/'||a.handle
-        WHERE (a.id=? OR a.canonical=?) AND a.standing='live' AND c.joined_id IS NULL
-          AND NOT EXISTS (SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
-            AND b.standing='live' AND b.id<>a.id)
+        `SELECT c.locator id FROM account a JOIN review_candidate c ON c.party_id=? AND ${identifies}
+        WHERE (a.id=? OR a.canonical=?) AND c.joined_id IS NULL
         ORDER BY (c.locator=?) DESC,c.updated DESC,c.id LIMIT 1`,
         partyId,
         accountId,
@@ -325,7 +338,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
         return undefined;
       return { ...parsed, accountId, locator, recordedLocator, native: parsed.account, namespace: parsed.site };
     }
-    const natives = accountId === undefined ? [] : yield* db.rows(TextId, socialIdentity, accountId, accountId);
+    const natives = account === undefined ? [] : yield* db.rows(TextId, socialIdentity(false), account.id);
     const native = observation.native ?? (natives.length === 1 ? (natives[0]?.id ?? null) : null);
     return {
       ...parsed,
@@ -667,7 +680,9 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
     const formerId = former.length === 1 ? (former[0]?.id ?? null) : null;
     const native = candidate.native;
     const known =
-      profile.accountId === null ? [] : yield* db.rows(TextId, socialIdentity, profile.accountId, profile.accountId);
+      profile.accountId === null
+        ? []
+        : yield* db.rows(TextId, socialIdentity(true), profile.accountId, profile.accountId);
     const conflict =
       data.revoked === true ||
       known.length > 1 ||
@@ -786,7 +801,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
       (after, limit) =>
         db.rows(
           D.ReviewDecision,
-          `SELECT d.id,d.candidate_id candidateId,d.evidence_id evidenceId,e.run_id runId,
+          `SELECT d.id,d.candidate_id candidateId,d.evidence_id evidenceId,d.run_id runId,
         d.account_id accountId,d.state,d.version,d.decided,d.actor,d.reason,json_extract(e.data,'$.label') label,
         json_extract(e.data,'$.url') url,json_extract(e.data,'$.source') source,json_extract(e.data,'$.native') native
         ${from} AND (d.decided,d.id)<(?,?) ORDER BY d.decided DESC,d.id DESC LIMIT ?`,
@@ -966,6 +981,17 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
     );
     if (prior !== undefined) yield* record(id, 0, now, "identityWithdrawn");
   });
+  // Must run before creating the namesake. A previously ambiguous address
+  // cannot establish which of several saved accounts was meant.
+  const beforeSplit = (accountId: string) =>
+    db.exec(
+      `UPDATE review_candidate AS c SET locator='saved/'||a.id,version=c.version+1
+       FROM account a WHERE a.id=? AND c.locator=a.site||'/'||a.handle AND ${identifies}
+        AND NOT EXISTS(SELECT 1 FROM review_candidate prior
+          WHERE prior.party_id=c.party_id AND prior.locator='saved/'||a.id)
+        AND (c.state<>'accepted' OR c.linked_id=a.id)`,
+      accountId
+    );
   const reconcile = Effect.fnUntraced(function* () {
     const changes = yield* db.rows(
       S.Struct({ id: S.String, prior: S.NullOr(S.String), target: S.NullOr(S.String) }),
@@ -1257,6 +1283,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
     decide,
     preview,
     withdraw,
+    beforeSplit,
     reconcile,
     receipt,
     before,
