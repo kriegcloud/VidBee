@@ -13,6 +13,12 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
     await u.click(null, { selector: selector(key) })
   }
   const count = table => readDb(owned, 'parties.db', db => db.prepare(`SELECT count(*) n FROM ${table}`).get().n)
+  // A running scan never moves the faces on screen. Ask for the new ones, as a person does.
+  const refresh = (name, done) => until(name, async () => {
+    if (await done()) return true
+    if (await u.count(null, selector('latest') + '[aria-disabled="false"]')) await click('latest')
+    return false
+  }, 30000)
   const restart = variant !== 'faces' && variant !== 'faces-load'
   if (restart) await party(u, 'Studio guest')
   else await createParty(u, 'Studio guest', 'person')
@@ -26,7 +32,7 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
   await click('open')
   if (variant === 'faces-load') {
     const { measureFaceLoad } = await import('./packaged-parties-face-load.mjs')
-    await measureFaceLoad({ u, owned, readDb, until, selector, click, count })
+    await measureFaceLoad({ u, owned, readDb, until, refresh, selector, click, count })
   } else if (!restart) {
     await click('enable')
     await click('scan')
@@ -45,8 +51,11 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
       return count("face_job WHERE state='complete'") >= 2 && !count("face_job WHERE state='pending'") &&
         count('face_sample WHERE staging IS NULL') >= 3
     }, 60000)
+    // Several frames of one visit share a single tile.
+    const visits = count('face_sample WHERE staging IS NULL AND id=moment')
+    await refresh('every visit on screen', async () => await u.count(null, selector('tile')) === visits)
     await u.first(selector('assign'))
-    await u.click(null, { selector: '.party-face-video:has([data-testid=faces-deep]) ' + selector('tile') })
+    await u.click(null, { selector: selector('tile') + ':has(.party-face-clock)' })
     await u.first(selector('jump'))
     assert.equal(await u.count(null, selector('jump')), long ? 3 : 2)
     if (long) {
@@ -60,6 +69,31 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
     await click('jump')
     await until('early video visit', () => u.view('document.querySelector(".party-stage video")?.currentTime < 4'))
     await u.key('Escape', 27)
+    if (!long) {
+      const shown = (name, faces) => until(name, async () => await u.count(null, selector('tile')) === faces)
+      const leftOut = () => u.count(null, '[data-excluded]')
+      // Leaving a face out concerns only the next name.
+      await click('exclude')
+      await until('one face left out', async () => await leftOut() === 1)
+      await click('reset')
+      await until('whole group again', async () => await leftOut() === 0)
+      // Hiding a face lasts until someone restores it.
+      await click('queue-unassigned')
+      await shown('unnamed faces', visits)
+      await click('select')
+      await click('ignore')
+      await until('one hidden face', () => count('face_ignore') === 1)
+      await shown('hidden face gone', visits - 1)
+      await click('queue-ignored')
+      await shown('hidden face in its own list', 1)
+      await click('select')
+      await click('restore')
+      await until('restored face', () => count('face_ignore') === 0)
+      await click('queue-history')
+      await shown('every visit again', visits)
+      assert.equal(count('face_sample WHERE party_id IS NOT NULL'), 0)
+      assert.equal(count('appearance'), 0)
+    }
     await click('assign')
     if (long) await click('person')
     else {
@@ -107,7 +141,7 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
     await u.first(selector('enable'))
   } else if (variant === 'faces-cleared') {
     await u.first(selector('enable'))
-    for (const table of ['face_job', 'face_sample', 'face_support', 'face_suggestion', 'face_rejection', 'face_ignore']) {
+    for (const table of ['face_job', 'face_sample', 'face_crop', 'face_vector', 'face_ignore', 'face_support', 'face_suggestion', 'face_rejection']) {
       assert.equal(count(table), 0)
     }
     assert.equal(count('appearance'), 2)

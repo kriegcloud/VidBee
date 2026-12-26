@@ -131,6 +131,27 @@ const storageFailure = failUnexpected('A library storage step failed')
 const operation = <A>(run: () => A) =>
   Effect.try({ try: run, catch: (cause) => cause }).pipe(Effect.catch(storageFailure))
 
+/**
+ * Cosine similarity of two stored face embeddings. They are unit vectors, so this is their dot
+ * product. One face is usually compared with many, so the first argument stays parsed.
+ */
+const makeFaceSimilarity = () => {
+  let text: unknown
+  let vector: number[] = []
+  return (left: unknown, right: unknown) => {
+    if (left !== text) {
+      vector = JSON.parse(String(left))
+      text = left
+    }
+    const other: number[] = JSON.parse(String(right))
+    let sum = 0
+    for (let index = 0; index < vector.length; index += 1) {
+      sum += vector[index] * other[index]
+    }
+    return sum
+  }
+}
+
 const connect = (
   path: string,
   fresh: boolean,
@@ -142,6 +163,9 @@ const connect = (
     )
     return yield* Effect.gen(function* () {
       yield* operation(() => chmodSync(path, 0o600))
+      yield* operation(() =>
+        handle.function('face_similarity', { deterministic: true }, makeFaceSimilarity())
+      )
       const store = yield* operation(() =>
         runtimeForHandle(handle).runSync(
           makeStore().pipe(Effect.provide(MessageDigest.layerWebCrypto))

@@ -18,9 +18,10 @@ profile, select it from the updated list.
 
 **Library upgrade.** The first time this version opens an older Parties
 library, it checks the database, takes a temporary snapshot and upgrades
-the schema to version 22. It removes the snapshot after reopening and
-validating the upgraded library. Older versions of VidBeep cannot open
-schema 22. Switching back to an older executable leaves the database at 22.
+the schema. Account review needs version 22 or later. The app removes the
+snapshot after reopening and validating the upgraded library. Older versions
+of VidBeep cannot open an upgraded library. Switching back to an older
+executable leaves the database as it is.
 
 ## Decide and correct
 

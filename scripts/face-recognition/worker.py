@@ -59,7 +59,7 @@ def load_cv2():
     os.environ['OPENBLAS_NUM_THREADS'] = os.environ['OMP_NUM_THREADS'] = '1'
     try:
         import cv2
-    except ImportError as error:
+    except (ImportError, OSError) as error:
         raise WorkerError(f'OpenCV for Python is not available: {error}') from error
     cv2.setNumThreads(THREADS)
     cv2.ocl.setUseOpenCL(False)
@@ -101,13 +101,20 @@ class Faces:
 
     def __init__(self, cv2, models):
         self.cv2 = cv2
+        self.models = models
         for name in (DETECTOR, RECOGNIZER):
             if not (models / name).is_file():
                 raise WorkerError(f'Model file is missing: {name}')
-        self.detector = cv2.FaceDetectorYN.create(
-            str(models / DETECTOR), '', (640, 640), SCORE, OVERLAP, 5000)
-        self.model = str(models / RECOGNIZER)
+        self.detector = self.load(
+            cv2.FaceDetectorYN, DETECTOR, (640, 640), SCORE, OVERLAP, 5000)
         self.recognizer = None
+
+    def load(self, kind, name, *settings):
+        """Open a model. Its problems belong to the engine, never to the photo or video."""
+        try:
+            return kind.create(str(self.models / name), '', *settings)
+        except (self.cv2.error, OSError, MemoryError) as error:
+            raise WorkerError(f'Model could not be loaded: {name}: {error}') from error
 
     def detect(self, image, sides):
         """Return detector rows in the pixels of the original image, best first."""
@@ -142,7 +149,7 @@ class Faces:
         row[5:14:2] = (row[5:14:2] - top) * small.shape[0] / face.shape[0]
         # Most files show no face, so load these 100 MB only for the first one.
         if self.recognizer is None:
-            self.recognizer = self.cv2.FaceRecognizerSF.create(self.model, '')
+            self.recognizer = self.load(self.cv2.FaceRecognizerSF, RECOGNIZER)
         aligned = self.recognizer.alignCrop(small, row.astype('float32'))
         vector = self.recognizer.feature(aligned).flatten().astype('float64')
         length = math.sqrt(float(vector @ vector))
@@ -292,7 +299,12 @@ def analyse(options, write):
         else:
             frames, sides = sample_video(cv2, path, options.deep), VIDEO_SIDES
         for seconds, frame in frames:
-            for record in faces.records(frame, seconds, sides[options.deep]):
+            try:
+                records = list(faces.records(frame, seconds, sides[options.deep]))
+            except cv2.error as error:
+                # The picture was decoded, so nothing says that the file is damaged.
+                raise WorkerError(f'The recognition model failed: {error}') from error
+            for record in records:
                 write(json.dumps(record, separators=(',', ':'), allow_nan=False) + '\n')
     except cv2.error as error:
         raise WorkerError(f'OpenCV failed: {error}') from error

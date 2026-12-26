@@ -37,6 +37,7 @@ in version 20 and [face review](../../goals/party-face-review/SPEC.md) in versio
 distinguishes former handles from current accounts. [Version 17](https://github.com/kriegcloud/VidBee/blob/17e6c121b6140f50aad37539ae0c4f947e4952a5/apps/desktop/src/main/lib/parties/PartySchema.ts#L880-L896)
 records the accounts and posts needed to undo a restored name.
 Version 22 adds account review, sharing selections and history for known captions and comments.
+Version 23 came after this delivery. It joins [whole visits for faces](../audits/2026-12-26-party-faces-review.md).
 Preserve historical accounts, their files and their existing correction
 actions. Retiring a linked account keeps its ownership. Unlink removes it.
 The one-at-a-time decision in D13 concerns current profile acceptances.

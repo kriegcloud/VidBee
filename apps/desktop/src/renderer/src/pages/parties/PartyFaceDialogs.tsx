@@ -43,13 +43,12 @@ export function FacePersonPicker({
   const parties = usePartyPages(query, 0, async (cursor) =>
     (await partyClient())['Parties.Find']({
       search: query,
+      kind: 'person',
       ...(cursor ? { cursor } : {}),
       limit: 48
     })
   )
-  const people = parties.data?.rows.filter(
-    (party) => party.kind === 'person' && party.id !== except
-  )
+  const people = parties.data?.rows.filter((party) => party.id !== except)
   if (creating) {
     return (
       <CreateParty
@@ -147,7 +146,11 @@ export function FaceViewer({
     }
   }
   return (
-    <PartyDialog close={close} description={t('partyFaces.viewerHelp')} title={title}>
+    <PartyDialog
+      close={close}
+      description={`${face.file} · ${t('partyFaces.viewerHelp')}`}
+      title={title}
+    >
       <PartyError code={media.error} retry={media.retry} />
       {media.loading && !media.data && <p role="status">{t('parties.loading')}</p>}
       {media.data && (

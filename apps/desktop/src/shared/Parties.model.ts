@@ -244,7 +244,8 @@ export const FailureCode = LiteralKit([
 export type FailureCode = typeof FailureCode.Type;
 
 /**
- * Recoverable library failure with a safe code and an optional label for the existing claim holder.
+ * Recoverable library failure with a safe code. A claim conflict can name the existing holder. A face conflict can
+ * carry a mark of the file answers that it asks about, which the choice has to send back.
  *
  * **Example** (Carry the current holder through a claim conflict)
  *
@@ -269,7 +270,7 @@ export type FailureCode = typeof FailureCode.Type;
  */
 export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: unique symbol }>()(
   "PartyFailure",
-  { code: FailureCode, holder: S.optionalKey(PartyLabel) },
+  { code: FailureCode, holder: S.optionalKey(PartyLabel), answers: S.optionalKey(S.String) },
   $I.annoteError("PartyFailure", {
     description: "A recoverable library failure with no private file or database details.",
   })
@@ -2152,7 +2153,11 @@ export const requests = {
     ]),
   }),
   Refresh: S.Struct(optionalParty),
-  Find: S.Struct({ ...paging, search: S.optionalKey(Search) }),
+  Find: S.Struct({
+    ...paging,
+    search: S.optionalKey(Search),
+    kind: S.optionalKey(PartyKind.annotate({ description: "Only parties of this kind." })),
+  }),
   Get: S.Struct(party),
   Create: S.Struct({ name: PartyName, kind: PartyKind, requestId: Id }),
   Rename: S.Struct({

@@ -27,7 +27,7 @@ import {
   partySite
 } from '../../src/renderer/src/pages/parties/PartyUI.js'
 import { DetailRow } from '../../src/renderer/src/pages/parties/PartyViewer.js'
-import { requests } from '../../src/shared/Parties.model.js'
+import { PartyFailure, requests } from '../../src/shared/Parties.model.js'
 import { textLimits } from '../../src/shared/PartyCuration.model.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
@@ -2691,6 +2691,14 @@ it.live('saves what a mixed paste allows and keeps the rest in the address box',
     })
     expect(review().textContent).toContain('https://example.org/about')
     expect(review().textContent).toContain(a.problem_post)
+    const counts = [...review().querySelectorAll('.party-metrics > div')]
+    expect(counts.map((node) => node.textContent)).toEqual([
+      `${a.changes}1`,
+      `${a.newWebsites}2`,
+      `${p.localMedia}0`,
+      `${p.mapped}0`,
+      `${a.uncertain}0`
+    ])
     await saveAddresses()
     await wait(() => expect(find('[role="dialog"]').textContent).toContain('Links saved · 3'))
     expect(find('[role="dialog"]').textContent).toContain('Left in the address box · 2.')
@@ -2721,6 +2729,8 @@ it.live('saves websites without asking the library for an account preview', () =
     render()
     await previewAddresses('http://www.example.org https://example.org/about')
     await wait(() => expect(review()?.textContent).toContain(a.websiteSaved))
+    // One of the two is saved already.
+    expect(review().querySelector('.party-metrics').textContent).toBe(`${a.newWebsites}1`)
     expect(client['Parties.PreviewAccounts']).not.toHaveBeenCalled()
     await saveAddresses()
     // Nothing is lost when the write fails.
@@ -2748,6 +2758,52 @@ it.live('saves websites without asking the library for an account preview', () =
     await saveAddresses()
     await wait(() => expect(find('[role="dialog"]').textContent).toContain(a.allSaved))
     expect(find('[role="dialog"]').textContent).not.toContain('Links saved')
+  })
+)
+
+it.live('compares pasted websites with every saved one, not only with those on screen', () =>
+  workspace('many-websites', async ({ client, render }) => {
+    const a = en.partyAccounts
+    const partyId = 'many-websites'
+    const website = (id) => ({ id, partyId, url: `https://${id}.example.org/`, label: null })
+    const first = { ...page([website('one'), website('two')]), total: 3, next: 'more' }
+    const failure = PartyFailure.make({ code: 'staleCursor' })
+    let stale = true
+    client['Parties.Websites'].mockImplementation(async ({ cursor }) => {
+      if (!cursor) {
+        return first
+      }
+      if (stale) {
+        throw failure
+      }
+      return { ...page([website('three')]), total: 3 }
+    })
+    client['Parties.AddWebsites'] = vi.fn(async () => ({
+      added: [{ id: 'w4' }],
+      existing: [],
+      refused: []
+    }))
+    render()
+    await previewAddresses('three.example.org four.example.org')
+    // Another window saved a website between the two pages, so the counts would be wrong.
+    await wait(() => expect(find('[role="alert"]')?.textContent).toBe(a.refreshPreview))
+    expect(review()).toBeNull()
+    stale = false
+    await wait(() => expect(button(a.previewAgain)?.disabled).toBe(false))
+    button(a.previewAgain).click()
+    await wait(() => expect(review()?.textContent).toContain(a.websiteSaved))
+    expect(review().querySelector('.party-metrics').textContent).toBe(`${a.newWebsites}1`)
+    expect(client['Parties.Websites']).toHaveBeenLastCalledWith({
+      partyId,
+      limit: 100,
+      cursor: 'more'
+    })
+    await saveAddresses()
+    await wait(() => expect(find('[role="dialog"]').textContent).toContain('Links saved · 1'))
+    expect(client['Parties.AddWebsites']).toHaveBeenCalledExactlyOnceWith({
+      partyId,
+      urls: ['https://four.example.org/']
+    })
   })
 )
 
@@ -2806,6 +2862,12 @@ it.live('opens, renames and removes a website of the party', () =>
     const first = () => row('https://www.example.org/about')
     const second = () => row('https://other.example.org/')
     await wait(() => expect(button(a.websiteRename, dialog())).toBeTruthy())
+    const actions = [first(), second()].flatMap((node) => [...node.querySelectorAll('button')])
+    expect(actions.map((node) => node.getAttribute('aria-label'))).toEqual(
+      ['example.org', 'other.example.org'].flatMap((name) =>
+        [a.websiteOpen, a.websiteRename, a.websiteRemove].map((action) => `${action} · ${name}`)
+      )
+    )
     button(a.websiteOpen, dialog()).click()
     expect(fixture.openExternal).toHaveBeenLastCalledWith('https://www.example.org/about')
     button(a.websiteRename, first()).click()

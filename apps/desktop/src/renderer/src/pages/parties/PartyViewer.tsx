@@ -369,7 +369,7 @@ export function PartyViewer({
     revision,
     async () => {
       const api = await partyClient()
-      return (await api['Parties.Faces']({ action: 'list', limit: 1 })).enabled
+      return (await api['Parties.Faces']({ action: 'status' })).enabled
     },
     item.kind === 'video'
   )
@@ -530,12 +530,7 @@ export function PartyViewer({
           onClick={() =>
             void edit(async (identity) => {
               const api = await partyClient()
-              const state = await api['Parties.Faces']({ action: 'list', limit: 1 })
-              await api['Parties.Faces']({
-                action: 'deep',
-                itemId: identity.itemId,
-                revision: state.revision
-              })
+              await api['Parties.Faces']({ action: 'deep', itemId: identity.itemId })
               setDeepItem(identity.itemId)
             })
           }

@@ -12,6 +12,7 @@ import { makeDirectory } from '../../src/main/lib/parties/PartyDirectory.js'
 import { page, requests } from '../../src/shared/Parties.model.js'
 import { ReviewRow } from '../../src/shared/PartyDiscovery.model.js'
 import { beforeDiscovery } from './before-discovery.mjs'
+import { beforeVisits } from './before-visits.mjs'
 import { check, decision, failWith, fixture, proposed, start } from './discovery-fixture.mjs'
 
 const first = 'https://x.com/rei'
@@ -991,6 +992,7 @@ it.effect(
   'upgrades v20 without losing websites or the last known caption and records later changes once',
   Effect.fnUntraced(function* () {
     const { db } = yield* fixture()
+    yield* beforeVisits(db)
     yield* beforeDiscovery(db)
     yield* db.exec('DROP TABLE face_ignore')
     yield* db.exec(
@@ -1001,7 +1003,7 @@ it.effect(
     )
     yield* db.exec('PRAGMA user_version=20')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
     expect(
       yield* db.number(
         "SELECT count(*) n FROM party_website WHERE party_id='p' AND label='Portfolio'"

@@ -12,15 +12,51 @@ const count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
 const kind = LiteralKit(["image", "video"]).pipe(
   $I.annoteSchema("kind", { description: "A supported visual media type." })
 );
-// Unassigned includes suggestions, because a suggestion is not an assignment. Groups holds unnamed faces only.
-const queue = LiteralKit(["unassigned", "groups", "suggestions", "ignored", "confirmed", "references"]).pipe(
-  $I.annoteSchema("queue", {
-    description: "A review queue. It replaces unnamedOnly, and a party narrows all but unassigned and groups.",
-  })
-);
 const seconds = S.Finite.check(S.isGreaterThanOrEqualTo(0)).pipe(
   $I.annoteSchema("seconds", { description: "A playback position in seconds." })
 );
+
+/**
+ * One question for a review. Unassigned includes suggestions, because a suggestion is not an
+ * assignment. Groups holds people without a name who were seen more than once.
+ *
+ * **Example** (Tell a queue of people without a name from a history)
+ *
+ * ```ts
+ * import { FaceQueue } from "./PartyFaces.model.js"
+ * export const isHistory = (queue: FaceQueue) => queue === "confirmed" || queue === "references"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const FaceQueue = LiteralKit(["unassigned", "groups", "suggestions", "ignored", "confirmed", "references"]).pipe(
+  $I.annoteSchema("FaceQueue", {
+    description: "A review queue. A party narrows all but unassigned and groups. Only ignored shows ignored faces.",
+  })
+);
+/**
+ * Decoded data for {@link FaceQueue}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type FaceQueue = typeof FaceQueue.Type;
+
+/**
+ * The most faces that one command names or one page shows. Longer work goes in explicit batches.
+ *
+ * **Example** (Check a selection before sending it)
+ *
+ * ```ts
+ * import { faceLimit } from "./PartyFaces.model.js"
+ * export const fits = (ids: ReadonlyArray<string>) => ids.length <= faceLimit
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const faceLimit = 500;
 
 /**
  * Desktop-only review commands. The renderer cannot submit paths or embeddings.
@@ -38,6 +74,7 @@ const seconds = S.Finite.check(S.isGreaterThanOrEqualTo(0)).pipe(
  */
 export const FaceCommand = S.Struct({
   action: LiteralKit([
+    "status",
     "list",
     "enable",
     "disable",
@@ -55,14 +92,17 @@ export const FaceCommand = S.Struct({
     "restore",
   ]),
   partyId: S.optionalKey(id),
+  /** The name a correction starts from, so a face that got another name meanwhile is refused. */
+  from: S.optionalKey(id),
   itemId: S.optionalKey(id),
-  ids: S.optionalKey(S.Array(id).check(S.isMaxLength(500))),
-  revision: S.optionalKey(count),
+  ids: S.optionalKey(S.Array(id).check(S.isMaxLength(faceLimit))),
   unnamedOnly: S.optionalKey(S.Boolean),
-  queue: S.optionalKey(queue),
+  queue: S.optionalKey(FaceQueue),
   offset: S.optionalKey(count),
-  limit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 500 }))),
+  limit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: faceLimit }))),
   decision: S.optionalKey(LiteralKit(["keep", "review"])),
+  /** The mark of the answers that the decision is about, so a choice never reaches an answer given meanwhile. */
+  answers: S.optionalKey(id),
   confirmed: S.optionalKey(S.Boolean),
 }).pipe($I.annoteSchema("FaceCommand", { description: "A desktop face review, query or scan control." }));
 /**
@@ -74,7 +114,8 @@ export const FaceCommand = S.Struct({
 export type FaceCommand = typeof FaceCommand.Type;
 
 /**
- * A single observation for the review screen.
+ * One reviewable moment: a face in a photo, or one uninterrupted visit in a video. Its best frame
+ * stands for all of its frames, and a decision covers them together.
  *
  * **Example** (Check a review row received over RPC)
  *
@@ -99,7 +140,10 @@ export const FaceRow = S.Struct({
   reference: S.Boolean,
   confirmed: S.Boolean,
   suggested: S.Boolean,
-}).pipe($I.annoteSchema("FaceRow", { description: "One reviewable observation without its embedding." }));
+  file: S.String,
+  /** All moments of this group, also those on later pages. */
+  groupTotal: count,
+}).pipe($I.annoteSchema("FaceRow", { description: "One reviewable moment without its embedding." }));
 /**
  * Decoded data for {@link FaceRow}.
  *
@@ -109,7 +153,32 @@ export const FaceRow = S.Struct({
 export type FaceRow = typeof FaceRow.Type;
 
 /**
- * A page of observations plus durable queue counts. Both totals cover every match of the filter, not just this page.
+ * Why a file could not be searched for faces, in terms a person can act on.
+ *
+ * **Example** (Tell a file problem from a broken installation)
+ *
+ * ```ts
+ * import { FaceReason } from "./PartyFaces.model.js"
+ * export const affectsEveryFile = (reason: FaceReason) => reason === "engine"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const FaceReason = LiteralKit(["unreadable", "large", "changed", "engine", "unknown"]).pipe(
+  $I.annoteSchema("FaceReason", { description: "The cause of an unsuccessful face search in one file." })
+);
+/**
+ * Decoded data for {@link FaceReason}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type FaceReason = typeof FaceReason.Type;
+
+/**
+ * A page of moments plus durable queue counts. Only the list action fills the rows and both totals,
+ * which cover every match of the filter, not just this page.
  *
  * **Example** (Read progress from a decoded page)
  *
@@ -125,15 +194,21 @@ export type FaceRow = typeof FaceRow.Type;
 export const FacePage = S.Struct({
   enabled: S.Boolean,
   paused: S.Boolean,
+  /** Recognition paused itself, because its engine does not start on this computer. */
+  stopped: S.Boolean,
   pending: count,
+  /** Files that recognition can check once they are back on disk. */
+  waiting: count,
   completed: count,
   failed: count,
+  /** Up to twenty of the files behind the failed count. */
+  failures: S.Array(S.Struct({ id, file: S.String, reason: FaceReason })),
   total: count,
   totalFiles: count,
   rows: S.Array(FaceRow),
+  /** Changes with the reviewable faces, not with progress. */
   revision: count,
-  error: S.NullOr(S.String),
-}).pipe($I.annoteSchema("FacePage", { description: "A page of face observations and index progress." }));
+}).pipe($I.annoteSchema("FacePage", { description: "A page of reviewable moments and index progress." }));
 /**
  * Decoded data for {@link FacePage}.
  *

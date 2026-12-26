@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 22;
+export const schemaVersion = 23;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -1153,6 +1153,60 @@ export const twentySecondSchema: ReadonlyArray<string> = [
 ];
 
 /**
+ * Give every uninterrupted visit in a video one lead face, so that a decision reaches all of its
+ * frames. Pictures and embeddings move out of the rows that every list and comparison reads.
+ *
+ * **Example** (Check the visit migration version)
+ *
+ * ```ts
+ * import { twentyThirdSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentyThirdSchema.at(-1) === "PRAGMA user_version=23"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentyThirdSchema: ReadonlyArray<string> = [
+  // An interrupted job runs again from the start and discards these anyway.
+  "DELETE FROM face_sample WHERE staging IS NOT NULL",
+  `CREATE TABLE face_crop (
+    face_id TEXT PRIMARY KEY REFERENCES face_sample ON DELETE CASCADE, value TEXT NOT NULL
+  ) STRICT`,
+  "INSERT INTO face_crop SELECT id,crop FROM face_sample",
+  "ALTER TABLE face_sample DROP COLUMN crop",
+  `CREATE TABLE face_vector (
+    face_id TEXT PRIMARY KEY REFERENCES face_sample ON DELETE CASCADE, value TEXT NOT NULL
+  ) STRICT`,
+  "INSERT INTO face_vector SELECT id,vector FROM face_sample",
+  "ALTER TABLE face_sample DROP COLUMN vector",
+  "ALTER TABLE face_sample ADD COLUMN moment TEXT NOT NULL DEFAULT ''",
+  // Frames share a visit only when they had the same answers. Then the upgrade neither hides nor shows a
+  // face, and nobody is suggested again for a frame that was already said to show someone else.
+  `WITH frames AS (
+    SELECT f.*,EXISTS(SELECT 1 FROM face_ignore g WHERE g.face_id=f.id) ignored,coalesce((
+      SELECT group_concat(party_id) FROM (SELECT party_id FROM face_rejection WHERE face_id=f.id ORDER BY party_id)
+    ),'') rejected FROM face_sample f
+  ), steps AS (
+    SELECT *,coalesce(seconds-lag(seconds) OVER (
+      PARTITION BY item_id,cluster,party_id,ignored,rejected ORDER BY seconds,id)>3.5,0) gap FROM frames
+  ), visits AS (
+    SELECT *,sum(gap) OVER (PARTITION BY item_id,cluster,party_id,ignored,rejected ORDER BY seconds,id) visit FROM steps
+  ), leads AS (
+    SELECT id,first_value(id) OVER (PARTITION BY item_id,cluster,party_id,ignored,rejected,visit
+      ORDER BY approved DESC,score DESC,seconds,id) lead FROM visits
+  ) UPDATE face_sample SET moment=leads.lead FROM leads WHERE leads.id=face_sample.id`,
+  "DELETE FROM face_ignore WHERE face_id NOT IN (SELECT moment FROM face_sample)",
+  "CREATE INDEX face_moment ON face_sample(moment)",
+  "CREATE INDEX face_representative ON face_sample(id) WHERE id=cluster",
+  "CREATE INDEX face_reference ON face_sample(id) WHERE approved=1",
+  `ALTER TABLE face_job ADD COLUMN
+    reason TEXT CHECK(reason IN ('unreadable','large','changed','engine','unknown'))`,
+  "UPDATE face_job SET reason='unknown' WHERE state='failed'",
+  "CREATE INDEX face_reason ON face_job(item_id) WHERE reason IS NOT NULL",
+  "PRAGMA user_version=23",
+];
+
+/**
  * List the statements needed to upgrade an existing library or seed a fresh one.
  * Face preview builds used versions 15–17 for a different sequence of tables.
  *
@@ -1195,4 +1249,5 @@ export const migrationStatements = ({
   ...(current < 20 ? twentiethSchema : []),
   ...(current < 21 ? twentyFirstSchema : []),
   ...(current < 22 ? twentySecondSchema : []),
+  ...(current < 23 ? twentyThirdSchema : []),
 ];

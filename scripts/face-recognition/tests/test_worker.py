@@ -232,7 +232,10 @@ finally: print('PEAK', resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, file=
         self.assert_fails(photo, 'image', worker.DETECTOR, models=broken)
         for name in (worker.DETECTOR, worker.RECOGNIZER):
             (broken / name).write_bytes(b'broken')
-        self.assert_fails(photo, 'image', 'OpenCV failed', models=broken)
+        self.assert_fails(photo, 'image', f'worker: Model could not be loaded: {worker.DETECTOR}', models=broken)
+        # A model that loads but cannot be used says nothing about the photo either.
+        save_recognizer(broken / worker.DETECTOR)
+        self.assert_fails(photo, 'image', 'worker: The recognition model failed', models=broken)
 
     def test_recognizer_loads_with_the_first_face(self):
         models = self.root / 'half'
@@ -243,7 +246,7 @@ finally: print('PEAK', resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, file=
         (models / worker.RECOGNIZER).write_bytes(b'broken')
         result = self.run_worker(none, 'image', models=models)
         self.assertEqual((result.returncode, result.stdout), (0, ''), result.stderr)
-        self.assert_fails(face, 'image', 'OpenCV failed', models=models)
+        self.assert_fails(face, 'image', f'worker: Model could not be loaded: {worker.RECOGNIZER}', models=models)
 
     @unittest.skipUnless(sys.platform == 'linux', 'counts threads in /proc')
     def test_libraries_start_no_threads(self):

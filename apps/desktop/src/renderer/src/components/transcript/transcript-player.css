@@ -90,6 +90,12 @@
   pointer-events: none;
 }
 
+/* The digits alone are only 20 pixels high. */
+.transcript-player .media-time-toggle {
+  align-content: center;
+  min-block-size: 24px;
+}
+
 .transcript-player--audio {
   background: var(--muted);
   color: var(--foreground);

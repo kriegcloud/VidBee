@@ -278,6 +278,23 @@ export function usePartyQuery<A>(
   }
 }
 
+/** Whether the window is on screen. `onReturn` runs each time someone comes back to it. */
+export function usePageVisible(onReturn: () => void): boolean {
+  const [visible, setVisible] = useState(document.visibilityState !== 'hidden')
+  useEffect(() => {
+    const change = () => {
+      const next = document.visibilityState !== 'hidden'
+      setVisible(next)
+      if (next) {
+        onReturn()
+      }
+    }
+    document.addEventListener('visibilitychange', change)
+    return () => document.removeEventListener('visibilitychange', change)
+  }, [onReturn])
+  return visible
+}
+
 const pollLimit = 30_000
 
 /**
