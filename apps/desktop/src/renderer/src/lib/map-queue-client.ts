@@ -7,6 +7,7 @@ import type {
   MapQueueState,
   MapQueueStatus
 } from '../../../shared/PartyMapQueue.model'
+import { refreshMappingJobs } from '../hooks/use-mapping-jobs'
 import i18n from '../i18n'
 import { failureCode } from '../pages/parties/PartyQueries'
 import { partyClient } from '../runtime/PartyClient.entry'
@@ -205,8 +206,10 @@ export const mapAllPartyAccounts = (partyId: string): Promise<void> =>
 export const mapPartyAccount = (partyId: string, accountId: string): Promise<void> =>
   control({ action: 'start', partyId, accountId })
 
-export const mapAllProfileSources = (url: string, destination?: string): Promise<void> =>
-  control({ action: 'start', url, ...(destination ? { destination } : {}) })
+export const mapAllProfileSources = async (url: string, destination?: string): Promise<void> => {
+  await control({ action: 'start', url, ...(destination ? { destination } : {}) })
+  void refreshMappingJobs()
+}
 
 /** The choice as last seen by this window. */
 export const knownMapAutoDownload = (): boolean =>

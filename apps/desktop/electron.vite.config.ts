@@ -161,15 +161,25 @@ export default defineConfig(({ mode }) => {
         {
           // @vidbee/i18n reads every language but English from this folder on first use.
           name: 'emit-locale-files',
-          generateBundle() {
+          generateBundle(_options, bundle) {
             const locales = resolve(import.meta.dirname, '../../packages/i18n/src/locales')
+            const texts = resolve(locales, '../resources.ts')
+            for (const item of Object.values(bundle)) {
+              if (
+                item.type === 'chunk' &&
+                item.fileName.includes('/') &&
+                item.moduleIds.includes(texts)
+              ) {
+                throw new Error(`${item.fileName} would not find the locales folder beside main.js`)
+              }
+            }
             for (const file of readdirSync(locales)) {
               if (file !== 'en.json') {
-                const texts = JSON.parse(readFileSync(join(locales, file), 'utf8'))
+                const locale = JSON.parse(readFileSync(join(locales, file), 'utf8'))
                 this.emitFile({
                   type: 'asset',
                   fileName: `locales/${file}`,
-                  source: JSON.stringify(texts)
+                  source: JSON.stringify(locale)
                 })
               }
             }
