@@ -615,7 +615,19 @@ it.live(
     )
 )
 
-it.live('refuses to expand a 500-detection selection and never truncates an oversized group', () =>
+async function loadOversizedQueue() {
+  await click('queue-unassigned', page)
+  for (let index = 1; index <= 10; index++) {
+    await wait(() =>
+      expect(document.querySelector('.party-page-footer button')?.disabled).toBe(false)
+    )
+    document.querySelector('.party-page-footer button').click()
+    await wait(() => expect(all('select').length).toBe(Math.min(501, 48 * (index + 1))))
+  }
+  expect(get('select-loaded').disabled).toBe(true)
+}
+
+it.live('refuses to expand a 500-detection selection across groups', () =>
   scenario(
     {
       rows: Array.from({ length: 501 }, (_, i) =>
@@ -624,15 +636,7 @@ it.live('refuses to expand a 500-detection selection and never truncates an over
     },
     {},
     async ({ edits }) => {
-      await click('queue-unassigned', page)
-      for (let index = 1; index <= 10; index++) {
-        await wait(() =>
-          expect(document.querySelector('.party-page-footer button')?.disabled).toBe(false)
-        )
-        document.querySelector('.party-page-footer button').click()
-        await wait(() => expect(all('select').length).toBe(Math.min(501, 48 * (index + 1))))
-      }
-      expect(get('select-loaded').disabled).toBe(true)
+      await loadOversizedQueue()
       await click('select-all', page)
       await wait(() => expect(all('select').filter((box) => box.checked)).toHaveLength(500))
       all('select').at(-1).click()
@@ -642,6 +646,26 @@ it.live('refuses to expand a 500-detection selection and never truncates an over
       await click('ignore', page)
       await wait(() =>
         expect(edits()[0].ids).toEqual(Array.from({ length: 500 }, (_, i) => String(i)))
+      )
+    }
+  )
+)
+
+it.live('requires an explicit subset to name a single group over the batch limit', () =>
+  scenario(
+    { rows: Array.from({ length: 501 }, (_, i) => face(String(i), { groupId: 'one' })) },
+    {},
+    async ({ edits }) => {
+      await loadOversizedQueue()
+      expect(all('select-all')).toHaveLength(1)
+      expect(get('select-all').disabled).toBe(true)
+      expect(get('assign').disabled).toBe(true)
+      all('select').at(-1).click()
+      await wait(() => expect(get('assign').disabled).toBe(false))
+      await click('assign', page)
+      await click('person', page)
+      await wait(() =>
+        expect(edits()).toEqual([{ action: 'assign', ids: ['500'], partyId: 'rei', revision: 9 }])
       )
     }
   )

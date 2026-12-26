@@ -360,14 +360,6 @@ function FacesPanel(props: FacesProps) {
             })}
           </fieldset>
         )}
-        {report && (
-          <FaceControls
-            busy={busy}
-            onControl={(action) => void control(action)}
-            onDelete={partyId ? undefined : () => setDeleting(true)}
-            report={report}
-          />
-        )}
       </div>
       <div className="party-health-panel party-face-results">
         <PartyError code={faces.error} retry={faces.retry} />
@@ -576,6 +568,14 @@ function FacesPanel(props: FacesProps) {
         )}
         {viewed && <FaceViewer {...viewed} close={() => setViewed(undefined)} />}
       </div>
+      {report && (
+        <FaceControls
+          busy={busy}
+          onControl={(action) => void control(action)}
+          onDelete={partyId ? undefined : () => setDeleting(true)}
+          report={report}
+        />
+      )}
     </div>
   )
 }
