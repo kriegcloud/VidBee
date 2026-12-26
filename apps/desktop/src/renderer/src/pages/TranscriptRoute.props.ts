@@ -12,12 +12,30 @@ import type {
   EnsurePlaybackSessionInput,
   PlaybackSlotId,
   TakePlaybackSessionInput,
-  TranscriptPlaybackClock,
   TranscriptPlaybackPresentation,
   TranscriptPlaybackSession,
   TranscriptPlayerControls,
 } from "../store/transcript-playback.js";
 import type { TranscriptInfoFields } from "./TranscriptInfo.model.js";
+
+/**
+ * Player position in milliseconds for one download, read only by the parts that show it.
+ * It is 0 while another download owns the player.
+ *
+ * **Example** (Hold a stopped player position)
+ *
+ * ```ts
+ * import type { TranscriptPlaybackTime } from "./TranscriptRoute.props.js"
+ * export const stopped: TranscriptPlaybackTime = { read: () => 0, subscribe: () => () => {} }
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface TranscriptPlaybackTime {
+  readonly read: () => number;
+  readonly subscribe: (listener: () => void) => () => void;
+}
 
 /**
  * Inputs and actions exposed by the conversation and captions shell on a transcript.
@@ -35,7 +53,6 @@ import type { TranscriptInfoFields } from "./TranscriptInfo.model.js";
 export interface TranscriptSidePanelProps {
   collapsed: boolean;
   currentSegmentId: string | null;
-  currentTimeMs: number;
   downloadId: string;
   /** Worker/task error text when local ASR failed. */
   error?: string | null | undefined;
@@ -92,6 +109,7 @@ export interface TranscriptSidePanelProps {
   stageHistory?: Array<{ stage: string; startedAt: number }> | undefined;
   /** Typewriter incoming ASR lines. Off when viewing a finished caption track. */
   streamLive?: boolean | undefined;
+  time: TranscriptPlaybackTime;
   /** ISO 639 / BCP-47 language of the visible captions. */
   transcriptLanguage?: string | null | undefined;
   /** Whether these captions came from ASR / platform-auto or a human track. */
@@ -180,9 +198,11 @@ export interface TranscriptRouteProps {
     readonly selectTab: (tab: string, threadId: string | null) => void;
     readonly openDownload: (id: string, conversation?: { promptId: string; threadId?: string }) => void;
   };
-  readonly usePlayback: () => {
+  readonly usePlayback: (downloadId: string) => {
     readonly session: TranscriptPlaybackSession | null;
-    readonly clock: TranscriptPlaybackClock;
+    /** Media length in seconds of whatever the player holds. */
+    readonly duration: number;
+    readonly time: TranscriptPlaybackTime;
     readonly controls: Pick<TranscriptPlayerControls, "seek"> | null;
     readonly ensureSession: (input: EnsurePlaybackSessionInput) => void;
     readonly takeSession: (input: TakePlaybackSessionInput) => void;

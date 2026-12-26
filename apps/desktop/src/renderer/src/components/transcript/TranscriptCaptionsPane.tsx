@@ -1355,6 +1355,36 @@ export const makeTranscriptCaptionsPane = ({
       onSeek(seconds);
     };
 
+    const rowHandlers = {
+      changeSpeaker: changeCaptionSpeaker,
+      commitEdit: commitEditCaption,
+      delete: (segmentId: string): void =>
+        requestDeleteCaptions(
+          selection != null && isCaptionSegmentSelected(selection, segmentId) ? selection.ids : [segmentId]
+        ),
+      edit: beginEditCaption,
+      insertAfter: (segmentId: string): void => insertCaption({ afterId: segmentId }),
+      insertBefore: (segmentId: string): void => insertCaption({ beforeId: segmentId }),
+      seek: onSeekToken,
+      selectMatch: jumpToSearchMatch,
+    };
+    const rowHandlersRef = useRef<CaptionRowActions>(rowHandlers);
+    rowHandlersRef.current = rowHandlers;
+    // One object for the life of the pane, so a clock tick or a pane state change skips unchanged rows.
+    const rowActions = useMemo(
+      (): CaptionRowActions => ({
+        changeSpeaker: (segmentId, speakerId) => rowHandlersRef.current.changeSpeaker(segmentId, speakerId),
+        commitEdit: (segmentId, text) => rowHandlersRef.current.commitEdit(segmentId, text),
+        delete: (segmentId) => rowHandlersRef.current.delete(segmentId),
+        edit: (segmentId) => rowHandlersRef.current.edit(segmentId),
+        insertAfter: (segmentId) => rowHandlersRef.current.insertAfter(segmentId),
+        insertBefore: (segmentId) => rowHandlersRef.current.insertBefore(segmentId),
+        seek: (seconds, segmentId) => rowHandlersRef.current.seek(seconds, segmentId),
+        selectMatch: (segmentId) => rowHandlersRef.current.selectMatch(segmentId),
+      }),
+      []
+    );
+
     if (collapsed) {
       return null;
     }
@@ -1630,24 +1660,15 @@ export const makeTranscriptCaptionsPane = ({
                       }}
                     >
                       <CaptionRow
+                        actions={rowActions}
                         active={active}
                         canEdit={canEditCaptions}
-                        currentTimeMs={active ? currentTimeMs : 0}
+                        currentWord={active ? activeWordIndex(wordsForSegment(segment), currentTimeMs) : null}
                         editing={editingId === segment.id}
                         hasQuery={hasQuery}
                         isSearchHit={
                           hasQuery ? matches[activeMatch]?.id === segment.id : focusedSegmentId === segment.id
                         }
-                        onChangeSpeaker={(speakerId) => void changeCaptionSpeaker(segment.id, speakerId)}
-                        onCommitEdit={(text) => void commitEditCaption(segment.id, text)}
-                        onDelete={() =>
-                          requestDeleteCaptions(selected && selection != null ? selection.ids : [segment.id])
-                        }
-                        onEdit={() => beginEditCaption(segment.id)}
-                        onInsertAfter={() => void insertCaption({ afterId: segment.id })}
-                        onInsertBefore={() => void insertCaption({ beforeId: segment.id })}
-                        onSeek={(seconds) => onSeekToken(seconds, segment.id)}
-                        onSelectMatch={jumpToSearchMatch}
                         query={deferredQuery}
                         resolveColorIndex={resolveColorIndex}
                         resolveSpeaker={resolveSpeaker}
@@ -1896,21 +1917,25 @@ export const makeTranscriptCaptionsPane = ({
     );
   }
 
+  interface CaptionRowActions {
+    readonly changeSpeaker: (segmentId: string, speakerId: string) => void;
+    readonly commitEdit: (segmentId: string, text: string) => void;
+    readonly delete: (segmentId: string) => void;
+    readonly edit: (segmentId: string) => void;
+    readonly insertAfter: (segmentId: string) => void;
+    readonly insertBefore: (segmentId: string) => void;
+    readonly seek: (seconds: number, segmentId: string) => void;
+    readonly selectMatch: (segmentId: string) => void;
+  }
+
   interface CaptionRowProps {
+    actions: CaptionRowActions;
     active: boolean;
     canEdit: boolean;
-    currentTimeMs: number;
+    currentWord: number | null;
     editing: boolean;
     hasQuery: boolean;
     isSearchHit: boolean;
-    onChangeSpeaker: (speakerId: string) => void;
-    onCommitEdit: (text: string) => void;
-    onDelete: () => void;
-    onEdit: () => void;
-    onInsertAfter: () => void;
-    onInsertBefore: () => void;
-    onSeek: (seconds: number) => void;
-    onSelectMatch: (segmentId: string) => void;
     query: string;
     resolveColorIndex: (speakerId: string | null) => number | null;
     resolveSpeaker: (speakerId: string | null) => string;
@@ -1927,20 +1952,13 @@ export const makeTranscriptCaptionsPane = ({
    * Render one caption line with speaker, clock, and playback-synced text.
    */
   const CaptionRow = memo(function CaptionRow({
+    actions,
     active,
     canEdit,
-    currentTimeMs,
+    currentWord,
     editing,
     hasQuery,
     isSearchHit,
-    onChangeSpeaker,
-    onCommitEdit,
-    onDelete,
-    onEdit,
-    onInsertAfter,
-    onInsertBefore,
-    onSeek,
-    onSelectMatch,
     query,
     resolveColorIndex,
     resolveSpeaker,
@@ -1955,12 +1973,15 @@ export const makeTranscriptCaptionsPane = ({
     const { t } = useTranslation();
     const speakerName = resolveSpeaker(segment.speakerId);
     const words = wordsForSegment(segment);
+    const onCommitEdit = (text: string): void => actions.commitEdit(segment.id, text);
+    const onEdit = (): void => actions.edit(segment.id);
+    const onSeek = (seconds: number): void => actions.seek(seconds, segment.id);
     /**
      * From search, jump to this caption in the transcript. Otherwise seek playback.
      */
     const openCaption = (): void => {
       if (hasQuery) {
-        onSelectMatch(segment.id);
+        actions.selectMatch(segment.id);
         return;
       }
       onSeek(segment.startMs / 1000);
@@ -2040,7 +2061,7 @@ export const makeTranscriptCaptionsPane = ({
           ) : (
             <FollowText
               active={active}
-              currentTimeMs={currentTimeMs}
+              currentIndex={currentWord}
               onDoubleClick={canEdit ? onEdit : undefined}
               onSeek={onSeek}
               segment={segment}
@@ -2082,13 +2103,20 @@ export const makeTranscriptCaptionsPane = ({
             <Pencil />
             {t("transcript.captionEdit")}
           </ContextMenuItem>
-          <ContextMenuItem onClick={onInsertBefore}>{t("transcript.captionInsertBefore")}</ContextMenuItem>
-          <ContextMenuItem onClick={onInsertAfter}>{t("transcript.captionInsertAfter")}</ContextMenuItem>
+          <ContextMenuItem onClick={() => actions.insertBefore(segment.id)}>
+            {t("transcript.captionInsertBefore")}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => actions.insertAfter(segment.id)}>
+            {t("transcript.captionInsertAfter")}
+          </ContextMenuItem>
           {speakers.length > 0 ? (
             <ContextMenuSub>
               <ContextMenuSubTrigger>{t("transcript.captionSpeaker")}</ContextMenuSubTrigger>
               <ContextMenuSubContent>
-                <ContextMenuRadioGroup onValueChange={onChangeSpeaker} value={segment.speakerId ?? ""}>
+                <ContextMenuRadioGroup
+                  onValueChange={(speakerId) => actions.changeSpeaker(segment.id, speakerId)}
+                  value={segment.speakerId ?? ""}
+                >
                   <ContextMenuRadioItem value="">{t("transcript.unknownSpeaker")}</ContextMenuRadioItem>
                   {A.map(speakers, (speaker) => (
                     <ContextMenuRadioItem key={speaker.id} value={speaker.id}>
@@ -2100,7 +2128,7 @@ export const makeTranscriptCaptionsPane = ({
             </ContextMenuSub>
           ) : null}
           <ContextMenuSeparator />
-          <ContextMenuItem onClick={onDelete} variant="destructive">
+          <ContextMenuItem onClick={() => actions.delete(segment.id)} variant="destructive">
             <Trash2 />
             {t("transcript.captionDelete")}
           </ContextMenuItem>
@@ -2173,7 +2201,7 @@ export const makeTranscriptCaptionsPane = ({
 
   interface FollowTextProps {
     active: boolean;
-    currentTimeMs: number;
+    currentIndex: number | null;
     onDoubleClick?: (() => void) | undefined;
     onSeek: (seconds: number) => void;
     segment: TranscriptSegmentView;
@@ -2194,9 +2222,8 @@ export const makeTranscriptCaptionsPane = ({
   /**
    * Highlight the spoken token and seek when a word is clicked.
    */
-  function FollowText({ active, currentTimeMs, onDoubleClick, onSeek, segment, words }: FollowTextProps) {
+  function FollowText({ active, currentIndex, onDoubleClick, onSeek, segment, words }: FollowTextProps) {
     const { t } = useTranslation();
-    const currentIndex = active ? activeWordIndex(words, currentTimeMs) : null;
     if (words.length === 0) {
       return (
         <button

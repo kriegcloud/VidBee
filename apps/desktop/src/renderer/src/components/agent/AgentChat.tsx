@@ -40,6 +40,7 @@ import {
   aiPromptDescription
 } from '../../../../compatibility/shared/ai-prompts'
 import { sharePromptUserText } from '../../../../compatibility/shared/types/share-card'
+import type { TranscriptPlaybackTime } from '../../pages/TranscriptRoute.props'
 import { AgentUiProvider } from './AgentUiCards'
 import { ChatSuggestions } from './ChatSuggestions'
 
@@ -64,8 +65,8 @@ export interface AgentChatProps {
   sourceTitle?: string | null
   /** Seek the player when a prompt clock token is clicked. */
   onSeek?: (seconds: number) => void
-  /** Player current time so Overview can highlight the live chapter. */
-  currentTimeMs?: number
+  /** Player position so Overview can highlight the live chapter. */
+  time?: TranscriptPlaybackTime
   /** Media duration used as the last Overview chapter end. */
   sourceDurationMs?: number
   /** First-pass ASR is still running, so this prompt must wait. */
@@ -167,7 +168,7 @@ export function AgentChat({
   ready = true,
   settingsReady,
   onSeek,
-  currentTimeMs = 0,
+  time,
   sourceCover,
   sourceByline,
   sourceTitle,
@@ -515,7 +516,6 @@ export function AgentChat({
           {presentedThread ? (
             <TranscriptAgentMessages
               busy={busy || !ready || !transcriptReady}
-              currentTimeMs={currentTimeMs}
               durationMs={sourceDurationMs}
               messages={presentedMessages}
               onBranch={(id) => void selectBranch(id)}
@@ -532,6 +532,7 @@ export function AgentChat({
               sourceTitle={sourceTitle}
               sourceUrl={sourceUrl}
               thread={presentedThread}
+              time={time}
             />
           ) : null}
           {presentedMessages.length || isChat ? null : (

@@ -17,7 +17,7 @@ import { speakersFromSegments } from "@renderer/lib/transcript-stream";
 import * as A from "effect/Array";
 import * as O from "effect/Option";
 import { Captions, ChevronLeft, PanelRightClose, PanelRightOpen, RotateCw, Sparkles, UsersRound } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
 import { useTranscriptViewport } from "../hooks/use-transcript-viewport";
@@ -345,8 +345,17 @@ export function TranscriptPage({
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [speakerCountOpen, setSpeakerCountOpen] = useState(false);
   const [captionsCollapsed, setCaptionsCollapsed] = useState(false);
-  const { session, clock, controls, ensureSession, takeSession, releaseIdle, setPresentation, seedCues } =
-    usePlayback();
+  const {
+    session,
+    duration: playerDuration,
+    time,
+    controls,
+    ensureSession,
+    takeSession,
+    releaseIdle,
+    setPresentation,
+    seedCues,
+  } = usePlayback(downloadId);
   const captionsRef = usePanelRef();
   const syncCaptionsCollapsed = useCallback(() => {
     setCaptionsCollapsed(captionsRef.current?.isCollapsed() ?? false);
@@ -445,11 +454,10 @@ export function TranscriptPage({
   const { filePath: mediaPath, isAudio, subtitle, thumbnail, title } = playbackInput;
   const isSubtitleOnly = download.isSubtitleOnly;
   const onLinkParty = download.canLinkToParty ? linkToParty : undefined;
-  const currentTime = session?.downloadId === downloadId ? clock.currentTime : 0;
-  const duration = session?.downloadId === downloadId ? clock.duration : 0;
+  const duration = session?.downloadId === downloadId ? playerDuration : 0;
   const durationMs = useMemo(() => resolveMediaDurationMs(duration * 1000, segments), [duration, segments]);
-  const currentTimeMs = Math.round(currentTime * 1000);
-  const currentSegment = useMemo(() => segmentAtTime(segments, currentTimeMs), [currentTimeMs, segments]);
+  // The clock ticks four times a second; this page renders only when the spoken line changes.
+  const currentSegment = useSyncExternalStore(time.subscribe, () => segmentAtTime(segments, time.read()));
   useEffect(() => {
     if (isSubtitleOnly) {
       return;
@@ -518,14 +526,17 @@ export function TranscriptPage({
       running,
       selectedSourceKind,
     });
-  const sourceSwitch =
-    sources.length > 1 ? (
-      <TranscriptSourceSwitch
-        ports={widgetPorts.source}
-        onSelect={(key) => void handleSelectSource(key)}
-        sources={sources}
-      />
-    ) : null;
+  const sourceSwitch = useMemo(
+    () =>
+      sources.length > 1 ? (
+        <TranscriptSourceSwitch
+          ports={widgetPorts.source}
+          onSelect={(key) => void handleSelectSource(key)}
+          sources={sources}
+        />
+      ) : null,
+    [handleSelectSource, sources, widgetPorts.source]
+  );
 
   const header = useMemo(
     () => (
@@ -632,7 +643,6 @@ export function TranscriptPage({
         }
         compact={!(isWide || isSubtitleOnly)}
         currentSpeakerId={currentSegment?.speakerId ?? null}
-        currentTimeMs={currentTimeMs}
         durationMs={durationMs}
         info={{
           ...download.info(t),
@@ -654,6 +664,7 @@ export function TranscriptPage({
         segments={segments}
         showTopBorder={!isSubtitleOnly}
         speakers={speakers}
+        time={time}
       />
     </div>
   );
@@ -672,7 +683,6 @@ export function TranscriptPage({
             ports={sidePanelPorts}
             collapsed={captionsCollapsed}
             currentSegmentId={currentSegment?.id ?? null}
-            currentTimeMs={currentTimeMs}
             downloadId={downloadId}
             error={snapshot?.error ?? null}
             failed={failed}
@@ -710,6 +720,7 @@ export function TranscriptPage({
             }
             stageHistory={snapshot?.stageHistory ?? []}
             streamLive={streamLive}
+            time={time}
             transcriptLanguage={transcriptLanguage}
             transcriptOrigin={transcriptOrigin}
           />

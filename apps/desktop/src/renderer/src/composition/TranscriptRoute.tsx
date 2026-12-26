@@ -39,7 +39,7 @@ import {
   downloadPlatformDisplayLabel,
   resolveDownloadPlatform
 } from '@vidbee/ui/lib/download-platform'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { atom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useCallback, useContext, useMemo } from 'react'
 import { shareCardSourceByline } from '../../../compatibility/shared/types/share-card'
 import {
@@ -119,9 +119,29 @@ function useTranscriptDocumentWrites() {
   return { upsert, useTitleBar, hasTitleBar: chrome != null }
 }
 
-function useTranscriptRoutePlayback() {
+const playbackDurationAtom = atom((get) => get(playbackClockAtom).duration)
+
+const useTranscriptRoutePlayback: TranscriptRouteProps['usePlayback'] = (downloadId) => {
   const session = useAtomValue(playbackSessionAtom)
-  const clock = useAtomValue(playbackClockAtom)
+  const duration = useAtomValue(playbackDurationAtom)
+  const store = useStore()
+  const time = useMemo(
+    () => ({
+      read: () =>
+        store.get(playbackSessionAtom)?.downloadId === downloadId
+          ? Math.round(store.get(playbackClockAtom).currentTime * 1000)
+          : 0,
+      subscribe: (listener: () => void) => {
+        const stopSession = store.sub(playbackSessionAtom, listener)
+        const stopClock = store.sub(playbackClockAtom, listener)
+        return () => {
+          stopSession()
+          stopClock()
+        }
+      }
+    }),
+    [downloadId, store]
+  )
   const controls = useAtomValue(playbackControlsAtom)
   const ensureSession = useSetAtom(ensurePlaybackSessionAtom)
   const takeSession = useSetAtom(takePlaybackSessionAtom)
@@ -130,7 +150,8 @@ function useTranscriptRoutePlayback() {
   const seedCues = useSetAtom(seedPlaybackCuesAtom)
   return {
     session,
-    clock,
+    duration,
+    time,
     controls,
     ensureSession,
     takeSession,
