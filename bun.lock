@@ -582,6 +582,7 @@
         "@vidbee/downloader-core": "workspace:^",
         "@vidbee/downloader-core-legacy": "workspace:^",
         "@vidbee/subscriptions-core": "workspace:^",
+        "@vidbee/task-queue": "workspace:^",
         "class-variance-authority": "catalog:",
         "clsx": "catalog:",
         "effect": "catalog:",

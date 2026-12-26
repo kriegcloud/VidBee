@@ -1,3 +1,5 @@
+import { removeSignIns } from '@vidbee/task-queue/classifier'
+
 export interface FeedbackAppInfo {
   appVersion?: string | null
   osVersion?: string | null
@@ -53,29 +55,39 @@ const MAILTO_PREFIX = `mailto:${FEEDBACK_EMAIL}?subject=VidBeep%20feedback&body=
 const MAX_MAILTO_LENGTH = 1900
 const SENSITIVE_QUERY_KEY =
   /token|password|secret|signature|credential|api.?key|authorization|cookie|session|^(?:sig|key|jwt|auth)$/i
-/** yt-dlp also takes a proxy without a scheme, whose sign-in no address rule would find. */
-const PROXY_SIGN_IN = /(--proxy(?:=|\s+)["']?)(?!\w+:\/\/)[^\s"']*@/gi
+/** An address with a user name or a password in front of its host. */
+const SIGN_IN = /^\w+:\/\/[^/?#]*@/
+/**
+ * yt-dlp also takes a proxy without a scheme, whose sign-in no address rule would find. Its debug log repeats the
+ * proxy as an item of a list and in its proxy map.
+ */
+const PROXY_SIGN_IN =
+  /(--proxy(?:=|\s+|["'],\s*)["']?|(?<=\bProxy map: \{[^\r\n]*)["'])(?!\w+:\/\/)[^\s"']*@/gi
+
+/** Hide the sign-in and the sensitive query values of one address. */
+function redactAddress(rawUrl: string): string {
+  // This rule also finds a password with an unescaped "/", "?" or "#", and one in an address that URL refuses.
+  let address = removeSignIns(rawUrl).replaceAll('<redacted>', 'REDACTED')
+  if (SIGN_IN.test(rawUrl) && !SIGN_IN.test(address)) {
+    address = address.replace('://', '://REDACTED@')
+  }
+  try {
+    const url = new URL(address)
+    for (const key of [...url.searchParams.keys()]) {
+      if (SENSITIVE_QUERY_KEY.test(key)) {
+        url.searchParams.set(key, 'REDACTED')
+      }
+    }
+    return url.toString()
+  } catch {
+    return address
+  }
+}
 
 /** Remove credentials from diagnostic text while retaining useful error and command context. */
 export function redactFeedbackText(value: string): string {
   return value
-    .replace(/\b(?:https?|socks4a?|socks5h?):\/\/[^\s<>"'`]+/gi, (rawUrl) => {
-      try {
-        const url = new URL(rawUrl)
-        if (url.username || url.password) {
-          url.username = 'REDACTED'
-          url.password = ''
-        }
-        for (const key of [...url.searchParams.keys()]) {
-          if (SENSITIVE_QUERY_KEY.test(key)) {
-            url.searchParams.set(key, 'REDACTED')
-          }
-        }
-        return url.toString()
-      } catch {
-        return rawUrl
-      }
-    })
+    .replace(/\b(?:https?|ftps?|socks(?:4a?|5h?)?):\/\/[^\s<>"'`]+/gi, redactAddress)
     .replace(
       /((?:proxy-authorization|authorization|set-cookie|cookie)\s*:\s*)[^\r\n]+/gi,
       '$1[REDACTED]'

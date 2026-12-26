@@ -1,6 +1,8 @@
 import * as Str from 'effect/String'
 
 const PROXY_ADDRESS = /^(?:https?|socks4|socks5h?):\/\/\S+$/i
+/** An unescaped "/", "?" or "#" in a password ends the address there, so that its first part would be the host. */
+const CUT_PASSWORD = /^\w+:\/\/[^/?#]*[/?#].*@/
 const HOST_AND_PORT = /^[^\s/]+:\d{1,5}\/?$/
 
 /**
@@ -21,7 +23,10 @@ const HOST_AND_PORT = /^[^\s/]+:\d{1,5}\/?$/
 export function isProxyAddress(value: string): boolean {
   return (
     Str.isEmpty(value) ||
-    (PROXY_ADDRESS.test(value) && URL.canParse(value) && Str.isNonEmpty(new URL(value).hostname))
+    (PROXY_ADDRESS.test(value) &&
+      !CUT_PASSWORD.test(value) &&
+      URL.canParse(value) &&
+      Str.isNonEmpty(new URL(value).hostname))
   )
 }
 

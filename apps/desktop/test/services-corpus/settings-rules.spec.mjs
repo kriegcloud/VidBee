@@ -46,6 +46,7 @@ it('accepts no proxy or a complete address, and nothing else', () => {
     '',
     'http://127.0.0.1:8080',
     'https://user:secret@proxy.example:8443',
+    'http://me:12%23cret@host:1080/',
     'socks4://host:1080',
     'socks5://host:1080',
     'SOCKS5H://host:1080',
@@ -61,7 +62,10 @@ it('accepts no proxy or a complete address, and nothing else', () => {
     'socks6://host:1',
     'ftp://host',
     'http://host name',
-    'http://host:99999'
+    'http://host:99999',
+    'http://me:12#cret@host:1080',
+    'http://me:12/cret@host:1080',
+    'socks5://me:12?cret@host:1080'
   ]) {
     expect(isProxyAddress(value), value).toBe(false)
   }

@@ -91,6 +91,7 @@
     "@tanstack/react-virtual": "catalog:",
     "@vidbee/downloader-core": "workspace:^",
     "@vidbee/subscriptions-core": "workspace:^",
+    "@vidbee/task-queue": "workspace:^",
     "effect": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
