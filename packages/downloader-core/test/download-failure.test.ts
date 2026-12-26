@@ -25,6 +25,7 @@ describe("failureCause", () => {
     ["ERROR: The uploader has not made this video available. It is not available in your country", "region"],
     ["ERROR: Unable to download webpage: [Errno -2] Name or service not known", "network"],
     ["read ECONNRESET", "network"],
+    ["ERROR: error reading response", "network"],
     ["OSError: [Errno 28] No space left on device", "disk-full"],
     ["PermissionError: [Errno 13] Permission denied: '/data/a.mp4'", "folder-access"],
     ["ERROR: ffmpeg not found. Please install or provide the path", "tool"],

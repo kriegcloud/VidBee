@@ -1,5 +1,5 @@
-const REMOTE_PREFIX = /^Error invoking remote method '[^']*': (?:\w*Error: )?/
+import { requestErrorText } from './DownloadGuidance.model'
 
-/** Read the technical text of an error without the Electron transport prefix. */
+/** Read the technical text of an error without the Electron transport prefix. A value that is no error has none. */
 export const errorDetail = (error: unknown): string =>
-  (error instanceof Error ? error.message : '').replace(REMOTE_PREFIX, '').trim()
+  error instanceof Error ? requestErrorText(error) : ''

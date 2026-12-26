@@ -1,14 +1,16 @@
 import { getCookieSetupFailureKind } from "@vidbee/downloader-core/cookie-setup";
+import { failureCause } from "@vidbee/downloader-core/DownloadFailure.model";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import { classify } from "@vidbee/task-queue/classifier";
 import { ErrorCategory } from "@vidbee/task-queue/Task.model";
 import * as A from "effect/Array";
-import { dual } from "effect/Function";
+import { dual, identity } from "effect/Function";
 import * as HashMap from "effect/HashMap";
 import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
-import { cookieFailureGuidanceCopy } from "../components/download/DownloadParseError.model.js";
+import { CookieSetupGuidance, cookieFailureGuidanceCopy } from "../components/download/DownloadParseError.model.js";
+import type { Predicate } from "effect/Predicate";
 
 /**
  * Translation keys of the failure texts. Each text tells the person what to do next.
@@ -25,6 +27,7 @@ import { cookieFailureGuidanceCopy } from "../components/download/DownloadParseE
  * @since 0.0.0
  */
 export const DownloadErrorGuidance = LiteralKit([
+  ...CookieSetupGuidance.literals,
   "download.errorGuidance.browserCheck",
   "download.errorGuidance.rateLimited",
   "download.errorGuidance.geoBlocked",
@@ -44,46 +47,49 @@ export const DownloadErrorGuidance = LiteralKit([
 
 type GuidanceKey = typeof DownloadErrorGuidance.Type;
 
-/** Texts that say more than the failure category. The first included pattern wins. */
-const TEXT_RULES: ReadonlyArray<{ readonly key: GuidanceKey; readonly patterns: ReadonlyArray<string> }> = [
+interface Failure {
+  readonly category: ErrorCategory;
+  readonly text: string;
+}
+
+const says =
+  (...parts: ReadonlyArray<string>): Predicate<Failure> =>
+  ({ text }) => {
+    const lowerText = Str.toLowerCase(text);
+    return A.some(parts, (part) => Str.includes(part)(lowerText));
+  };
+
+/**
+ * The notice above the list and the row name a lost connection by the same rule. A category gives the better reason,
+ * except "ffmpeg", which any log with the name of that program gets.
+ */
+const lostConnection: Predicate<Failure> = ({ category, text }) =>
+  (category === "unknown" || category === "ffmpeg" || category === "network-transient") &&
+  Option.exists(failureCause(text), (cause) => cause.kind === "network");
+
+/** Texts that say more than the failure category. The first rule that fits wins. */
+const TEXT_RULES: ReadonlyArray<{ readonly key: GuidanceKey; readonly fits: Predicate<Failure> }> = [
   {
     key: "download.errorGuidance.browserCheck",
-    patterns: ["cloudflare challenge", "cloudflare captcha", "challengeerror"],
+    fits: says("cloudflare challenge", "cloudflare captcha", "challengeerror"),
   },
-  { key: "download.errorGuidance.formatUnavailable", patterns: ["requested format is not available"] },
+  { key: "download.errorGuidance.formatUnavailable", fits: says("requested format is not available") },
   {
     key: "download.errorGuidance.drm",
-    patterns: ["this video is drm protected", "requested site is known to use drm protection"],
+    fits: says("this video is drm protected", "requested site is known to use drm protection"),
   },
   {
     key: "download.errorGuidance.processing",
-    patterns: ["invalid data found when processing input", "postprocessing: conversion failed!"],
+    fits: says("invalid data found when processing input", "postprocessing: conversion failed!"),
   },
-  {
-    key: "download.errorGuidance.network",
-    patterns: [
-      "name or service not known",
-      "name (or service) not known",
-      "could not resolve host",
-      "failed to resolve",
-      "temporary failure in name resolution",
-      "getaddrinfo failed",
-      "errno -2",
-      "giving up after",
-      "incompleteread",
-      "error reading response",
-      "read timed out",
-      "connection reset",
-      "connection aborted",
-    ],
-  },
-  { key: "download.errorGuidance.noMedia", patterns: ["unable to extract video info", "unsupported url"] },
+  { key: "download.errorGuidance.network", fits: lostConnection },
+  { key: "download.errorGuidance.noMedia", fits: says("unable to extract video info", "unsupported url") },
   // The queue writes these two itself, so the classifier has no pattern for them.
-  { key: "download.errorGuidance.stalled", patterns: ["task idle exceeded"] },
-  { key: "download.errorGuidance.outputMissing", patterns: ["missing or empty"] },
+  { key: "download.errorGuidance.stalled", fits: says("task idle exceeded") },
+  { key: "download.errorGuidance.outputMissing", fits: says("missing or empty") },
 ];
 
-const CATEGORY_KEYS = HashMap.make<[ErrorCategory, string][]>(
+const CATEGORY_KEYS = HashMap.make<[ErrorCategory, GuidanceKey][]>(
   ["http-429", "download.errorGuidance.rateLimited"],
   ["auth-required", "download.cookiesSetupNeeded"],
   ["geo-blocked", "download.errorGuidance.geoBlocked"],
@@ -119,20 +125,15 @@ export const downloadFailureGuidance = ({
 }: {
   readonly error?: string | null | undefined;
   readonly errorCategory?: string | undefined;
-}): string => {
+}): GuidanceKey => {
   const cookieFailure = getCookieSetupFailureKind(error);
-  if (cookieFailure !== null) return cookieFailureGuidanceCopy(cookieFailure, (key) => key);
+  if (cookieFailure !== null) return cookieFailureGuidanceCopy(cookieFailure, identity);
   const text = error ?? "";
-  const lowerText = Str.toLowerCase(text);
-  const rule = A.findFirst(TEXT_RULES, ({ patterns }) =>
-    A.some(patterns, (pattern) => Str.includes(pattern)(lowerText))
-  );
-  if (Option.isSome(rule)) return rule.value.key;
   const known = S.is(ErrorCategory)(errorCategory) && errorCategory !== "unknown" ? errorCategory : undefined;
-  return Option.getOrElse(
-    HashMap.get(CATEGORY_KEYS, known ?? classify({ stderr: text }, 0).category),
-    () => "download.errorGuidance.unknown"
-  );
+  const category = known ?? classify({ stderr: text }, 0).category;
+  const rule = A.findFirst(TEXT_RULES, ({ fits }) => fits({ category, text }));
+  if (Option.isSome(rule)) return rule.value.key;
+  return Option.getOrElse(HashMap.get(CATEGORY_KEYS, category), (): GuidanceKey => "download.errorGuidance.unknown");
 };
 
 /**
@@ -148,7 +149,7 @@ export const downloadFailureGuidance = ({
  * @category utilities
  * @since 0.0.0
  */
-export const getDownloadErrorGuidance = (rawError: string | undefined | null): string =>
+export const getDownloadErrorGuidance = (rawError: string | undefined | null): GuidanceKey =>
   downloadFailureGuidance({ error: rawError });
 
 /**
@@ -168,7 +169,7 @@ export const getDownloadErrorGuidance = (rawError: string | undefined | null): s
 export const requestErrorText = (error: unknown): string =>
   Str.trim(
     Str.replace(
-      /^\s*(?:Error invoking remote method '[^']*':\s*)?(?:Error:\s*)*/i,
+      /^\s*(?:Error invoking remote method '[^']*':\s*(?:\w*Error:\s*)?)?(?:Error:\s*)*/i,
       ""
     )(error instanceof Error ? error.message : String(error))
   );

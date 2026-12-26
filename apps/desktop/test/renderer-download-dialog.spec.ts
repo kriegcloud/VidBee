@@ -38,7 +38,8 @@ const mountDialog = async (
   results: Record<string, unknown>,
   settings: Record<string, unknown>,
   drive: (document: Document) => Promise<void>,
-  props: Record<string, unknown> = {}
+  props: Record<string, unknown> = {},
+  toastDetails: unknown[] = []
 ) =>
   (
     await mountBundledStrict(
@@ -48,6 +49,7 @@ const mountDialog = async (
       createParitySandbox({
         results,
         settings: { oneClickDownloadType: "video", downloadPath: "/saved", ...settings },
+        toastDetails,
       }),
       drive,
       entry
@@ -76,6 +78,32 @@ it("one click keeps the link and says why when nothing started, and closes when 
       }
     );
     if (message !== undefined) assert.deepEqual(events(trace, event), [[message]]);
+  }
+}, 180_000);
+
+it("one click keeps the technical text of a failure it cannot explain", async () => {
+  // A playlist link of its own opens the preview. Among several links it starts at once.
+  const playlist = `https://www.youtube.com/playlist?list=PLfixture\n${video}`;
+  const unexplained = "download.errorGuidance.unknown (exit code 7)";
+  const cases = [
+    [video, "download.startDownload", "exit code 7", unexplained],
+    [video, "download.startDownload", "getaddrinfo failed", "download.errorGuidance.network"],
+    [playlist, "download.startPlaylistDownload", "exit code 7", unexplained],
+  ] as const;
+  for (const [links, method, failure, detail] of cases) {
+    const details: unknown[] = [];
+    await mountDialog(
+      { "download.startDownload": true, [method]: refuse(failure) },
+      { oneClickDownload: true },
+      async (document) => {
+        await openPopover(document);
+        await type(addressField(document), links);
+        await settle(() => button(document, "download.fetch").click());
+      },
+      {},
+      details
+    );
+    assert.deepEqual(details, [detail]);
   }
 }, 180_000);
 

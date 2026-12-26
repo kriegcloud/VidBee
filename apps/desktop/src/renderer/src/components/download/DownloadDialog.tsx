@@ -59,11 +59,7 @@ import { toast } from 'sonner'
 import { useImportLocalMedia } from '../../hooks/use-import-local-media'
 import { cancelMappingJob, refreshMappingJobs, useMappingJobs } from '../../hooks/use-mapping-jobs'
 import { browserProfileCommand, browserProfileDownload } from '../../lib/browser-profile-command'
-import {
-  describeRequestFailure,
-  getDownloadErrorGuidance,
-  requestErrorText
-} from '../../lib/download-error-guidance'
+import { describeRequestFailure, requestErrorText } from '../../lib/download-error-guidance'
 import { resolveDownloadTargetUrl } from '../../lib/download-url'
 import { ipcEvents, ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
@@ -353,7 +349,10 @@ export function DownloadDialog({
           }
           logger.error('Failed to start one-click playlist download:', error)
           toast.error(t('playlist.downloadFailed'), {
-            description: t(getDownloadErrorGuidance(requestErrorText(error)))
+            description: describeRequestFailure(error, {
+              fallback: t('download.errorGuidance.unknown'),
+              t
+            })
           })
           return false
         }
@@ -401,7 +400,10 @@ export function DownloadDialog({
         }
         logger.error('Failed to start one-click download:', error)
         toast.error(t('notifications.downloadFailed'), {
-          description: t(getDownloadErrorGuidance(requestErrorText(error)))
+          description: describeRequestFailure(error, {
+            fallback: t('download.errorGuidance.unknown'),
+            t
+          })
         })
         return false
       }

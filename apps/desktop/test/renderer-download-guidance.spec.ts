@@ -110,10 +110,34 @@ it("known text wins over the category, and history without a category is classif
   );
 });
 
+it("the row names a lost connection as the notice above the list does", () => {
+  for (const error of [
+    "ERROR: Unable to download webpage: [Errno 111] Connection refused",
+    "ERROR: Unable to connect to proxy (caused by ProxyError)",
+    "ERROR: [Errno 101] Network is unreachable",
+    "ERROR: Got error: 1024 bytes read, 2048 more expected. Giving up after 10 retries",
+    "ERROR: error reading response",
+    "ERROR: ffmpeg could not open the stream: failed to resolve hostname",
+  ]) {
+    assert.equal(getDownloadErrorGuidance(error), "download.errorGuidance.network", error);
+  }
+});
+
+it("used up retries do not hide a better reason", () => {
+  const error = "ERROR: Got error: HTTP Error 429: Too Many Requests. Giving up after 10 retries";
+  assert.equal(getDownloadErrorGuidance(error), "download.errorGuidance.rateLimited");
+  assert.equal(
+    downloadFailureGuidance({ error: "ERROR: Giving up after 10 retries", errorCategory: "not-found" }),
+    "download.errorGuidance.notFound"
+  );
+});
+
 it("a rejected request loses its technical prefix and keeps unknown text as a detail", () => {
   const wrapped = new Error("Error invoking remote method 'download.getPlaylistInfo': Error: ERROR: No entries");
   assert.equal(requestErrorText(wrapped), "No entries");
   assert.equal(requestErrorText("Stopped by the site"), "Stopped by the site");
+  const typed = new Error("Error invoking remote method 'ai.upsertProvider': TypeError: Key was refused");
+  assert.equal(requestErrorText(typed), "Key was refused");
   const copy = { fallback: "Scan failed", t: (key: string) => key };
   assert.equal(describeRequestFailure(wrapped, copy), "Scan failed (No entries)");
   assert.equal(describeRequestFailure(new Error("getaddrinfo failed"), copy), "download.errorGuidance.network");

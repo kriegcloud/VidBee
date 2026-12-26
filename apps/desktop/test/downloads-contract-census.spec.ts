@@ -1375,9 +1375,13 @@ const shiftRecoverySite = shiftSite([
   [mappingDialogSite, 82, 1701, 1],
   [mappingDialogSite, 1702, 99_999, 2],
 ]);
-// 2026-12-25: a collection whose first file is gone keeps its own Refresh, and the check of a profile claims no
-// result. These ranges use the coordinates after the shifts above. No call changed.
+// 2026-12-25: a collection whose first file is gone keeps its own Refresh, the check of a profile claims no
+// result, and a failed one-click start keeps its technical text. These ranges use the coordinates after the
+// shifts above. No call changed.
 const shiftReviewSite = shiftSite([
+  [mappingDialogSite, 65, 354, -4],
+  [mappingDialogSite, 355, 404, -1],
+  [mappingDialogSite, 405, 99_999, 2],
   [`${rendererRoot}components/download/DownloadItem.tsx`, 651, 99_999, 5],
   [pageSite, 453, 99_999, 11],
 ]);
