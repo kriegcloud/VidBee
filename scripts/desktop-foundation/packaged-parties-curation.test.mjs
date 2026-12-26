@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
+import * as schema from '../../apps/desktop/src/main/lib/parties/PartySchema.js'
 import { checkCurationReceipt } from './packaged-parties-curation.mjs'
+import { migrate, migrations } from './packaged-parties-schema.mjs'
 
 function evidence() {
   const samples = ['A', 'C'].map(id => ({
@@ -43,5 +45,28 @@ describe('packaged curation evidence', () => {
     const fixture = evidence()
     mutate(fixture)
     expect(fixture.validate).toThrow()
+  })
+})
+
+describe('packaged fixture schema', () => {
+  it('finds every migration of the app up to the version it opens', () => {
+    const found = migrations(schema)
+    expect(found[0].statements).toBe(schema.initialSchema)
+    expect(found.at(-1).version).toBe(schema.schemaVersion)
+    expect(found).toHaveLength(schema.schemaVersion)
+  })
+
+  it('rejects a version without a migration and a migration listed twice', () => {
+    expect(() => migrations({ ...schema, schemaVersion: schema.schemaVersion + 1 })).toThrow('exactly one migration')
+    expect(() => migrations({ ...schema, thirdSchema: undefined })).toThrow('exactly one migration')
+    expect(() => migrations({ ...schema, copy: schema.thirdSchema })).toThrow('exactly one migration')
+  })
+
+  it('applies only the versions between the two it is given', () => {
+    const run = []
+    const db = { exec: ddl => run.push(ddl), prepare: () => ({ get: () => ({ user_version: 5 }) }) }
+    migrate(db, schema, 3, 5)
+    expect(run).toEqual([...schema.fourthSchema, ...schema.fifthSchema])
+    expect(() => migrate(db, schema, 3, 4)).toThrow()
   })
 })

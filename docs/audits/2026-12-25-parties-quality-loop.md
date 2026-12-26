@@ -15,8 +15,8 @@ screen, profile or running application.
 | | |
 | --- | --- |
 | Base | `main` `de5566f9` |
-| Merged | #86 as `9000b373`, on 26 December |
-| Last code commit | `7b6a164c`, in a follow-up pull request |
+| Merged | #86 as `9000b373` and #88 as `c07891c5`, on 26 December |
+| Last code commit | `7b6a164c`, in #88 |
 | Rounds | 3 of a budget of 3, then two more readers for the last fixes and the merge |
 | Waivers | none |
 | Required findings open | 0 |
@@ -61,19 +61,64 @@ A second reader then read every file that both sides of the merge had changed, t
 fixes that had no second reader until then: the paste warning, the posts of a relinked account, the
 Posts tab and the name limit. The reader found nothing required and one small gap. Agents that wait for
 library events did not hear of an answer to an uncertain source. That was so on `main` before, but
-since this work one answer can cover many files. It is fixed and has a test. No second reader has seen
-this last change.
+since this work one answer can cover many files. It is fixed in #88 and has a test. Codex reviewed #88
+and found nothing.
 
 The packaged journeys `parties`, `foundation`, `bindings`, `curation` and `pilot` passed on r5 and r6.
-#86 was merged before the complete gate had run on its last commit. The gate ran afterwards on the
-follow-up branch, which is that `main` with the last change, and its pull request has the receipts. On
-r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
-player of the viewer. The cause was a focus fix from #86. It is repaired and has its own test.
+#86 and #88 were merged before the complete gate had run on their last commits. It ran afterwards on
+`4476f0c4`, whose files are the same as those of `c07891c5`, and found two sets of outdated test
+expectations. The application was right in both cases:
 
-One lane ends red on this workstation, on this branch and on an untouched `main` `de5566f9`. Every
-comparison of `test:golden` matches, and then its DNS audit stops at `static.ads.brave.com`. The browser
-capture opens the installed Brave, and version 1.101.68, installed here on 23 December, asks for that
-name at every start. The suite runs without a network, so nothing left the machine.
+- Five recordings of `rename_party` and `find_parties`, made in #84, still had the answers from before
+  #86: without the new counts and gaps, and with `partial` set for a party that lacks nothing.
+- The packaged `foundation` comparison expected a reset of the settings to send no event. Since #84 a
+  reset tells every open window. The comparison now requires exactly that event.
+
+The runs after that correction met a workstation that was short of memory. Two journeys failed because
+they counted on a fast one:
+
+- The `parties` journey pressed Tab every few milliseconds. An open dialog takes the focus back in the
+  next frame, so with a late frame the test walked through the page behind the dialog. It now waits for
+  that frame.
+- Two settings checks in `foundation` read a control 1.5 seconds after a reload, before it was there or
+  before it had its saved value. They now wait for that and still fail if the value never comes.
+- The `background` profile of `foundation` starts with a hidden window. The test gave it the focus and
+  read it at once. In one of about 20 starts it was not there yet. The test now waits up to 5 seconds and
+  still fails without the focus. That one case did not come back when tried again on purpose.
+
+Two reds of `test:golden` had other causes:
+
+- The app waits a random 0 to 3999 ms before it tries a failed download again. In one run that delay was
+  26 ms, shorter than one poll of the test, and `browser-capture/drm-candidate` recorded the second
+  attempt. The five cases that could meet this now run again when they missed the stop. A build that
+  never waits still fails. With the stop missed on purpose in all five, the complete suite passed. With
+  only one run allowed, the cases failed as they had in the gate.
+- Every comparison matched, and then the DNS audit stopped at `static.ads.brave.com`, also on an
+  untouched `main` `de5566f9`. The browser capture opens the installed Brave, and version 1.101.68,
+  installed here on 23 December, asks for that name at every start. The suite runs without a network, so
+  nothing left the machine. The run now tells Brave not to look up its own names. The audit allows no
+  additional name.
+
+Then #90 and #92 reached `main`, and the packaged `curation` journey stopped before it started the app.
+Its fixture named the schema versions one by one up to 17, and the app opens version 19. The fixture of
+the measuring run had the same kind of list. Both now take the migrations from the app's own schema
+module, and a test that runs with every change fails if a version has none.
+
+That fixture had also kept the measuring run from starting. Once it ran again, it failed for a reason
+that is the application's fault and came from this work. A page of the gallery took 2.3 seconds to appear
+in a library of 100,000 files, where the limit is 250 ms. A commit of #86 had added a mark to each tile
+that says whether the file belongs to the party directly or only through an appearance. SQLite answered
+that from the accounts of the party and read all their 250,000 matches for every tile. It now starts from
+the file of the tile. In the benchmark of the library store the first page went from 2,560 ms to 14 ms. A
+test reads the query plan of every gallery request and fails if one goes through the accounts again. The
+fix has its own pull request. The testers' libraries were too small to show this, and the reviewers did not
+see it.
+
+A last pull request corrects the outdated tests, fixtures and checks. It changes no application code and
+has the receipts of the complete gate.
+
+On r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
+player of the viewer. The cause was a focus fix from #86. It is repaired and has its own test.
 
 ### Review panel
 
@@ -176,9 +221,10 @@ The required findings were:
   `PartyScan.ts`. Also on `main`. Done when a failed read of a folder logs its error code.
 - **Download errors are raw English.** The message for a missing folder follows the other queue
   errors. Done when the queue reports codes that the window translates.
-- **`test:golden` fails wherever Brave 1.101.68 is installed.** Evidence:
-  `apps/desktop/scripts/port/golden/dns-audit.mjs` holds the names that the Brave of phase 6b asked
-  for. Also on `main`. Done when the suite no longer depends on the version of the installed browser.
+- **`test:golden` can fail where Brave is not Arch's package.** Evidence: the rule against Brave's own
+  names is in `brave-flags.conf`, which only the launcher of that package reads
+  (`apps/desktop/scripts/port/golden/browser-capture-display.sh`). Done when the suite brings its own
+  browser.
 
 ### P3
 
@@ -197,7 +243,11 @@ The required findings were:
   right.
 - An unanswered notification service delays quitting by about 95 seconds per finished download.
 - `locale-set.mjs` refuses a singular form with `{{count}}` where English has none.
-- The heaviest screen tests exceed the 5-second limit on a loaded machine.
+- The heaviest screen, file and subscription tests exceed the 5-second limit on a loaded machine.
+- While the window draws no frame, Tab can leave an open dialog, because Base UI takes the focus back in
+  the next one. With frames held back by 300 ms, a held Tab key reached six controls behind the dialog.
+  Then the focus came back by itself. With frames 50 ms late it never left. This is the same for every
+  dialog of the app.
 - `apps/cli/dist/index.mjs` is tracked and has been out of date on `main` since 19 November.
 
 ## Not reached

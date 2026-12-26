@@ -88,7 +88,10 @@ The nine profiles cover fresh, controlled quit, second-instance rejection,
 background, returning/stale marker, restart persistence, current marker, portable
 relocation/malformed fields and ordinary malformed fields. Raw constructor,
 unrelated single and unrelated batch storage are frozen before subsequent probes
-can overwrite evidence. Reset has an observer mounted throughout. Settings/About
+can overwrite evidence. Reset has an observer mounted throughout. The frozen build
+reset silently. A reset now tells every open window before it answers, so the
+comparison requires exactly one more `settings:changed` event, showing the defaults,
+in each of the thirteen profiles that start. Settings/About
 record text and a named settings switch is clicked, then checked after document
 reload. The quit scenario schedules the real old `app.quit` and observes its owned
 process exit; native message-box appearance remains a separate display exercise.

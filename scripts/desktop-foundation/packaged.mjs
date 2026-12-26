@@ -240,8 +240,11 @@ if (args.includes('--worker')) {
     await delay(1500)
     const reloaded = await cdp.evaluate(`(async () => {
       const until = Date.now()+10000
-      while (!document.querySelector('[role="switch"]')) { if(Date.now()>until)throw Error('reload deadline');await new Promise(r=>setTimeout(r,50)) }
-      const target = [...document.querySelectorAll('[role="switch"]')].find(node=>node.closest('[data-slot="item"]')?.innerText.includes('One-Click Download'))
+      const find = () => [...document.querySelectorAll('[role="switch"]')].find(node=>node.closest('[data-slot="item"]')?.innerText.includes('One-Click Download'))
+      // The switch can show its default until the saved settings arrive. A wrong value still comes back at the deadline.
+      while (find()?.getAttribute('aria-checked') !== ${JSON.stringify(observations.controls.after)} && Date.now() < until) await new Promise(r=>setTimeout(r,50))
+      const target = find()
+      if (!target) throw Error('reload deadline')
       return { checked: target.getAttribute('aria-checked'), settings: await window.electron.ipcRenderer.invoke('settings.getAll') }
     })()`)
     assert(!reloaded.exceptionDetails, JSON.stringify(reloaded.exceptionDetails))
@@ -253,6 +256,8 @@ if (args.includes('--worker')) {
     try { nativeWindowInspection = await command('Browser.getWindowForTarget', { targetId: pages[0].id }) }
     catch (error) { nativeWindowInspection = { error: error.message } }
     await command('Page.bringToFront')
+    // The hidden window of the background profile gets its first focus here. Wait for it. Without it the comparison still fails.
+    for(let i=0;i<250&&!(await cdp.evaluate('document.hasFocus()')).result.value;i++)await delay(20)
     const minimize = await cdp.evaluate(`(async () => {
       const focused = document.hasFocus()
       await window.electron.ipcRenderer.invoke('window.minimize')
@@ -447,6 +452,17 @@ if (args.includes('--record')) await fs.writeFile(expected, JSON.stringify(obser
 else if(args.includes('--bindings')) {const proof=observations.fresh;if(proof?.failure||!proof?.assessment?.ok){process.stderr.write(`Binding observer rejected the package: ${JSON.stringify({failure:proof?.failure,failures:proof?.assessment?.failures},null,2)}\nevidence ${work}\n`);process.exit(1)}}
 else if(!args.includes('--downloads-characterization') && option('--only-profile')!=='loggingEnabled') {
   const oracle = JSON.parse(await fs.readFile(expected, 'utf8'))
+  // The frozen build reset settings silently. The reset now also tells every
+  // open window, before it answers, and a window that reads then gets the defaults.
+  let resets = 0
+  for (const profile of Object.values(oracle)) {
+    if (!profile.eventTrace) continue
+    assert.deepEqual(profile.settlement.slice(-2), ['event:removed', 'settled:reset'])
+    profile.settlement.splice(-1, 0, 'event:reset')
+    profile.eventTrace.push({ channel: 'settings:changed', args: [], phase: 'reset', visible: profile.reset })
+    resets++
+  }
+  assert.equal(resets, 13)
   if (args.includes('--parties')) {
     // Assert exactly the new rail row in the two screens and the captured
     // kernel race. Keep every other character of the frozen oracles.
