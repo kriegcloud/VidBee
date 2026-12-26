@@ -46,11 +46,12 @@ import {
   wordsForSegment,
 } from "@renderer/lib/transcript-karaoke";
 import { matchesTranscriptQuery, splitHighlightedParts } from "@renderer/lib/transcript-search";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HashMap from "effect/HashMap";
 import * as O from "effect/Option";
+import * as Order from "effect/Order";
 import * as Str from "effect/String";
 import {
   ChevronDown,
@@ -85,6 +86,7 @@ import { captionDraftEdit, normalizedCaptionSpeaker } from "../../lib/transcript
 import type { FollowResumeDirection } from "@renderer/lib/TranscriptFollow.model";
 import type { CaptionSource } from "@renderer/lib/transcript-bilingual";
 import type { CaptionMarquee, CaptionSelection, CaptionShareQuote } from "@renderer/lib/transcript-caption-selection";
+import type { Range } from "@tanstack/react-virtual";
 import type { TFunction } from "i18next";
 import type {
   ButtonHTMLAttributes,
@@ -505,6 +507,18 @@ export const makeTranscriptCaptionsPane = ({
       []
     );
 
+    const draftIndex = draft === undefined ? undefined : O.getOrUndefined(HashMap.get(indexById, draft.segmentId));
+    // The line of the open editor stays in the list when it scrolls away. A removed editor gets no blur, which saves it.
+    const captionRange = useCallback(
+      (range: Range): Array<number> => {
+        const shown = defaultRangeExtractor(range);
+        return draftIndex === undefined || A.contains(shown, draftIndex)
+          ? shown
+          : A.sort(A.append(shown, draftIndex), Order.Number);
+      },
+      [draftIndex]
+    );
+
     const rowVirtualizer = useVirtualizer({
       count: visibleSegments.length,
       estimateSize: (index) => estimateCaptionRowHeight(rowTextLengths[index] ?? 0, listWidthRef.current),
@@ -526,6 +540,7 @@ export const makeTranscriptCaptionsPane = ({
       overscan: CAPTION_LIST_OVERSCAN,
       paddingEnd: CAPTION_LIST_PADDING_PX,
       paddingStart: CAPTION_LIST_PADDING_PX,
+      rangeExtractor: captionRange,
       // React 19 warns if flushSync runs from measureElement refs during commit.
       useFlushSync: false,
     });
@@ -676,6 +691,11 @@ export const makeTranscriptCaptionsPane = ({
       pendingCaptionJumpRef.current = null;
       scrollToSegment(segmentId, "auto");
     }, [hasQuery, scrollToSegment]);
+
+    // An editor that a search kept out of view must not take the focus when the search ends.
+    useLayoutEffect(() => {
+      focusEditorRef.current = false;
+    }, [hasQuery]);
 
     useEffect(() => {
       if (hasQuery) {
@@ -1080,14 +1100,18 @@ export const makeTranscriptCaptionsPane = ({
     );
 
     /**
-     * A text that could not be saved exists only in its open editor. Go back to it instead of closing it.
+     * A text that is not saved exists only in its open editor. Go back to it instead of closing it. A search can hide
+     * its line. The text then stays until the search is over.
      *
      * @returns True while such an editor is open.
      */
     const returnToUnsavedCaption = useCallback((): boolean => {
       const open = draftRef.current;
-      if (open?.status !== "failed") {
+      if (open === undefined || !(open.status === "failed" || (open.status === "open" && isCaptionChanged(open)))) {
         return false;
+      }
+      if (!HashMap.has(indexById, open.segmentId)) {
+        return true;
       }
       const editor = listRef.current?.querySelector<HTMLElement>("[data-caption-editor]") ?? null;
       if (editor === null) {
@@ -1098,7 +1122,7 @@ export const makeTranscriptCaptionsPane = ({
         focusUnlessMenuOpen(editor);
       }
       return true;
-    }, [scrollToSegment]);
+    }, [indexById, scrollToSegment]);
 
     /**
      * Open the inline editor for one caption line.
@@ -1115,11 +1139,8 @@ export const makeTranscriptCaptionsPane = ({
         setSelection(null);
         setFollowPaused(true);
         focusEditorRef.current = true;
-        writeDraft({
-          segmentId,
-          status: "open",
-          text: O.match(segment, { onNone: () => "", onSome: ({ text }) => text }),
-        });
+        const text = O.match(segment, { onNone: () => "", onSome: (line) => line.text });
+        writeDraft({ original: text, segmentId, status: "open", text });
       },
       [canEditCaptions, displaySegments, returnToUnsavedCaption, writeDraft]
     );
@@ -1137,7 +1158,9 @@ export const makeTranscriptCaptionsPane = ({
       const { segmentId } = open;
       const current = O.getOrUndefined(A.findFirst(displaySegments, (segment) => segment.id === segmentId));
       const edit = current === undefined ? undefined : captionDraftEdit(Str.trim(text), current.text);
-      if (edit === undefined || edit.kind === "unchanged") {
+      // The line can change while its editor is open. An editor that nobody typed in must not bring the old text back.
+      const untouched = edit?.kind === "update" && !isCaptionChanged({ ...open, text });
+      if (edit === undefined || edit.kind === "unchanged" || untouched) {
         writeDraft(undefined);
         return;
       }
@@ -2242,6 +2265,11 @@ export const makeTranscriptCaptionsPane = ({
       </ContextMenu>
     );
   });
+
+  /** True once the editor holds another text than the one it opened with. An emptied editor holds nothing to lose. */
+  function isCaptionChanged({ original, text }: TranscriptCaptionDraft): boolean {
+    return captionDraftEdit(Str.trim(text), original).kind === "update";
+  }
 
   /** An open menu keeps the focus to itself, and hands it over to the open editor when it closes. */
   function focusUnlessMenuOpen(editor: HTMLElement | null): void {

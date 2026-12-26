@@ -33,6 +33,8 @@ export const transcriptReading = Atom.make<Record<string, TranscriptBilingualPre
  * @since 0.0.0
  */
 export interface TranscriptCaptionDraft {
+  /** Text of the line when its editor opened. */
+  readonly original: string;
   readonly segmentId: string;
   readonly status: "failed" | "open" | "saving";
   readonly text: string;
