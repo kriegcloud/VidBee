@@ -21,6 +21,7 @@
     "children": [],
     "childrenNextCursor": null,
     "groupKey": "model-download",
+    "statusReason": null,
     "createdAt": "<timestamp>",
     "updatedAt": "<timestamp>",
     "output": {
@@ -28,6 +29,7 @@
       "size": 103609903,
       "durationMs": null,
       "sha256": null
-    }
+    },
+    "ytDlpCommandNote": "The yt-dlp command of this task was not recorded."
   }
 }

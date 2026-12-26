@@ -20,6 +20,7 @@ import {
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
 import { FaceCommand, FacePage } from '../../src/shared/PartyFaces.model.js'
+import { beforeDiscovery } from './before-discovery.mjs'
 
 const detection = (index, seconds = 0) => ({
   score: 0.96,
@@ -362,9 +363,10 @@ for (const version of [15, 16, 17]) {
         if (version === 15) {
           yield* db.exec('DROP TABLE face_rejection')
         }
+        yield* beforeDiscovery(db)
         yield* db.exec(`PRAGMA user_version=${version}`)
         yield* db.initialize(false)
-        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
+        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
         expect(
           yield* db.number(
             "SELECT count(*) n FROM pragma_table_info('account') WHERE name='standing'"
@@ -394,9 +396,10 @@ it.effect('adds an empty face index to a v15 historical account database', () =>
       yield* db.exec(`DROP TABLE ${table}`)
     }
     yield* beforeAccountGaps(db)
+    yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=15')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
     expect(yield* db.number('SELECT enabled n FROM face_settings')).toBe(0)
     expect(yield* db.number('SELECT count(*) n FROM face_sample')).toBe(0)
     yield* db.validate()
@@ -412,15 +415,61 @@ it.effect('adds an empty ignore list to a reviewed v20 index', () =>
     yield* command('reject', { ids: [visits[0].id], partyId: 'other' })
     const before = yield* command('list')
     yield* db.exec('DROP TABLE face_ignore')
+    yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=20')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
     expect(yield* command('list')).toEqual(before)
     expect((yield* command('list', { queue: 'ignored' })).total).toBe(0)
     expect(yield* db.number('SELECT count(*) n FROM face_rejection')).toBe(1)
     expect(yield* db.number('SELECT count(*) n FROM face_support')).toBe(1)
     yield* db.validate()
   })
+)
+
+it.effect(
+  'reopens a reviewed v21 library with its face decisions intact and an empty account queue',
+  () =>
+    Effect.gen(function* () {
+      const { db, command, photo, visits, storage } = yield* fixture()
+      yield* command('approve', { ids: [photo.id], partyId: 'p' })
+      yield* command('confirm', { ids: [photo.id], partyId: 'p' })
+      yield* command('ignore', { ids: [visits[0].id] })
+      const ignored = yield* command('list', { queue: 'ignored' })
+      expect(ignored.total).toBe(1)
+      yield* beforeDiscovery(db)
+      yield* db.exec('PRAGMA user_version=21')
+      storage.close()
+
+      const reopened = yield* storage.open
+      expect(yield* reopened.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
+      const revision = yield* reopened.number('SELECT revision n FROM face_settings')
+      expect(yield* faceCommand(reopened, { action: 'list', queue: 'ignored', revision })).toEqual(
+        ignored
+      )
+      expect(
+        yield* reopened.number('SELECT count(*) n FROM face_ignore WHERE face_id=?', visits[0].id)
+      ).toBe(1)
+      expect(
+        yield* reopened.number(
+          "SELECT approved n FROM face_sample WHERE id=? AND party_id='p'",
+          photo.id
+        )
+      ).toBe(1)
+      expect(
+        yield* reopened.number(
+          "SELECT count(*) n FROM face_support WHERE face_id=? AND party_id='p'",
+          photo.id
+        )
+      ).toBe(1)
+      expect(
+        yield* reopened.number(
+          "SELECT count(*) n FROM appearance WHERE item_id='a' AND party_id='p' AND verdict='appears'"
+        )
+      ).toBe(1)
+      expect(yield* reopened.number('SELECT count(*) n FROM review_candidate')).toBe(0)
+      yield* reopened.validate()
+    })
 )
 
 const listed = (page) => page.rows.map((row) => row.id).sort()

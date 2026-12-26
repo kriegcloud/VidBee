@@ -443,12 +443,13 @@ const handleRequest = async (
       })
       return
     }
-    if (req.url && new URL(req.url, 'http://127.0.0.1').pathname === '/mcp') {
+    const route = req.url && new URL(req.url, 'http://127.0.0.1').pathname
+    if (route === '/mcp' || route === '/mcp/parties') {
       if (caller.kind !== 'cli') {
         writeJson(res, 403, { error: 'Forbidden origin' })
         return
       }
-      await handleMcpRequest(req, res)
+      await handleMcpRequest(req, res, route === '/mcp/parties')
       return
     }
     if (caller.kind === 'extension') {

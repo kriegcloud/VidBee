@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import path from 'node:path'
 import { z } from 'zod'
 import type { DesktopMcpStatus } from '../../shared/mcp'
+import { isFriendToken } from '../../shared/PartyConnections.model'
 import { getAutomationDescriptorPath } from '../lib/automation-descriptor'
 
 const credentialsSchema = z.object({
@@ -12,6 +13,10 @@ const credentialsSchema = z.object({
 
 let credentials: z.infer<typeof credentialsSchema> | null = null
 let endpoint: string | null = null
+let generation = 0
+
+/** Invalidate in-memory friend sessions without opening an idle Party library. */
+export const friendMcpGeneration = () => generation
 
 /** Resolve a discoverable MCP file while respecting isolated and portable profiles. */
 export function getMcpConfigPath(): string {
@@ -62,6 +67,7 @@ export function publishMcpEndpoint(host: string, port: number): void {
 /** Mark the endpoint offline while retaining the user's stable credentials for the next launch. */
 export function unpublishMcpEndpoint(): void {
   endpoint = null
+  generation += 1
   if (credentials) {
     persistCredentials()
   }
@@ -70,11 +76,15 @@ export function unpublishMcpEndpoint(): void {
 /** Enable or disable external access without disturbing the extension or task queue server. */
 export function setMcpEnabled(enabled: boolean): void {
   persistCredentials({ ...readCredentials(), enabled })
+  if (!enabled) {
+    generation += 1
+  }
 }
 
 /** Revoke all saved external configurations by replacing the bearer credential. */
 export function rotateMcpToken(): void {
   persistCredentials({ ...readCredentials(), token: randomBytes(32).toString('hex') })
+  generation += 1
 }
 
 /** Validate a bearer credential in constant time, independently of CLI handshake tokens. */
@@ -91,6 +101,25 @@ export function authorizeMcp(authorization: string | undefined): boolean {
 /** Check endpoint availability without constructing credential-bearing client configurations. */
 export function isMcpAvailable(): boolean {
   return readCredentials().enabled && endpoint !== null
+}
+
+/** Build a separate friend client without ever serializing the owner's credential. */
+export function friendMcpConfiguration(token: string): string {
+  if (!(endpoint && isMcpAvailable() && isFriendToken(token))) {
+    throw new Error('Friend MCP unavailable')
+  }
+  return JSON.stringify(
+    {
+      mcpServers: {
+        'vidbeep-friend': {
+          url: `${endpoint}/parties`,
+          headers: { Authorization: `Bearer ${token}` }
+        }
+      }
+    },
+    null,
+    2
+  )
 }
 
 /** Build the ready-to-copy Streamable HTTP client configuration. */

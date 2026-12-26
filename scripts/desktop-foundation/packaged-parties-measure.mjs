@@ -71,61 +71,10 @@ async function seed() {
     // Preserve the legacy v3/v4 seeds for reproducing earlier measurements.
     const version = process.argv[3] === '--schema-current' ? schema.schemaVersion :
       process.argv[3] === '--schema-v4' ? 4 : 3
-    if (version >= 4) {
-      assert(Array.isArray(schema.fourthSchema))
+    if (version === schema.schemaVersion) {
+      for (const ddl of schema.migrationStatements({ current: 3, preview: false })) db.exec(ddl)
+    } else if (version === 4) {
       for (const ddl of schema.fourthSchema) db.exec(ddl)
-    }
-    if (version >= 5) {
-      assert(Array.isArray(schema.fifthSchema))
-      for (const ddl of schema.fifthSchema) db.exec(ddl)
-    }
-    if (version >= 6) {
-      assert(Array.isArray(schema.sixthSchema))
-      for (const ddl of schema.sixthSchema) db.exec(ddl)
-    }
-    if (version >= 7) {
-      assert(Array.isArray(schema.seventhSchema))
-      for (const ddl of schema.seventhSchema) db.exec(ddl)
-    }
-    if (version >= 8) {
-      assert(Array.isArray(schema.eighthSchema))
-      for (const ddl of schema.eighthSchema) db.exec(ddl)
-    }
-    if (version >= 9) {
-      assert(Array.isArray(schema.ninthSchema))
-      for (const ddl of schema.ninthSchema) db.exec(ddl)
-    }
-    if (version >= 10) {
-      assert(Array.isArray(schema.tenthSchema))
-      for (const ddl of schema.tenthSchema) db.exec(ddl)
-    }
-    if (version >= 11) {
-      assert(Array.isArray(schema.eleventhSchema))
-      for (const ddl of schema.eleventhSchema) db.exec(ddl)
-    }
-    if (version >= 12) {
-      assert(Array.isArray(schema.twelfthSchema))
-      for (const ddl of schema.twelfthSchema) db.exec(ddl)
-    }
-    if (version >= 13) {
-      assert(Array.isArray(schema.thirteenthSchema))
-      for (const ddl of schema.thirteenthSchema) db.exec(ddl)
-    }
-    if (version >= 14) {
-      assert(Array.isArray(schema.fourteenthSchema))
-      for (const ddl of schema.fourteenthSchema) db.exec(ddl)
-    }
-    if (version >= 15) {
-      assert(Array.isArray(schema.fifteenthSchema))
-      for (const ddl of schema.fifteenthSchema) db.exec(ddl)
-    }
-    if (version >= 16) {
-      assert(Array.isArray(schema.sixteenthSchema))
-      for (const ddl of schema.sixteenthSchema) db.exec(ddl)
-    }
-    if (version >= 17) {
-      assert(Array.isArray(schema.seventeenthSchema))
-      for (const ddl of schema.seventeenthSchema) db.exec(ddl)
     }
     db.exec('COMMIT')
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, version)
@@ -385,6 +334,25 @@ export async function measureJourney(u, run, observer, owned, {
       // Compile once to avoid creating a new navigation script on every visit.
       await u.evaluate((visible) => {
         const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+        // PartyPicture looks up a copy after layout. Count empty slots too, so
+        // that a missing picture cannot make a visit look faster.
+        const decodeTile = async (tile, start) => {
+          while (performance.now() - start < 5500) {
+            const image = tile.querySelector('img')
+            if (image?.currentSrc && image.complete) {
+              const source = image.src
+              try {
+                await image.decode()
+              } catch (error) {
+                // A smaller copy can replace the original during decode.
+                if (image.isConnected && image.src === source) throw error
+              }
+              if (image.isConnected && image.src === source && image.naturalWidth > 0) return
+            }
+            await frame()
+          }
+          throw Error('A visible gallery picture did not load')
+        }
         const visit = async (forward) => {
           const link = document.querySelector(visible)
           const start = performance.now()
@@ -396,14 +364,14 @@ export async function measureJourney(u, run, observer, owned, {
           }
           await frame()
           const presented = performance.now()
-          const images = [...document.querySelectorAll('.party-gallery img')].filter(image => {
-            const rect = image.getBoundingClientRect()
+          const tiles = [...document.querySelectorAll('.party-gallery .party-tile-media')].filter(tile => {
+            const rect = tile.getBoundingClientRect()
             return rect.top < innerHeight && rect.bottom > 0
           })
-          await Promise.all(images.map(image => image.decode()))
+          await Promise.all(tiles.map(tile => decodeTile(tile, start)))
           await frame()
           return { paint: presented - start, decoded: performance.now() - start,
-            thumbnails: images.length, sinceDocument: presented,
+            thumbnails: tiles.length, sinceDocument: presented,
             start: performance.timeOrigin + start, end: performance.timeOrigin + performance.now(),
             first: document.querySelector('.party-tile strong').textContent }
         }

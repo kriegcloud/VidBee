@@ -516,14 +516,22 @@ async function checkAudioPreview(u) {
   }
 }
 
+// A subscription button includes a screen-reader status after its title.
+// These fixtures disable background checks but still allow selecting the feed.
+async function selectSubscription(u, id, title) {
+  const selector = `button[data-subscription-id="${id}"]`
+  await u.click(title + l.subscriptions.fields.disabled, { selector })
+  await until(`selected ${title}`, () => u.count(null, selector + '[aria-pressed=true]'))
+}
+
 async function visitShortcuts(u, owner, linked) {
   const name = fill(linked ? a.openParty : a.linkToParty, { name: owner, site: 'X', account: 'northline' })
   await rail(u, l.menu.rss)
-  await u.click('Fixture X profile')
+  await selectSubscription(u, 'fixture-x', 'Fixture X profile')
   await until('profile subscription shortcut', () => u.count(null, control, name))
-  await u.click('Fixture RSS feed')
+  await selectSubscription(u, 'fixture-rss', 'Fixture RSS feed')
   assert.equal(await u.count(null, 'button[aria-label*="northline"]'), 0, 'RSS tab inherited a profile shortcut')
-  await u.click('Fixture X profile')
+  await selectSubscription(u, 'fixture-x', 'Fixture X profile')
   if (linked) {
     await u.click(name)
     await nameHeading(u, owner)
@@ -692,10 +700,17 @@ async function observe(run, owned) {
     const e = process.mainModule.require('electron')
     const methods = []
     const remote = []
-    // The existing transcript composer looks up Cloud model availability
-    // when a prompt tab opens. Fail closed offline and allow that one endpoint
-    // only during the explicit detour away from Parties.
+    // The transcript composer asks for the Cloud user and model availability.
+    // Better Auth holds its own fetch reference, so answer its exact bridge
+    // as signed out here. Calls outside the transcript still fail the journey.
     const observe = { methods, remote, transcript: false, capabilities: 0 }
+    const account = 'vidbee-auth:getUser'
+    if (e.ipcMain._invokeHandlers.has(account)) {
+      e.ipcMain._invokeHandlers.set(account, () => {
+        if (!observe.transcript) remote.push(account)
+        return null
+      })
+    }
     const fetch = globalThis.fetch
     globalThis.fetch = (input, init) => {
       const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -972,8 +987,8 @@ async function unavailableJourney(u, observer, owned) {
   assert.equal(await u.count(page, '[role="alert"]'), 1, 'Repeated library error')
   await u.screenshot('store-error')
   await rail(u, l.menu.rss)
-  await u.click('Fixture X profile')
-  await u.click('Fixture RSS feed')
+  await selectSubscription(u, 'fixture-x', 'Fixture X profile')
+  await selectSubscription(u, 'fixture-rss', 'Fixture RSS feed')
   await rail(u, l.menu.home)
   await u.first(`[data-download-id="${ids.video}"]`)
   assert.deepEqual(queue(owned), prior)
@@ -1265,7 +1280,12 @@ export async function runJourney(owned, variant, fixture, { soak = false, heaps 
     u = ui(await connect(target), owned.run)
     await u.first('[data-slot="sidebar-nav-group"]')
     const observer = await observe(run, owned)
-    if (variant.startsWith('faces')) {
+    if (variant === 'discovery' || variant === 'discovery-restart') {
+      const { discoveryJourney } = await import('./packaged-parties-discovery.mjs')
+      await discoveryJourney(u, observer, owned, {
+        readDb, until, queue, createParty, refresh, fill, party, dismiss, run, locale: l, variant
+      })
+    } else if (variant.startsWith('faces')) {
       const { faceJourney } = await import('./packaged-parties-faces.mjs')
       await faceJourney(u, observer, owned, { readDb, until, createParty, party, rail, locale: l, variant, long: fixture.faces === 'long' })
     } else if (variant === 'orchestration' || variant === 'orchestration-restart') {

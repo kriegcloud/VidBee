@@ -23,9 +23,11 @@
     "children": [],
     "childrenNextCursor": null,
     "groupKey": "transcription",
+    "statusReason": "not-found",
     "createdAt": "<timestamp>",
     "updatedAt": "<timestamp>",
-    "output": null
+    "output": null,
+    "ytDlpCommandNote": "The yt-dlp command of this task was not recorded."
   },
   "transcript": {
     "asrTier": "minimal",

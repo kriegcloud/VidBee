@@ -235,14 +235,22 @@ if (args.includes('--worker')) {
     })()`)
     assert(!controls.exceptionDetails, JSON.stringify(controls.exceptionDetails))
     observations.controls = controls.result.value
+    assert.equal(observations.controls.after, String(observations.controls.settings.oneClickDownload))
     const reload = await cdp.evaluate('location.reload(); true')
     assert(!reload.exceptionDetails)
     await delay(1500)
+    // Switches first render with defaults. Wait for this control to reflect the saved
+    // setting, then compare both the actual DOM state and the complete settings again.
     const reloaded = await cdp.evaluate(`(async () => {
       const until = Date.now()+10000
-      while (!document.querySelector('[role="switch"]')) { if(Date.now()>until)throw Error('reload deadline');await new Promise(r=>setTimeout(r,50)) }
-      const target = [...document.querySelectorAll('[role="switch"]')].find(node=>node.closest('[data-slot="item"]')?.innerText.includes('One-Click Download'))
-      return { checked: target.getAttribute('aria-checked'), settings: await window.electron.ipcRenderer.invoke('settings.getAll') }
+      const saved = ${JSON.stringify(observations.controls.after)}
+      while (Date.now() < until) {
+        const target = [...document.querySelectorAll('[role="switch"]')].find(node=>node.closest('[data-slot="item"]')?.innerText.includes('One-Click Download'))
+        const checked = target?.getAttribute('aria-checked')
+        if (checked === saved) return { checked, settings: await window.electron.ipcRenderer.invoke('settings.getAll') }
+        await new Promise(r=>setTimeout(r,50))
+      }
+      throw Error('One-Click Download did not reflect the saved setting after reload')
     })()`)
     assert(!reloaded.exceptionDetails, JSON.stringify(reloaded.exceptionDetails))
     observations.reloaded = reloaded.result.value
@@ -448,20 +456,55 @@ else if(args.includes('--bindings')) {const proof=observations.fresh;if(proof?.f
 else if(!args.includes('--downloads-characterization') && option('--only-profile')!=='loggingEnabled') {
   const oracle = JSON.parse(await fs.readFile(expected, 'utf8'))
   if (args.includes('--parties')) {
-    // Assert exactly the new rail row in the two screens and the captured
-    // kernel race. Keep every other character of the frozen oracles.
+    // Apply the known UI and reset changes to the historical expectation.
+    // Never trim or otherwise normalize the captured text.
     let changes = 0
+    let resets = 0
+    let about = 0
+    let descriptions = 0
+    const localOnly = 'When a download finishes, VidBeep automatically generates a transcript for the video on this computer. Nothing is uploaded.'
+    const aboutBoundaries = [
+      'Follow @nexmoe\n\nFeedback & issues',
+      'Email feedback\n\nEmail support',
+      'team@vidbee.org\n\nOfficial website'
+    ]
     const withParties = text => {
       assert.equal(text.split('Subscribe\nTools').length, 2)
       changes++
+      // b7be686d corrected the local-only claim for cloud transcription.
+      if (text.includes(localOnly)) {
+        assert.equal(text.split(localOnly).length, 2)
+        text = text.replace(localOnly, localOnly.slice(0, -1) + ' unless you choose a cloud model.')
+        descriptions++
+      }
+      // b8992240 grouped the About actions into adjacent settings rows.
+      if (text.includes(aboutBoundaries[0])) {
+        for (const boundary of aboutBoundaries) {
+          assert.equal(text.split(boundary).length, 2)
+          text = text.replace(boundary, boundary.replace('\n\n', '\n'))
+        }
+        about++
+      }
       return text.replace('Subscribe\nTools', 'Subscribe\nParties\nTools')
     }
     for (const profile of Object.values(oracle)) {
       for (const screen of profile.screens ?? []) screen.displayedText = withParties(screen.displayedText)
       const race = profile.packagedEvents?.kernel?.raced
       if (race?.body) race.body = withParties(race.body)
+      // The two invalid settings files never reach reset. A valid profile
+      // must now see the defaults once, before the reset invocation settles.
+      if (profile.settlement) {
+        assert.equal(profile.settlement.at(-1), 'settled:reset')
+        assert(!profile.settlement.includes('event:reset'))
+        profile.settlement.splice(-1, 0, 'event:reset')
+        profile.eventTrace.push({ channel: 'settings:changed', args: [], phase: 'reset', visible: profile.reset })
+        resets++
+      }
     }
     assert.equal(changes, 27)
+    assert.equal(descriptions, 14)
+    assert.equal(about, 14)
+    assert.equal(resets, 13)
   }
   assert.deepEqual(observations, option('--only-profile') ? { [option('--only-profile')]: oracle[option('--only-profile')] } : oracle)
 }

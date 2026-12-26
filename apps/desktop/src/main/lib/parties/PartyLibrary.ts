@@ -24,8 +24,8 @@ const TileRow = S.Struct({
   direct: S.BooleanFromBit,
   sources: M.Origin.pipe(S.Array, S.fromJsonString),
 });
-// The joins of "direct" keep their order. From the claims of the party, SQLite would read every match of its accounts
-// for each tile.
+// CROSS JOIN keeps SQLite's direct attribution lookup on this item's files.
+// Starting from the Party's claims can read the whole account for each tile.
 const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.verdict,g.excluded,
   coalesce((SELECT path FROM occurrence WHERE item_id=i.id AND available=1 ORDER BY saved DESC,id LIMIT 1),
     (SELECT path FROM occurrence WHERE item_id=i.id AND available=0 ORDER BY saved DESC,id LIMIT 1)) path,

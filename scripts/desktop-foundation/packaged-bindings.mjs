@@ -186,7 +186,7 @@ export async function packagedBindings(owned, cdp, command) {
     await step('one-click-admission', async () => {
       await click(labels.download.pasteUrlButton)
       await typeUrl(`${media.url}/binding-one-click.mp4`)
-      await click(labels.download.fetch)
+      await click(labels.download.oneClickDownloadNow)
       await until(`${rowsMatching('binding-one-click')}.length>0`, 'one-click row', 60_000)
       await delay(4000)
       await capture('one-click')
@@ -230,7 +230,7 @@ export async function packagedBindings(owned, cdp, command) {
     await step('slow-task', async () => {
       await setOneClick(true)
       await typeUrl(`${media.url}/slow-binding.mp4`)
-      await click(labels.download.fetch)
+      await click(labels.download.oneClickDownloadNow)
       await until(`${rowsMatching('slow-binding')}.length>0`, 'slow row', 60_000)
       await delay(2000)
       const controls = await rowControls('slow-binding')
@@ -263,7 +263,7 @@ export async function packagedBindings(owned, cdp, command) {
       const out = {}
       await setOneClick(true)
       await typeUrl(`${media.url}/slow-cancel.mp4`)
-      await click(labels.download.fetch)
+      await click(labels.download.oneClickDownloadNow)
       await hasRowButton('slow-cancel', 'Cancel')
       await delay(1500)
       out.running = await rowState('slow-cancel')
@@ -284,7 +284,7 @@ export async function packagedBindings(owned, cdp, command) {
       const before = await view(`${rowsMatching('binding-one-click')}.length`)
       await setOneClick(true)
       await typeUrl(`${media.url}/binding-one-click.mp4`)
-      await click(labels.download.fetch)
+      await click(labels.download.oneClickDownloadNow)
       await delay(4000)
       const dom = await capture('duplicate-admission')
       return { before, after: await view(`${rowsMatching('binding-one-click')}.length`), dialogs: dom.dialogs, toasts: await view(`[...document.querySelectorAll('[data-sonner-toast]')].map(n=>n.innerText)`) }
