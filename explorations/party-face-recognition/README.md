@@ -4,7 +4,7 @@ title: Recognizing people in ingested media
 description: How should VidBee connect visible faces to person parties?
 status: graduated
 stage: graduated
-next: Verify conservative matching and complete the active party-face-recognition goal.
+next: Desktop recognition is complete. Use the goal history for validation evidence.
 ---
 
 # Recognizing people in ingested media

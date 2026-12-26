@@ -8,7 +8,7 @@ description: Sequence the first photo workflow through both entry points, video 
 
 ## Current state
 
-Benjamin requested “Start implementation of the party-face-recognition goal.” on 2026-12-25 after [confirming the brief](../../explorations/party-face-recognition/decisions/2026-12-25-brief-confirmation.md). Implementation is underway. The [first Linux builds](history/2026-12-25-implementation.md) passed synthetic review and restart journeys. The [integrated validation](history/2026-12-25-validation.md) covers held-out photos, larger inventory and contention. Repository verification passed. Merge confirmation remains open.
+Benjamin requested “Start implementation of the party-face-recognition goal.” on 2026-12-25 after [confirming the brief](../../explorations/party-face-recognition/decisions/2026-12-25-brief-confirmation.md). The desktop milestone is complete. The [first Linux builds](history/2026-12-25-implementation.md) passed synthetic review and restart journeys. The [integrated validation](history/2026-12-25-validation.md) covers held-out photos, larger inventory and contention. All five repository commands passed. [PR #92](https://github.com/kriegcloud/VidBee/pull/92) merged into the fork at `08cebce34921ccd6ab84a89abcaf9fa1bc87322b`.
 
 ## Steps
 
@@ -24,8 +24,8 @@ The [source map](../../explorations/party-face-recognition/BRIEF.md#map) identif
 | 6 | Connect automatic ingestion and explicit backlog processing. Add progress, low priority, playback and transcription throttling, pause, resume and recovery. Reconcile the full isolated inventory and measure contention for A4 and A6. | done [evidence](history/2026-12-25-validation.md) |
 | 7 | Verify disable, re-enable, individual forget and confirmed index deletion. Test interrupted cleanup and restart without restoring deleted data for A7. | done [evidence](history/2026-12-25-validation.md) |
 | 8 | Exercise the complete workflow in the isolated Linux package. Capture A8 evidence with build identity, offline inference, real restart, long videos, full-library counts, performance and review outcomes. | done [evidence](history/2026-12-25-validation.md) |
-| 9 | Run A9 checks, review all evidence against the specification, resolve failures and verify merges before recording completion. | doing [evidence](history/2026-12-25-validation.md) |
+| 9 | Run A9 checks, review all evidence against the specification, resolve failures and verify merges before recording completion. | done [evidence](history/2026-12-25-validation.md) |
 
 ## Choices and evidence
 
-The [scope ruling](../../explorations/party-face-recognition/decisions/2026-12-25-first-milestone.md) keeps the full desktop feature in the first milestone. Model selection, match thresholds, sampling intervals and concurrency remain engineering choices to substantiate during implementation. Record measurements, limitations and blockers in dated history files and link them from the relevant status cells.
+The [scope ruling](../../explorations/party-face-recognition/decisions/2026-12-25-first-milestone.md) keeps the full desktop feature in the first milestone. Calibration favored fewer false matches. The manual identification path remains important for ambiguous photos, and a closer scan recovered a brief visit between default samples. Keeping Pause in place prevents new arrivals from moving Scan under the pointer. The [validation record](history/2026-12-25-validation.md) separates local calibration from packaged evidence. Installation, production release and agent controls remain outside this milestone.

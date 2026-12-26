@@ -75,3 +75,7 @@ The integrated check passed, and all 993 Parties tests passed across 57 files. A
 All five required commands exited successfully. The full `bun run test` used `TMPDIR=/tmp` and `BUN_TMPDIR=/tmp` for disposable databases after timeouts on the inherited disk-backed directory. No timeout or assertion was relaxed. The run passed 993 Parties tests, 181 startup tests, 4,335 transport tests, 55 services tests, 91 foundation Vitest cases, all 31 workspace tasks and the 1,352-test desktop integration stage. The final subscription report was complete with 47 probes and zero killed. Some suites report skips, including eight reader cases, client-specific database and subscriptions cases and three browser-capture cases.
 
 `bun run check` passed with warnings, including extra plural keys. `bun run deps:check`, `bun run port:check` and `bun run packets:check` passed. No deployed profile was opened. The Linux build covers this branch before the fork later added separate discovery dependencies in PR #91.
+
+## Merge verification
+
+[Implementation PR #92](https://github.com/kriegcloud/VidBee/pull/92) merged at `08cebce34921ccd6ab84a89abcaf9fa1bc87322b`. Fetching the fork confirmed that main contains the verified head `4646964f46d8f719e8e4321ec9e27c771736504b`. The merged tree matched the local merge preview. GitHub reported a neutral CodeRabbit result and no failing or pending checks. The passing build and test evidence above comes from the local runs.
