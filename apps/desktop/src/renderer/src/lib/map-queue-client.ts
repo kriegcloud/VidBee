@@ -124,9 +124,18 @@ const poll = async (): Promise<void> => {
     polling = false
     if (underWay()) {
       timer = setTimeout(() => void poll(), ACTIVE_POLL_MS)
-    } else if (MutableHashSet.size(listeners) > 0) {
+    } else if (MutableHashSet.size(listeners) > 0 && !document.hidden) {
       timer = setTimeout(() => void poll(), IDLE_POLL_MS)
     }
+  }
+}
+
+/** Only the idle poll rests while the window is hidden; a run under way is followed to its end. */
+const onVisibilityChange = (): void => {
+  if (!document.hidden) {
+    void poll()
+  } else if (!underWay()) {
+    clearTimeout(timer)
   }
 }
 
@@ -153,11 +162,16 @@ const control = async (input: MapQueueChange): Promise<void> => {
 const subscribe = (listener: () => void): (() => void) => {
   MutableHashSet.add(listeners, listener)
   if (MutableHashSet.size(listeners) === 1) {
+    document.addEventListener('visibilitychange', onVisibilityChange)
     void poll()
   }
   return () => {
     MutableHashSet.remove(listeners, listener)
-    if (MutableHashSet.size(listeners) === 0 && !underWay()) {
+    if (MutableHashSet.size(listeners) > 0) {
+      return
+    }
+    document.removeEventListener('visibilitychange', onVisibilityChange)
+    if (!underWay()) {
       clearTimeout(timer)
     }
   }

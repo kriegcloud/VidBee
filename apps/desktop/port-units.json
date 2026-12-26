@@ -2954,6 +2954,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-extension-connected.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-extension-cookie-connection.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",
@@ -2987,6 +2993,12 @@
       "file": "apps/desktop/src/renderer/src/hooks/use-row-thumbnail.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/row-date-format.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
       "environments": ["web"]
     },
     {
