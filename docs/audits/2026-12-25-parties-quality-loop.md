@@ -15,8 +15,8 @@ screen, profile or running application.
 | | |
 | --- | --- |
 | Base | `main` `de5566f9` |
-| Merged | #86 as `9000b373`, on 26 December |
-| Last code commit | `7b6a164c`, in a follow-up pull request |
+| Merged | #86 as `9000b373` and #88 as `c07891c5`, on 26 December |
+| Last code commit | `7b6a164c`, in #88 |
 | Rounds | 3 of a budget of 3, then two more readers for the last fixes and the merge |
 | Waivers | none |
 | Required findings open | 0 |
@@ -61,13 +61,21 @@ A second reader then read every file that both sides of the merge had changed, t
 fixes that had no second reader until then: the paste warning, the posts of a relinked account, the
 Posts tab and the name limit. The reader found nothing required and one small gap. Agents that wait for
 library events did not hear of an answer to an uncertain source. That was so on `main` before, but
-since this work one answer can cover many files. It is fixed and has a test. No second reader has seen
-this last change.
+since this work one answer can cover many files. It is fixed in #88 and has a test. Codex reviewed #88
+and found nothing.
 
 The packaged journeys `parties`, `foundation`, `bindings`, `curation` and `pilot` passed on r5 and r6.
-#86 was merged before the complete gate had run on its last commit. The gate ran afterwards on the
-follow-up branch, which is that `main` with the last change, and its pull request has the receipts. On
-r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
+#86 and #88 were merged before the complete gate had run on their last commits. It ran afterwards on
+`4476f0c4`, whose files are the same as those of `c07891c5`, and found two sets of outdated test
+expectations. The application was right in both cases:
+
+- Five recordings of `rename_party` and `find_parties`, made in #84, still had the answers from before
+  #86: without the new counts and gaps, and with `partial` set for a party that lacks nothing.
+- The packaged `foundation` comparison expected a reset of the settings to send no event. Since #84 a
+  reset tells every open window. The comparison now requires exactly that event.
+
+A last pull request corrects both. It changes no application code and has the receipts of the complete
+gate. On r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
 player of the viewer. The cause was a focus fix from #86. It is repaired and has its own test.
 
 One lane ends red on this workstation, on this branch and on an untouched `main` `de5566f9`. Every
