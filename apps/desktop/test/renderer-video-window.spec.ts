@@ -419,6 +419,30 @@ describe("the list of a video window", () => {
     expect(shown.every((state) => state === shown[0] || state.status === "ready")).toBe(true);
   });
 
+  it("still measures a changed video when the list is read again before its answer came", async () => {
+    disk = [clip("a"), clip("b")];
+    await read(folderSource());
+    const answers = hold<ReadonlyArray<LocalVideoFacts>>();
+    client.probe = vi.fn(answers.ask);
+    const refresh = () =>
+      act(async () => {
+        library.refresh();
+        await everythingDone();
+      });
+    disk = [clip("a", { size: 2 }), clip("b")];
+    await refresh();
+    await refresh();
+    expect(probed()).toEqual([[pathOf("a")], [pathOf("a")]]);
+
+    // The answer to the read that ended early counts for nothing.
+    await answers.give(0, [{ ...measure(clip("a")), width: 10 }]);
+    expect(videoOf("a").facts).not.toMatchObject({ width: 10 });
+    await answers.give(0, [{ ...measure(clip("a")), width: 20 }]);
+    expect(videoOf("a").facts).toMatchObject({ width: 20 });
+    await refresh();
+    expect(probed()).toHaveLength(2);
+  });
+
   it("keeps the whole list as it is when nothing changed", async () => {
     await read(folderSource());
     const { videos } = library;

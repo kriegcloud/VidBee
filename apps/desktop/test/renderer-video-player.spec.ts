@@ -1300,6 +1300,21 @@ describe("a video that VidBeep cannot play", () => {
     expect(videoOf(host).paused).toBe(false);
   });
 
+  it("plays a sound file that takes the place of a video whose picture was left out", async () => {
+    const { host, update } = await mount({ library: libraryOf([clip("b", { facts: known("b") })]) });
+    await loadMetadata(videoOf(host), 0);
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+    // The player is faster than the measurement, so the facts are still those of the video.
+    await update({ library: libraryOf([clip("b", { facts: known("b"), size: 2 })]) });
+    await loadMetadata(videoOf(host), 0);
+    const facts = { _tag: "Unreadable", path: pathOf("b") } as const;
+    await update({ library: libraryOf([clip("b", { facts, size: 2 })]) });
+    await loadMetadata(videoOf(host), 0);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector(".lucide-music")).not.toBeNull();
+    expect(videoOf(host).paused).toBe(false);
+  });
+
   it("says that a video has no picture here when it was listed before it was complete", async () => {
     const { host, update } = await mount();
     const facts = { _tag: "Unreadable", path: pathOf("b") } as const;

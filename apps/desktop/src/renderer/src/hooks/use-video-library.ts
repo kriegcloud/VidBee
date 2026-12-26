@@ -119,6 +119,8 @@ const openSource = (
   let headStart = first === null ? 0 : playerStartMs
   /** The video that did not play. */
   let doubted: string | null = null
+  /** Those whose facts are missing or older than the file. A read that ends early leaves them to the next one. */
+  let outdated = HashSet.empty<string>()
   let secondRead: ReturnType<typeof setTimeout> | undefined
 
   const publish = (next: Listing) => {
@@ -142,7 +144,11 @@ const openSource = (
     const found = list.videos.map((video, place): GalleryVideo => {
       const old = Option.getOrNull(HashMap.get(known, video.path))
       const unchanged = old !== null && sameFile(old, video)
-      if (!(unchanged && old.facts?._tag === 'Known') || video.path === doubted) {
+      if (!unchanged) {
+        outdated = HashSet.add(outdated, video.path)
+      }
+      const isKnown = old?.facts?._tag === 'Known' && !HashSet.has(outdated, video.path)
+      if (!isKnown || video.path === doubted) {
         places.push(place)
       }
       // A changed file keeps its shape until it was measured again.
@@ -209,6 +215,7 @@ const openSource = (
         if (facts._tag === 'Known' || video.facts?._tag !== facts._tag) {
           found[place] = { ...video, facts }
         }
+        outdated = HashSet.remove(outdated, video.path)
       }
       update()
       return measure()
