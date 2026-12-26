@@ -34,6 +34,7 @@ import {
   thirdSchema,
   thirteenthSchema,
   twelfthSchema,
+  twentiethSchema,
 } from "./PartySchema.js";
 import type { FailureCode } from "../../../shared/Parties.model.js";
 
@@ -307,7 +308,9 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 16 || preview ? sixteenthSchema : []),
         ...(current < 17 || preview ? seventeenthSchema : []),
         ...(current < 18 && !preview ? eighteenthSchema : []),
-        ...(preview && current >= 16 ? ["PRAGMA user_version=19"] : nineteenthSchema),
+        // Previews 16 and 17 already hold the rejection table.
+        ...(current < 19 && !(preview && current >= 16) ? nineteenthSchema : []),
+        ...twentiethSchema,
       ];
       yield* write(
         Effect.gen(function* () {

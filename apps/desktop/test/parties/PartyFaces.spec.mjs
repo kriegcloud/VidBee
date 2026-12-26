@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
+import * as S from 'effect/Schema'
 import * as Stream from 'effect/Stream'
 import * as TestClock from 'effect/testing/TestClock'
 import { makeFaceDriver } from '../../src/main/lib/legacy/PartyFaces.driver.js'
@@ -18,6 +19,7 @@ import {
 } from '../../src/main/lib/parties/PartyFaces.js'
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import { FaceCommand, FacePage } from '../../src/shared/PartyFaces.model.js'
 
 const detection = (index, seconds = 0) => ({
   score: 0.96,
@@ -334,6 +336,7 @@ it.live(
 )
 
 const beforeAccountGaps = Effect.fnUntraced(function* (db) {
+  yield* db.exec('DROP TABLE IF EXISTS face_ignore')
   for (const table of ['account_gap', 'forgotten_file', 'correction_name', 'correction_post']) {
     yield* db.exec(`DROP TABLE ${table}`)
   }
@@ -359,7 +362,7 @@ for (const version of [15, 16, 17]) {
         }
         yield* db.exec(`PRAGMA user_version=${version}`)
         yield* db.initialize(false)
-        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(19)
+        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
         expect(
           yield* db.number(
             "SELECT count(*) n FROM pragma_table_info('account') WHERE name='standing'"
@@ -378,6 +381,7 @@ it.effect('adds an empty face index to a v15 historical account database', () =>
   Effect.gen(function* () {
     const { db } = yield* fixture()
     for (const table of [
+      'face_ignore',
       'face_rejection',
       'face_support',
       'face_suggestion',
@@ -390,10 +394,344 @@ it.effect('adds an empty face index to a v15 historical account database', () =>
     yield* beforeAccountGaps(db)
     yield* db.exec('PRAGMA user_version=15')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(19)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
     expect(yield* db.number('SELECT enabled n FROM face_settings')).toBe(0)
     expect(yield* db.number('SELECT count(*) n FROM face_sample')).toBe(0)
     yield* db.validate()
+  })
+)
+
+it.effect('adds an empty ignore list to a reviewed v19 index', () =>
+  Effect.gen(function* () {
+    const { db, command, photo, visits } = yield* fixture()
+    yield* db.exec("INSERT INTO party VALUES('other','Other person','person','other')")
+    yield* command('approve', { ids: [photo.id], partyId: 'p' })
+    yield* command('confirm', { ids: [photo.id], partyId: 'p' })
+    yield* command('reject', { ids: [visits[0].id], partyId: 'other' })
+    const before = yield* command('list')
+    yield* db.exec('DROP TABLE face_ignore')
+    yield* db.exec('PRAGMA user_version=19')
+    yield* db.initialize(false)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
+    expect(yield* command('list')).toEqual(before)
+    expect((yield* command('list', { queue: 'ignored' })).total).toBe(0)
+    expect(yield* db.number('SELECT count(*) n FROM face_rejection')).toBe(1)
+    expect(yield* db.number('SELECT count(*) n FROM face_support')).toBe(1)
+    yield* db.validate()
+  })
+)
+
+const listed = (page) => page.rows.map((row) => row.id).sort()
+
+/** Add published faces straight to the index: `count` faces spread evenly over `files` new photos. */
+const addFaces = Effect.fnUntraced(function* (db, { name, count, files, cluster }) {
+  const seq = 'WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM seq WHERE n+1<?)'
+  yield* db.exec(
+    `${seq} INSERT INTO content(id,kind,sha) SELECT ?||'-'||n,'image',?||'-'||n FROM seq`,
+    files,
+    name,
+    name
+  )
+  yield* db.exec(
+    `${seq} INSERT INTO occurrence(id,item_id,path,stamp,saved)
+    SELECT ?||'-'||n,?||'-'||n,?||'-'||n,'stamp',0 FROM seq`,
+    files,
+    name,
+    name,
+    name
+  )
+  yield* db.exec(
+    `${seq} INSERT INTO face_job(item_id,state,ticket) SELECT ?||'-'||n,'complete','done' FROM seq`,
+    files,
+    name
+  )
+  yield* db.exec(
+    `${seq} INSERT INTO face_sample(id,item_id,seconds,box,score,crop,vector,cluster)
+    SELECT ?||'-face-'||n,?||'-'||(n%CAST(? AS INTEGER)),0,'['||n||']',0.9,'ZmFjZQ==','[]',coalesce(?,?||'-face-'||n) FROM seq`,
+    count,
+    name,
+    name,
+    files,
+    cluster ?? null,
+    name
+  )
+})
+
+it.effect('separates the review queues and counts faces and distinct files in each', () =>
+  Effect.gen(function* () {
+    const { command, photo, visits } = yield* fixture()
+    const ids = visits.map((row) => row.id)
+    const all = yield* command('list')
+    const single = all.rows.find((row) => row.id !== photo.id && !ids.includes(row.id))
+    const queue = (name, input) => command('list', { queue: name, ...input })
+    expect(all).toMatchObject({ total: 4, totalFiles: 2 })
+    expect(yield* queue('unassigned')).toMatchObject({ total: 4, totalFiles: 2 })
+    const group = yield* queue('groups')
+    expect(group).toMatchObject({ total: 3, totalFiles: 2 })
+    expect(listed(group)).toEqual([photo.id, ...ids].sort())
+    for (const name of ['suggestions', 'ignored', 'confirmed', 'references']) {
+      expect(yield* queue(name)).toMatchObject({ total: 0, totalFiles: 0, rows: [] })
+    }
+    yield* command('approve', { ids: [photo.id], partyId: 'p' })
+    expect(listed(yield* queue('suggestions'))).toEqual([...ids].sort())
+    expect(yield* queue('suggestions', { partyId: 'p' })).toMatchObject({ total: 2, totalFiles: 1 })
+    expect((yield* queue('suggestions', { partyId: 'q' })).total).toBe(0)
+    expect(listed(yield* queue('unassigned'))).toEqual([...ids, single.id].sort())
+    // A suggested face is no longer unnamed, so nothing recurs without a name.
+    expect((yield* queue('groups')).total).toBe(0)
+    expect(listed(yield* queue('references', { partyId: 'p' }))).toEqual([photo.id])
+    // An approved example is not a confirmed appearance.
+    expect((yield* queue('confirmed')).total).toBe(0)
+    yield* command('confirm', { ids: [ids[0]], partyId: 'p' })
+    expect(listed(yield* queue('confirmed', { partyId: 'p' }))).toEqual([ids[0]])
+    expect((yield* queue('confirmed', { partyId: 'q' })).total).toBe(0)
+    expect((yield* command('list')).total).toBe(4)
+  })
+)
+
+it.effect('assigns 11 of a 12 face group and leaves the excluded face in review', () =>
+  Effect.gen(function* () {
+    const { db, command } = yield* fixture()
+    yield* addFaces(db, { name: 'mixed', count: 12, files: 2, cluster: 'mixed-face-0' })
+    const mixed = (page) => page.rows.filter((row) => row.groupId === 'mixed-face-0')
+    const group = mixed(yield* command('list', { queue: 'groups' }))
+    expect(group).toHaveLength(12)
+    expect(new Set(group.map((row) => row.itemId)).size).toBe(2)
+    const [excluded, ...kept] = group.map((row) => row.id)
+    yield* command('assign', { ids: kept, partyId: 'p' })
+    expect(yield* command('list', { partyId: 'p' })).toMatchObject({ total: 11, totalFiles: 2 })
+    expect(mixed(yield* command('list', { queue: 'unassigned' })).map((row) => row.id)).toEqual([
+      excluded
+    ])
+    expect(mixed(yield* command('list', { queue: 'groups' }))).toEqual([])
+    expect(yield* db.number('SELECT count(*) n FROM appearance')).toBe(0)
+    expect(yield* db.number('SELECT count(*) n FROM face_sample WHERE approved=1')).toBe(0)
+  })
+)
+
+it.effect('counts 1,308 faces while a page and a command stay at the 48 loaded ones', () =>
+  Effect.gen(function* () {
+    const { db, command } = yield* fixture()
+    yield* addFaces(db, { name: 'bulk', count: 1304, files: 100 })
+    const list = (input) => command('list', { queue: 'unassigned', ...input })
+    const first = yield* list()
+    expect(first).toMatchObject({ total: 1308, totalFiles: 102 })
+    expect(first.rows).toHaveLength(48)
+    const second = yield* list({ offset: 48 })
+    expect(second).toMatchObject({ total: 1308, totalFiles: 102 })
+    expect(new Set([...first.rows, ...second.rows].map((row) => row.id)).size).toBe(96)
+    expect((yield* list({ offset: 1296 })).rows).toHaveLength(12)
+    yield* command('ignore', { ids: listed(first) })
+    expect((yield* list()).total).toBe(1260)
+    const ignored = yield* command('list', { queue: 'ignored', limit: 500 })
+    expect(listed(ignored)).toEqual(listed(first))
+    // The two totals follow the filter, not the page.
+    const files = new Set(first.rows.map((row) => row.itemId)).size
+    expect(yield* command('list', { queue: 'ignored', limit: 1 })).toMatchObject({
+      total: 48,
+      totalFiles: files
+    })
+  })
+)
+
+it.effect('refuses 501 faces, an unknown queue and a page without its file count', () =>
+  Effect.gen(function* () {
+    const decode = S.decodeUnknownEffect(FaceCommand)
+    const request = (length) => ({
+      action: 'ignore',
+      revision: 1,
+      ids: Array.from({ length }, (_, n) => `face-${n}`)
+    })
+    expect((yield* decode(request(500))).ids).toHaveLength(500)
+    yield* Effect.flip(decode(request(501)))
+    yield* Effect.flip(decode({ action: 'list', queue: 'everything' }))
+    const { command } = yield* fixture()
+    const page = yield* command('list')
+    expect(S.is(FacePage)(page)).toBe(true)
+    const { totalFiles: _, ...older } = page
+    expect(S.is(FacePage)(older)).toBe(false)
+  })
+)
+
+it.effect('ignores and restores selected faces without touching identity decisions', () =>
+  Effect.gen(function* () {
+    const { db, command, photo, visits, storage } = yield* fixture()
+    const [first, second] = visits.map((row) => row.id)
+    yield* db.exec("INSERT INTO party VALUES('other','Other person','person','other')")
+    yield* command('approve', { ids: [photo.id], partyId: 'p' })
+    yield* command('confirm', { ids: [photo.id], partyId: 'p' })
+    yield* command('reject', { ids: [first], partyId: 'other' })
+    const single = (yield* command('list', { unnamedOnly: true })).rows[0].id
+    const before = yield* command('list')
+    const evidence = Effect.fnUntraced(function* (store) {
+      const tables = ['face_sample', 'face_suggestion', 'face_rejection', 'face_support']
+      const found = []
+      for (const table of [...tables, 'appearance', 'answer_version', 'gallery']) {
+        const columns = yield* store.rows(
+          S.Struct({ name: S.String }),
+          'SELECT name FROM pragma_table_info(?)',
+          table
+        )
+        const row = columns.map(({ name }) => `quote("${name}")`).join('||')
+        found.push(
+          yield* store.rows(S.Struct({ v: S.String }), `SELECT ${row} v FROM ${table} ORDER BY v`)
+        )
+      }
+      return found
+    })
+    const untouched = yield* evidence(db)
+    yield* command('ignore', { ids: [first, single] })
+    expect(yield* evidence(db)).toEqual(untouched)
+    const ignored = yield* command('list', { queue: 'ignored' })
+    expect(listed(ignored)).toEqual([first, single].sort())
+    // An ignored suggestion still names its person.
+    expect(ignored.rows.find((row) => row.id === first)).toMatchObject({
+      partyId: 'p',
+      suggested: true
+    })
+    expect(listed(yield* command('list', { queue: 'ignored', partyId: 'p' }))).toEqual([first])
+    expect(listed(yield* command('list'))).toEqual([photo.id, second].sort())
+    expect(listed(yield* command('list', { partyId: 'p' }))).toEqual([photo.id, second].sort())
+    expect(listed(yield* command('list', { queue: 'suggestions' }))).toEqual([second])
+    expect((yield* command('list', { unnamedOnly: true })).total).toBe(0)
+
+    storage.close()
+    const reopened = yield* storage.open
+    const again = Effect.fnUntraced(function* (action, input = {}) {
+      const revision = yield* reopened.number('SELECT revision n FROM face_settings')
+      return yield* faceCommand(reopened, { action, revision, ...input })
+    })
+    expect(listed(yield* again('list', { queue: 'ignored' }))).toEqual([first, single].sort())
+    yield* again('restore', { ids: [single] })
+    expect(listed(yield* again('list', { queue: 'ignored' }))).toEqual([first])
+    yield* again('ignore', { ids: [single, second] })
+    yield* again('restore', { ids: [first, single, second] })
+    expect((yield* again('list', { queue: 'ignored' })).total).toBe(0)
+    expect((yield* again('list')).rows).toEqual(before.rows)
+    expect(yield* evidence(reopened)).toEqual(untouched)
+  })
+)
+
+it.effect('writes nothing when any selected face cannot be ignored, restored or reviewed', () =>
+  Effect.gen(function* () {
+    const { db, command, photo, visits } = yield* fixture()
+    const [first, second] = visits.map((row) => row.id)
+    yield* command('assign', { ids: [photo.id], partyId: 'p' })
+    const refused = Effect.fnUntraced(function* (code, action, input) {
+      const revision = yield* db.number('SELECT revision n FROM face_settings')
+      const count = yield* db.number('SELECT count(*) n FROM face_ignore')
+      expect((yield* Effect.flip(command(action, input))).code).toBe(code)
+      expect(yield* db.number('SELECT revision n FROM face_settings')).toBe(revision)
+      expect(yield* db.number('SELECT count(*) n FROM face_ignore')).toBe(count)
+    })
+    const stale = yield* db.number('SELECT revision n FROM face_settings')
+    // The valid face comes first, so a partial write would show.
+    yield* refused('invalid', 'ignore', { ids: [first, photo.id] })
+    yield* refused('missing', 'ignore', { ids: [first, 'gone'] })
+    yield* refused('invalid', 'ignore', {})
+    yield* refused('invalid', 'ignore', { itemId: 'b' })
+    yield* command('ignore', { ids: [first, first] })
+    yield* refused('changed', 'ignore', { ids: [second], revision: stale })
+    yield* refused('changed', 'restore', { ids: [first], revision: stale })
+    yield* refused('changed', 'restore', { ids: [first], revision: undefined })
+    yield* refused('invalid', 'restore', { ids: [first, second] })
+    yield* refused('invalid', 'ignore', { ids: [second, first] })
+    // An ignored face must be restored before any identity decision.
+    for (const action of ['assign', 'approve', 'confirm', 'reject', 'correct']) {
+      yield* refused('invalid', action, { ids: [first], partyId: 'p' })
+    }
+    yield* command('disable')
+    yield* refused('invalid', 'restore', { ids: [first] })
+    expect(listed(yield* command('list', { queue: 'ignored' }))).toEqual([first])
+    yield* command('enable')
+    yield* command('restore', { ids: [first] })
+    expect((yield* command('list', { queue: 'ignored' })).total).toBe(0)
+  })
+)
+
+it.effect('confirms only selected files and corrects several last supports at once', () =>
+  Effect.gen(function* () {
+    const { db, command, photo, visits } = yield* fixture()
+    const [first, second] = visits.map((row) => row.id)
+    const both = [photo.id, first]
+    const verdicts = () => db.number("SELECT count(*) n FROM appearance WHERE verdict='appears'")
+    yield* command('assign', { ids: [...both, second], partyId: 'p' })
+    yield* command('confirm', { ids: [photo.id], partyId: 'p' })
+    const confirmed = yield* command('list', { queue: 'confirmed', partyId: 'p' })
+    expect(listed(confirmed)).toEqual([photo.id])
+    yield* command('confirm', { ids: [first], partyId: 'p' })
+    expect(yield* verdicts()).toBe(2)
+    // Without an answer to the last-support question nothing changes, not even for the first face.
+    expect((yield* Effect.flip(command('correct', { ids: both }))).code).toBe('conflict')
+    expect((yield* command('list', { partyId: 'p' })).total).toBe(3)
+    yield* command('correct', { ids: both, decision: 'keep' })
+    expect(yield* verdicts()).toBe(2)
+    expect(listed(yield* command('list', { partyId: 'p' }))).toEqual([second])
+    yield* db.exec('DELETE FROM appearance')
+    yield* db.exec('DELETE FROM answer_version')
+    yield* command('confirm', { ids: both, partyId: 'p' })
+    yield* command('correct', { ids: both, decision: 'review' })
+    expect(yield* verdicts()).toBe(0)
+    expect(yield* db.number('SELECT count(*) n FROM gallery')).toBe(0)
+  })
+)
+
+it.effect('surfaces a new sighting of an ignored guest and keeps the old ones hidden', () =>
+  Effect.gen(function* () {
+    const { db, command, photo, visits, scan } = yield* fixture()
+    const ids = [photo.id, ...visits.map((row) => row.id)]
+    yield* command('ignore', { ids })
+    const sight = Effect.fnUntraced(function* (id) {
+      yield* db.exec("INSERT INTO content(id,kind,sha) VALUES(?,'image',?)", id, id)
+      yield* db.exec(
+        "INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES(?,?,?,'stamp',1)",
+        id,
+        id,
+        id
+      )
+      yield* queueFaces(db)
+      expect(yield* scan).toBe(true)
+    })
+    const files = (page) => page.rows.map((row) => row.itemId).sort()
+    yield* sight('new-1')
+    expect(files(yield* command('list', { queue: 'unassigned' }))).toEqual(['b', 'new-1'])
+    // Ignored members do not make a group recur, but a second visible sighting does.
+    expect((yield* command('list', { queue: 'groups' })).total).toBe(0)
+    yield* sight('new-2')
+    expect(files(yield* command('list', { queue: 'groups' }))).toEqual(['new-1', 'new-2'])
+    yield* command('deep', { itemId: 'b' })
+    expect(yield* scan).toBe(true)
+    expect(listed(yield* command('list', { queue: 'ignored' }))).toEqual([...ids].sort())
+  })
+)
+
+it.effect('drops ignored state with its file or the index and keeps parties and verdicts', () =>
+  Effect.gen(function* () {
+    const { db, command, photo, visits, storage } = yield* fixture()
+    const [first, second] = visits.map((row) => row.id)
+    yield* command('confirm', { ids: [first], partyId: 'p' })
+    yield* command('ignore', { ids: [photo.id, second] })
+    const eligible = Effect.gen(function* () {
+      const source = yield* PartyCurationSource
+      return (yield* source.snapshot('p')).sources.map((item) => item.itemId)
+    }).pipe(Effect.provide(curationSource({ db, files: { inspect } })))
+    const curated = yield* eligible
+    expect(curated).not.toContain(photo.itemId)
+    yield* command('restore', { ids: [photo.id] })
+    expect(yield* eligible).toEqual(curated)
+    yield* command('ignore', { ids: [photo.id] })
+    yield* db.exec('DELETE FROM content WHERE id=?', photo.itemId)
+    expect(listed(yield* command('list', { queue: 'ignored' }))).toEqual([second])
+    yield* storage.backup
+    yield* command('delete', { confirmed: true })
+    expect(yield* db.number('SELECT count(*) n FROM face_ignore')).toBe(0)
+    yield* storage.restore()
+    const reopened = yield* storage.open
+    expect(yield* reopened.number('SELECT count(*) n FROM face_ignore')).toBe(0)
+    expect(yield* reopened.number('SELECT count(*) n FROM party')).toBe(2)
+    expect(
+      yield* reopened.number("SELECT count(*) n FROM appearance WHERE verdict='appears'")
+    ).toBe(1)
   })
 )
 
