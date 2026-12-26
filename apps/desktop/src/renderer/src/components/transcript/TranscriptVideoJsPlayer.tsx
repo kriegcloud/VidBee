@@ -17,6 +17,7 @@ import type {
 } from '@renderer/store/transcript-playback'
 import { useMedia } from '@videojs/react'
 import { Audio, AudioPlayer, AudioSkin, usePlayer as useAudioPlayer } from '@videojs/react/audio'
+import { I18nProvider } from '@videojs/react/i18n'
 import { usePlayer as useVideoPlayer, Video, VideoPlayer, VideoSkin } from '@videojs/react/video'
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
@@ -667,12 +668,14 @@ export function TranscriptVideoJsPlayer({
               thumbnail={thumbnail}
               title={title}
             />
-            <AudioSkin className="transcript-audio-skin w-full shrink-0">
-              <Audio aria-label={title} preload="metadata">
-                {mediaSource}
-                {captions}
-              </Audio>
-            </AudioSkin>
+            <I18nProvider>
+              <AudioSkin className="transcript-audio-skin w-full shrink-0">
+                <Audio aria-label={title} preload="metadata">
+                  {mediaSource}
+                  {captions}
+                </Audio>
+              </AudioSkin>
+            </I18nProvider>
           </div>
           <AudioClockBridge onSeekReady={onSeekReady} onTime={onTime} />
           <AudioErrorBridge onError={handlePlaybackError} />
@@ -692,12 +695,15 @@ export function TranscriptVideoJsPlayer({
   return (
     <TranscriptPlayerFrame aspectRatio={videoAspect} chrome={chrome} relative>
       <VideoPlayer key={`${src}:${playbackAttempt}`}>
-        <VideoSkin className="h-full min-h-0 w-full">
-          <Video aria-label={title} playsInline preload="metadata">
-            {mediaSource}
-            {captions}
-          </Video>
-        </VideoSkin>
+        {/* The control names follow the document language, which i18n.ts keeps equal to the app's. */}
+        <I18nProvider>
+          <VideoSkin className="h-full min-h-0 w-full">
+            <Video aria-label={title} playsInline preload="metadata">
+              {mediaSource}
+              {captions}
+            </Video>
+          </VideoSkin>
+        </I18nProvider>
         <VideoAspectBridge onAspectRatio={handleAspectRatio} />
         <VideoClockBridge onSeekReady={onSeekReady} onTime={onTime} />
         <VideoErrorBridge onError={handlePlaybackError} />

@@ -419,7 +419,8 @@ exports.usePlayer = () => ({ player: { dispose: () => push("video:dispose"), on:
 exports.useMedia = () => ({});
 exports.Audio = () => null;
 exports.AudioPlayer = ({ children }) => children;
-exports.AudioSkin = () => null;`,
+exports.AudioSkin = () => null;
+exports.I18nProvider = ({ children }) => children;`,
   "tanstack-router-stub":
     'exports.useNavigate = () => () => undefined; exports.useRouterState = (input) => { const state = { location: { pathname: "/" } }; if (input instanceof Function) return input(state); if (input && input.select instanceof Function) return input.select(state); return state; };',
 };
@@ -631,7 +632,7 @@ export const loadBaseVideoJsReaders = async (): Promise<Record<string, (...args:
 const fakeVideoJsStubCjs = `
 const React = require("react");
 const push = (label) => globalThis.__videoJsTrace?.push(label);
-exports.VideoPlayer = exports.AudioPlayer = ({ children }) => children;
+exports.VideoPlayer = exports.AudioPlayer = exports.I18nProvider = ({ children }) => children;
 exports.VideoSkin = exports.AudioSkin = ({ children }) => React.createElement("div", {}, children);
 exports.Video = exports.Audio = ({ children }) => React.createElement("div", {}, children);
 exports.usePlayer = (selector) => {
