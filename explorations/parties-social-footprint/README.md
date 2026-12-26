@@ -4,7 +4,7 @@ title: Parties account discovery and review
 description: Decisions and research for offline review through selected friend sharing.
 status: graduated
 stage: graduated
-next: "Follow goals/parties-offline-review for implementation, verification and workstation delivery."
+next: "Use the delivered review workflow. Revisit D11 only for a measured gap."
 ---
 
 # Parties account discovery and review
@@ -22,6 +22,9 @@ The [first delivery](BRIEF.md) has no blocking questions. Benjamin's later
 The [adapter research](research/01-adapter-boundaries.md) records evidence
 limits and the reasons for deferring additional providers.
 
+The [delivery record](../../goals/parties-offline-review/history/2026-12-26-delivery.md)
+links the source checks, packaged verification and workstation install.
+
 ## Trail
 
 - 2026-12-25 — Checked account corrections against the store test. Linking a current profile leaves the previous correction available to Undo. Opened the question of reversing an acceptance.
@@ -34,3 +37,4 @@ limits and the reasons for deferring additional providers.
 - 2026-12-25 — Benjamin chose [separate review for a matching former handle](decisions/2026-12-25-former-handle-review.md). All other eligible rows can proceed.
 - 2026-12-25 — Benjamin [confirmed the brief](decisions/2026-12-25-offline-brief-confirmation.md) and asked to keep the plan open. No goal or implementation.
 - 2026-12-26 — Benjamin [requested delivery](CAPTURE.md). Graduated to [parties-offline-review](../../goals/parties-offline-review/SPEC.md) with the confirmed first slice and the remaining agreed stages.
+- 2026-12-26 — [PR 113](https://github.com/kriegcloud/VidBee/pull/113) delivered all seven stages. Verified the merged package and installed it for the next workstation launch.

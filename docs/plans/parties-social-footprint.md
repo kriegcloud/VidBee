@@ -1,15 +1,16 @@
 # Parties account discovery and sharing
 
-**Action plan · 17 decisions recorded · [Delivery and verification](../../goals/parties-offline-review/PLAN.md)**
+**Delivered · 17 decisions recorded · [Completed plan](../../goals/parties-offline-review/PLAN.md) · [Verification](../../goals/parties-offline-review/history/2026-12-26-delivery.md)**
 
 Benjamin [confirmed the offline review brief](../../explorations/parties-social-footprint/BRIEF.md)
 on December 25 and [activated delivery](../../explorations/parties-social-footprint/CAPTURE.md)
 on December 26. The [follow-up decisions](../../explorations/parties-social-footprint/README.md#trail)
 record the correction flow and the packaged check. See the
 [adapter limits](../../explorations/parties-social-footprint/research/01-adapter-boundaries.md)
-for supported fields and coverage.
+for supported fields and coverage. The [desktop guide](../party-account-review.md)
+explains how to review, correct and share selected records.
 
-Start with offline review. Follow it with participant imports, Discord and
+The seven stages cover offline review, participant imports, Discord and
 GitHub connections, bounded discovery, ranking, the Sigma graph and live
 sharing. External search and paid extraction depend on a measured gap.
 
@@ -29,14 +30,14 @@ in [the original linking decision](party-library/00-status.md#d5--link-accounts-
 The earlier [publisher study](../../explorations/party-media-discovery/README.md)
 stays parked.
 
-**Library baseline.** The [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts)
-now migrates through version 23. Websites came in version 20,
-[face review](../../goals/party-face-review/SPEC.md) in version 21 and
-[whole visits for faces](../audits/2026-12-26-party-faces-review.md) in version 23.
-[Version 15](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L823-L828)
-distinguishes former handles from current accounts. [Version 17](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L880-L896)
+**Library baseline.** The [store](https://github.com/kriegcloud/VidBee/blob/17e6c121b6140f50aad37539ae0c4f947e4952a5/apps/desktop/src/main/lib/parties/PartyStore.ts)
+in the delivered build migrates through version 22, following Websites
+in version 20 and [face review](../../goals/party-face-review/SPEC.md) in version 21.
+[Version 15](https://github.com/kriegcloud/VidBee/blob/17e6c121b6140f50aad37539ae0c4f947e4952a5/apps/desktop/src/main/lib/parties/PartySchema.ts#L823-L828)
+distinguishes former handles from current accounts. [Version 17](https://github.com/kriegcloud/VidBee/blob/17e6c121b6140f50aad37539ae0c4f947e4952a5/apps/desktop/src/main/lib/parties/PartySchema.ts#L880-L896)
 records the accounts and posts needed to undo a restored name.
 Version 22 adds account review, sharing selections and history for known captions and comments.
+Version 23 came after this delivery. It joins [whole visits for faces](../audits/2026-12-26-party-faces-review.md).
 Preserve historical accounts, their files and their existing correction
 actions. Retiring a linked account keeps its ownership. Unlink removes it.
 The one-at-a-time decision in D13 concerns current profile acceptances.
@@ -44,17 +45,16 @@ The existing Undo for a batch of former names remains separate.
 
 ## First delivery · offline review
 
-**Locked by Benjamin (D1–D4, D13–D16).** Start with a persistent offline
-review for saved unclaimed profiles and pasted profile URLs. Today the owner
-can already select both, preview their combined effect and apply a link. The
-new value is being able to leave, return, explain a suggestion, dismiss it once,
-and recover a decision after a restart.
+**Locked by Benjamin (D1–D4, D13–D16).** The original Accounts screen let
+the owner select saved profiles and pasted URLs, preview their combined
+effect and apply a link. Offline review adds explanations and saves
+decisions so the owner can leave and return after a restart.
 
-| Step | Reuse in this checkout | Proposed addition |
+| Step | Existing behavior and code | Review requirements |
 | --- | --- | --- |
 | Select a Party and open Accounts | [PartyAccounts](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.tsx) and [revision-aware reads](../../apps/desktop/src/renderer/src/pages/parties/PartyQueries.ts) | Put **Discover accounts** beside **Add links**. Show unfinished reviews without starting any jobs. |
 | Choose inputs | [Offline URL parsing](../../apps/desktop/src/shared/PartySourceUrls.model.ts), [batch rules](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.model.ts) and [ResolveAccounts](../../apps/desktop/src/shared/Parties.rpc.ts) | Retain who supplied each input. Use the current limit of 100 URLs, 2,048 characters each. Show invalid, duplicate, ambiguous, already linked and conflicting rows individually. |
-| Save the review | [Parties models](../../apps/desktop/src/shared/Parties.model.ts), [library schema](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L17) and [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts) | Model run, seeds, evidence versions and origins, candidate support, contradictions and decisions before services. Append migration 22. The existing temporary `discovery` table belongs to file scans. |
+| Save the review | [Parties models](../../apps/desktop/src/shared/Parties.model.ts), [library schema](https://github.com/kriegcloud/VidBee/blob/17e6c121b6140f50aad37539ae0c4f947e4952a5/apps/desktop/src/main/lib/parties/PartySchema.ts#L17) and [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts) | Model run, seeds, evidence versions and origins, candidate support, contradictions and decisions before services. Append migration 22. The existing temporary `discovery` table belongs to file scans. |
 | Decide | [Directory](../../apps/desktop/src/main/lib/parties/PartyDirectory.ts), [session](../../apps/desktop/src/main/lib/parties/PartySession.ts) and [account worker](../../apps/desktop/src/main/lib/legacy/PartyChangeWorker.entry.ts) | Show platform, URL, known ID, reason, contrary evidence and media impact. Accept selected eligible rows through preview and apply. Defer keeps a candidate pending. Reject suppresses it across reruns for this Party. |
 | Return to the library | [Host](../../apps/desktop/src/main/lib/parties/PartyHost.entry.ts) and [operations](../../apps/desktop/src/main/lib/parties/PartyOperations.ts) | Refresh accounts, media and folder assignments through the existing path. Preserve correction history, undo and collection cancellation. Leave mapping, downloads and moves as separate actions. |
 
@@ -62,19 +62,21 @@ and recover a decision after a restart.
 client, draft and library revision, plus candidate and evidence versions. Check
 ownership and contradictions again in the write. Save the decision, account
 change and durable receipt together under one request ID. A retry returns that
-receipt. The current short-lived in-memory receipt alone cannot handle restart.
+receipt. [Review receipts](../../apps/desktop/src/main/lib/parties/PartyDiscovery.ts)
+survive restart in SQLite.
 
 Link previews must use the database connection that holds the temporary file
 scan results. The [worker command](../../apps/desktop/src/main/lib/parties/PartyChangeWorker.model.ts)
-currently carries the draft and revision for commit. Include the candidate IDs
-and versions needed to check the selection in that same write.
+carries the draft and revision for commit. A review also carries the
+[selection](../../apps/desktop/src/shared/PartyDiscovery.model.ts)
+with the IDs and versions needed to check it in that same write.
 
-**Two details matter for mixed batches (D3).** The [current paste helper](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.model.ts#L8-L14)
-removes exact repeats. Keep each input position through review so the owner
-can see which row it duplicates. Only send the eligible selection to preview.
-When two saved accounts share a recycled handle, the [existing picker](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.tsx#L750-L770)
+**Two details matter for mixed batches (D3).** The [original paste helper](https://github.com/kriegcloud/VidBee/blob/9f644939b1aaf2661165cb7e51caa71130348622/apps/desktop/src/renderer/src/pages/parties/PartyAccounts.model.ts#L8-L14)
+removed exact repeats. Review keeps each input position so the owner
+can see which row it duplicates. Only the eligible selection enters preview.
+When two saved accounts share a recycled handle, the [existing picker](https://github.com/kriegcloud/VidBee/blob/9f644939b1aaf2661165cb7e51caa71130348622/apps/desktop/src/renderer/src/pages/parties/PartyAccounts.tsx#L750-L770)
 offers a separate preview by account ID. Preserve that path. A pasted URL
-alone cannot choose between them, as the [split-account test](../../apps/desktop/test/parties/PartyStore.spec.mjs#L949-L961)
+alone cannot choose between them, as the [split-account test](https://github.com/kriegcloud/VidBee/blob/9f644939b1aaf2661165cb7e51caa71130348622/apps/desktop/test/parties/PartyStore.spec.mjs#L949-L961)
 demonstrates.
 
 When only a former handle for this Party matches the pasted URL, keep that
@@ -87,7 +89,7 @@ Follow the existing [owner agent parity decision](../../goals/mcp-agent-parity/S
 Give each new Parties procedure an owner MCP tool using the same Effect schema,
 host operation and preview checks as the window. Extend the
 [procedure-to-tool test](../../apps/desktop/test/mcp-parties.spec.ts).
-The friend's read-only view comes later and uses a separate set of tools.
+The friend's read-only view in step 7 uses a separate set of tools.
 
 **Example.** The owner pastes three valid profile URLs, one invalid URL and an
 account owned by another Party. They select two of the three valid profiles
@@ -99,7 +101,7 @@ still requires a separate correction.
 If one accepted account was a mistake, open **Unlink** from its review
 history and preview that account's current media impact. Leave the other
 accepted links in place. If the owner changed, show the new state and block
-the stale action. After linking a current profile, [Undo can still refer to an earlier transfer](../../apps/desktop/test/parties/PartyStore.spec.mjs#L685-L704).
+the stale action. After linking a current profile, [Undo can still refer to an earlier transfer](https://github.com/kriegcloud/VidBee/blob/9f644939b1aaf2661165cb7e51caa71130348622/apps/desktop/test/parties/PartyStore.spec.mjs#L685-L704).
 Keep it separate from this action.
 After Unlink succeeds, mark the original acceptance **Withdrawn**. Keep it
 in history across restarts and repeat pastes. Reopen only on request or a
@@ -172,7 +174,9 @@ alongside it. Either can be skipped without blocking the next delivery.
 
 Exact versions live in the [root catalog](../../package.json).
 [Desktop](../../apps/desktop/package.json) references the JavaScript packages
-with `catalog:`. Installing a package leaves its feature unimplemented.
+with `catalog:`. The inventory includes libraries for possible future
+adapters. The [adapter study](../../explorations/parties-social-footprint/research/01-adapter-boundaries.md)
+lists the sources available in this delivery.
 
 | Installed on December 25 | Intended use |
 | --- | --- |
@@ -222,7 +226,7 @@ stale previews fail, rejected rows stay suppressed and a mixed batch never
 silently transfers another Party's account. Upgrade a v14 fixture with split
 handles, a v15 fixture with current and historical rows and a v17 fixture
 with a restored name. After upgrading the v17 fixture, verify that
-[Undo returns the name and its posts to the prior account](../../apps/desktop/test/parties/PartyStore.spec.mjs#L2104-L2130).
+[Undo returns the name and its posts to the prior account](https://github.com/kriegcloud/VidBee/blob/9f644939b1aaf2661165cb7e51caa71130348622/apps/desktop/test/parties/PartyStore.spec.mjs#L2104-L2130).
 Exercise forget, recovery, folder refresh and tag refinement.
 Test a mixed paste where one URL matches a former handle. Accepting the
 other rows must leave Restore available and preserve the former account's
@@ -404,10 +408,10 @@ Benjamin chose [“The brief matches. Keep the plan open without starting a goal
 I recommended this because the first delivery covers review, recovery and
 correction before adding imports or network sources.
 
-## Still open
+## Optional extensions
 
-No blocking questions remain for the agreed delivery. These extensions
-depend on evidence from later use.
+The seven agreed stages are complete. These extensions depend on evidence
+from later use.
 
 - Choose later platform adapters and any external provider only after measuring
   what imports, Discord, GitHub and the local tools miss. No spend is planned.
