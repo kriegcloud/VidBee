@@ -1500,6 +1500,11 @@ const mappingQueueRendererSites = [
   { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 89, "invoke") },
   // 2026-12-25 (fix/parties-quality): a party file that cannot be played offers its folder.
   { procedure: "Files.OpenFileLocation", site: anchor(partyViewerSite, 508, "invoke") },
+  // 2026-12-25 (party-external-website-links): a saved website of a party opens in the browser.
+  {
+    procedure: "Files.OpenExternal",
+    site: anchor(`${rendererRoot}pages/parties/PartyWebsites.tsx`, 21, "invoke"),
+  },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,

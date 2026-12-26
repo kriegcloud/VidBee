@@ -356,6 +356,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyWebsites.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyMapAccounts.tsx",
       "partition": "legacy",
       "capability": "parties",
@@ -465,6 +471,12 @@
     },
     {
       "file": "apps/desktop/src/shared/PartyFolders.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyAddresses.model.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "web", "test"]
@@ -8121,6 +8133,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/parties/PartyFaces.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyWebsites.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "test"]

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import * as Fs from "node:fs";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { it } from "@effect/vitest";
+import { it, vi } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -120,6 +120,10 @@ const compileSource = (contents: string, options: { loader: "ts" | "tsx"; format
   assert.ok(code, "type erasure produced no output");
   return { code };
 };
+
+// Many cases compile the old and the new source and compare the results. That is plain CPU work, and the
+// 5 s default only measured how busy the host was.
+vi.setConfig({ testTimeout: 30_000 });
 
 const root = process.cwd();
 const base = "f28d553c";

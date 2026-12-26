@@ -309,6 +309,24 @@ div:has(> .party-page) {
   color: var(--party-dim);
 }
 
+/* A name can be as long as a sentence. The dialog shows it in full. */
+.party-websites {
+  display: flex;
+  gap: 0 0.75rem;
+  padding: 0;
+  margin: 0.25rem 0 0;
+  list-style: none;
+}
+.party-websites button {
+  gap: 0.25rem;
+  max-inline-size: 16rem;
+}
+.party-websites bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Directory */
 .party-directory-heading h1,
 .party-gallery-heading h2 {

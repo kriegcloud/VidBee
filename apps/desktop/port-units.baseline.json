@@ -7328,6 +7328,12 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/parties/PartyWebsites.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/parties/PartyHealthScan.ts",
       "partition": "strict",
       "capability": "parties",
@@ -7575,6 +7581,12 @@
     },
     {
       "file": "apps/desktop/src/shared/PartyFolders.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyAddresses.model.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "web", "test"]

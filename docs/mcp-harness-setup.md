@@ -196,15 +196,40 @@ answer comes at once, so ask again when you need to know, not in a tight loop. A
 `gap` means that events were lost, for example after a restart. It names the
 tools that read the present state.
 
-## Design servers in this repository
+## Agent settings in this repository
 
-Separately from VidBee's own server, the repository configures two design servers
-for agents that open it. Neither needs a key or the setup script above.
+Every coding agent that opens and trusts this repository gets the same
+instructions, skills and MCP servers. `scripts/agent-harness.test.mjs` fails when
+the skills or MCP servers differ, or when `.claude/CLAUDE.md` holds more than the
+import of `AGENTS.md`.
 
-| Server | What it does | How it connects |
+| Shared setting | Where to change it | Exception |
 | --- | --- | --- |
-| `ui-skills` | Finds and reads interface skills with `list_skills` and `get_skill` ([UI Skills](https://www.ui-skills.com/llms.txt)) | `https://www.ui-skills.com/mcp`, no sign-in |
-| `paper` | Reads and edits designs on the [Paper](https://paper.design/docs/mcp) canvas | `~/.paper/bin/paper mcp`, installed by Paper Desktop |
+| Instructions | `AGENTS.md` | Claude Code reads `.claude/CLAUDE.md`, which only imports `AGENTS.md` |
+| Skills | `.agents/skills/<name>/SKILL.md` | Claude Code reads `.claude/skills`, a link to that folder |
+| MCP servers | every file in the table below | Antigravity has no file here |
+
+A new skill therefore needs only its folder in `.agents/skills`. Do not add
+skills to another harness folder. `apps/desktop` has the same two folders for its
+own skill.
+
+Trust the folder in each agent first. Until then Codex, Grok, Junie, Kimi Code and
+Muse do not load the repository's MCP servers, Grok, Junie and Muse do not load
+its skills, and Grok does not load `AGENTS.md`.
+
+Start Claude Code at the root of the repository or worktree. In a subfolder it
+treats `AGENTS.md` as an external import and can leave it out without a message.
+
+Cursor Agent prefers a skill in your home folder over a repository skill with the
+same name. If it shows the wrong one, look in the `skills` folder of `~/.agents`,
+`~/.claude`, `~/.codex`, `~/.cursor` and `~/.grok`.
+
+### MCP servers
+
+Separately from VidBee's own server, the repository configures `ui-skills`, which
+finds and reads interface skills with `list_skills` and `get_skill`
+([UI Skills](https://www.ui-skills.com/llms.txt)). It connects to
+`https://www.ui-skills.com/mcp` and needs no key, sign-in or setup script.
 
 | Harness | Configuration |
 | --- | --- |
@@ -215,11 +240,11 @@ for agents that open it. Neither needs a key or the setup script above.
 | Junie | `.junie/mcp/mcp.json` |
 | OpenCode | `opencode.jsonc` |
 
-Kimi Code and Muse read the repository's `.mcp.json` only after you trust the
-folder.
-Cursor asks each machine to approve a server once with
-`cursor-agent mcp enable ui-skills` and `cursor-agent mcp enable paper`.
+Cursor asks each machine to approve the server once with
+`cursor-agent mcp enable ui-skills`.
 Antigravity reads user-level settings only, so run
 `agy mcp add --type http ui-skills https://www.ui-skills.com/mcp` once per
-machine. Paper Desktop adds its own entry there. On a machine without Paper
-Desktop only the `paper` server fails to start.
+machine.
+
+A server that needs an app on the machine, such as
+[Paper](https://paper.design/docs/mcp), belongs in your own user-level settings.
