@@ -156,6 +156,13 @@ export const parityProblems = (input: ParityInput): string[] => {
         `${key} is in the table but no longer in the code. Delete its row in ${tableFile}, or correct the name.`
       )
     }
+    if (
+      route._tag === 'WindowOnly' &&
+      route.reason === 'local face review' &&
+      key !== 'Parties.Faces'
+    ) {
+      problems.push(`${key} cannot use local face review. Only Parties.Faces owns that decision.`)
+    }
     if (route._tag === 'Twin' && !Object.hasOwn(table, route.action)) {
       problems.push(`${key} repeats ${route.action}, which has no row in ${tableFile}.`)
     }
