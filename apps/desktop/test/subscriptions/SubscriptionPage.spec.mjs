@@ -188,6 +188,29 @@ it.live("reports the stored result of a check, not its start", () => {
   });
 });
 
+it.live("claims no result for a check that goes on after the request", () => {
+  const old = { status: "failed", lastError: "OLD" };
+  const profile = row("p", "Harbour", { ...old, sourceKind: "profile" });
+  let state;
+  const refresh = (id) =>
+    Effect.promise(async () => {
+      if (id === "a") await act(async () => state.writeView([profile, { ...rows[0], ...old, status: "checking" }]));
+    });
+  return mounted({ rows: [profile, rows[0]], session: { refresh } }, async (page) => {
+    state = page.state;
+    await openMenu(channel("Harbour"));
+    await click(menuItem(text.actions.refresh));
+    expect(toast.info.mock.calls).toEqual([["Checking Harbour…"]]);
+    expect(toast.loading).not.toHaveBeenCalled();
+
+    await openMenu(channel("Alpha Channel"));
+    await click(menuItem(text.actions.refresh));
+    expect(toast.info).toHaveBeenLastCalledWith("Checking Alpha Channel…", { id: "check" });
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
 it.live("reports a check that was refused", () =>
   mounted({ rows, session: { refresh: () => Effect.fail(new Error("gone")) } }, async () => {
     await openMenu(channel("Alpha Channel"));

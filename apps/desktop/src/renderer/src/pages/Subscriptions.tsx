@@ -426,15 +426,26 @@ export function Subscriptions() {
     [refreshSubscription, updateSubscription, resolveFeed, t]
   )
 
-  /** Check one feed now, then report the result that the check stored. */
+  /** Check one subscription now, then report the result that the check stored. */
   const handleRefreshSubscription = async (id: string, title: string) => {
     const name = title || t('subscriptions.labels.unknown')
-    const toastId = toast.loading(t('subscriptions.notifications.refreshing', { name }))
+    const started = t('subscriptions.notifications.refreshing', { name })
+    const row = () => store.get(subscriptionsAtom).find((subscription) => subscription.id === id)
+    // The check of a profile goes on for minutes after the request is answered. The row shows its result.
+    const goesOn = row()?.sourceKind === 'profile'
+    const toastId = goesOn ? toast.info(started) : toast.loading(started)
     let problem: string | undefined
     let failed = false
     try {
       await refreshSubscription(id)
-      const checked = store.get(subscriptionsAtom).find((subscription) => subscription.id === id)
+      if (goesOn) {
+        return
+      }
+      const checked = row()
+      if (checked?.status === 'checking') {
+        toast.info(started, { id: toastId })
+        return
+      }
       failed = checked !== undefined && PROBLEM_STATUSES.has(checked.status)
       problem = checked?.lastError
     } catch (error) {

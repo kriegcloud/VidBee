@@ -1377,7 +1377,10 @@ const shiftRecoverySite = shiftSite([
 ]);
 // 2026-12-25: a collection whose first file is gone keeps its own Refresh, and the check of a profile claims no
 // result. These ranges use the coordinates after the shifts above. No call changed.
-const shiftReviewSite = shiftSite([[`${rendererRoot}components/download/DownloadItem.tsx`, 651, 99_999, 5]]);
+const shiftReviewSite = shiftSite([
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 651, 99_999, 5],
+  [pageSite, 453, 99_999, 11],
+]);
 const shiftFailureNoticeSite = (site: CensusAnchor) =>
   shiftReviewSite(
     shiftRecoverySite(
