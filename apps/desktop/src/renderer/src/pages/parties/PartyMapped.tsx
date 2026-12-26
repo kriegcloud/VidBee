@@ -259,7 +259,7 @@ export function PartyMapped({
                         refused={repeated?.id === post.id && repeated.reason !== null}
                       />
                     )}
-                    {post.expected === null
+                    {post.expected === null || post.saved > post.expected
                       ? t('parties.savedFiles', { count: post.saved })
                       : t('parties.postFiles', { saved: post.saved, expected: post.expected })}
                   </span>

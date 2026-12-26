@@ -398,7 +398,7 @@ function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
                     <span className="party-muted">
                       {' '}
                       ·{' '}
-                      {row.expected === null
+                      {row.expected === null || row.saved > row.expected
                         ? t('parties.savedFiles', { count: row.saved })
                         : t('partyHealth.saved', { saved: row.saved, expected: row.expected })}
                       {(row.expected !== null || row.missing > 0) && (

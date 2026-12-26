@@ -2620,6 +2620,45 @@ it.live('plans the download of a post that was never saved', () =>
   })
 )
 
+it.live('tells a former account from the live one with its name on the Posts tab', () =>
+  workspace('namesakes', async ({ client, render }) => {
+    const url = 'https://www.instagram.com/publisher/'
+    const post = {
+      ...source,
+      standing: 'live',
+      url,
+      profileUrl: url,
+      author: null,
+      coverage: 'saved',
+      expected: 2,
+      saved: 2
+    }
+    client['Parties.Mapped'].mockResolvedValue(
+      page([
+        { ...post, id: 'a', post: 'First' },
+        // The site reported no media for a post that has a file.
+        { ...post, id: 'b', post: 'Second', expected: 0, saved: 1 },
+        { ...post, id: 'c', post: 'Third', standing: 'historical' }
+      ])
+    )
+    render()
+    await wait(() => expect(button(p.mapped)).toBeTruthy())
+    button(p.mapped).click()
+    await wait(() => expect(document.querySelectorAll('.party-post')).toHaveLength(3))
+    const [live, former] = [...document.querySelectorAll('.party-map-group h2')].map(
+      (node) => node.textContent
+    )
+    expect(live).not.toContain(en.partyAccounts.former)
+    expect(former).toBe(
+      live.replace(source.account, `${source.account} · ${en.partyAccounts.former}`)
+    )
+    const posts = [...document.querySelectorAll('.party-post')].map((node) => node.textContent)
+    expect(posts[0]).toContain('Files · 2 of 2')
+    expect(posts[1]).toContain('1 file saved')
+    expect(posts[1]).not.toContain('of 0')
+  })
+)
+
 it.live('returns a cancelled forget to its row in Unavailable files', () =>
   workspace('return', async ({ client, render }) => {
     const owner = await client['Parties.Get']()

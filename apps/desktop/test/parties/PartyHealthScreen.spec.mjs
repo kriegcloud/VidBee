@@ -161,6 +161,23 @@ it.live('shows the saved count without implying a complete total when coverage i
   })
 )
 
+it.live('never shows more saved files than the total beside them', () =>
+  scenario({}, async () => {
+    calls.health.mockResolvedValueOnce({
+      scan: { phase: 'idle', checked: 0, total: 0, updatedAt: 0, scope: {} },
+      counts,
+      sources: [{ ...profile, counts }],
+      rows: [{ ...row, state: 'present', expected: 0, saved: 1, missing: 0, members: [] }],
+      total: 1
+    })
+    await click('filter-present')
+    await vi.waitFor(() =>
+      expect(get('post').closest('.party-health-row').textContent).toContain('parties.savedFiles')
+    )
+    expect(get('post').closest('.party-health-row').textContent).not.toContain('partyHealth.saved')
+  })
+)
+
 it.live('keeps pagination, state filtering and scan controls scoped to the Party', () =>
   scenario({ partyId: 'P', name: 'Taylor' }, async () => {
     expect(get('party')).toBeNull()

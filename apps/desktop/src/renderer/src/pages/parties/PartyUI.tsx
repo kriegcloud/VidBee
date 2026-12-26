@@ -359,7 +359,11 @@ export { partySite }
 /** A former account says so, because another account can have its name now. */
 export const partyProfile = (
   t: TFunction,
-  { site, account, standing }: Pick<Profile, 'site' | 'account' | 'standing'>
+  {
+    site,
+    account,
+    standing
+  }: Pick<Profile, 'site' | 'account'> & Partial<Pick<Profile, 'standing'>>
 ) =>
   [partySite(site), account, standing === 'historical' && t('partyAccounts.former')]
     .filter(Boolean)
@@ -392,9 +396,15 @@ export function knownListing(t: TFunction, listing: string) {
 /** The same record names its download where a post belongs. */
 export const knownPost = (post: string) => (post.startsWith('task:') ? '' : post)
 
-export function OriginLabel({ origin, compact = false }: { origin: Origin; compact?: boolean }) {
+export function OriginLabel({
+  origin,
+  compact = false
+}: {
+  origin: Origin & Partial<Pick<Profile, 'standing'>>
+  compact?: boolean
+}) {
   const { t } = useTranslation()
-  const text = [partySite(origin.site), origin.account, !compact && knownListing(t, origin.listing)]
+  const text = [partyProfile(t, origin), !compact && knownListing(t, origin.listing)]
     .filter(Boolean)
     .join(' · ')
   return <bdi title={text}>{text}</bdi>
