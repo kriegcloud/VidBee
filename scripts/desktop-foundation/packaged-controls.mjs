@@ -31,7 +31,8 @@ export async function packagedControls(owned,cdp) {
         assert(target,`Missing option for ${key}`)
         await view(`(()=>{const n=[...document.querySelectorAll('[role="option"]')].find(n=>n.textContent===${JSON.stringify(target)});n.dispatchEvent(new MouseEvent('click',{bubbles:true}));return true})()`)
       } else if(kind==='switch')await view(`(()=>{const row=${row(key)};row.querySelector('[role="switch"]').click();return true})()`)
-      else await view(`(()=>{const n=${row(key)}.querySelector('input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,${JSON.stringify(value)});n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`)
+      // A typed setting is saved with Enter or on leaving the field, not on each keystroke.
+      else await view(`(()=>{const n=${row(key)}.querySelector('input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,${JSON.stringify(value)});n.dispatchEvent(new Event('input',{bubbles:true}));n.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return true})()`)
       await delay(200);await ready(`the outbound write for ${key}`,()=>run(`__foundationWrites.slice(${start}).some(args=>args[0]===${JSON.stringify(key)})`))
       const after=await snapshot(),writes=await run(`__foundationWrites.slice(${start})`)
       const visible=await read(key,kind)

@@ -114,6 +114,20 @@ test reads the query plan of every gallery request and fails if one goes through
 runtime audit had found the same fault and made the same change, so it is on `main` since #111. The
 testers' libraries were too small to show this, and the reviewers did not see it.
 
+The next complete gate ran with #108 and #111 on `main`, and four packaged journeys stopped at things
+that those two had changed on purpose. Each journey now expects exactly the new behavior:
+
+- `parties` looked for a subscription tab by its whole name, which now also holds the state of the
+  subscription. It also refused the question who is signed in, which the chat box of a transcript asks
+  since #108. The journey answers that question itself while it visits a transcript. Anywhere else in
+  Parties it still fails.
+- `bindings` looked for "Fetch". The button says "Download Now" when one-click download is on.
+- `foundation` typed a proxy and expected each keystroke to be saved. The field is saved with Enter or on
+  leaving it. The comparison also states the four lines of the About page and the news that read
+  differently now.
+- `measure` read a picture before it had an address. It gets one after the app has looked for a saved
+  copy. The journey waits for it, and a picture in view still has to load within 5.5 seconds.
+
 A last pull request corrects the outdated tests, fixtures and checks. It changes no application code and
 has the receipts of the complete gate.
 

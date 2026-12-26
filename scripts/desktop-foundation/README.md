@@ -92,7 +92,10 @@ can overwrite evidence. Reset has an observer mounted throughout. The frozen bui
 reset silently. A reset now tells every open window before it answers, so the
 comparison requires exactly one more `settings:changed` event, showing the defaults,
 in each of the thirteen profiles that start. Settings/About
-record text and a named settings switch is clicked, then checked after document
+record text. Two of these texts have changed on purpose since the frozen build: the
+titles on the About page are rows without a blank line before them, and the news
+about transcripts names the cloud models. The comparison replaces exactly these
+lines and counts them. A named settings switch is clicked, then checked after document
 reload. The quit scenario schedules the real old `app.quit` and observes its owned
 process exit; native message-box appearance remains a separate display exercise.
 

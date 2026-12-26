@@ -518,14 +518,18 @@ async function checkAudioPreview(u) {
   }
 }
 
+// A subscription is named by its title and its state.
+const subscription = (u, title) =>
+  u.click(title, { selector: '[data-subscription-id]', prefix: true })
+
 async function visitShortcuts(u, owner, linked) {
   const name = fill(linked ? a.openParty : a.linkToParty, { name: owner, site: 'X', account: 'northline' })
   await rail(u, l.menu.rss)
-  await u.click('Fixture X profile')
+  await subscription(u, 'Fixture X profile')
   await until('profile subscription shortcut', () => u.count(null, control, name))
-  await u.click('Fixture RSS feed')
+  await subscription(u, 'Fixture RSS feed')
   assert.equal(await u.count(null, 'button[aria-label*="northline"]'), 0, 'RSS tab inherited a profile shortcut')
-  await u.click('Fixture X profile')
+  await subscription(u, 'Fixture X profile')
   if (linked) {
     await u.click(name)
     await nameHeading(u, owner)
@@ -695,9 +699,16 @@ async function observe(run, owned) {
     const methods = []
     const remote = []
     // The existing transcript composer looks up Cloud model availability
-    // when a prompt tab opens. Fail closed offline and allow that one endpoint
-    // only during the explicit detour away from Parties.
-    const observe = { methods, remote, transcript: false, capabilities: 0 }
+    // when a prompt tab opens, and asks who is signed in. Fail closed offline
+    // and allow those two requests only during the explicit detour away from Parties.
+    const observe = { methods, remote, transcript: false, capabilities: 0, accounts: 0 }
+    // The login library keeps the fetch it found at the start, so answer for it here.
+    if (!e.ipcMain._invokeHandlers.has('vidbee-auth:getUser')) throw Error('Missing account handler')
+    e.ipcMain._invokeHandlers.set('vidbee-auth:getUser', () => {
+      if (observe.transcript) observe.accounts++
+      else remote.push('vidbee-auth:getUser')
+      return Promise.resolve(null)
+    })
     const fetch = globalThis.fetch
     globalThis.fetch = (input, init) => {
       const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -856,6 +867,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await u.expectText('body', 'This is a synthetic soundcheck.')
   await u.click(null, { selector: '[data-tab-id="overview"] button' })
   await until('transcript tab selection', () => u.view("location.hash.includes('tab=overview')"))
+  await until('account request of the composer', () => run('__partyObserver.accounts > 0'))
   await u.click(a.nav, { selector: 'button:has(svg.lucide-chevron-left)' })
   await run('__partyObserver.transcript = false')
   await galleryNames(u, [names.video])
@@ -974,8 +986,8 @@ async function unavailableJourney(u, observer, owned) {
   assert.equal(await u.count(page, '[role="alert"]'), 1, 'Repeated library error')
   await u.screenshot('store-error')
   await rail(u, l.menu.rss)
-  await u.click('Fixture X profile')
-  await u.click('Fixture RSS feed')
+  await subscription(u, 'Fixture X profile')
+  await subscription(u, 'Fixture RSS feed')
   await rail(u, l.menu.home)
   await u.first(`[data-download-id="${ids.video}"]`)
   assert.deepEqual(queue(owned), prior)

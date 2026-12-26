@@ -463,6 +463,29 @@ else if(!args.includes('--downloads-characterization') && option('--only-profile
     resets++
   }
   assert.equal(resets, 13)
+  // Two texts have changed on purpose since then. The titles on the About page
+  // are rows like those of the settings, so no blank line stands before three of
+  // them. The news about transcripts also names the cloud models.
+  const rewrites = [
+    ['Follow @nexmoe\n\nFeedback & issues\n', 'Follow @nexmoe\nFeedback & issues\n', 14],
+    ['Email feedback\n\nEmail support\n', 'Email feedback\nEmail support\n', 14],
+    ['team@vidbee.org\n\nOfficial website\n', 'team@vidbee.org\nOfficial website\n', 14],
+    ['on this computer. Nothing is uploaded.\n', 'on this computer. Nothing is uploaded unless you choose a cloud model.\n', 14]
+  ]
+  for (const [before, after, count] of rewrites) {
+    let changed = 0
+    const rewrite = text => {
+      const parts = text.split(before)
+      changed += parts.length - 1
+      return parts.join(after)
+    }
+    for (const profile of Object.values(oracle)) {
+      for (const screen of profile.screens ?? []) screen.displayedText = rewrite(screen.displayedText)
+      const race = profile.packagedEvents?.kernel?.raced
+      if (race?.body) race.body = rewrite(race.body)
+    }
+    assert.equal(changed, count, before)
+  }
   if (args.includes('--parties')) {
     // Assert exactly the new rail row in the two screens and the captured
     // kernel race. Keep every other character of the frozen oracles.
