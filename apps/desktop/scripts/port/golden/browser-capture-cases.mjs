@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { access, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { beforeRetry } from './before-retry.mjs'
 import { browserCaptureCdp } from './browser-capture-cdp.mjs'
 import { profileFixtures } from './browser-capture-fixture.mjs'
 import { startBrowserCaptureLoopback } from './browser-capture-loopback.mjs'
@@ -144,79 +145,89 @@ export async function runBrowserCaptureCases({ client, runDir, build, record, ro
       if (name.startsWith('drm') && !browserReady) {
         continue
       }
-      const cursor = server.requests.length
-      const admitted = await client.http('POST', '/automation/v1/add', {
-        input: {
-          kind: 'video',
-          url,
-          title: `browser-capture-${name}`,
-          options: {
-            type: 'video',
-            customDownloadPath: alias,
-            customFilenameTemplate: `browser-capture-${name}.%(ext)s`
+      const { id, task, value } = await beforeRetry({
+        call,
+        stream,
+        observe: async () => {
+          const cursor = server.requests.length
+          const admitted = await client.http('POST', '/automation/v1/add', {
+            input: {
+              kind: 'video',
+              url,
+              title: `browser-capture-${name}`,
+              options: {
+                type: 'video',
+                customDownloadPath: alias,
+                customFilenameTemplate: `browser-capture-${name}.%(ext)s`
+              }
+            }
+          })
+          raw.push({ name, admitted })
+          if (!admitted.body?.id) {
+            throw new Error(`Admission failed: ${JSON.stringify(admitted)}`)
           }
+          const id = admitted.body.id
+          let observedBeforeControl
+          if (['drm-pause', 'drm-cancel'].includes(name)) {
+            await wait(async () => {
+              const task = await call('get_task', { id })
+              observedBeforeControl = task
+              return (
+                task.status === 'running' &&
+                task.progress.percent > 0 &&
+                server.requests
+                  .slice(cursor)
+                  .some((entry) => entry.method === 'GET' && entry.path === '/silent.mp4')
+              )
+            }, `${name} positive capture progress and browser request`)
+            await call('manage_task', { id, action: name === 'drm-pause' ? 'pause' : 'cancel' })
+          }
+          const task = await wait(async () => {
+            const task = await call('get_task', { id })
+            return (
+              ['failed', 'completed', 'cancelled', 'retry-scheduled', 'paused'].includes(
+                task.status
+              ) && task
+            )
+          }, name)
+          await wait(
+            () =>
+              stream.values.some(
+                (event) =>
+                  event.type === 'transition' && event.taskId === id && event.to === task.status
+              ),
+            `${name} SSE`
+          )
+          const value = {
+            task: snapshot(task),
+            statuses: stream.values
+              .filter((event) => event.type === 'transition' && event.taskId === id)
+              .map((event) => event.to),
+            history: (await call('list_download_history', { query: url })).items.filter(
+              (item) => item.id === id
+            ),
+            ...(name.startsWith('drm')
+              ? {
+                  reachability: observedBeforeControl
+                    ? {
+                        positiveProgress: observedBeforeControl.progress.percent > 0,
+                        mediaBodyObserved: server.requests
+                          .slice(cursor)
+                          .some((entry) => entry.method === 'GET' && entry.path === '/silent.mp4')
+                      }
+                    : {
+                        browserPlayback:
+                          task.log?.includes('Waiting for in-browser playback') ?? false,
+                        recorderStarted: task.log?.includes('ffmpeg x11grab started') ?? false,
+                        positiveProgress: task.progress.percent > 0
+                      }
+                }
+              : {})
+          }
+          return { id, task, value }
         }
       })
-      raw.push({ name, admitted })
-      if (!admitted.body?.id) {
-        throw new Error(`Admission failed: ${JSON.stringify(admitted)}`)
-      }
-      const id = admitted.body.id
-      let observedBeforeControl
-      if (['drm-pause', 'drm-cancel'].includes(name)) {
-        await wait(async () => {
-          const task = await call('get_task', { id })
-          observedBeforeControl = task
-          return (
-            task.status === 'running' &&
-            task.progress.percent > 0 &&
-            server.requests
-              .slice(cursor)
-              .some((entry) => entry.method === 'GET' && entry.path === '/silent.mp4')
-          )
-        }, `${name} positive capture progress and browser request`)
-        await call('manage_task', { id, action: name === 'drm-pause' ? 'pause' : 'cancel' })
-      }
-      const task = await wait(async () => {
-        const task = await call('get_task', { id })
-        return (
-          ['failed', 'completed', 'cancelled', 'retry-scheduled', 'paused'].includes(task.status) &&
-          task
-        )
-      }, name)
-      await wait(
-        () =>
-          stream.values.some(
-            (event) =>
-              event.type === 'transition' && event.taskId === id && event.to === task.status
-          ),
-        `${name} SSE`
-      )
-      await record(`browser-capture/${name}`, {
-        task: snapshot(task),
-        statuses: stream.values
-          .filter((event) => event.type === 'transition' && event.taskId === id)
-          .map((event) => event.to),
-        history: (await call('list_download_history', { query: url })).items.filter(
-          (item) => item.id === id
-        ),
-        ...(name.startsWith('drm')
-          ? {
-              reachability: observedBeforeControl
-                ? {
-                    positiveProgress: observedBeforeControl.progress.percent > 0,
-                    mediaBodyObserved: server.requests
-                      .slice(cursor)
-                      .some((entry) => entry.method === 'GET' && entry.path === '/silent.mp4')
-                  }
-                : {
-                    browserPlayback: task.log?.includes('Waiting for in-browser playback') ?? false,
-                    recorderStarted: task.log?.includes('ffmpeg x11grab started') ?? false,
-                    positiveProgress: task.progress.percent > 0
-                  }
-            }
-          : {})
-      })
+      await record(`browser-capture/${name}`, value)
       if (['retry-scheduled', 'paused'].includes(task.status)) {
         await call('manage_task', { id, action: 'cancel' })
       }

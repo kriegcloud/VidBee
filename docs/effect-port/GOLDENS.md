@@ -149,6 +149,16 @@ route URL, the yt-dlp error text, the message key and the action hint, exactly
 as row 118's document did. The CLI still stops at the first `retry-scheduled`
 with `attempt: 1`.
 
+Five other cases also record the stop before the first retry, and their errors
+have no fixed delay: `loopback/http-500`, `loopback/http-500-cancelled`,
+`browser-capture/drm-candidate`, `browser-capture/no-video` and
+`browser-capture/unavailable`. A random delay of 26 ms once fell between two polls
+of 50 ms, and `drm-candidate` recorded the second attempt. `before-retry.mjs` now
+runs such a case again with a new task when the app began its retry before the
+case had read its result. It cancels and removes the missed task, so the task list
+and the queue counts stay as they were. No recording changed. After five runs the
+last result is compared as it is, so a build that never waits still fails.
+
 ## Fixture and coverage
 
 `apps/desktop/scripts/port/golden/build-fixture.mjs` is the fixture source of truth.
@@ -405,6 +415,15 @@ registration only. The optional sixth offline-launcher argument sources the
 owned `browser-capture-display.sh` inside the offline namespace before app
 startup, providing a throwaway Xvfb display for dedicated profile Chromium.
 The original five-argument launch contract is unchanged.
+
+The capture opens the first browser it finds, which can be the host's Brave. Brave
+asks its own servers for news at every start, and the names change with its
+version: 1.101.68 added `static.ads.brave.com` and failed the DNS audit. The
+display script therefore writes `brave-flags.conf` into the configuration folder
+of the run, with a rule that `*.brave.com` does not resolve. The browser then does
+not look these names up, and the audit still sees everything the app asks for.
+Arch's launcher `/usr/bin/brave` reads that file. A Brave whose launcher does not
+read it can still fail the audit with a new name.
 
 The fixture builder writes thirteen synthetic saved inventories: one creator,
 six chat/gallery routes, five purchased routes and one Fansly creator. It also

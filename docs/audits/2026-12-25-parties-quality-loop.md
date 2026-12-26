@@ -86,16 +86,23 @@ they counted on a fast one:
   read it at once. In one of about 20 starts it was not there yet. The test now waits up to 5 seconds and
   still fails without the focus. That one case did not come back when tried again on purpose.
 
+Two reds of `test:golden` had other causes:
+
+- The app waits a random 0 to 3999 ms before it tries a failed download again. In one run that delay was
+  26 ms, shorter than one poll of the test, and `browser-capture/drm-candidate` recorded the second
+  attempt. The five cases that could meet this now run again when they missed the stop. A build that
+  never waits still fails.
+- Every comparison matched, and then the DNS audit stopped at `static.ads.brave.com`, also on an
+  untouched `main` `de5566f9`. The browser capture opens the installed Brave, and version 1.101.68,
+  installed here on 23 December, asks for that name at every start. The suite runs without a network, so
+  nothing left the machine. The run now tells Brave not to look up its own names. The audit allows no
+  additional name.
+
 A last pull request corrects all of these. It changes no application code and has the receipts of the
 complete gate.
 
 On r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
 player of the viewer. The cause was a focus fix from #86. It is repaired and has its own test.
-
-One lane ends red on this workstation, on this branch and on an untouched `main` `de5566f9`. Every
-comparison of `test:golden` matches, and then its DNS audit stops at `static.ads.brave.com`. The browser
-capture opens the installed Brave, and version 1.101.68, installed here on 23 December, asks for that
-name at every start. The suite runs without a network, so nothing left the machine.
 
 ### Review panel
 
@@ -198,9 +205,10 @@ The required findings were:
   `PartyScan.ts`. Also on `main`. Done when a failed read of a folder logs its error code.
 - **Download errors are raw English.** The message for a missing folder follows the other queue
   errors. Done when the queue reports codes that the window translates.
-- **`test:golden` fails wherever Brave 1.101.68 is installed.** Evidence:
-  `apps/desktop/scripts/port/golden/dns-audit.mjs` holds the names that the Brave of phase 6b asked
-  for. Also on `main`. Done when the suite no longer depends on the version of the installed browser.
+- **`test:golden` can fail where Brave is not Arch's package.** Evidence: the rule against Brave's own
+  names is in `brave-flags.conf`, which only the launcher of that package reads
+  (`apps/desktop/scripts/port/golden/browser-capture-display.sh`). Done when the suite brings its own
+  browser.
 
 ### P3
 

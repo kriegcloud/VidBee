@@ -15,3 +15,6 @@ if command -v Xvfb >/dev/null && command -v xdpyinfo >/dev/null && command -v ch
     fi
   done
 fi
+# Brave asks its own servers for news of its own at every start, under names that change with its version.
+# Its launcher reads this file from the run's own profile, so the DNS audit sees only what the app asks for.
+printf '%s\n' '--host-resolver-rules=MAP *.brave.com ~NOTFOUND' > "$1/home/.config/brave-flags.conf"

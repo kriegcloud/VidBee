@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { beforeRetry } from './before-retry.mjs'
 import { startBrowserCaptureLoopback } from './browser-capture-loopback.mjs'
 import { createClient } from './client.mjs'
 import { differences, normalize } from './normalize.mjs'
@@ -27,51 +28,66 @@ if (args[0] === '--worker') {
     })
     await client.rpc('notifications/initialized', {}, true)
     stream = await client.events()
-    const admission = await client.http('POST', '/automation/v1/add', {
-      input: {
-        kind: 'video',
-        url: `${server.url}/drm.html`,
-        title: 'browser-capture-unavailable',
-        options: { type: 'video', customDownloadPath: path.join(runDir, 'downloads') }
+    const call = async (tool, args) => {
+      const response = await client.mcp(tool, args)
+      raw.push({ tool, args, response })
+      if (response.error || response.result?.isError) {
+        throw new Error(`${tool}: ${JSON.stringify(response)}`)
+      }
+    }
+    const { value } = await beforeRetry({
+      call,
+      stream,
+      observe: async () => {
+        const admission = await client.http('POST', '/automation/v1/add', {
+          input: {
+            kind: 'video',
+            url: `${server.url}/drm.html`,
+            title: 'browser-capture-unavailable',
+            options: { type: 'video', customDownloadPath: path.join(runDir, 'downloads') }
+          }
+        })
+        raw.push({ admission })
+        const id = admission.body?.id
+        if (!id) {
+          throw new Error('Unavailable characterization admission failed')
+        }
+        const deadline = Date.now() + 90_000
+        let task
+        while (Date.now() < deadline) {
+          const response = await client.mcp('get_task', { id })
+          raw.push({ response })
+          task = response.result?.structuredContent?.result
+          if (
+            task &&
+            ['failed', 'retry-scheduled', 'completed'].includes(task.status) &&
+            stream.values.some(
+              (event) =>
+                event.type === 'transition' && event.taskId === id && event.to === task.status
+            )
+          ) {
+            break
+          }
+          await delay(50)
+        }
+        if (!(task && ['failed', 'retry-scheduled', 'completed'].includes(task.status))) {
+          throw new Error('Unavailable characterization deadline')
+        }
+        const { progress, log, ...fields } = task
+        const history = await client.mcp('list_download_history', { query: task.url })
+        const value = {
+          task: { ...fields, progressFields: Object.keys(progress) },
+          statuses: stream.values
+            .filter((event) => event.type === 'transition' && event.taskId === id)
+            .map((event) => event.to),
+          history: history.result.structuredContent.result.items.filter((item) => item.id === id),
+          browserMediaRequested: server.requests.some((request) => request.path === '/silent.mp4'),
+          captureStarted: log?.includes('ffmpeg x11grab started') ?? false,
+          configuration: { VIDBEE_BROWSER_CAPTURE: '0' }
+        }
+        return { id, task, value }
       }
     })
-    raw.push({ admission })
-    const id = admission.body?.id
-    if (!id) {
-      throw new Error('Unavailable characterization admission failed')
-    }
-    const deadline = Date.now() + 90_000
-    let task
-    while (Date.now() < deadline) {
-      const response = await client.mcp('get_task', { id })
-      raw.push({ response })
-      task = response.result?.structuredContent?.result
-      if (
-        task &&
-        ['failed', 'retry-scheduled', 'completed'].includes(task.status) &&
-        stream.values.some(
-          (event) => event.type === 'transition' && event.taskId === id && event.to === task.status
-        )
-      ) {
-        break
-      }
-      await delay(50)
-    }
-    if (!(task && ['failed', 'retry-scheduled', 'completed'].includes(task.status))) {
-      throw new Error('Unavailable characterization deadline')
-    }
-    const { progress, log, ...fields } = task
-    const history = await client.mcp('list_download_history', { query: task.url })
-    const value = {
-      task: { ...fields, progressFields: Object.keys(progress) },
-      statuses: stream.values
-        .filter((event) => event.type === 'transition' && event.taskId === id)
-        .map((event) => event.to),
-      history: history.result.structuredContent.result.items.filter((item) => item.id === id),
-      browserMediaRequested: server.requests.some((request) => request.path === '/silent.mp4'),
-      captureStarted: log?.includes('ffmpeg x11grab started') ?? false,
-      configuration: { VIDBEE_BROWSER_CAPTURE: '0' }
-    }
     await writeFile(
       path.join(runDir, 'browser-capture/unavailable-value.json'),
       JSON.stringify(value, null, 2)
