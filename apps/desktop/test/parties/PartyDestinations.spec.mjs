@@ -13,13 +13,19 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { describe, expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
+import * as Logger from 'effect/Logger'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
+import { vi } from 'vitest'
 import {
   assetKey,
+  assetRoutes,
+  goneAccountFolder,
+  goneTaskFolder,
   makeFileMover,
   makeMediaDestinations,
   partyDestination,
+  partyFolderIsGone,
   profileDestination,
   QueueRollbackFailure,
   routePartyTask,
@@ -69,7 +75,8 @@ const fixture = async (check) => {
         root,
         async () => pick,
         () => ({ input }),
-        relocate
+        relocate,
+        () => join(root, 'general')
       )
     await check({ root, db, directory, file, target, make })
   } finally {
@@ -79,6 +86,8 @@ const fixture = async (check) => {
 }
 
 const account = { partyId: 'p', scope: { accountId: 'a' } }
+/** A session that verified no file. */
+const unverified = () => undefined
 it('moves a linked account, protects a collision, and redirects later posts and retries', () =>
   fixture(async ({ root, db, directory, file, target, make }) => {
     writeFileSync(target, 'unrelated')
@@ -86,7 +95,10 @@ it('moves a linked account, protects a collision, and redirects later posts and 
     const owner = make(async (from, to) => moved.push([from, to]))
     await Effect.runPromise(owner.nameImages(db))
     expect(moved).toEqual([])
-    expect(await Effect.runPromise(owner.move(db, account))).toEqual({ moved: 1, cancelled: false })
+    expect(await Effect.runPromise(owner.move(db, account, unverified))).toEqual({
+      moved: 1,
+      cancelled: false
+    })
     expect(readFileSync(target, 'utf8')).toBe('unrelated')
     expect(existsSync(file)).toBe(false)
     const path = moved[0][1]
@@ -110,7 +122,7 @@ it('moves just the selected asset and preserves unrelated account destinations',
   fixture(async ({ root, db, file, target, directory, make }) => {
     const owner = make(async () => {})
     const request = { partyId: 'p', scope: { items: [{ id: 'i', version: 1 }] } }
-    await Effect.runPromise(owner.move(db, request))
+    await Effect.runPromise(owner.move(db, request, unverified))
     expect(existsSync(file)).toBe(false)
     expect(readFileSync(target, 'utf8')).toBe('fixture')
     expect(routePartyTask(root, { input }).input.options.customDownloadPath).toBe(directory)
@@ -119,12 +131,59 @@ it('moves just the selected asset and preserves unrelated account destinations',
         .customDownloadPath
     ).toBeUndefined()
   }))
+const read = (db, path) =>
+  Effect.runPromise(db.number('SELECT count(*) n FROM occurrence WHERE path=?', path))
+it('follows a selected file through verification but never to other content', () =>
+  fixture(async ({ root, db, file, target, directory }) => {
+    const pick = vi.fn(async () => directory)
+    const owner = makeMediaDestinations(
+      root,
+      pick,
+      () => ({ input }),
+      async () => {},
+      () => join(root, 'general')
+    )
+    const verified =
+      (itemId, path = file) =>
+      (id, version) =>
+        id === 'provisional' || (id === 'i' && version === 1) ? { itemId, path } : undefined
+    const move = (items, resolved) =>
+      Effect.runPromise(owner.move(db, { partyId: 'p', scope: { items } }, resolved))
+    const pinned = [{ id: 'i', version: 1 }]
+    const check = (items, resolved) =>
+      Effect.runPromise(owner.check(db, { partyId: 'p', scope: { items } }, resolved))
+    const unchanged = async (items, resolved, ids) => {
+      expect(await check(items, resolved)).toEqual(ids)
+      expect(await move(items, resolved)).toEqual({ moved: 0, cancelled: false, changed: ids })
+      expect(readFileSync(file, 'utf8')).toBe('fixture')
+      expect(existsSync(target)).toBe(false)
+      expect(pick).not.toHaveBeenCalled()
+    }
+    // Verification adds one to the version. A second change after it is an edit.
+    await Effect.runPromise(db.exec('UPDATE content SET version=3 WHERE id=?', 'i'))
+    await unchanged(pinned, verified('i'), ['i'])
+    await Effect.runPromise(db.exec('UPDATE content SET version=2 WHERE id=?', 'i'))
+    // Without a verification of this file, the newer version is a content change.
+    await unchanged(pinned, unverified, ['i'])
+    // A joined file moves only from the path that was read.
+    const joined = [{ id: 'provisional', version: 4 }]
+    await unchanged(joined, verified('i', '/elsewhere.jpg'), ['provisional'])
+    // One changed file keeps the others in place too, so the move can be reviewed as a whole.
+    await unchanged([...pinned, { id: 'gone', version: 1 }], verified('i'), ['gone'])
+    expect(await check([...pinned, ...joined], verified('i'))).toEqual([])
+    expect(await move([...pinned, ...joined], verified('i'))).toEqual({
+      moved: 1,
+      cancelled: false
+    })
+    expect(readFileSync(target, 'utf8')).toBe('fixture')
+    expect(await read(db, target)).toBe(1)
+  }))
 it('retains the original and removes the staged copy when the queue rejects relocation', () =>
   fixture(async ({ db, file, target, make }) => {
     const owner = make(async () => {
       throw new Error('in use')
     })
-    await expect(Effect.runPromise(owner.move(db, account))).rejects.toBeDefined()
+    await expect(Effect.runPromise(owner.move(db, account, unverified))).rejects.toBeDefined()
     expect(readFileSync(file, 'utf8')).toBe('fixture')
     expect(existsSync(target)).toBe(false)
   }))
@@ -150,7 +209,7 @@ it('uses a creator destination for linked conversation downloads', () =>
     await Effect.runPromise(
       db.exec("UPDATE account SET site='onlyfans',url='https://onlyfans.com/northline'")
     )
-    await Effect.runPromise(make(async () => {}).move(db, account))
+    await Effect.runPromise(make(async () => {}).move(db, account, unverified))
     const chat = 'https://onlyfans.com/my/chats/chat/123'
     const download = {
       kind: 'social-media',
@@ -167,7 +226,7 @@ it('keeps both versions when queue rollback cannot release the staged file', () 
     const owner = make(async () => {
       throw new QueueRollbackFailure('rollback failed')
     })
-    await expect(Effect.runPromise(owner.move(db, account))).rejects.toBeDefined()
+    await expect(Effect.runPromise(owner.move(db, account, unverified))).rejects.toBeDefined()
     expect(readFileSync(file, 'utf8')).toBe('fixture')
     expect(readFileSync(target, 'utf8')).toBe('fixture')
   }))
@@ -185,11 +244,110 @@ it('persists committed moves when another account file disappeared', () =>
         "INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state) VALUES ('lost','lost','a','a','posts','two','','other','task-output','supported')"
       )
     )
-    const result = await Effect.runPromise(make(async () => {}).move(db, account))
-    expect(result).toEqual({ moved: 1, incomplete: 1, cancelled: false })
+    const result = await Effect.runPromise(make(async () => {}).move(db, account, unverified))
+    expect(result).toEqual({ moved: 1, incomplete: 1, left: ['gone.jpg'], cancelled: false })
     expect(existsSync(file)).toBe(false)
     expect(readFileSync(target, 'utf8')).toBe('fixture')
     expect(routePartyTask(root, { input }).input.options.customDownloadPath).toBe(directory)
+  }))
+
+/** Run a move and keep what it sends to the application log. */
+const logged = async (effect) => {
+  const entries = []
+  const logger = Logger.make(({ logLevel, message }) => entries.push([logLevel, ...message]))
+  const result = await Effect.runPromise(
+    effect.pipe(
+      Effect.match({ onFailure: ({ code }) => code, onSuccess: (value) => value }),
+      Effect.provide(Logger.layer([logger]))
+    )
+  )
+  expect(JSON.stringify(entries)).not.toMatch(/party-folders|sample|northline/i)
+  return { entries, result }
+}
+const stuck = (code, file = 'o') => ['Warn', 'A library file could not be moved', { file, code }]
+
+it('logs each file that could not be moved once, with its id and code', () =>
+  fixture(async ({ root, db, make }) => {
+    await Effect.runPromise(
+      db.exec(
+        "INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES ('lost','i',?,'gone',2)",
+        join(root, 'gone.jpg')
+      )
+    )
+    await Effect.runPromise(
+      db.exec(
+        "INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state) VALUES ('lost','lost','a','a','posts','two','','other','task-output','supported')"
+      )
+    )
+    const owner = make(async () => {})
+    expect(await logged(owner.move(db, account, unverified))).toEqual({
+      entries: [stuck('ENOENT', 'lost')],
+      result: { moved: 1, incomplete: 1, left: ['gone.jpg'], cancelled: false }
+    })
+  }))
+
+it('names the folder when it takes no file, and the library for any other reason', () =>
+  fixture(async ({ root, db, file, directory, make }) => {
+    // The folder takes files when it is chosen, and no longer when the first one is copied.
+    const task = () => {
+      chmodSync(directory, 0o500)
+      return { input }
+    }
+    const owner = makeMediaDestinations(
+      root,
+      async () => directory,
+      task,
+      async () => {},
+      () => join(root, 'general')
+    )
+    if (process.getuid?.() !== 0) {
+      expect(await logged(owner.move(db, account, unverified))).toEqual({
+        entries: [stuck('EACCES')],
+        result: 'folder'
+      })
+    }
+    chmodSync(directory, 0o700)
+    const busy = make(async () => {
+      throw Object.assign(new Error(`EBUSY: rename '${file}'`), { code: 'EBUSY' })
+    })
+    expect(await logged(busy.move(db, account, unverified))).toEqual({
+      entries: [stuck('EBUSY')],
+      result: 'unavailable'
+    })
+    expect(existsSync(file)).toBe(true)
+    expect(existsSync(directory)).toBe(true)
+  }))
+
+it('logs a rollback that failed as an error', () =>
+  fixture(async ({ db, make }) => {
+    const cause = Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' })
+    const kept = make(async () => {
+      throw new QueueRollbackFailure('rollback failed', { cause })
+    })
+    const { entries, result } = await logged(kept.move(db, account, unverified))
+    expect(result).toBe('unavailable')
+    expect(entries).toEqual([
+      ['Error', 'A failed file move could not be undone', { file: 'o', code: 'SQLITE_BUSY' }],
+      stuck('SQLITE_BUSY')
+    ])
+  }))
+
+it('logs a queue that cannot return to the original file as an error', () =>
+  fixture(async ({ db, file, target, make }) => {
+    // The library no longer lists the file, so the finished queue change has to be taken back.
+    const owner = make(async (from) => {
+      if (from !== file) {
+        throw Object.assign(new Error(`EIO: rename '${from}'`), { code: 'EIO' })
+      }
+      await Effect.runPromise(db.exec('UPDATE occurrence SET available=0'))
+    })
+    const { entries, result } = await logged(owner.move(db, account, unverified))
+    expect(result).toBe('unavailable')
+    expect(entries).toEqual([
+      ['Error', 'A failed file move could not be undone', { file: 'o', code: 'EIO' }],
+      stuck('missing')
+    ])
+    expect(existsSync(target)).toBe(true)
   }))
 
 it('sends a queued VK photo to the account destination', () =>
@@ -198,7 +356,7 @@ it('sends a queued VK photo to the account destination', () =>
     await Effect.runPromise(
       db.exec("UPDATE account SET site='vk',handle='fixture_vk',url=?", profile)
     )
-    await Effect.runPromise(make(async () => {}).move(db, account))
+    await Effect.runPromise(make(async () => {}).move(db, account, unverified))
     const photo = {
       kind: 'vk-media',
       url: 'https://vk.com/photo-98765432101_42',
@@ -223,7 +381,7 @@ for (const scanned of [false, true]) {
           await store(present)
         }
       })
-      expect(await Effect.runPromise(owner.move(db, account))).toEqual({
+      expect(await Effect.runPromise(owner.move(db, account, unverified))).toEqual({
         moved: 1,
         cancelled: false
       })
@@ -249,7 +407,9 @@ it('never moves a file that changed after the drive got another number', () =>
     )
     await Effect.runPromise(db.exec('UPDATE occurrence SET stamp=?', former))
     writeFileSync(file, 'replacement')
-    await expect(Effect.runPromise(make(async () => {}).move(db, account))).rejects.toBeDefined()
+    await expect(
+      Effect.runPromise(make(async () => {}).move(db, account, unverified))
+    ).rejects.toBeDefined()
     expect(readFileSync(file, 'utf8')).toBe('replacement')
     expect(existsSync(target)).toBe(false)
   }))
@@ -603,10 +763,161 @@ describe('party folders', () => {
       expect(await set(folder, { moveExisting: true })).toMatchObject({
         folders: { directory: folder },
         moved: 1,
-        incomplete: 1
+        incomplete: 1,
+        left: ['gone.mp4']
       })
       expect(await where('kept')).toBe(join(folder, 'kept.mp4'))
       expect(await where('gone')).toBe(join(general, 'gone.mp4'))
+    }))
+
+  it('counts every file that cannot be moved and names the first ones', () =>
+    setup(async ({ general, folder, set, save }) => {
+      const names = Array.from({ length: 7 }, (_, index) => `gone-${index}.mp4`)
+      for (const name of names) {
+        await save(name, join(general, name))
+        rmSync(join(general, name))
+      }
+      const { incomplete, left } = await set(folder, { moveExisting: true })
+      expect(incomplete).toBe(7)
+      expect(left).toHaveLength(5)
+      expect(names).toEqual(expect.arrayContaining(left))
+    }))
+
+  it('tells a folder that is gone from one that a download may create', () =>
+    setup(async ({ root, general, folder, set, route }) => {
+      const host = { general: () => general }
+      const page = 'https://www.instagram.com/p/new/'
+      const gone = (options = {}) =>
+        goneTaskFolder(
+          root,
+          { taskId: 'new', input: { url: page, kind: input.kind, options: route(options, page) } },
+          host
+        )
+      const unplug = (directory) => rmSync(directory, { recursive: true })
+      const posts = join('Instagram', 'northline', 'Posts')
+      // The general folder is always created again, and a site folder belongs to its download.
+      expect(existsSync(general)).toBe(false)
+      expect(gone({ customDownloadPath: join(general, posts) })).toBeUndefined()
+      await set(folder)
+      expect(gone({ customDownloadPath: join(general, posts) })).toBeUndefined()
+      expect(goneAccountFolder(root, url, general)).toBeUndefined()
+      expect(partyFolderIsGone(root, 'p', general)).toBe(false)
+      unplug(folder)
+      expect(gone({ customDownloadPath: join(general, posts) })).toBe(folder)
+      expect(gone()).toBe(folder)
+      expect(goneAccountFolder(root, url, general)).toBe(folder)
+      expect(partyFolderIsGone(root, 'p', general)).toBe(true)
+      expect(partyFolderIsGone(root, 'other', general)).toBe(false)
+      expect(goneAccountFolder(root, 'https://www.instagram.com/other/', general)).toBeUndefined()
+      // A folder that someone chose for one download is theirs.
+      expect(gone({ customDownloadPath: join(root, 'chosen') })).toBeUndefined()
+      // The own folder of the account decides, whether it is there or not.
+      const own = join(root, 'own')
+      await set(own, { accountId: 'a' })
+      expect(gone()).toBeUndefined()
+      expect(goneAccountFolder(root, url, general)).toBeUndefined()
+      unplug(own)
+      expect(gone()).toBe(own)
+      expect(goneAccountFolder(root, url, general)).toBe(own)
+      expect(existsSync(own) || existsSync(folder)).toBe(false)
+    }))
+
+  it('does not create a chosen folder again whose drive is not connected', () =>
+    setup(async ({ root, db, general, folders, set, save, where }) => {
+      const media = makeMediaDestinations(
+        root,
+        async () => undefined,
+        () => undefined,
+        async () => {},
+        () => general
+      )
+      const drive = join(root, 'drive')
+      const own = join(drive, 'Northline')
+      const chosen = (directory) => Effect.provideService(PartyChosenPath, Option.some(directory))
+      const move = (directory, scope = { accountId: 'a' }) =>
+        media.move(db, { partyId: 'p', scope }, unverified).pipe(chosen(directory))
+      const choose = (rest, directory) =>
+        folders.change(db, { partyId: 'p', action: 'choose', ...rest }).pipe(chosen(directory))
+      const routes = () => readFileSync(join(root, 'party-destinations.json'), 'utf8')
+      const file = join(general, 'post.mp4')
+      await save('post', file)
+      await run(db.advance())
+      await set(own)
+      rmSync(drive, { recursive: true })
+      const before = routes()
+      const items = { items: [{ id: 'post', version: 1 }] }
+      // The folder itself, one below it, one next to it on the same drive, and the drive.
+      for (const directory of [own, join(own, 'Posts'), join(drive, 'Southline'), drive]) {
+        for (const attempt of [
+          move(directory),
+          move(directory, items),
+          choose({ moveExisting: true }, directory),
+          choose({ moveExisting: false, accountId: 'a' }, directory)
+        ]) {
+          expect(await run(Effect.flip(attempt))).toMatchObject({ code: 'folder' })
+        }
+      }
+      expect(existsSync(drive)).toBe(false)
+      expect(readFileSync(file, 'utf8')).toBe('post')
+      expect(await where('post')).toBe(file)
+      expect(routes()).toBe(before)
+      // A drive that is there takes a new folder, and so does a place that no saved folder used.
+      mkdirSync(drive)
+      expect(await run(move(join(drive, 'Southline')))).toMatchObject({ moved: 2 })
+      expect(await run(move(join(root, 'elsewhere', 'new')))).toMatchObject({ moved: 2 })
+      // The general folder is always created again, with the folders of parties in it.
+      const inside = join(general, 'Northline')
+      await set(inside)
+      rmSync(general, { recursive: true })
+      expect(await run(move(inside))).toMatchObject({ moved: 2 })
+    }))
+
+  it('tells when the folder that a single file was moved to is gone', () =>
+    setup(async ({ root, general, folder, set, route }) => {
+      const page = 'https://www.instagram.com/p/moved/'
+      const task = { url: page, kind: input.kind }
+      const gone = () =>
+        goneTaskFolder(
+          root,
+          { taskId: 'moved', input: { ...task, options: route({}, page) } },
+          { general: () => general }
+        )
+      const lead = (directory) =>
+        Effect.runPromise(
+          saveRoutes(root, (saved) => ({
+            ...saved,
+            ...assetRoutes([{ input: task, directory }])
+          }))
+        )
+      const chosen = join(root, 'chosen')
+      mkdirSync(chosen)
+      await lead(chosen)
+      expect(gone()).toBeUndefined()
+      rmSync(chosen, { recursive: true })
+      expect(gone()).toBe(chosen)
+      expect(existsSync(chosen)).toBe(false)
+      // A download may create the subfolders of a folder that is there, also of one that the party had before.
+      for (const next of [folder, join(root, 'second')]) {
+        await set(next)
+        await lead(join(folder, 'Instagram', 'northline', 'Posts'))
+        expect(gone()).toBeUndefined()
+      }
+      rmSync(folder, { recursive: true })
+      expect(gone()).toBe(folder)
+    }))
+
+  it('lets a download create a party folder above or below the general one', () =>
+    setup(async ({ root, general, set }) => {
+      for (const directory of [join(general, 'Northline'), join(root, 'archive')]) {
+        await set(directory)
+        rmSync(directory, { recursive: true })
+        expect(partyFolderIsGone(root, 'p', join(root, 'archive', 'general'))).toBe(
+          directory === join(general, 'Northline')
+        )
+        expect(partyFolderIsGone(root, 'p', general)).toBe(directory !== join(general, 'Northline'))
+        // Without a general folder nothing is known to be created again.
+        expect(partyFolderIsGone(root, 'p', '')).toBe(true)
+      }
     }))
 
   /** A second party with its own linked account. */
@@ -1276,12 +1587,13 @@ describe('party folders', () => {
         root,
         async () => undefined,
         () => undefined,
-        async () => {}
+        async () => {},
+        () => join(root, 'general')
       )
       const move = (accountId, directory) =>
         run(
           media
-            .move(db, { partyId: 'p', scope: { accountId } })
+            .move(db, { partyId: 'p', scope: { accountId } }, unverified)
             .pipe(Effect.provideService(PartyChosenPath, Option.some(directory)))
         )
       const [own, third, fourth] = ['own', 'third', 'fourth'].map((name) => join(root, name))
@@ -1508,13 +1820,15 @@ describe('party folders', () => {
         root,
         async () => next,
         (id) => tasks[id],
-        async () => {}
+        async () => {},
+        () => join(root, 'general')
       )
       // The second one is the file that the account has from the start.
-      expect(await run(media.move(db, { partyId: 'p', scope: { accountId: 'a' } }))).toEqual({
+      expect(await run(media.move(db, account, unverified))).toEqual({
         moved: 2,
         cancelled: false,
-        incomplete: 1
+        incomplete: 1,
+        left: ['stuck.mp4']
       })
       expect(await where('moved')).toBe(join(next, 'moved.mp4'))
       expect(['moved', 'stuck', 'other'].map(later)).toEqual([next, next, next])
@@ -1539,9 +1853,10 @@ describe('party folders', () => {
         root,
         async () => next,
         (id) => tasks[id],
-        async () => {}
+        async () => {},
+        () => join(root, 'general')
       )
-      expect(await run(media.move(db, { partyId: 'p', scope: { accountId: 'a' } }))).toMatchObject({
+      expect(await run(media.move(db, account, unverified))).toMatchObject({
         incomplete: 1
       })
       expect(await where('moved')).toBe(join(next, 'moved.mp4'))
@@ -1779,7 +2094,8 @@ describe('party folders', () => {
         root,
         pick,
         () => undefined,
-        async () => {}
+        async () => {},
+        () => join(root, 'general')
       )
       const attempts = (accountId, partyId) => {
         const target = { partyId, accountId }
@@ -1790,9 +2106,9 @@ describe('party folders', () => {
           window.change(db, { ...target, action: 'choose', moveExisting: true }),
           window.change(db, { ...target, action: 'choose', moveExisting: false }).pipe(preset),
           window.check(db, { ...target, action: 'choose', moveExisting: true }),
-          media.move(db, move),
-          media.move(db, move).pipe(preset),
-          media.check(db, move)
+          media.move(db, move, unverified),
+          media.move(db, move, unverified).pipe(preset),
+          media.check(db, move, unverified)
         ]
       }
       const refused = async (accountId, partyId, holder) => {

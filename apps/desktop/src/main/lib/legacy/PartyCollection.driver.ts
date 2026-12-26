@@ -283,7 +283,10 @@ export const readCollection = (job: CollectionJob, configuration: () => ReaderCo
   Stream.unwrap(
     Effect.gen(function* () {
       const child = yield* Effect.acquireRelease(
-        Effect.try({ try: () => launch(job, configuration()), catch: unavailable }),
+        Effect.try({
+          try: () => launch(job, configuration()),
+          catch: (error) => (S.is(PartyFailure)(error) ? error : unavailable())
+        }),
         (worker) => Effect.promise(worker.close)
       )
       return Stream.fromEffectRepeat(

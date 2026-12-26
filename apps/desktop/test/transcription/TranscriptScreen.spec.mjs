@@ -6,6 +6,7 @@ import { createStore, Provider } from 'jotai'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, vi } from 'vitest'
+import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import { makeVisibleRendererBinding } from '../../src/renderer/src/legacy/RendererBinding.entry.js'
 import { makeTranscriptBinding } from '../../src/renderer/src/runtime/TranscriptBinding.entry.js'
 import { bindTranscriptRegistry } from '../../src/renderer/src/store/transcript-map.atom.js'
@@ -109,22 +110,34 @@ it.live(
             vi.unstubAllGlobals()
           })
         )
-        const [ipc, typedRoutes, router, page, cloud, agent, tasks, playback, reading, sonner] =
-          yield* fromPromise(() =>
-            Promise.all([
-              import('../../src/renderer/src/lib/ipc.js'),
-              import('../../src/renderer/src/lib/transcript-routes.js'),
-              import('@tanstack/react-router'),
-              import('../../src/renderer/src/composition/TranscriptRoute.js'),
-              import('../../src/renderer/src/hooks/use-cloud-account.js'),
-              import('../../src/renderer/src/hooks/use-agent-task-events.js'),
-              import('../../src/renderer/src/store/agent-tasks.js'),
-              import('../../src/renderer/src/store/transcript-playback.js'),
-              import('../../src/renderer/src/store/transcript-reading.js'),
-              import('sonner'),
-              import('../../src/renderer/src/i18n.js')
-            ])
-          )
+        const [
+          ipc,
+          typedRoutes,
+          router,
+          page,
+          cloud,
+          agent,
+          tasks,
+          playback,
+          reading,
+          sonner,
+          downloads
+        ] = yield* fromPromise(() =>
+          Promise.all([
+            import('../../src/renderer/src/lib/ipc.js'),
+            import('../../src/renderer/src/lib/transcript-routes.js'),
+            import('@tanstack/react-router'),
+            import('../../src/renderer/src/composition/TranscriptRoute.js'),
+            import('../../src/renderer/src/hooks/use-cloud-account.js'),
+            import('../../src/renderer/src/hooks/use-agent-task-events.js'),
+            import('../../src/renderer/src/store/agent-tasks.js'),
+            import('../../src/renderer/src/store/transcript-playback.js'),
+            import('../../src/renderer/src/store/transcript-reading.js'),
+            import('sonner'),
+            import('../../src/renderer/src/store/downloads.js'),
+            import('../../src/renderer/src/i18n.js')
+          ])
+        )
         const transcript = yield* fromPromise(() => makeTranscriptBinding(world.document))
         if (transcript === undefined) {
           throw new Error('Mounted transcript routes missing')
@@ -186,6 +199,23 @@ it.live(
           .request('Transcript.GetPartials', 1)
           .reply(completion({ value: partial('Current B partial') }))
         yield* until(() => caption() === 'Current B partial')
+        const linkButton = () => host.querySelector(`[aria-label="${en.partyMedia.link}"]`)
+        const setStatus = (status) =>
+          store.set(downloads.updateDownloadAtom, { id: 'b', changes: { status } })
+        expect(linkButton()).not.toBeNull()
+        store.set(downloads.addDownloadAtom, {
+          id: 'b',
+          url: 'https://example.com/b',
+          title: 'B',
+          type: 'video',
+          status: 'cancelled',
+          createdAt: 1
+        })
+        yield* until(() => linkButton() === null)
+        setStatus('downloading')
+        yield* until(() => linkButton() !== null)
+        setStatus('error')
+        yield* until(() => linkButton() === null)
         world
           .request('Transcript.GetPartials')
           .reply(completion({ value: partial('Late A partial') }))

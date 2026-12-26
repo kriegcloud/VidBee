@@ -103,6 +103,17 @@ export interface PasteOutcome {
   readonly unlinked: readonly string[]
   readonly link: LinkOutcome
   readonly skipped: AddLinksResult['skipped']
+  /** Links of the request that failed. Some of them may have started. */
+  readonly unconfirmed: readonly string[]
+}
+
+/** Tell new downloads from those that were already under way or finished. */
+export const countPaste = ({ started, link }: PasteOutcome) => {
+  const total = link.linked + link.waiting
+  // Each download is linked right after its start, so a new one is still among the waiting ones.
+  const fresh = Math.min(started.length, total)
+  const queued = Math.max(0, link.waiting - fresh)
+  return { total, fresh, queued, finished: total - fresh - queued }
 }
 
 const failed = (url: string): AddLinksResult['skipped'][number] => ({
@@ -113,27 +124,39 @@ const failed = (url: string): AddLinksResult['skipped'][number] => ({
 
 /**
  * Download pasted links for a party in bounded requests. A failure stops the rest, and the outcome
- * still names everything that the earlier links did.
+ * still names everything that the earlier links did, and the links that never left. `signal` holds
+ * back the requests that have not left yet. The one under way still has to tell what it started.
  */
 export const addMediaLinks = async (
   partyId: string,
-  urls: readonly string[]
+  urls: readonly string[],
+  signal: AbortSignal
 ): Promise<PasteOutcome> => {
   const batches = A.chunksOf(urls.filter(isMediaAddress), PASTE_BATCH)
   let total: PasteOutcome = {
     started: [],
     unlinked: [],
     link: { linked: 0, waiting: 0, missing: 0, already: [], restored: [], taskIds: [] },
-    skipped: urls.filter((url) => !isMediaAddress(url)).map(failed)
+    skipped: urls.filter((url) => !isMediaAddress(url)).map(failed),
+    unconfirmed: []
   }
+  let sending: readonly string[] = []
+  let unsent = batches.flat()
   try {
     const client = await partyClient()
-    for (const [index, batch] of batches.entries()) {
+    for (const batch of batches) {
+      if (signal.aborted) {
+        break
+      }
+      sending = batch
+      unsent = unsent.slice(batch.length)
       const result = await client['Parties.AddLinks']({ partyId, urls: batch })
       const { link, started, unlinked } = result
       const refused = HashSet.fromIterable(unlinked?.taskIds ?? [])
       const has = (id: string) => !HashSet.has(refused, id)
+      sending = []
       total = {
+        ...total,
         started: [...total.started, ...started.filter(has)],
         unlinked: started.filter((id) => !has(id)),
         link: {
@@ -147,16 +170,20 @@ export const addMediaLinks = async (
         skipped: [...total.skipped, ...result.skipped]
       }
       if (unlinked) {
-        const rest = batches.slice(index + 1).flat()
         return {
           ...total,
           link: { ...total.link, failure: { reason: unlinked } },
-          skipped: [...total.skipped, ...rest.map(failed)]
+          skipped: [...total.skipped, ...unsent.map(failed)]
         }
       }
     }
     return total
   } catch (reason) {
-    return { ...total, link: { ...total.link, failure: { reason } } }
+    return {
+      ...total,
+      link: { ...total.link, failure: { reason } },
+      skipped: [...total.skipped, ...unsent.map(failed)],
+      unconfirmed: sending
+    }
   }
 }

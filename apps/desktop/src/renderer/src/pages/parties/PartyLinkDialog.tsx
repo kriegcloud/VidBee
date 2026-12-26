@@ -1,6 +1,6 @@
 import * as HashMap from 'effect/HashMap'
 import { Plus, Search } from 'lucide-react'
-import { useDeferredValue, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { FailureCode } from '../../../../shared/Parties.model'
@@ -17,7 +17,7 @@ import {
   UNDO_DURATION,
   undoLink
 } from './PartyMediaLinks.model'
-import { failureCode, usePartyPages } from './PartyQueries'
+import { failureCode, usePartyPages, usePartySearchField } from './PartyQueries'
 import { EmptyPartyView, PartyCover, PartyError, PartyPageFooter } from './PartyUI'
 import './parties.css'
 
@@ -31,7 +31,8 @@ export function PartyLinkDialog({
 }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
-  const query = useDeferredValue(search.trim())
+  const typed = search.trim()
+  const { search: query, onKeyDown } = usePartySearchField(typed)
   const [chosen, setChosen] = useState(HashMap.empty<string, string>())
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState(0)
@@ -112,7 +113,8 @@ export function PartyLinkDialog({
           setCreated((previous) => previous + 1)
           setCreating(false)
         }}
-        initialName={parties.data?.rows.length === 0 ? search.trim() : ''}
+        // Only the answer to this text says that no party has the name yet.
+        initialName={query === typed && parties.data?.rows.length === 0 ? typed : ''}
       />
     )
   }
@@ -132,6 +134,7 @@ export function PartyLinkDialog({
           aria-label={t('parties.search')}
           maxLength={256}
           onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={onKeyDown}
           placeholder={t('parties.search')}
           type="search"
           value={search}

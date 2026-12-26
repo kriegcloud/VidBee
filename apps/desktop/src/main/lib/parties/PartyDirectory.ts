@@ -4,15 +4,29 @@ import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import * as Struct from "effect/Struct";
 import * as M from "../../../shared/Parties.model.js";
 import { parsePartyProfile, profileForAccount } from "../../../shared/PartySourceUrls.model.js";
-import { Account, accountQuery, showTile, visible } from "./PartyEvidence.js";
-import { fail, key } from "./PartyStore.js";
+import { Account, accountQuery, gapQuery, pageMeta, showTile, visible, waitingMatch } from "./PartyEvidence.js";
+import { fail, key, TextId } from "./PartyStore.js";
 import type { SourceProfile } from "../../../shared/PartySources.model.js";
 import type { Evidence } from "./PartyEvidence.js";
 import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
 
+// The same rows as the unavailable list. That view starts from every missing file of the library, which is slow while
+// a drive is not connected. A count for one party starts from the files of that party.
+const unavailableCount = `SELECT count(*) FROM (
+    SELECT o.item_id FROM claim c JOIN observation s ON s.account_id=c.account_id AND s.state IN ('supported','attached')
+      JOIN occurrence o INDEXED BY occurrence_gone ON o.id=s.occurrence_id WHERE c.party_id=p.id AND o.available=0
+    UNION SELECT item_id FROM appearance WHERE party_id=p.id
+    UNION SELECT item_id FROM reference WHERE party_id=p.id
+    UNION SELECT item_id FROM party_item WHERE party_id=p.id
+  ) g JOIN content i ON i.id=g.item_id
+  WHERE EXISTS(SELECT 1 FROM occurrence WHERE item_id=i.id AND available=0)
+    AND NOT EXISTS(SELECT 1 FROM occurrence WHERE item_id=i.id AND available=1)
+    AND NOT EXISTS(SELECT 1 FROM exclusion WHERE party_id=p.id AND item_id=i.id)
+    AND NOT EXISTS(SELECT 1 FROM ignored WHERE sha=i.sha) AND ${visible}`;
 const summaryColumns = `p.id,p.name,p.kind,
   coalesce((SELECT picture FROM party_portrait WHERE party_id=p.id),
     (SELECT t.picture FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
@@ -21,6 +35,10 @@ const summaryColumns = `p.id,p.name,p.kind,
       ORDER BY c.rowid,a.rowid LIMIT 1)) portrait,
   (SELECT count(*) FROM claim c WHERE c.party_id=p.id) accounts,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND ${showTile}) items,
+  (SELECT count(DISTINCT o.item_id) FROM claim c JOIN observation s ON s.account_id=c.account_id
+    JOIN occurrence o ON o.id=s.occurrence_id JOIN content i ON i.id=o.item_id
+    WHERE c.party_id=p.id AND ${waitingMatch}) waiting,
+  (${unavailableCount}) unavailable,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND g.verdict='appears') confirmed,
   (SELECT o.path FROM reference r JOIN occurrence o ON r.item_id=o.item_id AND o.available=1
     WHERE r.party_id=p.id AND r.cover=1 ORDER BY o.saved DESC LIMIT 1) cover`;
@@ -30,10 +48,17 @@ const partyQuery = `SELECT ${summaryColumns},
     JOIN occurrence o ON o.id=s.occurrence_id JOIN content i ON i.id=o.item_id
     WHERE c.party_id=p.id AND s.state='uncertain' AND o.available=1 AND ${visible}) uncertain,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=1) excluded,
-  (SELECT count(*) FROM unavailable_item g WHERE g.party_id=p.id AND ${showTile}) unavailable,
+  (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND NOT ${showTile}) withheld,
   (SELECT count(*) FROM reference r WHERE r.party_id=p.id) AS "references",
-  (SELECT id FROM correction WHERE party_id=p.id ORDER BY revision DESC LIMIT 1) undoId
+  (SELECT id FROM correction WHERE party_id=p.id ORDER BY revision DESC LIMIT 1) undoId,
+  (SELECT json_object('action',k.action,'site',a.site,'account',a.handle) FROM correction k
+    JOIN account a ON a.id=k.source_id WHERE k.party_id=p.id ORDER BY k.revision DESC LIMIT 1) undoes
   FROM party p WHERE p.id=?`;
+const PartyRow = S.Struct({
+  ...Struct.omit(M.Party.fields, ["gaps", "undoes"]),
+  undoes: M.Party.fields.undoes.pipe(S.fromJsonString, S.NullOr),
+});
+const GapRow = S.Struct({ ...M.AccountGap.fields, listings: S.fromJsonString(M.AccountGap.fields.listings) });
 const CorrectionRow = S.Struct({
   id: S.String,
   party_id: S.String,
@@ -57,6 +82,9 @@ const unknownProfile = (url: string, profile: SourceProfile | null, standing: M.
   posts: 0,
   state: profile === null ? "invalid" : "unclaimed",
 });
+// Accounts of a given standing that have a name of this account.
+const namesakes = `SELECT b.id FROM account a JOIN account b ON b.site=a.site AND b.handle=a.handle
+  WHERE (a.id=? OR a.canonical=?) AND b.standing=? AND b.canonical IS NULL`;
 const placeholders = (ids: ReadonlyArray<string>) =>
   A.join(
     A.map(ids, () => "?"),
@@ -88,7 +116,11 @@ export const makeDirectory = ({
   readonly evidence: Evidence;
   readonly session: Session;
 }) => {
-  const get = (partyId: string) => db.one(M.Party, partyQuery, partyId);
+  const get = Effect.fnUntraced(function* (partyId: string) {
+    const party = yield* db.one(PartyRow, partyQuery, partyId);
+    const gaps = yield* db.rows(GapRow, gapQuery, partyId);
+    return { ...party, gaps } satisfies M.Party;
+  });
   const requireParty = (partyId: string) => db.one(M.PartyLabel, "SELECT id,name,kind FROM party WHERE id=?", partyId);
   const create = (input: M.Request<"Create">) =>
     db.write(
@@ -140,7 +172,7 @@ export const makeDirectory = ({
       SELECT 1 FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
         WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0))`;
         const total = yield* db.number(`SELECT count(*) n ${from}`, search, search);
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db);
         return yield* session.page(
           client,
           "find",
@@ -230,7 +262,7 @@ export const makeDirectory = ({
           `SELECT count(*) n FROM account a LEFT JOIN claim c ON c.account_id=a.id ${where}`,
           ...args
         );
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db, input.partyId);
         return yield* session.page(
           client,
           "profiles",
@@ -310,17 +342,19 @@ export const makeDirectory = ({
       input.partyId
     );
   const checkStanding = Effect.fnUntraced(function* (source: Account, next: Account["standing"]) {
+    if (source.standing === next) return yield* fail("conflict");
+    // An account that no party holds and that has no files does not keep its name.
     if (
-      source.standing === next ||
       (yield* db.number(
-        `SELECT EXISTS(SELECT 1 FROM account a JOIN account b ON b.site=a.site AND b.handle=a.handle
-       WHERE (a.id=? OR a.canonical=?) AND b.standing=? AND b.canonical IS NULL) n`,
+        `SELECT EXISTS(SELECT 1 FROM (${namesakes}) t WHERE EXISTS(SELECT 1 FROM claim WHERE account_id=t.id)
+          OR EXISTS(SELECT 1 FROM observation WHERE account_id=t.id)
+          OR EXISTS(SELECT 1 FROM observation WHERE observed_id=t.id)) n`,
         source.id,
         source.id,
         next
       )) !== 0
     )
-      return yield* fail("conflict");
+      return yield* fail("nameInUse");
   });
   const validateUndo = Effect.fnUntraced(function* (input: M.AccountDraft) {
     const change = yield* correction(input);
@@ -334,7 +368,13 @@ export const makeDirectory = ({
       change.id,
       change.target_id
     );
-    if (conflicts > 0) return yield* fail("conflict");
+    // An account that gave its name back must still be as that change left it.
+    const renamed = yield* db.number(
+      `SELECT count(*) n FROM correction_name n JOIN account a ON a.id=n.account_id
+      WHERE n.correction_id=? AND a.version<>n.version`,
+      change.id
+    );
+    if (conflicts + renamed > 0) return yield* fail("conflict");
     if (change.action === "retire" || change.action === "restore")
       yield* checkStanding(source, change.action === "retire" ? "live" : "historical");
     // All footprints admitted together share a revision and undo atomically.
@@ -399,7 +439,7 @@ export const makeDirectory = ({
               input.partyId
             )) !== 0
           )
-            return yield* fail("conflict");
+            return yield* fail("nameInUse");
           changes++;
           if (row.accountId !== null) {
             uncertain += yield* db.number(
@@ -481,12 +521,14 @@ export const makeDirectory = ({
       changes = 1;
     }
     const affected: string[] = [];
-    let posts = 0;
     for (const row of rows)
-      if (row.state !== "duplicate" && (input.action !== "link" || row.state === "unclaimed")) {
-        if (row.accountId !== null) affected.push(row.accountId);
-        posts += row.posts;
-      }
+      if (row.accountId !== null && row.state !== "duplicate" && (input.action !== "link" || row.state === "unclaimed"))
+        affected.push(row.accountId);
+    // Two profiles can name one merged account, and accounts that were split can share a post.
+    const posts = yield* db.number(
+      `SELECT count(DISTINCT mapped_id) n FROM mapped_account WHERE account_id IN (${placeholders(affected)})`,
+      ...affected
+    );
     const selection = input.observationIds ?? [];
     const size = affected.length === 0 ? 0 : affected.length === 1 ? (rows[0]?.files ?? 0) : undefined;
     const incoming = receiving !== null && affected.length > 0 ? yield* additions(affected, receiving) : undefined;
@@ -564,6 +606,53 @@ export const makeDirectory = ({
       id
     );
   });
+  // One live account has a name. An unused one gives it back, together with the posts that were found under it.
+  // The correction notes both, so that its undo can return them.
+  const takeName = Effect.fnUntraced(function* (id: string, correctionId: string) {
+    for (const other of yield* db.rows(TextId, namesakes, id, id, "live")) {
+      if (other.id === id) continue;
+      yield* db.exec(
+        `INSERT INTO correction_post(correction_id,mapped_id,before_id)
+        SELECT ?,m.id,m.observed_id FROM mapped_post m WHERE m.observed_id=? AND NOT EXISTS(
+          SELECT 1 FROM mapped_post own WHERE own.observed_id=? AND own.listing=m.listing AND own.post=m.post)`,
+        correctionId,
+        other.id,
+        id
+      );
+      yield* db.exec(
+        `UPDATE mapped_post SET observed_id=? WHERE observed_id=?
+        AND id IN (SELECT mapped_id FROM correction_post WHERE correction_id=?)`,
+        id,
+        other.id,
+        correctionId
+      );
+      yield* db.exec(
+        "UPDATE account SET standing='historical',version=version+1 WHERE id=? OR canonical=?",
+        other.id,
+        other.id
+      );
+      yield* db.exec(
+        "INSERT INTO correction_name(correction_id,account_id,version) SELECT ?,id,version FROM account WHERE id=?",
+        correctionId,
+        other.id
+      );
+    }
+  });
+  // The account has the version from before, so an earlier change of it can be undone too. A post that got
+  // files in the meantime stays with them. Without them it would count as missing.
+  const returnName = Effect.fnUntraced(function* (correctionId: string) {
+    yield* db.exec(
+      `UPDATE OR IGNORE mapped_post SET observed_id=c.before_id FROM correction_post c
+      WHERE c.correction_id=? AND c.mapped_id=mapped_post.id AND NOT EXISTS(SELECT 1 FROM observation s
+        WHERE s.observed_id=mapped_post.observed_id AND s.listing=mapped_post.listing AND s.post=mapped_post.post)`,
+      correctionId
+    );
+    yield* db.exec(
+      `UPDATE account SET standing='live',version=version-1
+      WHERE coalesce(canonical,id) IN (SELECT account_id FROM correction_name WHERE correction_id=?)`,
+      correctionId
+    );
+  });
   const reverse = Effect.fnUntraced(function* (input: M.AccountDraft) {
     const { source, target, change, linked } = yield* validateUndo(input);
     if (change.action === "link") {
@@ -603,9 +692,13 @@ export const makeDirectory = ({
         yield* db.exec("UPDATE account SET version=version+1 WHERE id=?", target.id);
       }
     }
-    if (change.action === "retire" || change.action === "restore")
-      yield* setStanding(source.id, change.action === "retire" ? "live" : "historical");
-    else yield* claim(source.id, change.old_owner);
+    if (change.action === "retire") {
+      yield* takeName(source.id, change.id);
+      yield* setStanding(source.id, "live");
+    } else if (change.action === "restore") {
+      yield* returnName(change.id);
+      yield* setStanding(source.id, "historical");
+    } else yield* claim(source.id, change.old_owner);
     yield* db.exec("DELETE FROM correction WHERE id=?", change.id);
     if (change.action === "split" && target !== null) yield* db.exec("DELETE FROM account WHERE id=?", target.id);
   });
@@ -676,6 +769,7 @@ export const makeDirectory = ({
       source.id,
       targetId
     );
+    if (input.action === "restore") yield* takeName(source.id, id);
     if (targetId !== null) {
       const ids = input.action === "split" ? (input.observationIds ?? []) : [];
       const where = ids.length > 0 ? ` AND id IN (${placeholders(ids)})` : "";

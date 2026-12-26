@@ -132,7 +132,8 @@ interface TranscriptHeaderProps
   onBack: () => void;
   onExport: () => void;
   onForce: () => void;
-  onLinkParty: () => void;
+  /** Absent when the download has no file to link. */
+  onLinkParty: (() => void) | undefined;
   onRetry: () => void;
   onToggleCaptions: () => void;
   onUpgrade: () => void;
@@ -244,14 +245,16 @@ function TranscriptHeader({
       </div>
       <NoDrag className="flex shrink-0 items-center gap-1.5">
         {sourceSwitch}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button aria-label={linkPartyLabel} className="h-8 w-8" onClick={onLinkParty} size="icon" variant="ghost">
-              <UsersRound />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{linkPartyLabel}</TooltipContent>
-        </Tooltip>
+        {onLinkParty === undefined ? null : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button aria-label={linkPartyLabel} className="h-8 w-8" onClick={onLinkParty} size="icon" variant="ghost">
+                <UsersRound />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{linkPartyLabel}</TooltipContent>
+          </Tooltip>
+        )}
         {canUpgrade ? (
           <Button onClick={onUpgrade} size="sm" variant="ghost">
             {upgradeLabel}
@@ -441,6 +444,7 @@ export function TranscriptPage({
   );
   const { filePath: mediaPath, isAudio, subtitle, thumbnail, title } = playbackInput;
   const isSubtitleOnly = download.isSubtitleOnly;
+  const onLinkParty = download.canLinkToParty ? linkToParty : undefined;
   const currentTime = session?.downloadId === downloadId ? clock.currentTime : 0;
   const duration = session?.downloadId === downloadId ? clock.duration : 0;
   const durationMs = useMemo(() => resolveMediaDurationMs(duration * 1000, segments), [duration, segments]);
@@ -544,7 +548,7 @@ export function TranscriptPage({
         onExport={handleExport}
         linkPartyLabel={t("partyMedia.link")}
         onForce={() => void handleForce()}
-        onLinkParty={linkToParty}
+        onLinkParty={onLinkParty}
         onRetry={() => void handleRetry()}
         onToggleCaptions={toggleCaptions}
         onUpgrade={() => setUpgradeOpen(true)}
@@ -571,7 +575,7 @@ export function TranscriptPage({
       handleExport,
       handleForce,
       handleRetry,
-      linkToParty,
+      onLinkParty,
       mediaPath,
       noSpeech,
       ready,

@@ -9,7 +9,7 @@ import {
 import { Input } from '@vidbee/ui/components/ui/input'
 import { Textarea } from '@vidbee/ui/components/ui/textarea'
 import * as HashSet from 'effect/HashSet'
-import { useDeferredValue, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   AccountDraft,
@@ -30,8 +30,8 @@ import { PartyAccountsSources } from './PartyAccountsSources'
 import { PartyFolder } from './PartyFolder'
 import { openPartyProfile } from './PartyLauncher'
 import { PartyMapAccounts } from './PartyMapAccounts'
-import { failureCode, usePartyPages, usePartyQuery } from './PartyQueries'
-import { partyProfileLink } from './PartyShortcuts.model'
+import { failureCode, usePartyPages, usePartyQuery, usePartySearchField } from './PartyQueries'
+import { partyProfileLink, partyProfileLinks } from './PartyShortcuts.model'
 import { PartyDialogContent, partySite } from './PartyUI'
 
 interface PartyAccountsProps {
@@ -46,6 +46,8 @@ interface PartyAccountsProps {
   initialUrl?: string
   onChanged: () => void
   revision: number
+  /** The section shown first. A pasted link always starts at its own section. */
+  initialSection?: Section
 }
 
 type Section = 'linked' | 'link' | 'review'
@@ -92,14 +94,15 @@ function AccountDialog({
   onChanged,
   folders,
   onFolderChanged,
-  revision
+  revision,
+  initialSection = 'linked'
 }: PartyAccountsProps) {
   const { t } = useTranslation()
-  const prefill = partyProfileLink(initialUrl) ?? ''
-  const [section, setSection] = useState<Section>(prefill ? 'link' : 'linked')
+  const prefill = partyProfileLinks(initialUrl).join('\n')
+  const [section, setSection] = useState<Section>(prefill ? 'link' : initialSection)
   const [paste, setPaste] = useState(prefill)
   const [search, setSearch] = useState('')
-  const deferredSearch = useDeferredValue(search.trim())
+  const { search: savedSearch, onKeyDown: applySearch } = usePartySearchField(search.trim())
   const [correction, setCorrection] = useState<Correction>()
   const [target, setTarget] = useState('')
   const [preview, setPreview] = useState<Preview>()
@@ -119,6 +122,7 @@ function AccountDialog({
   const [generation, setGeneration] = useState(0)
   const searchId = useId()
   const pasteId = useId()
+  const undoText = useId()
   const addressField = useRef<HTMLTextAreaElement>(null)
   const scope = JSON.stringify([partyId, generation])
   const linked = usePartyPages(scope, revision, async (cursor) => {
@@ -126,13 +130,13 @@ function AccountDialog({
     return client['Parties.Profiles']({ partyId, limit: 25, ...(cursor ? { cursor } : {}) })
   })
   const saved = usePartyPages(
-    JSON.stringify([scope, deferredSearch]),
+    JSON.stringify([scope, savedSearch]),
     revision,
     async (cursor) => {
       const client = await partyClient()
       return client['Parties.Profiles']({
         limit: 20,
-        ...(deferredSearch ? { search: deferredSearch } : {}),
+        ...(savedSearch ? { search: savedSearch } : {}),
         ...(cursor ? { cursor } : {})
       })
     },
@@ -140,11 +144,7 @@ function AccountDialog({
   )
   const membership = usePartyQuery(scope, revision, async () => {
     const client = await partyClient()
-    const [party, status] = await Promise.all([
-      client['Parties.Get']({ partyId }),
-      client['Parties.Status']({ partyId })
-    ])
-    return { party, status }
+    return { party: await client['Parties.Get']({ partyId }) }
   })
   const urls = accountDraftUrls(paste)
   const validUrls = canPreviewAccountUrls(urls)
@@ -160,17 +160,24 @@ function AccountDialog({
       case 'invalid':
       case 'oversize':
         return 'partyAccounts.invalidDraft'
+      case 'space':
+        return 'parties.error_space'
+      case 'nameInUse':
+        return 'parties.error_nameInUse'
       default:
         return 'partyAccounts.writeFailed'
     }
   }
 
+  const hold = (saving: boolean) => {
+    pending.current = saving
+    setBusy(saving)
+  }
   const run = async (work: () => Promise<void>) => {
     if (pending.current) {
       return
     }
-    pending.current = true
-    setBusy(true)
+    hold(true)
     setError(undefined)
     setNotice(undefined)
     try {
@@ -178,8 +185,7 @@ function AccountDialog({
     } catch (reason) {
       setError(describeError(reason))
     } finally {
-      pending.current = false
-      setBusy(false)
+      hold(false)
     }
   }
 
@@ -266,8 +272,8 @@ function AccountDialog({
   }
 
   const renderProfile = (profile: Profile) => (
-    <div className="min-w-0 space-y-1">
-      <p className="party-break font-medium text-sm">
+    <span className="grid min-w-0 gap-1">
+      <span className="party-break font-medium text-sm">
         {profile.site && profile.account ? (
           t('partyAccounts.accountLabel', {
             site: partySite(profile.site),
@@ -276,25 +282,25 @@ function AccountDialog({
         ) : (
           <bdi dir="ltr">{profile.url}</bdi>
         )}
-      </p>
+      </span>
       {!isLiveProfile(profile) && <strong>{t('partyAccounts.former')}</strong>}
       {profile.site && profile.account && (
-        <p className="party-break party-muted">
+        <span className="party-break party-muted">
           <bdi dir="ltr">{profile.url}</bdi>
-        </p>
+        </span>
       )}
       {profile.site && (
-        <p className="party-row party-muted">
+        <span className="party-row party-muted">
           <span>
             {t('parties.localMedia')} · {profile.files}
           </span>
           <span>
             {t('parties.mapped')} · {profile.posts}
           </span>
-        </p>
+        </span>
       )}
       {profile.owner && (
-        <p className="text-sm">
+        <span className="text-sm">
           {profile.owner.id === partyId ? (
             <span className="party-muted">
               {name ? t('partyAccounts.heldBy', { name }) : t('partyAccounts.thisParty')}
@@ -309,9 +315,9 @@ function AccountDialog({
               {t('partyAccounts.heldBy', { name: profile.owner.name })}
             </Link>
           )}
-        </p>
+        </span>
       )}
-    </div>
+    </span>
   )
   const readMessage = (query: { error?: string; loading: boolean; retry: () => void }) => (
     <>
@@ -333,10 +339,9 @@ function AccountDialog({
   const linkedRows = linked.data?.rows ?? []
   let seen = HashSet.empty<string>()
   let recycled = HashSet.empty<string>()
-  for (const profile of saved.data?.rows ?? []) {
-    if (!isLiveProfile(profile)) {
-      continue
-    }
+  // A former account cannot be linked by its address. Its row is in the linked list, where it can be restored.
+  const savedRows = (saved.data?.rows ?? []).filter(isLiveProfile)
+  for (const profile of savedRows) {
     if (HashSet.has(seen, profile.url)) {
       recycled = HashSet.add(recycled, profile.url)
     }
@@ -360,6 +365,12 @@ function AccountDialog({
             (row.owner !== null && row.owner.id !== partyId)
         )
       : []
+  const allLinked =
+    preview?.draft.action === 'link' &&
+    preview.data.revision >= revision &&
+    preview.data.rows.length > 0 &&
+    excludedPreviewRows.length === 0 &&
+    preview.data.rows.every((row) => row.owner?.id === partyId || row.state === 'duplicate')
 
   return (
     <Dialog
@@ -406,7 +417,7 @@ function AccountDialog({
             </Button>
           ))}
         </nav>
-        <div aria-busy={busy} className="party-break space-y-4">
+        <div aria-busy={busy} className="party-account-blocks party-break">
           {notice && (
             <p className="party-notice" role="status">
               {t(notice)}
@@ -418,8 +429,8 @@ function AccountDialog({
             </p>
           )}
           {membership.error && readMessage(membership)}
-          {membership.data?.status.partial && (
-            <p className="text-muted-foreground text-sm">{t('partyAccounts.partial')}</p>
+          {!!membership.data?.party.gaps.length && (
+            <p className="text-muted-foreground text-sm">{t('partyAccounts.gaps')}</p>
           )}
 
           {!draft && section === 'linked' && !correction && (
@@ -533,38 +544,53 @@ function AccountDialog({
                   })}
                 </ul>
               )}
-              <div className="party-row">
-                {linked.data?.next && (
-                  <Button
-                    disabled={busy || linked.loading}
-                    onClick={linked.more}
-                    size="sm"
-                    variant="outline"
-                  >
-                    {t('partyAccounts.moreProfiles')}
-                  </Button>
-                )}
-                {membership.data?.party.undoId && (
-                  <Button
-                    disabled={busy}
-                    onClick={() => {
-                      const undoId = membership.data?.party.undoId
-                      if (undoId) {
-                        askPreview({ partyId, action: 'undo', undoId })
-                      }
-                    }}
-                    size="sm"
-                    variant="outline"
-                  >
-                    {t('partyAccounts.undo')}
-                  </Button>
-                )}
-              </div>
+              {(linked.data?.next || membership.data?.party.undoId) && (
+                <div className="party-row">
+                  {linked.data?.next && (
+                    <Button
+                      disabled={busy || linked.loading}
+                      onClick={linked.more}
+                      size="sm"
+                      variant="outline"
+                    >
+                      {t('partyAccounts.moreProfiles')}
+                    </Button>
+                  )}
+                  {membership.data?.party.undoId && (
+                    <Button
+                      aria-describedby={undoText}
+                      disabled={busy}
+                      onClick={() => {
+                        const undoId = membership.data?.party.undoId
+                        if (undoId) {
+                          askPreview({ partyId, action: 'undo', undoId })
+                        }
+                      }}
+                      size="sm"
+                      variant="outline"
+                    >
+                      {t('partyAccounts.undo')}
+                    </Button>
+                  )}
+                  {/* A later link of the same address cannot be undone here, so name the change. */}
+                  {membership.data?.party.undoes && (
+                    <span className="party-muted" id={undoText}>
+                      {`${t(actionLabels[membership.data.party.undoes.action])} · ${t(
+                        'partyAccounts.accountLabel',
+                        {
+                          account: membership.data.party.undoes.account,
+                          site: partySite(membership.data.party.undoes.site)
+                        }
+                      )}`}
+                    </span>
+                  )}
+                </div>
+              )}
             </>
           )}
 
           {!draft && section === 'linked' && correction && (
-            <section className="space-y-4">
+            <section className="party-account-blocks">
               <Button
                 disabled={busy}
                 onClick={() => chooseSection('linked')}
@@ -645,7 +671,7 @@ function AccountDialog({
           )}
 
           {!draft && section === 'link' && (
-            <section className="space-y-4">
+            <section className="party-account-blocks">
               <div className="space-y-2">
                 <label className="font-medium text-sm" htmlFor={pasteId}>
                   {t('partyAccounts.paste')}
@@ -676,7 +702,7 @@ function AccountDialog({
               >
                 {t('partyAccounts.previewLink')}
               </Button>
-              <div className="space-y-2 border-[var(--party-line)] border-t pt-4">
+              <div className="space-y-2 border-[var(--party-line)] border-t pt-5">
                 <label className="font-medium text-sm" htmlFor={searchId}>
                   {t('partyAccounts.savedProfiles')}
                 </label>
@@ -685,45 +711,45 @@ function AccountDialog({
                   id={searchId}
                   maxLength={256}
                   onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={applySearch}
                   placeholder={t('partyAccounts.search')}
                   type="search"
                   value={search}
                 />
                 {readMessage(saved)}
-                {saved.data?.partial && !membership.data?.status.partial && (
-                  <p className="text-muted-foreground text-sm">{t('partyAccounts.partial')}</p>
-                )}
-                {saved.data?.rows.length ? (
+                {savedRows.length > 0 ? (
                   <ul className="party-account-list">
-                    {saved.data.rows.filter(isLiveProfile).map((profile) => (
-                      <li className="flex items-start gap-3" key={profile.accountId ?? profile.url}>
-                        <input
-                          aria-label={t('partyAccounts.selectProfile', {
-                            account: profile.account,
-                            site: partySite(profile.site)
-                          })}
-                          checked={
-                            !HashSet.has(recycled, profile.url) &&
-                            HashSet.has(selectedProfileUrls, profile.url)
-                          }
-                          className="mt-1 size-5 shrink-0 accent-current"
-                          disabled={
-                            busy ||
-                            HashSet.has(recycled, profile.url) ||
-                            profile.owner !== null ||
-                            (!HashSet.has(selectedProfileUrls, profile.url) &&
-                              urls.length >= partyAccountBatchLimit) ||
-                            profile.state === 'invalid' ||
-                            profile.state === 'ambiguous'
-                          }
-                          onChange={() => toggleSavedProfile(profile)}
-                          type="checkbox"
-                        />
-                        <div className="min-w-0 flex-1 space-y-2">
-                          {renderProfile(profile)}
+                    {savedRows.map((profile) => {
+                      const repeated = HashSet.has(recycled, profile.url)
+                      const chosen = !repeated && HashSet.has(selectedProfileUrls, profile.url)
+                      // A held profile cannot be chosen, and its row links to the holder.
+                      const Choice = profile.owner ? 'div' : 'label'
+                      return (
+                        <li key={profile.accountId ?? profile.url}>
+                          <Choice className="party-account-choice">
+                            <input
+                              aria-label={t('partyAccounts.selectProfile', {
+                                account: profile.account,
+                                site: partySite(profile.site)
+                              })}
+                              checked={chosen}
+                              className="mt-0.5"
+                              disabled={
+                                busy ||
+                                repeated ||
+                                profile.owner !== null ||
+                                (!chosen && urls.length >= partyAccountBatchLimit) ||
+                                profile.state === 'invalid' ||
+                                profile.state === 'ambiguous'
+                              }
+                              onChange={() => toggleSavedProfile(profile)}
+                              type="checkbox"
+                            />
+                            {renderProfile(profile)}
+                          </Choice>
                           {profile.accountId &&
                             profile.owner?.id !== partyId &&
-                            (profile.owner || HashSet.has(recycled, profile.url)) && (
+                            (profile.owner || repeated) && (
                               <Button
                                 disabled={busy}
                                 onClick={() => {
@@ -745,12 +771,12 @@ function AccountDialog({
                                 )}
                               </Button>
                             )}
-                        </div>
-                      </li>
-                    ))}
+                        </li>
+                      )
+                    })}
                   </ul>
                 ) : (
-                  !(saved.loading || saved.error) && (
+                  !(saved.loading || saved.error || saved.data?.next) && (
                     <p className="text-muted-foreground text-sm">{t('partyAccounts.noSaved')}</p>
                   )
                 )}
@@ -768,11 +794,13 @@ function AccountDialog({
             </section>
           )}
 
-          {section === 'review' && (
+          {section === 'review' && (membership.data || membership.error) && (
             <PartyAccountsSources
               busy={busy}
+              counts={membership.data?.party}
               key={generation}
               onResolve={resolve}
+              onSaving={hold}
               partyId={partyId}
               result={reviewResult}
               revision={revision}
@@ -780,7 +808,7 @@ function AccountDialog({
           )}
 
           {preview ? (
-            <section aria-label={t('partyAccounts.preview')} className="space-y-4">
+            <section aria-label={t('partyAccounts.preview')} className="party-account-blocks">
               <h3 className="font-semibold text-sm" ref={previewTitle} tabIndex={-1}>
                 {t('partyAccounts.preview')}
               </h3>
@@ -805,10 +833,7 @@ function AccountDialog({
               {preview.data.rows.length > 0 && (
                 <ul className="party-account-list">
                   {preview.data.rows.map((profile, index) => (
-                    <li
-                      className="space-y-1"
-                      key={preview.draft.urls?.[index] ?? profile.accountId ?? profile.url}
-                    >
+                    <li className="space-y-1" key={preview.draft.urls?.[index] ?? profile.url}>
                       {renderProfile(profile)}
                       {preview.draft.action === 'join' &&
                         profile.accountId === preview.draft.targetId && (
@@ -855,45 +880,57 @@ function AccountDialog({
               {blocked && (
                 <p className="text-muted-foreground text-sm" role="status">
                   {t(
-                    preview.data.revision >= revision
-                      ? 'partyAccounts.previewBlocked'
-                      : 'partyAccounts.refreshPreview'
+                    allLinked
+                      ? 'partyAccounts.allLinked'
+                      : preview.data.revision >= revision
+                        ? 'partyAccounts.previewBlocked'
+                        : 'partyAccounts.refreshPreview'
                   )}
                 </p>
               )}
-              <div className="party-row">
-                <Button disabled={busy || Boolean(blocked)} onClick={apply} size="sm">
-                  {t(actionLabels[preview.draft.action])}
+              <div className="party-actions">
+                <Button disabled={busy} onClick={clearPreview} variant="outline">
+                  {t('partyAccounts.cancelPreview')}
                 </Button>
                 {preview.data.revision < revision && (
                   <Button
                     disabled={busy}
                     onClick={() => askPreview(preview.draft)}
-                    size="sm"
                     variant="outline"
                   >
                     {t('partyAccounts.previewAgain')}
                   </Button>
                 )}
-                <Button disabled={busy} onClick={clearPreview} size="sm" variant="ghost">
-                  {t('partyAccounts.cancelPreview')}
-                </Button>
+                {allLinked ? (
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      chooseSection('linked')
+                      dialogTitle.current?.focus()
+                    }}
+                  >
+                    {t('partyAccounts.backToLinked')}
+                  </Button>
+                ) : (
+                  <Button
+                    disabled={busy || Boolean(blocked)}
+                    onClick={apply}
+                    variant={preview.draft.action === 'unlink' ? 'destructive' : 'default'}
+                  >
+                    {t(actionLabels[preview.draft.action])}
+                  </Button>
+                )}
               </div>
             </section>
           ) : (
             draft &&
             error && (
-              <div className="party-row">
-                <Button
-                  disabled={busy}
-                  onClick={() => askPreview(draft)}
-                  size="sm"
-                  variant="outline"
-                >
-                  {t('partyAccounts.previewAgain')}
-                </Button>
-                <Button disabled={busy} onClick={clearPreview} size="sm" variant="ghost">
+              <div className="party-actions">
+                <Button disabled={busy} onClick={clearPreview} variant="outline">
                   {t('partyAccounts.cancelPreview')}
+                </Button>
+                <Button disabled={busy} onClick={() => askPreview(draft)} variant="outline">
+                  {t('partyAccounts.previewAgain')}
                 </Button>
               </div>
             )

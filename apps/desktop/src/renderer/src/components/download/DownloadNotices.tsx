@@ -159,8 +159,14 @@ export function DownloadNotices({ records }: { records: DownloadRecord[] }) {
   )
 }
 
-/** One mapped profile whose downloads did not start by themselves. */
-function StartFailureNotice({ failure }: { failure: StartFailureGroup }) {
+/** One mapped profile whose downloads did not start by themselves. Its party can add a way to try again. */
+export function StartFailureNotice({
+  children,
+  failure
+}: {
+  children?: ReactNode
+  failure: StartFailureGroup
+}) {
   const { t } = useTranslation()
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
   const { message, owner, site } = failure
@@ -192,6 +198,7 @@ function StartFailureNotice({ failure }: { failure: StartFailureGroup }) {
           {t('download.cookiesSetupAction')}
         </Button>
       ) : null}
+      {children}
     </NoticeBox>
   )
 }

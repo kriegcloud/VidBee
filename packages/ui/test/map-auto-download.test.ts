@@ -4,10 +4,12 @@ import type { InstagramProfileInspection } from '@vidbee/downloader-core'
 import type { OnlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-service'
 import {
+  afterBrowserRelease,
   BROWSER_DOWNLOAD_BATCH,
   browserAutoDownloadIds,
   downloadBatches,
   instagramAutoDownload,
+  knownDownloadUrls,
   socialAutoDownloadIds
 } from '../src/lib/map-auto-download'
 
@@ -103,4 +105,105 @@ test('a finished browser map downloads unlocked media that is not saved', () => 
   assert.deepEqual(browserAutoDownloadIds(browser('complete')), ['new'])
   assert.deepEqual(browserAutoDownloadIds(browser('partial')), [])
   assert.deepEqual(browserAutoDownloadIds(browser('mapping')), [])
+})
+
+test('a post counts as known while it is saved, waiting or running, not after a failure', () => {
+  const known = knownDownloadUrls(
+    [
+      { url: 'https://example.test/saved', status: 'completed' },
+      { url: 'https://example.test/broken', status: 'error' }
+    ],
+    [
+      { url: 'https://example.test/waiting', status: 'pending' },
+      { url: 'https://example.test/running', status: 'downloading' },
+      { url: 'https://example.test/failed', status: 'error' },
+      { url: 'https://example.test/stopped', status: 'cancelled' }
+    ]
+  )
+  const has = (name: string) => known.has(`https://example.test/${name}`)
+  assert.deepEqual(['saved', 'waiting', 'running'].map(has), [true, true, true])
+  assert.deepEqual(['broken', 'failed', 'stopped', 'other'].map(has), [false, false, false, false])
+})
+
+test('a saved post counts as known whatever form its link has', () => {
+  const known = knownDownloadUrls(
+    [
+      { url: 'https://x.com/quartz_demo/status/17?s=20', status: 'completed' },
+      { url: 'https://twitter.com/quartz_demo/status/18/photo/2', status: 'completed' },
+      { url: 'https://www.reddit.com/r/quartz/comments/1abc/a_title/', status: 'completed' },
+      { url: 'https://www.tiktok.com/@quartz/video/19?lang=en', status: 'completed' },
+      { url: 'https://x.com/quartz_demo/media', status: 'completed' }
+    ],
+    [{ url: 'https://x.com/quartz_demo/status/20', status: 'downloading' }]
+  )
+  for (const url of [
+    'https://x.com/i/web/status/17',
+    'https://x.com/i/web/status/18',
+    'https://x.com/i/web/status/20',
+    'https://www.reddit.com/comments/1abc',
+    'https://www.tiktok.com/@quartz/photo/19',
+    'https://x.com/quartz_demo/media'
+  ]) {
+    assert.equal(known.has(url), true, url)
+  }
+  for (const url of [
+    'https://x.com/i/web/status/1',
+    'https://x.com/i/web/status/19',
+    'https://www.reddit.com/comments/1abcd',
+    'https://www.tiktok.com/@quartz/video/17',
+    'https://x.com/quartz_demo'
+  ]) {
+    assert.equal(known.has(url), false, url)
+  }
+})
+
+const STILL_MAPPING = 'Finish or stop OnlyFans mapping before downloading.'
+const STILL_BUSY = 'Another Fansly operation is running. Stop it or wait for it to finish.'
+
+test('a browser step waits until the last map has let go of the profile', async () => {
+  for (const [step, message] of [
+    ['download', STILL_MAPPING],
+    ['map', STILL_BUSY]
+  ] as const) {
+    let runs = 0
+    let waits = 0
+    const result = await afterBrowserRelease(
+      step,
+      async () => {
+        runs += 1
+        if (runs < 3) {
+          throw new Error(message)
+        }
+        return 'done'
+      },
+      async () => {
+        waits += 1
+      }
+    )
+    assert.deepEqual([result, runs, waits], ['done', 3, 2])
+  }
+})
+
+test('a browser step stops at another error, after twenty tries and when it is stopped', async () => {
+  const attempts = async (message: string, signal?: AbortSignal) => {
+    let runs = 0
+    const failure = await afterBrowserRelease(
+      'download',
+      async () => {
+        runs += 1
+        throw new Error(message)
+      },
+      async () => undefined,
+      signal
+    ).then(
+      () => undefined,
+      (error: unknown) => error
+    )
+    return { failure, runs }
+  }
+  assert.equal((await attempts('Sign in first.')).runs, 1)
+  const busy = await attempts(STILL_MAPPING)
+  assert.equal(busy.runs, 20)
+  assert.match(String(busy.failure), /mapping before downloading/)
+  assert.equal((await attempts(STILL_MAPPING, AbortSignal.abort())).runs, 0)
 })

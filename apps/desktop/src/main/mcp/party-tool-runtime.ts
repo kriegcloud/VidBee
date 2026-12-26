@@ -42,7 +42,22 @@ export const failureHints: Record<FailureCode, string> = {
   oversize: 'The selection is too large; narrow it.',
   cancelled: 'The operation was cancelled.',
   folder:
-    'The folder cannot be used. Give an absolute path to a folder that exists or can be created, on a connected drive that VidBeep may write to.'
+    'The folder cannot be used. Give an absolute path to a folder that exists or can be created, on a connected drive that VidBeep may write to. A folder that the library already used and that is gone now is not created again: connect its drive, or create the folder first.',
+  collecting:
+    'One of these lists of the account is already queued or running, so nothing new was started. Read list_party_collections, then wait for that collection or stop it with cancel_party_collection.',
+  queueFull:
+    'The collection queue is full, so nothing new was started. Read list_party_collections, and retry after some of them have finished.',
+  backup:
+    'The backup of the library is missing, damaged or belongs to another state of the library. The current library file was not changed. Tell the user.',
+  kept: 'The recovery folder still holds an earlier copy of the library (damaged.db or previous.db), and a restore would replace it. The user has to quit VidBeep and move that copy out of the party-recovery folder, then restore again.',
+  unsaved:
+    'The library file is damaged and a file next to it (parties.db-wal or parties.db-journal) may hold changes that are not in the backup. Nothing was changed. The user has to quit VidBeep, move parties.db and every file whose name starts with parties.db- to a safe folder, then restore again.',
+  space:
+    "The drive with VidBeep's data folder is full, so the library could not be written. Ask the user to free some space, then retry.",
+  unwritten:
+    "The backup of the library could not be written; the library itself is unchanged. Ask the user to check that the drive with VidBeep's data folder is connected, has free space and lets VidBeep write to it, then retry.",
+  nameInUse:
+    'Another account already has this name, so nothing was changed. Unlink that account first (list_party_profiles with the name as search shows it). If it has files of its own, this change is not possible.'
 }
 
 /** A failed Party tool call whose code stays readable for tools that combine several operations. */

@@ -50,6 +50,7 @@ const fixture = Effect.fnUntraced(function* () {
     async () => null
   )
   const host = makePartyHost({
+    logging: Effect,
     userData: root,
     storage,
     files: {

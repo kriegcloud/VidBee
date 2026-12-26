@@ -3,7 +3,7 @@ import * as Option from "effect/Option";
 import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
-import { browserRoute, parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
+import { browserRoute, parsePartyProfile, profileForAccount } from "../../../shared/PartySourceUrls.model.js";
 import type { MapDownload } from "../../../shared/PartyMapQueue.model.js";
 
 /**
@@ -267,6 +267,26 @@ export const groupStartFailures = (failures: ReadonlyArray<StartFailure>): Reado
       ? A.map(groups, (group) => (reads(group) ? { ...group, names: [...group.names, name] } : group))
       : [...groups, { message, names: [name], owner, site }];
   });
+
+/**
+ * The address of the profile that a notice is about. A chat, purchases or a page that no site is known for lead to no
+ * profile.
+ *
+ * **Example** (Find the profile of a notice)
+ *
+ * ```ts
+ * import { startFailureProfile } from "./StartFailures.model.js"
+ * const group = { message: "The folder is gone", names: ["x:rei:media"], owner: "@rei", site: "x" }
+ * startFailureProfile(group) // => "https://x.com/rei"
+ * ```
+ *
+ * @category getters
+ * @since 0.0.0
+ */
+export const startFailureProfile = ({ names, site }: StartFailureGroup): string | null => {
+  const account = Str.split(":")(names[0] ?? "")[1];
+  return site === null || account === undefined ? null : (profileForAccount({ site, account })?.url ?? null);
+};
 
 const decodeNotices = S.decodeUnknownOption(S.fromJsonString(StartNotices));
 const encodeNotices = S.encodeOption(S.fromJsonString(StartNotices));

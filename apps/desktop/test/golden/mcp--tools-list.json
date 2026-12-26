@@ -3450,7 +3450,7 @@
       },
       {
         "name": "get_party_status",
-        "description": "Read the state of the Parties library. Read this first and after changes. scanning says whether a library scan is under way, pending and verified count unverified and verified files, revision changes with every library change, folders rises with every change of a download folder since VidBeep started (read get_party_folders again) and leaves revision alone, cleanup=true or a recovery failure needs run_party_recovery, and backup says whether a backup exists. While an account change, a move, a folder change, a forget or a recovery holds the library, other party tools wait; maintenance then names what is waiting or running, for which party, and since when, and this tool still answers with the counts from before it. partial=true with revision=0 means that no counts are known yet. recentMaintenance lists the last ten such operations, newest first, also those of the window and of other agents: kind, partyId and accountId where they are known, requestedAt, startedAt and finishedAt in milliseconds, result (done, cancelled, failed with its error code, or notStarted) and moved and incomplete files. When a call timed out, do not repeat it at once: find your operation there by kind, party and requestedAt. notStarted means that your call ended while it waited and nothing was changed, so call again. An operation that is in neither field was not requested, or VidBeep was restarted since. When the library cannot be read after such an operation, error holds the failure code and note the next step; the counts are then from before.",
+        "description": "Read the state of the Parties library. Read this first and after changes. scanning says whether a library scan is under way, pending and verified count unverified and verified files, revision changes with every library change, folders rises with every change of a download folder since VidBeep started (read get_party_folders again) and leaves revision alone, cleanup=true or a recovery failure needs run_party_recovery, and backup says whether a backup exists. While an account change, a move, a folder change, a forget or a recovery holds the library, other party tools wait; maintenance then names what is waiting or running, for which party, and since when, and this tool still answers with the counts from before it. partial covers the whole library: an account has a gap, a saved record could not be read or matched to an account (counted in unattributed), or the last scan did not finish. Read gaps in get_party to see which account is concerned. partial=true with revision=0 means that no counts are known yet. recentMaintenance lists the last ten such operations, newest first, also those of the window and of other agents: kind, partyId and accountId where they are known, requestedAt, startedAt and finishedAt in milliseconds, result (done, cancelled, failed with its error code, or notStarted) and moved and incomplete files. When a call timed out, do not repeat it at once: find your operation there by kind, party and requestedAt. notStarted means that your call ended while it waited and nothing was changed, so call again. An operation that is in neither field was not requested, or VidBeep was restarted since. When the library cannot be read after such an operation, error holds the failure code and note the next step; the counts are then from before.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3528,7 +3528,7 @@
       },
       {
         "name": "find_parties",
-        "description": "List parties, or search them: search matches the party name and the handles of its linked accounts. Rows carry id, kind, account and item counts, confirmed (files with a confirmed appearance), cover (a local image path or null) and hasPortrait; see the profile picture with get_party_picture. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List parties, or search them: search matches the party name and the handles of its linked accounts. Rows carry id, kind, the number of accounts, file counts, confirmed (files with a confirmed appearance), cover (a local image path or null) and hasPortrait; see the profile picture with get_party_picture. Each file is counted once: items are in the library, waiting files need a source decision (list_party_sources with waiting=true) and unavailable files are not on disk (list_party_unavailable). partial means that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3581,7 +3581,7 @@
       },
       {
         "name": "get_party",
-        "description": "Read one party: name, kind, cover, hasPortrait, and counts of accounts, items, mapped posts, uncertain sources, exclusions, unavailable files and references. undoId is the last account change that preview_party_accounts can undo, or null. Read its accounts with list_party_profiles and its files with list_party_library.",
+        "description": "Read one party: name, kind, cover, hasPortrait, and counts of accounts, files, mapped posts, uncertain sources, exclusions and references. items (in the library), waiting (needs a source decision), unavailable (not on disk) and withheld (hidden until verified) count different files. uncertain counts source matches, and one file can have several. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, so map them again with map_party_account; cause files counts downloads with fewer files than reported, see get_party_health. gaps is empty when every account is fully checked. undoId is the last account change that preview_party_accounts can undo, or null; undoes says what that change was and names one of its accounts. Read its accounts with list_party_profiles and its files with list_party_library.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4938,7 +4938,7 @@
       },
       {
         "name": "preview_party_downloads",
-        "description": "Count the mapped posts that a batch download would fetch, without downloading. partyIds, accountIds and listings are intersected and empty arrays match everything; listings are the names in sources of get_party_health. policy: new for posts never downloaded, missing for posts whose files are gone, partial for incomplete posts, all for every outstanding post. media limits the batch to images or videos. Returns counts, the known size, posts of unknown size and the destination folders. Tell the user these before start_party_downloads. The token works once, within five minutes. Checking many posts can take minutes, and batch tools wait meanwhile.",
+        "description": "Count the mapped posts that a batch download would fetch, without downloading. partyIds, accountIds and listings are intersected and empty arrays match everything; listings are the names in sources of get_party_health. policy: new for posts never downloaded, missing for posts whose files are gone, partial for incomplete posts, all for every outstanding post. media limits the batch to images or videos. Returns counts, the known size, posts of unknown size and the destination folders. unknownFiles counts posts left out because it is not known whether all their files are saved: call refresh_parties or map the account again with map_party_account, then preview again. Tell the user these before start_party_downloads. The token works once, within five minutes. Checking many posts can take minutes, and batch tools wait meanwhile.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -5227,7 +5227,7 @@
       },
       {
         "name": "list_party_sources",
-        "description": "List the sources of a party's files: which account and post each file came from. One call lists one state, and without state only the uncertain sources, so an empty page does not mean that there are none. state=supported lists the sources the app is sure of, usually most of them; uncertain ones wait for an answer with resolve_party_sources; attached and dismissed ones were answered. To split an account with preview_party_accounts, collect its observationIds from here with accountId and each of state=supported, attached and uncertain. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List the sources of a party's files: which account and post each file came from. One call lists one state, and without state only the uncertain sources, so an empty page does not mean that there are none. state=supported lists the sources the app is sure of, usually most of them; uncertain ones wait for an answer with resolve_party_sources; attached and dismissed ones were answered. To split an account with preview_party_accounts, collect its observationIds from here with accountId and each of state=supported, attached and uncertain. waiting=true lists only the uncertain matches of files that are not in the library yet. questions=true returns those files as questions instead, one for each reason: every waiting file is in exactly one, and question=key lists the matches of a question with their itemId. Answer a question with resolve_party_sources. partial means that this party has gaps or that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -5259,6 +5259,17 @@
               "type": "string",
               "enum": ["supported", "uncertain", "attached", "dismissed"],
               "description": "supported: the app knows the account from the download. uncertain: it needs an answer. attached and dismissed: a person or agent answered. Default uncertain."
+            },
+            "waiting": {
+              "type": "boolean",
+              "description": "With true, list only the uncertain matches of files counted as waiting, not of library files."
+            },
+            "questions": {
+              "type": "boolean",
+              "description": "With true, return one question per reason in questions instead of rows. Every waiting file is in exactly one. The other filters do not apply."
+            },
+            "question": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1QuestionKey"
             }
           },
           "required": ["partyId"],
@@ -5270,6 +5281,13 @@
               "maxLength": 160,
               "title": "Id",
               "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/QuestionKey": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "title": "QuestionKey",
+              "description": "The key of a question. Lists only its matches, those of one file together, with itemId and kind."
             }
           }
         },
@@ -5409,7 +5427,7 @@
       },
       {
         "name": "resolve_party_sources",
-        "description": "Answer up to 100 sources from list_party_sources by id and version: attach confirms that the file belongs to the account, dismiss rejects it, reopen takes the answer back. Only uncertain sources can be attached or dismissed, and only attached or dismissed ones reopened. changed lists the ids that were changed; ids where the action does not apply come back in skipped, and ids whose version is no longer current in conflicted: read those again. Files whose last source is dismissed leave the party library but stay on disk.",
+        "description": "Answer up to 100 sources from list_party_sources by id and version: attach confirms that the file belongs to the account, dismiss rejects it, reopen takes the answer back. Only uncertain sources can be attached or dismissed, and only attached or dismissed ones reopened. changed lists the ids that were changed; ids where the action does not apply come back in skipped, and ids whose version is no longer current in conflicted: read those again. Files whose last source is dismissed leave the party library but stay on disk. Instead of rows, question answers a whole question of list_party_sources questions=true with its key and version: attach or dismiss when cause=account, for all files except those named in except; choose for the other causes, with the right match of each file in chosen and a match of each file that fits none in none. A question that changed since you read it is a conflict and nothing is applied. undo lists the changed rows: pass them to reopen, up to 100 in one call.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -5428,12 +5446,35 @@
               "minItems": 1,
               "maxItems": 100
             },
+            "question": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1QuestionKey"
+                },
+                "version": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_1"
+                },
+                "except": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1QuestionMatches"
+                },
+                "chosen": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1QuestionMatches_1"
+                },
+                "none": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1QuestionMatches_2"
+                }
+              },
+              "required": ["key", "version"],
+              "additionalProperties": false,
+              "description": "Answer a whole question instead of rows, in one step."
+            },
             "action": {
               "type": "string",
-              "enum": ["attach", "dismiss", "reopen"]
+              "enum": ["attach", "dismiss", "reopen", "choose"]
             }
           },
-          "required": ["partyId", "rows", "action"],
+          "required": ["partyId", "action"],
           "additionalProperties": false,
           "$defs": {
             "vidbee/shared/Parties.model/Id": {
@@ -5470,6 +5511,54 @@
               "additionalProperties": false,
               "title": "Correction",
               "description": "A source row and the version seen when it was selected for review."
+            },
+            "vidbee/shared/Parties.model/QuestionKey": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "title": "QuestionKey",
+              "description": "Identifies a question of one party. Take it from a question row."
+            },
+            "vidbee/shared/Parties.model/Id_1": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "QuestionVersion",
+              "description": "Changes whenever a match of the question changes. An answer to an older version applies to nothing."
+            },
+            "vidbee/shared/Parties.model/Id_2": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "The id of a match from list_party_sources with question."
+            },
+            "vidbee/shared/Parties.model/QuestionMatches": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_2"
+              },
+              "maxItems": 1000,
+              "title": "QuestionMatches",
+              "description": "For attach and dismiss: a match of each file that keeps waiting."
+            },
+            "vidbee/shared/Parties.model/QuestionMatches_1": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_2"
+              },
+              "maxItems": 1000,
+              "title": "QuestionMatches",
+              "description": "For choose: the right match of a file, at most one each. The other matches of the file are dismissed."
+            },
+            "vidbee/shared/Parties.model/QuestionMatches_2": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_2"
+              },
+              "maxItems": 1000,
+              "title": "QuestionMatches",
+              "description": "For choose: a match of each file that fits none of its matches. All of them are dismissed."
             }
           }
         },
@@ -5764,7 +5853,7 @@
       },
       {
         "name": "link_party_media",
-        "description": "Link up to 500 downloads, also those started by add_party_links, to up to 20 parties by hand, or remove those links with linked=false. This acts at once, without a preview. It claims no account and answers no appearance. linked counts finished downloads, waiting counts unfinished ones whose files join after they finish, and missing counts ids that no longer exist. already lists, per party, the downloads that were linked before this call, and restored lists files that were unlinked before and are back. To undo a link, call again with linked=false for each party with only the ids that are not in its already list, then call unlink_party_item for each row of restored.",
+        "description": "Link up to 500 downloads, also those started by add_party_links, to up to 20 parties by hand, or remove those links with linked=false. This acts at once, without a preview. It claims no account and answers no appearance. linked counts finished downloads, waiting counts unfinished ones whose files join after they finish, and missing counts the ids that were left out: downloads that no longer exist, failed or were cancelled, and finished ones whose files are gone. already lists, per party, the downloads that were linked before this call, and restored lists files that were unlinked before and are back. To undo a link, call again with linked=false for each party with only the ids that are not in its already list, then call unlink_party_item for each row of restored.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -5933,7 +6022,7 @@
       },
       {
         "name": "list_party_unavailable",
-        "description": "List the items of a party whose files are missing on disk or on a drive that is not connected. Get missing files back with preview_party_recovery. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List the items of a party whose files are missing on disk or on a drive that is not connected, without hidden items. Get missing files back with preview_party_recovery. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -7012,7 +7101,7 @@
       },
       {
         "name": "recover_party_post",
-        "description": "Download the saved files of one mapped post again when they are missing from disk. This starts the original downloads at once; use preview_party_recovery to see a count first or for several posts. accountId limits it to the files found on that account. Returns how many downloads were started again; follow them with list_tasks.",
+        "description": "Download the saved files of one mapped post again when they are missing from disk. This starts the original downloads at once; use preview_party_recovery to see a count first or for several posts. accountId limits it to the files found on that account. Returns how many downloads were started again; follow them with list_tasks. 0 means that none could start; preview_party_recovery with the mappedId counts why.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -7064,7 +7153,7 @@
       },
       {
         "name": "move_party_media",
-        "description": "Move files of a party (partyId from find_parties) into directory: every file of one live linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there; refused for a former name with standing=historical and while another party has an account with the same name on that site) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were. If the call times out, read recentMaintenance in get_party_status before you repeat it. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
+        "description": "Move files of a party (partyId from find_parties) into directory: every file of one live linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there; refused for a former name with standing=historical and while another party has an account with the same name on that site) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created, except one that the library already used, because its drive may be disconnected. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were, and left names up to five of them. If changed is set, nothing was moved: it lists the ids from scope.items that the party no longer has in the version you gave, so read those files again with get_party_media and repeat the call. If the call times out, read recentMaintenance in get_party_status before you repeat it. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -7232,7 +7321,7 @@
       },
       {
         "name": "set_party_folder",
-        "description": "Set or clear the folder for new downloads of a party (partyId from find_parties), or of one live linked account with accountId (from list_party_profiles; a former name with standing=historical is refused until it is restored). A party folder takes the place of the general download folder and keeps the usual subfolders of each site. An account folder always wins and receives the files directly; its change is refused while another party has an account with the same name on that site. A missing folder is created. The window asks with a folder dialog; here directory replaces it. The folder applies to every download of the party's linked accounts that starts from now on, queued ones and retries included. A download that was given a folder of its own keeps it only outside the general folder; a folder inside the general folder moves below the party folder. A single post link counts only if its address names a linked account, or if a finished mapping of that account lists the post and the party library was opened since VidBeep started, which this call does. For any other link use add_party_links. moveExisting=true also moves the saved files and can take a while. The result counts moved files, incomplete ones that failed and are still where they were, and kept ones that stay on purpose: those in a folder that someone chose outside the general folder, or in the care of an account or another party with a folder of its own. If the call times out, read recentMaintenance in get_party_status before you repeat it. clear returns to the folder that applied before and moves nothing. Check the result with get_party_folders.",
+        "description": "Set or clear the folder for new downloads of a party (partyId from find_parties), or of one live linked account with accountId (from list_party_profiles; a former name with standing=historical is refused until it is restored). A party folder takes the place of the general download folder and keeps the usual subfolders of each site. An account folder always wins and receives the files directly; its change is refused while another party has an account with the same name on that site. A missing folder is created, except one that the library already used, because its drive may be disconnected. The window asks with a folder dialog; here directory replaces it. The folder applies to every download of the party's linked accounts that starts from now on, queued ones and retries included. A download that was given a folder of its own keeps it only outside the general folder; a folder inside the general folder moves below the party folder. A single post link counts only if its address names a linked account, or if a finished mapping of that account lists the post and the party library was opened since VidBeep started, which this call does. For any other link use add_party_links. moveExisting=true also moves the saved files and can take a while. The result counts moved files, incomplete ones that failed and are still where they were (left names up to five of them), and kept ones that stay on purpose: those in a folder that someone chose outside the general folder, or in the care of an account or another party with a folder of its own. If the call times out, read recentMaintenance in get_party_status before you repeat it. clear returns to the folder that applied before and moves nothing. Check the result with get_party_folders.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -7294,7 +7383,7 @@
       },
       {
         "name": "add_party_links",
-        "description": "Download up to 50 post or media links into a party (partyId from find_parties), as pasting them on the party's page does: one-click settings, the party's folder, and each file linked to the party when its download has finished. Give full http or https addresses without a user name or password: one that contains them refuses the whole call. started lists the ids of new downloads and existing the ones that were already saved or under way. Follow them with get_task: status=starting means that the page is still being read, and the id appears in list_tasks after that; status=failed says why it never got that far. \"Task not found\" means that the download was removed, or that VidBeep restarted before it began; add the link again. link counts the downloads that are linked now (linked), that are linked when they finish (waiting) and that no longer exist (missing). link.already lists the ones that this party had before, and link.restored the files that were unlinked before and are back. unlinked appears only when the library refused a link: its code says why and its taskIds are downloads that the party does not have, although started or existing names them. Nothing after them was started. Link them with link_party_media, or stop the started ones with cancel_download. A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post. reason=failed could not be started; message says why when the app knows. To undo, stop the started ids with cancel_download and unlink started and existing ids with link_party_media linked=false, except those in link.already, then call unlink_party_item for each row of link.restored. If the call is interrupted, downloads that had begun stay linked; the same links then return them as existing.",
+        "description": "Download up to 50 post or media links into a party (partyId from find_parties), as pasting them on the party's page does: one-click settings, the party's folder, and each file linked to the party when its download has finished. Give full http or https addresses without a user name or password: one that contains them refuses the whole call. started lists the ids of new downloads and existing the ones that were already saved or under way. Follow them with get_task: status=starting means that the page is still being read, and the id appears in list_tasks after that; status=failed says why it never got that far. \"Task not found\" means that the download was removed, or that VidBeep restarted before it began; add the link again. link counts the downloads that are linked now (linked), that are linked when they finish (waiting) and that no longer exist (missing). link.already lists the ones that this party had before, and link.restored the files that were unlinked before and are back. unlinked appears only when the library refused a link: its code says why and its taskIds are downloads that the party does not have, although started or existing names them. Nothing after them was started. Link them with link_party_media, or stop the started ones with cancel_download. A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post. reason=folder means that the folder of the party is missing, for example because its drive is not connected: nothing was started for this link. Ask the user to connect the drive, or set another folder with set_party_folder, then add the link again. reason=failed could not be started; message says why when the app knows. To undo, stop the started ids with cancel_download and unlink started and existing ids with link_party_media linked=false, except those in link.already, then call unlink_party_item for each row of link.restored. If the call is interrupted, downloads that had begun stay linked; the same links then return them as existing.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",

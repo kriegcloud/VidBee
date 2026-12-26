@@ -19,6 +19,7 @@ type LinkQueue = Pick<PartyQueue, "get" | "starting">;
 type ReadTask = LinkQueue["get"];
 
 const Waiting = S.Struct({ taskId: S.String });
+const Copy = S.Struct({ path: S.String });
 const LinkedParty = S.Struct({ partyId: S.String });
 type LinkedFile = M.LinkResult["restored"][number];
 const sidecar = /\.(?:sqlite|json|jsonl|txt|vtt|srt|ass|lrc|nfo|description|part|ytdl)$/i;
@@ -32,7 +33,11 @@ const savedPaths = (task: Readonly<Task>): ReadonlyArray<string> => {
   return mediaPaths(members === undefined || members.length === 0 ? [task.output?.filePath ?? ""] : members);
 };
 
-const isFileless = (task: Readonly<Task>): boolean => task.status === "completed" && savedPaths(task).length === 0;
+/**
+ * The rule of History: a failed or cancelled download has no file to link, and repeating it makes it linkable again.
+ * The history names a failed task "error".
+ */
+const hasEnded = (task: Readonly<Task>): boolean => task.status === "failed" || task.status === "cancelled";
 
 /**
  * Link chosen downloads to parties without claiming an account or answering whether anyone appears in them.
@@ -74,6 +79,39 @@ export const makeLinks = ({
     return A.dedupe([...saved, ...(yield* reportedPaths(task))]);
   });
 
+  /** The library can know the same content at another place, for example after a second download of the post. */
+  const hasCopy = Effect.fnUntraced(function* (itemId: string, path: string) {
+    const copies = yield* db.rows(
+      Copy,
+      `SELECT path FROM occurrence WHERE item_id=? AND path<>? AND current=1 AND available=1
+      ORDER BY saved DESC,id LIMIT 8`,
+      itemId,
+      path
+    );
+    for (const copy of copies) if ((yield* files.inspect(copy.path)) !== null) return true;
+    return false;
+  });
+
+  /** Whether a finished download still has something to show in a party. One present file is enough. */
+  const hasFile = Effect.fnUntraced(function* (task: Readonly<Task>) {
+    const saved = yield* taskPaths(task);
+    for (const path of saved) if ((yield* files.inspect(path)) !== null) return true;
+    for (const path of saved) {
+      const known = yield* evidence.location(path);
+      if (known !== undefined && (yield* hasCopy(known.itemId, path))) return true;
+    }
+    return false;
+  });
+
+  /** One rule for every way to link: what waits can still save a file, what has ended needs one. */
+  const isLinkable = (id: string, queue: LinkQueue) =>
+    Effect.suspend(() => {
+      const task = queue.get(id);
+      if (task === undefined) return Effect.succeed(queue.starting?.(id) === true);
+      if (hasEnded(task)) return Effect.succeed(false);
+      return task.status === "completed" ? hasFile(task) : Effect.succeed(true);
+    });
+
   /** Files that a party unlinked from this download. Linking it again brings them back, so Undo has to know them. */
   const unlinkedFiles = Effect.fnUntraced(function* (partyIds: ReadonlyArray<string>, task: Readonly<Task>) {
     const settled = yield* db.rows(
@@ -103,7 +141,9 @@ export const makeLinks = ({
       }
       if (missing.length === 0) continue;
       const stamp = yield* files.inspect(path);
-      if (stamp === null || fileVersion(stamp) !== fileVersion(file.stamp)) continue;
+      const present =
+        stamp === null ? yield* hasCopy(file.itemId, path) : fileVersion(stamp) === fileVersion(file.stamp);
+      if (!present) continue;
       for (const partyId of missing)
         MutableHashMap.set(restored, `${partyId}/${file.itemId}`, {
           partyId,
@@ -137,18 +177,11 @@ export const makeLinks = ({
     const partyIds = A.dedupe(input.partyIds);
     const restored = MutableHashMap.empty<string, LinkedFile>();
     let linked = 0;
-    let missing = 0;
-    for (const id of A.dedupe(input.taskIds)) {
+    const chosen = A.dedupe(input.taskIds);
+    // A slow disk answers a few files at a time. No write transaction is open while it does.
+    const linkable = yield* Effect.filter(chosen, (id) => isLinkable(id, queue), { concurrency: 8 });
+    for (const id of linkable) {
       const task = queue.get(id);
-      // A finished download without a file can never add anything.
-      const gone =
-        task === undefined
-          ? queue.starting?.(id) !== true
-          : isFileless(task) && (yield* reportedPaths(task)).length === 0;
-      if (gone) {
-        missing++;
-        continue;
-      }
       ids.push(id);
       if (task?.status !== "completed") continue;
       linked++;
@@ -186,7 +219,7 @@ export const makeLinks = ({
     return {
       linked,
       waiting: ids.length - linked,
-      missing,
+      missing: chosen.length - ids.length,
       already,
       restored: restored.pipe(MutableHashMap.values, A.fromIterable),
     };
@@ -196,10 +229,15 @@ export const makeLinks = ({
     const guarded = (yield* evidence.hasIgnores) === 1;
     const generation = (yield* db.metadata).generation;
     const found: { readonly path: string; readonly stamp: string; readonly digest?: string }[] = [];
+    const copies: string[] = [];
     let deferred = false;
     for (const path of yield* taskPaths(task)) {
       const stamp = yield* files.inspect(path);
-      if (stamp === null) continue;
+      if (stamp === null) {
+        const known = yield* evidence.location(path);
+        if (known !== undefined && (yield* hasCopy(known.itemId, path))) copies.push(known.itemId);
+        continue;
+      }
       // This also runs ahead of a scan, so a new drive number must not look like an edited file here.
       const prior = yield* evidence.location(path);
       if (prior !== undefined) yield* evidence.renumber([{ path, stamp: prior.stamp, found: stamp }]);
@@ -220,7 +258,7 @@ export const makeLinks = ({
       }
       found.push({ path, stamp, digest: digest.success });
     }
-    if (found.length === 0) return;
+    if (found.length === 0 && copies.length === 0) return;
     for (const { path, stamp, digest } of found) {
       // An edited file keeps its other parties and sources, as a scan would record it.
       const known = yield* evidence.location(path);
@@ -238,17 +276,20 @@ export const makeLinks = ({
           task.enteredStatusAt
         );
         if (waiting === 0) return;
-        for (const { path, stamp, digest } of found) {
-          if (digest !== undefined && (yield* evidence.ignored(digest)) === 1) continue;
-          const file = yield* evidence.newOccurrence(path, stamp, task.enteredStatusAt, digest);
-          yield* db.exec(
+        const show = (itemId: string) =>
+          db.exec(
             `INSERT OR IGNORE INTO party_item(party_id,item_id,task_id)
-            SELECT party_id,?,task_id FROM party_link WHERE task_id=? AND completed IS NOT ?`,
-            file.itemId,
+            SELECT l.party_id,c.id,l.task_id FROM party_link l JOIN content c ON c.id=?
+            WHERE l.task_id=? AND l.completed IS NOT ?`,
+            itemId,
             task.id,
             task.enteredStatusAt
           );
+        for (const { path, stamp, digest } of found) {
+          if (digest !== undefined && (yield* evidence.ignored(digest)) === 1) continue;
+          yield* show((yield* evidence.newOccurrence(path, stamp, task.enteredStatusAt, digest)).itemId);
         }
+        yield* Effect.forEach(copies, show, { concurrency: 1, discard: true });
         if (!deferred)
           yield* db.exec("UPDATE party_link SET completed=? WHERE task_id=?", task.enteredStatusAt, task.id);
         yield* db.advance();

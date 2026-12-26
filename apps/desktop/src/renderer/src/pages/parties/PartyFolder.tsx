@@ -1,4 +1,5 @@
 import { Button } from '@vidbee/ui/components/ui/button'
+import type { TFunction } from 'i18next'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PartyFolders } from '../../../../shared/PartyFolders.model'
@@ -14,6 +15,32 @@ export const usePartyFolders = (partyId: string, revision: number, changes: numb
     const client = await partyClient()
     return client['Parties.Folders']({ partyId })
   })
+
+/** Say how many files did not move and name the first ones, so that a person can find them. */
+export const unmovedFiles = (
+  t: TFunction,
+  { incomplete, left = [] }: { readonly incomplete?: number; readonly left?: readonly string[] }
+): readonly string[] =>
+  incomplete
+    ? [
+        t('parties.moveIncomplete', {
+          count: incomplete,
+          names: [...left, ...(incomplete > left.length ? ['…'] : [])].join(', ')
+        })
+      ]
+    : []
+
+interface Outcome {
+  readonly text: string
+  readonly problem: boolean
+  /** The folder that this change left behind. Absent when it failed. */
+  readonly directory?: string | null
+}
+
+const ownFolder = (folders: PartyFolders, accountId?: string) =>
+  (accountId
+    ? folders.accounts.find((row) => row.accountId === accountId)?.directory
+    : folders.directory) ?? null
 
 /** Show and change the download folder of a party, or of one linked account. */
 export function PartyFolder({
@@ -31,9 +58,10 @@ export function PartyFolder({
 }) {
   const { t } = useTranslation()
   const hint = useId()
+  const moveNames = useId()
   const [moveExisting, setMoveExisting] = useState(false)
   const [busy, setBusy] = useState<'choose' | 'clear' | false>(false)
-  const [outcome, setOutcome] = useState<{ readonly text: string; readonly problem: boolean }>()
+  const [outcome, setOutcome] = useState<Outcome>()
   const choose = useRef<HTMLButtonElement>(null)
   const restore = useRef(false)
   // The folder dialog and a finished change both leave a button that was disabled or removed.
@@ -49,9 +77,11 @@ export function PartyFolder({
     }
   }, [busy])
 
-  const own = account
-    ? folders.accounts.find(({ accountId }) => accountId === account.id)?.directory
-    : folders.directory
+  const own = ownFolder(folders, account?.id)
+  // Another window or an agent can change the folder too. The notice then describes the past.
+  useLayoutEffect(() => {
+    setOutcome((shown) => (shown && shown.directory !== own ? undefined : shown))
+  }, [own])
   const inherited = folders.directory && account ? 'party' : 'general'
 
   const change = async (action: 'choose' | 'clear') => {
@@ -75,9 +105,13 @@ export function PartyFolder({
             { count: result.moved }
           ),
           ...(result.kept ? [t('partyFolders.kept', { count: result.kept })] : []),
-          ...(result.incomplete ? [t('parties.moveIncomplete', { count: result.incomplete })] : [])
+          ...unmovedFiles(t, result)
         ].join(' ')
-        setOutcome({ text, problem: Boolean(result.incomplete) })
+        setOutcome({
+          text,
+          problem: Boolean(result.incomplete),
+          directory: ownFolder(result.folders, account?.id)
+        })
         onChanged(result.moved > 0)
       }
     } catch (error) {
@@ -135,6 +169,7 @@ export function PartyFolder({
           )}
           <label className="party-check">
             <input
+              aria-describedby={moveNames}
               checked={moveExisting}
               disabled={Boolean(busy) || disabled}
               onChange={(event) => setMoveExisting(event.currentTarget.checked)}
@@ -142,6 +177,9 @@ export function PartyFolder({
             />
             {t(account ? 'partyFolders.moveAccount' : 'partyFolders.moveParty')}
           </label>
+          <span className="party-muted" id={moveNames}>
+            {t('partyFolders.moveNames')}
+          </span>
         </div>
         {busy === 'choose' && moveExisting && (
           <p className="party-notice" role="status">

@@ -28,12 +28,17 @@ import {
   parsePartyProfile
 } from '../../../shared/PartySourceUrls.model'
 import { settingsManager } from '../../settings.compatibility'
+import { scopedLoggers } from '../../utils/logger'
 import { toSharedSettings } from '../command-utils'
 import { buildDownloadTaskInput } from '../DownloadsControl.driver'
-import type { Candidate, DownloadPort, Outcome, Target } from '../parties/PartyDownloadPort'
+import type { DownloadSource } from '../parties/PartyDownloadBatches'
+import type { Candidate, Outcome, Target } from '../parties/PartyDownloadPort'
+import { withLost } from '../parties/PartyEvidence'
 import type { PartyServices } from '../parties/PartyServices'
+import { failureDetail } from '../parties/PartyStore'
 import { peekDesktopTaskQueueRef } from '../queue-ref'
 import { retryOptions } from '../retry-options'
+import { isDesktopTaskQueueReady } from '../task-queue-host'
 import { previewSavedDownload } from './DownloadReconciliation.entry'
 import { startOverFailedGroups } from './FailurePause.driver'
 import {
@@ -333,11 +338,17 @@ const identity = (input: TaskInput) => {
   const post = parsePartyPost(input.url)
   return post ? JSON.stringify([post.site, post.post]) : input.url
 }
-const queues = new WeakMap<TaskQueueAPI, M.MutableHashMap<string, H.MutableHashSet<string>>>()
+interface Queued {
+  readonly index: M.MutableHashMap<string, H.MutableHashSet<string>>
+  readonly recovered: boolean
+}
+const queues = new WeakMap<TaskQueueAPI, Queued>()
 function queued(queue: TaskQueueAPI) {
+  // Recovery adds its tasks without a transition, so an earlier index misses them.
+  const recovered = isDesktopTaskQueueReady()
   const known = queues.get(queue)
-  if (known) {
-    return known
+  if (known && (known.recovered || !recovered)) {
+    return known.index
   }
   const index = M.empty<string, H.MutableHashSet<string>>()
   const remember = (task: Readonly<Task> | undefined) => {
@@ -362,7 +373,7 @@ function queued(queue: TaskQueueAPI) {
     cursor = page.nextCursor
   } while (cursor)
   queue.on('transition', (event) => remember(queue.get(event.taskId)))
-  queues.set(queue, index)
+  queues.set(queue, { index, recovered })
   return index
 }
 function duplicate(queue: TaskQueueAPI, input: TaskInput, row: Candidate, id: string) {
@@ -444,33 +455,50 @@ function outcome(task: Readonly<Task> | undefined): Outcome {
   }
 }
 const status = (id: string): Outcome => {
-  // Opening the library can race queue hydration. Keep the slot until the queue is ready.
-  const queue = peekDesktopTaskQueueRef()
+  // The library can open before the queue has recovered its tasks. Keep the slot until then.
+  const queue = isDesktopTaskQueueReady() ? peekDesktopTaskQueueRef() : null
   return queue ? outcome(queue.get(id)) : 'queued'
 }
 const cause = (id: string) =>
   failureCause(peekDesktopTaskQueueRef()?.get(id)?.lastError?.rawMessage)
 const invalid = () => PartyFailure.make({ code: 'unavailable' })
-const io = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: invalid })
+const io = <A>(run: (signal: AbortSignal) => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: invalid })
 const unavailable = { state: 'unavailable', target: { path: '', free: null, volume: '' } } as const
 const present = S.Struct({ member: S.String })
 const mediaId = (input: TaskInput) => String(input.options?.onlyFansMediaId)
 
+/** What one preview has read. A post that it offers must not depend on when another preview or an admission runs. */
+interface Reading {
+  readonly maps: M.MutableHashMap<string, Index>
+  readonly settings: Settings
+  readonly volumes: M.MutableHashMap<string, Target>
+}
+
 /** Borrow the recovered queue. Previews only inspect saved inventories, receipts and filesystems. */
-export function makePartyDownloads(root: string): DownloadPort {
-  const maps = M.empty<string, Index>()
-  const volumes = M.empty<string, Target>()
-  let snapshot: Settings | undefined
-  const begin = () => {
-    M.clear(maps)
-    M.clear(volumes)
-    snapshot = undefined
-  }
+export function makePartyDownloads(root: string): DownloadSource {
+  // Only admissions read this copy. They check the file behind a post, but cannot see that a new post is missing, so
+  // the copy is outdated once a preview has read the family again.
+  const admitted = M.empty<string, Index>()
+  const outdated = H.empty<string>()
+  const load = Effect.fnUntraced(function* (family: string, preview: Reading | undefined) {
+    if (!preview) {
+      // Drop the old copy first. It must not answer for a read that failed.
+      H.remove(outdated, family)
+      M.remove(admitted, family)
+    }
+    const index = yield* io(() => inventory(root, family))
+    M.set(preview?.maps ?? admitted, family, index)
+    if (preview) {
+      H.add(outdated, family)
+    }
+    return index
+  })
   const plan = Effect.fnUntraced(function* (
     services: PartyServices,
     row: Candidate,
     id: string,
-    preview: boolean
+    preview?: Reading
   ) {
     const queue = peekDesktopTaskQueueRef()
     if (!queue) {
@@ -481,14 +509,12 @@ export function makePartyDownloads(root: string): DownloadPort {
       !profile ||
       profile.site !== row.site ||
       row.kind === 'excluded' ||
-      row.kind === 'unavailable'
+      row.kind === 'unavailable' ||
+      row.kind === 'unknown'
     ) {
       return
     }
-    if (preview && !snapshot) {
-      snapshot = settingsManager.getAll()
-    }
-    const settings = preview && snapshot ? snapshot : settingsManager.getAll()
+    const settings = preview?.settings ?? settingsManager.getAll()
     const configured = settings.downloadPath?.trim()
     const base = configured || join(app.getPath('downloads'), 'VidBee')
     const {
@@ -507,11 +533,9 @@ export function makePartyDownloads(root: string): DownloadPort {
     if (row.receipt === null) {
       const browser = row.site === 'onlyfans' || row.site === 'fansly'
       const family = browser || row.site === 'instagram' ? row.site : 'social'
-      let index = lookup(maps, family)
-      if (!index) {
-        index = yield* io(() => inventory(root, family))
-        M.set(maps, family, index)
-      }
+      const known =
+        preview || !H.has(outdated, family) ? lookup(preview?.maps ?? admitted, family) : undefined
+      const index = known ?? (yield* load(family, preview))
       const key = sourceKey(profile.url, row.listing, row.post)
       let matches = lookup(index, key)
       if (!matches?.length || matches.length > 1024) {
@@ -520,9 +544,7 @@ export function makePartyDownloads(root: string): DownloadPort {
       if (!preview) {
         for (const source of matches) {
           if ((yield* io(() => version(source.file))) !== source.version) {
-            index = yield* io(() => inventory(root, family))
-            M.set(maps, family, index)
-            matches = lookup(index, key)
+            matches = lookup(yield* load(family, undefined), key)
             if (!matches?.length || matches.length > 1024) {
               return
             }
@@ -569,8 +591,11 @@ export function makePartyDownloads(root: string): DownloadPort {
         row.saved,
         saved.output?.filePath
       )
-      const check = yield* io(() =>
-        previewSavedDownload(saved, paths, new AbortController().signal)
+      const lost = (yield* services.evidence.missingTasks(row)).flatMap((task) =>
+        task.id === saved.id && task.saved === row.saved ? task.lost : []
+      )
+      const check = yield* io((signal) =>
+        previewSavedDownload(saved, withLost({ lost, named: paths }), signal)
       )
       if (check === 'queued' || check === 'replaced') {
         return { duplicate: true } as const
@@ -660,18 +685,22 @@ export function makePartyDownloads(root: string): DownloadPort {
       : (home ?? (automatic ? configured || app.getPath('downloads') : path))
     return { duplicate: false, requests: pending, path, anchor, followed } as const
   })
-  const prepare = Effect.fnUntraced(function* (services: PartyServices, row: Candidate) {
-    const next = yield* plan(services, row, '', true)
+  const prepare = Effect.fnUntraced(function* (
+    services: PartyServices,
+    row: Candidate,
+    reading: Reading
+  ) {
+    const next = yield* plan(services, row, '', reading)
     if (!next) {
       return unavailable
     }
     if (next.duplicate) {
       return { ...unavailable, state: 'duplicate' } as const
     }
-    let target = lookup(volumes, next.path)
+    let target = lookup(reading.volumes, next.path)
     if (!target) {
       target = yield* io(() => storage(next.path, next.anchor))
-      M.set(volumes, next.path, target)
+      M.set(reading.volumes, next.path, target)
     }
     if (row.receipt === null && (row.site === 'onlyfans' || row.site === 'fansly')) {
       const members = next.requests.map((request) => mediaId(request.input))
@@ -687,7 +716,7 @@ export function makePartyDownloads(root: string): DownloadPort {
     retry: boolean
   ) {
     const queue = peekDesktopTaskQueueRef()
-    if (!queue) {
+    if (!(queue && isDesktopTaskQueueReady())) {
       return yield* Effect.fail(invalid())
     }
     const known = queue.get(id)
@@ -703,7 +732,7 @@ export function makePartyDownloads(root: string): DownloadPort {
     if (known && !again) {
       return status(id)
     }
-    const next = yield* plan(services, row, id, false)
+    const next = yield* plan(services, row, id)
     if (!next || next.duplicate) {
       return 'skipped' as const
     }
@@ -723,7 +752,7 @@ export function makePartyDownloads(root: string): DownloadPort {
     if ((current.value.free ?? 0) < Math.max(row.bytes ?? 0, 1)) {
       return 'space' as const
     }
-    return yield* io(async (): Promise<Outcome> => {
+    const handOff = async (): Promise<Outcome> => {
       const group = next.requests[0].groupKey
       if (
         group &&
@@ -757,15 +786,32 @@ export function makePartyDownloads(root: string): DownloadPort {
       }
       const added = await queue.add({ ...request, id })
       return added.id === id ? 'queued' : 'skipped'
-    }).pipe(Effect.orElseSucceed(() => 'failed' as const))
+    }
+    return yield* Effect.promise(() =>
+      handOff().catch((error: unknown): Outcome => {
+        scopedLoggers.download.warn('The queue refused a task of a party download:', {
+          task: id,
+          code: failureDetail(error).code
+        })
+        return 'failed'
+      })
+    )
   })
+  const begin = (): DownloadSource['prepare'] => {
+    const reading: Reading = {
+      maps: M.empty(),
+      settings: settingsManager.getAll(),
+      volumes: M.empty()
+    }
+    return (services, row) =>
+      prepare(services, row, reading).pipe(Effect.orElseSucceed(() => unavailable))
+  }
   return {
     begin,
     status,
     cause,
     startOver: startOverFailedGroups,
-    prepare: (services, row) =>
-      prepare(services, row).pipe(Effect.orElseSucceed(() => unavailable)),
+    prepare: (services, row) => begin()(services, row),
     admit
   }
 }

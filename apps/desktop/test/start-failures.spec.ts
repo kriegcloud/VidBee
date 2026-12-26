@@ -5,6 +5,7 @@ import {
   groupStartFailures,
   parseStartNotices,
   printStartNotices,
+  startFailureProfile,
   startName,
   startReason,
   withDownloads,
@@ -54,6 +55,23 @@ describe("the name of a mapped part", () => {
     expect(browserStartName("https://onlyfans.com/my/collections/user-lists/purchased/posts/7")).toBe(
       "onlyfans:purchased/7:all"
     );
+  });
+});
+
+describe("the profile that a notice is about", () => {
+  const profileOf = (site: string | null, name: string) =>
+    startFailureProfile({ message: GONE, names: [name], owner: "@rei", site });
+
+  it("is the address that a party knows the account by", () => {
+    expect(profileOf("x", "x:rei:media")).toBe("https://x.com/rei");
+    expect(profileOf("onlyfans", "onlyfans:rei:profile")).toBe("https://onlyfans.com/rei");
+  });
+
+  it("does not exist for a chat, purchases or an unknown page", () => {
+    expect(profileOf("onlyfans", "onlyfans:chat/7:messages")).toBeNull();
+    expect(profileOf("onlyfans", "onlyfans:purchased/7:all")).toBeNull();
+    expect(profileOf(null, "https://example.test/rei:media")).toBeNull();
+    expect(profileOf("elsewhere", "elsewhere:rei:media")).toBeNull();
   });
 });
 

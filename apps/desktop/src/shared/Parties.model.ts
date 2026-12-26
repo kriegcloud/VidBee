@@ -169,6 +169,14 @@ export const FailureCode = LiteralKit([
   "oversize",
   "cancelled",
   "folder",
+  "collecting",
+  "queueFull",
+  "backup",
+  "kept",
+  "unsaved",
+  "space",
+  "unwritten",
+  "nameInUse",
 ]).pipe(
   $I.annoteSchema("FailureCode", {
     description: "Recoverable conditions that a Parties view can handle without exposing database details.",
@@ -215,7 +223,9 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
 ) {}
 
 /**
- * Directory card data with local account and item counts. A null cover calls for the directory placeholder.
+ * Directory card data with local account and file counts. Each saved file of a party is counted once, in the first
+ * that applies: `items` (in the library), `waiting` (the owner has to confirm its source) or `unavailable` (not on
+ * disk). A null cover calls for the directory placeholder.
  *
  * **Example** (Render a directory card without a cover)
  *
@@ -229,6 +239,8 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
  *     id: "party-quartz", name: "Quartz Demo Studio", kind: "organization",
  *     accounts: 1,
  *     items: 3,
+ *     waiting: 2,
+ *     unavailable: 0,
  *     cover: null,
  *     confirmed: 1,
  *   })
@@ -242,12 +254,21 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
 export const Summary = S.Struct({
   ...PartyLabel.fields,
   accounts: Count,
-  items: Count,
+  items: Count.annotate({ description: "Files in the party library, without hidden and withheld files." }),
+  waiting: Count.annotate({
+    description:
+      "Files on disk with an uncertain source on a linked account, which are neither in the library nor hidden. They join the library after the owner attaches a source.",
+  }),
+  unavailable: Count.annotate({
+    description: "Known files with no copy on disk, without the files hidden for this party.",
+  }),
   cover: S.NullOr(S.String),
   portrait: Portrait.pipe(S.NullOr, S.optionalKey),
   confirmed: Count,
 }).pipe(
-  $I.annoteSchema("Summary", { description: "A directory entry with library counts and an optional cover path." })
+  $I.annoteSchema("Summary", {
+    description: "A directory entry with separate counts for files in the library, waiting for review and not on disk.",
+  })
 );
 /**
  * Decoded directory row for a card or search result. See {@link Summary} for the codec and example.
@@ -257,7 +278,8 @@ export const Summary = S.Struct({
  */
 export type Summary = typeof Summary.Type;
 /**
- * Scan and recovery state at a committed library revision. A partial scan has incomplete coverage.
+ * Scan and recovery state at a committed library revision. `partial` covers the whole library: an account has a gap,
+ * a saved record could not be matched to an account, or the last scan did not finish.
  *
  * **Example** (Show progress while a local scan runs)
  *
@@ -272,6 +294,7 @@ export type Summary = typeof Summary.Type;
  *     folders: 1,
  *     scanning: true,
  *     partial: true,
+ *     unattributed: 1,
  *     pending: 2,
  *     verified: 6,
  *     withheld: false,
@@ -291,7 +314,13 @@ export const Status = S.Struct({
   /** Rises when a download folder changes while the app runs. The revision does not, because no media changed. */
   folders: Count,
   scanning: S.Boolean,
-  partial: S.Boolean,
+  partial: S.Boolean.annotate({
+    description:
+      "Something in the library is incomplete: an account gap, an unattributed record or an incomplete last scan.",
+  }),
+  unattributed: Count.annotate({
+    description: "Saved records that could not be read or matched to an account.",
+  }),
   pending: Count,
   verified: Count,
   withheld: S.Boolean,
@@ -365,7 +394,84 @@ export const Profile = S.Struct({
  */
 export type Profile = typeof Profile.Type;
 /**
- * Selected directory entry with counts for its library views. The nullable undo ID identifies an available account correction to reverse.
+ * Why the evidence of an account is incomplete: `map` when a check of its posts stopped before the end, `files` when
+ * a download reported more files than were found.
+ *
+ * **Example** (Choose the action that can close a gap)
+ *
+ * ```ts
+ * import { GapCause } from "./Parties.model.js"
+ *
+ * export const action = (cause: GapCause) => GapCause.is.map(cause) ? "check the posts again" : "check the files"
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const GapCause = LiteralKit(["map", "files"]).pipe(
+  $I.annoteSchema("GapCause", { description: "The reason why the evidence of an account is incomplete." })
+);
+/**
+ * Decoded reason for an account gap. See {@link GapCause} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type GapCause = typeof GapCause.Type;
+/**
+ * One cause of incomplete evidence, attributed to the linked account it belongs to.
+ *
+ * **Example** (Name the lists that a check did not finish)
+ *
+ * ```ts
+ * import * as A from "effect/Array"
+ * import * as Effect from "effect/Effect"
+ * import * as S from "effect/Schema"
+ * import { AccountGap } from "./Parties.model.js"
+ *
+ * export const unfinished = Effect.gen(function* () {
+ *   const gap = yield* S.decodeEffect(AccountGap)({
+ *     accountId: "acct-41",
+ *     site: "instagram",
+ *     account: "quartz_demo",
+ *     cause: "map",
+ *     listings: ["posts", "reels"],
+ *     count: 0,
+ *   })
+ *   return `${gap.account}: ${A.join(gap.listings, ", ")}`
+ * })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const AccountGap = S.Struct({
+  accountId: Id,
+  site: S.String,
+  account: S.String,
+  cause: GapCause,
+  listings: S.Array(S.String).annotate({
+    description: "For cause map: the lists that stopped before their end. Empty when the map does not name them.",
+  }),
+  count: Count.annotate({
+    description: "For cause files: the downloads that reported more files than were found. Zero for cause map.",
+  }),
+}).pipe(
+  $I.annoteSchema("AccountGap", {
+    description: "A cause of incomplete evidence and the linked account whose check can resolve it.",
+  })
+);
+/**
+ * Decoded account gap. See {@link AccountGap} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type AccountGap = typeof AccountGap.Type;
+/**
+ * Selected directory entry with counts for its library views. `uncertain` counts review rows, so one waiting
+ * file can account for several. `gaps` is empty once every linked account is fully checked. The nullable undo ID
+ * identifies an available account correction to reverse, and `undoes` says what that correction was.
  *
  * **Example** (Render the selected party's review badges)
  *
@@ -376,13 +482,15 @@ export type Profile = typeof Profile.Type;
  *
  * export const badges = Effect.gen(function* () {
  *   const selected = yield* S.decodeEffect(Party)({
- *     ...{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, cover: null, confirmed: 1 },
+ *     ...{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, waiting: 1, unavailable: 0, cover: null, confirmed: 1 },
  *     mapped: 2,
  *     uncertain: 1,
+ *     withheld: 0,
  *     excluded: 0,
- *     unavailable: 0,
  *     references: 1,
  *     undoId: null,
+ *     undoes: null,
+ *     gaps: [],
  *   })
  *   return { mappedPosts: selected.mapped, sourcesToReview: selected.uncertain }
  * })
@@ -394,11 +502,23 @@ export type Profile = typeof Profile.Type;
 export const Party = S.Struct({
   ...Summary.fields,
   mapped: Count,
-  uncertain: Count,
+  uncertain: Count.annotate({
+    description: "Source matches to review. One file can have several, and a file in the library can have some too.",
+  }),
+  withheld: Count.annotate({ description: "Library files that stay hidden until their content is verified." }),
   excluded: Count,
-  unavailable: Count,
   references: Count,
   undoId: S.NullOr(Id),
+  undoes: S.NullOr(
+    S.Struct({
+      action: LiteralKit(["link", "unlink", "transfer", "join", "split", "retire", "restore"]),
+      site: S.String,
+      account: S.String,
+    })
+  ).annotate({ description: "The account change that undoId takes back, and the account it changed." }),
+  gaps: S.Array(AccountGap).annotate({
+    description: "What is still incomplete for the linked accounts of this party.",
+  }),
 }).pipe(
   $I.annoteSchema("Party", {
     description: "The selected party and its view counts, with the latest available account correction.",
@@ -611,6 +731,8 @@ export const Tile = S.Struct({
   reference: S.Boolean,
   cover: S.Boolean,
   linked: S.optionalKey(S.Boolean),
+  // Whether an account of this party or a manual link holds the file. `sources` can name accounts of other parties.
+  direct: S.optionalKey(S.Boolean),
   sources: S.Array(Origin).check(S.isMaxLength(3)),
   sourceCount: Count,
   copies: Count,
@@ -667,6 +789,9 @@ export const Post = S.Struct({
   expected: S.NullOr(Count),
   saved: Count,
   coverage: LiteralKit(["saved", "partial", "missing", "unknown", "unavailable"]),
+  // How the files of a "partial" or "unavailable" post can come back. "repeat" starts their recorded download again;
+  // "new", "missing" and "partial" name the download plan that counts the post; the others say why nothing can.
+  repair: S.optionalKey(LiteralKit(["repeat", "new", "missing", "partial", "copied", "unreadable"])),
 }).pipe(
   $I.annoteSchema("Post", {
     description: "A saved mapping entry with local coverage and the original listing context.",
@@ -716,6 +841,9 @@ export const Association = S.Struct({
   version: Count,
   state: LiteralKit(["supported", "uncertain", "attached", "dismissed"]),
   accountId: Id,
+  // Only the matches of one question name their file, so that a review can group them by file.
+  itemId: S.optionalKey(Id),
+  kind: S.optionalKey(kinds),
 }).pipe(
   $I.annoteSchema("Association", { description: "A source observation with its own decision and concurrency version." })
 );
@@ -726,6 +854,98 @@ export const Association = S.Struct({
  * @since 0.0.0
  */
 export type Association = typeof Association.Type;
+/**
+ * Why a waiting file needs an answer. `account` doubts whether the file belongs to the account, `post` knows several
+ * posts for one file, and `reused-handle` saw a name that more than one account of the library has used. Accounts that
+ * have left the party count as well, because their old posts can carry the name.
+ *
+ * **Example** (Allow one answer for all files only where one doubt covers them)
+ *
+ * ```ts
+ * import type { SourceCause } from "./Parties.model.js"
+ *
+ * export const oneAnswer = (cause: SourceCause) => cause === "account"
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const SourceCause = LiteralKit(["account", "post", "reused-handle"]).pipe(
+  $I.annoteSchema("SourceCause", { description: "The doubt that the waiting files of one question share." })
+);
+/**
+ * Decoded doubt of a question. See {@link SourceCause} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SourceCause = typeof SourceCause.Type;
+const QuestionKey = S.NonEmptyString.check(S.isMaxLength(2048)).pipe(
+  $I.annoteSchema("QuestionKey", { description: "Identifies a question of one party. Take it from a question row." })
+);
+const QuestionMatches = S.Array(
+  Id.annotate({ description: "The id of a match from list_party_sources with question." })
+)
+  .check(S.isMaxLength(1000))
+  .pipe($I.annoteSchema("QuestionMatches", { description: "Matches that an answer names, one for each file." }));
+const QuestionVersion = Id.pipe(
+  $I.annoteSchema("QuestionVersion", {
+    description: "Changes whenever a match of the question changes. An answer to an older version applies to nothing.",
+  })
+);
+/**
+ * One question about the waiting files that share an account, a list and a doubt. A file counts in exactly one
+ * question, so the files of all questions add up to the waiting files of the party.
+ *
+ * **Example** (Describe a question about a subscription)
+ *
+ * ```ts
+ * import * as Effect from "effect/Effect"
+ * import * as S from "effect/Schema"
+ * import { SourceQuestion } from "./Parties.model.js"
+ *
+ * export const title = Effect.gen(function* () {
+ *   const question = yield* S.decodeEffect(SourceQuestion)({
+ *     key: "account-x-quartz",
+ *     version: "16-16-7",
+ *     cause: "account",
+ *     site: "x", account: "quartz_demo", listing: "media",
+ *     owner: "quartz_demo",
+ *     evidence: "subscription",
+ *     files: 16,
+ *     matches: 16,
+ *     samples: [{ id: "item-17", kind: "image", path: "/library/demo/quartz-17.jpg" }],
+ *   })
+ *   return `Do these ${question.files} files belong to @${question.account}?`
+ * })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const SourceQuestion = S.Struct({
+  key: QuestionKey,
+  version: QuestionVersion,
+  cause: SourceCause,
+  ...Origin.fields,
+  // The current name of the account that receives the files. A renamed account was observed under another one.
+  owner: S.String,
+  evidence: S.String,
+  files: Count,
+  matches: Count,
+  samples: S.Array(S.Struct({ id: Id, kind: kinds, path: S.String })).check(S.isMaxLength(4)),
+}).pipe(
+  $I.annoteSchema("SourceQuestion", {
+    description: "Waiting files that one answer about their account, post or reused handle can settle.",
+  })
+);
+/**
+ * Decoded question of a source review. See {@link SourceQuestion} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SourceQuestion = typeof SourceQuestion.Type;
 /**
  * A row of an item inspection page. Its section identifies the payload fields for a source, a saved copy or a party relationship.
  *
@@ -908,6 +1128,8 @@ export const CorrectionResult = S.Struct({
   changed: S.Array(Id),
   skipped: S.Array(Id),
   conflicted: S.Array(Id),
+  // The changed matches with their new versions. Reopen them to take the answer of a question back.
+  undo: Correction.pipe(S.Array, S.optionalKey),
 }).pipe(
   $I.annoteSchema("CorrectionResult", {
     description: "The changed, skipped and conflicting observations from a bulk source review.",
@@ -961,7 +1183,7 @@ export type Ignore = typeof Ignore.Type;
  *
  * export const nextPage = Effect.gen(function* () {
  *   const directory: Page<Summary> = yield* S.decodeEffect(page(Summary))({
- *     rows: [{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, cover: null, confirmed: 1 }],
+ *     rows: [{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, waiting: 1, unavailable: 0, cover: null, confirmed: 1 }],
  *     total: 2,
  *     next: "directory-page-2",
  *     revision: 8,
@@ -998,6 +1220,35 @@ export type Page<A> = {
   /** The library changed since the previous page. Only callers that may continue over a change see it. */
   readonly changed?: boolean;
 };
+/**
+ * A page of source matches, or all open questions of a party with an empty page when the request asked for questions.
+ *
+ * **Example** (Count the files that the questions cover)
+ *
+ * ```ts
+ * import * as A from "effect/Array"
+ * import * as N from "effect/Number"
+ * import type { SourcePage } from "./Parties.model.js"
+ *
+ * export const covered = (page: SourcePage) => N.sumAll(A.map(page.questions ?? [], ({ files }) => files))
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const SourcePage = S.Struct({
+  ...page(Association).fields,
+  questions: SourceQuestion.pipe(S.Array, S.optionalKey),
+}).pipe(
+  $I.annoteSchema("SourcePage", { description: "Source matches of a party, or the questions that settle them." })
+);
+/**
+ * Decoded page of source matches or questions. See {@link SourcePage} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SourcePage = typeof SourcePage.Type;
 /**
  * Affected relationships and library-wide totals before explicit forgetting. The confirmation token belongs to this preview.
  *
@@ -1213,6 +1464,8 @@ const source = {
   party: S.String,
   accountId: S.String,
   account: S.String,
+  // A former account keeps its files. Nothing new is downloaded for it.
+  standing: Profile.fields.standing,
   site: S.String,
   listing: S.String,
 };
@@ -1523,6 +1776,8 @@ export const DownloadPreview = S.Struct({
   eligible: Count,
   excluded: Count,
   unavailable: Count,
+  // Posts whose saved files were not checked. Present only when there are some.
+  unknownFiles: S.optionalKey(Count),
   duplicates: Count,
   knownBytes: Count,
   unknownSizes: Count,
@@ -1629,7 +1884,7 @@ export const LinkResult = S.Struct({
 }).pipe(
   $I.annoteSchema("LinkResult", {
     description:
-      "Downloads that have finished, still have to finish or no longer exist, the links each party already had, and the unlinked files that those links bring back.",
+      "Downloads that have finished, still have to finish or have no file to link (removed, failed, cancelled or without a saved file), the links each party already had, and the unlinked files that those links bring back.",
   })
 );
 /**
@@ -1670,7 +1925,8 @@ export type MediaAddress = typeof MediaAddress.Type;
 /**
  * Outcome of adding post and media links to a party. `started` downloads are new, `existing` ones were already saved or
  * under way. `unlinked` names the downloads that the library refused to link and why; the links after them were not
- * tried. A skipped profile link carries its resolved address, because linking that account is a separate step.
+ * tried. A skipped profile link carries its resolved address, because linking that account is a separate step. The
+ * reason `folder` means that the folder of the party is gone, as after its drive was unplugged.
  *
  * **Example** (Find the profile links that still need an account link)
  *
@@ -1692,7 +1948,7 @@ export const AddLinksResult = S.Struct({
   skipped: S.Array(
     S.Struct({
       url: S.String,
-      reason: LiteralKit(["profile", "collection", "failed"]),
+      reason: LiteralKit(["profile", "collection", "folder", "failed"]),
       message: S.NullOr(S.String),
     })
   ),
@@ -1799,14 +2055,62 @@ export const requests = {
           "supported: the app knows the account from the download. uncertain: it needs an answer. attached and dismissed: a person or agent answered. Default uncertain.",
       })
     ),
+    waiting: S.optionalKey(
+      S.Boolean.annotate({
+        description: "With true, list only the uncertain matches of files counted as waiting, not of library files.",
+      })
+    ),
+    questions: S.optionalKey(
+      S.Boolean.annotate({
+        description:
+          "With true, return one question per reason in questions instead of rows. Every waiting file is in exactly one. The other filters do not apply.",
+      })
+    ),
+    question: S.optionalKey(
+      QuestionKey.annotate({
+        description: "The key of a question. Lists only its matches, those of one file together, with itemId and kind.",
+      })
+    ),
   }),
   Details: S.Struct({ ...entity, ...paging, section: Detail.fields.section }),
   OpenMedia: S.Struct(version),
   ResolveSources: S.Struct({
     ...party,
-    rows: S.Array(Correction).check(S.isMinLength(1), S.isMaxLength(100)),
-    action: LiteralKit(["attach", "dismiss", "reopen"]),
-  }),
+    rows: S.optionalKey(S.Array(Correction).check(S.isMinLength(1), S.isMaxLength(100))),
+    question: S.optionalKey(
+      S.Struct({
+        key: QuestionKey,
+        version: QuestionVersion,
+        except: S.optionalKey(
+          QuestionMatches.annotate({
+            description: "For attach and dismiss: a match of each file that keeps waiting.",
+          })
+        ),
+        chosen: S.optionalKey(
+          QuestionMatches.annotate({
+            description:
+              "For choose: the right match of a file, at most one each. The other matches of the file are dismissed.",
+          })
+        ),
+        none: S.optionalKey(
+          QuestionMatches.annotate({
+            description: "For choose: a match of each file that fits none of its matches. All of them are dismissed.",
+          })
+        ),
+      }).annotate({ description: "Answer a whole question instead of rows, in one step." })
+    ),
+    action: LiteralKit(["attach", "dismiss", "reopen", "choose"]),
+  }).check(
+    S.makeFilter(({ rows, question, action }) => {
+      if (question === undefined)
+        return rows !== undefined && action !== "choose"
+          ? true
+          : "Give rows with attach, dismiss or reopen, or a question";
+      return rows === undefined && action !== "reopen"
+        ? true
+        : "Answer a question with attach, dismiss or choose, without rows";
+    })
+  ),
   LinkMedia: S.Struct({
     partyIds: S.Array(Id).check(S.isMinLength(1), S.isMaxLength(20)),
     taskIds: S.Array(Id).check(S.isMinLength(1), S.isMaxLength(500)),

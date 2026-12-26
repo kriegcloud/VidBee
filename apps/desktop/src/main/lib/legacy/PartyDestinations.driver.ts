@@ -19,7 +19,8 @@ import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { fileVersion } from '../parties/PartyEvidence'
 import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
-import { fail, type Store, TextId } from '../parties/PartyStore'
+import type { Session } from '../parties/PartySession'
+import { fail, failUnexpected, failureDetail, type Store, TextId } from '../parties/PartyStore'
 
 type Context = Parameters<Executor['run']>[0]
 export const File = S.Struct({
@@ -30,11 +31,12 @@ export const File = S.Struct({
   sha: S.NullOr(S.String)
 })
 export type File = typeof File.Type
+/** Enough names to find the files that did not move. The count covers the rest. */
+const namedFiles = 5
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (cause) => cause })
 const io = <A>(run: () => Promise<A>) =>
-  Effect.tryPromise({
-    try: run,
-    catch: () => PartyFailure.make({ code: 'unavailable' })
-  })
+  attempt(run).pipe(Effect.catch(failUnexpected('A library folder step failed')))
 
 const Routes = S.Record(S.String, S.String)
 export type Routes = typeof Routes.Type
@@ -144,8 +146,8 @@ export const saveRoutes = (root: string, update: (current: Routes) => Routes) =>
 export const readRoutes = (root: string) =>
   Effect.try({
     try: () => routes(root),
-    catch: () => PartyFailure.make({ code: 'unavailable' })
-  })
+    catch: (cause) => cause
+  }).pipe(Effect.catch(failUnexpected('The saved folders could not be read')))
 export const without = (saved: Routes, drop: (key: string, folder: string) => boolean): Routes =>
   Object.fromEntries(Object.entries(saved).filter(([key, folder]) => !drop(key, folder)))
 
@@ -383,6 +385,61 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
 export const routePartyTask = (root: string, context: Context, host?: RouteHost): Context =>
   isRouted(context.input) ? routeTask(routes(root), context, host) : context
 
+/**
+ * Whether a saved folder is gone, as after its drive was unplugged. A missing general folder is
+ * always created again, so a folder above or below it is created with it.
+ */
+const isGone = (folder: string, general: string) =>
+  !(
+    existsSync(folder) ||
+    (isAbsolute(general) && (isInside(folder, general) || isInside(general, folder)))
+  )
+
+/** Whether new downloads of a party have no place, because its folder is gone. */
+export const partyFolderIsGone = (root: string, partyId: string, general: string): boolean => {
+  const folder = routes(root)[partyKey(partyId)]
+  return folder !== undefined && isGone(folder, general)
+}
+
+/** The folder of an account, or else of its party, if it is gone. */
+export const goneAccountFolder = (
+  root: string,
+  url: string,
+  general: string
+): string | undefined => {
+  const folder = profileDestination(root, url) ?? partyDestination(root, url)
+  return folder !== undefined && isGone(folder, general) ? folder : undefined
+}
+
+/**
+ * The folder of a party or an account that a task would be saved in, if it is gone. The download
+ * programs create missing folders, so the files would land unseen on the disk below the drive.
+ */
+export const goneTaskFolder = (
+  root: string,
+  context: Context,
+  host: RouteHost
+): string | undefined => {
+  const { options } = context.input
+  const path = text(options?.customDownloadPath) ?? text(options?.downloadPath)
+  if (path === undefined || !isRouted(context.input)) {
+    return
+  }
+  const saved = routes(root)
+  const accounts = Array.from(taskAccounts(context, host), ({ site, account }) =>
+    accountFolder(saved, site, account)
+  )
+  const named = (prefix: string) =>
+    Object.entries(saved).flatMap(([key, folder]) => (key.startsWith(prefix) ? [folder] : []))
+  const own = [...named(partyKey('')), ...accounts].filter((folder) => folder !== undefined)
+  // A moved file keeps an exact route for its next download. It can lead below a former folder of the
+  // party, where a missing subfolder is no sign of a missing drive.
+  const exact = saved[assetKey(context.input)]
+  const folder =
+    holding(own, path) ?? (exact === path ? (holding(named('former:'), path) ?? exact) : undefined)
+  return folder !== undefined && isGone(folder, host.general()) ? folder : undefined
+}
+
 const isErrno = (error: unknown, code: string) =>
   error instanceof Error && 'code' in error && error.code === code
 
@@ -416,12 +473,39 @@ const makeFolder = async (directory: string): Promise<void> => {
   })
 }
 
-/** Refuse a folder that cannot take a file before anything is saved. A missing folder is created. */
-export const prepareFolder = (directory: string) =>
-  Effect.tryPromise({
+/**
+ * Whether a new folder would take the place of a saved one that is gone. What is missing above it is
+ * created too, so a saved folder anywhere in there tells that the drive of both is not connected.
+ */
+const replacesGoneFolder = (saved: Routes, directory: string, general: string): boolean => {
+  if (!isGone(directory, general)) {
+    return false
+  }
+  let missing = directory
+  while (!existsSync(dirname(missing)) && dirname(missing) !== missing) {
+    missing = dirname(missing)
+  }
+  // The route of a linked account holds the ID of its party instead of a folder.
+  return Object.values(saved).some((folder) => isAbsolute(folder) && isInside(missing, folder))
+}
+
+/**
+ * Refuse a folder that cannot take a file before anything is saved. A missing folder is created,
+ * except on a drive that is not connected: the files would land unseen on the disk below it.
+ */
+export const prepareFolder = Effect.fnUntraced(function* (
+  root: string,
+  directory: string,
+  general: string
+) {
+  const saved = yield* readRoutes(root)
+  yield* Effect.tryPromise({
     try: async () => {
       if (!isAbsolute(directory)) {
         throw new Error('Not an absolute path')
+      }
+      if (replacesGoneFolder(saved, directory, general)) {
+        throw new Error('The drive of this folder is not connected')
       }
       await makeFolder(directory)
       if (!(await stat(directory)).isDirectory()) {
@@ -431,6 +515,7 @@ export const prepareFolder = (directory: string) =>
     },
     catch: () => PartyFailure.make({ code: 'folder' })
   })
+})
 
 async function fingerprint(path: string, stamp: string) {
   const handle = await openPhysicalFile(path)
@@ -503,36 +588,70 @@ export const current = `${listedFiles} AND o.available=1`
 
 export class QueueRollbackFailure extends Error {}
 
+/** Why one file stayed where it was. `folder` says that its new folder does not take it. */
+interface Stuck {
+  readonly code: string
+  readonly folder: boolean
+}
+const stuck = (error: unknown, folder = false): Stuck => ({
+  // A failed queue rollback carries the reason of the queue.
+  code: failureDetail(error instanceof QueueRollbackFailure ? (error.cause ?? error) : error).code,
+  folder
+})
+/** The original was read just before the copy, so these name the new folder. */
+const folderCodes = [
+  'EACCES',
+  'EDQUOT',
+  'EFBIG',
+  'ELOOP',
+  'ENAMETOOLONG',
+  'ENOSPC',
+  'ENOTDIR',
+  'EPERM',
+  'EROFS'
+]
+const isFolderProblem = (error: unknown) =>
+  error instanceof Error &&
+  'syscall' in error &&
+  error.syscall === 'copyfile' &&
+  folderCodes.includes(failureDetail(error).code)
+
 type Tasks = PartyDesktop['queue']['get']
 /** A download of a file and the account that it ran for. */
 const Owner = S.Struct({ taskId: S.String, accountId: S.String })
 
 /** Move saved files with verified copies. The library and the queue follow each file. */
 export function makeFileMover(task: Tasks, relocate: (from: string, to: string) => Promise<void>) {
-  const moveOne = Effect.fnUntraced(function* (db: Store, saved: File, directory: string) {
+  const attemptMove = Effect.fnUntraced(function* (db: Store, saved: File, directory: string) {
+    const step = <A>(run: () => Promise<A>) =>
+      attempt(run).pipe(Effect.mapError((error) => stuck(error, isFolderProblem(error))))
+    const notUndone = ({ code }: Stuck) =>
+      Effect.logError('A failed file move could not be undone', { file: saved.id, code })
     // After a restart the record can still hold the drive's former number. Move the file as it is now.
-    const found = yield* io(() => namedStamp(saved.path))
+    const found = yield* step(() => namedStamp(saved.path))
     const file =
       found && fileVersion(found) === fileVersion(saved.stamp) ? { ...saved, stamp: found } : saved
-    const copy = yield* io(() => stageMedia(file, directory))
+    const copy = yield* step(() => stageMedia(file, directory))
     if (!copy) {
       return { moved: false, retained: false }
     }
-    const undo = io(async () => {
+    const undo = step(async () => {
       // If the source disappeared while a queue update failed, keep the verified copy.
       if ((await namedStamp(file.path)) === file.stamp) {
         await removeUnchanged(copy.path, copy.stamp)
       }
     })
-    let referenced = false
-    yield* io(async () => {
+    let referenced: Stuck | undefined
+    yield* step(async () => {
       try {
         await relocate(file.path, copy.path)
       } catch (error) {
-        referenced = error instanceof QueueRollbackFailure
+        referenced = error instanceof QueueRollbackFailure ? stuck(error) : undefined
         throw error
       }
-    }).pipe(Effect.onError(() => (referenced ? Effect.void : Effect.ignore(undo))))
+    }).pipe(
+      Effect.onError(() => (referenced ? notUndone(referenced) : Effect.catch(undo, notUndone)))
+    )
     yield* db
       .write(
         Effect.gen(function* () {
@@ -552,12 +671,30 @@ export function makeFileMover(task: Tasks, relocate: (from: string, to: string) 
       )
       .pipe(
         Effect.onError(() =>
-          Effect.ignore(io(() => relocate(copy.path, file.path)).pipe(Effect.andThen(undo)))
-        )
+          step(() => relocate(copy.path, file.path)).pipe(
+            Effect.andThen(undo),
+            Effect.catch(notUndone)
+          )
+        ),
+        Effect.mapError((error) => stuck(error))
       )
-    const removed = yield* Effect.isSuccess(io(() => removeUnchanged(file.path, file.stamp)))
+    const removed = yield* step(() => removeUnchanged(file.path, file.stamp)).pipe(
+      Effect.as(true),
+      Effect.catch(({ code }) =>
+        Effect.logWarning('The original of a moved library file could not be removed', {
+          file: file.id,
+          code
+        }).pipe(Effect.as(false))
+      )
+    )
     return { moved: removed, retained: !removed }
   })
+  const moveOne = (db: Store, saved: File, directory: string) =>
+    attemptMove(db, saved, directory).pipe(
+      Effect.mapError(({ folder }) =>
+        PartyFailure.make({ code: folder ? 'folder' : 'unavailable' })
+      )
+    )
   /**
    * The downloads that saved a file and that the queue still knows. A tag of a post and the publisher of a
    * tagged post are observations too, but they name no download.
@@ -579,7 +716,7 @@ export function makeFileMover(task: Tasks, relocate: (from: string, to: string) 
     }
     return found
   })
-  /** Move each file into its folder. One failed file does not stop the others. */
+  /** Move each file into its folder. One failed file does not stop the others. `left` names the first of those. */
   const moveFiles = Effect.fnUntraced(function* (
     db: Store,
     files: readonly { readonly file: File; readonly directory: string }[]
@@ -587,35 +724,54 @@ export function makeFileMover(task: Tasks, relocate: (from: string, to: string) 
     let moved = 0
     let incomplete = 0
     let committed = 0
+    let refused = 0
+    const left: string[] = []
     const placed: {
       readonly taskId: string
       readonly input: Context['input']
       readonly directory: string
     }[] = []
+    const remain = (file: File) => {
+      incomplete++
+      if (left.length < namedFiles) {
+        left.push(basename(file.path))
+      }
+    }
     for (const { file, directory } of files) {
       const owners = yield* downloads(db, [file])
-      const outcome = yield* io(() => makeFolder(directory)).pipe(
-        Effect.andThen(moveOne(db, file, directory)),
-        Effect.orElseSucceed(() => null)
+      const outcome = yield* attempt(() => makeFolder(directory)).pipe(
+        Effect.mapError((error) => stuck(error, true)),
+        Effect.andThen(attemptMove(db, file, directory)),
+        Effect.catch(({ code, folder }) => {
+          refused += folder ? 1 : 0
+          return Effect.logWarning('A library file could not be moved', {
+            file: file.id,
+            code
+          }).pipe(Effect.as(null))
+        })
       )
       if (outcome === null) {
-        incomplete++
+        remain(file)
         continue
       }
       committed++
       if (outcome.retained) {
-        incomplete++
+        remain(file)
       }
       if (outcome.moved) {
         moved++
       }
       placed.push(...owners.map((owner) => ({ ...owner, directory })))
     }
-    return { moved, incomplete, committed, placed }
+    return { moved, incomplete, left, committed, refused, placed }
   })
   return { moveOne, moveFiles, downloads }
 }
 export type FileMover = ReturnType<typeof makeFileMover>
+
+/** What a move reports about the files that are still at their old place. The names stay out of the log. */
+export const unmoved = ({ incomplete, left }: { incomplete: number; left: readonly string[] }) =>
+  incomplete > 0 ? { incomplete, left } : {}
 
 /** The files that an account's own downloads saved. */
 export const accountFiles = (db: Store, accountId: string, among = current) =>
@@ -625,6 +781,44 @@ export const accountFiles = (db: Store, accountId: string, among = current) =>
       SELECT 1 FROM observation b WHERE b.occurrence_id=o.id AND b.account_id=? AND b.state IN ('supported','attached'))`,
     accountId
   )
+
+/**
+ * The files of a selection, and the items whose content is no longer the reviewed one.
+ *
+ * The first read of a file raises its version by one or joins it to a verified copy. Follow only that change, and
+ * only to the path that was read. Any other version difference means other content, which the user has not selected.
+ */
+const selectedFiles = Effect.fnUntraced(function* (
+  db: Store,
+  partyId: string,
+  items: readonly { readonly id: string; readonly version: number }[],
+  resolved: Session['resolved']
+) {
+  const files: File[] = []
+  const changed: string[] = []
+  for (const item of items) {
+    const read = resolved(item.id, item.version)
+    const file = yield* db.first(
+      File,
+      `${columns} JOIN gallery g ON g.item_id=c.id
+      WHERE ${current} AND g.party_id=? AND g.excluded=0 AND c.id=?
+      AND (?=0 OR c.version=?) AND (? IS NULL OR o.path=?)
+      ORDER BY o.saved DESC,o.id LIMIT 1`,
+      partyId,
+      read?.itemId ?? item.id,
+      read && read.itemId !== item.id ? 0 : 1,
+      read ? item.version + 1 : item.version,
+      read?.path ?? null,
+      read?.path ?? null
+    )
+    if (!file) {
+      changed.push(item.id)
+    } else if (!files.some((row) => row.id === file.id)) {
+      files.push(file)
+    }
+  }
+  return { files, changed }
+})
 
 const Handle = S.Struct({ site: S.String, handle: S.String })
 /** SQL: whether an account that is not joined with `a` has the name of `a` too. */
@@ -758,7 +952,8 @@ export function makeMediaDestinations(
   root: string,
   choose: () => Promise<string | undefined>,
   task: Tasks,
-  relocate: (from: string, to: string) => Promise<void>
+  relocate: (from: string, to: string) => Promise<void>,
+  general: () => string
 ): NonNullable<PartyDesktop['destinations']> {
   const started = Date.now()
   const mover = makeFileMover(task, relocate)
@@ -766,49 +961,40 @@ export function makeMediaDestinations(
   const ask = io(choose)
   return {
     choose: ask,
-    check: Effect.fnUntraced(function* (db, { partyId, scope }) {
+    check: Effect.fnUntraced(function* (db, { partyId, scope }, resolved) {
       yield* db.one(TextId, 'SELECT id FROM party WHERE id=?', partyId)
       if ('accountId' in scope) {
         yield* accountKeys(db, partyId, scope.accountId)
+        return []
       }
+      return (yield* selectedFiles(db, partyId, scope.items, resolved)).changed
     }),
-    move: Effect.fnUntraced(function* (db, { partyId, scope }) {
+    move: Effect.fnUntraced(function* (db, { partyId, scope }, resolved) {
       const keys = 'accountId' in scope ? yield* accountKeys(db, partyId, scope.accountId) : []
+      const selected =
+        'items' in scope
+          ? yield* selectedFiles(db, partyId, scope.items, resolved)
+          : { files: [], changed: [] }
+      if (selected.changed.length > 0) {
+        return { moved: 0, cancelled: false, changed: selected.changed }
+      }
       const chosen = yield* PartyChosenPath
       const directory = Option.isSome(chosen) ? chosen.value : yield* ask
       if (!directory) {
         return { moved: 0, cancelled: true }
       }
-      let files: File[] = []
-      if ('accountId' in scope) {
-        files = [...(yield* accountFiles(db, scope.accountId))]
-      } else {
-        for (const item of scope.items) {
-          const file = yield* db.one(
-            File,
-            `${columns} JOIN gallery g ON g.item_id=c.id
-            WHERE ${current} AND g.party_id=? AND g.excluded=0 AND c.id=? AND c.version=?
-            ORDER BY o.saved DESC,o.id LIMIT 1`,
-            partyId,
-            item.id,
-            item.version
-          )
-          if (!files.some((row) => row.id === file.id)) {
-            files.push(file)
-          }
-        }
-      }
-      yield* prepareFolder(directory)
+      const files = 'accountId' in scope ? yield* accountFiles(db, scope.accountId) : selected.files
+      yield* prepareFolder(root, directory, general())
       const leave = yield* leaveFolder(root, db, mover, partyId, keys, directory)
-      const { moved, incomplete, committed, placed } = yield* moveFiles(
+      const { moved, incomplete, left, committed, refused, placed } = yield* moveFiles(
         db,
         files.map((file) => ({ file, directory }))
       )
       if (incomplete && !committed) {
-        return yield* fail('unavailable')
+        return yield* fail(refused ? 'folder' : 'unavailable')
       }
       yield* saveRoutes(root, (saved) => ({ ...leave(saved), ...assetRoutes(placed) }))
-      return { moved, cancelled: false, ...(incomplete ? { incomplete } : {}) }
+      return { moved, cancelled: false, ...unmoved({ incomplete, left }) }
     }),
     nameImages: Effect.fnUntraced(function* (db) {
       // Only images created during this desktop session can be new downloads.
@@ -827,9 +1013,9 @@ export function makeMediaDestinations(
           if (/^[a-f0-9]{64}(-[a-f0-9-]+)?\.[^.]+$/i.test(basename(file.path))) {
             continue
           }
-          const fresh = yield* io(async () => (await lstat(file.path)).birthtimeMs >= started).pipe(
-            Effect.orElseSucceed(() => false)
-          )
+          const fresh = yield* attempt(
+            async () => (await lstat(file.path)).birthtimeMs >= started
+          ).pipe(Effect.orElseSucceed(() => false))
           if (fresh) {
             yield* moveOne(db, file, dirname(file.path)).pipe(Effect.uninterruptible, Effect.ignore)
           }

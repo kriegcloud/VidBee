@@ -27,7 +27,7 @@ const operation = <K extends keyof typeof M.requests, A extends S.Top>(name: K, 
  * export const directoryLookup = Effect.gen(function* () {
  *   const query = yield* S.decodeEffect(find.payloadSchema)({ search: "Quartz", limit: 12 })
  *   const response = yield* S.decodeEffect(find.successSchema)({
- *     rows: [{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, cover: null, confirmed: 1 }],
+ *     rows: [{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, waiting: 1, unavailable: 0, cover: null, confirmed: 1 }],
  *     total: 1,
  *     next: null,
  *     revision: 8,
@@ -51,7 +51,18 @@ export const PartyRpcs = RpcGroup.make(
   operation("DownloadBatches", S.Array(M.DownloadBatch)),
   operation("ControlDownloads", M.DownloadBatch),
   operation("RecoverPost", S.Int),
-  operation("MoveMedia", S.Struct({ moved: S.Int, cancelled: S.Boolean, incomplete: S.optionalKey(S.Int) })),
+  operation(
+    "MoveMedia",
+    S.Struct({
+      moved: S.Int,
+      cancelled: S.Boolean,
+      incomplete: S.optionalKey(S.Int),
+      // Names of the first incomplete files.
+      left: S.String.pipe(S.Array, S.optionalKey),
+      // Selected items whose content is no longer the reviewed one. Then nothing was moved.
+      changed: S.String.pipe(S.Array, S.optionalKey),
+    })
+  ),
   operation("Refresh", M.Status),
   operation("Find", M.page(M.Summary)),
   operation("Get", M.Party),
@@ -65,7 +76,7 @@ export const PartyRpcs = RpcGroup.make(
   operation("Library", M.page(M.Tile)),
   operation("Mapped", M.page(M.Post)),
   operation("Appearances", M.page(M.Tile)),
-  operation("Sources", M.page(M.Association)),
+  operation("Sources", M.SourcePage),
   operation("Details", M.page(M.Detail)),
   operation("OpenMedia", M.Media),
   operation("ResolveSources", M.CorrectionResult),

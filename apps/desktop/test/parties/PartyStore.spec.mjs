@@ -13,11 +13,13 @@ import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import Database from 'better-sqlite3'
 import * as Effect from 'effect/Effect'
+import * as Logger from 'effect/Logger'
 import * as S from 'effect/Schema'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { candidates } from '../../src/main/lib/parties/PartyDownloadCandidates.js'
 import { fifteenthSchema } from '../../src/main/lib/parties/PartySchema.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import { failUnexpected } from '../../src/main/lib/parties/PartyStore.js'
 import * as M from '../../src/shared/Parties.model.js'
 
 const instagram = {
@@ -729,6 +731,11 @@ it.effect('T9 joining a renamed account retains its original locator and can be 
     ])
     yield* checkAccountItems(app, band, renamedId, [ids.A, ids.B, ids.C, ids.Z])
     expect(yield* originalObservations(app)).toEqual(before)
+    // Both rows name the one account that holds everything now, so its posts count once.
+    const undo = yield* app.directory.preview(1, { partyId: band, action: 'undo', undoId })
+    expect(undo.rows.map(({ accountId }) => accountId)).toEqual([renamedId, renamedId])
+    expect(undo).toMatchObject({ files: 4, posts: undo.rows[0].posts })
+    expect(undo.posts).toBeGreaterThan(0)
     yield* change(app, { partyId: band, action: 'undo', undoId })
     expect((yield* app.directory.get(band)).accounts).toBe(3)
     yield* checkAccountItems(app, band, igId, [ids.A, ids.B, ids.C])
@@ -1172,6 +1179,251 @@ it.effect('separates appearance, ownership, source, reference, exclusion and aud
     expect((yield* app.library.gallery(1, { partyId: band }, 'appearances')).total).toBe(3)
   })
 )
+
+it.effect('replaces an appearance answer in both directions and accepts the same one again', () =>
+  Effect.gen(function* () {
+    const { app, answer, rei, band, ids } = yield* fixture()
+    for (const target of [band, rei]) {
+      let previous = 'unjudged'
+      for (const [version, verdict] of [
+        'appears',
+        'absent',
+        'appears',
+        'appears',
+        'absent'
+      ].entries()) {
+        yield* answer('A', target, verdict, previous, version)
+        const shown = verdict === 'appears' ? 'A' : ''
+        yield* target === band
+          ? verifyGallery(app, band, ids, 'ABC', shown, verdict === 'absent' ? 'BC' : 'ABC')
+          : verifyGallery(app, rei, ids, shown, shown, shown)
+        previous = verdict
+      }
+    }
+  })
+)
+
+it.effect('tells a file of the party apart from one that only an appearance includes', () =>
+  Effect.gen(function* () {
+    const { app, answer, band, rei, igId, xId, ids } = yield* fixture()
+    const direct = Effect.fnUntraced(function* (partyId) {
+      const tile = yield* app.library.tile(partyId, ids.A)
+      const { rows } = yield* app.library.gallery(1, { partyId }, 'library')
+      expect(rows.find(({ id }) => id === ids.A)).toEqual(tile)
+      return tile.direct
+    })
+    yield* answer('A', band)
+    yield* answer('A', rei)
+    expect(yield* direct(band)).toBe(true)
+    expect(yield* direct(rei)).toBe(false)
+    yield* app.db.write(
+      Effect.gen(function* () {
+        yield* app.db.exec("INSERT INTO party_item VALUES(?,?,'by-hand')", rei, ids.A)
+        yield* app.db.advance()
+      })
+    )
+    expect(yield* direct(rei)).toBe(true)
+    // The recap copy keeps the file with the party after Instagram is unlinked.
+    yield* change(app, { partyId: band, action: 'unlink', accountId: igId })
+    expect(yield* direct(band)).toBe(true)
+    yield* change(app, { partyId: band, action: 'unlink', accountId: xId })
+    expect(yield* direct(band)).toBe(false)
+  })
+)
+const waitingFiles = (app, partyId) =>
+  app.directory.get(partyId).pipe(Effect.map(({ waiting }) => waiting))
+const questionsOf = Effect.fnUntraced(function* (app, partyId) {
+  const page = yield* app.library.sources(1, { partyId, questions: true })
+  expect(S.is(M.SourcePage)(page)).toBe(true)
+  // Every waiting file belongs to exactly one question.
+  const waiting = yield* waitingFiles(app, partyId)
+  expect(page.questions.reduce((sum, { files }) => sum + files, 0)).toBe(waiting)
+  expect(page).toMatchObject({ rows: [], total: waiting, next: null })
+  return page.questions
+})
+/** One subscription with 16 files, one file that matches two posts and one file of a reused handle. */
+const doubts = Effect.fnUntraced(function* () {
+  const base = yield* fixture()
+  const { app, band, igId, root, stamp } = base
+  const save = (name, sources) => {
+    const path = join(root, name)
+    writeFileSync(path, name)
+    return app.evidence.ingest(
+      sources.map((source) => ({
+        source: {
+          listing: 'media',
+          post: name,
+          path,
+          taskId: `task-${name}`,
+          uncertain: true,
+          savedAt: 20,
+          ...source
+        },
+        stamp: stamp(path),
+        digest: stamp(path)
+      }))
+    )
+  }
+  for (let index = 10; index < 26; index += 1) {
+    yield* save(`feed-${index}.jpg`, [
+      { profile: x, listing: 'task', post: `task:${index}`, reason: 'subscription:task-output' }
+    ])
+  }
+  yield* save(
+    'two-posts.jpg',
+    ['901', '902'].map((post) => ({ profile: x, post, reason: 'browser-media-id:task-output' }))
+  )
+  const [{ id: selected }] = (yield* app.library.sources(1, {
+    partyId: band,
+    accountId: igId,
+    state: 'supported'
+  })).rows
+  yield* change(app, {
+    partyId: band,
+    action: 'split',
+    accountId: igId,
+    observationIds: [selected]
+  })
+  yield* save('reused.jpg', [
+    { profile: instagram, uncertain: false, reason: 'listing-discovery:task-output' }
+  ])
+  const question = (cause) =>
+    questionsOf(app, band).pipe(Effect.map((rows) => rows.find((row) => row.cause === cause)))
+  const ask = ({ key, version }, answer) =>
+    app.library.resolveSources({
+      partyId: band,
+      ...answer,
+      question: { key, version, ...answer.question }
+    })
+  const rowsOf = ({ key }) =>
+    app.library.sources(1, { partyId: band, question: key }).pipe(Effect.map(({ rows }) => rows))
+  return { ...base, question, ask, rowsOf, save }
+})
+
+it.effect('asks one question for each reason, and their files add up to the waiting files', () =>
+  Effect.gen(function* () {
+    const { app, band, question, rowsOf } = yield* doubts()
+    const questions = yield* questionsOf(app, band)
+    expect(questions).toHaveLength(3)
+    const account = yield* question('account')
+    expect(account).toMatchObject({
+      site: 'x',
+      account: 'northline',
+      owner: 'northline',
+      listing: 'task',
+      evidence: 'subscription',
+      files: 16,
+      matches: 16
+    })
+    expect(account.samples).toHaveLength(4)
+    expect(account.samples[0]).toMatchObject({ kind: 'image' })
+    expect(yield* question('post')).toMatchObject({
+      evidence: 'browser-media-id',
+      files: 1,
+      matches: 2
+    })
+    expect(yield* question('reused-handle')).toMatchObject({
+      site: 'instagram',
+      account: 'northline',
+      files: 1,
+      matches: 1
+    })
+    const rows = yield* rowsOf(yield* question('post'))
+    expect(rows.map(({ post }) => post).sort()).toEqual(['901', '902'])
+    expect(rows[0]).toMatchObject({ kind: 'image', itemId: rows[1].itemId })
+  })
+)
+
+it.effect('asks about a file with several doubts once, the next only while it still waits', () =>
+  Effect.gen(function* () {
+    const { question, ask, rowsOf, save } = yield* doubts()
+    yield* save('both.jpg', [
+      { profile: instagram, uncertain: false, reason: 'listing-discovery:task-output' },
+      { profile: x, listing: 'task', post: 'task:99', reason: 'subscription:task-output' }
+    ])
+    const reused = yield* question('reused-handle')
+    expect(reused).toMatchObject({ files: 2, matches: 2 })
+    expect(yield* question('account')).toMatchObject({ files: 16, matches: 16 })
+    const row = (yield* rowsOf(reused)).find(({ path }) => path.endsWith('both.jpg'))
+    yield* ask(reused, { action: 'choose', question: { none: [row.id] } })
+    expect(yield* question('reused-handle')).toMatchObject({ files: 1, matches: 1 })
+    expect(yield* question('account')).toMatchObject({ files: 17, matches: 17 })
+  })
+)
+
+it.effect('answers a whole question except the files left out, and takes it back', () =>
+  Effect.gen(function* () {
+    const { app, band, question, ask, rowsOf } = yield* doubts()
+    const asked = yield* question('account')
+    const [first, second] = yield* rowsOf(asked)
+    const items = (yield* app.directory.get(band)).items
+    yield* checkFailure(
+      ask(asked, { action: 'attach', question: { except: [first.id, 'unknown'] } }),
+      'invalid'
+    )
+    const result = yield* ask(asked, {
+      action: 'attach',
+      question: { except: [first.id, second.id] }
+    })
+    expect(S.is(M.CorrectionResult)(result)).toBe(true)
+    expect(result).toMatchObject({ skipped: [], conflicted: [] })
+    expect(result.changed).toHaveLength(14)
+    expect((yield* app.directory.get(band)).items).toBe(items + 14)
+    const rest = yield* question('account')
+    expect(rest).toMatchObject({ key: asked.key, files: 2 })
+
+    // The question changed since it was read, so the old answer applies to nothing.
+    yield* checkFailure(ask(asked, { action: 'dismiss', question: {} }), 'conflict')
+    expect(yield* question('account')).toEqual(rest)
+
+    yield* app.library.resolveSources({ partyId: band, action: 'reopen', rows: result.undo })
+    expect(yield* question('account')).toMatchObject({ files: 16 })
+    expect((yield* app.directory.get(band)).items).toBe(items)
+    const dismissed = yield* ask(yield* question('account'), { action: 'dismiss', question: {} })
+    expect(dismissed.changed).toHaveLength(16)
+    expect(yield* question('account')).toBeUndefined()
+  })
+)
+
+it.effect('takes one post for each file, or none of them', () =>
+  Effect.gen(function* () {
+    const { app, band, question, ask, rowsOf } = yield* doubts()
+    const asked = yield* question('post')
+    const rows = yield* rowsOf(asked)
+    // One answer for all files cannot say which post is right.
+    yield* checkFailure(ask(asked, { action: 'attach', question: {} }), 'invalid')
+    yield* checkFailure(
+      ask(asked, { action: 'choose', question: { chosen: rows.map(({ id }) => id) } }),
+      'invalid'
+    )
+    yield* checkFailure(
+      ask(asked, { action: 'choose', question: { chosen: [rows[0].id], none: [rows[1].id] } }),
+      'invalid'
+    )
+    const chosen = yield* ask(asked, { action: 'choose', question: { chosen: [rows[0].id] } })
+    expect(chosen.changed).toHaveLength(2)
+    const state = (value) =>
+      app.library
+        .sources(1, { partyId: band, state: value })
+        .pipe(Effect.map((page) => page.rows.map(({ id }) => id)))
+    expect(yield* state('attached')).toEqual([rows[0].id])
+    expect(yield* state('dismissed')).toEqual([rows[1].id])
+    yield* app.library.resolveSources({ partyId: band, action: 'reopen', rows: chosen.undo })
+
+    const again = yield* question('post')
+    expect(again).toMatchObject({ files: 1, matches: 2 })
+    yield* ask(again, { action: 'choose', question: { none: [rows[0].id] } })
+    expect((yield* state('dismissed')).sort()).toEqual(rows.map(({ id }) => id).sort())
+
+    const reused = yield* question('reused-handle')
+    yield* checkFailure(ask(reused, { action: 'attach', question: {} }), 'invalid')
+    const [row] = yield* rowsOf(reused)
+    yield* ask(reused, { action: 'choose', question: { chosen: [row.id] } })
+    expect(yield* state('attached')).toEqual([row.id])
+    expect(yield* question('reused-handle')).toBeUndefined()
+  })
+)
+
 it.effect(
   'retires an older backup, protects a global forget on restore, allows rediscovery only after clearing the ignore',
   () =>
@@ -1216,7 +1468,7 @@ it.effect(
       yield* restored.evidence.ingest(replay)
       yield* verifyGallery(restored, band, ids, 'BC', '', 'BC')
       renameSync(obsolete, backup)
-      yield* checkFailure(storage.restore(), 'recovery')
+      yield* checkFailure(storage.restore(), 'backup')
       const ignore = yield* restored.recovery.list(1, {})
       yield* restored.recovery.clear(1, { id: ignore.rows[0].id, revision: ignore.revision })
       yield* restored.evidence.ingest(replay)
@@ -1416,9 +1668,106 @@ it.effect('T11 a withdrawn member stops counting once the listing names its memb
     yield* app.evidence.ingest([{ source: unkeyed, stamp: hash(readFileSync(e)) }])
     yield* app.media.verifyLocation(yield* app.evidence.location(e), false)
     expect(yield* stage()).toEqual({ saved: 3, expected: 3, coverage: 'saved', missing: false })
-    // A member the listing names again counts again.
+    // A member the listing names again counts again, but a post never has more files than its listing names.
     yield* list(['A', 'B', 'D'])
-    expect(yield* stage()).toEqual({ saved: 4, expected: 3, coverage: 'saved', missing: false })
+    expect(yield* stage()).toEqual({ saved: 3, expected: 3, coverage: 'saved', missing: false })
+    // A second download of a saved file does not stand for a missing one.
+    yield* list(['A', 'B', 'D', 'F', 'G'])
+    expect(yield* stage()).toEqual({ saved: 4, expected: 5, coverage: 'partial', missing: true })
+    const again = join(paths.A, '..', 'stage-5.jpg')
+    writeFileSync(again, 'D')
+    yield* app.evidence.ingest([
+      { source: { ...unkeyed, path: again, taskId: 'again' }, stamp: hash(readFileSync(again)) }
+    ])
+    yield* app.media.verifyLocation(yield* app.evidence.location(again), false)
+    expect(yield* stage()).toEqual({ saved: 4, expected: 5, coverage: 'partial', missing: true })
+  })
+)
+
+/** What the application log receives, with the message first and its details after it. */
+const capture = () => {
+  const entries = []
+  const logger = Logger.make(({ logLevel, message }) => entries.push([logLevel, ...message]))
+  return { entries, layer: Logger.layer([logger]) }
+}
+
+it.effect('logs a failed statement once without its arguments', () =>
+  Effect.gen(function* () {
+    const { app } = yield* fixture()
+    const { entries, layer } = capture()
+    const insert = app.db.exec(
+      "INSERT INTO party VALUES (?,'Rei Secret','robot',?)",
+      'private',
+      'r'
+    )
+    yield* checkFailure(app.db.write(insert).pipe(Effect.provide(layer)), 'unavailable')
+    expect(entries).toEqual([
+      [
+        'Warn',
+        'A library statement failed',
+        { code: 'SQLITE_CONSTRAINT_CHECK', message: expect.stringContaining('CHECK constraint') }
+      ]
+    ])
+    expect(JSON.stringify(entries)).not.toMatch(/private|Secret/)
+  })
+)
+
+it.effect(
+  'says that the drive is full when a statement or a file operation runs out of space',
+  () =>
+    Effect.gen(function* () {
+      const { app } = yield* fixture()
+      const { entries, layer } = capture()
+      const { n: pages } = yield* app.db.one(
+        S.Struct({ n: S.Int }),
+        'SELECT page_count n FROM pragma_page_count'
+      )
+      yield* app.db.exec(`PRAGMA max_page_count=${pages}`)
+      const insert = app.db.exec('CREATE TABLE filler AS SELECT zeroblob(4000000) content')
+      yield* checkFailure(app.db.write(insert).pipe(Effect.provide(layer)), 'space')
+      const enospc = Object.assign(new Error("ENOSPC: no space left, write '/private'"), {
+        code: 'ENOSPC'
+      })
+      yield* checkFailure(
+        failUnexpected(enospc, 'A step failed').pipe(Effect.provide(layer)),
+        'space'
+      )
+      expect(entries.map(([level, , detail]) => [level, detail.code])).toEqual([
+        ['Warn', 'SQLITE_FULL'],
+        ['Warn', 'ENOSPC']
+      ])
+      expect(JSON.stringify(entries)).not.toContain('private')
+      // The library works again once there is room.
+      yield* app.db.exec('PRAGMA max_page_count=1073741823')
+      yield* app.db.write(insert)
+    })
+)
+
+it.effect('logs an unreadable row without its values, and no expected answer', () =>
+  Effect.gen(function* () {
+    const { app } = yield* fixture()
+    const { entries, layer } = capture()
+    const Row = S.Struct({ id: S.Int })
+    const query = 'SELECT id FROM party WHERE id=?'
+    yield* checkFailure(app.db.one(Row, query, 'gone').pipe(Effect.provide(layer)), 'missing')
+    expect(entries).toEqual([])
+    const { id } = yield* app.directory.create({ name: 'Ada', kind: 'person', requestId: 'Ada' })
+    yield* checkFailure(app.db.one(Row, query, id).pipe(Effect.provide(layer)), 'unavailable')
+    expect(entries).toEqual([['Warn', 'A library statement failed', { code: 'SchemaError' }]])
+  })
+)
+
+it.effect('logs why the library file could not be opened, without its path', () =>
+  Effect.gen(function* () {
+    const root = mkdtempSync(join(tmpdir(), 'vidbee-party-closed-'))
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => rmSync(root, { recursive: true, force: true }))
+    )
+    const { entries, layer } = capture()
+    writeFileSync(join(root, 'file'), '')
+    const storage = makePartyStorage(join(root, 'file'))
+    yield* checkFailure(storage.open.pipe(Effect.provide(layer)), 'unavailable')
+    expect(entries).toEqual([['Warn', 'A library storage step failed', { code: 'ENOTDIR' }]])
   })
 )
 
@@ -1511,6 +1860,14 @@ it.effect(
     expect(fifteenthSchema.at(-1)).toBe('PRAGMA user_version=15')
     yield* db.exec('DROP VIEW party_graph')
     yield* db.exec('ALTER TABLE account DROP COLUMN standing')
+    // The two later migrations add these again.
+    yield* db.exec('DROP TABLE account_gap')
+    yield* db.exec('DROP TABLE forgotten_file')
+    yield* db.exec('DROP INDEX occurrence_gone')
+    yield* db.exec('DROP TABLE correction_name')
+    yield* db.exec('DROP TABLE correction_post')
+    yield* db.exec('ALTER TABLE library DROP COLUMN unattributed')
+    yield* db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
     yield* db.exec('PRAGMA user_version=14')
     yield* db.initialize(false)
     expect(yield* db.number("SELECT count(*) n FROM account WHERE standing='live'")).toBe(2)
@@ -1610,8 +1967,243 @@ it.effect(
     const [row] = (yield* directory.profiles(1, { partyId: rei })).rows
     yield* checkFailure(
       directory.preview(1, { partyId: rei, action: 'restore', accountId: row.accountId }),
-      'conflict'
+      'nameInUse'
     )
+  })
+)
+
+/** The Instagram account is retired, and its name is linked again as a new profile. */
+const reusedName = Effect.fnUntraced(function* () {
+  const base = yield* fixture()
+  const { app, band, igId, posts, observations } = base
+  const { directory, evidence } = app
+  yield* change(app, { partyId: band, action: 'retire', accountId: igId })
+  const { undoId } = yield* directory.get(band)
+  const link = { partyId: band, action: 'link', urls: [instagram.url] }
+  expect(yield* directory.preview(1, link)).toMatchObject({ files: 0, posts: 0, changes: 1 })
+  yield* change(app, link)
+  const replay = Effect.gen(function* () {
+    yield* evidence.importInventory([instagram], posts)
+    yield* evidence.ingest(observations)
+  })
+  const profiles = Effect.gen(function* () {
+    const { rows } = yield* directory.profiles(1, { partyId: band, search: 'instagram' })
+    return {
+      former: rows.find(({ standing }) => standing === 'historical'),
+      live: rows.find(({ standing }) => standing === 'live')
+    }
+  })
+  return { ...base, undoId, replay, profiles }
+})
+
+it.effect(
+  'leaves old files and posts with the former account when its name is linked again',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, posts, observations, root, stamp, replay, profiles } =
+      yield* reusedName()
+    const { directory, evidence } = app
+    const { items } = yield* directory.get(band)
+    yield* replay
+    yield* replay
+    const { former, live } = yield* profiles
+    // The new link cannot be undone here, so the party says that Undo means the change before it.
+    expect((yield* directory.get(band)).undoes).toMatchObject({
+      action: 'retire',
+      site: 'instagram'
+    })
+    expect(former).toMatchObject({ accountId: igId, files: 3, posts: 2 })
+    expect(live).toMatchObject({ files: 0, posts: 0 })
+    expect((yield* directory.get(band)).items).toBe(items)
+    // A saved picture can still show the person before. A fresh check shows the new one.
+    yield* evidence.fillPicture(instagram, 'data:image/jpeg;base64,T0xE')
+    expect(yield* evidence.hasPicture(instagram)).toBe(0)
+    yield* evidence.savePicture(instagram, 'data:image/jpeg;base64,TkVX')
+    expect(yield* evidence.hasPicture(instagram)).toBe(1)
+
+    const path = join(root, 'fresh.jpg')
+    writeFileSync(path, 'fresh')
+    yield* evidence.importInventory([], [{ ...posts[0], post: 'fresh', expected: 1 }])
+    const [{ source }] = observations
+    yield* evidence.ingest([
+      { source: { ...source, post: 'fresh', taskId: 'fresh', path }, stamp: stamp(path) }
+    ])
+    // A download of the former account can end later. Its post is with that account, so the file goes there too.
+    const added = join(root, 'added.jpg')
+    writeFileSync(added, 'added')
+    const late = [{ source: { ...source, path: added }, stamp: stamp(added) }]
+    yield* evidence.ingest(late)
+    yield* evidence.ingest(late)
+    const next = yield* profiles
+    expect(next.former).toEqual({ ...former, files: former.files + 1 })
+    expect(next.live).toMatchObject({ files: 1, posts: 1 })
+    expect((yield* directory.get(band)).items).toBe(items + 2)
+  })
+)
+
+it.effect(
+  'gives an old post to the new account too once that one lists it in any listing',
+  Effect.fnUntraced(function* () {
+    const { app, band, posts, observations, root, stamp, replay, profiles } = yield* reusedName()
+    const { db, directory, evidence } = app
+    const { items } = yield* directory.get(band)
+    yield* replay
+    const { former } = yield* profiles
+    // The same person can use the name again. Their new check finds an old post in another listing.
+    const [{ source }] = observations
+    const [old] = posts.filter(({ post }) => post === source.post)
+    yield* evidence.importInventory([], [{ ...old, listing: 'reels' }])
+    yield* replay
+    const pages = db.rows(
+      S.Struct({ listing: S.String, coverage: S.String }),
+      `SELECT m.listing,p.coverage FROM mapped_page p JOIN mapped_post m ON m.id=p.mapped_id
+      JOIN account a ON a.id=m.observed_id AND a.standing='live'
+      WHERE m.post=? AND p.party_id=? AND p.account_id='' ORDER BY m.listing`,
+      source.post,
+      band
+    )
+    const [first] = yield* pages
+    expect(first).toEqual({ listing: old.listing, coverage: 'saved' })
+    // The files are in the library already, and a new one belongs to the new account only.
+    expect((yield* directory.get(band)).items).toBe(items)
+    const path = join(root, 'again.jpg')
+    writeFileSync(path, 'again')
+    yield* evidence.ingest([{ source: { ...source, taskId: 'again', path }, stamp: stamp(path) }])
+    const next = yield* profiles
+    expect(next.former).toEqual(former)
+    expect((yield* directory.get(band)).items).toBe(items + 1)
+  })
+)
+
+it.effect(
+  'takes a former account back once the new account of that name is unlinked',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, posts, undoId, replay, profiles } = yield* reusedName()
+    const { directory, evidence } = app
+    yield* evidence.importInventory([], [{ ...posts[0], post: 'later', expected: 1 }])
+    const { live } = yield* profiles
+    expect(live).toMatchObject({ files: 0, posts: 1 })
+    const restore = { partyId: band, action: 'restore', accountId: igId }
+    yield* checkFailure(
+      directory.preview(1, { partyId: band, action: 'undo', undoId }),
+      'nameInUse'
+    )
+    yield* checkFailure(directory.preview(1, restore), 'nameInUse')
+    yield* change(app, { partyId: band, action: 'unlink', accountId: live.accountId })
+    yield* change(app, restore)
+    yield* replay
+    const restored = yield* profiles
+    // The post that was found under the name in between belongs to the account that has the name.
+    expect(restored).toMatchObject({ live: { accountId: igId, files: 3, posts: 3 } })
+    expect(restored.former).toBeUndefined()
+    expect(yield* directory.resolve([instagram.url])).toMatchObject([
+      { accountId: igId, state: 'claimed', standing: 'live' }
+    ])
+    expect((yield* directory.get(band)).uncertain).toBe(0)
+    yield* change(app, { partyId: band, action: 'retire', accountId: igId })
+    expect((yield* profiles).former).toMatchObject({ accountId: igId, files: 3 })
+  })
+)
+
+it.effect(
+  'gives a name and its posts back when taking the former account back is undone',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, posts, profiles } = yield* reusedName()
+    const { db, directory, evidence } = app
+    yield* evidence.importInventory([], [{ ...posts[0], post: 'later', expected: 1 }])
+    const { former, live } = yield* profiles
+    const undoLast = Effect.gen(function* () {
+      const { undoId } = yield* directory.get(band)
+      yield* change(app, { partyId: band, action: 'undo', undoId })
+    })
+    const others = db.rows(
+      S.Struct({ id: S.String, standing: S.String, version: S.Int, posts: S.String }),
+      `SELECT a.id,a.standing,a.version,(SELECT json_group_array(post) FROM mapped_post WHERE observed_id=a.id) posts
+      FROM account a WHERE a.id<>? ORDER BY a.id`,
+      igId
+    )
+    yield* change(app, { partyId: band, action: 'unlink', accountId: live.accountId })
+    const before = yield* others
+    const restore = { partyId: band, action: 'restore', accountId: igId }
+    yield* change(app, restore)
+    expect(yield* others).not.toEqual(before)
+    yield* undoLast
+    expect(yield* others).toEqual(before)
+    // The name is as free as before, so the unlinked account can also come back.
+    yield* undoLast
+    expect(yield* profiles).toMatchObject({
+      former: { accountId: igId, files: former.files, posts: former.posts },
+      live: { accountId: live.accountId, files: 0, posts: 1 }
+    })
+    // A later change of the other account must not be undone by accident.
+    yield* change(app, { partyId: band, action: 'unlink', accountId: live.accountId })
+    yield* change(app, restore)
+    yield* db.exec('UPDATE account SET version=version+1 WHERE id=?', live.accountId)
+    const { undoId } = yield* directory.get(band)
+    yield* checkFailure(directory.preview(1, { partyId: band, action: 'undo', undoId }), 'conflict')
+  })
+)
+
+it.effect(
+  'leaves a post with the account that has its files when the name goes back',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, posts, observations, root, stamp, profiles } = yield* reusedName()
+    const { db, directory, evidence } = app
+    const undoLast = Effect.gen(function* () {
+      const { undoId } = yield* directory.get(band)
+      yield* change(app, { partyId: band, action: 'undo', undoId })
+    })
+    const found = ['later', 'other'].map((post) => ({ ...posts[0], post, expected: 1 }))
+    yield* evidence.importInventory([], found)
+    const { live } = yield* profiles
+    yield* change(app, { partyId: band, action: 'unlink', accountId: live.accountId })
+    yield* change(app, { partyId: band, action: 'restore', accountId: igId })
+    const path = join(root, 'later.jpg')
+    writeFileSync(path, 'later')
+    const [{ source }] = observations
+    const saved = [
+      { source: { ...source, post: 'later', taskId: 'later', path }, stamp: stamp(path) }
+    ]
+    yield* evidence.ingest(saved)
+    const pages = db.rows(
+      S.Struct({ post: S.String, holder: S.String, coverage: S.String }),
+      `SELECT m.post,m.observed_id holder,p.coverage FROM mapped_page p JOIN mapped_post m ON m.id=p.mapped_id
+      WHERE m.post IN ('later','other') AND p.party_id=? AND p.account_id='' ORDER BY m.post`,
+      band
+    )
+    const kept = { post: 'later', holder: igId, coverage: 'saved' }
+    expect(yield* pages).toEqual([kept, { post: 'other', holder: igId, coverage: 'missing' }])
+    yield* undoLast
+    yield* undoLast
+    const back = [kept, { post: 'other', holder: live.accountId, coverage: 'missing' }]
+    expect(yield* pages).toEqual(back)
+    // Another check of the new account does not bring the saved post back as a missing one.
+    yield* evidence.importInventory([], found)
+    yield* evidence.ingest(saved)
+    expect(yield* pages).toEqual(back)
+  })
+)
+
+it.effect(
+  'keeps a name with the new account when that one has files of its own',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, observations, root, stamp, undoId, profiles } = yield* reusedName()
+    const { directory, evidence } = app
+    const path = join(root, 'own.jpg')
+    writeFileSync(path, 'own')
+    const [{ source }] = observations
+    yield* evidence.ingest([
+      { source: { ...source, post: 'own', taskId: 'own', path }, stamp: stamp(path) }
+    ])
+    const { live } = yield* profiles
+    yield* change(app, { partyId: band, action: 'unlink', accountId: live.accountId })
+    for (const draft of [
+      { action: 'restore', accountId: igId },
+      { action: 'undo', undoId }
+    ]) {
+      yield* checkFailure(directory.preview(1, { partyId: band, ...draft }), 'nameInUse')
+    }
+    yield* change(app, { partyId: band, action: 'link', urls: [instagram.url] })
+    expect((yield* profiles).live).toMatchObject({ accountId: live.accountId, files: 1 })
   })
 )
 
