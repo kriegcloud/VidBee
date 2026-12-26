@@ -4,7 +4,7 @@ title: Download failure notices without toasts
 description: What should tell the user that background downloads failed, and what happens when a whole site refuses?
 status: active
 stage: shape
-next: Nothing open. Build and review the pull request.
+next: "Nothing open. Merged on 25 December 2026 in #78, #80 and #82."
 ---
 
 # Download failure notices without toasts
@@ -61,3 +61,5 @@ Benjamin confirmed these with the whole design.
 - 2026-12-25 — Benjamin settled the notice, the pause rule and the scope of toasts.
 - 2026-12-25 — Benjamin settled the pause causes, Resume, the red dot and the cookie window, then confirmed the whole design.
 - 2026-12-25 — Built. The rules are tested in [failure-pause.test.ts](../../packages/downloader-core/test/failure-pause.test.ts), [failure-pause-driver.test.ts](../../apps/desktop/test/failure-pause-driver.test.ts), [download-notices.spec.ts](../../apps/desktop/test/download-notices.spec.ts), [start-failures.spec.ts](../../apps/desktop/test/start-failures.spec.ts), [start-failure-notices.spec.mjs](../../apps/desktop/test/start-failure-notices.spec.mjs) and, with the real list, [renderer-download-notices.spec.ts](../../apps/desktop/test/renderer-download-notices.spec.ts).
+- 2026-12-25 — Merged in [#78](https://github.com/kriegcloud/VidBee/pull/78), [#80](https://github.com/kriegcloud/VidBee/pull/80) and [#82](https://github.com/kriegcloud/VidBee/pull/82).
+- 2026-12-26 — DankStation runs the build of `c07891c5`, which contains all three. Its queue held no failed download at this check, so a notice still has to appear in real use.
