@@ -198,8 +198,10 @@ tools that read the present state.
 
 ## Agent settings in this repository
 
-Every coding agent that opens this repository gets the same instructions, skills
-and MCP servers. `scripts/agent-harness.test.mjs` fails when they differ.
+Every coding agent that opens and trusts this repository gets the same
+instructions, skills and MCP servers. `scripts/agent-harness.test.mjs` fails when
+the skills or MCP servers differ, or when `.claude/CLAUDE.md` holds more than the
+import of `AGENTS.md`.
 
 | Shared setting | Where to change it | Exception |
 | --- | --- | --- |
@@ -208,11 +210,19 @@ and MCP servers. `scripts/agent-harness.test.mjs` fails when they differ.
 | MCP servers | every file in the table below | Antigravity has no file here |
 
 A new skill therefore needs only its folder in `.agents/skills`. Do not add
-skills to another harness folder.
+skills to another harness folder. `apps/desktop` has the same two folders for its
+own skill.
+
+Trust the folder in each agent first. Until then Codex, Grok, Junie, Kimi Code and
+Muse do not load the repository's MCP servers, Grok, Junie and Muse do not load
+its skills, and Grok does not load `AGENTS.md`.
+
+Start Claude Code at the root of the repository or worktree. In a subfolder it
+treats `AGENTS.md` as an external import and can leave it out without a message.
 
 Cursor Agent prefers a skill in your home folder over a repository skill with the
-same name. If it shows the wrong one, look in `~/.agents/skills` and
-`~/.codex/skills`.
+same name. If it shows the wrong one, look in the `skills` folder of `~/.agents`,
+`~/.claude`, `~/.codex`, `~/.cursor` and `~/.grok`.
 
 ### MCP servers
 
@@ -230,8 +240,6 @@ finds and reads interface skills with `list_skills` and `get_skill`
 | Junie | `.junie/mcp/mcp.json` |
 | OpenCode | `opencode.jsonc` |
 
-Kimi Code and Muse read the repository's `.mcp.json` only after you trust the
-folder. Muse also loads the repository's skills only then.
 Cursor asks each machine to approve the server once with
 `cursor-agent mcp enable ui-skills`.
 Antigravity reads user-level settings only, so run
