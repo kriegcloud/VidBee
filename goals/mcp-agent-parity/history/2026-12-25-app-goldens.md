@@ -6,7 +6,7 @@ description: Recording and comparing the MCP tool list and the cases of the rema
 
 # App action goldens
 
-Recorded and compared on 2026-12-25 on packages built from `feat/mcp-app-parity`, which holds main `fd2b395f`. The compare, the journeys and the rehearsal below ran on the package of commit `47fc7608`. The golden runner used its isolated, loopback-only instance.
+Recorded and compared on 2026-12-25 on packages built from `feat/mcp-app-parity`, which holds main `fd2b395f`. The compare, the journeys and the rehearsal below ran on the package of commit `4e1424b7`, the head that was merged. The golden runner used its isolated, loopback-only instance.
 
 ## What changed
 
@@ -24,14 +24,14 @@ Recorded and compared on 2026-12-25 on packages built from `feat/mcp-app-parity`
 | `--subset mcp/ --update` | 314 cases, 0 failures. |
 | `--subscriptions-only --update` | 17 and 1 cases, 0 failures. |
 | `--subset loopback/`, `browser-capture/` and `cli-additions/` with `--update` | 21, 28 and 35 cases, 0 failures. |
-| Compare, full suite | 626 primary and 4 restart cases, 0 failures. 16 of the 81 Downloads cases differ, see [below](#downloads-recordings). The run ended there with exit 1. |
+| Compare, full suite | 626 primary, 4 restart and 81 Downloads cases, 0 failures. The run ended with exit 1 because of its DNS audit alone. |
 | Compare, `browser-capture-unavailable.mjs` | Passed. |
 
-The DNS audit read the start and the Downloads part and found no unexpected name. It did not reach the primary part, because the run stopped first. Local ASR goldens were skipped because no `--models` were supplied.
+The DNS audit named `static.ads.brave.com`, a name that the browser of the host asks for. It named nothing else. Local ASR goldens were skipped because no `--models` were supplied.
 
 ## Downloads recordings
 
-The 81 Downloads cases describe the app before the port, and their recorder accepts only the package of that time. The first full compare found that 16 of them differ, each because of an intended change:
+The 81 Downloads cases describe the app before the port, and their recorder accepts only the package of that time. The first full compare, on commit `47fc7608`, found that 16 of them differ, each because of an intended change:
 
 | Change | Cases |
 | --- | --- |
@@ -42,11 +42,11 @@ The 81 Downloads cases describe the app before the port, and their recorder acce
 | Two errors name the next call | `create_agent_thread/unknown-download`, `start_ai_prompt/missing-transcript` |
 | An exported video has the file name that the window gives it | `export_subtitled_video/{burn-fixture,soft-fixture}` |
 
-No field is missing from an answer. By [decision](../../../explorations/mcp-agent-parity/decisions/2026-12-25-downloads-recordings.md) of the owner, the 53 values that changed were edited in these recordings. The check of the recorder stays.
+No field is missing from an answer. By [decision](../../../explorations/mcp-agent-parity/decisions/2026-12-25-downloads-recordings.md) of the owner, the 53 values that changed were edited in these recordings, and all 81 cases match since then. The check of the recorder stays.
 
 ## Packaged Party journeys
 
-`packaged-parties.mjs` ran on the same package. The main, orchestration, health, curation and pilot journeys passed, each with its restart where it has one. The 100,000-item journey passed as well: 240 visits, a median paint of 50 ms, a 95th percentile of 56 ms and a maximum of 80 ms.
+`packaged-parties.mjs` ran on the same package. The main, orchestration, health, curation and pilot journeys passed, each with its restart where it has one. The 100,000-item journey passed as well: 240 visits, a median paint of 52 ms, a 95th percentile of 66 ms and a maximum of 169 ms.
 
 ## Rehearsal over MCP
 
