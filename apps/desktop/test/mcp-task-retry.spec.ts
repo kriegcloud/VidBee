@@ -344,6 +344,44 @@ describe('The yt-dlp command of a task', () => {
     }
   })
 
+  it('and the reason of a failure hide a proxy whose user name is an e-mail address', async () => {
+    // curl_cffi prints this one, which yt-dlp uses to look like a browser.
+    const proxy = 'http://ann@corp.example:p"ss1Q@proxy.example:8080'
+    const { ytDlpCommand } = await command(`yt-dlp --proxy ${quoted(proxy)} -f best`)
+    expect(ytDlpCommand).toBe('yt-dlp --proxy http://proxy.example:8080/ -f best')
+    expect(
+      publicReason(new Error(`ERROR: curl: (5) Unsupported proxy syntax in '${proxy}': Bad port.`))
+    ).toBe(
+      "ERROR: curl: (5) Unsupported proxy syntax in 'http://<redacted>@proxy.example:8080/': Bad port."
+    )
+  })
+
+  it('holds no sign-in that stands in the same quotes as its option', async () => {
+    const { ytDlpCommand } = await command(
+      'yt-dlp "--proxy=http://me:p ss1Q@proxy.example:8080" "--password=p ss1Q" "-pp ss1Q" "-u" "p ss1Q" "--add-header=X: p ss1Q" -f best'
+    )
+    expect(ytDlpCommand).toBe(
+      'yt-dlp --proxy=http://proxy.example:8080/ --password: <redacted> -p<redacted> -u <redacted> --add-header=<redacted> -f best'
+    )
+  })
+
+  it('is no part of the reason of a failure, also with its options in quotes', () => {
+    for (const line of [
+      'yt-dlp "--proxy=http://me:p ss1Q@proxy.example:8080" -f best',
+      `[debug] Command-line config: ['--geo-verification-proxy', 'http://me:p"]ss1Q@proxy.example:1']`
+    ]) {
+      expect(publicReason(new Error(`${line}\nThe disk is full`))).toBe('The disk is full')
+    }
+  })
+
+  it('is not returned when a quote stays open, and the check takes no time', async () => {
+    const begin = performance.now()
+    const { ytDlpCommand, ytDlpCommandNote } = await command(`yt-dlp ${'\\"'.repeat(100_000)}`)
+    expect(ytDlpCommand).toBeUndefined()
+    expect(ytDlpCommandNote).toContain('left out')
+    expect(performance.now() - begin).toBeLessThan(1000)
+  })
+
   it('keeps the addresses of pages and a proxy without a sign-in as they are', async () => {
     for (const text of [
       'yt-dlp --proxy host:1080 -f best https://www.tiktok.com/@name/video/1',

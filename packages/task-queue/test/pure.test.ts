@@ -188,6 +188,12 @@ describe("pure kernel", () => {
         ],
         // Where the password ends is a guess here, so the address must not look like the one that somebody gave.
         ['Open "http://alice:s3cr"et@media.example/x"', 'Open "http://<redacted>@media.example/x"'],
+        [`in 'http://alice@corp.example:s3cr"et@media.example:1'`, "in 'http://<redacted>@media.example:1'"],
+        ['http://alice@corp.example:s3@cr"et"@media.example/x', "http://<redacted>@media.example/x"],
+        ['http://ali"ce:s3cret@media.example/x', "http://<redacted>@media.example/x"],
+        ['http://ali\\"ce:s3cret@media.example/x', "http://<redacted>@media.example/x"],
+        ['http://s3cret\\"@media.example/x', "http://<redacted>@media.example/x"],
+        ['http://alice:s3"cr/et@media.example.test/x', "http://<redacted>@media.example.test/x"],
         ["http://alice:s3cr/et@media.example.test/clip.mp4", "http://<redacted>@media.example.test/clip.mp4"],
         // A log is hidden before a tool returns it.
         ["Failed to open http://<redacted>@media.example/x", "Failed to open http://<redacted>@media.example/x"],
@@ -225,6 +231,8 @@ describe("pure kernel", () => {
         "file:///home/me@home/clip.mp4",
         "Cookie: a recipe\n[generic] a:b@c",
         '{"url":"http://a.example:80","author":"x@y.example"}',
+        '{"url":"http://a.example:80/@me","author":"x@y.example"}',
+        '"http://a.example:80" "x@y.example"',
         '[link](http://a.example:80/"x") by "c@d"',
       ],
       (text) => expect(removeSignIns(text)).toBe(text)
@@ -344,6 +352,8 @@ describe("pure kernel", () => {
         "\"'",
         "\\'",
         '://a:"',
+        '://a@a:"',
+        '://a:@"',
         "' is not a valid host or port",
         "[generic] ",
         "[info] a",

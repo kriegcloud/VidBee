@@ -61,13 +61,23 @@ const SENSITIVE_NAME = 'sig|key|jwt|auth|pass|pwd|policy|hdnts|hdnea'
 const SENSITIVE_QUERY_KEY = new RegExp(`${SENSITIVE_WORD}|^(?:${SENSITIVE_NAME})$`, 'i')
 /** A value in quotes, as a command or a Python list prints it. A log can be cut before the closing quote. */
 const QUOTED = String.raw`"(?:\\.|[^"\\\r\n])*"?|'(?:\\.|[^'\\\r\n])*'?`
-/** The value after "--proxy", in a command or in the list of arguments that yt-dlp prints. */
-const PROXY_ARGUMENT = new RegExp(String.raw`(--proxy(?:=|\s+|["'],\s*))(${QUOTED}|\S+)`, 'gi')
+const PROXY_OPTION = '--(?:geo-verification-)?proxy'
+const SIGN_IN_OPTION = '--(?:username|password|twofactor|video-password|ap-username|ap-password)'
+/** What stands between an option and its value, in a command or in the list of arguments that yt-dlp prints. */
+const BEFORE_VALUE = String.raw`(?:=|[ \t]+|["'],\s*)`
+const PROXY_ARGUMENT = new RegExp(`(${PROXY_OPTION}${BEFORE_VALUE})(${QUOTED}|\\S+)`, 'gi')
 /** The same for the user name and password of a page. */
 const SIGN_IN_ARGUMENT = new RegExp(
-  String.raw`(--(?:username|password|twofactor|video-password|ap-username|ap-password)(?:=|\s+|["'],\s*))(?:${QUOTED}|\S+)`,
+  String.raw`(${SIGN_IN_OPTION}${BEFORE_VALUE})(?!\[REDACTED\])(?:${QUOTED}|\S+)`,
   'gi'
 )
+/** An option and its value in the same quotes. The value can hold a space. */
+const IN_QUOTES = String.raw`(?:\\.|(?!\1)[^\\\r\n])*`
+const QUOTED_PROXY_ARGUMENT = new RegExp(
+  String.raw`(["'])(${PROXY_OPTION}=(?:\w+:\/\/)?)${IN_QUOTES}@`,
+  'gi'
+)
+const QUOTED_SIGN_IN_ARGUMENT = new RegExp(`(["'])(${SIGN_IN_OPTION}=)${IN_QUOTES}`, 'gi')
 /** The debug log of yt-dlp repeats the proxy for each kind of address. */
 const PROXY_MAP = /\bProxy map: \{[^\r\n]*/gi
 
@@ -109,6 +119,8 @@ function redactQuery(address: string): string {
 /** Remove credentials from diagnostic text while retaining useful error and command context. */
 export function redactFeedbackText(value: string): string {
   const withoutArguments = value
+    .replace(QUOTED_SIGN_IN_ARGUMENT, '$1$2[REDACTED]')
+    .replace(QUOTED_PROXY_ARGUMENT, '$1$2REDACTED@')
     .replace(SIGN_IN_ARGUMENT, '$1[REDACTED]')
     .replace(PROXY_ARGUMENT, (_, option: string, proxy: string) => option + hideProxySignIn(proxy))
     .replace(PROXY_MAP, (map) => map.replace(new RegExp(QUOTED, 'g'), hideProxySignIn))

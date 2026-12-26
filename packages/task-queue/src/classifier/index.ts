@@ -171,12 +171,11 @@ type Secrets = readonly (readonly [pattern: RegExp, print: (match: RegExpExecArr
 
 /** The sign-ins of addresses. With `remove` a sign-in goes without a trace, so that the address stays usable. */
 const signIns = (remove: boolean): Secrets => [
-  // A password with a double quote, which ends an address for the next rule. Data like `"http://a:1","b":"c@d"` has a
-  // comma or a colon before its "@".
-  [/(:\/\/+)[^\s"/?#@:]*:[^\s"/?#@]*(?:"[^\s",:{}[\]]*)+@/g, ([, separator]) => `${separator}${REDACTED}@`],
   // Addresses, also those inside another address. A program can print a mistyped one with one slash or three.
+  // A double quote belongs to the address, because a password can hold one, unless the text goes on behind it as in
+  // `"http://a:1","b":"c@d"`.
   [
-    /((?<=\b(?:https?|ftp|socks(?:4a?|5h?)?)):\/+|:\/\/+)((?:(?!:\/\/|\bhttps?:\/)[^\s"])+)/gi,
+    /((?<=\b(?:https?|ftp|socks(?:4a?|5h?)?)):\/+|:\/\/+)((?:(?!:\/\/|\bhttps?:\/)(?:[^\s"]|"(?![\s,:{}[\]]|$)))+)/gi,
     ([, separator, address = ""]) => `${separator}${hideUserInfo(address, remove)}`,
   ],
   // The same in an address that is a query value: %3A%2F%2F is "://" and %40 is "@". In an address that is encoded
@@ -227,7 +226,8 @@ function hideValue([, name]: RegExpExecArray): string {
 
 /** Hides the user name and password in front of a host. Takes the address without its scheme. */
 function hideUserInfo(address: string, remove: boolean): string {
-  const [authority = "", user = "", host = ""] = /^(?:([^/\\?#]*)@)?([^/\\?#@]*)/.exec(address) ?? [];
+  // A quoted text writes a quote as \", which is a part of the name. Any other backslash ends it like a slash.
+  const [authority = "", user = "", host = ""] = /^(?:((?:[^/\\?#]|\\")*)@)?((?:[^/\\?#@]|\\")*)/.exec(address) ?? [];
   let end = user.length;
   // A full name is the host after a user name, and also in front of a port number. A later "@" belongs to the path.
   // So "first.last:12/password@host" stays as it is: nothing tells it from a host with a port and a path.
@@ -250,7 +250,9 @@ function hideUserInfo(address: string, remove: boolean): string {
     end = last || cut || end;
   }
   // A guess and a mark that is there already stay visible, or the rest would look like the address that somebody gave.
-  if (remove && end > 0 && end === user.length && user !== REDACTED) return Str.slice(end + 1)(address);
+  // With a quote in it the sign-in is a guess too.
+  const certain = end === user.length && user !== REDACTED && !Str.includes('"')(user);
+  if (remove && end > 0 && certain) return Str.slice(end + 1)(address);
   return end > 0 ? `${REDACTED}${Str.slice(end)(address)}` : address;
 }
 

@@ -75,6 +75,45 @@ test('hides a proxy password with a quote or an angle bracket', () => {
   }
 })
 
+test('hides the sign-in of a proxy whose user name is an e-mail address', () => {
+  // curl_cffi prints this one, which yt-dlp uses to look like a browser.
+  assert.equal(
+    redactFeedbackText(
+      `curl: (5) Unsupported proxy syntax in 'http://ann@corp.test:p"zQ7x@host.example:8080': Port number was not a number.`
+    ),
+    `curl: (5) Unsupported proxy syntax in 'http://REDACTED@host.example:8080/': Port number was not a number.`
+  )
+})
+
+test('hides a sign-in that stands in the same quotes as its option', () => {
+  for (const [text, clean] of [
+    [
+      'yt-dlp "--proxy=http://me:a zQ7x@host:1" -f b',
+      'yt-dlp "--proxy=http://REDACTED@host:1/" -f b'
+    ],
+    ["['--proxy=me:a zQ7x@host:1', '-f', 'b']", "['--proxy=REDACTED@host:1', '-f', 'b']"],
+    [
+      'yt-dlp --geo-verification-proxy me:zQ7x@host:1 -f b',
+      'yt-dlp --geo-verification-proxy REDACTED@host:1 -f b'
+    ],
+    ['yt-dlp "--password=a \\"zQ7x zQ7x" -f b', 'yt-dlp "--password=[REDACTED]" -f b'],
+    ["['--video-password=a zQ7x', '-f', 'b']", "['--video-password=[REDACTED]', '-f', 'b']"],
+    [
+      'yt-dlp "--proxy=host:1" "https://a.test/@name"',
+      'yt-dlp "--proxy=host:1" "https://a.test/@name"'
+    ]
+  ] as const) {
+    assert.equal(redactFeedbackText(text), clean)
+  }
+})
+
+test('keeps the line after an option without a value', () => {
+  assert.equal(
+    redactFeedbackText('ERROR: this page requires --username\n\nSource URL:'),
+    'ERROR: this page requires --username\n\nSource URL:'
+  )
+})
+
 test('hides a password that a download tool prints without its address', () => {
   assert.equal(
     redactFeedbackText("Failed to parse: 'me:s3cr' is not a valid host or port"),
@@ -89,6 +128,9 @@ test('reads a long line in linear time', () => {
     '"',
     '\\"',
     '--proxy ',
+    '"--proxy=',
+    '\'--proxy="--proxy=',
+    '"--password=\\',
     'Proxy map: {',
     '://a:"',
     '@',
