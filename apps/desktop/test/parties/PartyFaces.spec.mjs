@@ -1018,6 +1018,66 @@ it.effect('adds only new faces in a closer scan and gives them the answers of th
   })
 )
 
+/** A face at an angle to the first one. The cosine of the difference says how alike two of them are. */
+const turned = (degrees, seconds, box = [0.2, 0.2, 0.5, 0.5]) => {
+  const angle = (degrees * Math.PI) / 180
+  const embedding = Array.from({ length: 128 }, () => 0)
+  embedding[0] = Math.cos(angle)
+  embedding[1] = Math.sin(angle)
+  return { ...detection(0, seconds), box, embedding }
+}
+const turns = (degrees, from, count) =>
+  Array.from({ length: count }, (_, n) => turned(degrees, from + n * 0.75))
+
+it.effect('never asks again about a rejected visit when new frames resemble the example more', () =>
+  Effect.gen(function* () {
+    const { db, command, list, search } = yield* gallery({
+      photo: ['image', [turned(45, 0)]],
+      clip: ['video', [0, 3, 6, 9].map((seconds) => turned(0, seconds))]
+    })
+    const photo = (yield* list()).find((row) => row.itemId === 'photo')
+    yield* command('approve', { ids: [photo.id], partyId: 'p' })
+    const [asked, ...others] = yield* list({ queue: 'suggestions' })
+    expect([asked.itemId, others]).toEqual(['clip', []])
+    yield* command('reject', { ids: [asked.id], partyId: 'p' })
+    yield* command('deep', { itemId: 'clip' })
+    // Someone else stands beside the rejected face, and a lookalike returns much later.
+    const beside = turned(45, 3, [0.75, 0.2, 0.2, 0.4])
+    yield* search(() => Stream.fromIterable([beside, ...turns(40, 0.75, 14), ...turns(40, 60, 4)]))
+    expect((yield* list({ queue: 'suggestions' })).map((row) => row.seconds)).toEqual([3, 60])
+    const visit = (id) => db.number('SELECT count(*) n FROM face_sample WHERE moment=?', id)
+    expect(yield* visit(asked.id)).toBe(15)
+    expect(yield* db.number('SELECT count(*) n FROM face_rejection')).toBe(15)
+    expect((yield* list({ unnamedOnly: true })).map((row) => row.id)).toEqual([asked.id])
+  })
+)
+
+it.effect('gives a decision during a closer scan to the frames that it found already', () =>
+  Effect.gen(function* () {
+    const { db, command, list, search } = yield* gallery({
+      photo: ['image', [turned(45, 0)]],
+      clip: ['video', [0, 3, 6, 9].map((seconds) => turned(0, seconds))]
+    })
+    const [photo, clip] = ['photo', 'clip'].map((id) => (rows) => rows.find((r) => r.itemId === id))
+    yield* command('approve', { ids: [photo(yield* list()).id], partyId: 'p' })
+    const asked = clip(yield* list())
+    yield* command('deep', { itemId: 'clip' })
+    const [early, late] = [turns(40, 0.75, 7), turns(40, 6.75, 6)]
+    yield* search(() =>
+      Stream.fromIterable(early).pipe(
+        Stream.concat(
+          Stream.drain(Stream.fromEffect(command('reject', { ids: [asked.id], partyId: 'p' })))
+        ),
+        Stream.concat(Stream.fromIterable(late))
+      )
+    )
+    expect(yield* list({ queue: 'suggestions' })).toEqual([])
+    expect((yield* list({ unnamedOnly: true })).map((row) => row.id)).toEqual([asked.id])
+    // Two of the new frames are at a time that the first scan had seen.
+    expect(yield* db.number('SELECT count(*) n FROM face_rejection')).toBe(15)
+  })
+)
+
 it.effect('keeps a visit out of review when a closer scan adds frames to it', () =>
   Effect.gen(function* () {
     const { db, command, list, search } = yield* gallery({
@@ -1151,7 +1211,9 @@ it.live('explains why the face engine could not check a file', () =>
     for (const [script, expected] of [
       ['exit 127', 'engine'],
       [says('Model file is missing: x.onnx'), 'engine'],
+      [says('Model could not be loaded: x.onnx: broken'), 'engine'],
       [says('OpenCV for Python is not available: x'), 'engine'],
+      [says('The recognition model failed: x'), 'unknown'],
       [says('The photo file is too large'), 'large'],
       [says('The video frames are too large'), 'large'],
       [says('The input is not a local file'), 'changed'],

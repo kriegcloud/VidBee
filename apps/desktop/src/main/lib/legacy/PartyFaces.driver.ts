@@ -22,8 +22,15 @@ const reasonFor = (code: number | null, notes: string): FaceReason => {
   if (message === notes) {
     return 'unknown'
   }
-  if (/^(OpenCV for Python is not available|Model file is missing)/.test(message)) {
+  if (
+    /^(OpenCV for Python is not available|Model (file is missing|could not be loaded))/.test(
+      message
+    )
+  ) {
     return 'engine'
+  }
+  if (message.startsWith('The recognition model ')) {
+    return 'unknown'
   }
   if (/^(The photo file is|The video frames are) too large|^MemoryError/.test(message)) {
     return 'large'

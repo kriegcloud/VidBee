@@ -496,7 +496,11 @@ const overlap = (left: ReadonlyArray<number>, right: ReadonlyArray<number>) => {
   return shared / (aw * ah + bw * bh - shared);
 };
 
+// Frames of one face at most this far apart belong to one visit. The first scan looks every three seconds.
+const visitGap = 3.5;
+
 const Known = S.Struct({ box: S.fromJsonString(Detection.fields.box) });
+const Place = S.Struct({ cluster: S.String, moment: S.String });
 const insert = Effect.fnUntraced(function* (db: Store, job: typeof Job.Type, face: typeof Detection.Type) {
   const id = key();
   const box = yield* encodeBox(face.box).pipe(Effect.catch(() => fail("invalid")));
@@ -536,6 +540,28 @@ const insert = Effect.fnUntraced(function* (db: Store, job: typeof Job.Type, fac
   if ((yield* db.number("SELECT changes() n")) === 0) return;
   yield* db.exec("INSERT INTO face_crop VALUES(?,?)", id, face.crop);
   yield* db.exec("INSERT INTO face_vector VALUES(?,?)", id, embedding);
+  // A closer scan sees more of the visits that are known already, also of those that someone has judged.
+  // Such a frame belongs to the visit around it, even when it looks more like a face from another file.
+  const visit = yield* db.first(
+    Place,
+    `WITH scores AS MATERIALIZED (
+      SELECT f.id,f.cluster,f.moment,face_similarity(?,v.value) cosine
+      FROM face_sample f CROSS JOIN face_vector v ON v.face_id=f.id
+      WHERE f.item_id=? AND f.seconds BETWEEN ? AND ? AND (f.staging IS NULL OR f.moment<>f.id)
+    ) SELECT cluster,moment FROM scores WHERE cosine>=0.60 AND NOT EXISTS(
+      SELECT 1 FROM face_sample peer WHERE peer.moment=scores.moment AND peer.seconds BETWEEN ? AND ?
+    ) ORDER BY cosine DESC,id LIMIT 1`,
+    embedding,
+    job.id,
+    face.seconds - visitGap,
+    face.seconds + visitGap,
+    face.seconds - 0.05,
+    face.seconds + 0.05
+  );
+  if (visit !== undefined) {
+    yield* db.exec("UPDATE face_sample SET cluster=?,moment=? WHERE id=?", visit.cluster, visit.moment, id);
+    return yield* match(db, "a.id IN (?)", id);
+  }
   // Only a group representative participates. Grouping never assigns a named identity.
   const group = yield* db.first(
     TextId,
@@ -563,9 +589,6 @@ const Frame = S.Struct({
   moment: S.String,
   published: bit,
 });
-// Frames of one face at most this far apart belong to one visit. The first scan looks every three seconds.
-const visitGap = 3.5;
-
 /** Show the faces of a finished job. Each visit gets its best frame as lead, or joins one that is known already. */
 const publish = Effect.fnUntraced(function* (db: Store, job: typeof Job.Type) {
   const frames = yield* db.rows(
@@ -578,7 +601,8 @@ const publish = Effect.fnUntraced(function* (db: Store, job: typeof Job.Type) {
   let previous: typeof Frame.Type | undefined;
   let visit: (typeof visits)[number] | undefined;
   for (const frame of frames) {
-    const lead = frame.published ? frame.moment : null;
+    // A new frame has a lead already when it was found in the middle of a known visit.
+    const lead = frame.published || frame.moment !== frame.id ? frame.moment : null;
     const continues = previous?.cluster === frame.cluster && frame.seconds - previous.seconds <= visitGap;
     if (visit === undefined || !continues || (lead !== null && visit.lead !== null && lead !== visit.lead)) {
       visit = { lead, added: [] };
