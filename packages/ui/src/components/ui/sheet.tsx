@@ -50,7 +50,7 @@ function SheetContent({
   side?: 'top' | 'right' | 'bottom' | 'left'
 }) {
   const { t } = useTranslation()
-  const { dialogRef, menuOpener } = useMenuOpener(ref)
+  const { dialogRef, focusMovedOn, menuOpener } = useMenuOpener(ref)
   const openedFrom = useRef<Element | null>(null)
 
   return (
@@ -75,7 +75,9 @@ function SheetContent({
           const opener = menuOpener ?? openedFrom.current
           if (!event.defaultPrevented && opener instanceof HTMLElement) {
             event.preventDefault()
-            opener.focus()
+            if (!focusMovedOn()) {
+              opener.focus()
+            }
           }
         }}
         onOpenAutoFocus={(event) => {

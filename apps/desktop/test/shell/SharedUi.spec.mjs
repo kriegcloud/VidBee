@@ -159,10 +159,14 @@ const click = async (element) => {
   await settle()
 }
 const overlays = {
-  dialog: ({ onOpenChange, open }) =>
-    h(Dialog, { onOpenChange, open }, h(DialogContent, null, h(DialogTitle, null, 'Title'))),
-  sheet: ({ onOpenChange, open }) =>
-    h(Sheet, { onOpenChange, open }, h(SheetContent, null, h(SheetTitle, null, 'Title')))
+  dialog: ({ children, onOpenChange, open }) =>
+    h(
+      Dialog,
+      { onOpenChange, open },
+      h(DialogContent, null, h(DialogTitle, null, 'Title'), children)
+    ),
+  sheet: ({ children, onOpenChange, open }) =>
+    h(Sheet, { onOpenChange, open }, h(SheetContent, null, h(SheetTitle, null, 'Title'), children))
 }
 const MenuPage = ({ kind }) => {
   const [open, setOpen] = useState(false)
@@ -269,6 +273,90 @@ it.each(['dialog', 'sheet'])('keeps the focus in a %s that a popover opened', as
   await click(button('Add'))
   await click(button('Cancel'))
   expect(document.activeElement).toBe(button('Add'))
+})
+
+const EditPage = ({ kind }) => {
+  const [asked, setAsked] = useState(false)
+  const [open, setOpen] = useState(false)
+  const swap = (toDialog) => {
+    setAsked(!toDialog)
+    setOpen(toDialog)
+  }
+  const Overlay = overlays[kind]
+  return h(
+    'div',
+    null,
+    h(
+      Popover,
+      { onOpenChange: setAsked, open: asked },
+      h(PopoverTrigger, null, 'Add'),
+      h(
+        PopoverContent,
+        null,
+        h('textarea', { autoFocus: true, id: 'link' }),
+        h('button', { onClick: () => swap(true), type: 'button' }, 'Fetch')
+      )
+    ),
+    h(
+      Overlay,
+      { onOpenChange: setOpen, open },
+      h(Button, { onClick: () => swap(false) }, 'Edit link')
+    )
+  )
+}
+it.each(['dialog', 'sheet'])(
+  'leaves the focus in the popover that a closing %s opened again',
+  async (kind) => {
+    await render(h(EditPage, { kind }))
+    await click(button('Add'))
+    await act(async () => button('Fetch').focus())
+    await click(button('Fetch'))
+    await act(async () => button('Edit link').focus())
+    await click(button('Edit link'))
+    expect(slot(`${kind}-content`)).toBe(null)
+    expect(document.activeElement.id).toBe('link')
+  }
+)
+
+const TwoButtonsPage = () => {
+  const [open, setOpen] = useState(false)
+  return h(
+    'div',
+    null,
+    h(Popover, null, h(PopoverTrigger, null, 'Saved'), h(PopoverContent, null, 'List')),
+    h('button', { onClick: () => setOpen(true), type: 'button' }, 'Other'),
+    h(overlays.dialog, { onOpenChange: setOpen, open })
+  )
+}
+it('gives the focus back to the button whose press closed a popover', async () => {
+  await render(h(TwoButtonsPage))
+  await click(button('Saved'))
+  const other = button('Other')
+  // The popover is still fading out when the click opens the dialog.
+  await act(async () => {
+    other.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
+    other.focus()
+    other.click()
+  })
+  await settle()
+  expect(slot('popover-content')).toBe(null)
+  await click(slot('dialog-content').querySelector('button'))
+  expect(document.activeElement).toBe(other)
+})
+
+it('leaves the focus alone when a context menu was opened while nothing had it', async () => {
+  await render(h(MenuPage, { kind: 'dialog' }))
+  expect(document.activeElement).toBe(document.body)
+  await act(async () =>
+    slot('context-menu-trigger').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    )
+  )
+  await settle()
+  await click(menuItem('Ask'))
+  await click(slot('dialog-content').querySelector('button'))
+  expect(slot('dialog-content')).toBe(null)
+  expect(document.activeElement).toBe(document.body)
 })
 
 it('gives the focus back to the button of a menu that opened nothing', async () => {

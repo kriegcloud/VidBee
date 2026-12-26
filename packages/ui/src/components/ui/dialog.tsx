@@ -154,7 +154,14 @@ function DialogContent({
   ...props
 }: DialogContentProps) {
   const { t } = useTranslation()
-  const { dialogRef, menuOpener } = useMenuOpener(ref)
+  const { dialogRef, focusMovedOn, menuOpener } = useMenuOpener(ref)
+  // A function is an order to Base UI, so it also has to say when to leave the focus alone.
+  const returnToMenuOpener = () => {
+    if (focusMovedOn()) {
+      return false
+    }
+    return menuOpener?.isConnected ? menuOpener : true
+  }
   return (
     <DialogPortal container={container} data-slot="dialog-portal">
       <DialogOverlay />
@@ -165,7 +172,7 @@ function DialogContent({
           className
         )}
         data-slot="dialog-content"
-        finalFocus={toFinalFocus(onCloseAutoFocus) ?? (menuOpener ? () => menuOpener : undefined)}
+        finalFocus={toFinalFocus(onCloseAutoFocus) ?? (menuOpener ? returnToMenuOpener : undefined)}
         ref={dialogRef}
         {...props}
       >

@@ -16,6 +16,7 @@ function PopoverContent({
   align = 'center',
   sideOffset = 4,
   onCloseAutoFocus,
+  onPointerDownOutside,
   ref,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
@@ -30,6 +31,10 @@ function PopoverContent({
         )}
         data-slot="popover-content"
         onCloseAutoFocus={menuFocus.onCloseAutoFocus}
+        onPointerDownOutside={(event) => {
+          onPointerDownOutside?.(event)
+          menuFocus.onPressOutside(event)
+        }}
         ref={menuFocus.menuRef}
         sideOffset={sideOffset}
         {...props}
