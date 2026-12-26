@@ -117,6 +117,7 @@ it("the row names a lost connection as the notice above the list does", () => {
     "ERROR: [Errno 101] Network is unreachable",
     "ERROR: Got error: 1024 bytes read, 2048 more expected. Giving up after 10 retries",
     "ERROR: error reading response",
+    "ERROR: Unable to download webpage: The read operation timed out",
     "ERROR: ffmpeg could not open the stream: failed to resolve hostname",
   ]) {
     assert.equal(getDownloadErrorGuidance(error), "download.errorGuidance.network", error);
