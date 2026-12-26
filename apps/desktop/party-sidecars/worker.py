@@ -4,6 +4,7 @@ Run as `python -I -B -u worker.py`. The caller has already fetched the page. Thi
 process only applies the installed Maigret and socid-extractor rules to it.
 """
 
+import faulthandler
 import json
 import logging
 import os
@@ -15,6 +16,7 @@ from pathlib import Path
 
 MAX_BODY = 512 * 1024
 MAX_STDIN = 4 * 1024 * 1024
+DEADLINE_SECONDS = 15
 HERE = Path(__file__).resolve().parent
 FIELDS = {"tool": str, "site": str, "handle": str, "url": str, "status": int, "body": str}
 
@@ -288,6 +290,9 @@ def main():
     os.dup2(sink, 1)
     os.dup2(sink, 2)
     logging.disable(logging.CRITICAL)
+    # A hostile body can stall the library regexes. This watchdog works while they hold the
+    # GIL. It ends the process with exit code 1 and no reply.
+    faulthandler.dump_traceback_later(DEADLINE_SECONDS, exit=True, file=sink)
     sys.addaudithook(deny_side_effects)
     try:
         if len(sys.argv) != 1:

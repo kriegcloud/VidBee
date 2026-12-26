@@ -240,6 +240,11 @@ class WorkerTest(WorkerCase):
         ])
         self.check(good, FAILED, args=("--help",))
 
+    def test_deadline_stops_a_stalled_regex(self):
+        body = "instagram://user?username" + '<script type="application/json" >' * 14_000
+        done = execute(request("socid", "instagram", body))
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (1, b"", b""))
+
     def test_reply_contains_no_profile_data(self):
         for tool, site, body in (
             ("socid", "instagram", instagram()),
