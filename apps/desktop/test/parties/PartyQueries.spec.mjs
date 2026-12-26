@@ -247,3 +247,68 @@ it('draws nothing again for an unchanged status', async () => {
   await poll()
   expect(current.status.recentMaintenance[0].result).toBe('failed')
 })
+
+it('reloads at most every two seconds during a scan and at once after it', async () => {
+  vi.useFakeTimers()
+  let status = { revision: 1, scanning: false }
+  partyClient.mockResolvedValue({ 'Parties.Status': async () => status })
+  const load = vi.fn(async () => page(['a'], null, status.revision))
+  await show(() => {
+    const index = usePartyStatus()
+    return { ...index, rows: usePartyPages('list', index.revision, load) }
+  })()
+  const after = (ms) => act(async () => vi.advanceTimersByTimeAsync(ms))
+  const shown = []
+  const record = () => {
+    if (shown.at(-1) !== current.revision) {
+      shown.push(current.revision)
+    }
+  }
+  await after(0)
+  expect(current.revision).toBe(1)
+  await after(3000)
+
+  // Each poll of the next six seconds finds a newer revision.
+  load.mockClear()
+  for (let step = 0; step < 10; step += 1) {
+    status = { revision: status.revision + 1, scanning: true }
+    await after(600)
+    record()
+    expect(current.status.revision).toBe(status.revision)
+  }
+  expect(load.mock.calls.length).toBeGreaterThanOrEqual(3)
+  expect(load.mock.calls.length).toBeLessThanOrEqual(4)
+  expect(shown).toHaveLength(load.mock.calls.length)
+
+  // The own write of the window does not wait, also when a poll saw its revision first.
+  const write = () => act(async () => current.acceptRevision(status.revision))
+  status = { revision: status.revision + 1, scanning: true }
+  await write()
+  expect(current.revision).toBe(status.revision)
+  status = { revision: status.revision + 1, scanning: true }
+  await after(600)
+  expect(current.revision).toBe(status.revision - 1)
+  await write()
+  expect(current.revision).toBe(status.revision)
+
+  // The last revision of a scan shows with the first answer that says the scan ended.
+  status = { revision: status.revision + 1, scanning: true }
+  await after(600)
+  expect(current.revision).toBe(status.revision - 1)
+  load.mockClear()
+  status = { ...status, scanning: false }
+  await after(600)
+  expect(current.revision).toBe(status.revision)
+  expect(load).toHaveBeenCalledTimes(1)
+  await after(6000)
+  expect(load).toHaveBeenCalledTimes(1)
+})
+
+it('reads only the next page of rows that are newer than the shown revision', async () => {
+  const load = vi.fn(async (cursor) => page([cursor ?? 'a'], cursor ? null : 'next', 7))
+  await show(() => usePartyPages('list', 5, load))()
+  load.mockClear()
+  await act(async () => current.more())
+  expect(load.mock.calls).toEqual([['next']])
+  expect(current.data.rows).toEqual(['a', 'next'])
+})

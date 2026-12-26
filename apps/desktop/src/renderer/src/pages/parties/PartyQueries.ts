@@ -64,31 +64,51 @@ export const libraryChanged = async (checked: Dashboard): Promise<boolean> => {
 
 export const fileName = (path: string): string => path.split(/[/\\]/).pop() || path
 
+/** While a scan runs, each hashed file raises the revision. Reload for it only this often. */
+const scanReloadMs = 2000
+
 const sameStatus = S.toEquivalence(StatusSchema)
 
 export const usePartyStatus = () => {
   const [status, setStatus] = useState<Status>()
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState<FailureCode>()
+  // The newest revision known, and the one that the queries were given.
   const latest = useRef(0)
-  const acceptRevision = useCallback((next: number) => {
-    if (next <= latest.current) {
-      return
-    }
-    latest.current = next
-    setRevision(next)
+  const shown = useRef({ revision: 0, at: Number.NEGATIVE_INFINITY })
+  const reload = useRef<number | undefined>(undefined)
+  const showLatest = useCallback(() => {
+    window.clearTimeout(reload.current)
+    reload.current = undefined
+    shown.current = { revision: latest.current, at: performance.now() }
+    setRevision(latest.current)
   }, [])
+  const acceptRevision = useCallback(
+    (next: number) => {
+      latest.current = Math.max(latest.current, next)
+      if (next > shown.current.revision) {
+        showLatest()
+      }
+    },
+    [showLatest]
+  )
   const acceptStatus = useCallback(
-    (next: Status) => {
+    (next: Status, polled = false) => {
       if (next.revision < latest.current) {
         return
       }
-      acceptRevision(next.revision)
+      const wait = shown.current.at + scanReloadMs - performance.now()
+      if (polled && next.scanning && next.revision > shown.current.revision && wait > 0) {
+        latest.current = next.revision
+        reload.current ??= window.setTimeout(showLatest, wait)
+      } else {
+        acceptRevision(next.revision)
+      }
       // Most polls bring the same answer. Keeping the old object then draws nothing again.
       setStatus((old) => (old && sameStatus(old, next) ? old : next))
       setError(undefined)
     },
-    [acceptRevision]
+    [acceptRevision, showLatest]
   )
 
   useEffect(() => {
@@ -110,7 +130,7 @@ export const usePartyStatus = () => {
             .then(
               (next) => {
                 if (active) {
-                  acceptStatus(next)
+                  acceptStatus(next, true)
                 }
               },
               (reason: unknown) => {
@@ -132,6 +152,8 @@ export const usePartyStatus = () => {
     return () => {
       active = false
       window.clearTimeout(timer)
+      window.clearTimeout(reload.current)
+      reload.current = undefined
       document.removeEventListener('visibilitychange', schedule)
     }
   }, [acceptStatus])
@@ -333,14 +355,14 @@ export function usePartyPages<A>(
         return { ...current, rows }
       }
       try {
-        const page = await read(prefix?.revision === revision ? prefix : undefined).catch(
-          (reason: unknown) => {
-            if (failureCode(reason) !== 'staleCursor' || !active()) {
-              throw reason
-            }
-            return read()
+        // A scan can bring rows newer than `revision`. Their cursor is still good, or refused.
+        const usable = prefix && prefix.revision >= revision
+        const page = await read(usable ? prefix : undefined).catch((reason: unknown) => {
+          if (failureCode(reason) !== 'staleCursor' || !active()) {
+            throw reason
           }
-        )
+          return read()
+        })
         if (active()) {
           depth.current.loaded = count
         }
