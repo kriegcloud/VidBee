@@ -1,9 +1,14 @@
-import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { PartyFailure } from '../../../shared/Parties.model.js'
-import { deviceFromStamp, isPhysicalPath, namedStamp, probePhysicalFile } from './PartyFilesNode.js'
+import {
+  deviceFromStamp,
+  isPhysicalPath,
+  namedStamp,
+  partyWorkerPath,
+  probePhysicalFile
+} from './PartyFilesNode.js'
 import { type Chunk, type Command, Reply } from './PartyFilesWorker.model.js'
 
 const maxJobs = 32
@@ -45,10 +50,7 @@ const inspectPath = async (path: string): Promise<string | null> => {
 }
 
 export const partyFilesWorkerPath = (moduleDir: string): string =>
-  join(
-    moduleDir.replace(/([/\\])app\.asar([/\\])/, '$1app.asar.unpacked$2'),
-    'party-files-worker.js'
-  )
+  partyWorkerPath(moduleDir, 'party-files-worker.js')
 
 /** Owns one app-scoped reader. The worker factory allows tests to gate actual read boundaries. */
 export const makePartyFilesWithWorker = (spawn: () => Worker) => {

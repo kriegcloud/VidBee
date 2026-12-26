@@ -987,7 +987,12 @@ function PartyDetail({
     const client = await partyClient()
     return client['Parties.Websites']({ partyId, limit: 3 })
   })
-  const refreshParty = () => {
+  const refreshParty = (committedRevision?: number) => {
+    // Read our own write at its new revision. The next status poll can then
+    // report that same revision without disabling the review controls again.
+    if (committedRevision !== undefined) {
+      index.acceptRevision(committedRevision)
+    }
     party.retry()
     websites.retry()
     profiles.retry()

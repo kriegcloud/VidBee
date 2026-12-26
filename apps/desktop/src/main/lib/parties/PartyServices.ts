@@ -1,4 +1,5 @@
 import { makeCollections } from "./PartyCollections.js";
+import { makeConnections } from "./PartyConnections.js";
 import { makeDirectory } from "./PartyDirectory.js";
 import { makeEvidence } from "./PartyEvidence.js";
 import { makeLibrary } from "./PartyLibrary.js";
@@ -7,6 +8,7 @@ import { makeMedia } from "./PartyMedia.js";
 import { makeRecovery } from "./PartyRecovery.js";
 import { makeSession } from "./PartySession.js";
 import { makeWebsites } from "./PartyWebsites.js";
+import type { FriendPort } from "./PartyConnections.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { StorageOwner } from "./PartyRecovery.js";
 import type { Store } from "./PartyStore.js";
@@ -27,6 +29,7 @@ import type { Store } from "./PartyStore.js";
  */
 export const makePartyServices = (options: {
   readonly db: Store;
+  readonly friend?: FriendPort;
   readonly files: PartyFiles;
   readonly storage: StorageOwner;
   readonly liveTask: (id: string, path: string) => boolean;
@@ -41,7 +44,13 @@ export const makePartyServices = (options: {
   const links = makeLinks({ db, evidence, library, files: options.files, session });
   const recovery = makeRecovery({ ...options, session, evidence, library });
   const collections = makeCollections({ db, evidence, session });
-  return { db, session, evidence, directory, websites, library, links, media, recovery, collections };
+  const connections = makeConnections({
+    db,
+    session,
+    requireParty: directory.requireParty,
+    ...(options.friend === undefined ? {} : { port: options.friend }),
+  });
+  return { db, session, evidence, directory, websites, library, links, media, recovery, collections, connections };
 };
 /**
  * Services sharing one open store and one collection of opaque document tokens.

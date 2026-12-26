@@ -6,6 +6,7 @@ const problem = (reason) => ({ kind: 'problem', reason })
 
 it('keeps each supported profile an account under its other addresses', () => {
   for (const [input, site, url] of [
+    ['github.com/Atlas', 'github', 'https://github.com/atlas'],
     ['https://www.instagram.com/atlas/', 'instagram', 'https://www.instagram.com/atlas/'],
     ['instagram.com/@atlas', 'instagram', 'https://www.instagram.com/atlas/'],
     ['https://x.com/@atlas', 'x', 'https://x.com/atlas'],
@@ -71,6 +72,8 @@ it('takes every other web page as a website and gives one page one key', () => {
       'www.imdb.com/name/nm0000000/'
     ],
     ['example.org', 'example.org', 'https://EXAMPLE.org', 'https://example.org/#about'],
+    ['github.com/atlas/demo', 'https://github.com/atlas/demo'],
+    ['discord.com/invite/demo', 'https://discord.com/invite/demo'],
     ['example.org/Work', 'http://example.org/Work'],
     ['example.org?a=1&b=2', 'https://example.org/?b=2&a=1&fbclid=x'],
     ['example.org?id=5', 'https://example.org/?id=5', 'https://example.org/?id=5&utm_source=x&'],

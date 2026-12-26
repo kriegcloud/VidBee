@@ -119,6 +119,17 @@ mac:
     - dmg
 linux:
   executableName: vidbee
+  extraResources:
+    - from: party-sidecars/worker.py
+      to: party-sidecars/worker.py
+    - from: party-sidecars/.packaged/pins.json
+      to: party-sidecars/pins.json
+    - from: party-sidecars/.packaged/lib
+      to: party-sidecars/lib
+      filter:
+        - 'python*/site-packages/**/*'
+        - '!**/__pycache__{,/**}'
+        - '!**/*.pyc'
   target:
     - AppImage
     - deb
@@ -131,6 +142,7 @@ appImage:
   artifactName: ${name}-${version}.${ext}
 asarUnpack:
   - out/main/party-change-worker.js
+  - out/main/party-participant-worker.js
   - out/main/party-files-worker.js
   - out/main/PartyFilesNode-*.js
   - out/main/rolldown-runtime-*.js

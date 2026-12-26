@@ -1,6 +1,7 @@
 // Usage: node packaged-parties.mjs --build <linux-unpacked> --manifest <candidate.json>
 //                                  --sha256 <app.asar hash> --scratch <lane scratch>
 // Fixture-only: node packaged-parties.mjs --fixture-only --scratch <lane scratch>
+// Add --discovery for offline account review, restart, correction and selected-record MCP.
 // Add --orchestration for offline batch preview, admission, restart and resume.
 // Add --health for isolated file loss, scan, restart and recovery admission.
 // Add --curation for the two-launch synthetic still review and native export.
@@ -38,7 +39,7 @@ const ownNamespaces = async (pid) =>
 async function runWorker() {
   const owned = await verifyWorker({ run: option('--run'), identity: option('--identity') })
   const variant = option('--journey')
-  assert(['faces-load', 'faces', 'faces-restart', 'faces-cleared', 'orchestration', 'orchestration-restart', 'health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
+  assert(['discovery', 'discovery-restart', 'faces-load', 'faces', 'faces-restart', 'faces-cleared', 'orchestration', 'orchestration-restart', 'health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
   const root = path.join(path.dirname(owned.run), variant === 'negative' ? 'negative' : 'main')
   const fixture = JSON.parse(await fs.readFile(path.join(root, 'fixture.json'), 'utf8'))
   assert.equal(fixture.root, root)
@@ -90,6 +91,10 @@ async function runParent() {
   const main = await createFixture(work, 'main', encode, faces)
   const curation = args.includes('--curation')
   const pilot = args.includes('--pilot')
+  const discovery = args.includes('--discovery')
+  if (discovery) {
+    assert(!faces && !curation && !pilot && !['--measure', '--social', '--localized', '--health', '--orchestration'].some(flag => args.includes(flag)))
+  }
   const health = args.includes('--health')
   const orchestration = args.includes('--orchestration')
   if (health || orchestration) {
@@ -144,8 +149,14 @@ async function runParent() {
   const wrapper = path.join(work, 'inspected-build')
   await fs.mkdir(wrapper)
   await fs.symlink(path.join(build, 'resources'), path.join(wrapper, 'resources'))
+  // Exercise Sigma on the package's software WebGL implementation. Only this
+  // synthetic, network-isolated process uses SwiftShader. Other journeys keep --disable-gpu.
+  const software = discovery ? `[ "$1" = --no-sandbox ] && [ "$2" = --ozone-platform=headless ] && [ "$3" = --disable-gpu ] || exit 1
+shift 3
+set -- --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader "$@"
+` : ''
   await fs.writeFile(path.join(wrapper, 'vidbee'),
-    `#!/bin/sh\nexec ${quote(path.join(build, 'vidbee'))} --inspect=127.0.0.1:9231 "$@" --ozone-platform=x11\n`, { mode: 0o700 })
+    `#!/bin/sh\n${software}exec ${quote(path.join(build, 'vidbee'))} --inspect=127.0.0.1:9231 "$@" --ozone-platform=x11\n`, { mode: 0o700 })
 
   let active
   const stop = async () => {
@@ -158,7 +169,9 @@ async function runParent() {
   assert(!args.includes('--soak') || args.includes('--measure'), 'Use --soak with --measure')
   assert(!args.includes('--heaps') || args.includes('--soak'), 'Use --heaps with --measure --soak')
   await io.writeFile(path.join(work, 'synthetic-gallery'), offlineGallery, {mode:0o700})
-  const journeys = faces === 'load'
+  const journeys = discovery
+    ? [['discovery', main, main.seed], ['discovery-restart', main, '']]
+    : faces === 'load'
     ? [['faces-load', main, main.seed]]
     : faces
     ? [['faces', main, main.seed], ['faces-restart', main, ''], ['faces-cleared', main, '']]
@@ -184,7 +197,8 @@ async function runParent() {
     for (const [variant, fixture, seed] of journeys) {
       await verify()
       const run = path.join(work, variant === 'negative' ? 'incomplete' : variant)
-      const prior = variant === 'faces-cleared' ? 'faces-restart' : variant === 'faces-restart' ? 'faces' : variant === 'orchestration-restart' ? 'orchestration' :
+      const prior = variant === 'discovery-restart' ? 'discovery' :
+        variant === 'faces-cleared' ? 'faces-restart' : variant === 'faces-restart' ? 'faces' : variant === 'orchestration-restart' ? 'orchestration' :
         variant === 'health-restart' ? 'health' : variant === 'pilot' ? pilotDirectory :
         variant === 'pilot-restart' ? 'pilot' : variant === 'curation-restart' ? 'curation' : null
       const setup = path.join(work, `${variant}-setup.sh`)
@@ -198,7 +212,7 @@ rmdir userdata
 mv -T ../${prior}/userdata userdata` : ''}
 ${variant === 'orchestration-restart' ? `# Snapshot the closed queue before the new process can admit work.
 ${quote(process.execPath)} -p "JSON.stringify(new (require('node:sqlite').DatabaseSync)('userdata/vidbee.db',{readOnly:true}).prepare('SELECT id FROM tasks ORDER BY id').all().map(row=>row.id))" > closed-queue.json` : ''}
-${health || orchestration ? 'export GALLERY_DL_PATH=/usr/bin/false' : ''}
+${health || orchestration || discovery ? 'export GALLERY_DL_PATH=/usr/bin/false' : ''}
 ${variant === 'social' ? 'export GALLERY_DL_PATH=' + quote(path.join(work, 'synthetic-gallery')) : ''}
 ${variant === 'measure' ? quote(process.execPath) + ' ' + quote(path.join(checkout, 'scripts/desktop-foundation/packaged-parties-measure.mjs')) + ' --synthetic --schema-current' : ''}
 Xvfb -displayfd 1 -screen 0 2400x1080x24 -nolisten tcp > display-number 2> display.log &

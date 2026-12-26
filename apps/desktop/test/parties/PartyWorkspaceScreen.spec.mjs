@@ -18,6 +18,8 @@ import { Parties } from '../../src/renderer/src/pages/Parties.js'
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
 import { PartyMapAccounts } from '../../src/renderer/src/pages/parties/PartyMapAccounts.js'
+import { partyNetwork } from '../../src/renderer/src/pages/parties/PartyNetwork.js'
+import { participantLabel } from '../../src/renderer/src/pages/parties/PartyParticipant.js'
 import {
   guardFocus,
   PartyGallery,
@@ -384,6 +386,10 @@ it.live('uses account and category labels without rewriting custom source titles
     expect(partyListing(t, 'purchased')).toBe(de.onlyFans.routes.purchased)
     expect(partyListing(t, 'Spring 2026 · highlights')).toBe('Spring 2026 · highlights')
     expect(partyListing(t, 'unlisted')).toBe('unlisted')
+    expect(participantLabel(t, 'contact', 'Phone (Office 2)')).toBe('Telefon (Office 2)')
+    expect(participantLabel(t, 'contact', 'Full name')).toBe('Vollständiger Name')
+    expect(participantLabel(t, 'contact', 'Custom label')).toBe('Custom label')
+    expect(participantLabel(t, 'instagram', 'Phone (Office 2)')).toBe('Phone (Office 2)')
   })
 )
 
@@ -3433,3 +3439,555 @@ for (const [name, open, call, answer] of [
     })
   )
 }
+
+it.live('reviews a mixed paste offline, opens the evidence and applies only the selected row', () =>
+  workspace('discover', async ({ client, render }) => {
+    const d = en.partyDiscovery
+    const a = en.partyAccounts
+    const url = 'https://x.com/rei'
+    const candidate = { id: 'one', version: 1, evidenceId: 'input', runId: 'r' }
+    const row = {
+      id: 'input',
+      runId: 'r',
+      candidate,
+      problem: 'eligible',
+      site: 'x',
+      account: 'rei',
+      acquired: 1,
+      position: 1,
+      source: 'paste',
+      parser: 'profiles/1',
+      original: url,
+      url,
+      state: 'pending',
+      files: 2,
+      posts: 1,
+      score: 4,
+      contradictions: 0,
+      origins: 1,
+      neighbors: 0,
+      native: null,
+      observed: null,
+      verified: null,
+      visible: null
+    }
+    const invalid = {
+      ...row,
+      id: 'wrong',
+      position: 2,
+      account: '',
+      url: 'bad',
+      original: 'bad',
+      problem: 'invalid',
+      candidate: null
+    }
+    const repeat = { ...row, id: 'copy', position: 3, problem: 'duplicate', duplicateOf: 1 }
+    let revision = 1
+    let reported = { revision, pending: 0 }
+    client['Parties.Status'] = async () => reported
+    client['Parties.Refresh'] = async () => reported
+    client['Parties.Profiles'] = async () => page([], revision)
+    client['Parties.Websites'] = async () => page([], revision)
+    client['Parties.Library'] = async () => page(photos, revision)
+    client['Parties.DiscoverAccounts'] = vi.fn(async () => {
+      revision += 1
+      return { id: 'r', revision }
+    })
+    client['Parties.DecideAccount'] = vi.fn(async () => {
+      row.state = 'deferred'
+      candidate.version++
+      revision += 1
+      return { revision }
+    })
+    let held
+    const batch = () => page([row, invalid, repeat], revision)
+    client['Parties.ReviewAccounts'] = vi.fn(async ({ view }) => {
+      if (view === 'run') {
+        return held?.promise ?? batch()
+      }
+      return page(view === 'queue' ? [] : [row], revision)
+    })
+    client['Parties.ReviewHistory'] = async () => page([], revision)
+    client['Parties.PreviewReview'] = vi.fn(async () => ({
+      rows: [{ ...row, state: 'unclaimed', owner: null, accountId: null, standing: 'live' }],
+      changes: 1,
+      files: 2,
+      posts: 1,
+      revision,
+      token: 'selected',
+      lost: 0,
+      gained: 2,
+      existing: 0,
+      retainedByAccount: 0,
+      retainedByAppearance: 0,
+      uncertain: 0
+    }))
+    client['Parties.ApplyAccounts'] = vi.fn(async () => ({ revision: revision + 1 }))
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(button(d.title)).toBeTruthy())
+    button(d.title).click()
+    await wait(() => expect(button(d.add)).toBeTruthy())
+    expect(client['Parties.DiscoverAccounts']).not.toHaveBeenCalled()
+    button(d.add).click()
+    await wait(() => expect(find('.party-discovery textarea')).toBeTruthy())
+    const field = find('.party-discovery textarea')
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(
+      field,
+      `${url}\nbad\n${url}`
+    )
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await wait(() => expect(button(`${d.start} · 3`)).toBeTruthy())
+    button(`${d.start} · 3`).click()
+    await wait(() => expect(find('.party-discovery').textContent).toContain(a.invalid))
+    expect(client['Parties.DiscoverAccounts']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'discover',
+      urls: [url, 'bad', url],
+      accountIds: [],
+      requestId: expect.any(String)
+    })
+    expect(document.querySelectorAll('.party-review-title input')).toHaveLength(1)
+    // Status can catch up between a button press and release. A batch already at that
+    // revision must stay interactive. A genuinely newer revision must block stale actions.
+    const report = async (pending) => {
+      reported = { revision, pending }
+      button(p.refresh).click()
+      await wait(() =>
+        expect(find('.party-index [role="status"]').textContent).toBe(
+          p.pendingCount_other.replace('{{count}}', String(pending))
+        )
+      )
+    }
+    const reads = () =>
+      client['Parties.ReviewAccounts'].mock.calls.filter(([q]) => q.view === 'run')
+    held = Promise.withResolvers()
+    await report(2)
+    expect(reads()).toHaveLength(1)
+    expect(button(d.defer).disabled).toBe(false)
+    revision += 1
+    await report(3)
+    await wait(() => expect(reads()).toHaveLength(2))
+    expect(button(d.defer).disabled).toBe(true)
+    held.resolve(batch())
+    held = undefined
+    await wait(() => expect(button(d.defer)?.disabled).toBe(false))
+    button(d.why).click()
+    await wait(() => expect(find('.party-review-evidence')?.textContent).toContain('profiles/1'))
+    find('.party-review-title input').click()
+    await wait(() => expect(button(`${a.previewLink} · 1`)).toBeTruthy())
+    button(d.defer).click()
+    await wait(() => expect(find('.party-review-state').textContent).toContain(d.deferred))
+    expect(client['Parties.DecideAccount']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'discover',
+      candidate,
+      action: 'defer',
+      requestId: expect.any(String)
+    })
+    expect(find('.party-review-title input').checked).toBe(false)
+    expect(button(`${a.previewLink} · 0`).disabled).toBe(true)
+    const readsAfterDefer = reads().length
+    await report(4)
+    expect(reads()).toHaveLength(readsAfterDefer)
+    find('.party-review-title input').click()
+    await wait(() => expect(button(`${a.previewLink} · 1`)?.disabled).toBe(false))
+    button(`${a.previewLink} · 1`).click()
+    await wait(() => expect(button(d.accept)?.disabled).toBe(false))
+    expect(client['Parties.PreviewReview']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'discover',
+      action: 'accept',
+      selection: [candidate]
+    })
+    expect(client['Parties.ApplyAccounts']).not.toHaveBeenCalled()
+    button(d.accept).click()
+    await wait(() =>
+      expect(client['Parties.ApplyAccounts']).toHaveBeenCalledExactlyOnceWith({ token: 'selected' })
+    )
+  })
+)
+
+it.live('keeps the same suggestion review available from the Connections list without WebGL', () =>
+  workspace('network', async ({ client, render }) => {
+    const d = en.partyDiscovery
+    const candidate = { id: 'one', version: 1, evidenceId: 'input', runId: 'run' }
+    const url = 'https://github.com/rei'
+    const profile = {
+      id: 'input',
+      runId: 'run',
+      candidate,
+      account: 'rei',
+      problem: 'eligible',
+      source: 'paste',
+      site: 'github',
+      acquired: 1,
+      observed: null,
+      position: 1,
+      parser: 'profiles/1',
+      original: url,
+      url,
+      state: 'pending',
+      files: 0,
+      posts: 0,
+      score: 4,
+      contradictions: 0,
+      origins: 1,
+      neighbors: 0,
+      native: null,
+      verified: null,
+      visible: null
+    }
+    const item = {
+      id: 'proposal/one',
+      kind: 'suggestion',
+      relation: 'proposed',
+      direction: 'out',
+      source: 'paste',
+      site: 'github',
+      acquired: 1,
+      observed: null,
+      candidateId: 'one',
+      peerLabel: '',
+      label: '',
+      value: 'rei',
+      choice: 'private',
+      url,
+      coverage: 'complete'
+    }
+    client['Parties.Connections'] = vi.fn(async () => page([item]))
+    client['Parties.ReviewAccounts'] = vi.fn(async () => page([profile]))
+    client['Parties.ReviewHistory'] = async () => page([])
+    client['Parties.PreviewReview'] = vi.fn(async () => ({
+      rows: [{ ...profile, state: 'unclaimed', owner: null, accountId: null, standing: 'live' }],
+      changes: 1,
+      files: 0,
+      posts: 0,
+      revision: 1,
+      token: 'one',
+      lost: 0,
+      gained: 0,
+      existing: 0,
+      retainedByAccount: 0,
+      retainedByAppearance: 0,
+      uncertain: 0
+    }))
+    client['Parties.StartDiscoveryJob'] = vi.fn()
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(button(d.graph)).toBeTruthy())
+    button(d.graph).click()
+    await wait(() => expect(find('.party-connections')?.textContent).toContain(d.graphFallback))
+    const entry = find('.party-connection-open')
+    expect(entry.textContent).toContain('rei')
+    entry.focus()
+    expect(document.activeElement).toBe(entry)
+    entry.click()
+    await wait(() => expect(button(d.reviewOne)?.disabled).toBe(false))
+    expect(client['Parties.ReviewAccounts']).toHaveBeenCalledWith({
+      partyId: 'network',
+      view: 'candidate',
+      candidateId: 'one',
+      limit: 1
+    })
+    expect(button(d.defer)).toBeTruthy()
+    expect(button(d.reject)).toBeTruthy()
+    button(d.reviewOne).click()
+    await wait(() => expect(button(d.accept)).toBeTruthy())
+    expect(client['Parties.PreviewReview']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'network',
+      action: 'accept',
+      selection: [candidate]
+    })
+    expect(client['Parties.StartDiscoveryJob']).not.toHaveBeenCalled()
+  })
+)
+
+it.live(
+  'makes a friend preview from individual rows and requires a separate start and confirmed stop',
+  () =>
+    workspace('sharing', async ({ client, render }) => {
+      const d = en.partyDiscovery
+      const fact = {
+        id: 'name',
+        kind: 'fact',
+        relation: 'name',
+        direction: 'out',
+        source: 'owner',
+        observed: null,
+        acquired: null,
+        label: '',
+        value: 'Northline',
+        site: '',
+        url: '',
+        choice: 'ready',
+        coverage: '',
+        peerLabel: '',
+        related: null,
+        candidateId: null
+      }
+      const privateItem = {
+        ...fact,
+        id: 'source/1',
+        kind: 'source',
+        value: 'private',
+        choice: 'private'
+      }
+      const saved = {
+        id: 's',
+        name: 'Sam',
+        live: false,
+        partyId: 'sharing',
+        records: ['name'],
+        version: 1
+      }
+      const ref = { partyId: 'sharing', id: 's', version: 1 }
+      let list = []
+      const refreshed = Promise.withResolvers()
+      client['Parties.Connections'] = vi.fn(async () => page([fact, privateItem]))
+      client['Parties.FriendSelections'] = vi.fn(async () =>
+        list[0]?.live ? refreshed.promise : list
+      )
+      client['Parties.PreviewFriend'] = vi.fn(async () => ({
+        token: 'preview',
+        omitted: [],
+        view: { records: [{ ...fact, id: 'public-id' }] }
+      }))
+      client['Parties.PublishFriend'] = vi.fn(async () => {
+        list = [saved]
+        return saved
+      })
+      client['Parties.ConnectFriend'] = vi.fn(async () => {
+        list = [{ ...saved, live: true }]
+        return list[0]
+      })
+      client['Parties.StopFriend'] = vi.fn(async () => {
+        list = []
+        return { revision: 2 }
+      })
+      render()
+      await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+      find('.party-accounts-trigger').click()
+      await wait(() => expect(button(d.graph)).toBeTruthy())
+      button(d.graph).click()
+      await wait(() => expect(button(d.share)).toBeTruthy())
+      expect(client['Parties.FriendSelections']).not.toHaveBeenCalled()
+      button(d.share).click()
+      await wait(() => expect(find('.party-connection-heading input')).toBeTruthy())
+      expect(document.querySelectorAll('.party-connection-heading input')).toHaveLength(1)
+      input(find('.party-connections .party-review-inputs input'), 'Sam')
+      find('.party-connection-heading input').click()
+      await wait(() => expect(button(`${d.preview} · 1`)?.disabled).toBe(false))
+      button(`${d.preview} · 1`).click()
+      await wait(() => expect(button(d.save)?.disabled).toBe(false))
+      expect(client['Parties.PreviewFriend']).toHaveBeenCalledExactlyOnceWith({
+        name: 'Sam',
+        partyId: 'sharing',
+        records: ['name']
+      })
+      const seen = find('.party-recipient-preview').textContent
+      expect(seen).toContain('Northline')
+      expect(seen).not.toContain('private')
+      expect(seen).not.toContain('Sam')
+      expect(client['Parties.PublishFriend']).not.toHaveBeenCalled()
+      button(d.save).click()
+      await wait(() => expect(button(d.startLive)?.disabled).toBe(false))
+      expect(client['Parties.PublishFriend']).toHaveBeenCalledExactlyOnceWith({
+        partyId: 'sharing',
+        token: 'preview'
+      })
+      expect(client['Parties.ConnectFriend']).not.toHaveBeenCalled()
+      button(d.startLive).click()
+      await wait(() => expect(find('.party-connections').textContent).toContain(d.copied))
+      expect(client['Parties.ConnectFriend']).toHaveBeenCalledExactlyOnceWith(ref)
+      // Copying can finish before the refreshed selection arrives.
+      expect(button(d.stopLive).disabled).toBe(true)
+      refreshed.resolve(list)
+      await wait(() => expect(button(d.stopLive)?.disabled).toBe(false))
+      button(d.stopLive).click()
+      await wait(() => expect(find('.party-connections').textContent).toContain(d.confirmStop))
+      expect(client['Parties.StopFriend']).not.toHaveBeenCalled()
+      const actions = [...document.querySelectorAll('.party-connections button')]
+      actions
+        .filter((item) => item.textContent === d.stopLive)
+        .at(-1)
+        .click()
+      await wait(() => expect(find('.party-connections').textContent).toContain(d.stopConfirmed))
+      expect(client['Parties.StopFriend']).toHaveBeenCalledExactlyOnceWith(ref)
+    })
+)
+
+it.live(
+  'selects only the checked contact fields and never starts an account provider implicitly',
+  () =>
+    workspace('fields', async ({ client, render }) => {
+      const d = en.partyDiscovery
+      const row = {
+        group: 'Sample',
+        label: 'URL',
+        value: 'https://github.com/rei',
+        position: 4,
+        observed: null
+      }
+      client['Parties.ReviewAccounts'] = async () => page([])
+      client['Parties.PreviewParticipant'] = vi.fn(async () => ({
+        token: 'staged',
+        parser: 'test/1',
+        categories: [{ category: 'contact', count: 2, status: 'complete' }]
+      }))
+      client['Parties.ParticipantRows'] = async () =>
+        page([row, { ...row, label: 'Phone', value: 'private phone', position: 5 }])
+      client['Parties.ImportParticipant'] = vi.fn(async () => ({ id: 'i', source: 'contact' }))
+      client['Parties.StartDiscoveryJob'] = vi.fn()
+      render()
+      await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+      find('.party-accounts-trigger').click()
+      await wait(() => expect(button(d.title)).toBeTruthy())
+      button(d.title).click()
+      await wait(() => expect(button(d.add)).toBeTruthy())
+      button(d.add).click()
+      await wait(() => expect(button(d.chooseFile)).toBeTruthy())
+      expect(client['Parties.PreviewParticipant']).not.toHaveBeenCalled()
+      button(d.chooseFile).click()
+      await wait(() =>
+        expect(document.querySelectorAll('.party-participant-fields input')).toHaveLength(2)
+      )
+      expect(client['Parties.ImportParticipant']).not.toHaveBeenCalled()
+      find('.party-participant-fields input').click()
+      await wait(() => expect(button(`${d.importSelected} · 1`)?.disabled).toBe(false))
+      button(`${d.importSelected} · 1`).click()
+      await wait(() =>
+        expect(client['Parties.ImportParticipant']).toHaveBeenCalledExactlyOnceWith({
+          partyId: 'fields',
+          token: 'staged',
+          positions: [4]
+        })
+      )
+      expect(client['Parties.StartDiscoveryJob']).not.toHaveBeenCalled()
+    })
+)
+
+it.live('announces absent and empty sections and requests only selectable Instagram fields', () =>
+  workspace('export', async ({ client, render }) => {
+    const d = en.partyDiscovery
+    const categories = [
+      { category: 'profile', count: 0, status: 'missing' },
+      { category: 'connections', count: 0, status: 'empty' },
+      { category: 'media', count: 1, status: 'partial' }
+    ]
+    client['Parties.ReviewAccounts'] = async () => page([])
+    client['Parties.PreviewParticipant'] = vi.fn(async () => ({
+      source: 'instagram',
+      token: 'staged',
+      parser: 'test/1',
+      categories,
+      partial: true
+    }))
+    client['Parties.ParticipantRows'] = vi.fn(async () =>
+      page([{ group: 'Sample', label: 'Post', value: 'media/1.jpg', position: 1, observed: null }])
+    )
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(button(d.title)).toBeTruthy())
+    button(d.title).click()
+    await wait(() => expect(button(d.add)).toBeTruthy())
+    button(d.add).click()
+    await wait(() => expect(button(d.chooseFile)).toBeTruthy())
+    button(d.chooseFile).click()
+    await wait(() => expect(find('.party-participant-fields input')).toBeTruthy())
+    const summary = find('.party-review-inputs [role="status"]')
+    expect(summary.textContent).toContain(d.notIncluded)
+    expect(summary.textContent).toContain(d.status.empty)
+    expect(summary.textContent).toContain(d.status.partial)
+    expect(button(`${d.profile} · 0`)).toBeUndefined()
+    expect(button(`${d.connections} · 0`)).toBeUndefined()
+    expect(client['Parties.ParticipantRows']).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ token: 'staged', category: 'media' })
+    )
+    button(en.parties.cancel, summary.closest('.party-review-inputs')).click()
+    await wait(() => expect(find('.party-participant-fields')).toBeNull())
+    client['Parties.PreviewParticipant'].mockResolvedValueOnce({
+      source: 'instagram',
+      token: 'empty',
+      parser: 'test/1',
+      partial: false,
+      categories: [...categories.slice(0, 2), { category: 'media', count: 0, status: 'missing' }]
+    })
+    button(d.chooseFile).click()
+    await wait(() => expect(button(`${d.importSelected} · 0`)?.disabled).toBe(true))
+    expect(find('.party-participant-fields')).toBeNull()
+    expect(client['Parties.ParticipantRows']).toHaveBeenCalledTimes(1)
+  })
+)
+
+it.live('explains a busy source and lets the owner reopen its batch to cancel the check', () =>
+  workspace('checks', async ({ client, render }) => {
+    const d = en.partyDiscovery
+    const job = {
+      id: 'a',
+      source: 'discord',
+      parser: 'test/1',
+      revision: 1,
+      status: 'running',
+      started: 1,
+      count: 0,
+      withdrawn: null,
+      finished: null
+    }
+    client['Parties.ReviewAccounts'] = async () => page([])
+    client['Parties.DiscoveryTools'] = async () => ({ discord: true, sidecars: false, sites: [] })
+    client['Parties.StartDiscoveryJob'] = vi.fn().mockRejectedValue({ code: 'collecting' })
+    client['Parties.DiscoveryRuns'] = async () => page([job])
+    client['Parties.DiscoveryCoverage'] = async () => ({ run: job, rows: [] })
+    client['Parties.CancelDiscoveryJob'] = vi.fn(async () => ({ ...job, status: 'cancelled' }))
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(button(d.title)).toBeTruthy())
+    button(d.title).click()
+    await wait(() => expect(button(d.add)).toBeTruthy())
+    button(d.add).click()
+    await wait(() => expect(find('details.party-review-inputs')).toBeTruthy())
+    const details = find('details.party-review-inputs')
+    details.open = true
+    details.dispatchEvent(new Event('toggle'))
+    await wait(() => expect(button(d.connectDiscord)?.disabled).toBe(false))
+    button(d.connectDiscord).click()
+    await wait(() => expect(find('[role="dialog"] [role="alert"]')?.textContent).toBe(d.sourceBusy))
+    button(d.sources).click()
+    await wait(() => expect(button(d.batch)).toBeTruthy())
+    button(d.batch).click()
+    await wait(() => expect(find('.party-review-evidence')).toBeTruthy())
+    button(en.parties.cancel, find('.party-review-evidence')).click()
+    await wait(() =>
+      expect(client['Parties.CancelDiscoveryJob']).toHaveBeenCalledExactlyOnceWith({
+        partyId: 'checks',
+        runId: 'a'
+      })
+    )
+  })
+)
+
+it('uses the same one-hop page for the graph with incoming, outgoing and mutual arrows', () => {
+  const points = Array.from({ length: 18 }, (_, index) => ({
+    id: `record/${index}`,
+    label: `Item ${index}`,
+    kind: index ? 'relationship' : 'account',
+    direction: index === 1 ? 'in' : index === 2 ? 'both' : 'out'
+  }))
+  const graph = partyNetwork('Focus', points, {
+    ink: '#111',
+    line: '#ddd',
+    accent: '#751',
+    subtle: '#999',
+    background: '#fff'
+  })
+  expect(graph.order).toBe(19)
+  expect(graph.size).toBe(18)
+  expect(graph.extremities('record/0')).toEqual(['focus', 'record/0'])
+  expect(graph.extremities('record/1')).toEqual(['record/1', 'focus'])
+  expect(graph.getEdgeAttribute('record/2', 'both')).toBe(true)
+  expect(graph.getEdgeAttribute('record/1', 'both')).toBe(false)
+  expect(graph.getNodeAttribute('record/0', 'color')).toBe('#751')
+  expect(graph.nodes()).toEqual(['focus', ...points.map((point) => point.id)])
+})

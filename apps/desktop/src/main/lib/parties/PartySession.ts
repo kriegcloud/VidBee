@@ -1,11 +1,11 @@
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as O from "effect/Option";
-import * as S from "effect/Schema";
-import { PartyFailure } from "../../../shared/Parties.model.js";
-import { fail, key } from "./PartyStore.js";
-import type { AccountDraft, Delta, Page, Request } from "../../../shared/Parties.model.js";
+import { encodePartyJson, fail, key } from "./PartyStore.js";
+import type { AccountDraft, Delta, Page, PartyFailure, Request } from "../../../shared/Parties.model.js";
+import type { ParticipantData, ReviewCommit } from "../../../shared/PartyDiscovery.model.js";
 import type { Metadata } from "./PartyStore.js";
 
 /**
@@ -21,15 +21,12 @@ type Preview = {
   readonly revision: number;
   readonly expires: number;
   readonly change:
-    | { readonly kind: "accounts"; readonly draft: AccountDraft }
+    | { readonly kind: "accounts"; readonly draft: AccountDraft; readonly review?: ReviewCommit }
     | { readonly kind: "forget"; readonly draft: Request<"PreviewForget"> };
   result?: Delta;
 };
 /** The record a first read gave the file at this path. */
 type Verified = { readonly itemId: string; readonly path: string };
-const encodeJson = S.encodeEffect(S.fromJsonString(S.Unknown));
-const encode = (value: unknown) =>
-  encodeJson(value).pipe(Effect.mapError(() => PartyFailure.make({ code: "invalid" })));
 const cache = <T>(limit: number) => {
   const values = MutableHashMap.empty<string, T>();
   return {
@@ -82,11 +79,25 @@ export const isAgent = (client: number): boolean => client < 0;
 export const makeSession = () => {
   const ignores = cache<{ readonly client: number; readonly sha: string; readonly revision: number }>(2048);
   const previews = cache<Preview>(128);
+  const imports = cache<{
+    readonly data: ParticipantData;
+    readonly client: number;
+    readonly partyId: string;
+    readonly expires: number;
+  }>(3);
   const cursors = cache<Bookmark>(2048);
   const verified = cache<{ readonly version: number; readonly file: Verified }>(2048);
   const forgotten = cache<{ readonly client: number; readonly expires: number; readonly delta: Delta }>(128);
-  const preview = Effect.fnUntraced(function* (client: number, revision: number, change: Preview["change"]) {
-    return previews.put({ client, revision, change, expires: (yield* Clock.currentTimeMillis) + 120_000 });
+  const preview = Effect.fnUntraced(function* (
+    client: number,
+    revision: number,
+    change: Preview["change"],
+    token = key()
+  ) {
+    return previews.put(
+      { client, revision, change, expires: (yield* Clock.currentTimeMillis) + Duration.toMillis(Duration.minutes(2)) },
+      token
+    );
   });
   const selection = Effect.fnUntraced(function* (
     client: number,
@@ -115,7 +126,7 @@ export const makeSession = () => {
     anchor: (row: Row) => Anchor
   ): Effect.fn.Return<Page<Row>, PartyFailure> {
     const { cursor, limit = 48, ...filters } = input;
-    const view = yield* encode([name, filters]);
+    const view = yield* encodePartyJson([name, filters]);
     const mark = cursor === undefined ? undefined : cursors.get(cursor);
     if (cursor !== undefined && (mark === undefined || mark.view !== view || mark.client !== client))
       return yield* fail("staleCursor");
@@ -127,7 +138,7 @@ export const makeSession = () => {
     let remaining = 252 * 1024;
     for (const row of candidates) {
       if (rows.length >= limit) break;
-      const encoded = yield* encode(row);
+      const encoded = yield* encodePartyJson(row);
       const size = Buffer.byteLength(encoded) + 1;
       if (size > remaining) {
         if (rows.length === 0) return yield* fail("oversize");
@@ -159,6 +170,12 @@ export const makeSession = () => {
     preview,
     selection,
     page,
+    stage: (data: ParticipantData, client: number, partyId: string, now: number) =>
+      imports.put({ data, client, partyId, expires: now + Duration.toMillis(Duration.minutes(15)) }),
+    staged: (token: string, client: number, partyId: string, now: number) => {
+      const item = imports.get(token);
+      return item?.client === client && item.partyId === partyId && item.expires >= now ? item.data : undefined;
+    },
     rememberIgnore,
     ignoreDigest,
     rememberVerified: (id: string, version: number, file: Verified) => verified.put({ version, file }, id),
@@ -174,6 +191,7 @@ export const makeSession = () => {
     },
     clear: () => {
       previews.clear();
+      imports.clear();
       cursors.clear();
       ignores.clear();
       verified.clear();

@@ -1,5 +1,6 @@
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
@@ -10,33 +11,7 @@ import * as Str from "effect/String";
 import * as Client from "effect/sql/SqlClient";
 import { SqlError } from "effect/sql/SqlError";
 import { PartyFailure } from "../../../shared/Parties.model.js";
-import {
-  eighteenthSchema,
-  eighthSchema,
-  eleventhSchema,
-  fifteenthSchema,
-  fifthSchema,
-  fourteenthSchema,
-  fourthSchema,
-  initialSchema,
-  nineteenthSchema,
-  ninthSchema,
-  rebuildAccounts,
-  rebuildDirty,
-  rebuildMapped,
-  schemaVersion,
-  secondSchema,
-  seventeenthSchema,
-  seventhSchema,
-  sixteenthSchema,
-  sixthSchema,
-  tenthSchema,
-  thirdSchema,
-  thirteenthSchema,
-  twelfthSchema,
-  twentiethSchema,
-  twentyFirstSchema,
-} from "./PartySchema.js";
+import { migrationStatements, rebuildAccounts, rebuildDirty, rebuildMapped, schemaVersion } from "./PartySchema.js";
 import type { FailureCode } from "../../../shared/Parties.model.js";
 
 /**
@@ -53,6 +28,23 @@ import type { FailureCode } from "../../../shared/Parties.model.js";
  * @since 0.0.0
  */
 export const fail = (code: FailureCode) => Effect.fail(PartyFailure.make({ code }));
+
+const encodeJson = S.encodeEffect(S.fromJsonString(S.Unknown));
+/**
+ * Encode a local value for a fingerprint, cursor or size check without
+ * exposing its contents if serialization fails.
+ *
+ * **Example** (Prepare an ordered selection)
+ * ```ts
+ * import { encodePartyJson } from "./PartyStore.js"
+ * export const selection = encodePartyJson(["first", "second"])
+ * ```
+ *
+ * @category encoding
+ * @since 0.0.0
+ */
+export const encodePartyJson = (value: unknown) =>
+  encodeJson(value).pipe(Effect.mapError(() => PartyFailure.make({ code: "invalid" })));
 
 // Failures whose detail is in the log already, so that no later handler of the same failure logs it again.
 const logged = new WeakSet<PartyFailure>();
@@ -236,6 +228,8 @@ export type Metadata = typeof Metadata.Type;
  */
 export const makeStore = Effect.fnUntraced(function* () {
   const sql = yield* Client.SqlClient;
+  const crypto = yield* Digest.Digest;
+  const digest = (text: string) => crypto.digestHex(Digest.sha256, new TextEncoder().encode(text));
   const exec = (text: string, ...args: ReadonlyArray<unknown>) =>
     sql.unsafe(text, args).pipe(Effect.asVoid, Effect.catch(failUnexpected(statementFailed)));
   const rows = <A extends S.Constraint>(schema: A, text: string, ...args: ReadonlyArray<unknown>) =>
@@ -301,29 +295,7 @@ export const makeStore = Effect.fnUntraced(function* () {
         current <= 17 &&
         (yield* number("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='face_settings') n")) ===
           1;
-      const statements = [
-        ...(current === 0 ? initialSchema : []),
-        ...(current < 2 ? secondSchema : []),
-        ...(current < 3 ? thirdSchema : []),
-        ...(current < 4 ? fourthSchema : []),
-        ...(current < 5 ? fifthSchema : []),
-        ...(current < 6 ? sixthSchema : []),
-        ...(current < 7 ? seventhSchema : []),
-        ...(current < 8 ? eighthSchema : []),
-        ...(current < 9 ? ninthSchema : []),
-        ...(current < 10 ? tenthSchema : []),
-        ...(current < 11 ? eleventhSchema : []),
-        ...(current < 12 ? twelfthSchema : []),
-        ...(current < 13 ? thirteenthSchema : []),
-        ...(current < 14 ? fourteenthSchema : []),
-        ...(current < 15 || (preview && current < 17) ? fifteenthSchema : []),
-        ...(current < 16 || preview ? sixteenthSchema : []),
-        ...(current < 17 || preview ? seventeenthSchema : []),
-        ...(current < 18 && !preview ? eighteenthSchema : []),
-        ...(current < 19 && !(preview && current >= 16) ? nineteenthSchema : []),
-        ...(current < 20 ? twentiethSchema : []),
-        ...twentyFirstSchema,
-      ];
+      const statements = migrationStatements({ current, preview });
       yield* write(
         Effect.gen(function* () {
           for (const statement of statements) yield* exec(statement);
@@ -342,7 +314,7 @@ export const makeStore = Effect.fnUntraced(function* () {
     yield* exec("CREATE INDEX IF NOT EXISTS temp.discovery_account ON discovery(account_id)");
     return yield* metadata;
   });
-  return { exec, rows, first, one, number, metadata, read, write, advance, reindex, initialize, validate };
+  return { digest, exec, rows, first, one, number, metadata, read, write, advance, reindex, initialize, validate };
 });
 /**
  * Typed statements, transactional projections and schema lifecycle for the dedicated SQLite connection.

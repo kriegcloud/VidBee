@@ -12,6 +12,7 @@ import {
   makePartyFilesWithWorker,
   partyFilesWorkerPath
 } from '../../src/main/lib/parties/PartyFiles.driver.js'
+import { namedStamp, readStablePhysicalFile } from '../../src/main/lib/parties/PartyFilesNode.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
 const mib = 1024 * 1024
@@ -82,6 +83,49 @@ const write = (root, name, bytes) => {
   writeFileSync(path, bytes)
   return path
 }
+
+it('checks both the file name and the open handle throughout a bounded read', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'party-stable-input-'))
+  try {
+    const input = join(root, 'input')
+    const data = Buffer.alloc(mib + 3, 42)
+    writeFileSync(input, data)
+    const expectedStamp = await namedStamp(input)
+    const options = { expectedStamp, maxBytes: data.length }
+    expect(await readStablePhysicalFile(input, { ...options, maxBytes: mib })).toBeNull()
+    const hash = createHash('sha256')
+    const bytes = await readStablePhysicalFile(input, {
+      ...options,
+      onChunk: (chunk) => hash.update(chunk)
+    })
+    expect(bytes.equals(data)).toBe(true)
+    expect(hash.digest('hex')).toBe(digest(data))
+    const cancel = new AbortController()
+    await expect(
+      readStablePhysicalFile(input, {
+        ...options,
+        signal: cancel.signal,
+        onChunk: () => cancel.abort()
+      })
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(
+      readStablePhysicalFile(input, {
+        ...options,
+        onChunk: (chunk) => {
+          if (chunk.length === mib) {
+            renameSync(input, join(root, 'moved'))
+            writeFileSync(input, data)
+          }
+        }
+      })
+    ).rejects.toThrow('File changed during read')
+    await expect(readStablePhysicalFile(input, options)).rejects.toThrow(
+      'Not the expected regular file'
+    )
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 it.effect('inspects lazily and hashes stored bytes, including empty and multi-chunk files', () =>
   Effect.scoped(
