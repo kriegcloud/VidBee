@@ -41,6 +41,7 @@ vi.mock('../src/main/lib/agent-capability-host', () => ({ inspectAgentEngine: vi
 vi.mock('../src/main/lib/parties/PartyOperations', () => ({ partyOperations: {} }))
 
 import { startFailurePause } from '../src/main/lib/legacy/FailurePause.driver'
+import { publicReason } from '../src/main/mcp/public-text'
 import { createMcpTaskTools } from '../src/main/mcp/task-tools'
 
 const tools = createMcpTaskTools()
@@ -316,6 +317,45 @@ describe('The yt-dlp command of a task', () => {
     expect(ytDlpCommand).toContain('-f best')
     expect(ytDlpCommand).toContain('proxy.example:8080')
     expect(ytDlpCommand).toContain('https://example.org/watch?v=abc')
+  })
+
+  /** Quotes an argument as the recorded command does. */
+  const quoted = (argument: string) =>
+    /[\s"'\\]/.test(argument) ? `"${argument.replace(/(["\\])/g, '\\$1')}"` : argument
+
+  it('and the reason of a failure hold no part of a proxy password with a special sign', async () => {
+    for (const sign of ["'", '"', '<', '>', '`', '\\', '#', '/', '@', ' ']) {
+      for (const scheme of ['http://', 'socks5://', '']) {
+        const proxy = `${scheme}me:p${sign}ss1Q@proxy.example:8080`
+        const { ytDlpCommand } = await command(
+          `yt-dlp --proxy ${quoted(proxy)} -f best https://example.org/watch?v=abc`
+        )
+        expect(ytDlpCommand, proxy).not.toMatch(/me:|ss1Q/)
+        expect(ytDlpCommand, proxy).toContain('proxy.example:8080')
+        expect(ytDlpCommand, proxy).toContain('-f best https://example.org/watch?v=abc')
+      }
+    }
+    for (const sign of ["'", '"', '<', '>', '`', '\\', '#', '/', '@']) {
+      const reason = publicReason(
+        new Error(`ERROR: Cannot connect to http://me:p${sign}ss1Q@proxy.example:8080 (refused)`)
+      )
+      expect(reason, sign).not.toMatch(/me:|ss1Q/)
+      expect(reason, sign).toMatch(/^ERROR: Cannot connect to http:\/\/.*proxy\.example:8080/)
+    }
+  })
+
+  it('keeps the addresses of pages and a proxy without a sign-in as they are', async () => {
+    for (const text of [
+      'yt-dlp --proxy host:1080 -f best https://www.tiktok.com/@name/video/1',
+      'yt-dlp --proxy "" "https://example.org/a b"',
+      'yt-dlp --proxy=socks5://host:1080 https://example.org/watch?v=abc&list=1'
+    ]) {
+      expect((await command(text)).ytDlpCommand).toBe(text)
+    }
+    // Nothing tells this file from the end of a password, so the mark stays and says that a part is missing.
+    expect((await command('yt-dlp http://nas:8080/talk@1080p.mp4')).ytDlpCommand).toContain(
+      'http://<redacted>@1080p.mp4'
+    )
   })
 
   it('is left out with a reason when its quotes cannot be read', async () => {

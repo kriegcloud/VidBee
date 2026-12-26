@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { sanitizeOutput } from '@vidbee/task-queue/classifier'
 import { buildFeedbackReport, redactFeedbackText } from '../src/lib/feedback-diagnostics'
 
 test('hides the sign-in of a proxy in every form that yt-dlp accepts', () => {
@@ -82,7 +83,22 @@ test('hides a password that a download tool prints without its address', () => {
 })
 
 test('reads a long line in linear time', () => {
-  for (const part of ['x', "'", '"', '\\"', '--proxy ', 'Proxy map: {', '://a:"', '@']) {
+  for (const part of [
+    'x',
+    "'",
+    '"',
+    '\\"',
+    '--proxy ',
+    'Proxy map: {',
+    '://a:"',
+    '@',
+    'token',
+    '?token',
+    '&key=',
+    '%25',
+    '%3F',
+    "token='"
+  ]) {
     const line = part.repeat(Math.ceil(80_000 / part.length))
     const begin = performance.now()
     redactFeedbackText(line)
@@ -97,6 +113,74 @@ test('hides a sign-in inside another address and sensitive query values', () => 
   )
 })
 
+test('hides every secret of an address', () => {
+  for (const [text, clean] of [
+    ['https://a.test/cb#access_token=zQ7x&n=1', 'https://a.test/cb#access_token=REDACTED&n=1'],
+    [
+      'https://a.test/?next=https%3A%2F%2Fb.test%2F%3Ftoken%3DzQ7x%26n%3D1&m=2',
+      'https://a.test/?next=https%3A%2F%2Fb.test%2F%3Ftoken%3DREDACTED%26n%3D1&m=2'
+    ],
+    [
+      'https://a.test/?next=https%253A%252F%252Fb.test%253Fsig%253DzQ7x%2526n%253D1',
+      'https://a.test/?next=https%253A%252F%252Fb.test%253Fsig%253DREDACTED%2526n%253D1'
+    ],
+    [
+      'https://a.test/v.m3u8?Policy=zQ7x&Key-Pair-Id=zQ7x&pass=zQ7x&pwd=zQ7x&hdnts=zQ7x&n=1',
+      'https://a.test/v.m3u8?Policy=REDACTED&Key-Pair-Id=REDACTED&pass=REDACTED&pwd=REDACTED&hdnts=REDACTED&n=1'
+    ],
+    ["https://a.test/?token=a'zQ7x&n=1", 'https://a.test/?token=REDACTED&n=1'],
+    ["['https://a.test/?token=zQ7x', '-f']", "['https://a.test/?token=REDACTED', '-f']"],
+    [
+      '{"url":"https://a.test/?token=zQ7x","n":1}',
+      '{"url":"https://a.test/?token=REDACTED","n":1}'
+    ],
+    [
+      '--extractor-args "youtube:po_token=zQ7x" -f b',
+      '--extractor-args "youtube:po_token=REDACTED" -f b'
+    ],
+    ['--add-headers "X-Api-Key: zQ7x"', '--add-headers "X-Api-Key: [REDACTED]']
+  ] as const) {
+    assert.equal(redactFeedbackText(text), clean)
+  }
+})
+
+test('hides at least what the stored log hides', () => {
+  for (const name of [
+    'token',
+    'client_secret',
+    'password',
+    'sig',
+    'signature',
+    'session_id',
+    'api_key',
+    'Key-Pair-Id',
+    'auth',
+    'policy'
+  ]) {
+    for (const text of [
+      `https://a.test/?n=1&${name}=zQ7x&m=2`,
+      `https://a.test/?next=b.test%3F${name}%3DzQ7x%26m%3D2`,
+      `see "/path?${name}=zQ7x"`
+    ]) {
+      assert.doesNotMatch(sanitizeOutput(text), /zQ7x/, text)
+      assert.doesNotMatch(redactFeedbackText(text), /zQ7x/, text)
+    }
+  }
+})
+
+test('hides the user name and password of a page in every form of a command', () => {
+  for (const text of [
+    'yt-dlp --username zQ7x --password "a\\"zQ7x" -f best',
+    "[debug] Command-line config: ['--username', 'zQ7x', '--password', 'zQ7x', '-f', 'best']",
+    "[debug] Command-line config: ['--password', \"a'zQ7x\", '-f', 'best']",
+    'yt-dlp --video-password=zQ7x -f best'
+  ]) {
+    const report = redactFeedbackText(text)
+    assert.doesNotMatch(report, /zQ7x/, text)
+    assert.match(report, /-f\W+best/, text)
+  }
+})
+
 test('leaves a proxy without a sign-in and other text as it is', () => {
   for (const text of [
     'yt-dlp --proxy host:1080 -f best',
@@ -104,7 +188,9 @@ test('leaves a proxy without a sign-in and other text as it is', () => {
     "[debug] Proxy map: {'all': 'host:1080'}",
     "Write to 'a@b.test' about the Proxy map",
     '{"url":"http://a.test:8080/","author":"x@y.test"}',
-    'http://nas.local:8080/videos/talk@1080p.mp4'
+    'http://nas.local:8080/videos/talk@1080p.mp4',
+    'https://a.test/watch?v=abc&list=PL1&keyword=design&author=x#t=10',
+    'Expected key=value; auth=none was given'
   ]) {
     assert.equal(redactFeedbackText(text), text)
   }

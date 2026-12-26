@@ -1,4 +1,4 @@
-import { sanitizeOutput } from '@vidbee/task-queue-legacy'
+import { removeSignIns, sanitizeOutput } from '@vidbee/task-queue-legacy'
 
 const SECRET_PARAMETER =
   /token|secret|session|passw|credential|policy|expires|signature|api[-_]?key|(?:^|[-_])(?:sig|auth|oauth|key|hash)$/i
@@ -8,6 +8,8 @@ const MAX_REASON = 1000
 const SECRET_OPTION =
   /^--(?:[a-z-]*(?:header|username|password|twofactor|token|secret|certificate|downloader-args|extractor-args|postprocessor-args)[a-z-]*|exec|netrc-cmd|ap-mso)$/
 const SECRET_SHORT_OPTION = /^-[up2]/
+/** Options whose value is a proxy. Its host stays, because it can be the reason of a failure. */
+const PROXY_OPTION = /^--(?:geo-verification-)?proxy$/
 /** The quoting of formatYtDlpCommand: an argument is bare, or in double quotes with escapes. */
 const ARGUMENT = /(?:"(?:\\[\s\S]|[^"\\])*"|[^\s"])+/g
 
@@ -36,8 +38,25 @@ export function publicPictureUrl(value: string | undefined): string | undefined 
   return value && /^https?:\/\//i.test(value) ? value : undefined
 }
 
+/**
+ * The addresses of a text without their sign-ins. The sign-ins go first: a password can hold a quote or an
+ * angle bracket, where the address would end. The mark in place of a password whose end is a guess stays.
+ */
 const cleanAddresses = (text: string) =>
-  text.replace(/https?:\/\/[^\s"'<>]+/gi, (address) => publicPageUrl(address) ?? '<address>')
+  removeSignIns(text).replace(
+    /https?:\/\/(<redacted>@)?[^\s"'<>]+/gi,
+    (address, mark: string | undefined) => {
+      const page = publicPageUrl(mark ? address.replace(mark, '') : address)
+      return (mark ? page?.replace('://', `://${mark}`) : page) ?? '<address>'
+    }
+  )
+
+/**
+ * A proxy without its sign-in, which is everything up to the last "@". A proxy can have no scheme, so no rule
+ * for addresses finds each one. Takes the value or the whole option.
+ */
+const withoutProxySignIn = (argument: string) =>
+  argument.replace(/^((?:--[a-z-]+=)?"?(?:\w+:\/\/)?)[\s\S]*@/, '$1')
 
 /**
  * Why the host failed, for an agent. A failure can repeat the whole yt-dlp call and its log, so
@@ -62,12 +81,21 @@ export function publicCommand(command: string): string | undefined {
     return
   }
   let secretNext = false
+  let proxyNext = false
   const safe = (command.match(ARGUMENT) ?? []).map((argument) => {
     if (secretNext) {
       secretNext = false
       return '<redacted>'
     }
+    if (proxyNext) {
+      proxyNext = false
+      return withoutProxySignIn(argument)
+    }
     const option = argument.replace(/[=][\s\S]*$/, '')
+    if (PROXY_OPTION.test(option)) {
+      proxyNext = option === argument
+      return withoutProxySignIn(argument)
+    }
     if (SECRET_OPTION.test(option)) {
       secretNext = option === argument
       return secretNext ? option : `${option}=<redacted>`
