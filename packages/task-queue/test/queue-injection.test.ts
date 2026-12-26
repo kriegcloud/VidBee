@@ -1,8 +1,10 @@
 import { expect, layer } from "@effect/vitest";
+import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as S from "effect/Schema";
+import * as Str from "effect/String";
 import { LegacyTiming } from "../src/LegacyTiming.service.js";
 import { OutputProbe } from "../src/OutputProbe.service.js";
 import { ClockTickRate, LinuxProcessIdentity } from "../src/ProcessControl.model.js";
@@ -104,7 +106,11 @@ const edges = Layer.mergeAll(
     after: Effect.fn("fakeTimer.after")(() => Effect.succeed(Effect.void)),
   }),
   Layer.succeed(QueueRandom, { next: Effect.succeed(0), uuid: Effect.succeed("injection-attempt") }),
-  Layer.succeed(OutputProbe, { filePresent: Effect.fn("fakeProbe")(() => Effect.succeed(true)) }),
+  Layer.succeed(OutputProbe, {
+    filePresent: Effect.fn("fakeProbe")((path) =>
+      record(`probe:${path}`).pipe(Effect.as(path !== "/fixture/gone.mp4"))
+    ),
+  }),
   Layer.succeed(ProcessControl, {
     kill: Effect.fn("fakeKill")(() => Effect.void),
     isAlive: Effect.fn("fakeAlive")(() => Effect.succeed(false)),
@@ -134,8 +140,20 @@ layer(testLayer)((it) => {
       const queue = yield* TaskQueue;
       const persistence = yield* TaskPersistence;
       yield* persistence.insertTask(task("injected-retry", { status: "retry-scheduled", nextRetryAt: 5000 }));
+      const saved = (id: string, name: string) =>
+        task(id, {
+          status: "completed",
+          input: { kind: "video", url: `https://example.com/${name}` },
+          output: { filePath: `/fixture/${id}.mp4`, size: 1, durationMs: null, sha256: null },
+        });
+      yield* persistence.insertTask(saved("other", "other"));
+      yield* persistence.insertTask(saved("gone", "same"));
+      yield* persistence.insertTask(saved("kept", "same"));
       yield* queue.start;
       expect(calls).toContain("reconcile");
+      const duplicate = yield* queue.findDuplicateDownload({ kind: "video", url: "https://example.com/same" });
+      expect(duplicate?.id).toBe("kept");
+      expect(A.filter(calls, Str.startsWith("probe:"))).toEqual(["probe:/fixture/gone.mp4", "probe:/fixture/kept.mp4"]);
       expect(calls).toContain("retry:injected-retry:5000");
       yield* queue.add({ id: "injected-run", input: { kind: "video", url: "https://example.com/injection" } });
       expect(calls).toContain("enqueue:injected-run");
