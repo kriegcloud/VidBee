@@ -200,6 +200,42 @@ it("the row keeps the focus when the button that has it disappears", async () =>
   );
 }, 180_000);
 
+it("the next row takes the focus when the row that has it is gone, and the one before at the end", async () => {
+  const running = (id: string) => item(id, { entryType: "active", status: "downloading", filePath: undefined });
+  const [first, second, third] = [running("first"), running("second"), running("third")];
+  await mountList([first, second, third], {}, async (document, sandbox) => {
+    const inRow = (id: string, label: string) =>
+      document
+        .querySelector(`[data-download-id="${id}"]`)
+        ?.closest("[data-ui-stub=ContextMenu]")
+        ?.querySelector<HTMLElement>(`button[aria-label="${label}"]`);
+    // Comparing elements with assert.equal would print both of them in full.
+    const hasFocus = (element: Element | null | undefined) =>
+      assert.ok(element && document.activeElement === element, document.activeElement?.outerHTML.slice(0, 200));
+    const publish = sandbox.setRecords;
+    assert.ok(publish);
+    const cancel = async (id: string, left: readonly Row[]) => {
+      await settle(() => inRow(id, "download.cancel")?.focus());
+      hasFocus(inRow(id, "download.cancel"));
+      await settle(() => publish(left));
+      assert.equal(inRow(id, "download.cancel"), undefined);
+    };
+    await cancel("second", [first, third]);
+    hasFocus(inRow("third", "history.moreActions"));
+    await cancel("third", [first]);
+    hasFocus(inRow("first", "history.moreActions"));
+
+    // A focus elsewhere stays where it is.
+    await settle(() => publish([first, second]));
+    const outside = document.body.appendChild(document.createElement("input"));
+    await settle(() => inRow("first", "download.cancel")?.focus());
+    await settle(() => outside.focus());
+    await settle(() => publish([second]));
+    hasFocus(outside);
+    outside.remove();
+  });
+}, 180_000);
+
 it("a playlist keeps the focus when its retry button disappears", async () => {
   const lesson = (id: string, extra: Record<string, unknown>) =>
     item(id, { playlistId: "lessons", playlistTitle: "Lessons", ...extra });
