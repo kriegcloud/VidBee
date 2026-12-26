@@ -15,7 +15,7 @@ screen, profile or running application.
 | | |
 | --- | --- |
 | Base | `main` `fd2b395f` |
-| Last code commit | `8ebb481e` |
+| Last code commit | `34653bac` |
 | Rounds | 3 of a budget of 3, then one more reader for the last fixes |
 | Waivers | none |
 | Required findings open | 0 |
@@ -43,11 +43,15 @@ away link by link (R5-AC-25), was confirmed on r6 without them.
 
 That check of r6 also found one more fault. The rule that keeps the posts of a former account apart
 compared the listing as well as the post. When the same person was linked again and mapped in another
-listing, posts on disk counted as missing. It is fixed and has a test.
+listing, posts on disk counted as missing. It is fixed, has a test and was confirmed in the packaged
+build of `ca9eb595`. That look showed two small faults on the Posts tab: a former account had the
+same heading as the live one, and a post without reported media read "Files · 1 of 0". Both are fixed
+and have tests. No second reader has seen these three fixes or the one for the paste warning.
 
 The packaged journeys `parties`, `foundation`, `bindings`, `curation` and `pilot` passed on r5 and r6.
-The pull request has the receipts for the final commit. On r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
-player of the viewer. The cause was a focus fix from this branch. It is repaired and has its own test.
+The pull request has the receipts for the final commit. On r4 the `parties` journey caught a fault
+that the testers had missed: Tab could not leave the audio player of the viewer. The cause was a focus
+fix from this branch. It is repaired and has its own test.
 
 ### Review panel
 
@@ -80,7 +84,8 @@ The required findings were:
 **Accounts**
 
 - A handle that somebody else uses now no longer brings the former owner's posts and files along.
-- Former accounts are named as such in Check files, Download posts and the account filter.
+- Former accounts are named as such in Check files, Download posts, the Posts tab and the account
+  filter.
 - Restoring a former account is refused with a reason while another account has its name.
 - A late file of a post that only a former account lists goes to that account.
 - Undo says which change it takes back and names the account.
@@ -155,6 +160,8 @@ The required findings were:
 - **R5-AC-24.** When a move is refused because the drive is away, neither the message in the window nor
   the one of the tool names the folder.
 - **AC-04.** History says "Remove 1 items". The sweep of the rest of the app has it.
+- A post that two listings of an account show, such as Posts and Media, is two rows on the Posts tab and
+  counts twice in "Posts · N". `main` does the same.
 - The progress of a mapping started from the start notice shows only in Accounts when the party has no
   gaps.
 - The library-wide "partial" mark of a retired account stays until the next scan.
