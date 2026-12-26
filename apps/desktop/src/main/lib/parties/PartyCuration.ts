@@ -199,24 +199,25 @@ export const curate = Effect.fnUntraced(function* (input: M.CurationRequest) {
     const selection = review.freeze(snapshot, changed);
     const confirmation = draft.confirmation?.digest === selection.dashboard.digest ? draft.confirmation : null;
     draft = yield* store.save({ ...changed, confirmation });
-  } else {
-    const selection = review.freeze(snapshot, draft);
-    if (input.digest !== selection.dashboard.digest) return yield* fail("stalePreview");
-    if (selection.dashboard.issues.length > 0) return yield* fail("invalid");
-    if (draft.confirmation?.digest !== input.digest) {
-      if (!input.confirm) return yield* fail("invalid");
-      const confirmation = {
-        digest: input.digest,
-        use: draft.use,
-        at: yield* Clock.currentTimeMillis,
-        operator: "local" as const,
-      };
-      draft = yield* store.save({ ...draft, confirmation });
-    }
-    if (draft.confirmation === null) return yield* fail("invalid");
-    const writer = yield* TrainingExport;
-    const receipt = yield* writer.publish(snapshot, selection, draft.confirmation, source.recheck(snapshot));
-    draft = yield* store.save({ ...draft, receipts: [receipt, ...draft.receipts] });
+    // Only the version and the confirmation changed, so the images need no second comparison.
+    return { ...selection.dashboard, draftVersion: draft.draftVersion, confirmed: confirmation !== null };
   }
+  const selection = review.freeze(snapshot, draft);
+  if (input.digest !== selection.dashboard.digest) return yield* fail("stalePreview");
+  if (selection.dashboard.issues.length > 0) return yield* fail("invalid");
+  if (draft.confirmation?.digest !== input.digest) {
+    if (!input.confirm) return yield* fail("invalid");
+    const confirmation = {
+      digest: input.digest,
+      use: draft.use,
+      at: yield* Clock.currentTimeMillis,
+      operator: "local" as const,
+    };
+    draft = yield* store.save({ ...draft, confirmation });
+  }
+  if (draft.confirmation === null) return yield* fail("invalid");
+  const writer = yield* TrainingExport;
+  const receipt = yield* writer.publish(snapshot, selection, draft.confirmation, source.recheck(snapshot));
+  draft = yield* store.save({ ...draft, receipts: [receipt, ...draft.receipts] });
   return review.freeze(snapshot, draft).dashboard;
 });
