@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
+import * as Clock from 'effect/Clock'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
 import * as HashSet from 'effect/HashSet'
@@ -1051,6 +1052,37 @@ it.live('a scan looks again only at files whose record differs from what it saw'
     ).toEqual([{ path: away.path, state: 'unavailable' }])
     // A drive that is away leaves the scan incomplete.
     expect((yield* db.metadata).partial).toBe(1)
+  })
+)
+
+it.live('a scan that took long looks again at every file before it ends', () =>
+  Effect.gen(function* () {
+    const { db, files, queue, party, save, scan } = yield* fixture()
+    const one = x('quartz_demo')
+    yield* party('Quartz', one)
+    yield* save('kept.jpg', [{ profile: one }])
+    const gone = yield* save('gone.jpg', [{ profile: one }])
+    yield* scan()
+    const clock = yield* Clock.Clock
+    let late = 0
+    const slow = {
+      currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe() + late,
+      currentTimeMillis: Effect.sync(() => clock.currentTimeMillisUnsafe() + late),
+      currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+      currentTimeNanos: clock.currentTimeNanos,
+      monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+      monotonicTimeNanos: clock.monotonicTimeNanos,
+      sleep: (duration) => clock.sleep(duration)
+    }
+    // The file goes away while completed downloads are compared, which takes six seconds here.
+    const list = (cursor) => {
+      late = 6000
+      rmSync(gone.path, { force: true })
+      return queue.list(cursor)
+    }
+    yield* scan({ files, queue: { ...queue, list } }).pipe(Effect.provideService(Clock.Clock, slow))
+    expect(late).toBe(6000)
+    expect(yield* db.number('SELECT count(*) n FROM occurrence WHERE available=0')).toBe(1)
   })
 )
 

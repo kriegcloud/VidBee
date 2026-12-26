@@ -124,27 +124,32 @@ const reconcilePending = Effect.fnUntraced(function* (services: PartyServices, q
 const ActiveFaces = S.Struct({ since: S.Int });
 const PendingMark = S.Struct({ unreadable: S.Int });
 const PendingFile = S.Struct({ id: S.Int, path: S.String, stamp: S.String });
-type Look = Effect.Success<ReturnType<typeof findFile>>;
+// What a scan saw at a path: the stamp of the file, or why it has none. Kept as text, because a library has many files.
+type Look = string;
+// A file can go away while downloads are compared. After this time the check looks again instead of using what it saw.
+const lookMillis = 5000;
 // The library already says what this scan saw, so there is nothing to look up or save again.
 const isRecorded = (row: CheckedLocation, look: Look) => {
-  if (look.state === "unavailable") return row.probe === "unavailable";
+  if (look === "unavailable") return row.probe === "unavailable";
   if (row.probe !== null) return false;
-  return look.state === "present" ? row.available === 1 && row.stamp === look.stamp : row.available === 0;
+  return look === "missing" ? row.available === 0 : row.available === 1 && row.stamp === look;
 };
 // Follow new drive numbers before completed downloads are compared with saved versions.
 // Otherwise a restart would make every unchanged file look like different bytes.
-// Returns what it saw at the path of every known file, so that the check after the comparison need not look again.
+// Returns what it saw at the paths of known files, so that the check after the comparison need not look again.
 const renumberDrives = Effect.fnUntraced(function* ({ services, files }: ScanInputs) {
   const { db, evidence } = services;
   const looks = M.empty<string, Look>();
+  const until = (yield* Clock.currentTimeMillis) + lookMillis;
   let after = "";
   while (true) {
     const rows = yield* evidence.liveBatch(after);
+    const usable = (yield* Clock.currentTimeMillis) < until;
     const seen = yield* Effect.forEach(
       rows,
       ({ id, path, stamp }) =>
         Effect.map(findFile({ files, path, stamp }), (look) => {
-          M.set(looks, id, look);
+          if (usable) M.set(looks, id, look.state === "present" ? look.stamp : look.state);
           return { path, stamp, found: look.state === "present" ? look.stamp : null };
         }),
       { concurrency: 4 }
@@ -171,7 +176,7 @@ const renumberDrives = Effect.fnUntraced(function* ({ services, files }: ScanInp
     last = rows[rows.length - 1]?.id ?? last;
     yield* pause;
   }
-  return looks;
+  return { looks, until };
 });
 
 type TaskGap = {
@@ -222,17 +227,18 @@ const resolveTasks = Effect.fnUntraced(function* ({ services }: ScanInputs, find
 const refreshLocations = Effect.fnUntraced(function* (
   { services }: ScanInputs,
   findings: Findings,
-  looks: M.MutableHashMap<string, Look>
+  { looks, until }: Effect.Success<ReturnType<typeof renumberDrives>>
 ) {
   const { evidence, media } = services;
   let after = "";
   while (true) {
     const rows = yield* evidence.liveBatch(after);
+    if ((yield* Clock.currentTimeMillis) >= until) M.clear(looks);
     for (const row of rows) {
       after = row.id;
       const look = O.getOrUndefined(M.get(looks, row.id));
       if (look !== undefined && isRecorded(row, look)) {
-        if (look.state === "unavailable") findings.transient = true;
+        if (look === "unavailable") findings.transient = true;
         continue;
       }
       const result = yield* Effect.result(media.reconcile(row));
@@ -515,12 +521,12 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
     yield* pause;
   }
   yield* savePictures(input, index);
-  const looks = yield* renumberDrives(input);
+  const seen = yield* renumberDrives(input);
   const findings = makeFindings();
   findings.inventory(index.issues);
   if (queue === undefined) findings.interrupted = true;
   else yield* matchCompleted(input, queue, index, findings);
-  yield* refreshLocations(input, findings, looks);
+  yield* refreshLocations(input, findings, seen);
   yield* resolveTasks(input, findings);
   const open = H.fromIterable(
     A.filterMap(index.issues, ({ account }) =>
