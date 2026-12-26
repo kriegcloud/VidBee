@@ -70,7 +70,10 @@ const createHome = async ({ upgrade = false, staged = true } = {}) => {
   }
   const old = placeBuild(paths.opt, "vidbee-1.0.0-main-00000000")
   for (const { path, kind } of paths.links) symlinkSync(old[kind], path)
-  writeFileSync(paths.desktopFile, "[Desktop Entry]\nName=VidBeep\nX-AppImage-Version=1.0.0-main.00000000\n")
+  writeFileSync(
+    paths.desktopFile,
+    "[Desktop Entry]\nName=VidBeep\nMimeType=video/old;x-scheme-handler/vidbee;\nX-AppImage-Version=1.0.0-main.00000000\n"
+  )
   createDatabase(join(paths.profile, "vidbee.db"), 0, "tasks")
   createDatabase(join(paths.profile, "parties.db"), 14, "party")
   mkdirSync(join(paths.profile, "party-recovery"))
@@ -96,6 +99,7 @@ const createHome = async ({ upgrade = false, staged = true } = {}) => {
       version: "1.1.0",
       commit: COMMIT,
       tree: COMMIT,
+      mimeTypes: ["video/mp4", "inode/directory"],
       collectionPackages: ["tool==1"],
       schemas,
       ...(await hashBuild(files)),
@@ -106,8 +110,22 @@ const createHome = async ({ upgrade = false, staged = true } = {}) => {
   return { home, paths, old, files }
 }
 
+/** Puts a program in the place of `update-desktop-database`. It writes down the folder it is asked to read. */
+const replaceRefresh = (home, end) => {
+  const tools = join(home, "tools")
+  mkdirSync(tools)
+  writeFileSync(
+    join(tools, "update-desktop-database"),
+    `#!/bin/sh\nprintf '%s\\n' "$@" >> '${home}/refreshed'\nexit ${end}\n`,
+    { mode: 0o755 }
+  )
+}
+
 const start = (home, ...options) =>
-  spawnSync(node, [command, "--switch", "--home", home, ...options], { encoding: "utf8" })
+  spawnSync(node, [command, "--switch", "--home", home, ...options], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: [join(home, "tools"), process.env.PATH].join(delimiter) }
+  })
 
 const assertUnchanged = ({ paths, old }) => {
   for (const { path, kind } of paths.links) assert.strictEqual(readlinkSync(path), old[kind])
@@ -125,19 +143,37 @@ it("a dry run checks everything and changes nothing", async () => {
 
 it("the switch backs up the databases, moves the links and writes a receipt", async () => {
   const { home, paths, old, files } = await createHome()
+  const before = readFileSync(paths.desktopFile, "utf8")
+  replaceRefresh(home, 0)
   const result = start(home)
   assert.strictEqual(result.status, 0, result.stderr)
+  assert.strictEqual(readFileSync(join(home, "refreshed"), "utf8"), `${dirname(paths.desktopFile)}\n`)
   for (const { path, kind } of paths.links) assert.strictEqual(readlinkSync(path), files[kind])
-  assert.match(readFileSync(paths.desktopFile, "utf8"), /^X-AppImage-Version=1\.1\.0-main\.11111111$/m)
+  assert.strictEqual(
+    readFileSync(paths.desktopFile, "utf8"),
+    "[Desktop Entry]\nName=VidBeep\nMimeType=video/mp4;inode/directory;x-scheme-handler/vidbee;\nX-AppImage-Version=1.1.0-main.11111111\n"
+  )
   const receipt = JSON.parse(readFileSync(join(paths.opt, "workstation-install-main-11111111.json"), "utf8"))
   assert.strictEqual(receipt.sourceCommit, COMMIT)
   assert.strictEqual(receipt.links.at(-1).previous, old.AppDir)
   assert.match(receipt.note, /No database schema changes/)
+  assert.isTrue(receipt.note.includes(`copy ${receipt.desktopFileBackup} to ${paths.desktopFile}`))
+  assert.strictEqual(readFileSync(receipt.desktopFileBackup, "utf8"), before)
   assert.strictEqual(readFileSync(receipt.partyRecoveryGenerationBackup, "utf8"), "3")
   const backup = new DatabaseSync(receipt.partiesDatabaseBackup, { readOnly: true })
   onTestFinished(() => backup.close())
   assert.strictEqual(backup.prepare("SELECT id FROM party").get().id, "kept")
   assert.match(start(home).stdout, /already the installed build/)
+})
+
+it("a build stays installed when the file managers cannot be told", async () => {
+  const { home, paths, files } = await createHome()
+  replaceRefresh(home, 3)
+  const result = start(home)
+  assert.strictEqual(result.status, 0, result.stderr)
+  assert.match(result.stdout, /was not refreshed: update-desktop-database .* ended with 3/)
+  for (const { path, kind } of paths.links) assert.strictEqual(readlinkSync(path), files[kind])
+  assert.match(readFileSync(paths.desktopFile, "utf8"), /1\.1\.0-main\.11111111/)
 })
 
 it("a database upgrade needs --allow-upgrade and the receipt says how to go back", async () => {
@@ -153,6 +189,7 @@ it("a database upgrade needs --allow-upgrade and the receipt says how to go back
   )
   assert.isTrue(receipt.note.includes(receipt.partiesDatabaseBackup))
   assert.isTrue(receipt.note.includes(receipt.partyRecoveryGenerationBackup))
+  assert.isTrue(receipt.note.includes(receipt.desktopFileBackup))
 })
 
 it("the switch refuses while a process holds a live database", async () => {
