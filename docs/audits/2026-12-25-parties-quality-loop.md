@@ -53,6 +53,11 @@ The pull request has the receipts for the final commit. On r4 the `parties` jour
 that the testers had missed: Tab could not leave the audio player of the viewer. The cause was a focus
 fix from this branch. It is repaired and has its own test.
 
+One lane ends red on this workstation, on this branch and on an untouched `main` `fd2b395f`. All 672
+comparisons of `test:golden` match, and then its DNS audit stops at `static.ads.brave.com`. The browser
+capture opens the installed Brave, and version 1.101.68, installed here on 23 December, asks for that
+name at every start. The suite runs without a network, so nothing left the machine.
+
 ### Review panel
 
 | Round | Findings | Required | Outcome |
@@ -152,6 +157,10 @@ The required findings were:
   `PartyScan.ts`. Also on `main`. Done when a failed read of a folder logs its error code.
 - **Download errors are raw English.** The message for a missing folder follows the other queue
   errors. Done when the queue reports codes that the window translates.
+
+- **`test:golden` fails wherever Brave 1.101.68 is installed.** Evidence:
+  `apps/desktop/scripts/port/golden/dns-audit.mjs` holds the names that the Brave of phase 6b asked
+  for. Also on `main`. Done when the suite no longer depends on the version of the installed browser.
 
 ### P3
 
