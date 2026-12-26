@@ -81,7 +81,9 @@ execution. Keep Promise adapters in drivers and runtime execution at entrypoints
    startup can repair a missing queue row. Register both activation paths in
    [task-queue-host](../../../apps/desktop/src/main/lib/task-queue-host.ts).
    Share triage's durable `comfy` group capped at one through completion,
-   interactive before backfill. Leave global budget exemption open.
+   interactive before backfill. Count this group against the existing global
+   queue budget for the [protected local edit](../../../goals/protected-local-edit/SPEC.md#constraints).
+   The separate triage exemption question remains open.
 3. **Dispatch.** Direct `/prompt` is simpler but bypasses [workstation ownership](02-local-comfy.md).
    Have a main driver register the run, check subject and ownership rules,
    stage approved inputs and submit once through the managed FIFO. The hub
