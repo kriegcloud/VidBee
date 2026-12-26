@@ -467,6 +467,7 @@
       "apps/desktop/src/main/lib/LocalMediaDialog.model.ts",
       "apps/desktop/src/main/lib/LocalPoster.service.ts",
       "apps/desktop/src/main/lib/MainFailure.errors.ts",
+      "apps/desktop/src/main/lib/PlayableMedia.model.ts",
       "apps/desktop/src/main/lib/PlayableMedia.service.ts",
       "apps/desktop/src/main/lib/Player.service.ts",
       "apps/desktop/src/main/lib/ShareCapture.service.ts",

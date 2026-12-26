@@ -1,4 +1,20 @@
-import { expect, it } from "@effect/vitest";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -23,9 +39,17 @@ import { MainFailure } from "../src/main/lib/MainFailure.errors.js";
 import { carry, carryMapped, tryHost, unwrapLegacy } from "../src/main/lib/MediaFiles.driver.js";
 import { adaptFilesFailure } from "../src/main/lib/MediaFilesFailure.driver.js";
 import { layer as playableLayer } from "../src/main/lib/PlayableMedia.layer.js";
+import {
+  canPlayOriginal,
+  firstCodecs,
+  namesCues,
+  parsePlayableFacts,
+  playableProbeArgs,
+} from "../src/main/lib/PlayableMedia.model.js";
 import { PlayableMedia } from "../src/main/lib/PlayableMedia.service.js";
 import { layer as playerLayer } from "../src/main/lib/Player.layer.js";
 import { Player } from "../src/main/lib/Player.service.js";
+import { preparePlayableMedia } from "../src/main/lib/playable-media.js";
 import { layer as cacheLayer } from "../src/main/lib/ThumbnailCache.layer.js";
 import { ThumbnailCache } from "../src/main/lib/ThumbnailCache.service.js";
 import { makeThumbnailHttp } from "../src/main/lib/ThumbnailHttp.driver.js";
@@ -936,6 +960,23 @@ it.effect("detach during prepare keeps the in-flight path and skips the info log
   })
 );
 
+const probeAnswer = (rows: string, format: Readonly<Record<string, string>> = {}): string =>
+  JSON.stringify({
+    format,
+    streams: rows
+      .split("\n")
+      .filter((row) => row.includes(","))
+      .map((row) => {
+        const [codec_name, codec_type, pix_fmt, isDefault = "1", isPicture = "0"] = row.split(",");
+        return {
+          codec_name,
+          codec_type,
+          ...(pix_fmt ? { pix_fmt } : {}),
+          disposition: { default: Number(isDefault), attached_pic: Number(isPicture) },
+        };
+      }),
+  });
+
 const playableIo = (
   stdout: string,
   closes: Array<{ readonly code: number | null; readonly signal: string | null; readonly stderr?: Uint8Array }>,
@@ -946,12 +987,13 @@ const playableIo = (
     platform,
     exists: () => false,
     mkdir: () => undefined,
+    readHead: () => new Uint8Array(),
     rename: () => undefined,
     unlink: () => undefined,
     stat: () => ({ mtimeMs: 4, size: 8 }),
     backgroundChildSpawnOptions: () => ({ detached: platform !== "win32" }),
     lowerChildPriority: () => undefined,
-    execFile: () => Promise.resolve({ stdout }),
+    execFile: () => Promise.resolve({ stdout: probeAnswer(stdout) }),
     spawn: () => {
       const next = closes[index] ?? { code: 0, signal: null };
       index += 1;
@@ -984,6 +1026,7 @@ it.effect("prepare keeps the cache directory, the empty preview, and the origina
   Effect.gen(function* () {
     const directories: Array<string> = [];
     const closes = [
+      { code: 5, signal: null },
       { code: 7, signal: null },
       { code: 9, signal: null },
     ];
@@ -1072,6 +1115,223 @@ it.effect("prepare keeps the cache directory, the empty preview, and the origina
     expect(failureError(windows)?.legacyMessage).toBe("ffmpeg produced an empty preview file");
   })
 );
+
+const mkvFormat = { format_name: "matroska,webm", duration: "2.0" };
+const movFormat = { format_name: "mov,mp4,m4a,3gp,3g2,mj2", duration: "2.0" };
+const plays = (
+  rows: string,
+  format: Readonly<Record<string, string>> = mkvFormat,
+  options: { readonly cues?: boolean; readonly platform?: NodeJS.Platform } = {}
+) =>
+  canPlayOriginal({
+    facts: parsePlayableFacts(probeAnswer(rows, format)),
+    hasCues: options.cues ?? format === mkvFormat,
+    platform: options.platform ?? "linux",
+  });
+const h264 = "h264,video,yuv420p";
+
+it("play rule 2: Windows converts AV1 and HEVC but plays H.264", () => {
+  const windows = { platform: "win32" as const };
+  expect(plays("av1,video,yuv420p\naac,audio", mkvFormat, windows)).toBe(false);
+  expect(plays("hevc,video,yuv420p\naac,audio", movFormat, windows)).toBe(false);
+  expect(plays("h265,video,yuv420p", mkvFormat, windows)).toBe(false);
+  expect(plays(`${h264}\naac,audio`, mkvFormat, windows)).toBe(true);
+  expect(plays("av1,video,yuv420p\naac,audio")).toBe(true);
+});
+
+it("play rule 3: only Matroska and MOV/MP4 containers can be opened", () => {
+  expect(plays(`${h264}\naac,audio`)).toBe(true);
+  expect(plays(`${h264}\naac,audio`, movFormat)).toBe(true);
+  for (const format_name of ["avi", "flv", "mpegts", ""]) {
+    expect(plays(`${h264}\naac,audio`, { format_name, duration: "2.0" }, { cues: true })).toBe(false);
+  }
+});
+
+it("play rule 4: a file without a duration is converted", () => {
+  expect(plays(h264, { format_name: "matroska,webm" }, { cues: true })).toBe(false);
+  expect(plays(h264, { ...mkvFormat, duration: "N/A" }, { cues: true })).toBe(false);
+  expect(plays(h264, { ...movFormat, duration: "0" })).toBe(false);
+});
+
+it("play rule 5: Matroska needs its Cues index, MOV does not", () => {
+  expect(plays(h264, mkvFormat, { cues: false })).toBe(false);
+  expect(plays(h264, movFormat, { cues: false })).toBe(true);
+  expect(namesCues(Uint8Array.from([0, 0x1c, 0x53, 0xbb, 0x6b, 0]))).toBe(true);
+  expect(namesCues(Uint8Array.from([0x1c, 0x53, 0xbb]))).toBe(false);
+});
+
+it("play rule 6: the first of several audio tracks must be the default one", () => {
+  expect(plays(`${h264}\naac,audio,,0\naac,audio,,1`)).toBe(false);
+  expect(plays(`${h264}\naac,audio,,1\naac,audio,,0`)).toBe(true);
+  expect(plays(`${h264}\naac,audio,,0`)).toBe(true);
+});
+
+it("play rule 7: only video the player paints is cleared", () => {
+  for (const video of [
+    h264,
+    "h264,video,yuvj420p",
+    "vp8,video,yuv420p",
+    "vp9,video,yuv420p",
+    "av1,video,yuv420p10le",
+  ]) {
+    expect(plays(video), video).toBe(true);
+  }
+  for (const video of [
+    "h264,video",
+    "h264,video,yuv420p10le",
+    "h264,video,yuv422p",
+    "h264,video,yuv444p",
+    "hevc,video,yuv420p",
+    "mjpeg,video,yuvj420p",
+    "mpeg4,video,yuv420p",
+    "prores,video,yuv422p10le",
+    "vp9,video,yuv444p",
+  ]) {
+    expect(plays(video), video).toBe(false);
+  }
+  expect(plays("vp8,video,yuv420p", movFormat)).toBe(false);
+  expect(plays("aac,audio")).toBe(true);
+  expect(plays("")).toBe(false);
+  expect(plays(`${h264}\n${h264}`)).toBe(false);
+  expect(plays(`${h264}\naac,audio\nmjpeg,video,yuvj420p,0,1`)).toBe(true);
+});
+
+it("play rule 8: audio the player would drop without an error is converted", () => {
+  for (const audio of ["aac", "mp3", "opus", "flac", "vorbis", "pcm_s16le", "pcm_s24le"]) {
+    expect(plays(`${h264}\n${audio},audio`), audio).toBe(true);
+  }
+  for (const audio of ["ac3", "eac3", "dts", "alac", "wmav2"]) {
+    expect(plays(`${h264}\n${audio},audio`), audio).toBe(false);
+  }
+  expect(plays(`${h264}\nvorbis,audio`, movFormat)).toBe(false);
+});
+
+it("an unreadable probe answer clears nothing", () => {
+  expect(parsePlayableFacts("h264,video,yuv420p\n").streams).toHaveLength(0);
+  expect(firstCodecs(parsePlayableFacts("{}"))).toEqual({ audio: null, video: null, videoPixFmt: null });
+});
+
+const bundled = fileURLToPath(new URL("../resources/ffmpeg/ffmpeg", import.meta.url));
+const realFfmpeg = existsSync(bundled) ? bundled : "ffmpeg";
+const realFfprobe = realFfmpeg.replace(/ffmpeg$/, "ffprobe");
+const hasFfmpeg = spawnSync(realFfmpeg, ["-version"]).status === 0 && spawnSync(realFfprobe, ["-version"]).status === 0;
+
+const run = (command: string, args: ReadonlyArray<string>): string => {
+  const result = spawnSync(command, [...args], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error(result.stderr);
+  return result.stdout;
+};
+const generate = (...args: ReadonlyArray<string>) => run(realFfmpeg, ["-v", "error", "-y", ...args]);
+const picture = ["-f", "lavfi", "-i", "testsrc=s=64x48:r=5:d=1"];
+const sound = ["-f", "lavfi", "-i", "sine=d=1"];
+const h264Args = ["-c:v", "libx264", "-pix_fmt", "yuv420p"];
+const streamsOf = (filePath: string) => {
+  const probed = firstCodecs(parsePlayableFacts(run(realFfprobe, playableProbeArgs(filePath))));
+  return [probed.video, probed.audio];
+};
+const rotationOf = (filePath: string) =>
+  run(realFfprobe, ["-v", "error", "-show_entries", "stream_side_data=rotation", "-of", "csv=p=0", filePath])
+    .replaceAll(",", "")
+    .trim();
+
+const realPort = (ffmpeg: string, filePath: string, cacheDir: string) =>
+  Effect.runPromise(
+    PlayableMedia.pipe(
+      Effect.flatMap((media) => media.prepare(ffmpeg, filePath, cacheDir)),
+      Effect.provide(
+        playableLayer({
+          platform: process.platform,
+          exists: existsSync,
+          mkdir: (directory, options) => {
+            mkdirSync(directory, options);
+          },
+          readHead: (target, bytes) => readFileSync(target).subarray(0, bytes),
+          rename: renameSync,
+          unlink: unlinkSync,
+          stat: (target) => statSync(target),
+          backgroundChildSpawnOptions: () => ({ detached: true }),
+          lowerChildPriority: () => undefined,
+          execFile: (command, args) => Promise.resolve({ stdout: run(command, args) }),
+          spawn: (command, args, options) => {
+            const child = spawn(command, [...args], {
+              detached: options.detached,
+              stdio: ["ignore", "ignore", "pipe"],
+            });
+            return {
+              pid: child.pid,
+              stderr: { on: (event, listener) => child.stderr.on(event, listener) },
+              on: (event, listener) => child.on(event, listener),
+            };
+          },
+        })
+      )
+    )
+  );
+
+// Both versions must give the same answer for the same generated file.
+const prepareBoth = async (ffmpeg: string, root: string, filePath: string) => {
+  const legacy = await preparePlayableMedia(ffmpeg, filePath, { cacheDir: join(root, "legacy") });
+  const port = await realPort(ffmpeg, filePath, join(root, "port"));
+  expect(port.mode).toBe(legacy.mode);
+  expect(basename(port.playablePath)).toBe(basename(legacy.playablePath));
+  return { mode: legacy.mode, paths: [legacy.playablePath, port.playablePath] };
+};
+
+describe.skipIf(!hasFfmpeg)("real media", () => {
+  let root = "";
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), "vidbee-playable-"));
+    generate(...picture, ...sound, ...h264Args, "-c:a", "aac", join(root, "plain.mkv"));
+    generate("-i", join(root, "plain.mkv"), "-c", "copy", "-f", "matroska", "-live", "1", join(root, "live.mkv"));
+    generate(...picture, ...sound, "-c:v", "libaom-av1", "-cpu-used", "8", "-c:a", "ac3", join(root, "av1.mkv"));
+    generate(...picture, ...sound, ...h264Args, "-c:a", "alac", join(root, "flat.mov"));
+    generate("-display_rotation", "90", "-i", join(root, "flat.mov"), "-c", "copy", join(root, "phone.mov"));
+    // An ffmpeg that dies by a signal on each direct copy into MP4, as some builds do.
+    mkdirSync(join(root, "crash"));
+    writeFileSync(
+      join(root, "crash", "ffmpeg"),
+      `#!/bin/sh\ncase "$*" in *.bridge.ts*|*libx264*) exec "${realFfmpeg}" "$@";; esac\nkill -SEGV $$\n`,
+      { mode: 0o755 }
+    );
+    writeFileSync(join(root, "crash", "ffprobe"), `#!/bin/sh\nexec "${realFfprobe}" "$@"\n`, { mode: 0o755 });
+  }, 60_000);
+  afterAll(() => rmSync(root, { force: true, recursive: true }));
+
+  it("plays an indexed MKV as it is and converts one without an index", async () => {
+    const plain = await prepareBoth(realFfmpeg, root, join(root, "plain.mkv"));
+    expect(plain.paths).toEqual([join(root, "plain.mkv"), join(root, "plain.mkv")]);
+    const live = await prepareBoth(realFfmpeg, root, join(root, "live.mkv"));
+    expect(live.mode).toBe("remux");
+    for (const copy of live.paths) expect(streamsOf(copy)).toEqual(["h264", "aac"]);
+  }, 60_000);
+
+  it("keeps the AV1 picture and the rotation in a copy", async () => {
+    const av1 = await prepareBoth(realFfmpeg, root, join(root, "av1.mkv"));
+    expect(av1.mode).toBe("remux");
+    for (const copy of av1.paths) expect(streamsOf(copy)).toEqual(["av1", "aac"]);
+    const phone = await prepareBoth(realFfmpeg, root, join(root, "phone.mov"));
+    expect(phone.mode).toBe("remux");
+    expect(rotationOf(join(root, "phone.mov"))).not.toBe("");
+    for (const copy of phone.paths) expect(rotationOf(copy)).toBe(rotationOf(join(root, "phone.mov")));
+  }, 60_000);
+
+  it.skipIf(process.platform === "win32")(
+    "falls back after a crash and never accepts a copy that lost its picture",
+    async () => {
+      const crashRoot = join(root, "crash-copies");
+      const crashing = join(root, "crash", "ffmpeg");
+      const flat = await prepareBoth(crashing, crashRoot, join(root, "flat.mov"));
+      expect(flat.mode).toBe("remux");
+      for (const copy of flat.paths) expect(streamsOf(copy)).toEqual(["h264", "aac"]);
+      const av1 = await prepareBoth(crashing, crashRoot, join(root, "av1.mkv"));
+      expect(av1.mode).toBe("transcode");
+      for (const copy of av1.paths) expect(streamsOf(copy)).toEqual(["h264", "aac"]);
+      expect(readdirSync(join(crashRoot, "legacy")).filter((name) => name.includes(".part"))).toEqual([]);
+      expect(readdirSync(join(crashRoot, "port")).filter((name) => name.includes(".part"))).toEqual([]);
+    },
+    60_000
+  );
+});
 
 it.effect("an omitted export artifact loads the thread and a false overwrite uses wx", () =>
   Effect.gen(function* () {

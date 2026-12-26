@@ -12,10 +12,18 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { isNativelyPlayableAudio } from "../../shared/utils/native-playable.js";
 import { carry, tryHost } from "./MediaFiles.driver.js";
+import {
+  canPlayOriginal,
+  firstCodecs,
+  isMatroska,
+  namesCues,
+  parsePlayableFacts,
+  playableProbeArgs,
+} from "./PlayableMedia.model.js";
 import { PlayableMedia, PreparedMedia } from "./PlayableMedia.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
-const previewCacheVersion = "preview-v4";
+const previewCacheVersion = "preview-v5";
 const mp4VideoCodecs = HashSet.fromIterable(["av1", "h264", "hevc", "h265"]);
 const mp4AudioCodecs = HashSet.fromIterable(["aac", "mp3"]);
 const webmVideoCodecs = HashSet.fromIterable(["av1", "vp8", "vp9"]);
@@ -24,6 +32,7 @@ const copyContainers = HashSet.fromIterable([".m4a", ".mp3", ".mp4", ".webm"]);
 const windowsUnsafe = HashSet.fromIterable(["av1", "h265", "hevc"]);
 const imageCodecs = HashSet.fromIterable(["bmp", "gif", "jpeg", "jpg", "mjpeg", "png", "webp"]);
 const stderrCapBytes = 64 * 1024;
+const matroskaHeadBytes = 64 * 1024;
 
 /**
  * One codec probe. Image codecs are already excluded by the caller.
@@ -75,6 +84,7 @@ export interface PlayableIo {
   readonly lowerChildPriority: (pid: number | undefined) => void;
   readonly mkdir: (directory: string, options: { readonly recursive: true }) => void;
   readonly platform: NodeJS.Platform;
+  readonly readHead: (filePath: string, bytes: number) => Uint8Array;
   readonly rename: (from: string, to: string) => void;
   readonly spawn: (command: string, args: ReadonlyArray<string>, options: PlayableSpawnOptions) => PlayableChild;
   readonly stat: (filePath: string) => { readonly mtimeMs: number; readonly size: number };
@@ -297,6 +307,7 @@ const stagingPath = (paths: Path.Path, outputPath: string): string => {
  *   platform: "linux" as const,
  *   exists: () => false,
  *   mkdir: () => undefined,
+ *   readHead: () => new Uint8Array(),
  *   rename: () => undefined,
  *   unlink: () => undefined,
  *   stat: () => ({ mtimeMs: 1, size: 2 }),
@@ -384,43 +395,65 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
   const convert = Effect.fn("PlayableMedia.convert")(function* (
     ffmpegPath: string,
     inputPath: string,
-    plan: PreparePlan
+    plan: PreparePlan,
+    source: MediaCodecProbe
   ): Effect.fn.Return<void, MainFailure> {
     const partPath = stagingPath(paths, plan.outputPath);
     remove(partPath);
-    const attempt = Effect.fn("PlayableMedia.convertOnce")(function* (): Effect.fn.Return<void, MainFailure> {
-      if (plan.mode === "remux" && plan.container === "mp4") {
-        const bridge = `${partPath}.bridge.ts`;
-        const first = yield* Effect.exit(
-          runFfmpeg(
-            ffmpegPath,
-            buildArgs(paths, inputPath, bridge, {
-              audio: plan.audio ?? "copy",
-              format: "mpegts",
-              video: plan.video ?? "copy",
-            })
-          )
-        );
-        if (Exit.isFailure(first)) {
-          remove(bridge);
-          return yield* Effect.failCause(first.cause);
-        }
-        const second = yield* Effect.exit(
-          runFfmpeg(ffmpegPath, buildArgs(paths, bridge, partPath, { audio: "copy", format: "mp4", video: "copy" }))
-        );
-        remove(bridge);
-        if (Exit.isFailure(second)) return yield* Effect.failCause(second.cause);
-      } else {
-        yield* runFfmpeg(
+    const single = runFfmpeg(
+      ffmpegPath,
+      buildArgs(paths, inputPath, partPath, {
+        audio: plan.audio ?? "aac",
+        format: plan.container === "webm" ? "webm" : "mp4",
+        video: plan.video ?? "libx264",
+      })
+    );
+    const bridged = Effect.fn("PlayableMedia.convertByBridge")(function* (): Effect.fn.Return<void, MainFailure> {
+      const bridge = `${partPath}.bridge.ts`;
+      const first = yield* Effect.exit(
+        runFfmpeg(
           ffmpegPath,
-          buildArgs(paths, inputPath, partPath, {
-            audio: plan.audio ?? "aac",
-            format: plan.container === "webm" ? "webm" : "mp4",
-            video: plan.video ?? "libx264",
+          buildArgs(paths, inputPath, bridge, {
+            audio: plan.audio ?? "copy",
+            format: "mpegts",
+            video: plan.video ?? "copy",
           })
-        );
+        )
+      );
+      if (Exit.isFailure(first)) {
+        remove(bridge);
+        return yield* Effect.failCause(first.cause);
       }
+      const second = yield* Effect.exit(
+        runFfmpeg(ffmpegPath, buildArgs(paths, bridge, partPath, { audio: "copy", format: "mp4", video: "copy" }))
+      );
+      remove(bridge);
+      if (Exit.isFailure(second)) return yield* Effect.failCause(second.cause);
+    });
+    // ffmpeg exits with 0 even when the container dropped a stream.
+    const complete = Effect.fn("PlayableMedia.assertCompleteCopy")(function* (): Effect.fn.Return<void, MainFailure> {
       if (!usable(partPath)) return yield* carry("prepare", new Error("ffmpeg produced an empty preview file"));
+      const probedCopy = yield* tryHost("probe", () =>
+        io.execFile(ffprobePathFor(paths, ffmpegPath), probeArgs(partPath))
+      );
+      const copy = parseMediaCodecStdout(probedCopy.stdout);
+      if ((source.video !== null && copy.video === null) || (source.audio !== null && copy.audio === null)) {
+        return yield* carry("prepare", new Error("ffmpeg produced an incomplete preview file"));
+      }
+    });
+    const attempt = Effect.fn("PlayableMedia.convertOnce")(function* (): Effect.fn.Return<void, MainFailure> {
+      if (plan.mode === "transcode") {
+        yield* single;
+        if (!usable(partPath)) return yield* carry("prepare", new Error("ffmpeg produced an empty preview file"));
+      } else {
+        const direct = yield* Effect.exit(Effect.andThen(single, complete()));
+        if (Exit.isFailure(direct)) {
+          if (plan.container !== "mp4") return yield* Effect.failCause(direct.cause);
+          remove(partPath);
+          yield* bridged();
+          yield* complete();
+        }
+      }
       io.rename(partPath, plan.outputPath);
     });
     const exit = yield* Effect.exit(attempt());
@@ -439,15 +472,23 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
     }
     const stats = io.stat(filePath);
     const probedFile = yield* tryHost("probe", () =>
-      io.execFile(ffprobePathFor(paths, ffmpegPath), probeArgs(filePath))
+      io.execFile(ffprobePathFor(paths, ffmpegPath), playableProbeArgs(filePath))
     );
-    const probed = parseMediaCodecStdout(probedFile.stdout);
+    const facts = parsePlayableFacts(probedFile.stdout);
     const outputPath = yield* cachePath(filePath, "mp4", cacheDir, stats);
-    const plan = planPlayable(paths, filePath, probed, outputPath, io.platform);
-    if (plan.mode === "original") return yield* decodePrepared({ mode: "original", playablePath: filePath });
+    const source = firstCodecs(facts);
+    const plan = planPlayable(paths, filePath, source, outputPath, io.platform);
+    const hasCues =
+      isMatroska(facts) &&
+      Result.getOrElse(
+        Result.try(() => namesCues(io.readHead(filePath, matroskaHeadBytes))),
+        () => false
+      );
+    if (plan.mode === "original" || canPlayOriginal({ facts, hasCues, platform: io.platform }))
+      return yield* decodePrepared({ mode: "original", playablePath: filePath });
     if (usable(plan.outputPath)) return yield* decodePrepared({ mode: plan.mode, playablePath: plan.outputPath });
     io.mkdir(paths.dirname(plan.outputPath), { recursive: true });
-    const converted = yield* Effect.exit(convert(ffmpegPath, filePath, plan));
+    const converted = yield* Effect.exit(convert(ffmpegPath, filePath, plan, source));
     if (Exit.isSuccess(converted)) {
       if (!usable(plan.outputPath)) return yield* carry("prepare", new Error("ffmpeg produced an empty preview file"));
       return yield* decodePrepared({ mode: plan.mode, playablePath: plan.outputPath });
@@ -466,7 +507,7 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
     if (usable(fallback.outputPath))
       return yield* decodePrepared({ mode: "transcode", playablePath: fallback.outputPath });
     io.mkdir(paths.dirname(fallback.outputPath), { recursive: true });
-    const fallbackExit = yield* Effect.exit(convert(ffmpegPath, filePath, fallback));
+    const fallbackExit = yield* Effect.exit(convert(ffmpegPath, filePath, fallback, source));
     if (Exit.isSuccess(fallbackExit)) {
       if (!usable(fallback.outputPath)) {
         return yield* carry("prepare", new Error("ffmpeg produced an empty preview file"));

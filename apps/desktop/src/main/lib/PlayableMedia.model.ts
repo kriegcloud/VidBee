@@ -1,0 +1,207 @@
+import { $DesktopId } from "@vidbee/identity/packages";
+import * as A from "effect/Array";
+import * as HashSet from "effect/HashSet";
+import * as Option from "effect/Option";
+import * as S from "effect/Schema";
+import * as Str from "effect/String";
+
+const $I = $DesktopId.create("main/lib/PlayableMedia.model");
+
+const imageCodecs = HashSet.fromIterable(["bmp", "gif", "jpeg", "jpg", "mjpeg", "png", "webp"]);
+const windowsUnsafe = HashSet.fromIterable(["av1", "h265", "hevc"]);
+const fullColourPixels = HashSet.fromIterable(["yuv420p", "yuvj420p"]);
+const newCodecPixels = HashSet.fromIterable(["yuv420p", "yuvj420p", "yuv420p10le"]);
+const directAudio = HashSet.fromIterable(["aac", "flac", "mp3", "opus", "pcm_s16le", "pcm_s24le"]);
+const matroska = "matroska,webm";
+const cuesId = [0x1c, 0x53, 0xbb, 0x6b];
+
+const ProbeStream = S.Struct({
+  codec_name: S.optionalKey(S.String),
+  codec_type: S.optionalKey(S.String),
+  disposition: S.optionalKey(S.Struct({ attached_pic: S.optionalKey(S.Finite), default: S.optionalKey(S.Finite) })),
+  pix_fmt: S.optionalKey(S.String),
+});
+
+const ProbeOutput = S.Struct({
+  format: S.optionalKey(S.Struct({ format_name: S.optionalKey(S.String), duration: S.optionalKey(S.String) })),
+  streams: ProbeStream.pipe(S.Array, S.optionalKey),
+}).pipe(
+  S.fromJsonString,
+  $I.annoteSchema("ProbeOutput", { description: "The ffprobe JSON that decides how a file is played." })
+);
+
+/**
+ * One audio or video stream of a local media file.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface PlayableStream {
+  readonly codec: string;
+  readonly isDefault: boolean;
+  readonly isPicture: boolean;
+  readonly kind: string;
+  readonly pixFmt: string | null;
+}
+
+/**
+ * What one ffprobe call tells about a local media file.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface PlayableFacts {
+  readonly container: string;
+  readonly hasDuration: boolean;
+  readonly streams: ReadonlyArray<PlayableStream>;
+}
+
+/**
+ * Arguments of the one ffprobe call before each play.
+ *
+ * **Example** (The file comes last)
+ * ```ts
+ * import { playableProbeArgs } from "./PlayableMedia.model.js";
+ * playableProbeArgs("/clip.mkv").at(-1) === "/clip.mkv";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const playableProbeArgs = (filePath: string): Array<string> => [
+  "-v",
+  "error",
+  "-show_entries",
+  "format=format_name,duration:stream=codec_type,codec_name,pix_fmt:stream_disposition=default,attached_pic",
+  "-of",
+  "json",
+  filePath,
+];
+
+/**
+ * Read the ffprobe answer. An unreadable answer has no facts, so the file is converted.
+ *
+ * **Example** (No facts)
+ * ```ts
+ * import { parsePlayableFacts } from "./PlayableMedia.model.js";
+ * parsePlayableFacts("").streams.length === 0;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const parsePlayableFacts = (stdout: string): PlayableFacts => {
+  const output = Option.getOrElse(S.decodeOption(ProbeOutput)(stdout), () => ({
+    format: undefined,
+    streams: undefined,
+  }));
+  const duration = Number(output.format?.duration);
+  return {
+    container: output.format?.format_name ?? "",
+    hasDuration: Number.isFinite(duration) && duration > 0,
+    streams: A.map(output.streams ?? [], (stream) => ({
+      codec: stream.codec_name ?? "",
+      isDefault: stream.disposition?.default === 1,
+      isPicture: stream.disposition?.attached_pic === 1,
+      kind: stream.codec_type ?? "",
+      pixFmt: stream.pix_fmt ?? null,
+    })),
+  };
+};
+
+/**
+ * First real video and first audio codec, as the conversion plan reads them.
+ *
+ * **Example** (A silent file)
+ * ```ts
+ * import { firstCodecs, parsePlayableFacts } from "./PlayableMedia.model.js";
+ * firstCodecs(parsePlayableFacts("")).audio === null;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const firstCodecs = (facts: PlayableFacts) => {
+  const video = Option.getOrUndefined(
+    A.findFirst(
+      facts.streams,
+      (stream) => stream.kind === "video" && stream.codec.length > 0 && !HashSet.has(imageCodecs, stream.codec)
+    )
+  );
+  const audio = Option.getOrUndefined(
+    A.findFirst(facts.streams, (stream) => stream.kind === "audio" && stream.codec.length > 0)
+  );
+  return { audio: audio?.codec ?? null, video: video?.codec ?? null, videoPixFmt: video?.pixFmt ?? null };
+};
+
+/**
+ * True for Matroska, the only container whose index must be looked for in the file itself.
+ *
+ * **Example** (MOV has its own index)
+ * ```ts
+ * import { isMatroska } from "./PlayableMedia.model.js";
+ * isMatroska({ container: "mov,mp4,m4a,3gp,3g2,mj2", hasDuration: true, streams: [] }) === false;
+ * ```
+ * @category predicates
+ * @since 0.0.0
+ */
+export const isMatroska = (facts: PlayableFacts): boolean => facts.container === matroska;
+
+/**
+ * True when the start of a Matroska file names a Cues index. Without one each seek reads the file.
+ *
+ * **Example** (An empty start has no index)
+ * ```ts
+ * import { namesCues } from "./PlayableMedia.model.js";
+ * namesCues(new Uint8Array()) === false;
+ * ```
+ * @category predicates
+ * @since 0.0.0
+ */
+export const namesCues = (head: Uint8Array): boolean =>
+  head.some((_, index) => A.every(cuesId, (byte, offset) => head[index + offset] === byte));
+
+/**
+ * True when the player shows the original with picture, sound, duration and fast seeks.
+ *
+ * The player reports no error for a missing picture or sound, so only the probe can decide.
+ *
+ * **Example** (AVI cannot be opened)
+ * ```ts
+ * import { canPlayOriginal } from "./PlayableMedia.model.js";
+ * canPlayOriginal({
+ *   facts: { container: "avi", hasDuration: true, streams: [] },
+ *   hasCues: false,
+ *   platform: "linux",
+ * }) === false;
+ * ```
+ * @category predicates
+ * @since 0.0.0
+ */
+export const canPlayOriginal = ({
+  facts,
+  hasCues,
+  platform,
+}: {
+  readonly facts: PlayableFacts;
+  readonly hasCues: boolean;
+  readonly platform: NodeJS.Platform;
+}): boolean => {
+  const mkv = isMatroska(facts);
+  const videos = A.filter(facts.streams, (stream) => stream.kind === "video" && !stream.isPicture);
+  const audios = A.filter(facts.streams, (stream) => stream.kind === "audio");
+  const video = videos[0];
+  const audio = audios[0];
+  if (platform === "win32" && A.some(videos, (stream) => HashSet.has(windowsUnsafe, stream.codec))) return false;
+  if (!(mkv || Str.startsWith("mov,mp4,")(facts.container))) return false;
+  if (!facts.hasDuration) return false;
+  if (mkv && !hasCues) return false;
+  if (audios.length > 1 && audio?.isDefault !== true) return false;
+  if (videos.length > 1 || (video === undefined && audio === undefined)) return false;
+  if (video !== undefined) {
+    const pixels = video.pixFmt ?? "";
+    const plays =
+      (video.codec === "h264" && HashSet.has(fullColourPixels, pixels)) ||
+      (video.codec === "vp8" && mkv && HashSet.has(fullColourPixels, pixels)) ||
+      ((video.codec === "vp9" || video.codec === "av1") && HashSet.has(newCodecPixels, pixels));
+    if (!plays) return false;
+  }
+  return audio === undefined || HashSet.has(directAudio, audio.codec) || (mkv && audio.codec === "vorbis");
+};

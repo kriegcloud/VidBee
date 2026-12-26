@@ -319,6 +319,7 @@
     "src/main/lib/LocalMediaDialog.model.ts",
     "src/main/lib/LocalPoster.service.ts",
     "src/main/lib/MainFailure.errors.ts",
+    "src/main/lib/PlayableMedia.model.ts",
     "src/main/lib/PlayableMedia.service.ts",
     "src/main/lib/ProfileLease.layer.ts",
     "src/main/lib/Player.service.ts",

@@ -4538,6 +4538,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Play rules shared by the live player module and its Effect twin.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/PlayableMedia.service.ts",
       "package": "vidbee",
       "classification": "pending-port",

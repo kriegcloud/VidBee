@@ -527,6 +527,7 @@
       "!**/src/main/lib/LocalImport.service.ts",
       "!**/src/main/lib/LocalPoster.service.ts",
       "!**/src/main/lib/MainFailure.errors.ts",
+      "!**/src/main/lib/PlayableMedia.model.ts",
       "!**/src/main/lib/PlayableMedia.service.ts",
       "!**/src/main/lib/Player.service.ts",
       "!**/src/main/lib/ShareCapture.service.ts",
