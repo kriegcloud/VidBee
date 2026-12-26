@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Party conflict: The party has another name now and was not renamed. If the user still wants the new name, call again with the present name as expectedName. Present name: Golden Renamed Party (<id:1>)."
+      }
+    ],
+    "isError": true
+  }
+}

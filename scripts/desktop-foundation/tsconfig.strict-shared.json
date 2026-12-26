@@ -13,6 +13,8 @@
     ]
   },
   "files": [
+    "../../apps/desktop/src/shared/TroubleshootMessage.model.ts",
+    "../../apps/desktop/src/shared/DesktopEvents.model.ts",
     "../../apps/desktop/src/shared/AgentAttachment.model.ts",
     "../../apps/desktop/src/shared/AgentFailure.model.ts",
     "../../apps/desktop/src/shared/AgentPatch.model.ts",

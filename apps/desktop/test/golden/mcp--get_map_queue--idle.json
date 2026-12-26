@@ -8,7 +8,9 @@
           "$jsonText": {
             "result": {
               "autoDownload": true,
-              "queue": null
+              "queue": null,
+              "startFailureCount": 0,
+              "startFailures": []
             }
           }
         }
@@ -17,7 +19,9 @@
     "structuredContent": {
       "result": {
         "autoDownload": true,
-        "queue": null
+        "queue": null,
+        "startFailureCount": 0,
+        "startFailures": []
       }
     }
   }

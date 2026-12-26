@@ -17,8 +17,8 @@ Each row names the procedure after its group prefix in `apps/desktop/src/shared/
 | GetActiveDownloads | `list_active_downloads` pages live tasks and pending metadata IDs independently. Restart paging when a job appears to be missing. |
 | GetQueueStatus | `get_download_queue_status` returns the host’s running and queued counts. |
 | PauseDownload | `manage_task` pause |
-| ResumeDownload | `manage_task` resume |
-| RetryDownload | `manage_task` retry |
+| ResumeDownload | `manage_task` resume, with `groupId` for a group that stopped after repeated failures |
+| RetryDownload | `manage_task` retry, with `ids` or `groupId` for several |
 | CancelDownload | `cancel_download` handles both queue tasks and IDs awaiting metadata. |
 | CancelAllDownloads | `cancel_all_downloads` requires explicit confirmation and uses the host snapshot. |
 | UpdateDownloadInfo | `manage_task` rename persists title changes. The compatibility patch handler only logs and drops input. No renderer action currently calls it. |
@@ -46,8 +46,8 @@ Each row names the procedure after its group prefix in `apps/desktop/src/shared/
 | ListFanslyProfiles | `list_browser_profiles` fansly |
 | FanslyProfileCommand | `browser_profile_command` fansly |
 | DownloadFanslyProfile | `download_browser_profile` fansly |
-| Watch | `get_task` and `list_active_downloads` provide current state. Event replay remains in step 15. |
-| WatchDeeplink | Event replay in step 15. This transient event cannot be recovered by reading queue state. |
+| Watch | `get_task` and `list_active_downloads` provide current state. `get_desktop_events` replays changes. |
+| WatchDeeplink | `get_desktop_events` with `deepLink`. A lost link cannot be recovered by reading queue state. |
 
 Each page reflects the live queue. An earlier job leaving can shift a later job behind the offset. Restart at offset 0 before concluding a job is missing. After `map_party_account`, match profile URL and category before cancelling a job. A job disappearing can mean completion, cancellation or failure. Read the saved map for the outcome. Browser maps use `browser_profile_command` get or stop. The restartable batch queue added in PR #45 belonged to the renderer until 2026-12-24. The main process now keeps it, and agents follow and control it with `get_map_queue` and `control_map_queue`. See the [Party actions](2026-12-24-party-actions.md#mapping-queue).
 
@@ -72,7 +72,7 @@ Each page reflects the live queue. An earlier job leaving can shift a later job 
 | FileExists | `file_exists` checks an absolute local path. |
 | DeleteFile | `preview_delete_download_file` then `delete_download_file` with the returned filePath as expectedPath, revision and explicit confirmation. One call covers every recorded file of the download, as in the window. Files that another item or a running download still uses stay and are listed in keptFiles. Repeat per download for selections. The history record goes last, and only when no file failed. |
 | OpenFile | `open_download_file` launches the default handler for a completed library media file at the user’s request. |
-| OpenFileLocation | Window-only file manager selection. |
+| OpenFileLocation | `open_download_file` with `target=folder` shows the file of a download in the file manager. |
 | OpenExternal | Window-only browser launch. |
 | OpenMacFilesAndFoldersSettings | Window-only OS permissions surface. |
 | CopyFileToClipboard | Window-only clipboard. |
@@ -85,7 +85,7 @@ Each page reflects the live queue. An earlier job leaving can shift a later job 
 | SaveBinaryFile | `export_caption_share_image` or `export_skill_result` in long PNG mode. |
 | SaveImageCopy | `save_edited_image_copy` takes an edited PNG/JPEG path, re-encodes the image and saves a numbered copy next to the original. |
 | SaveSplitShareImage | `export_caption_share_image` or `export_skill_result` with imageMode pages writes numbered PNGs to a new folder. |
-| ShareFile | Window-only native share target selection. |
+| ShareFile | Window-only native share target selection, by [decision](../../../explorations/mcp-agent-parity/decisions/2026-12-25-share-menu.md). `export_caption_share_image` saves the same picture. |
 | ShowDownloadCompletedNotification | Window notification. Agent can inspect task completion. |
 | ValidateCookiesFile | `validate_cookies_file` returns validity and an optional reason without contents. |
 

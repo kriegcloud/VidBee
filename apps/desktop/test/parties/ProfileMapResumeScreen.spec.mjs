@@ -303,6 +303,47 @@ it('learns what runs did while no page was open, although they are gone', async 
   )
 })
 
+it('drops a notice on every page once an agent starts the downloads, and asks only while one is open', async () => {
+  const { queue } = connect(vi.fn())
+  const asked = vi.spyOn(fixture.client, 'Parties.MapQueue')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  cleanup.push(() => vi.useRealTimers())
+  vi.resetModules()
+  const { createElement: element, useEffect } = await import('react')
+  const { createRoot: mount } = await import('react-dom/client')
+  const { useStartNoticeUpdates } = await import('../../src/renderer/src/lib/map-queue-client')
+  const { notices, report } = await home()
+  const shown = vi.fn()
+  const Page = () => {
+    useStartNoticeUpdates()
+    useEffect(shown, [])
+    return null
+  }
+  const root = mount(document.createElement('div'))
+  cleanup.push(() => root.unmount())
+  root.render(element(Page))
+  await vi.waitFor(() => expect(shown).toHaveBeenCalled())
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(asked).not.toHaveBeenCalled()
+
+  report({ message: 'No space', name: 'instagram:fixture:posts', owner: '@fixture' })
+  await vi.waitFor(async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(asked.mock.calls.length).toBeGreaterThan(1)
+  })
+  expect(notices()).toHaveLength(1)
+  await Effect.runPromise(queue.started({ site: 'instagram', profile: url, listing: 'posts' }))
+  await vi.waitFor(async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(notices()).toEqual([])
+  })
+  await vi.waitFor(async () => {
+    asked.mockClear()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(asked).not.toHaveBeenCalled()
+  })
+})
+
 it('downloads nothing after a map while the shared choice cannot be read', async () => {
   const { queue } = connect(vi.fn())
   const answer = fixture.client['Parties.MapQueue']

@@ -16,6 +16,7 @@
                   "url": "https://example.invalid/media/audio",
                   "title": "Golden audio archive",
                   "status": "completed",
+                  "statusReason": null,
                   "progress": {
                     "percent": 1,
                     "bytesDownloaded": 800,
@@ -48,6 +49,7 @@
                   "url": "https://example.invalid/media/golden-completed",
                   "title": "Golden completed field notes",
                   "status": "completed",
+                  "statusReason": null,
                   "progress": {
                     "percent": 1,
                     "bytesDownloaded": 800,
@@ -80,6 +82,7 @@
                   "url": "https://example.invalid/media/golden-paused",
                   "title": "Golden paused field notes",
                   "status": "paused",
+                  "statusReason": "paused-by-user",
                   "progress": {
                     "percent": 0.25,
                     "bytesDownloaded": 800,
@@ -104,6 +107,7 @@
                   "url": "https://example.invalid/media/golden-failed",
                   "title": "Golden failed field notes",
                   "status": "failed",
+                  "statusReason": null,
                   "progress": {
                     "percent": 0.25,
                     "bytesDownloaded": 800,
@@ -136,6 +140,7 @@
                   "url": "https://example.invalid/media/golden-cancelled",
                   "title": "Golden cancelled field notes",
                   "status": "cancelled",
+                  "statusReason": null,
                   "progress": {
                     "percent": 0.25,
                     "bytesDownloaded": 800,
@@ -160,6 +165,7 @@
                   "url": "https://example.invalid/media/golden-queued",
                   "title": "Golden queued field notes",
                   "status": "failed",
+                  "statusReason": "unknown",
                   "progress": {
                     "percent": 0.25,
                     "bytesDownloaded": 800,
@@ -192,6 +198,7 @@
                   "url": "https://example.invalid/media/golden-running",
                   "title": "Golden running field notes",
                   "status": "failed",
+                  "statusReason": "unknown",
                   "progress": {
                     "percent": 0.25,
                     "bytesDownloaded": 800,
@@ -224,6 +231,7 @@
                   "url": "https://example.invalid/media/golden-processing",
                   "title": "Golden processing field notes",
                   "status": "failed",
+                  "statusReason": "unknown",
                   "progress": {
                     "percent": 0.25,
                     "bytesDownloaded": 800,
@@ -256,6 +264,7 @@
                   "url": "https://example.invalid/media/golden-retry",
                   "title": "Golden retry-scheduled field notes",
                   "status": "retry-scheduled",
+                  "statusReason": null,
                   "progress": {
                     "percent": 0.25,
                     "bytesDownloaded": 800,
@@ -290,6 +299,7 @@
             "url": "https://example.invalid/media/audio",
             "title": "Golden audio archive",
             "status": "completed",
+            "statusReason": null,
             "progress": {
               "percent": 1,
               "bytesDownloaded": 800,
@@ -322,6 +332,7 @@
             "url": "https://example.invalid/media/golden-completed",
             "title": "Golden completed field notes",
             "status": "completed",
+            "statusReason": null,
             "progress": {
               "percent": 1,
               "bytesDownloaded": 800,
@@ -354,6 +365,7 @@
             "url": "https://example.invalid/media/golden-paused",
             "title": "Golden paused field notes",
             "status": "paused",
+            "statusReason": "paused-by-user",
             "progress": {
               "percent": 0.25,
               "bytesDownloaded": 800,
@@ -378,6 +390,7 @@
             "url": "https://example.invalid/media/golden-failed",
             "title": "Golden failed field notes",
             "status": "failed",
+            "statusReason": null,
             "progress": {
               "percent": 0.25,
               "bytesDownloaded": 800,
@@ -410,6 +423,7 @@
             "url": "https://example.invalid/media/golden-cancelled",
             "title": "Golden cancelled field notes",
             "status": "cancelled",
+            "statusReason": null,
             "progress": {
               "percent": 0.25,
               "bytesDownloaded": 800,
@@ -434,6 +448,7 @@
             "url": "https://example.invalid/media/golden-queued",
             "title": "Golden queued field notes",
             "status": "failed",
+            "statusReason": "unknown",
             "progress": {
               "percent": 0.25,
               "bytesDownloaded": 800,
@@ -466,6 +481,7 @@
             "url": "https://example.invalid/media/golden-running",
             "title": "Golden running field notes",
             "status": "failed",
+            "statusReason": "unknown",
             "progress": {
               "percent": 0.25,
               "bytesDownloaded": 800,
@@ -498,6 +514,7 @@
             "url": "https://example.invalid/media/golden-processing",
             "title": "Golden processing field notes",
             "status": "failed",
+            "statusReason": "unknown",
             "progress": {
               "percent": 0.25,
               "bytesDownloaded": 800,
@@ -530,6 +547,7 @@
             "url": "https://example.invalid/media/golden-retry",
             "title": "Golden retry-scheduled field notes",
             "status": "retry-scheduled",
+            "statusReason": null,
             "progress": {
               "percent": 0.25,
               "bytesDownloaded": 800,

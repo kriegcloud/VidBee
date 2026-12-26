@@ -80,17 +80,16 @@ One queue in the main process, after the [shared queue decision](../../../explor
 | --- | --- |
 | Gallery thumbnails, zoom, theater, page layout | Presentation only. An agent opens the file. |
 | Open a party page from a shortcut | Navigation. The agent reads the party instead. |
-| Notices and toasts | The tool answer carries the same facts. |
+| Notices and toasts | The tool answer carries the same facts. `get_map_queue` lists downloads that did not start until they do. The window alone knows those of a map that the user started by hand. |
 
 ## Open
 
 | Gap | Where it belongs |
 | --- | --- |
-| Install an AI skill from GitHub, import a skill file or ZIP, change which skills transcripts show | [Step 12](../PLAN.md). Saving a prompt works through `manage_ai_settings`. |
-| Read the AI credit history, cancel a pending credit reservation | [Step 12](../PLAN.md) |
-| Learn of a finished map, batch or scan without polling | [Step 15](../PLAN.md) |
 | Look up the parties of a download, or the links that still wait | Not in the window either. `get_party_item_details` answers it from the party side. |
-| Rename, merge or delete a party, change its kind | Not in the window either |
+| Merge or delete a party, change its kind | Not in the window either, by [decision](../../../explorations/mcp-agent-parity/decisions/2026-12-25-party-edits.md) |
+
+Closed on 2026-12-25: `rename_party` changes the name of a party. AI skills, credits and events have tools as well. See the [app actions](2026-12-25-app-actions.md).
 
 ## Limits
 

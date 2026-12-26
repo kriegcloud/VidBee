@@ -117,6 +117,7 @@
       "transcriptionProvider": "local",
       "cloudTranscriptionModelId": "qwen/qwen3-asr-1.7b",
       "downloadMirror": "auto"
-    }
+    },
+    "proxyHasSignIn": false
   }
 }

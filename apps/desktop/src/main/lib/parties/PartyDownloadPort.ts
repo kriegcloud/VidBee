@@ -1,7 +1,7 @@
 import type { FailureCause } from "@vidbee/downloader-core/DownloadFailure.model";
 import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
-import type { PartyFailure } from "../../../shared/Parties.model.js";
+import type { DownloadBatch, PartyFailure } from "../../../shared/Parties.model.js";
 import type { PartyServices } from "./PartyServices.js";
 /**
  * A category of a mapped profile.
@@ -75,6 +75,8 @@ export type Prepared = {
  */
 export type DownloadPort = {
   readonly begin?: () => void;
+  /** Hear that a batch entered another phase. It must not throw. */
+  readonly changed?: (batchId: string, phase: DownloadBatch["phase"]) => void;
   readonly prepare: (app: PartyServices, row: Candidate) => Effect.Effect<Prepared, PartyFailure>;
   readonly admit: (
     app: PartyServices,

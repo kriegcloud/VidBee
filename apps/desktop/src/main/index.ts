@@ -26,6 +26,8 @@ import { startFoundationTransport } from './legacy/foundation-boot'
 import { publishFoundationKernel } from './legacy/foundation-events'
 import { registerFoundationWindow } from './legacy/foundation-windows'
 import { registerAgentArtifactProtocol } from './lib/agent-artifacts'
+import { subscribeAgentEvents } from './lib/agent-events'
+import { aiStore } from './lib/ai-store'
 import { isAppQuitPrepared, isAppQuitting, prepareAppQuit } from './lib/app-quit'
 import {
   AUTH_PROTOCOL,
@@ -44,6 +46,7 @@ import {
   LOG_IPC_INTERVAL_MS,
   PROGRESS_IPC_INTERVAL_MS
 } from './lib/ipc-coalescer'
+import { recordDesktopEvent, startDesktopEventLog } from './lib/legacy/DesktopEventLog.entry'
 import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
 import { resumeFailedGroups, startFailurePause } from './lib/legacy/FailurePause.driver'
 import { onlyFansRecovery } from './lib/legacy/OnlyFansRecovery.entry'
@@ -56,6 +59,7 @@ import {
   installPrivilegedSchemeCollector,
   TRUSTWORTHY_CUSTOM_ORIGINS
 } from './lib/privileged-schemes'
+import { getDesktopTaskQueueRef } from './lib/queue-ref'
 import { deferAppQuitIfNeeded } from './lib/quit-confirmation-host'
 import { createRendererConsoleLogGate } from './lib/renderer-console-log'
 import { retryOptions } from './lib/retry-options'
@@ -443,6 +447,7 @@ const handleDeepLinkUrl = (rawUrl: string): void => {
   const appAction = parseAppActionDeepLink(rawUrl)
   if (appAction === 'credits') {
     pendingCreditRefresh = true
+    recordDesktopEvent({ kind: 'creditsChanged' })
     activateMainWindow()
     flushPendingCreditRefresh()
     return
@@ -461,7 +466,9 @@ const handleDeepLinkUrl = (rawUrl: string): void => {
     log.warn('Ignored unsupported deep link:', rawUrl)
     return
   }
-  if (settingsManager.get('oneClickDownload')) {
+  const oneClick = settingsManager.get('oneClickDownload')
+  recordDesktopEvent({ kind: 'deepLink', url: data.url, type: data.type, oneClick })
+  if (oneClick) {
     queueOneClickDownload(data)
     return
   }
@@ -521,6 +528,12 @@ const flushPendingMediaImports = async (): Promise<void> => {
   try {
     await startDesktopTaskQueue()
     const result = await importLocalMediaForTranscription(paths)
+    recordDesktopEvent({
+      kind: 'mediaOpened',
+      taskIds: result.imported.slice(0, 20).map((item) => item.downloadId),
+      accepted: result.imported.length,
+      rejected: result.rejected.length
+    })
     sendToRenderer('media:imported', result)
   } catch (error) {
     log.warn('Failed to import dropped local media:', error)
@@ -542,6 +555,7 @@ subscriptionHost.installDesktopSubscriptionBinding?.(subscriptionApp.makeDesktop
 const { getDesktopSubscriptions, listDesktopSubscriptionsSnapshot } = subscriptionHost
 
 getDesktopSubscriptions().on('changed', () => {
+  recordDesktopEvent({ kind: 'subscriptionsChanged' })
   void listDesktopSubscriptionsSnapshot()
     .then((snapshot) => sendToRenderer('subscriptions:updated', snapshot))
     .catch((err) => log.warn('Failed to broadcast subscriptions:updated:', err))
@@ -877,10 +891,16 @@ const flushPendingOneClickDownloads = (): void => {
   }
 }
 
+let engineState: YtDlpKernelStatus['state'] | undefined
+
 /**
  * Broadcast kernel state and unlock downloads exactly once after local readiness.
  */
 const handleYtDlpKernelStatus = (status: YtDlpKernelStatus): void => {
+  if (status.state !== engineState) {
+    engineState = status.state
+    recordDesktopEvent({ kind: 'engineChanged', state: status.state })
+  }
   sendToRenderer('ytdlp-kernel:status', status)
   if (status.ready && !isYtdlpReady) {
     isYtdlpReady = true
@@ -1187,6 +1207,11 @@ app.whenReady().then(async () => {
     }
     startAutoTranscription()
     subscribeTranscriptBroadcasts()
+    startDesktopEventLog({
+      queue: (listener) => getDesktopTaskQueueRef().subscribe(listener),
+      agent: subscribeAgentEvents,
+      aiSettings: (listener) => aiStore.subscribe(listener)
+    })
     startIdleMinimalModelFill()
     isTaskQueueReady = true
     if (desktopSubscriptions !== undefined) {

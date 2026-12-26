@@ -106,6 +106,14 @@ of the map instead, and cancelling the request cancels the map. OnlyFans and Fan
 use `list_browser_profiles`, `browser_profile_command` (get/open/map/stop) and
 `download_browser_profile`; login remains in their dedicated Desktop browser
 sessions and mapped locked/DRM states retain the existing download restrictions.
+For OnlyFans, `get_onlyfans_files` checks which mapped items are really on disk
+and `manage_onlyfans_files` downloads items that were never saved or restores
+items whose file is gone. With `all=true` it takes what is mapped at that moment, at
+most 10,000 items, and `remaining` counts the others. A selection sent during a map
+waits for the browser and starts by itself. Follow it by `requestId`, or cancel it
+while it waits. With
+`newOnly=true`, `download_browser_profile` leaves out items whose file was deleted
+later.
 
 Use `inspect_social_media` and `download_social_media` for supported X, Reddit and
 TikTok collections, including media/date/post filters. Other gallery-dl URLs use
@@ -171,6 +179,22 @@ paused batch or `retry` to try failed downloads again.
 A batch pauses with the reason `repeated` after five posts of one site failed in
 a row for the same reason, for example a browser check. Read the error of a
 failed post with `get_task`, solve it with the user, then use `retry`.
+
+## Download groups that stopped
+
+`list_download_groups` returns the groups of the Download page. A group with
+`problems` failed several times in a row and waits. Solve the cause with the
+user, then call `manage_task` with `action` set to `resume` and the `groupId`. To
+try failed downloads again, use `retry` with `groupId` or a list of `ids`.
+
+## Learn what changed
+
+Call `get_desktop_events` without `after` to get the latest events and a cursor
+in `next`. Pass it unchanged as `after` in the next call to read only what
+changed since. The
+answer comes at once, so ask again when you need to know, not in a tight loop. A
+`gap` means that events were lost, for example after a restart. It names the
+tools that read the present state.
 
 ## Design servers in this repository
 

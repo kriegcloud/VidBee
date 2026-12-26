@@ -42,6 +42,8 @@ const COPY_AUDIO_CODECS = new Set(['aac', 'mp3'])
 const logger = scopedLoggers.engine
 
 let activeExport: AbortController | null = null
+/** The progress of the ffmpeg run that writes a video now. Every export runs through runExportFfmpeg. */
+let activeProgress: VideoExportProgress | null = null
 let publishProgress: ((windowId: number, payload: VideoExportProgress) => void) | undefined
 let selected:
   | {
@@ -69,6 +71,9 @@ export const installVideoSubtitleExportOperations = (
     }
   }
 }
+
+/** Read how far the current export is, or null while none runs. */
+export const getVideoSubtitleExportProgress = (): VideoExportProgress | null => activeProgress
 
 /**
  * Ask ffmpeg to stop the in-flight video export, if one is running.
@@ -261,8 +266,10 @@ export const runExportFfmpeg = (
   args: string[],
   durationMs: number,
   signal: AbortSignal
-): Promise<void> =>
-  new Promise((resolve, reject) => {
+): Promise<void> => {
+  const progress: VideoExportProgress = { percent: durationMs > 0 ? 0 : null }
+  activeProgress = progress
+  return new Promise<void>((resolve, reject) => {
     const child = spawn(ffmpegPath, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       ...backgroundChildSpawnOptions()
@@ -281,7 +288,8 @@ export const runExportFfmpeg = (
     child.stdout?.on('data', (chunk: Buffer) => {
       const elapsed = parseFfmpegOutTimeMs(chunk.toString('utf8'))
       if (elapsed !== null) {
-        broadcastProgress({ percent: progressPercent(elapsed, durationMs) })
+        progress.percent = progressPercent(elapsed, durationMs)
+        broadcastProgress({ percent: progress.percent })
       }
     })
     child.stderr?.on('data', (chunk: Buffer) => {
@@ -313,7 +321,13 @@ export const runExportFfmpeg = (
       const reason = nextSignal ? `signal ${nextSignal}` : `code ${code}`
       reject(new Error(detail || `ffmpeg exited with ${reason}`))
     })
+  }).finally(() => {
+    // A newer export may have replaced this one already.
+    if (activeProgress === progress) {
+      activeProgress = null
+    }
   })
+}
 
 /**
  * Tell every renderer window how far the export has progressed.

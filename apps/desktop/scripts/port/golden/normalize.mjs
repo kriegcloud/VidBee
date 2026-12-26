@@ -76,6 +76,10 @@ export function normalize(value, roots = []) {
         // The ffmpeg binary is downloaded at setup time, so its build id differs per build.
         result = result.replace(/^ffmpeg version \S+/, 'ffmpeg version <ffmpeg-build>')
       }
+      if (key === 'next') {
+        // How far the event log has come depends on the timing of the start.
+        result = result.replace(/^(<id:\d+>)\.\d+$/, '$1.<position>')
+      }
       result = result.replace(/Bearer [a-f0-9]{64}/g, 'Bearer <token>')
       if (key === 'groupKey' && /^127\.0\.0\.1:\d+$/.test(result)) {
         result = '127.0.0.1:<port>'
@@ -123,6 +127,22 @@ export function normalize(value, roots = []) {
             },
             recommended: '<machine-dependent>'
           },
+          key,
+          location
+        )
+      }
+      // The app status names the system and the runtimes the app was built with. A system update or a
+      // new Electron release changes them without any change to the tool.
+      if ('electronVersion' in entry && entry.electronVersion !== '<electronVersion>') {
+        return walk(
+          Object.fromEntries(
+            Object.entries(entry).map(([field, item]) => [
+              field,
+              /^(osVersion|electronVersion|chromiumVersion|nodeVersion)$/.test(field)
+                ? `<${field}>`
+                : item
+            ])
+          ),
           key,
           location
         )

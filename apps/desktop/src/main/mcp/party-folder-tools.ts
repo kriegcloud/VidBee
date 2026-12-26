@@ -11,13 +11,16 @@ const { partyId } = requests.Folders.fields
 /** Why the folder of one account can be refused. A folder is kept per site and name, not per account. */
 export const sharedName =
   'An account of another party has the same name on this site, so the folder would apply to both.'
+/** Only the name an account has now decides where files go, so a retired account counts as missing here. */
+export const formerName =
+  'An id is out of date, or accountId is not linked to this party, or it is a former name (standing=historical in list_party_profiles). Restore a former name first with preview_party_accounts action=restore and apply_party_accounts.'
 /** SetFolder is a union; MCP needs an object root, so both actions share one struct. */
 const folderInput = S.Struct({
   partyId,
   accountId: S.optionalKey(
     partyId.annotate({
       description:
-        'A linked account of the party, from list_party_profiles. Changes the folder of this account instead of the folder of the party.'
+        'A live linked account of the party, from list_party_profiles. Changes the folder of this account instead of the folder of the party.'
     })
   ),
   action: S.Literals(['set', 'clear']),
@@ -75,7 +78,7 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
     defineMcpSchemaTool(
       'set_party_folder',
       [
-        'Set or clear the folder for new downloads of a party (partyId from find_parties), or of one linked account with accountId (from list_party_profiles).',
+        'Set or clear the folder for new downloads of a party (partyId from find_parties), or of one live linked account with accountId (from list_party_profiles; a former name with standing=historical is refused until it is restored).',
         'A party folder takes the place of the general download folder and keeps the usual subfolders of each site. An account folder always wins and receives the files directly; its change is refused while another party has an account with the same name on that site. A missing folder is created. The window asks with a folder dialog; here directory replaces it.',
         "The folder applies to every download of the party's linked accounts that starts from now on, queued ones and retries included. A download that was given a folder of its own keeps it only outside the general folder; a folder inside the general folder moves below the party folder.",
         'A single post link counts only if its address names a linked account, or if a finished mapping of that account lists the post and the party library was opened since VidBeep started, which this call does. For any other link use add_party_links.',
@@ -95,7 +98,8 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
             .pipe(Effect.provideService(PartyChosenPath, Option.fromUndefinedOr(directory))),
           signal,
           {
-            claimed: `${sharedName} Nothing was changed. The folder of the whole party does not replace it: while both parties hold the name, a download that names this account follows neither party's folder. Only downloads started from the party follow its folder, unless the account has one already. To free the name, join the two accounts or unlink one of them with preview_party_accounts.`
+            claimed: `${sharedName} Nothing was changed. The folder of the whole party does not replace it: while both parties hold the name, a download that names this account follows neither party's folder. Only downloads started from the party follow its folder, unless the account has one already. To free the name, join the two accounts or unlink one of them with preview_party_accounts.`,
+            missing: `${formerName} Nothing was changed.`
           }
         )
     ),

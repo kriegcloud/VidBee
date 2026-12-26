@@ -151,6 +151,21 @@ export async function runPartyCases({ mcp, call }) {
   await call('unknown-run', 'control_map_queue', { action: 'cancel', runId: 'golden-unknown' })
   await settle(mcp)
   await call('after-journey', 'get_party_status')
+  await runPartyRenameCases(call, partyId, create)
+}
+
+/** Rename the party, repeat and undo the call, and refuse a caller that knows an older name. */
+async function runPartyRenameCases(call, partyId, create) {
+  const rename = { partyId, name: 'Golden Renamed Party', expectedName: create.name }
+  await call('rename', 'rename_party', rename)
+  await call('replay', 'rename_party', rename)
+  await call('conflict', 'rename_party', { ...rename, name: 'Golden Other Party' })
+  await call('empty-name', 'rename_party', { ...rename, name: ' ' })
+  await call('unknown', 'rename_party', { ...rename, partyId: 'golden-unknown' })
+  await call('renamed', 'find_parties', { search: rename.name })
+  await call('former-name', 'find_parties', { search: create.name })
+  await call('renamed', 'create_party', create)
+  await call('undo', 'rename_party', { partyId, name: create.name, expectedName: rename.name })
 }
 
 /** Give the party a folder of its own, read it back and return to the general folder. */

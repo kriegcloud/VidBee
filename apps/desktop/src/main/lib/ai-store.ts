@@ -56,7 +56,7 @@ interface StoredAiState {
 
 const log = scopedLoggers.ai
 
-const PRESET_NAMES: Record<AiProviderPresetId, string> = {
+export const PRESET_NAMES: Record<AiProviderPresetId, string> = {
   alibaba: 'Alibaba Cloud',
   anthropic: 'Anthropic',
   azure: 'Azure',
@@ -185,7 +185,7 @@ class AiStore {
   }
 
   /** Refresh all settings consumers for both saved preferences and external skill edits. */
-  private notifySettingsChanged(): void {
+  notifySettingsChanged(): void {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
         window.webContents.send('ai:settings-changed')
@@ -594,6 +594,20 @@ class AiStore {
    */
   getPrompt(name: string): AiPrompt | undefined {
     return this.readState().prompts.find((prompt) => prompt.name === name)
+  }
+
+  /** Create a personal copy of an official skill, retaining its complete supporting resources. */
+  customizeSkill(name: string): AiPrompt {
+    const skill = this.getPrompt(name)
+    if (!skill?.isPreset) {
+      throw new Error('Unknown built-in skill')
+    }
+    return this.upsertPrompt({
+      previousName: name,
+      name,
+      description: skill.description,
+      content: skill.content
+    })
   }
 
   /** Toggle transcript auto-run without changing manual skill availability or instructions. */

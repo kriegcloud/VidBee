@@ -8,7 +8,31 @@
           "$jsonText": {
             "result": {
               "id": "ai-transcripts",
-              "shouldPrompt": false
+              "shouldPrompt": false,
+              "title": "What's New",
+              "description": "Download, transcribe locally, and ask AI—all in one app.",
+              "features": [
+                {
+                  "id": "transcript",
+                  "title": "Automatic video transcripts",
+                  "description": "When a download finishes, VidBeep automatically generates a transcript for the video on this computer. Nothing is uploaded."
+                },
+                {
+                  "id": "speakers",
+                  "title": "Speaker labels",
+                  "description": "See who said what, then jump to that moment in the video."
+                },
+                {
+                  "id": "summary",
+                  "title": "Ask AI about any transcript",
+                  "description": "Summarize, translate, generate FAQs or mind maps, and run your own skills with the AI provider you choose."
+                },
+                {
+                  "id": "localFiles",
+                  "title": "Transcribe any file",
+                  "description": "Drop a local audio or video file into Transcripts. Export text, subtitles, or a captioned video."
+                }
+              ]
             }
           }
         }
@@ -17,7 +41,31 @@
     "structuredContent": {
       "result": {
         "id": "ai-transcripts",
-        "shouldPrompt": false
+        "shouldPrompt": false,
+        "title": "What's New",
+        "description": "Download, transcribe locally, and ask AI—all in one app.",
+        "features": [
+          {
+            "id": "transcript",
+            "title": "Automatic video transcripts",
+            "description": "When a download finishes, VidBeep automatically generates a transcript for the video on this computer. Nothing is uploaded."
+          },
+          {
+            "id": "speakers",
+            "title": "Speaker labels",
+            "description": "See who said what, then jump to that moment in the video."
+          },
+          {
+            "id": "summary",
+            "title": "Ask AI about any transcript",
+            "description": "Summarize, translate, generate FAQs or mind maps, and run your own skills with the AI provider you choose."
+          },
+          {
+            "id": "localFiles",
+            "title": "Transcribe any file",
+            "description": "Drop a local audio or video file into Transcripts. Export text, subtitles, or a captioned video."
+          }
+        ]
       }
     }
   }

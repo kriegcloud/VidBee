@@ -9,6 +9,10 @@
             "result": {
               "version": "2.4.0",
               "platform": "linux",
+              "osVersion": "<osVersion>",
+              "electronVersion": "<electronVersion>",
+              "chromiumVersion": "<chromiumVersion>",
+              "nodeVersion": "<nodeVersion>",
               "ytDlp": {
                 "error": null,
                 "nodeVersion": "22.23.4",
@@ -67,6 +71,10 @@
       "result": {
         "version": "2.4.0",
         "platform": "linux",
+        "osVersion": "<osVersion>",
+        "electronVersion": "<electronVersion>",
+        "chromiumVersion": "<chromiumVersion>",
+        "nodeVersion": "<nodeVersion>",
         "ytDlp": {
           "error": null,
           "nodeVersion": "22.23.4",

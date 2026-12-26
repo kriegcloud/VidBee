@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { troubleshootMessage } from "../../../../shared/TroubleshootMessage.model.js";
 
 /**
  * Browser-safe ports the troubleshoot button calls after lane I binds clients.
@@ -29,7 +30,7 @@ export const runDownloadTroubleshoot = Effect.fn("runDownloadTroubleshoot")(func
   readonly onNavigate: (threadId: string) => Effect.Effect<void, never>;
 }) {
   const thread = yield* input.createThread(input.workspaceDownloadId);
-  const text = `$diagnose-task ${input.diagnoseText}`;
+  const text = troubleshootMessage(input.diagnoseText);
   yield* input.sendMessage({
     downloadId: input.workspaceDownloadId,
     promptId: input.chatPromptId,

@@ -1,13 +1,18 @@
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { type TranslationDictionary, translationResources } from '@vidbee/i18n'
+import { normalizeLanguageCode } from '@vidbee/i18n/languages'
+import { removeSignIns, sanitizeOutput } from '@vidbee/task-queue-legacy'
 import type { ModelStatus } from '@vidbee/transcription'
 import { ASR_TIER_IDS } from '@vidbee/transcription/asr'
 import { AsrTierId } from '@vidbee/transcription/Literal.model'
+import * as Arr from 'effect/Array'
 import * as S from 'effect/Schema'
 import { z } from 'zod'
 import {
   buildExportUnits,
   buildTranscriptExportText,
+  buildVideoSubtitleExportFileName,
   type TranscriptExportGrouping,
   type TranscriptExportStyle
 } from '../../compatibility/shared/transcript-export'
@@ -19,9 +24,14 @@ import {
 } from '../../shared/subtitle-export'
 import { manageAgentAsr, updateAgentSettings } from '../lib/agent-capability-host'
 import { createAgentTask } from '../lib/agent-management-host'
-import { cancelVideoSubtitleExport, exportVideoWithSubtitles } from '../lib/export-video-subtitles'
+import {
+  cancelVideoSubtitleExport,
+  exportVideoWithSubtitles,
+  getVideoSubtitleExportProgress
+} from '../lib/export-video-subtitles'
+import { historyManager } from '../lib/history-manager'
 import { libraryExportPath } from '../lib/library-export'
-import { broadcastSettingsChanged } from '../lib/settings-host'
+import { withVideoSourceLink } from '../lib/markdown-pdf'
 import {
   broadcastTranscript,
   cancelAsrTier,
@@ -50,6 +60,7 @@ import {
   updateTranscriptSegment,
   upgradeAndRetranscribe
 } from '../lib/transcript-host'
+import { settingsManager } from '../settings.compatibility'
 import {
   type DesktopMcpTool,
   defineMcpSchemaTool,
@@ -97,6 +108,26 @@ function requireTranscript(downloadId: string) {
   return snapshot.record
 }
 
+/** The words of the export dialog in the language of the app. */
+function exportWords() {
+  const language = normalizeLanguageCode(settingsManager.get('language'))
+  const bundle: { translation?: TranslationDictionary } =
+    translationResources[language] ?? translationResources.en
+  const words = bundle.translation?.transcript
+  return {
+    unknownSpeaker: words?.unknownSpeaker ?? 'Unknown speaker',
+    sourceUrl: words?.info.url ?? 'Source URL'
+  }
+}
+
+/** Saved Markdown ends with the page of the video, as a file saved in the window does. */
+async function withSourcePage(content: string, downloadId: string) {
+  const url = (await historyManager.getHistoryById(downloadId))?.url
+  return url
+    ? withVideoSourceLink(content, { url: removeSignIns(url), label: exportWords().sourceUrl })
+    : content
+}
+
 /** Format bounded transcript content using the same SubRip clock as Desktop exports. */
 function exportText(
   record: ReturnType<typeof requireTranscript>,
@@ -119,12 +150,17 @@ function exportText(
   if (format === 'vtt') {
     return buildVttDocument(buildExportUnits(segments, options.grouping))
   }
+  const { unknownSpeaker } = exportWords()
   return buildTranscriptExportText({
     ...options,
     format,
     segments,
     resolveSpeaker: (speakerId) =>
-      record.speakers.find((speaker) => speaker.id === speakerId)?.displayName ?? 'Speaker'
+      (speakerId
+        ? record.speakers.find(
+            (speaker) => speaker.id === speakerId || speaker.speakerKey === speakerId
+          )?.displayName
+        : undefined) ?? unknownSpeaker
   })
 }
 
@@ -157,11 +193,17 @@ async function prepareTranscript(downloadId: string, signal: AbortSignal) {
   return { downloadId, listState: current.listState, transcriptId: current.transcriptId }
 }
 
-// Never pass provider metadata, download URLs or raw diagnostics through the new tools.
+// Never pass provider metadata or download URLs of a model through the new tools.
 async function modelState(operation: Promise<ModelStatus>) {
   const { ready, version, bytes, tiers, pendingTiers } = await operation
   return { ready, version, bytes, tiers, pendingTiers }
 }
+
+/** The reason that the window shows, without sign-ins and cut before a long diagnostic log. */
+const failureReason = (error: unknown) =>
+  sanitizeOutput(error instanceof Error ? error.message : String(error))
+    .trim()
+    .slice(0, 1000)
 
 function safeTranscriptTool(tool: DesktopMcpTool): DesktopMcpTool {
   return {
@@ -169,12 +211,28 @@ function safeTranscriptTool(tool: DesktopMcpTool): DesktopMcpTool {
     async execute(input, signal) {
       try {
         return await tool.execute(input, signal)
-      } catch {
+      } catch (error) {
         signal.throwIfAborted()
-        throw new Error(`${tool.definition.name} failed. Check arguments and Desktop state.`)
+        throw new Error(
+          `${tool.definition.name} failed: ${failureReason(error) || 'no reason was given. Read get_app_status and get_transcription_model_prep.'}`
+        )
       }
     }
   }
+}
+
+/** Retry one after the other, as the selection menu does. One that cannot start does not stop the rest. */
+async function retryTranscripts(downloadIds: readonly string[], signal: AbortSignal) {
+  const items: object[] = []
+  for (const downloadId of Arr.dedupe(downloadIds)) {
+    signal.throwIfAborted()
+    try {
+      items.push({ downloadId, ...transcriptStatus(await retryTranscription(downloadId)) })
+    } catch (error) {
+      items.push({ downloadId, error: failureReason(error) })
+    }
+  }
+  return { items }
 }
 
 function transcriptOperations() {
@@ -264,11 +322,9 @@ function transcriptOperations() {
       'set_asr_tier',
       'Ensure the tier is ready, downloading if needed, then select it and switch transcription to local.',
       S.Struct({ tier: AsrTierId }),
-      async ({ tier }, signal) => {
+      ({ tier }, signal) => {
         signal.throwIfAborted()
-        const status = await modelState(setActiveAsrTier(tier))
-        broadcastSettingsChanged()
-        return status
+        return modelState(setActiveAsrTier(tier))
       },
       { openWorldHint: true }
     ),
@@ -281,6 +337,16 @@ function transcriptOperations() {
         return modelState(cancelAsrTier(tier))
       },
       { destructiveHint: true }
+    ),
+    defineMcpSchemaTool(
+      'get_subtitled_video_export',
+      'Read how far the current subtitle video export is, whether export_subtitled_video or the window started it. running is false when none runs. percent is null while the length of the video is unknown. The result of the export itself comes from export_subtitled_video. Stop it with cancel_subtitled_video_export.',
+      empty,
+      () => {
+        const progress = getVideoSubtitleExportProgress()
+        return { running: progress !== null, percent: progress?.percent ?? null }
+      },
+      read
     ),
     defineMcpSchemaTool(
       'cancel_subtitled_video_export',
@@ -358,7 +424,7 @@ export function createMcpTranscriptTools() {
     ),
     defineMcpTool(
       'start_transcription',
-      'Queue local transcription for a completed media download/import. force regenerates existing ASR; speakerCount can pin diarization. Returns admission; poll get_transcript for state.',
+      'Transcribe a completed media download or import with the speech recognition that is chosen in Settings: get_settings shows it as transcriptionProvider. local runs on this computer, needs its model and costs nothing. cloud uploads the sound to VidBeep Cloud and spends credits of the signed-in account: read the price per second with get_cloud_transcription_models, multiply it by the length of the media and ask the user first. force regenerates existing ASR and is charged again; speakerCount can pin diarization. Returns admission; poll get_transcript for state.',
       downloadIdSchema.extend({
         force: z.boolean().default(false),
         speakerCount: speakerCount.optional()
@@ -368,44 +434,60 @@ export function createMcpTranscriptTools() {
           await startTranscriptionForDownload(downloadId, force, undefined, count, {
             origin: 'agent'
           })
-        )
+        ),
+      { openWorldHint: true }
     ),
     defineMcpTool(
       'manage_transcription',
-      'Retry/cancel transcription, rediarize speakers, switch caption/ASR source, or upgrade the ASR tier and retranscribe. key, speakerCount or tier is required for the respective action.',
-      downloadIdSchema.extend({
+      'Retry/cancel transcription, rediarize speakers, switch caption/ASR source, or upgrade the ASR tier and retranscribe. key (from sources in get_transcript), speakerCount or tier is required for the respective action. retry takes downloadId, or downloadIds to retry several failed transcripts in one call; the result then has one entry for each, with error where one could not start. retry uses the speech recognition that is chosen in Settings now, so with transcriptionProvider=cloud it can spend credits: see start_transcription.',
+      z.object({
+        downloadId: mcpId.optional().describe('One download. Required for every action but retry.'),
+        downloadIds: z
+          .array(mcpId)
+          .min(1)
+          .max(100)
+          .optional()
+          .describe('Up to 100 downloads, only with action=retry and instead of downloadId.'),
         action: z.enum(['retry', 'cancel', 'rediarize', 'select_source', 'upgrade']),
         key: mcpId.optional(),
         speakerCount: speakerCount.optional(),
         tier: z.enum(ASR_TIER_IDS).optional()
       }),
-      async (input) => {
+      async ({ downloadIds, downloadId, ...input }, signal) => {
+        if (downloadIds) {
+          if (input.action !== 'retry' || downloadId !== undefined) {
+            throw new Error('downloadIds works only with action=retry and without downloadId.')
+          }
+          return retryTranscripts(downloadIds, signal)
+        }
+        if (downloadId === undefined) {
+          throw new Error('downloadId is required')
+        }
         switch (input.action) {
           case 'retry':
-            return transcriptStatus(await retryTranscription(input.downloadId))
+            return transcriptStatus(await retryTranscription(downloadId))
           case 'cancel':
-            return transcriptStatus(await cancelTranscription(input.downloadId))
+            return transcriptStatus(await cancelTranscription(downloadId))
           case 'rediarize':
             if (input.speakerCount === undefined) {
               throw new Error('speakerCount is required')
             }
-            return transcriptStatus(
-              await rediarizeTranscription(input.downloadId, input.speakerCount)
-            )
+            return transcriptStatus(await rediarizeTranscription(downloadId, input.speakerCount))
           case 'select_source':
             if (!input.key) {
               throw new Error('key is required')
             }
-            return transcriptStatus(await selectTranscriptSource(input.downloadId, input.key))
+            return transcriptStatus(await selectTranscriptSource(downloadId, input.key))
           case 'upgrade':
             if (!input.tier) {
               throw new Error('tier is required')
             }
-            return transcriptStatus(await upgradeAndRetranscribe(input.downloadId, input.tier))
+            return transcriptStatus(await upgradeAndRetranscribe(downloadId, input.tier))
           default:
             throw new Error('Unknown transcription action')
         }
-      }
+      },
+      { openWorldHint: true }
     ),
     defineMcpTool(
       'update_transcript_segment',
@@ -438,15 +520,18 @@ export function createMcpTranscriptTools() {
     ),
     defineMcpTool(
       'delete_transcript_segments',
-      'Delete explicitly identified captions from the selected source.',
-      downloadIdSchema.extend({ segmentIds: z.array(mcpId).min(1).max(500) }),
+      'Permanently delete captions from the selected source. This cannot be undone, so show the user the captions and ask first, then pass confirm=true. segmentIds are the ids of the items from get_transcript.',
+      downloadIdSchema.extend({
+        segmentIds: z.array(mcpId).min(1).max(500),
+        confirm: z.literal(true).describe('Must be true. The window asks the same question.')
+      }),
       ({ downloadId, segmentIds }) =>
         transcriptStatus(deleteTranscriptSegments(downloadId, segmentIds)),
       { destructiveHint: true }
     ),
     defineMcpTool(
       'export_transcript',
-      'Export the selected transcript using the detail page styles (transcript, subtitles, speaker segments, whisper), word/sentence grouping and timestamp option. Return paginated TXT/Markdown/SRT/VTT/JSON, or set saveToFile=true to save the complete output to an optional absolute directory or library/Exports. No dialogs or overwrites.',
+      'Export the selected transcript using the detail page styles (transcript, subtitles, speaker segments, whisper), word/sentence grouping and timestamp option. Return paginated TXT/Markdown/SRT/VTT/JSON, or set saveToFile=true to save the complete output to an optional absolute directory or library/Exports. No dialogs or overwrites. A saved Markdown file ends with the link to the page of the video, as in the window. A speaker without a name is called unknown in the language of the app.',
       downloadIdSchema.extend({
         format: exportFormat.default('txt'),
         offset: mcpOffset,
@@ -468,7 +553,8 @@ export function createMcpTranscriptTools() {
             format,
             directory
           )
-          const content = exportText(record, format, 0, record.segments.length, options)
+          const text = exportText(record, format, 0, record.segments.length, options)
+          const content = format === 'md' ? await withSourcePage(text, downloadId) : text
           await writeFile(file, content, { encoding: 'utf8', flag: 'wx' })
           return {
             path: file,
@@ -489,7 +575,7 @@ export function createMcpTranscriptTools() {
     ),
     defineMcpTool(
       'export_subtitled_video',
-      'Export a completed local video with the selected transcript: soft muxes selectable subtitles into MKV; hard burns captions into MP4. Choose word/sentence grouping and an absolute directory, or use the library Exports folder. Writes a unique file without dialogs. Wait for the result; concurrent exports are rejected.',
+      'Export a completed local video with the selected transcript: soft muxes selectable subtitles into MKV; hard burns captions into MP4. Choose word/sentence grouping and an absolute directory, or use the library Exports folder. The file is named by the title of the video, with a unique ending, and nothing is overwritten. Wait for the result, which can take as long as the video; meanwhile get_subtitled_video_export shows the progress. Concurrent exports are rejected.',
       downloadIdSchema.extend({
         mode: z.enum(['soft', 'hard']).default('soft'),
         grouping: z.enum(['none', 'words', 'sentences']).default('none'),
@@ -502,11 +588,13 @@ export function createMcpTranscriptTools() {
         }
         const units =
           grouping === 'none' ? record.segments : buildExportUnits(record.segments, grouping)
-        const outputPath = await libraryExportPath(
-          'subtitled',
-          mode === 'soft' ? 'mkv' : 'mp4',
-          directory
+        const fileName = path.parse(
+          buildVideoSubtitleExportFileName(
+            readTranscriptDetail(downloadId).title ?? 'transcript',
+            mode
+          )
         )
+        const outputPath = await libraryExportPath(fileName.name, fileName.ext.slice(1), directory)
         const result = await exportVideoWithSubtitles(
           {
             defaultFileName: path.basename(outputPath),
@@ -525,7 +613,11 @@ export function createMcpTranscriptTools() {
           throw new Error(result.message)
         }
         if (result.status === 'unavailable') {
-          throw new Error(result.reason)
+          throw new Error(
+            result.reason === 'audio-only'
+              ? 'This download has only sound, so there is no video to add subtitles to.'
+              : 'The video file is no longer at its place, or it is empty.'
+          )
         }
         return result
       }

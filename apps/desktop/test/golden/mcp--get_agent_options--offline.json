@@ -1,0 +1,52 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "models": [
+                {
+                  "value": "cloud",
+                  "label": "VidBee Cloud"
+                }
+              ],
+              "selected": "cloud",
+              "thinking": {
+                "levels": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "defaultLevel": "low",
+                "vision": false
+              }
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "models": [
+          {
+            "value": "cloud",
+            "label": "VidBee Cloud"
+          }
+        ],
+        "selected": "cloud",
+        "thinking": {
+          "levels": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "defaultLevel": "low",
+          "vision": false
+        }
+      }
+    }
+  }
+}

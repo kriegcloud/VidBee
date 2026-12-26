@@ -17,11 +17,14 @@ import { layerFromHooks } from "../src/scheduler/Scheduler.layer.js";
 import { layer as eventLayer } from "../src/TaskEvents.layer.js";
 import { TaskExecutor } from "../src/TaskExecutor.service.js";
 import { layerMemory } from "../src/TaskPersistence.layer.js";
+import { TaskPersistence } from "../src/TaskPersistence.service.js";
+import { HostFailure } from "../src/TaskQueue.errors.js";
 import { layer as queueLayer } from "../src/TaskQueue.layer.js";
 import { TaskQueue, TaskQueueHooks } from "../src/TaskQueue.service.js";
 import { layer as storeLayer } from "../src/TaskStore.layer.js";
 import type { ExecutorContext } from "../src/Executor.model.js";
 import type { ExecutorSink } from "../src/TaskExecutor.service.js";
+import type { PersistenceError } from "../src/TaskPersistence.service.js";
 
 const calls: string[] = [];
 const record = (name: string) =>
@@ -76,9 +79,23 @@ const executor = Layer.succeed(TaskExecutor, {
     };
   }),
 });
+let duringWrite: Effect.Effect<void, PersistenceError> | undefined;
+const persistence = Layer.effect(
+  TaskPersistence,
+  Effect.gen(function* () {
+    const memory = yield* TaskPersistence;
+    return TaskPersistence.of({
+      ...memory,
+      insertTask: Effect.fnUntraced(function* (task) {
+        if (duringWrite !== undefined) yield* duringWrite;
+        yield* memory.insertTask(task);
+      }),
+    });
+  })
+).pipe(Layer.provide(layerMemory));
 const edges = Layer.mergeAll(
   eventLayer,
-  layerMemory,
+  persistence,
   executor,
   watchdog,
   registry,
@@ -157,6 +174,92 @@ layer(testLayer, { buildPerTest: true })((it) => {
       yield* queue.cancel("foreign");
       yield* queue.removeFromHistory("foreign");
       expect((yield* queue.stats).running).toBe(0);
+      yield* queue.stop;
+    })
+  );
+  it.effect("a task that could not be saved does not stay in line", () =>
+    Effect.gen(function* () {
+      gate = undefined;
+      entered = undefined;
+      const queue = yield* TaskQueue;
+      yield* queue.start;
+      yield* queue.add({ id: "busy", input: { kind: "video", url: "https://example.com/busy" } });
+      // The regular check runs while the task is being saved, and then saving fails.
+      duringWrite = Effect.gen(function* () {
+        yield* queue.reconcileQueue.pipe(Effect.orDie);
+        return yield* HostFailure.make({ original: "disk full", legacyMessage: "disk full" });
+      });
+      const failed = yield* queue
+        .add({ id: "unsaved", input: { kind: "video", url: "https://example.com/unsaved" } })
+        .pipe(Effect.flip);
+      duringWrite = undefined;
+      expect(failed).toMatchObject({ legacyMessage: "disk full" });
+      const stats = yield* queue.stats;
+      expect(stats).toMatchObject({ running: 1, queued: 0 });
+      yield* queue.cancel("busy");
+      yield* queue.stop;
+    })
+  );
+  it.effect("a task does not start before it is saved", () =>
+    Effect.gen(function* () {
+      gate = undefined;
+      entered = undefined;
+      const queue = yield* TaskQueue;
+      const started: string[] = [];
+      yield* queue.start;
+      yield* queue.setMaxPerGroup("shop", 1);
+      duringStart = Effect.sync(() => {
+        started.push("start");
+      });
+      // A place is free, so the regular check could start the task while it is being saved.
+      duringWrite = Effect.gen(function* () {
+        yield* queue.reconcileQueue.pipe(Effect.orDie);
+        return yield* HostFailure.make({ original: "disk full", legacyMessage: "disk full" });
+      });
+      yield* queue
+        .add({ id: "unsaved", groupKey: "shop", input: { kind: "video", url: "https://example.com/unsaved" } })
+        .pipe(Effect.flip);
+      expect(started).toEqual([]);
+      const lost = yield* queue.get("unsaved");
+      expect(lost).toBeUndefined();
+      const stats = yield* queue.stats;
+      expect(stats).toMatchObject({ running: 0, queued: 0, perGroup: {} });
+      // The same check during a save that works: the task starts once, after the save.
+      duringWrite = Effect.gen(function* () {
+        yield* queue.reconcileQueue.pipe(Effect.orDie);
+        expect(started).toEqual([]);
+      });
+      yield* queue.add({ id: "saved", groupKey: "shop", input: { kind: "video", url: "https://example.com/saved" } });
+      duringWrite = undefined;
+      duringStart = undefined;
+      expect(started).toEqual(["start"]);
+      expect((yield* queue.get("saved"))?.status).toBe("running");
+      yield* queue.cancel("saved");
+      yield* queue.stop;
+    })
+  );
+  it.effect("the regular check starts a saved task whose request was interrupted", () =>
+    Effect.gen(function* () {
+      gate = undefined;
+      entered = undefined;
+      const queue = yield* TaskQueue;
+      yield* queue.start;
+      const saving = yield* Deferred.make<void>();
+      const mayFinish = yield* Deferred.make<void>();
+      duringWrite = Deferred.succeed(saving, undefined).pipe(Effect.andThen(Deferred.await(mayFinish)));
+      const adding = yield* queue
+        .add({ id: "left", input: { kind: "video", url: "https://example.com/left" } })
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(saving);
+      yield* Fiber.interrupt(adding);
+      duringWrite = undefined;
+      yield* queue.reconcileQueue;
+      expect((yield* queue.get("left"))?.status).toBe("queued");
+      yield* Deferred.succeed(mayFinish, undefined);
+      yield* Effect.yieldNow;
+      yield* queue.reconcileQueue;
+      expect((yield* queue.get("left"))?.status).toBe("running");
+      yield* queue.cancel("left");
       yield* queue.stop;
     })
   );

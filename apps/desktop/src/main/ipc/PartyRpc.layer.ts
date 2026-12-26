@@ -34,6 +34,7 @@ export const partyHandlers = PartyRpcs.toLayer(
     "Parties.Find": (input, { client }) => op.Find(input, client.id),
     "Parties.Get": (input, { client }) => op.Get(input, client.id),
     "Parties.Create": (input, { client }) => op.Create(input, client.id),
+    "Parties.Rename": (input, { client }) => op.Rename(input, client.id),
     "Parties.SetPortrait": (input, { client }) => op.SetPortrait(input, client.id),
     "Parties.Profiles": (input, { client }) => op.Profiles(input, client.id),
     "Parties.ResolveAccounts": (input, { client }) => op.ResolveAccounts(input, client.id),

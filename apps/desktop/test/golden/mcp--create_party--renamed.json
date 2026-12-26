@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Party conflict: requestId was already used for another party, or that party was renamed since. Look with find_parties before you create one with a new requestId. Present name: Golden Renamed Party (<id:1>)."
+      }
+    ],
+    "isError": true
+  }
+}

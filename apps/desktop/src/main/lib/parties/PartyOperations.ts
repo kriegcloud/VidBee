@@ -5,6 +5,8 @@ import type { PartyServices } from "./PartyServices.js";
 
 const library = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>) =>
   withPartyHost((host) => host.read(run));
+const edit = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>) =>
+  withPartyHost((host) => host.write(run));
 
 /**
  * The Parties method names, one per renderer RPC procedure and MCP tool.
@@ -51,7 +53,8 @@ export const partyOperations = {
     withPartyHost((host) => host.read((app) => Effect.sync(host.schedule).pipe(Effect.andThen(host.status(app))))),
   Find: (input: Request<"Find">, client: number) => library((app) => app.directory.find(client, input)),
   Get: (input: Request<"Get">, _client: number) => library((app) => app.directory.get(input.partyId)),
-  Create: (input: Request<"Create">, _client: number) => library((app) => app.directory.create(input)),
+  Create: (input: Request<"Create">, _client: number) => edit((app) => app.directory.create(input)),
+  Rename: (input: Request<"Rename">, _client: number) => edit((app) => app.directory.rename(input)),
   SetPortrait: (input: Request<"SetPortrait">, _client: number) => withPartyHost((host) => host.setPortrait(input)),
   Profiles: (input: Request<"Profiles">, client: number) => library((app) => app.directory.profiles(client, input)),
   ResolveAccounts: (input: Request<"ResolveAccounts">, _client: number) =>
@@ -71,11 +74,11 @@ export const partyOperations = {
   ResolveSources: (input: Request<"ResolveSources">, _client: number) =>
     library((app) => app.library.resolveSources(input)),
   LinkMedia: (input: Request<"LinkMedia">, _client: number) => withPartyHost((host) => host.linkMedia(input)),
-  UnlinkMedia: (input: Request<"UnlinkMedia">, _client: number) => library((app) => app.links.unlink(input)),
-  Verify: (input: Request<"Verify">, _client: number) => library((app) => app.media.verify(input)),
-  Judge: (input: Request<"Judge">, _client: number) => library((app) => app.media.judge(input)),
-  SetReference: (input: Request<"SetReference">, _client: number) => library((app) => app.media.reference(input)),
-  SetExcluded: (input: Request<"SetExcluded">, _client: number) => library((app) => app.media.exclude(input)),
+  UnlinkMedia: (input: Request<"UnlinkMedia">, _client: number) => edit((app) => app.links.unlink(input)),
+  Verify: (input: Request<"Verify">, _client: number) => edit((app) => app.media.verify(input)),
+  Judge: (input: Request<"Judge">, _client: number) => edit((app) => app.media.judge(input)),
+  SetReference: (input: Request<"SetReference">, _client: number) => edit((app) => app.media.reference(input)),
+  SetExcluded: (input: Request<"SetExcluded">, _client: number) => edit((app) => app.media.exclude(input)),
   Exclusions: (input: Request<"Exclusions">, client: number) =>
     library((app) => app.library.gallery(client, input, "exclusions")),
   Unavailable: (input: Request<"Unavailable">, client: number) =>

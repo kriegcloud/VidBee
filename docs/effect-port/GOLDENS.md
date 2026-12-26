@@ -107,6 +107,11 @@ branch and kept the old value. By the owner's ruling of 2026-12-03, their
 `ytDlpVersion` fields were changed to `2026.11.23`, the same mechanical edit
 `17121951` made, and nothing else in them changed.
 
+By the owner's decision of 2026-12-25, 53 values in 16 Downloads documents follow
+the answers that agents get since then (PLAN.md "Amendments (2026-12-25, answers
+for agents)"). They were edited by hand as well, because the recorder accepts only
+the phase-start package. Everything else in these documents is as recorded.
+
 `transcription/cancel-active` cancels the long transcription while it is
 recognizing. Until the phase 9.1 close-out, its "active recognizing" wait did not
 gate anything. While a running task has no worker stage yet, the transcript list
