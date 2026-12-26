@@ -22,6 +22,8 @@
    `[test-slot] waiting` is normal: let it wait. Start a new heavy `node --test`,
    Turbo or build stage with `node scripts/test-slot.mjs <command>`, and pass
    `--test-concurrency` to `node --test`. Vitest takes a slot by itself.
+   `bun run gate` runs the source steps of `ci.yml` on the committed head and prints
+   a receipt; `bun run gate --post <pr>` posts it. It does not cover packaged builds.
 9. Keep behavior and legacy signatures/initialization unchanged during a port.
    Do not launch, stop or signal the owner's running application or touch its
    live profile. Report local proof separately from packaged/golden proof.
