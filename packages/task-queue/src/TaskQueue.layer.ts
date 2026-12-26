@@ -83,6 +83,8 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
   const starting = MutableHashMap.empty<string, { suspended: boolean; fiberId: number | undefined }>();
   const finished = MutableHashMap.empty<string, Deferred.Deferred<void>>();
   const pendingAdmissions = MutableHashMap.empty<string, Deferred.Deferred<void, QueueError>>();
+  // Tasks whose first save has not ended. Unlike `pendingAdmissions` it is set before the save starts.
+  const saving = MutableHashSet.empty<string>();
   const progressLastWrite = MutableHashMap.empty<string, number>();
   const progressDirty = MutableHashMap.empty<string, T.TaskProgress>();
   const pendingPause = MutableHashMap.empty<string, string>();
@@ -599,24 +601,16 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       updatedAt: now,
     };
     yield* store.insert(task);
+    MutableHashSet.add(saving, id);
     const pending = yield* Deferred.make<void, QueueError>();
     const write = yield* persist.insertTask(task).pipe(
-      Effect.tapError((error) => Deferred.fail(pending, error)),
+      Effect.tapError((error) => Deferred.fail(pending, error).pipe(Effect.andThen(store.remove(id)))),
       Effect.tap(() => Deferred.succeed(pending, undefined)),
+      Effect.ensuring(Effect.sync(() => MutableHashSet.remove(saving, id))),
       Effect.forkIn(scope, { startImmediately: true })
     );
     MutableHashMap.set(pendingAdmissions, id, pending);
-    yield* Fiber.join(write).pipe(
-      Effect.catch(
-        Effect.fnUntraced(function* (error) {
-          yield* store.remove(id);
-          // The regular check may have put the task in line while it was being saved.
-          yield* scheduler.dequeue(id);
-          return yield* error;
-        })
-      ),
-      Effect.ensuring(Effect.sync(() => MutableHashMap.remove(pendingAdmissions, id)))
-    );
+    yield* Fiber.join(write).pipe(Effect.ensuring(Effect.sync(() => MutableHashMap.remove(pendingAdmissions, id))));
     yield* bus.emit({ type: "transition", taskId: id, from: null, to: "queued", reason: null, attempt: 0, at: now });
     yield* bus.emit({ type: "snapshot-changed", taskId: id, task, at: now });
     yield* scheduler.enqueue(id, task.priority);
@@ -772,7 +766,9 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
         )
       );
       const queued = yield* store.list({ limit: 1000, status: "queued" });
-      for (const task of queued.tasks) yield* scheduler.ensureEnqueued(task.id, task.priority);
+      // `add` puts a task in line itself once it is saved.
+      const saved = A.filter(queued.tasks, (task) => !MutableHashSet.has(saving, task.id));
+      for (const task of saved) yield* scheduler.ensureEnqueued(task.id, task.priority);
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
