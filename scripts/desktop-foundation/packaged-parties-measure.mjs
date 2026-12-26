@@ -71,61 +71,10 @@ async function seed() {
     // Preserve the legacy v3/v4 seeds for reproducing earlier measurements.
     const version = process.argv[3] === '--schema-current' ? schema.schemaVersion :
       process.argv[3] === '--schema-v4' ? 4 : 3
-    if (version >= 4) {
-      assert(Array.isArray(schema.fourthSchema))
+    if (version === schema.schemaVersion) {
+      for (const ddl of schema.migrationStatements({ current: 3, preview: false })) db.exec(ddl)
+    } else if (version === 4) {
       for (const ddl of schema.fourthSchema) db.exec(ddl)
-    }
-    if (version >= 5) {
-      assert(Array.isArray(schema.fifthSchema))
-      for (const ddl of schema.fifthSchema) db.exec(ddl)
-    }
-    if (version >= 6) {
-      assert(Array.isArray(schema.sixthSchema))
-      for (const ddl of schema.sixthSchema) db.exec(ddl)
-    }
-    if (version >= 7) {
-      assert(Array.isArray(schema.seventhSchema))
-      for (const ddl of schema.seventhSchema) db.exec(ddl)
-    }
-    if (version >= 8) {
-      assert(Array.isArray(schema.eighthSchema))
-      for (const ddl of schema.eighthSchema) db.exec(ddl)
-    }
-    if (version >= 9) {
-      assert(Array.isArray(schema.ninthSchema))
-      for (const ddl of schema.ninthSchema) db.exec(ddl)
-    }
-    if (version >= 10) {
-      assert(Array.isArray(schema.tenthSchema))
-      for (const ddl of schema.tenthSchema) db.exec(ddl)
-    }
-    if (version >= 11) {
-      assert(Array.isArray(schema.eleventhSchema))
-      for (const ddl of schema.eleventhSchema) db.exec(ddl)
-    }
-    if (version >= 12) {
-      assert(Array.isArray(schema.twelfthSchema))
-      for (const ddl of schema.twelfthSchema) db.exec(ddl)
-    }
-    if (version >= 13) {
-      assert(Array.isArray(schema.thirteenthSchema))
-      for (const ddl of schema.thirteenthSchema) db.exec(ddl)
-    }
-    if (version >= 14) {
-      assert(Array.isArray(schema.fourteenthSchema))
-      for (const ddl of schema.fourteenthSchema) db.exec(ddl)
-    }
-    if (version >= 15) {
-      assert(Array.isArray(schema.fifteenthSchema))
-      for (const ddl of schema.fifteenthSchema) db.exec(ddl)
-    }
-    if (version >= 16) {
-      assert(Array.isArray(schema.sixteenthSchema))
-      for (const ddl of schema.sixteenthSchema) db.exec(ddl)
-    }
-    if (version >= 17) {
-      assert(Array.isArray(schema.seventeenthSchema))
-      for (const ddl of schema.seventeenthSchema) db.exec(ddl)
     }
     db.exec('COMMIT')
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, version)

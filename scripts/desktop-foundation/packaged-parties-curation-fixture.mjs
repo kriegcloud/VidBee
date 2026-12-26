@@ -68,12 +68,7 @@ export async function createCurationSeed(work, main, encode) {
   const db = new DatabaseSync(path.join(seed, 'parties.db'))
   try {
     db.exec('PRAGMA foreign_keys=ON; BEGIN')
-    for (const statements of [schema.initialSchema, schema.secondSchema, schema.thirdSchema,
-      schema.fourthSchema, schema.fifthSchema, schema.sixthSchema, schema.seventhSchema, schema.eighthSchema,
-      schema.ninthSchema, schema.tenthSchema, schema.eleventhSchema, schema.twelfthSchema, schema.thirteenthSchema,
-      schema.fourteenthSchema, schema.fifteenthSchema, schema.sixteenthSchema, schema.seventeenthSchema]) {
-      for (const ddl of statements) db.exec(ddl)
-    }
+    for (const ddl of schema.migrationStatements({ current: 0, preview: false })) db.exec(ddl)
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, schema.schemaVersion)
     const person = db.prepare("INSERT INTO party VALUES(?,?,'person',?)")
     person.run('P', subject, 'P')

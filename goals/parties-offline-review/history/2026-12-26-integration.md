@@ -11,7 +11,12 @@ description: Track the evidence that connects the review store to the packaged a
 - The dependencies and interview landed in
   [PR 91](https://github.com/kriegcloud/VidBee/pull/91). The original brief
   started from schema 17. [Websites](../../../docs/plans/party-library/15-party-websites.md)
-  subsequently took version 20. Review now follows it at version 21.
+  subsequently took version 20 and [face review](https://github.com/kriegcloud/VidBee/pull/109)
+  took version 21. Account review follows both at version 22.
+  The [reopen test](../../../apps/desktop/test/parties/PartyFaces.spec.mjs)
+  checks an ignored face, an approved example, its support and an appearance
+  answer across the upgrade. Packaged fixtures that need the current schema
+  use the same migration sequence as the application.
   [The upgrade fixture](../../../apps/desktop/test/parties/PartyDiscovery.spec.mjs)
   keeps a populated website and a known caption through the migration.
   [Earlier library fixtures](../../../apps/desktop/test/parties/PartyCounts.spec.mjs)

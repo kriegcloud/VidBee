@@ -12,6 +12,12 @@ const count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
 const kind = LiteralKit(["image", "video"]).pipe(
   $I.annoteSchema("kind", { description: "A supported visual media type." })
 );
+// Unassigned includes suggestions, because a suggestion is not an assignment. Groups holds unnamed faces only.
+const queue = LiteralKit(["unassigned", "groups", "suggestions", "ignored", "confirmed", "references"]).pipe(
+  $I.annoteSchema("queue", {
+    description: "A review queue. It replaces unnamedOnly, and a party narrows all but unassigned and groups.",
+  })
+);
 const seconds = S.Finite.check(S.isGreaterThanOrEqualTo(0)).pipe(
   $I.annoteSchema("seconds", { description: "A playback position in seconds." })
 );
@@ -45,12 +51,15 @@ export const FaceCommand = S.Struct({
     "confirm",
     "reject",
     "correct",
+    "ignore",
+    "restore",
   ]),
   partyId: S.optionalKey(id),
   itemId: S.optionalKey(id),
   ids: S.optionalKey(S.Array(id).check(S.isMaxLength(500))),
   revision: S.optionalKey(count),
   unnamedOnly: S.optionalKey(S.Boolean),
+  queue: S.optionalKey(queue),
   offset: S.optionalKey(count),
   limit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 500 }))),
   decision: S.optionalKey(LiteralKit(["keep", "review"])),
@@ -100,7 +109,7 @@ export const FaceRow = S.Struct({
 export type FaceRow = typeof FaceRow.Type;
 
 /**
- * A page of observations plus durable queue counts.
+ * A page of observations plus durable queue counts. Both totals cover every match of the filter, not just this page.
  *
  * **Example** (Read progress from a decoded page)
  *
@@ -120,6 +129,7 @@ export const FacePage = S.Struct({
   completed: count,
   failed: count,
   total: count,
+  totalFiles: count,
   rows: S.Array(FaceRow),
   revision: count,
   error: S.NullOr(S.String),

@@ -43,7 +43,7 @@ does not include a release to other machines.
 
 - [ ] `bun run test:parties` proves mixed batches, separate former handles,
   reject and defer, recovery, stale previews, atomic receipts, correction,
-  suppression and migration from libraries through v20.
+  suppression and migration from libraries through v21.
 - [ ] `bun run test:parties` proves selected contact and Instagram input,
   explicit Discord and GitHub jobs with fixture responses, bounded local
   parsers, cancellation, coverage, source withdrawal and explainable ranking.

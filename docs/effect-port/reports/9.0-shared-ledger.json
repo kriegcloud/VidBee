@@ -1055,7 +1055,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "4138a304efd716f61c943bb083429795c80426becd3ed8b1b2c30269113c942c"
+      "digest": "a418fad17a2921e8e64156f03bfb532fe949b0e158b80e83d4d73dada4d982ea"
     },
     {
       "file": "apps/desktop/src/shared/PartyFaces.model.ts",
@@ -1064,7 +1064,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "4138a304efd716f61c943bb083429795c80426becd3ed8b1b2c30269113c942c"
+      "digest": "a418fad17a2921e8e64156f03bfb532fe949b0e158b80e83d4d73dada4d982ea"
     },
     {
       "file": "apps/desktop/src/shared/PartyFaces.model.ts",
@@ -1073,7 +1073,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "4138a304efd716f61c943bb083429795c80426becd3ed8b1b2c30269113c942c"
+      "digest": "a418fad17a2921e8e64156f03bfb532fe949b0e158b80e83d4d73dada4d982ea"
     },
     {
       "file": "apps/desktop/src/shared/PartyFaces.model.ts",
@@ -1082,7 +1082,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "4138a304efd716f61c943bb083429795c80426becd3ed8b1b2c30269113c942c"
+      "digest": "a418fad17a2921e8e64156f03bfb532fe949b0e158b80e83d4d73dada4d982ea"
     },
     {
       "file": "apps/desktop/src/shared/PartyFaces.model.ts",
@@ -1091,7 +1091,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "4138a304efd716f61c943bb083429795c80426becd3ed8b1b2c30269113c942c"
+      "digest": "a418fad17a2921e8e64156f03bfb532fe949b0e158b80e83d4d73dada4d982ea"
     },
     {
       "file": "apps/desktop/src/shared/PartyFolders.model.ts",

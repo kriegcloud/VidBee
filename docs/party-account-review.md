@@ -7,9 +7,9 @@ position of every input, including repeats.
 
 **Library upgrade.** The first time this version opens an older Parties
 library, it checks the database, takes a temporary snapshot and upgrades
-the schema to version 21. It removes the snapshot after reopening and
+the schema to version 22. It removes the snapshot after reopening and
 validating the upgraded library. Older versions of VidBeep cannot open
-schema 21. Switching back to an older executable leaves the database at 21.
+schema 22. Switching back to an older executable leaves the database at 22.
 
 ## Decide and correct
 

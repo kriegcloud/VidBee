@@ -260,6 +260,7 @@ it.effect(
   Effect.fnUntraced(function* () {
     const { db } = yield* fixture()
     yield* beforeDiscovery(db)
+    yield* db.exec('DROP TABLE face_ignore')
     yield* db.exec(
       "INSERT INTO social_post(id,site,post,page,caption,hashtags) VALUES('x','x','1','url','old','[]')"
     )
@@ -268,7 +269,7 @@ it.effect(
     )
     yield* db.exec('PRAGMA user_version=20')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
     expect(
       yield* db.number(
         "SELECT count(*) n FROM party_website WHERE party_id='p' AND label='Portfolio'"

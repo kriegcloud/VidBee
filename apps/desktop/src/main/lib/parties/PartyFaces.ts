@@ -72,15 +72,35 @@ const candidates = `WITH candidates AS (
 const available = `FROM face_sample f JOIN content i ON i.id=f.item_id
   LEFT JOIN suggestions s ON s.face_id=f.id
   WHERE f.staging IS NULL AND f.dismissed=0 AND EXISTS(SELECT 1 FROM occurrence o WHERE o.item_id=f.item_id AND ${current})`;
-const scoped = `${available} AND (? IS NULL OR coalesce(f.party_id,s.party_id)=?)`;
+const ignored = "EXISTS(SELECT 1 FROM face_ignore g WHERE g.face_id=f.id)";
+const visible = `${available} AND NOT ${ignored}`;
+const unnamed = `${visible} AND f.party_id IS NULL AND s.party_id IS NULL`;
+const confirmed =
+  "EXISTS(SELECT 1 FROM appearance a WHERE a.party_id=f.party_id AND a.item_id=f.item_id AND a.verdict='appears')";
+const byParty = "AND (? IS NULL OR coalesce(f.party_id,s.party_id)=?)";
+const queues = {
+  unassigned: `${visible} AND f.party_id IS NULL`,
+  // A group recurs when two or more of its faces are still unnamed and in review.
+  groups: `${unnamed} AND f.cluster IN (SELECT f.cluster ${unnamed} GROUP BY f.cluster HAVING count(*)>1)`,
+  suggestions: `${visible} AND f.party_id IS NULL AND s.party_id IS NOT NULL ${byParty}`,
+  ignored: `${available} AND ${ignored} ${byParty}`,
+  confirmed: `${visible} AND ${confirmed} ${byParty}`,
+  references: `${visible} AND f.approved=1 ${byParty}`,
+};
+const select = (input: FaceCommand) => {
+  const party = input.partyId ?? null;
+  const { queue } = input;
+  if (queue === "unassigned" || queue === "groups") return { source: queues[queue], filter: [] };
+  if (queue !== undefined) return { source: queues[queue], filter: [party, party] };
+  if (input.unnamedOnly === true) return { source: unnamed, filter: [] };
+  return { source: `${visible} ${byParty}`, filter: [party, party] };
+};
 const changed = "UPDATE face_settings SET revision=revision+1";
 const settings = (db: Store) => db.one(Settings, "SELECT enabled,paused,revision FROM face_settings");
 
 const page = Effect.fnUntraced(function* (db: Store, input: FaceCommand): Effect.fn.Return<FacePage, PartyFailure> {
   const state = yield* settings(db);
-  const party = input.partyId ?? null;
-  const source = input.unnamedOnly === true ? `${available} AND f.party_id IS NULL AND s.party_id IS NULL` : scoped;
-  const filter = input.unnamedOnly === true ? [] : [party, party];
+  const { source, filter } = select(input);
   const counts = yield* db.one(
     S.Struct({ completed: S.Int, pending: S.Int, failed: S.Int }),
     "SELECT count(*) FILTER(WHERE state='complete') completed,count(*) FILTER(WHERE state='pending') pending,count(*) FILTER(WHERE state='failed') failed FROM face_job"
@@ -90,18 +110,28 @@ const page = Effect.fnUntraced(function* (db: Store, input: FaceCommand): Effect
     `${candidates} SELECT f.id,f.item_id itemId,f.cluster groupId,
     coalesce(f.party_id,s.party_id) partyId,i.kind,f.seconds,
     f.score,f.crop,f.approved reference,
-    EXISTS(SELECT 1 FROM appearance a WHERE a.party_id=f.party_id AND a.item_id=f.item_id AND a.verdict='appears') confirmed,
+    ${confirmed} confirmed,
     (f.party_id IS NULL AND s.party_id IS NOT NULL) suggested
     ${source} ORDER BY f.cluster,f.item_id,f.seconds,f.id LIMIT ? OFFSET ?`,
     ...filter,
     input.limit ?? 48,
     input.offset ?? 0
   );
-  const total = yield* db.number(`${candidates} SELECT count(*) n ${source}`, ...filter);
-  return { ...state, ...counts, total, rows, error: counts.failed > 0 ? "inference" : null };
+  const totals = yield* db.one(
+    S.Struct({ total: S.Int, totalFiles: S.Int }),
+    `${candidates} SELECT count(*) total,count(DISTINCT f.item_id) totalFiles ${source}`,
+    ...filter
+  );
+  return { ...state, ...counts, ...totals, rows, error: counts.failed > 0 ? "inference" : null };
 });
 
-const Subject = S.Struct({ id: S.String, item: S.String, party: S.NullOr(S.String), version: S.NullOr(S.Int) });
+const Subject = S.Struct({
+  id: S.String,
+  item: S.String,
+  party: S.NullOr(S.String),
+  version: S.NullOr(S.Int),
+  ignored: bit,
+});
 const withdraw = Effect.fnUntraced(function* (db: Store, face: typeof Subject.Type, input: FaceCommand) {
   yield* db.exec("DELETE FROM face_suggestion WHERE source_id=? OR face_id=?", face.id, face.id);
   yield* db.exec("DELETE FROM face_support WHERE face_id=?", face.id);
@@ -203,7 +233,7 @@ const review = Effect.fnUntraced(function* (db: Store, input: FaceCommand) {
   for (const id of ids) {
     const face = yield* db.one(
       Subject,
-      `SELECT f.id,f.item_id item,f.party_id party,s.answer_version version
+      `SELECT f.id,f.item_id item,f.party_id party,s.answer_version version,${ignored} ignored
       FROM face_sample f LEFT JOIN face_support s ON s.face_id=f.id WHERE f.id=? AND f.staging IS NULL AND f.dismissed=0
       AND EXISTS(SELECT 1 FROM occurrence o WHERE o.item_id=f.item_id AND ${current})`,
       id
@@ -212,6 +242,16 @@ const review = Effect.fnUntraced(function* (db: Store, input: FaceCommand) {
       yield* db.exec("UPDATE face_job SET deep=1,state='pending',ticket=? WHERE item_id=?", key(), face.item);
       continue;
     }
+    if (input.action === "ignore" || input.action === "restore") {
+      // Only review visibility changes. The group, suggestions and rejections stay for a later restore.
+      if (face.party !== null || face.ignored !== (input.action === "restore")) return yield* fail("invalid");
+      yield* db.exec(
+        face.ignored ? "DELETE FROM face_ignore WHERE face_id=?" : "INSERT INTO face_ignore VALUES(?)",
+        id
+      );
+      continue;
+    }
+    if (face.ignored) return yield* fail("invalid");
     if (input.action === "reject") {
       if (target === undefined || face.party !== null) return yield* fail("invalid");
       // A lookalike may still match a different party. Preserve the unnamed face.

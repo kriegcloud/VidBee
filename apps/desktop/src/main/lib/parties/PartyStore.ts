@@ -11,33 +11,7 @@ import * as Str from "effect/String";
 import * as Client from "effect/sql/SqlClient";
 import { SqlError } from "effect/sql/SqlError";
 import { PartyFailure } from "../../../shared/Parties.model.js";
-import {
-  eighteenthSchema,
-  eighthSchema,
-  eleventhSchema,
-  fifteenthSchema,
-  fifthSchema,
-  fourteenthSchema,
-  fourthSchema,
-  initialSchema,
-  nineteenthSchema,
-  ninthSchema,
-  rebuildAccounts,
-  rebuildDirty,
-  rebuildMapped,
-  schemaVersion,
-  secondSchema,
-  seventeenthSchema,
-  seventhSchema,
-  sixteenthSchema,
-  sixthSchema,
-  tenthSchema,
-  thirdSchema,
-  thirteenthSchema,
-  twelfthSchema,
-  twentiethSchema,
-  twentyFirstSchema,
-} from "./PartySchema.js";
+import { migrationStatements, rebuildAccounts, rebuildDirty, rebuildMapped, schemaVersion } from "./PartySchema.js";
 import type { FailureCode } from "../../../shared/Parties.model.js";
 
 /**
@@ -293,29 +267,7 @@ export const makeStore = Effect.fnUntraced(function* () {
         current <= 17 &&
         (yield* number("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='face_settings') n")) ===
           1;
-      const statements = [
-        ...(current === 0 ? initialSchema : []),
-        ...(current < 2 ? secondSchema : []),
-        ...(current < 3 ? thirdSchema : []),
-        ...(current < 4 ? fourthSchema : []),
-        ...(current < 5 ? fifthSchema : []),
-        ...(current < 6 ? sixthSchema : []),
-        ...(current < 7 ? seventhSchema : []),
-        ...(current < 8 ? eighthSchema : []),
-        ...(current < 9 ? ninthSchema : []),
-        ...(current < 10 ? tenthSchema : []),
-        ...(current < 11 ? eleventhSchema : []),
-        ...(current < 12 ? twelfthSchema : []),
-        ...(current < 13 ? thirteenthSchema : []),
-        ...(current < 14 ? fourteenthSchema : []),
-        ...(current < 15 || (preview && current < 17) ? fifteenthSchema : []),
-        ...(current < 16 || preview ? sixteenthSchema : []),
-        ...(current < 17 || preview ? seventeenthSchema : []),
-        ...(current < 18 && !preview ? eighteenthSchema : []),
-        ...(current < 19 && !(preview && current >= 16) ? nineteenthSchema : []),
-        ...(current < 20 ? twentiethSchema : []),
-        ...(current < 21 ? twentyFirstSchema : []),
-      ];
+      const statements = migrationStatements({ current, preview });
       yield* write(
         Effect.gen(function* () {
           for (const statement of statements) yield* exec(statement);

@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 21;
+export const schemaVersion = 22;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -993,9 +993,10 @@ export const twentiethSchema: ReadonlyArray<string> = [
 ];
 
 /**
- * Preserve evidence independently of file scan previews. Evidence rows never imply a claim.
+ * Remember detections set aside in review, apart from identity decisions, so restoring one brings back its old state.
  *
- * **Example** (Check the review migration version)
+ * **Example** (Check the ignored detection migration version)
+ *
  * ```ts
  * import { twentyFirstSchema } from "./PartySchema.js"
  * export const advancesVersion = twentyFirstSchema.at(-1) === "PRAGMA user_version=21"
@@ -1005,6 +1006,23 @@ export const twentiethSchema: ReadonlyArray<string> = [
  * @since 0.0.0
  */
 export const twentyFirstSchema: ReadonlyArray<string> = [
+  "CREATE TABLE face_ignore(face_id TEXT PRIMARY KEY REFERENCES face_sample ON DELETE CASCADE) STRICT",
+  "PRAGMA user_version=21",
+];
+
+/**
+ * Preserve evidence independently of file scan previews. Evidence rows never imply a claim.
+ *
+ * **Example** (Check the review migration version)
+ * ```ts
+ * import { twentySecondSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentySecondSchema.at(-1) === "PRAGMA user_version=22"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentySecondSchema: ReadonlyArray<string> = [
   `CREATE TABLE connection_origin (
     singleton INTEGER PRIMARY KEY CHECK(singleton=1), library TEXT UNIQUE NOT NULL
   ) STRICT`,
@@ -1109,5 +1127,50 @@ export const twentyFirstSchema: ReadonlyArray<string> = [
       END`,
     ];
   }),
-  "PRAGMA user_version=21",
+  "PRAGMA user_version=22",
+];
+
+/**
+ * List the statements needed to upgrade an existing library or seed a fresh one.
+ * Face preview builds used versions 15–17 for a different sequence of tables.
+ *
+ * **Example** (Create an empty library for a packaged check)
+ *
+ * ```ts
+ * import { migrationStatements } from "./PartySchema.js"
+ * export const fresh = migrationStatements({ current: 0, preview: false })
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const migrationStatements = ({
+  current,
+  preview,
+}: {
+  readonly current: number;
+  readonly preview: boolean;
+}): ReadonlyArray<string> => [
+  ...(current === 0 ? initialSchema : []),
+  ...(current < 2 ? secondSchema : []),
+  ...(current < 3 ? thirdSchema : []),
+  ...(current < 4 ? fourthSchema : []),
+  ...(current < 5 ? fifthSchema : []),
+  ...(current < 6 ? sixthSchema : []),
+  ...(current < 7 ? seventhSchema : []),
+  ...(current < 8 ? eighthSchema : []),
+  ...(current < 9 ? ninthSchema : []),
+  ...(current < 10 ? tenthSchema : []),
+  ...(current < 11 ? eleventhSchema : []),
+  ...(current < 12 ? twelfthSchema : []),
+  ...(current < 13 ? thirteenthSchema : []),
+  ...(current < 14 ? fourteenthSchema : []),
+  ...(current < 15 || (preview && current < 17) ? fifteenthSchema : []),
+  ...(current < 16 || preview ? sixteenthSchema : []),
+  ...(current < 17 || preview ? seventeenthSchema : []),
+  ...(current < 18 && !preview ? eighteenthSchema : []),
+  ...(current < 19 && !(preview && current >= 16) ? nineteenthSchema : []),
+  ...(current < 20 ? twentiethSchema : []),
+  ...(current < 21 ? twentyFirstSchema : []),
+  ...(current < 22 ? twentySecondSchema : []),
 ];

@@ -30,11 +30,12 @@ The earlier [publisher study](../../explorations/party-media-discovery/README.md
 stays parked.
 
 **Library baseline.** The [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts)
-now migrates through version 21, following Websites in version 20.
+now migrates through version 22, following Websites in version 20 and
+[face review](../../goals/party-face-review/SPEC.md) in version 21.
 [Version 15](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L823-L828)
 distinguishes former handles from current accounts. [Version 17](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L880-L896)
 records the accounts and posts needed to undo a restored name.
-Version 21 adds review, sharing selections and history for known captions and comments.
+Version 22 adds account review, sharing selections and history for known captions and comments.
 Preserve historical accounts, their files and their existing correction
 actions. Retiring a linked account keeps its ownership. Unlink removes it.
 The one-at-a-time decision in D13 concerns current profile acceptances.
@@ -52,7 +53,7 @@ and recover a decision after a restart.
 | --- | --- | --- |
 | Select a Party and open Accounts | [PartyAccounts](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.tsx) and [revision-aware reads](../../apps/desktop/src/renderer/src/pages/parties/PartyQueries.ts) | Put **Discover accounts** beside **Add links**. Show unfinished reviews without starting any jobs. |
 | Choose inputs | [Offline URL parsing](../../apps/desktop/src/shared/PartySourceUrls.model.ts), [batch rules](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.model.ts) and [ResolveAccounts](../../apps/desktop/src/shared/Parties.rpc.ts) | Retain who supplied each input. Use the current limit of 100 URLs, 2,048 characters each. Show invalid, duplicate, ambiguous, already linked and conflicting rows individually. |
-| Save the review | [Parties models](../../apps/desktop/src/shared/Parties.model.ts), [library schema](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L17) and [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts) | Model run, seeds, evidence versions and origins, candidate support, contradictions and decisions before services. Append migration 21. The existing temporary `discovery` table belongs to file scans. |
+| Save the review | [Parties models](../../apps/desktop/src/shared/Parties.model.ts), [library schema](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L17) and [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts) | Model run, seeds, evidence versions and origins, candidate support, contradictions and decisions before services. Append migration 22. The existing temporary `discovery` table belongs to file scans. |
 | Decide | [Directory](../../apps/desktop/src/main/lib/parties/PartyDirectory.ts), [session](../../apps/desktop/src/main/lib/parties/PartySession.ts) and [account worker](../../apps/desktop/src/main/lib/legacy/PartyChangeWorker.entry.ts) | Show platform, URL, known ID, reason, contrary evidence and media impact. Accept selected eligible rows through preview and apply. Defer keeps a candidate pending. Reject suppresses it across reruns for this Party. |
 | Return to the library | [Host](../../apps/desktop/src/main/lib/parties/PartyHost.entry.ts) and [operations](../../apps/desktop/src/main/lib/parties/PartyOperations.ts) | Refresh accounts, media and folder assignments through the existing path. Preserve correction history, undo and collection cancellation. Leave mapping, downloads and moves as separate actions. |
 

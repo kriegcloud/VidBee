@@ -3,7 +3,15 @@ import assert from 'node:assert/strict'
 // Exercise the installed worker via the renderer, using only the isolated synthetic fixture.
 export async function faceJourney(u, observer, owned, { readDb, until, createParty, party, rail, locale, variant, long }) {
   const selector = key => `[data-testid="faces-${key}"]`
-  const click = key => u.click(null, { selector: selector(key) })
+  const click = async key => {
+    if (key === 'scan') {
+      await until('recognition enabled', () => u.view('!!document.querySelector("[data-testid=faces-scan]")'))
+      if (await u.count(null, '.party-face-settings:not([open])')) {
+        await u.click(null, { selector: '.party-face-settings summary' })
+      }
+    }
+    await u.click(null, { selector: selector(key) })
+  }
   const count = table => readDb(owned, 'parties.db', db => db.prepare(`SELECT count(*) n FROM ${table}`).get().n)
   const restart = variant !== 'faces' && variant !== 'faces-load'
   if (restart) await party(u, 'Studio guest')
@@ -38,7 +46,7 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
         count('face_sample WHERE staging IS NULL') >= 3
     }, 60000)
     await u.first(selector('assign'))
-    await u.click(null, { selector: '.party-face-video ' + selector('tile') })
+    await u.click(null, { selector: '.party-face-video:has([data-testid=faces-deep]) ' + selector('tile') })
     await u.first(selector('jump'))
     assert.equal(await u.count(null, selector('jump')), long ? 3 : 2)
     if (long) {
@@ -99,7 +107,7 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
     await u.first(selector('enable'))
   } else if (variant === 'faces-cleared') {
     await u.first(selector('enable'))
-    for (const table of ['face_job', 'face_sample', 'face_support', 'face_suggestion', 'face_rejection']) {
+    for (const table of ['face_job', 'face_sample', 'face_support', 'face_suggestion', 'face_rejection', 'face_ignore']) {
       assert.equal(count(table), 0)
     }
     assert.equal(count('appearance'), 2)
@@ -141,6 +149,7 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
     await click('delete-confirm')
     await until('cleared index', () => count('face_job') === 0)
     assert.equal(count('face_sample'), 0)
+    assert.equal(count('face_ignore'), 0)
     assert.equal(count('appearance'), confirmed)
   }
   observer.check(await observer.read())
