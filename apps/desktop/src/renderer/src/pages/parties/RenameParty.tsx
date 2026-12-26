@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { FailureCode, Party } from '../../../../shared/Parties.model'
 import { PartyFailure } from '../../../../shared/Parties.model'
+import { textLimits } from '../../../../shared/PartyCuration.model'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyDialog } from './PartyMaintenance'
 import { UNDO_DURATION } from './PartyMediaLinks.model'
 import { failureCode } from './PartyQueries'
-import { PartyError } from './PartyUI'
+import { PartyError, TooLong } from './PartyUI'
 
 type Named = Pick<Party, 'id' | 'name'>
 
@@ -73,11 +74,13 @@ function RenameForm({
   const [error, setError] = useState<FailureCode>()
   const [busy, setBusy] = useState(false)
   const errorId = useId()
+  const lengthId = useId()
   const trimmed = name.trim()
-  const unchanged = !trimmed || trimmed === expected
+  const tooLong = trimmed.length > textLimits.label
+  const blocked = tooLong || !trimmed || trimmed === expected
   const save = async (event: FormEvent) => {
     event.preventDefault()
-    if (unchanged || busy) {
+    if (blocked || busy) {
       return
     }
     setBusy(true)
@@ -115,15 +118,15 @@ function RenameForm({
         <label>
           {t('parties.name')}
           <Input
-            aria-describedby={conflict || error ? errorId : undefined}
-            aria-invalid={conflict || error !== undefined}
-            maxLength={160}
+            aria-describedby={tooLong ? lengthId : conflict || error ? errorId : undefined}
+            aria-invalid={tooLong || conflict || error !== undefined}
             onChange={(event) => setName(event.target.value)}
             onFocus={(event) => event.target.select()}
             readOnly={busy}
             required
             value={name}
           />
+          <TooLong id={lengthId} limit={textLimits.label} value={trimmed} />
         </label>
         <div id={errorId}>
           {conflict && (
@@ -137,7 +140,11 @@ function RenameForm({
           <Button disabled={busy} onClick={close} type="button" variant="outline">
             {t('parties.cancel')}
           </Button>
-          <Button disabled={busy || unchanged} type="submit">
+          <Button
+            aria-describedby={tooLong ? lengthId : undefined}
+            disabled={busy || blocked}
+            type="submit"
+          >
             {t('parties.renameSave')}
           </Button>
         </div>
