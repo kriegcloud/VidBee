@@ -18,6 +18,7 @@ const host = vi.hoisted(() => ({
   refresh: vi.fn(),
   send: vi.fn(),
   get: vi.fn(),
+  getAll: vi.fn(),
   shouldPromptWhatsNew: vi.fn(),
   markWhatsNewSeen: vi.fn(),
   reset: vi.fn(),
@@ -82,6 +83,23 @@ describe('MCP settings', () => {
     await expect(invoke('get_setting', { key: 'theme', other: true })).rejects.toThrow()
     for (const key of SettingKey.literals) {
       expect(await invoke('get_setting', { key })).toMatchObject({ key })
+    }
+  })
+
+  it('shows no part of a proxy sign-in, also for an address without a scheme', async () => {
+    const { getAgentSettings } = await vi.importActual<
+      typeof import('../src/main/lib/agent-capability-host')
+    >('../src/main/lib/agent-capability-host')
+    const shown = (proxy: string) => {
+      host.getAll.mockReturnValue({ proxy })
+      return getAgentSettings().settings.proxy
+    }
+    expect(shown('')).toBe('')
+    expect(shown('host:1080')).toBe('http://host:1080/')
+    expect(shown('me:fake@host:1080')).toBe('http://REDACTED:REDACTED@host:1080/')
+    expect(shown('socks4://me:fake@host:1080')).toBe('socks4://REDACTED:REDACTED@host:1080')
+    for (const proxy of ['me:fake@host', 'http://me:fa ke@host:1', 'ftp://me:fake@host']) {
+      expect(shown(proxy), proxy).toBe('[configured]')
     }
   })
 

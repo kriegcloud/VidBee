@@ -24,7 +24,13 @@ it('refuses every other address that a feed or a chat answer can hold', () => {
   const links = ['file:///etc/passwd', 'smb://host/share', 'fixture-app:run?x=1', 'about:blank', '']
   links.forEach(openWindowLink)
   expect(host.openExternal).not.toHaveBeenCalled()
-  expect(host.warn).toHaveBeenCalledTimes(links.length)
+  expect(host.warn.mock.calls.map(([, kind]) => kind)).toEqual([
+    'file:',
+    'smb:',
+    'fixture-app:',
+    'about:',
+    'no scheme'
+  ])
 })
 
 it('reports a link that the system could not open', async () => {

@@ -11,7 +11,7 @@ import {
 } from '../../compatibility/shared/agent-settings'
 import { AI_PROVIDER_PRESETS, getAiProviderPreset } from '../../compatibility/shared/ai-presets'
 import { mediaTransformSchema } from '../../compatibility/shared/media-transform'
-import { isProxyAddress } from '../../shared/proxy-address'
+import { completeProxyAddress, isProxyAddress } from '../../shared/proxy-address'
 import { settingsManager } from '../settings.compatibility'
 import { isOutsideDownloadPath } from './agent-tool-approval'
 import { ffmpegManager } from './ffmpeg-manager'
@@ -43,13 +43,19 @@ function publicEndpoint(value: string): string {
   }
 }
 
+/** Mask a proxy, also one that an older version saved without a scheme or in a form URL misreads. */
+function publicProxy(value: string): string {
+  const address = completeProxyAddress(value)
+  return isProxyAddress(address) ? publicEndpoint(address) : '[configured]'
+}
+
 /** Read only declared public settings, masking proxy credentials before model access. */
 export function getAgentSettings(): { settings: Record<string, unknown> } {
   const all = settingsManager.getAll()
   const settings = Object.fromEntries(
     Object.keys(agentSettingsSchema.shape).map((key) => [key, all[key as keyof typeof all]])
   )
-  settings.proxy = publicEndpoint(all.proxy)
+  settings.proxy = publicProxy(all.proxy)
   return { settings }
 }
 

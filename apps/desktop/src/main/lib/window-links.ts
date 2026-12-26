@@ -12,7 +12,9 @@ const MAIL_ADDRESS = /^mailto:/i
  */
 export const openWindowLink = (url: string): void => {
   if (!(isBrowserOpenableUrl(url) || MAIL_ADDRESS.test(url))) {
-    log.warn('Refused to open a link that is neither a web page nor a mail address:', url)
+    // The rest of the address can hold a file path or private data, so only its kind is logged.
+    const kind = URL.canParse(url) ? new URL(url).protocol : 'no scheme'
+    log.warn('Refused to open a link that is neither a web page nor a mail address:', kind)
     return
   }
   shell.openExternal(url).catch((error: unknown) => {
