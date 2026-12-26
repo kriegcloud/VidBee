@@ -40,10 +40,10 @@ export function AgentOverview({
                 <button
                   aria-current={index === currentIndex ? 'true' : undefined}
                   className={cn(
-                    'relative flex w-full items-start gap-3 overflow-hidden rounded-md px-2 py-2 text-left disabled:cursor-default',
+                    'relative flex w-full items-start gap-3 overflow-hidden rounded-md px-2 py-2 text-start disabled:cursor-default',
                     index === currentIndex
                       ? 'bg-muted/50'
-                      : 'enabled:hover:bg-muted/60 enabled:active:bg-muted'
+                      : 'enabled:active:bg-muted enabled:hover:bg-muted/60'
                   )}
                   disabled={!onSeek}
                   onClick={() => onSeek?.(chapter.seconds)}
@@ -54,7 +54,7 @@ export function AgentOverview({
                   {index === currentIndex ? (
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute inset-0 origin-left bg-primary/10"
+                      className="pointer-events-none absolute inset-0 origin-left bg-primary/10 rtl:origin-right"
                       data-testid="overview-chapter-progress"
                       style={{ transform: `scaleX(${progress})` }}
                     />
@@ -85,7 +85,7 @@ export function AgentOverview({
             {quotes.map((quote) => (
               <li key={`${quote.clock}-${quote.quote}`}>
                 <button
-                  className="flex w-full flex-col gap-2 rounded-md border-primary/50 border-l-2 bg-muted/40 px-3 py-2.5 text-left enabled:hover:bg-muted/70 enabled:active:bg-muted disabled:cursor-default"
+                  className="flex w-full flex-col gap-2 rounded-md border-primary/50 border-s-2 bg-muted/40 px-3 py-2.5 text-start enabled:active:bg-muted enabled:hover:bg-muted/70 disabled:cursor-default"
                   disabled={!onSeek}
                   onClick={() => onSeek?.(quote.seconds)}
                   title={onSeek ? labels.seek(quote.clock) : undefined}

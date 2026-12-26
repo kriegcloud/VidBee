@@ -151,7 +151,7 @@ export function ProfileCollectionDialog({
                       variant="ghost"
                     >
                       {scanning === item.key && (
-                        <Loader2 aria-hidden className="mr-2 size-4 animate-spin" />
+                        <Loader2 aria-hidden className="me-2 size-4 animate-spin" />
                       )}
                       {t('socialMedia.preview')}
                     </Button>
@@ -197,6 +197,7 @@ export function ProfileCollectionDialog({
           <label className="grid gap-2 text-sm" htmlFor={`${id}-path`}>
             {t('socialMedia.destination')}
             <Input
+              dir="ltr"
               disabled={locked}
               id={`${id}-path`}
               onChange={(event) => setPath(event.target.value)}
@@ -206,6 +207,7 @@ export function ProfileCollectionDialog({
           {error && (
             <p
               className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-destructive text-sm"
+              dir="auto"
               role="alert"
             >
               {error}
@@ -222,7 +224,7 @@ export function ProfileCollectionDialog({
               void start()
             }}
           >
-            {busy && <Loader2 aria-hidden className="mr-2 size-4 animate-spin" />}
+            {busy && <Loader2 aria-hidden className="me-2 size-4 animate-spin" />}
             {t(busy ? 'socialMedia.starting' : 'instagramProfile.downloadSelected')}
           </Button>
         </div>

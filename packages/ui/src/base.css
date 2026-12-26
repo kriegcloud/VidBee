@@ -185,6 +185,39 @@
   app-region: no-drag;
 }
 
+/* A drag region takes every click inside it, also on what is drawn above it.
+   All overlays opt out here, so list the slot of each new one. */
+[data-slot="dialog-overlay"],
+[data-slot="dialog-content"],
+[data-slot="sheet-overlay"],
+[data-slot="sheet-content"],
+[data-slot="popover-content"],
+[data-slot="hover-card-content"],
+[data-slot="tooltip-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="context-menu-content"],
+[data-slot="context-menu-sub-content"],
+[data-slot="select-content"],
+[data-slot="combobox-popup"],
+[data-sonner-toast],
+[data-sonner-toast] [data-close-button] {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* The backdrop covers the title bar. Later regions win, so this strip keeps the
+   window movable there, and the dialog after it stays clickable. */
+[data-slot="dialog-overlay"]::before,
+[data-slot="sheet-overlay"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3rem;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
 /* Sonner injects its CSS at runtime; strip toast / close-button borders. */
 [data-sonner-toast],
 [data-sonner-toast][data-styled="true"] {

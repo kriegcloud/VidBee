@@ -18,6 +18,7 @@ div:has(> .party-page) {
   --party-hit: 2.25rem;
   --party-gap: 0.875rem;
   --primary: var(--party-ink);
+  --primary-text: var(--party-ink);
   --primary-foreground: var(--party-ground);
   --background: var(--party-ground);
   --muted-foreground: var(--party-dim);

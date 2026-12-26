@@ -180,7 +180,7 @@ export function SettingsSectionNav({
       />
       {groups.map((group) => (
         <div className="flex flex-col gap-1" key={group.id}>
-          <p className="pl-3 font-semibold text-muted-foreground text-xs">{t(group.labelKey)}</p>
+          <p className="ps-3 font-semibold text-muted-foreground text-xs">{t(group.labelKey)}</p>
           {group.values.map((value) => {
             const item = items.find((entry) => entry.value === value)
             if (!item) {

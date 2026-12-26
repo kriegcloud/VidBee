@@ -660,7 +660,10 @@ rendererCases['renderer/reverse-caption-edits'] = async (transform) => {
           TranscriptShareImageDialog: () => null
         },
         '@renderer/components/transcript/TranscriptSourceSwitch': { transcriptSourceLabel: noop },
-        '@renderer/store/transcript-reading': { transcriptBilingualPreferencesAtom: atom({}) },
+        '@renderer/store/transcript-reading': {
+          transcriptBilingualPreferencesAtom: atom({}),
+          transcriptCaptionDraftsAtom: atom({})
+        },
         '@renderer/lib/utils': { cn: (...parts) => parts.filter(Boolean).join(' ') },
         '@tanstack/react-virtual': {
           useVirtualizer: ({ count }) => ({

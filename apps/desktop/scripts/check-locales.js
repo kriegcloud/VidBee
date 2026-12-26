@@ -53,7 +53,7 @@ const collectLeafValues = (value, prefix = '', leaves = new Map()) => {
 
 /**
  * A copied English sentence is not a translation. Short labels, brand names,
- * URLs, and format examples are allowed to match English.
+ * URLs, and format examples are allowed to match English. Placeholders do not count as text.
  * @param {unknown} value Leaf value.
  * @returns {boolean}
  */
@@ -61,7 +61,7 @@ const isTranslatableCopy = (value) => {
   if (typeof value !== 'string') {
     return false
   }
-  const text = value.trim()
+  const text = value.replace(/\{\{[^}]*\}\}/g, '').trim()
   if (text.length <= 12) {
     return false
   }
@@ -72,6 +72,35 @@ const isTranslatableCopy = (value) => {
     return false
   }
   return true
+}
+
+/** Region used for the plural rules where the file name alone is not the tag the app declares. */
+const pluralTags = { pt: 'pt-BR', zh: 'zh-CN' }
+const optionalPluralCategories = ['zero', 'two', 'few', 'many']
+const pluralSuffix = '_other'
+
+/**
+ * Plural families of English, named without the category.
+ * @param {Iterable<string>} keys English keys.
+ * @returns {string[]}
+ */
+const pluralFamilies = (keys) =>
+  [...keys]
+    .filter((key) => key.endsWith(pluralSuffix))
+    .map((key) => key.slice(0, -pluralSuffix.length))
+
+/**
+ * Plural forms a language needs beyond the ones English has.
+ * The Parties work on another branch adds the forms under `parties`; drop that filter when it lands.
+ * @param {string[]} families Family names.
+ * @param {string} locale Locale file name without extension.
+ * @returns {string[]}
+ */
+const requiredPluralForms = (families, locale) => {
+  const { pluralCategories } = new Intl.PluralRules(pluralTags[locale] ?? locale).resolvedOptions()
+  return families
+    .filter((family) => !family.startsWith('parties.'))
+    .flatMap((family) => pluralCategories.map((category) => `${family}_${category}`))
 }
 
 if (!fs.existsSync(localesDir)) {
@@ -92,6 +121,13 @@ if (!localeFiles.includes(baseLocaleFile)) {
 const baseLocalePath = path.join(localesDir, baseLocaleFile)
 const baseLocaleData = readJson(baseLocalePath)
 const baseValues = collectLeafValues(baseLocaleData)
+const families = pluralFamilies(baseValues.keys())
+const allowedKeys = new Set([
+  ...baseValues.keys(),
+  ...families.flatMap((family) =>
+    optionalPluralCategories.map((category) => `${family}_${category}`)
+  )
+])
 
 let hasMissing = false
 let hasUntranslated = false
@@ -106,18 +142,21 @@ for (const file of localeFiles) {
   const localeData = readJson(localePath)
   const localeValues = collectLeafValues(localeData)
 
-  const missing = [...baseValues.keys()].filter((key) => !localeValues.has(key))
-  const empty = [...baseValues.keys()].filter((key) => {
-    const value = localeValues.get(key)
-    return localeValues.has(key) && (typeof value !== 'string' || value.trim() === '')
-  })
+  const requiredKeys = new Set([
+    ...baseValues.keys(),
+    ...requiredPluralForms(families, path.basename(file, '.json'))
+  ])
+  const missing = [...requiredKeys].filter((key) => !localeValues.has(key))
+  const empty = [...localeValues]
+    .filter(([, value]) => typeof value !== 'string' || value.trim() === '')
+    .map(([key]) => key)
   const knownDebt = new Set(untranslatedDebt[file] ?? [])
   const untranslated = [...baseValues.keys()].filter((key) => {
     const source = baseValues.get(key)
     return localeValues.get(key) === source && isTranslatableCopy(source) && !knownDebt.has(key)
   })
   const staleDebt = [...knownDebt].filter((key) => localeValues.get(key) !== baseValues.get(key))
-  const extra = [...localeValues.keys()].filter((key) => !baseValues.has(key))
+  const extra = [...localeValues.keys()].filter((key) => !allowedKeys.has(key))
 
   if (missing.length > 0 || empty.length > 0) {
     hasMissing = true
@@ -145,20 +184,15 @@ for (const file of localeFiles) {
 
   if (extra.length > 0) {
     hasExtra = true
-    log.warn(`WARN: Extra keys in ${file}`)
+    log.error(`ERROR: Extra keys in ${file}`)
     for (const key of extra) {
-      log.warn(`  - ${key}`)
+      log.error(`  - ${key}`)
     }
   }
 }
 
-if (hasMissing || hasUntranslated) {
+if (hasMissing || hasUntranslated || hasExtra) {
   process.exit(1)
-}
-
-if (hasExtra) {
-  log.log('INFO: No missing keys, but extra keys were found.')
-  process.exit(0)
 }
 
 log.log('OK: All locale files include every key from en.json.')

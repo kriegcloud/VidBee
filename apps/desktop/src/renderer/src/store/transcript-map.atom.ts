@@ -40,12 +40,14 @@ export const bindTranscriptRegistry = ({
   const unsubscribeMap = registry.subscribe(transcriptAtoms.map, publish);
   const unsubscribeModels = registry.subscribe(transcriptAtoms.modelPrep, publish);
   const unsubscribeReading = registry.subscribe(transcriptAtoms.reading, publish);
+  const unsubscribeDrafts = registry.subscribe(transcriptAtoms.captionDrafts, publish);
   const unsubscribePrompt = registry.subscribe(transcriptAtoms.promptHandoff, publish);
   store.set(selectedRegistry, registry);
   return () => {
     unsubscribeMap();
     unsubscribeModels();
     unsubscribeReading();
+    unsubscribeDrafts();
     unsubscribePrompt();
     if (store.get(selectedRegistry) === registry) store.set(selectedRegistry, undefined);
   };

@@ -57,7 +57,14 @@ export function MappingQueuePanel({ jobs, onCancel, onOpen, className }: Mapping
       </header>
       <ul className="pb-1.5">
         {visible.map(({ job, position }) => {
-          const label = `${platformLabel(job.platform)} · @${job.owner} · ${t(mappingJobCategoryKey(job))}`
+          const platform = platformLabel(job.platform)
+          const category = t(mappingJobCategoryKey(job))
+          const label = `${platform} · @${job.owner} · ${category}`
+          const text = (
+            <>
+              {platform} · <bdi dir="ltr">@{job.owner}</bdi> · {category}
+            </>
+          )
           return (
             <li
               className="flex items-center gap-3 px-4 py-1"
@@ -71,14 +78,14 @@ export function MappingQueuePanel({ jobs, onCancel, onOpen, className }: Mapping
               )}
               {onOpen ? (
                 <button
-                  className="min-w-0 flex-1 truncate text-left text-sm hover:underline"
+                  className="min-w-0 flex-1 truncate text-start text-sm hover:underline"
                   onClick={() => onOpen(job)}
                   type="button"
                 >
-                  {label}
+                  {text}
                 </button>
               ) : (
-                <span className="min-w-0 flex-1 truncate text-sm">{label}</span>
+                <span className="min-w-0 flex-1 truncate text-sm">{text}</span>
               )}
               <span className="shrink-0 text-muted-foreground text-xs">
                 {position === undefined

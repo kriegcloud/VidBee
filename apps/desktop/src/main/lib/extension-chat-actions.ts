@@ -13,6 +13,7 @@ import { getAgentComposerOptions, selectAgentComposerModel } from './agent-compo
 import { importAgentImageData } from './agent-image-attachments'
 import { aiStore } from './ai-store'
 import { dislikeCloudResult } from './cloud-device'
+import { dictionaryText } from './dictionary-text'
 import { readExtensionChatTasks, readExtensionChatVideos } from './extension-chat-cards'
 import { historyManager } from './history-manager'
 import { markdownWithEmbeddedImages, renderMarkdownPdf } from './markdown-export'
@@ -46,14 +47,7 @@ function reply(input: Record<string, unknown>) {
 
 /** Match Desktop's translated export labels without depending on a renderer locale instance. */
 function translate(key: string, values?: Record<string, unknown>): string {
-  let value: unknown = en
-  for (const part of key.split('.')) {
-    value = value && typeof value === 'object' ? Reflect.get(value, part) : undefined
-  }
-  return (typeof value === 'string' ? value : key).replace(
-    /\{\{(\w+)\}\}/g,
-    (match, name: string) => String(values?.[name] ?? match)
-  )
+  return dictionaryText(en, 'en', key, values) ?? key
 }
 
 /** Return bounded download bytes while leaving the user's Desktop dialogs and clipboard untouched. */

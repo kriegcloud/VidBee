@@ -103,7 +103,7 @@ export async function observe(mutation) {
     let selected
     h = await reactHost(mutation, {
       jotai: Jotai,
-      'react-i18next': { useTranslation: () => ({ t }) },
+      'react-i18next': { useTranslation: () => ({ i18n: { language: 'en' }, t }) },
       sonner: {
         toast: {
           error: (key) => trace.push(['toast-error', key]),

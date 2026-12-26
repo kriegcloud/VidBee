@@ -69,16 +69,16 @@ export function CreditReservations(props: {
       <Table aria-label={t('settings.account.reservationTitle')} className="mt-2">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className={`${TABLE_HEAD_CLASS} pl-0`}>
+            <TableHead className={`${TABLE_HEAD_CLASS} ps-0`}>
               {t('settings.account.giftHistoryReason')}
             </TableHead>
             <TableHead className={`${TABLE_HEAD_CLASS} w-[8.5rem]`}>
               {t('settings.account.giftHistoryDate')}
             </TableHead>
-            <TableHead className={`${TABLE_HEAD_CLASS} w-20 text-right`}>
+            <TableHead className={`${TABLE_HEAD_CLASS} w-20 text-end`}>
               {t('settings.account.giftHistoryCredits')}
             </TableHead>
-            <TableHead className={`${TABLE_HEAD_CLASS} w-24 pr-0`}>
+            <TableHead className={`${TABLE_HEAD_CLASS} w-24 pe-0`}>
               <span className="sr-only">{t('settings.account.reservationCancel')}</span>
             </TableHead>
           </TableRow>
@@ -86,7 +86,7 @@ export function CreditReservations(props: {
         <TableBody>
           {props.items?.map((item) => (
             <TableRow className="hover:bg-background/60" key={item.requestId}>
-              <TableCell className={`${TABLE_CELL_CLASS} max-w-0 pl-0 font-medium`}>
+              <TableCell className={`${TABLE_CELL_CLASS} max-w-0 ps-0 font-medium`}>
                 <p className="truncate" title={item.taskLabel || undefined}>
                   {item.taskLabel || t('settings.account.reservationTask')}
                 </p>
@@ -102,10 +102,10 @@ export function CreditReservations(props: {
                         minutes: Math.max(0, Math.floor((now - item.createdAt) / 60_000))
                       })}
               </TableCell>
-              <TableCell className={`${TABLE_CELL_CLASS} text-right font-medium tabular-nums`}>
+              <TableCell className={`${TABLE_CELL_CLASS} text-end font-medium tabular-nums`}>
                 {formatAiCredits(item.reservedCredits)}
               </TableCell>
-              <TableCell className={`${TABLE_CELL_CLASS} pr-0 text-right`}>
+              <TableCell className={`${TABLE_CELL_CLASS} pe-0 text-end`}>
                 {item.status === 'reconciling' || item.recoveryStoppedAt ? (
                   <span className="text-muted-foreground text-xs">
                     {t('settings.account.reservationReview')}

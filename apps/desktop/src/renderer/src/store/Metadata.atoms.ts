@@ -1,3 +1,4 @@
+import { isDownloadableFormat } from "@vidbee/downloader-core/format-presentation";
 import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
@@ -19,7 +20,7 @@ const absent = (value: unknown): boolean => {
 
 /**
  * True when a format list contains a video or audio stream the picker can offer.
- * A null codec and the codec `"none"` are not downloadable.
+ * The codec `"none"` is not downloadable. A missing codec is, when the format names a media file.
  *
  * **Example** (Reject a video codec of none)
  *
@@ -38,14 +39,11 @@ export const hasDownloadableFormats = (formats: readonly unknown[] | undefined):
     const namedId = Reflect.get(format, "formatId");
     const formatId = absent(namedId) ? Reflect.get(format, "format_id") : namedId;
     if (absent(formatId)) return false;
-    const videoExt = Reflect.get(format, "videoExt") ?? Reflect.get(format, "video_ext");
-    const vcodec = Reflect.get(format, "vcodec");
-    const acodec = Reflect.get(format, "acodec");
-    const hasVideo = absent(vcodec) === false && vcodec !== "none";
-    const hasAudio = absent(acodec) === false && acodec !== "none";
-    return (
-      (videoExt !== "none" && hasVideo) || (hasAudio && (absent(videoExt) || videoExt === "none" || hasVideo === false))
-    );
+    return isDownloadableFormat({
+      acodec: Reflect.get(format, "acodec"),
+      vcodec: Reflect.get(format, "vcodec"),
+      videoExt: Reflect.get(format, "videoExt") ?? Reflect.get(format, "video_ext"),
+    });
   });
 };
 

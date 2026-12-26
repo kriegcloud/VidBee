@@ -1,4 +1,5 @@
 import type { YtDlpKernelStatus } from '@shared/types'
+import { redactFeedbackText } from '@vidbee/ui/lib/feedback-diagnostics'
 import {
   type KernelErrorAppInfo as AppInfo,
   buildKernelErrorReport as format,
@@ -18,5 +19,6 @@ export function buildKernelErrorReport(
 ): string {
   const errorText = normalizeKernelError(status.error)
   const timestamp = new Date().toISOString()
-  return format(status, appInfo, timestamp, errorText)
+  // The report goes into a public issue, and an engine error can name the account of this computer or a proxy.
+  return format(status, appInfo, timestamp, redactFeedbackText(errorText))
 }

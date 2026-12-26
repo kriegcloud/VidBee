@@ -21,6 +21,7 @@ export function KernelPreparationScreen({ onRetry, status }: KernelPreparationSc
   const appInfo = useAppInfo()
   const [retrying, setRetrying] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [failure, setFailure] = useState<'copy' | 'retry'>()
   const isUnavailable = status.state === 'unavailable'
   const phaseKey = status.preparationStep
     ? `kernelPreparation.${status.preparationStep}`
@@ -34,10 +35,12 @@ export function KernelPreparationScreen({ onRetry, status }: KernelPreparationSc
    */
   const handleRetry = async (): Promise<void> => {
     setRetrying(true)
+    setFailure(undefined)
     try {
       await onRetry()
     } catch (error) {
       logger.error('Failed to retry yt-dlp kernel preparation:', error)
+      setFailure('retry')
     } finally {
       setRetrying(false)
     }
@@ -47,6 +50,7 @@ export function KernelPreparationScreen({ onRetry, status }: KernelPreparationSc
    * Copy the diagnostic report so it can be pasted into an issue or chat.
    */
   const handleCopy = async (): Promise<void> => {
+    setFailure(undefined)
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error('Clipboard is unavailable')
@@ -56,32 +60,36 @@ export function KernelPreparationScreen({ onRetry, status }: KernelPreparationSc
       window.setTimeout(() => setCopied(false), 2000)
     } catch (error) {
       logger.error('Failed to copy kernel error report:', error)
+      setFailure('copy')
     }
   }
 
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto bg-background px-6 py-8">
       <div
-        aria-live={isUnavailable ? 'assertive' : undefined}
         className={`flex w-full flex-col items-center text-center ${
           isUnavailable ? 'max-w-lg' : 'max-w-xs'
         }`}
-        role={isUnavailable ? 'alert' : undefined}
       >
         {isUnavailable ? (
           <>
             <AlertCircle aria-hidden="true" className="mb-4 h-10 w-10 text-destructive" />
-            <h1 className="font-semibold text-xl tracking-tight">
-              {t('kernelPreparation.errorTitle')}
-            </h1>
-            <p className="mt-2 text-muted-foreground text-sm leading-6">
-              {t('kernelPreparation.errorDescription')}
-            </p>
-            <div className="mt-5 w-full rounded-lg border bg-muted/40 p-3 text-left">
+            <div role="alert">
+              <h1 className="font-semibold text-xl tracking-tight">
+                {t('kernelPreparation.errorTitle')}
+              </h1>
+              <p className="mt-2 text-muted-foreground text-sm leading-6">
+                {t('kernelPreparation.errorDescription')}
+              </p>
+            </div>
+            <div className="mt-5 w-full rounded-lg border bg-muted/40 p-3 text-start">
               <p className="mb-2 font-medium text-muted-foreground text-xs">
                 {t('kernelPreparation.errorDetails')}
               </p>
-              <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-muted-foreground text-xs leading-5">
+              <pre
+                className="max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-muted-foreground text-xs leading-5"
+                dir="auto"
+              >
                 {errorText}
               </pre>
             </div>
@@ -105,6 +113,12 @@ export function KernelPreparationScreen({ onRetry, status }: KernelPreparationSc
                 </a>
               </Button>
             </div>
+            <output className="sr-only">{copied ? t('error.copySuccess') : null}</output>
+            {failure ? (
+              <p className="mt-3 text-destructive text-sm" role="alert">
+                {t(failure === 'copy' ? 'error.copyFailed' : 'kernelPreparation.retryFailed')}
+              </p>
+            ) : null}
           </>
         ) : (
           <>

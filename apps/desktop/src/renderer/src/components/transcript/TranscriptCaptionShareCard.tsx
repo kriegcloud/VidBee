@@ -52,15 +52,19 @@ export function TranscriptCaptionShareCard({
     >
       <div className="space-y-4">
         {quote.before ? (
-          <p className="whitespace-pre-wrap text-[24px] text-white/40 leading-[1.6]">{quote.before}</p>
+          <p className="whitespace-pre-wrap text-[24px] text-white/40 leading-[1.6]" dir="auto">
+            {quote.before}
+          </p>
         ) : null}
         {quoteLines.map((line) => (
-          <p className="whitespace-pre-wrap font-medium text-[24px] text-white leading-[1.6]" key={line}>
+          <p className="whitespace-pre-wrap font-medium text-[24px] text-white leading-[1.6]" dir="auto" key={line}>
             {line}
           </p>
         ))}
         {quote.after ? (
-          <p className="whitespace-pre-wrap text-[24px] text-white/40 leading-[1.6]">{quote.after}</p>
+          <p className="whitespace-pre-wrap text-[24px] text-white/40 leading-[1.6]" dir="auto">
+            {quote.after}
+          </p>
         ) : null}
       </div>
     </TranscriptShareCardChrome>

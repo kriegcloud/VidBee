@@ -2,10 +2,7 @@
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
 function unitLabel(t: Translate, unit: 'second' | 'minute', count: number): string {
-  const plural = count === 1 ? '' : 's'
-  const key =
-    unit === 'second' ? `transcript.thinkingSecond${plural}` : `transcript.thinkingMinute${plural}`
-  return t(key, { count })
+  return t(unit === 'second' ? 'transcript.thinkingSecond' : 'transcript.thinkingMinute', { count })
 }
 
 function thinkingDuration(t: Translate, totalSeconds: number): string {

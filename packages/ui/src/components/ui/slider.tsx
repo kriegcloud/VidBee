@@ -25,6 +25,7 @@ import { useSizeVariant, type SizeVariant } from "../../lib/size-context";
 import { spring } from "../../lib/springs";
 import { fontWeights } from "../../lib/font-weight";
 import { useShape } from "../../lib/shape-context";
+import { useDirection } from "./direction";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -282,6 +283,11 @@ function ValueDisplay({
 // TooltipValue (internal)
 // ---------------------------------------------------------------------------
 
+/** Distance from the edge where the track starts: right in RTL, left otherwise. */
+function distanceFromStart(clientX: number, rect: DOMRect, rtl: boolean): number {
+  return rtl ? rect.right - clientX : clientX - rect.left;
+}
+
 interface TooltipValueProps {
   value: number;
   formatValue: (v: number) => string;
@@ -290,10 +296,11 @@ interface TooltipValueProps {
 
 function TooltipValue({ value, formatValue, motionX }: TooltipValueProps) {
   const shape = useShape();
-  const tooltipX = useTransform(motionX, (x) => x + THUMB_SIZE / 2);
+  const rtl = useDirection() === "rtl";
+  const tooltipX = useTransform(motionX, (x) => (rtl ? -1 : 1) * (x + THUMB_SIZE / 2));
   return (
     <motion.div
-      className="absolute -translate-x-1/2 pointer-events-none z-20"
+      className="absolute -translate-x-1/2 rtl:translate-x-1/2 pointer-events-none z-20"
       style={{
         x: tooltipX,
         top: -16,
@@ -362,6 +369,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
     const max = stepValues ? stepValues[stepValues.length - 1] : maxProp;
 
     // --- Refs ---
+    const rtl = useDirection() === "rtl";
     const trackRef = useRef<HTMLDivElement>(null);
     const trackWidthRef = useRef(0);
     const dragging = useRef(false);
@@ -404,7 +412,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
 
     // --- Derived motion values for fill ---
     const fillLeft = useTransform(motionX0, (x) =>
-      isRange ? x + THUMB_SIZE / 2 - TRACK_INSET : 0
+      isRange ? `${x + THUMB_SIZE / 2 - TRACK_INSET}px` : "0px"
     );
     const fillWidthSingle = useTransform(motionX0, (x) => x + THUMB_SIZE / 2 - TRACK_INSET);
     const fillWidthRange = useTransform(
@@ -413,12 +421,17 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
     );
     const fillWidth = isRange ? fillWidthRange : fillWidthSingle;
 
+    // The motion values count from the start edge; RTL moves thumbs leftwards.
+    const thumbX0 = useTransform(motionX0, (x) => (rtl ? -x : x));
+    const thumbX1 = useTransform(motionX1, (x) => (rtl ? -x : x));
+    const maskDirection = rtl ? "to left" : "to right";
+
     // --- Step dots mask (hides dots on filled side, like SliderComfortable pips) ---
     const stepDotsMaskSingle = useTransform(
       motionX0,
       (x) => {
         const edge = x + THUMB_SIZE / 2;
-        return `linear-gradient(to right, transparent ${edge}px, black ${edge + 2}px)`;
+        return `linear-gradient(${maskDirection}, transparent ${edge}px, black ${edge + 2}px)`;
       }
     );
     const stepDotsMaskRange = useTransform(
@@ -426,7 +439,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
       ([x0, x1]) => {
         const left = (x0 as number) + THUMB_SIZE / 2;
         const right = (x1 as number) + THUMB_SIZE / 2;
-        return `linear-gradient(to right, black ${left - 2}px, transparent ${left}px, transparent ${right}px, black ${right + 2}px)`;
+        return `linear-gradient(${maskDirection}, black ${left - 2}px, transparent ${left}px, transparent ${right}px, black ${right + 2}px)`;
       }
     );
     const stepDotsMask = isRange ? stepDotsMaskRange : stepDotsMaskSingle;
@@ -570,7 +583,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
         // Normalize cursor to layout space so it matches motionX (which is
         // rendered as a CSS-pixel transform), even under ancestor CSS scale.
         const scale = trackRect.width / layoutWidth;
-        const localX = (e.clientX - trackRect.left) / scale - THUMB_SIZE / 2;
+        const localX = distanceFromStart(e.clientX, trackRect, rtl) / scale - THUMB_SIZE / 2;
         const clamped = Math.max(
           0,
           Math.min(layoutWidth - THUMB_SIZE, localX)
@@ -623,7 +636,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
 
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       },
-      [disabled, isRange, min, max, step, stepValues, motionX0, motionX1, clampForRange, emitChange]
+      [disabled, isRange, min, max, step, stepValues, motionX0, motionX1, clampForRange, emitChange, rtl]
     );
 
     const handlePointerMove = useCallback(
@@ -636,7 +649,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
         const layoutWidth = trackEl.offsetWidth;
         if (layoutWidth <= 0 || trackRect.width <= 0) return;
         const scale = trackRect.width / layoutWidth;
-        const localX = (e.clientX - trackRect.left) / scale - THUMB_SIZE / 2;
+        const localX = distanceFromStart(e.clientX, trackRect, rtl) / scale - THUMB_SIZE / 2;
         const clamped = Math.max(
           0,
           Math.min(layoutWidth - THUMB_SIZE, localX)
@@ -671,7 +684,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
         );
         emitChange(activeDragThumb.current, finalValue);
       },
-      [min, max, step, stepValues, motionX0, motionX1, clampForRange, emitChange]
+      [min, max, step, stepValues, motionX0, motionX1, clampForRange, emitChange, rtl]
     );
 
     const handlePointerUp = useCallback(() => {
@@ -779,7 +792,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
 
     // --- Render visual thumb (not Radix — purely visual) ---
     const renderVisualThumb = (index: number) => {
-      const motionX = index === 0 ? motionX0 : motionX1;
+      const thumbX = index === 0 ? thumbX0 : thumbX1;
       return (
         <motion.span
           key={`visual-thumb-${index}`}
@@ -788,10 +801,10 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
             width: THUMB_SIZE,
             height: THUMB_SIZE,
             marginTop: -THUMB_SIZE / 2,
-            x: motionX,
+            x: thumbX,
             position: "absolute",
             top: "50%",
-            left: 0,
+            insetInlineStart: 0,
             zIndex: 10,
           }}
           initial={false}
@@ -866,7 +879,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
             // constants (layout px) match the cursor's coordinate space, even
             // when an ancestor applies a CSS scale transform (e.g. /demo).
             const scale = trackRect.width / layoutWidth;
-            const layoutX = (e.clientX - trackRect.left) / scale;
+            const layoutX = distanceFromStart(e.clientX, trackRect, rtl) / scale;
             const clamped = Math.max(0, Math.min(layoutWidth, layoutX));
             computeHoverPreview(clamped, layoutWidth);
           }}
@@ -963,13 +976,13 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
               {hoverPreview && showHoverTooltip && !isPressed && valuePosition !== "tooltip" && (
                 <motion.div
                   key="hover-tooltip"
-                  className="absolute -translate-x-1/2 pointer-events-none z-20"
+                  className="absolute -translate-x-1/2 rtl:translate-x-1/2 pointer-events-none z-20"
                   initial={{ opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 4, transition: spring.fast.exit }}
                   transition={spring.fast}
                   style={{
-                    left: hoverPreview.cursorX,
+                    insetInlineStart: hoverPreview.cursorX,
                     top: -20,
                   }}
                 >
@@ -1004,7 +1017,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
               <motion.div
                 className={cn("absolute h-full bg-selected/50 dark:bg-accent/40", fillClassName)}
                 style={{
-                  left: fillLeft,
+                  insetInlineStart: fillLeft,
                   width: fillWidth,
                   ...fillStyle,
                 }}
@@ -1022,9 +1035,9 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
                   opacity: { duration: 0.15 },
                 }}
                 style={{
-                  left: hoverPreview ? hoverPreview.left - TRACK_INSET : 0,
+                  insetInlineStart: hoverPreview ? hoverPreview.left - TRACK_INSET : 0,
                   width: hoverPreview ? hoverPreview.width : 0,
-                  borderRadius: hoverPreview && hoverPreview.cursorX > hoverPreview.left
+                  borderRadius: hoverPreview && (hoverPreview.cursorX > hoverPreview.left) !== rtl
                     ? "0 9999px 9999px 0"
                     : "9999px 0 0 9999px",
                   backgroundColor: "color-mix(in srgb, var(--color-accent) 40%, transparent)",
@@ -1049,7 +1062,7 @@ const CompactSlider = forwardRef<HTMLDivElement, SliderEngineProps>(
                     key={v}
                     className="absolute pointer-events-none flex items-center justify-center"
                     style={{
-                      left: `calc(${THUMB_SIZE / 2}px + ${percent} * (100% - ${THUMB_SIZE}px))`,
+                      insetInlineStart: `calc(${THUMB_SIZE / 2}px + ${percent} * (100% - ${THUMB_SIZE}px))`,
                       top: "50%",
                       width: 0,
                       height: 0,
@@ -1123,6 +1136,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
     },
     ref
   ) => {
+    const rtl = useDirection() === "rtl";
     const containerRef = useRef<HTMLDivElement>(null);
     const dragging = useRef(false);
     const handleDragging = useRef(false);
@@ -1198,7 +1212,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
       [fillPercent, zeroOffset] as MotionValue<number>[],
       ([p, zo]) => {
         const offset = 20 - 20 * (p as number) - (zo as number) * 2.5;
-        return `linear-gradient(to right, transparent calc(${(p as number) * 100}% + ${offset}px), black calc(${(p as number) * 100}% + ${offset + 2}px))`;
+        return `linear-gradient(${rtl ? "to left" : "to right"}, transparent calc(${(p as number) * 100}% + ${offset}px), black calc(${(p as number) * 100}% + ${offset + 2}px))`;
       }
     );
 
@@ -1216,7 +1230,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
         // the horizontal border contribution split across both sides.
         const scale = rect.width / el.offsetWidth;
         const borderLeftLayout = (el.offsetWidth - w) / 2;
-        const visualX = clientX - rect.left;
+        const visualX = distanceFromStart(clientX, rect, rtl);
         const layoutX = visualX / scale - borderLeftLayout;
         const clamped = Math.max(0, Math.min(w, layoutX));
 
@@ -1249,7 +1263,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
         const width = Math.abs(edgeX - handleX);
         setHoverPreview({ left, width, snappedValue: snappedVal, cursorX: snappedX });
       },
-      [variant, pipSteps, pipCount, min, max, step, fillPercent, zeroOffset]
+      [variant, pipSteps, pipCount, min, max, step, fillPercent, zeroOffset, rtl]
     );
 
     // Sync fill on programmatic value change
@@ -1264,7 +1278,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
       (clientX: number) => {
         const rect = containerRef.current?.getBoundingClientRect();
         if (!rect) return min;
-        const x = clientX - rect.left;
+        const x = distanceFromStart(clientX, rect, rtl);
         const clamped = Math.max(0, Math.min(rect.width, x));
         if (variant === "pips") {
           if (pipCount <= 1) return min;
@@ -1279,7 +1293,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
           return Math.max(min, Math.min(max, snapped));
         }
       },
-      [variant, pipSteps, pipCount, min, max, step]
+      [variant, pipSteps, pipCount, min, max, step, rtl]
     );
 
     const handlePointerDown = useCallback(
@@ -1394,13 +1408,13 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
           {hoverPreview && showHoverTooltip && !isPressed && (
             <motion.div
               key="hover-tooltip"
-              className="absolute -translate-x-1/2 pointer-events-none z-20"
+              className="absolute -translate-x-1/2 rtl:translate-x-1/2 pointer-events-none z-20"
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 4, transition: spring.fast.exit }}
               transition={spring.fast}
               style={{
-                left: hoverPreview.cursorX,
+                insetInlineStart: hoverPreview.cursorX,
                 top: -30,
               }}
             >
@@ -1471,7 +1485,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
           }}
           transition={{ opacity: { duration: 0.15 } }}
           style={{
-            left: hoverPreview ? hoverPreview.left : 0,
+            insetInlineStart: hoverPreview ? hoverPreview.left : 0,
             width: hoverPreview ? hoverPreview.width : 0,
             backgroundColor: "color-mix(in srgb, var(--color-accent) 40%, transparent)",
           }}
@@ -1516,7 +1530,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
               </span>
             )}
             <span
-              className="text-[13px] tabular-nums ml-auto px-2 bg-background text-transparent select-none"
+              className="text-[13px] tabular-nums ms-auto px-2 bg-background text-transparent select-none"
               style={{ minWidth: `${String(formatValue(max)).length}ch` }}
             >
               {formatValue(value)}
@@ -1527,7 +1541,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
         {/* Pips: fill — z-[3] */}
         {variant === "pips" && (
           <motion.div
-            className="absolute left-0 top-0 bottom-0 pointer-events-none z-[3]"
+            className="absolute start-0 top-0 bottom-0 pointer-events-none z-[3]"
             style={{
               width: pipsFillWidthStyle,
               backgroundColor: "var(--active)",
@@ -1551,7 +1565,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
             }}
             transition={spring.fast}
             style={{
-              left: pipsHandleLineLeftStyle,
+              insetInlineStart: pipsHandleLineLeftStyle,
               width: 2,
             }}
           />
@@ -1571,11 +1585,11 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
               </motion.span>
             )}
             <motion.span
-              className="text-[13px] tabular-nums ml-auto px-2"
+              className="text-[13px] tabular-nums ms-auto px-2"
               initial={false}
               animate={{ color: isActive ? "var(--foreground)" : "var(--muted-foreground)" }}
               transition={spring.fast}
-              style={{ minWidth: `${String(formatValue(max)).length}ch`, textAlign: "right" }}
+              style={{ minWidth: `${String(formatValue(max)).length}ch`, textAlign: "end" }}
             >
               {formatValue(value)}
             </motion.span>
@@ -1585,7 +1599,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
         {/* Scrubber: fill */}
         {variant === "scrubber" && (
           <motion.div
-            className="absolute left-0 top-0 bottom-0 pointer-events-none"
+            className="absolute start-0 top-0 bottom-0 pointer-events-none"
             style={{
               width: fillWidthStyle,
               backgroundColor: "var(--active)",
@@ -1609,7 +1623,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
             }}
             transition={spring.fast}
             style={{
-              left: handleLineLeftStyle,
+              insetInlineStart: handleLineLeftStyle,
               width: 2,
             }}
           />
@@ -1632,7 +1646,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
           <>
             <div className="flex-1" />
             <motion.span
-              className="text-[13px] shrink-0 tabular-nums text-right z-10"
+              className="text-[13px] shrink-0 tabular-nums text-end z-10"
               initial={false}
               animate={{ color: isActive ? "var(--foreground)" : "var(--muted-foreground)" }}
               transition={spring.fast}
@@ -1647,7 +1661,7 @@ const ComfortableSlider = forwardRef<HTMLDivElement, SliderComfortableProps>(
         {variant === "scrubber" && (
           <motion.div
             className="absolute top-0 bottom-0 w-2 cursor-ew-resize z-20"
-            style={{ left: handleLeftStyle }}
+            style={{ insetInlineStart: handleLeftStyle }}
             onPointerDown={handleResizePointerDown}
             onPointerMove={handleResizePointerMove}
             onPointerUp={handleResizePointerUp}

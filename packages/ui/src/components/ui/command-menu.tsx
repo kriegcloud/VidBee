@@ -22,6 +22,7 @@ import {
   type SetStateAction,
 } from "react";
 import { animate, motion, useReducedMotion } from "framer-motion";
+import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/cn";
 import { spring } from "../../lib/springs";
 import { useIcon, type IconComponent } from "../../lib/icon-context";
@@ -33,6 +34,7 @@ import {
   useRegisterFluidHoverItem,
   type UseFluidHoverReturn,
 } from "../../hooks/use-fluid-hover";
+import { useDirection } from "./direction";
 import { ScrollArea } from "./scroll-area";
 import {
   FluidHoverHighlight,
@@ -449,7 +451,7 @@ export interface CommandMenuProps
   /** Values listed first, under `suggestionsLabel`, while nothing is typed.
    *  A suggested row leaves its own group so it is listed once. */
   suggestions?: readonly string[];
-  /** @default "Suggestions" */
+  /** Defaults to the translated "Suggestions". */
   suggestionsLabel?: string;
   /** Inside CommandMenuDialog: picking a row closes the dialog.
    *  @default true */
@@ -470,7 +472,7 @@ const CommandMenu = forwardRef<HTMLDivElement, CommandMenuProps>(
       defaultQuery = "",
       onQueryChange,
       suggestions,
-      suggestionsLabel = "Suggestions",
+      suggestionsLabel: suggestionsLabelProp,
       closeOnSelect = true,
       size,
       className,
@@ -479,6 +481,8 @@ const CommandMenu = forwardRef<HTMLDivElement, CommandMenuProps>(
     },
     ref
   ) => {
+    const { t } = useTranslation();
+    const suggestionsLabel = suggestionsLabelProp ?? t("controls.suggestions");
     const listId = useId();
     const listRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
@@ -751,9 +755,11 @@ export interface CommandMenuInputProps
 
 const CommandMenuInput = forwardRef<HTMLInputElement, CommandMenuInputProps>(
   (
-    { className, placeholder = "Type a command or search…", icon, onKeyDown, ...props },
+    { className, placeholder, icon, onKeyDown, ...props },
     ref
   ) => {
+    const { t } = useTranslation();
+    const direction = useDirection();
     const SearchIcon = useIcon("search");
     const Icon = icon === undefined ? SearchIcon : icon;
     const sizeClasses = useSize();
@@ -780,7 +786,7 @@ const CommandMenuInput = forwardRef<HTMLInputElement, CommandMenuInputProps>(
           e.preventDefault();
           const count = tabs.tabs.length;
           const current = tabs.tabs.findIndex((tab) => tab.value === tabs.value);
-          const step = e.key === "ArrowRight" ? 1 : -1;
+          const step = (e.key === "ArrowRight") === (direction === "ltr") ? 1 : -1;
           const next = ((current === -1 ? 0 : current) + step + count) % count;
           const nextTab = tabs.tabs[next];
           if (nextTab) tabs.onValueChange(nextTab.value);
@@ -853,7 +859,7 @@ const CommandMenuInput = forwardRef<HTMLInputElement, CommandMenuInputProps>(
           autoCorrect="off"
           spellCheck={false}
           value={query}
-          placeholder={placeholder}
+          placeholder={placeholder ?? t("controls.commandPlaceholder")}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
           // rounded-none: the base :focus-visible rule hands focused elements
@@ -902,6 +908,7 @@ const CommandMenuTabs = forwardRef<HTMLDivElement, CommandMenuTabsProps>(
   ({ tabs, value, onValueChange, className, children, ...props }, ref) => {
     const sizeClasses = useSize();
     const compact = sizeClasses.variant === "compact";
+    const { t } = useTranslation();
     const { tabsRef, setTabsMounted } = useCommandMenu();
     const selectedIndex = Math.max(
       0,
@@ -951,7 +958,7 @@ const CommandMenuTabs = forwardRef<HTMLDivElement, CommandMenuTabsProps>(
               const tab = tabs[index];
               if (tab) onValueChange(tab.value);
             }}
-            aria-label="Filter results"
+            aria-label={t("controls.filterResults")}
           >
             {tabs.map((tab, index) => (
               <TabsSubtleItem key={tab.value} index={index} label={tab.label} icon={tab.icon} />
@@ -960,7 +967,7 @@ const CommandMenuTabs = forwardRef<HTMLDivElement, CommandMenuTabsProps>(
         </div>
         {children && (
           <TabsRowContext.Provider value={true}>
-            <div className="ml-auto flex shrink-0 items-center">{children}</div>
+            <div className="ms-auto flex shrink-0 items-center">{children}</div>
           </TabsRowContext.Provider>
         )}
       </div>
@@ -1051,7 +1058,7 @@ const CommandMenuList = forwardRef<HTMLDivElement, CommandMenuListProps>(
       // the end, which is why the footer draws no line of its own.
       <ScrollArea
         className="scroll-divider flex min-h-0 flex-1 flex-col border-t border-border/60 [&::before]:!-top-px"
-        viewportClassName="min-h-0 flex-1 [&>div[style]]:!block [&>div[style]]:!min-w-0 [--scroll-fade-size:32px] scroll-fade"
+        viewportClassName="min-h-0 flex-1 [&>div[style]]:!block [&>div[style]]:!min-w-0 [--scroll-fade-size:32px] scroll-fade overscroll-contain"
       >
         <div
           ref={(node) => {
@@ -1175,7 +1182,7 @@ const CommandMenuShortcut = forwardRef<HTMLElement, CommandMenuShortcutProps>(
       <kbd
         ref={ref}
         data-slot="command-menu-shortcut"
-        className={cn("ml-auto inline-flex shrink-0 items-center gap-0.5 align-middle font-sans", className)}
+        className={cn("ms-auto inline-flex shrink-0 items-center gap-0.5 align-middle font-sans", className)}
         {...props}
       >
         {caps.map((cap, i) => (
@@ -1347,6 +1354,7 @@ export interface CommandMenuFooterProps extends HTMLAttributes<HTMLDivElement> {
 
 const CommandMenuFooter = forwardRef<HTMLDivElement, CommandMenuFooterProps>(
   ({ hints, className, children, ...props }, ref) => {
+    const { t } = useTranslation();
     const { rows, highlight, tabsMounted } = useCommandMenu();
     const dialog = useContext(CommandMenuDialogContext);
     const compact = useSize().variant === "compact";
@@ -1358,9 +1366,9 @@ const CommandMenuFooter = forwardRef<HTMLDivElement, CommandMenuFooterProps>(
     const row = activeIndex === null ? undefined : rows[activeIndex];
     const action = hints ? null : row ? (row.action ?? row.label) : null;
     const resolved: readonly CommandMenuHint[] = hints ?? [
-      { label: "Select", keys: ["up", "down"] },
-      ...(tabsMounted ? [{ label: "Tabs", keys: ["left", "right"] }] : []),
-      ...(dialog ? [{ label: "Close", keys: "esc" }] : []),
+      { label: t("controls.select"), keys: ["up", "down"] },
+      ...(tabsMounted ? [{ label: t("controls.tabs"), keys: ["left", "right"] }] : []),
+      ...(dialog ? [{ label: t("transcript.export.close"), keys: "esc" }] : []),
     ];
     return (
       <div
@@ -1378,16 +1386,16 @@ const CommandMenuFooter = forwardRef<HTMLDivElement, CommandMenuFooterProps>(
             {resolved.map((hint) => (
               <span key={hint.label} className="flex shrink-0 items-center gap-1.5">
                 <span>{hint.label}</span>
-                <CommandMenuShortcut keys={hint.keys} className="ml-0" />
+                <CommandMenuShortcut keys={hint.keys} className="ms-0" />
               </span>
             ))}
             {action !== null && (
               <span
                 data-slot="command-menu-footer-action"
-                className="ml-auto flex min-w-0 items-center gap-1.5 text-foreground"
+                className="ms-auto flex min-w-0 items-center gap-1.5 text-foreground"
               >
                 <span className="truncate">{action}</span>
-                <CommandMenuShortcut keys="enter" className="ml-0" />
+                <CommandMenuShortcut keys="enter" className="ms-0" />
               </span>
             )}
           </>
@@ -1440,9 +1448,9 @@ export interface CommandMenuDialogProps {
    *  for a demo or a pane that must not take an app-wide combo from the
    *  palette mounted at the root. Closing on the combo works from anywhere. */
   shortcutScope?: RefObject<HTMLElement | null>;
-  /** Read to screen readers as the dialog's name. @default "Command menu" */
+  /** Read to screen readers as the dialog's name. Defaults to the translated "Command menu". */
   title?: string;
-  /** @default "Search for a command to run." */
+  /** Defaults to the translated "Search for a command to run." */
   description?: string;
   /** Traps focus and locks page scroll while open. @default true */
   modal?: boolean;
@@ -1459,13 +1467,14 @@ function CommandMenuDialog({
   onOpenChange,
   shortcut = "mod+k",
   shortcutScope,
-  title = "Command menu",
-  description = "Search for a command to run.",
+  title,
+  description,
   modal,
   container,
   className,
   children,
 }: CommandMenuDialogProps) {
+  const { t } = useTranslation();
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const open = openProp ?? internalOpen;
   const openRef = useRef(open);
@@ -1538,8 +1547,8 @@ function CommandMenuDialog({
           className
         )}
       >
-        <DialogTitle className="sr-only">{title}</DialogTitle>
-        <DialogDescription className="sr-only">{description}</DialogDescription>
+        <DialogTitle className="sr-only">{title ?? t("controls.commandMenu")}</DialogTitle>
+        <DialogDescription className="sr-only">{description ?? t("controls.commandSearch")}</DialogDescription>
         <CommandMenuDialogContext.Provider value={dialogCtx}>
           {children}
         </CommandMenuDialogContext.Provider>

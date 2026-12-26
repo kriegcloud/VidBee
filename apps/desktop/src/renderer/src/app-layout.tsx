@@ -42,6 +42,7 @@ import { foundationClients, foundationEvents } from './lib/foundation'
 import { ipcEvents, ipcServices, publishVisibleIpc, visibleLegacyPorts } from './lib/ipc'
 import { logger } from './lib/logger'
 import { useStartNoticeUpdates } from './lib/map-queue-client'
+import { MAIN_SCROLL_AREA } from './lib/scroll-areas'
 import { continueDesktopSignIn, openSettingsTab } from './lib/settings-navigation'
 import { isInProgressTranscript } from './lib/transcript-library'
 import {
@@ -528,6 +529,7 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
                   ? 'min-h-0 flex-1 overflow-hidden'
                   : 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden'
               }
+              data-scroll-restoration-id={MAIN_SCROLL_AREA}
               style={
                 currentPage === 'chat'
                   ? ({

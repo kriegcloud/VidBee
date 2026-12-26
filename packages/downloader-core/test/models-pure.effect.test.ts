@@ -6,7 +6,8 @@ import { getBrowserProfileBaseDirs, getBrowserProfileCandidates } from "../src/c
 import { inspectNetscapeCookies, matchCookieSites, serializeNetscapeCookies } from "../src/cookie-setup.js";
 import { DownloadTask } from "../src/Download.model.js";
 import { buildFilePathCandidates } from "../src/download-file.js";
-import { getDisplayFormats } from "../src/format-presentation.js";
+import { filterFormatsByType, getDisplayFormats, isDownloadableFormat } from "../src/format-presentation.js";
+import { buildSingleVideoFormatSelector } from "../src/format-selector.js";
 import { resolveMappedProfileSource } from "../src/mapped-profile-source.js";
 import { InstagramInventory, SocialMappedProfile } from "../src/ProfilePersistence.model.js";
 import { resolveSocialSource, SocialMediaOptionsSchema } from "../src/social-media.js";
@@ -154,6 +155,26 @@ it("preserves group insertion order while replacing an HLS rendition", () => {
     "en_GB",
     "eng",
   ]);
+});
+
+it("offers direct media files whose codecs yt-dlp does not know", () => {
+  const video = { formatId: "mp4", ext: "mp4", videoExt: "mp4", audioExt: "none" };
+  const audio = { formatId: "mp3", ext: "mp3", videoExt: "none", audioExt: "mp3", vcodec: "none" };
+  const images = { formatId: "sb0", ext: "mhtml", videoExt: "none", vcodec: "none", acodec: "none" };
+  expect(getDisplayFormats({ formats: [video], type: "video" })).toEqual({ videoFormats: [video], audioFormats: [] });
+  expect(getDisplayFormats({ formats: [audio], type: "audio" })).toEqual({ videoFormats: [], audioFormats: [audio] });
+  expect(filterFormatsByType([images], "video")).toEqual([]);
+  expect(filterFormatsByType([images], "audio")).toEqual([]);
+  expect(A.map([video, audio, images], (format) => isDownloadableFormat(format))).toEqual([true, true, false]);
+  expect(isDownloadableFormat({})).toBe(false);
+  expect(buildSingleVideoFormatSelector("mp4", video)).toBe("mp4/bestvideo+bestaudio/best");
+});
+
+it("leaves formats without a codec name out when another format names its codec", () => {
+  const unnamed = { formatId: "http-832", ext: "mp4", videoExt: "mp4", height: 360 };
+  const named = { formatId: "hls-832", ext: "mp4", videoExt: "mp4", vcodec: "avc1", acodec: "mp4a", height: 360 };
+  expect(filterFormatsByType([unnamed, named], "video")).toEqual([named]);
+  expect(filterFormatsByType([unnamed], "video")).toEqual([unnamed]);
 });
 
 it("calculates cookie expiry from explicit time and preserves Facebook routing", () => {

@@ -29,12 +29,14 @@ import {
   playbackAspectRatioAtom,
   playbackClockAtom,
   playbackControlsAtom,
+  playbackFailedAtom,
   playbackPresentationAtom,
   playbackRateAtom,
   playbackSessionAtom,
   playbackSlotsAtom,
   playbackVolumeAtom,
   restorePlaybackSessionAtom,
+  restPlaybackSessionAtom,
   shouldPublishPlaybackClock,
   takePlaybackSessionAtom
 } from '@renderer/store/transcript-playback'
@@ -45,9 +47,9 @@ import {
   updatePlaylistPlaybackProgressAtom
 } from '@renderer/store/transcript-playlist'
 import { transcriptMapAtom } from '@renderer/store/transcripts'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 /**
@@ -66,6 +68,7 @@ export function TranscriptPlaybackHost(): ReactNode {
   const session = useAtomValue(playbackSessionAtom)
   const presentation = useAtomValue(playbackPresentationAtom)
   const slots = useAtomValue(playbackSlotsAtom)
+  const onOwnPage = slots.page !== null
   const records = useAtomValue(downloadRecordsAtom)
   const playlistIds = useAtomValue(playbackPlaylistAtom)
   const transcriptMap = useAtomValue(transcriptMapAtom)
@@ -78,9 +81,11 @@ export function TranscriptPlaybackHost(): ReactNode {
   const closeSession = useSetAtom(closePlaybackSessionAtom)
   const finishPlaylistItem = useSetAtom(finishPlaybackPlaylistItemAtom)
   const takePlaybackSession = useSetAtom(takePlaybackSessionAtom)
+  const restPlaybackSession = useSetAtom(restPlaybackSessionAtom)
   const restorePlaybackSession = useSetAtom(restorePlaybackSessionAtom)
   const updatePlaylistProgress = useSetAtom(updatePlaylistPlaybackProgressAtom)
   const setControls = useSetAtom(playbackControlsAtom)
+  const [shownFailure, setShownFailure] = useAtom(playbackFailedAtom)
   const markStarted = useSetAtom(markPlaybackStartedAtom)
   const consumePlayWhenReady = useSetAtom(consumePlaybackPlayWhenReadyAtom)
   const controls = useAtomValue(playbackControlsAtom)
@@ -146,6 +151,14 @@ export function TranscriptPlaybackHost(): ReactNode {
   const player = useTranscriptMediaPlayer({ filePath })
   const { error: playerError, playablePath, retry: retryPrepare } = player
   const { getStartAt, persistTime } = useTranscriptPlaybackPosition(downloadId, playablePath)
+  const [mediaFailed, setMediaFailed] = useState(false)
+  const playbackFailed = Boolean(session) && (!filePath || Boolean(playerError) || mediaFailed)
+  // Every new session clears the shared value, also when the next file fails like the last one.
+  useEffect(() => {
+    if (shownFailure !== playbackFailed) {
+      setShownFailure(playbackFailed)
+    }
+  }, [playbackFailed, setShownFailure, shownFailure])
   const mediaSrc = playablePath ? toLocalFileSrc(playablePath) : null
   const segments = useTranscriptPlaybackCues()
   const vttText = useMemo(() => buildVttText(segments), [segments])
@@ -310,6 +323,7 @@ export function TranscriptPlaybackHost(): ReactNode {
       }
       publishClock()
       if (playing) {
+        completedDownloadIdRef.current = null
         markStarted()
         consumePlayWhenReady()
       }
@@ -318,7 +332,8 @@ export function TranscriptPlaybackHost(): ReactNode {
   )
 
   /**
-   * Remove a completed item and immediately start the next queued item.
+   * Remove a completed item and immediately start the next queued item. With nothing
+   * to follow, the player closes, except on the transcript page of the clip itself.
    */
   const handleEnded = useCallback((): void => {
     if (!(downloadId && completedDownloadIdRef.current !== downloadId)) {
@@ -330,8 +345,20 @@ export function TranscriptPlaybackHost(): ReactNode {
       takePlaybackSession(nextPlaybackInput)
       return
     }
+    if (onOwnPage) {
+      restPlaybackSession()
+      return
+    }
     closeSession()
-  }, [closeSession, downloadId, finishPlaylistItem, nextPlaybackInput, takePlaybackSession])
+  }, [
+    closeSession,
+    downloadId,
+    finishPlaylistItem,
+    nextPlaybackInput,
+    onOwnPage,
+    restPlaybackSession,
+    takePlaybackSession
+  ])
 
   useEffect(() => {
     if (session?.started || !restoredPlaybackInput) {
@@ -422,6 +449,7 @@ export function TranscriptPlaybackHost(): ReactNode {
             onAspectRatio={handleAspectRatio}
             onControlsReady={handleControlsReady}
             onEnded={handleEnded}
+            onPlaybackFailed={setMediaFailed}
             onPlaybackRate={handlePlaybackRate}
             onPlaying={handlePlaying}
             onRetryPrepare={retryPrepare}

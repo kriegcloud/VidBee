@@ -29,56 +29,65 @@
   height: 100%;
 }
 
-.transcript-player .media-default-skin,
-.transcript-player .media-default-skin video {
-  border-radius: 0;
-}
-
-.transcript-player .media-default-skin--video::after {
+/* The packaged skin draws a frame line on top of the picture. */
+.transcript-player .media-skin::after {
   display: none;
 }
 
-.transcript-player .media-default-skin--video .media-controls--root {
-  --base-boundary-offset: 1;
-  --inset: 0px !important;
-  --inset-factor: 0;
+/*
+ * One bar on the bottom edge. A wide player lays both control groups out in
+ * `.video-controls-content`. A narrow one places each group by itself.
+ */
+.transcript-player .video-skin {
+  --media-controls-before-start: visible;
 }
 
-.transcript-player .media-default-skin .media-controls {
-  border-radius: 0;
-  padding-inline: 6px;
-  padding-bottom: 4px;
-}
-
-.transcript-player .media-default-skin--video .media-controls.media-surface {
+.transcript-player .video-controls-content,
+.transcript-player .video-controls-primary,
+.transcript-player .video-controls-secondary {
   background: transparent;
+  border-radius: 0;
   box-shadow: none;
   backdrop-filter: none;
 }
 
-.transcript-player
-  .media-default-skin--video
-  .media-controls.media-surface::after {
+.transcript-player .video-controls-content::after,
+.transcript-player .video-controls-primary::after,
+.transcript-player .video-controls-secondary::after {
   display: none;
 }
 
-.transcript-player .media-default-skin--video .media-controls--root,
+.transcript-player .video-controls-content,
+.transcript-player .video-controls-primary {
+  inset-inline: 0;
+  bottom: 0;
+  padding-inline: 6px;
+  padding-bottom: 4px;
+}
+
+.transcript-player .video-controls-secondary {
+  top: 0;
+  right: 0;
+}
+
+/* The page player never hides its controls. */
+.transcript-player .video-controls-backdrop:not([data-visible]),
+.transcript-player .video-controls-content:not([data-visible]),
 .transcript-player
-  .media-default-skin--video
-  .media-controls--root:not([data-visible]),
+  .video-controls-content:not([data-visible])
+  .video-controls-primary,
 .transcript-player
-  .media-default-skin--video
-  .media-controls--root:not([data-visible])
-  .media-controls--primary,
-.transcript-player
-  .media-default-skin--video
-  .media-controls--root:not([data-visible])
-  .media-controls--secondary {
-  filter: none !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
-  scale: 1 !important;
-  translate: none !important;
+  .video-controls-content:not([data-visible])
+  .video-controls-secondary {
+  filter: none;
+  opacity: 1;
+  pointer-events: auto;
+  scale: 1;
+  translate: none;
+}
+
+.transcript-player .video-controls-backdrop:not([data-visible]) {
+  pointer-events: none;
 }
 
 .transcript-player--audio {
@@ -86,47 +95,31 @@
   color: var(--foreground);
 }
 
-.transcript-player--audio .media-default-skin--audio {
-  --default-accent-color: var(--foreground);
-  --text-color: var(--foreground);
-  --focus-ring-color: var(--ring);
+.transcript-player--audio .audio-skin {
+  --media-accent-color: var(--foreground);
+  --media-accent-text-color: var(--background);
+  --media-background: transparent;
+  --media-controls-foreground: var(--foreground);
+  --media-foreground: var(--foreground);
+  --media-popover: var(--popover);
+  --media-popover-foreground: var(--popover-foreground);
+  --media-ring: var(--ring);
   height: auto;
   min-height: 0;
-  color-scheme: inherit;
-  border-radius: 0;
 }
 
-.transcript-player--audio audio {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.transcript-player .media-default-skin--audio .media-controls.media-surface {
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-  border-radius: 0;
-}
-
-.transcript-player
-  .media-default-skin--audio
-  .media-controls.media-surface::after {
-  display: none;
-}
-
-.transcript-player--audio .media-default-skin--audio .media-controls {
+.transcript-player--audio .audio-controls-content {
   width: 100%;
   padding-inline: 8px;
   padding-bottom: 8px;
+  background: transparent;
   border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
-.transcript-player--audio .media-default-skin--audio .media-slider__track {
-  background-color: color-mix(in oklch, var(--foreground) 18%, transparent);
+.transcript-player--audio .audio-controls-content::after {
+  display: none;
 }
 
 .transcript-audio-eq {
@@ -205,9 +198,16 @@
   border-radius: 1.5px;
 }
 
-.transcript-player .media-error,
-body:has(.transcript-player) .media-error {
-  display: none !important;
+/* A right-to-left page would put the minus sign of the remaining time behind the number. */
+.transcript-player :is(.media-time-value, .media-time-toggle) {
+  direction: ltr;
+}
+
+/* TranscriptPlayerNotice reports playback errors, with a translated text and Retry. */
+.transcript-player .media-dialog-backdrop,
+.transcript-player .media-dialog-popup,
+.transcript-player .audio-dialog-popup {
+  display: none;
 }
 
 .transcript-playback-parking {
@@ -228,30 +228,11 @@ body:has(.transcript-player) .media-error {
   height: 100%;
 }
 
-.transcript-player.transcript-player--mini .media-controls,
-.transcript-player.transcript-player--mini .media-controls--root,
-.transcript-player.transcript-player--mini .transcript-audio-skin,
-.transcript-player.transcript-player--mini .transcript-audio-eq {
-  display: none !important;
-}
-
-.transcript-player.transcript-player--mini video {
+.transcript-player--mini video {
   width: 100%;
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-}
-
-.transcript-player--mini .transcript-audio-stage {
-  min-height: 0;
-  height: 100%;
-  padding: 0;
-}
-
-.transcript-player--mini .transcript-audio-stage > div:first-child,
-.transcript-player--mini .transcript-audio-stage p,
-.transcript-player--mini .transcript-audio-stage .mt-2 {
-  display: none;
 }
 
 .transcript-playback-bar-slot {
@@ -367,6 +348,7 @@ body:has(.transcript-player) .media-error {
   }
 }
 
+/* Playback runs from left to right in every language, so the fill, the thumb and the input do too. */
 .transcript-playback-bar-seek-wrap {
   position: absolute;
   top: 0;
@@ -374,6 +356,7 @@ body:has(.transcript-player) .media-error {
   left: 0;
   z-index: 10;
   height: 16px;
+  direction: ltr;
 }
 
 .transcript-playback-bar-seek-track {

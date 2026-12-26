@@ -163,3 +163,22 @@ it('keeps X on its own existing login controls', async () => {
     dialog.close()
   }
 })
+
+it('tells which collection is shown and keeps a title in its own direction', async () => {
+  const dialog = mount({ mapProfile: vi.fn(async () => profile) })
+  const pressed = () =>
+    [...document.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent)
+  try {
+    await until(() => expect(document.body.textContent).toContain('Saved post'))
+    expect(pressed()).toEqual(['Posts'])
+    const title = [...document.querySelectorAll('[dir="auto"]')].find(
+      (entry) => entry.textContent === 'Saved post'
+    )
+    expect(title).toBeDefined()
+    button('Likes').click()
+    await until(() => expect(pressed()).toEqual(['Likes']))
+    expect(document.body.textContent).not.toContain('Saved post')
+  } finally {
+    dialog.close()
+  }
+})

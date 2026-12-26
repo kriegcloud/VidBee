@@ -337,13 +337,21 @@ it.effect('metadata and cookies project one session after an explicit bind', () 
       [{ formatId: '18', vcodec: 0 }],
       [{ formatId: '18', vcodec: false }],
       [{ formatId: 0, format_id: '18', acodec: 'mp4a', videoExt: 'none' }],
-      [{ formatId: false, format_id: '18', acodec: false, videoExt: 'none' }]
+      [{ formatId: false, format_id: '18', acodec: false, videoExt: 'none' }],
+      [{ format_id: 'mp4', video_ext: 'mp4' }],
+      [{ format_id: 'mp3', vcodec: 'none', video_ext: 'none' }],
+      [{ format_id: 'sb0', acodec: 'none', vcodec: 'none', video_ext: 'none' }]
     ]
     for (const formats of formatCases) {
       assert.equal(hasDownloadableFormats(formats), uiHasDownloadableFormats(formats))
     }
     assert.equal(hasDownloadableFormats([{ formatId: '18', vcodec: 'none' }]), false)
     assert.equal(hasDownloadableFormats([{ formatId: '18', vcodec: null }]), false)
+    assert.equal(hasDownloadableFormats([{ format_id: 'mp4', video_ext: 'mp4' }]), true)
+    assert.equal(
+      hasDownloadableFormats([{ format_id: 'mp3', vcodec: 'none', video_ext: 'none' }]),
+      true
+    )
     const left = createVideoRequestCoordinator()
     const right = createMetadataRequestCoordinator()
     const firstLeft = left.beginRequest()

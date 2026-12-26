@@ -16,6 +16,8 @@ import { cn } from "../../lib/cn";
 import { spring } from "../../lib/springs";
 import { useSize, type SizeVariant } from "../../lib/size-context";
 
+/** `id` and the `aria-label*` and `aria-describedby` props name the switch itself.
+ *  All other props go to the wrapper around the track and label. */
 interface SwitchProps extends HTMLAttributes<HTMLDivElement> {
   /** Visible text beside the track. Omit or pass empty when the row already has a title. */
   label?: string;
@@ -51,13 +53,31 @@ const METRICS = {
 
 const THUMB_OFFSET = 2;
 const DRAG_DEAD_ZONE = 2;
+// At least 3:1 against settings rows in both themes, so the switch stays visible when off.
+const TRACK_OFF = "color-mix(in oklab, var(--muted-foreground) 75%, var(--background))";
 
 /**
  * Toggle control. Renders a track and optional label; unlabeled uses no extra inset
  * so it sits flush inside settings rows and other titled actions.
  */
 const Switch = forwardRef<HTMLDivElement, SwitchProps>(
-  ({ label, checked, onToggle, disabled = false, thumbTransition, size, className, ...props }, ref) => {
+  (
+    {
+      label,
+      checked,
+      onToggle,
+      disabled = false,
+      thumbTransition,
+      size,
+      className,
+      id,
+      "aria-label": ariaLabel,
+      "aria-labelledby": ariaLabelledBy,
+      "aria-describedby": ariaDescribedBy,
+      ...props
+    },
+    ref
+  ) => {
     const labelId = useId();
     const hasLabel = Boolean(label);
     const hasMounted = useRef(false);
@@ -192,6 +212,8 @@ const Switch = forwardRef<HTMLDivElement, SwitchProps>(
       [checked, motionX, thumbTransition, thumbTravel]
     );
 
+    const track = checked ? "var(--primary)" : TRACK_OFF;
+
     return (
       <div
         ref={ref}
@@ -219,8 +241,11 @@ const Switch = forwardRef<HTMLDivElement, SwitchProps>(
       >
         {/* Switch */}
         <SwitchPrimitive.Root
+          id={id}
           checked={checked}
-          aria-labelledby={hasLabel ? labelId : undefined}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy ?? (hasLabel && ariaLabel === undefined ? labelId : undefined)}
+          aria-describedby={ariaDescribedBy}
           // Base UI passes (checked, eventDetails); narrow to () => void for our onToggle.
           onCheckedChange={() => {
             if (didDrag.current) return;
@@ -231,16 +256,18 @@ const Switch = forwardRef<HTMLDivElement, SwitchProps>(
           className={cn(
             "relative shrink-0 rounded-full outline-none cursor-pointer",
             "transition-colors duration-80",
-            "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)] focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            "focus-visible:ring-1 focus-visible:ring-[color:var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+            // Forced colors remove the track color and the ring, so draw the state with system colors.
+            "forced-colors:outline-solid forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[ButtonText]",
+            "forced-colors:bg-[Canvas]! forced-colors:data-[checked]:bg-[Highlight]!",
+            "forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-2"
           )}
           style={{
             width: m.trackWidth,
             height: m.trackHeight,
-            backgroundColor: checked
-              ? hovered ? "#5C89F2" : "#6B97FF"
-              : hovered
-                ? "color-mix(in oklab, var(--accent), rgb(var(--overlay)) 10%)"
-                : "var(--accent)",
+            backgroundColor: hovered
+              ? `color-mix(in oklab, ${track} 90%, rgb(var(--overlay)))`
+              : track,
           }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -259,7 +286,7 @@ const Switch = forwardRef<HTMLDivElement, SwitchProps>(
               return (
                 <motion.span
                   {...rest}
-                  className="absolute top-0 left-0 block rounded-full bg-white shadow-sm"
+                  className="absolute top-0 left-0 block rounded-full bg-white shadow-sm forced-colors:bg-[ButtonText] forced-colors:data-[checked]:bg-[HighlightText]"
                   initial={false}
                   style={{
                     ...(baseStyle as React.CSSProperties | undefined),

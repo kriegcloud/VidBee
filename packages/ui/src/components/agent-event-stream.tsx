@@ -142,7 +142,7 @@ function EventImage({
   )
   return onSeek ? (
     <button
-      className="w-fit max-w-full cursor-pointer border-0 bg-transparent p-0 text-left"
+      className="w-fit max-w-full cursor-pointer border-0 bg-transparent p-0 text-start"
       onClick={() => onSeek(artifact.start)}
       type="button"
     >

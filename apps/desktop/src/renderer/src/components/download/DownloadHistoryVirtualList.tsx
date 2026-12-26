@@ -366,22 +366,24 @@ export function DownloadHistoryVirtualList({
     group: { groupId: string; nested?: boolean; title: string },
     renderHeader: (onToggle: (event: MouseEvent) => void) => ReactNode
   ): ReactNode => {
-    const members = selectableGroupIds(group.groupId)
-    if (!onToggleGroup || members.length === 0) {
+    if (!onToggleGroup) {
       return renderHeader(() => onTogglePlaylist(group.groupId))
     }
+    const members = selectableGroupIds(group.groupId)
+    const selectable = members.length > 0
     return (
       <DownloadGroupSelection
         contextMenu={groupContextMenu}
         groupId={group.groupId}
         nested={group.nested}
         onToggle={() => onToggleGroup(members)}
+        selectable={selectable}
         selection={downloadHistoryGroupSelection(members, selectedIds)}
         selectionActive={selectionActive}
         title={group.title}
       >
         {renderHeader((event) => {
-          if (event.metaKey || event.ctrlKey) {
+          if (selectable && (event.metaKey || event.ctrlKey)) {
             onToggleGroup(members)
             return
           }

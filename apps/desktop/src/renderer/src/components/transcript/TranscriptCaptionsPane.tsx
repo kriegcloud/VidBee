@@ -46,11 +46,12 @@ import {
   wordsForSegment,
 } from "@renderer/lib/transcript-karaoke";
 import { matchesTranscriptQuery, splitHighlightedParts } from "@renderer/lib/transcript-search";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HashMap from "effect/HashMap";
 import * as O from "effect/Option";
+import * as Order from "effect/Order";
 import * as Str from "effect/String";
 import {
   ChevronDown,
@@ -74,6 +75,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -84,6 +86,7 @@ import { captionDraftEdit, normalizedCaptionSpeaker } from "../../lib/transcript
 import type { FollowResumeDirection } from "@renderer/lib/TranscriptFollow.model";
 import type { CaptionSource } from "@renderer/lib/transcript-bilingual";
 import type { CaptionMarquee, CaptionSelection, CaptionShareQuote } from "@renderer/lib/transcript-caption-selection";
+import type { Range } from "@tanstack/react-virtual";
 import type { TFunction } from "i18next";
 import type {
   ButtonHTMLAttributes,
@@ -95,9 +98,10 @@ import type {
 } from "react";
 import type { TranscriptCaptionsPaneProps } from "../../pages/TranscriptRoute.props.js";
 import type { TranscriptSegmentView, TranscriptSpeakerView } from "../../store/TranscriptLibrary.model.js";
-import type { TranscriptBilingualPreference } from "../../store/TranscriptReading.atoms.js";
+import type { TranscriptBilingualPreference, TranscriptCaptionDraft } from "../../store/TranscriptReading.atoms.js";
 
 type Preference = Record<string, TranscriptBilingualPreference>;
+type CaptionDrafts = Record<string, TranscriptCaptionDraft | undefined>;
 interface CaptionFailure {
   readonly original: unknown;
 }
@@ -116,7 +120,7 @@ interface CaptionPanePorts {
   >;
   readonly bilingualCaptionPorts: Parameters<typeof useBilingualCaptions>[0]["ports"];
   readonly ContextMenu: PaneControl;
-  readonly ContextMenuContent: PaneControl;
+  readonly ContextMenuContent: PaneControl<{ onCloseAutoFocus?: ((event: Event) => void) | undefined }>;
   readonly ContextMenuItem: PaneControl<{ onClick?: (() => void) | undefined; variant?: "destructive" | undefined }>;
   readonly ContextMenuRadioGroup: PaneControl<MenuValue>;
   readonly ContextMenuRadioItem: PaneControl<{ value: string; onSelect?: ((event: Event) => void) | undefined }>;
@@ -196,6 +200,7 @@ interface CaptionPanePorts {
     readonly text?: string;
   }) => Effect.Effect<unknown, CaptionFailure>;
   readonly useBilingualPreferences: () => [Preference, (update: (current: Preference) => Preference) => void];
+  readonly useCaptionDrafts: () => [CaptionDrafts, (update: (current: CaptionDrafts) => CaptionDrafts) => void];
 }
 
 const EMPTY_SPEAKERS: TranscriptSpeakerView[] = [];
@@ -318,6 +323,7 @@ export const makeTranscriptCaptionsPane = ({
   toast,
   transcriptStreamingPorts,
   useBilingualPreferences,
+  useCaptionDrafts,
   copy,
 }: CaptionPanePorts) => {
   /**
@@ -333,6 +339,7 @@ export const makeTranscriptCaptionsPane = ({
     failed = false,
     noSpeech,
     noSpeechDetail,
+    noTranscript = false,
     onCancel,
     onRetry,
     onSeek,
@@ -415,9 +422,10 @@ export const makeTranscriptCaptionsPane = ({
     const [shareDraft, setShareDraft] = useState<CaptionShareQuote | null>(null);
     const [shareOpen, setShareOpen] = useState(false);
     const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
-    const [editingId, setEditingId] = useState<string | null>(null);
-    const editingIdRef = useRef<string | null>(null);
-    editingIdRef.current = editingId;
+    const pendingDeleteRef = useRef(pendingDeleteIds);
+    pendingDeleteRef.current = pendingDeleteIds;
+    const [captionDrafts, setCaptionDrafts] = useCaptionDrafts();
+    const focusEditorRef = useRef(false);
     const lastScrollTopRef = useRef(0);
     const followSettledRef = useRef(false);
     const followWindowReadyRef = useRef(false);
@@ -449,6 +457,11 @@ export const makeTranscriptCaptionsPane = ({
     const segmentIds = useMemo(() => A.map(displaySegments, (segment) => segment.id), [displaySegments]);
     const segmentIdsRef = useRef(segmentIds);
     segmentIdsRef.current = segmentIds;
+    const storedDraft = downloadId != null && downloadId !== "" ? captionDrafts[downloadId] : undefined;
+    // A line that is no longer there has nothing to edit.
+    const draft = storedDraft !== undefined && A.contains(segmentIds, storedDraft.segmentId) ? storedDraft : undefined;
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
     const matches = useMemo(
       () =>
         A.filter(displaySegments, (segment) =>
@@ -466,7 +479,8 @@ export const makeTranscriptCaptionsPane = ({
     matchesRef.current = matches;
     const showSearch = ready && !running;
     const showLines = ready || running || displaySegments.length > 0;
-    const showAsrIdle = Boolean(onStart) && !ready && !running && !failed && !noSpeech && displaySegments.length === 0;
+    const showAsrIdle =
+      Boolean(onStart) && !noTranscript && !ready && !running && !failed && !noSpeech && displaySegments.length === 0;
     const indexById = useMemo(
       () => HashMap.fromIterable(A.map(visibleSegments, (segment, index) => [segment.id, index] as const)),
       [visibleSegments]
@@ -493,6 +507,18 @@ export const makeTranscriptCaptionsPane = ({
       []
     );
 
+    const draftIndex = draft === undefined ? undefined : O.getOrUndefined(HashMap.get(indexById, draft.segmentId));
+    // The line of the open editor stays in the list when it scrolls away. A removed editor gets no blur, which saves it.
+    const captionRange = useCallback(
+      (range: Range): Array<number> => {
+        const shown = defaultRangeExtractor(range);
+        return draftIndex === undefined || A.contains(shown, draftIndex)
+          ? shown
+          : A.sort(A.append(shown, draftIndex), Order.Number);
+      },
+      [draftIndex]
+    );
+
     const rowVirtualizer = useVirtualizer({
       count: visibleSegments.length,
       estimateSize: (index) => estimateCaptionRowHeight(rowTextLengths[index] ?? 0, listWidthRef.current),
@@ -514,6 +540,7 @@ export const makeTranscriptCaptionsPane = ({
       overscan: CAPTION_LIST_OVERSCAN,
       paddingEnd: CAPTION_LIST_PADDING_PX,
       paddingStart: CAPTION_LIST_PADDING_PX,
+      rangeExtractor: captionRange,
       // React 19 warns if flushSync runs from measureElement refs during commit.
       useFlushSync: false,
     });
@@ -664,6 +691,11 @@ export const makeTranscriptCaptionsPane = ({
       pendingCaptionJumpRef.current = null;
       scrollToSegment(segmentId, "auto");
     }, [hasQuery, scrollToSegment]);
+
+    // An editor that a search kept out of view must not take the focus when the search ends.
+    useLayoutEffect(() => {
+      focusEditorRef.current = false;
+    }, [hasQuery]);
 
     useEffect(() => {
       if (hasQuery) {
@@ -904,7 +936,7 @@ export const makeTranscriptCaptionsPane = ({
       setQuery("");
     }, []);
 
-    const canSelectCaptions = showLines && !hasQuery && !streamLive && (editingId == null || editingId === "");
+    const canSelectCaptions = showLines && !hasQuery && !streamLive && draft === undefined;
     const canEditCaptions = Boolean(downloadId) && ready && !running && !streamLive && !hasQuery;
     const quoteBlocks = useMemo(
       () => (selection != null ? buildCaptionQuoteBlocks(displaySegments, selection, resolveSpeaker) : []),
@@ -1046,6 +1078,52 @@ export const makeTranscriptCaptionsPane = ({
         )
       );
 
+    /** Keep the open editor of this download, or close it. The next event must already see the change. */
+    const writeDraft = useCallback(
+      (next: TranscriptCaptionDraft | undefined): void => {
+        if (downloadId != null && downloadId !== "") {
+          draftRef.current = next;
+          setCaptionDrafts((current) => ({ ...current, [downloadId]: next }));
+        }
+      },
+      [downloadId, setCaptionDrafts]
+    );
+
+    /** Take over what the user typed. The message about a failed save stays until the next try. */
+    const changeDraft = useCallback(
+      (text: string): void => {
+        if (draftRef.current !== undefined) {
+          writeDraft({ ...draftRef.current, text });
+        }
+      },
+      [writeDraft]
+    );
+
+    /**
+     * A text that is not saved exists only in its open editor. Go back to it instead of closing it. A search can hide
+     * its line. The text then stays until the search is over.
+     *
+     * @returns True while such an editor is open.
+     */
+    const returnToUnsavedCaption = useCallback((): boolean => {
+      const open = draftRef.current;
+      if (open === undefined || !(open.status === "failed" || (open.status === "open" && isCaptionChanged(open)))) {
+        return false;
+      }
+      if (!HashMap.has(indexById, open.segmentId)) {
+        return true;
+      }
+      const editor = listRef.current?.querySelector<HTMLElement>("[data-caption-editor]") ?? null;
+      if (editor === null) {
+        focusEditorRef.current = true;
+        setFollowPaused(true);
+        scrollToSegment(open.segmentId, "auto");
+      } else {
+        focusUnlessMenuOpen(editor);
+      }
+      return true;
+    }, [indexById, scrollToSegment]);
+
     /**
      * Open the inline editor for one caption line.
      *
@@ -1053,39 +1131,73 @@ export const makeTranscriptCaptionsPane = ({
      */
     const beginEditCaption = useCallback(
       (segmentId: string): void => {
-        if (!canEditCaptions) {
+        // Opening another line closes this one, and a running or failed save would lose its text.
+        if (!canEditCaptions || draftRef.current?.status === "saving" || returnToUnsavedCaption()) {
           return;
         }
+        const segment = A.findFirst(displaySegments, (candidate) => candidate.id === segmentId);
         setSelection(null);
         setFollowPaused(true);
-        setEditingId(segmentId);
+        focusEditorRef.current = true;
+        const text = O.match(segment, { onNone: () => "", onSome: (line) => line.text });
+        writeDraft({ original: text, segmentId, status: "open", text });
       },
-      [canEditCaptions]
+      [canEditCaptions, displaySegments, returnToUnsavedCaption, writeDraft]
     );
 
     /**
-     * Save caption text, deleting the line when the draft is empty.
+     * Save caption text, deleting the line when it is empty. The editor closes after the save. A failed save keeps
+     * the draft for another try.
      *
-     * @param segmentId Line being edited.
-     * @param text Draft text.
+     * @param text Text to save.
      */
-    const commitEditCaption = (segmentId: string, text: string): void => {
-      if (downloadId == null || downloadId === "") return;
+    const commitEditCaption = (text: string): void => {
+      const open = draftRef.current;
+      // The blur that follows Enter comes while the save runs, or after the editor closed.
+      if (downloadId == null || downloadId === "" || open === undefined || open.status === "saving") return;
+      const { segmentId } = open;
       const current = O.getOrUndefined(A.findFirst(displaySegments, (segment) => segment.id === segmentId));
-      setEditingId(null);
-      if (current === undefined) return;
-      const edit = captionDraftEdit(Str.trim(text), current.text);
-      if (edit.kind === "delete") {
-        run(persistCaptionEdit(deleteSegments({ downloadId, segmentIds: [segmentId] })));
+      const edit = current === undefined ? undefined : captionDraftEdit(Str.trim(text), current.text);
+      // The line can change while its editor is open. An editor that nobody typed in must not bring the old text back.
+      const untouched = edit?.kind === "update" && !isCaptionChanged({ ...open, text });
+      if (edit === undefined || edit.kind === "unchanged" || untouched) {
+        writeDraft(undefined);
+        return;
       }
-      if (edit.kind === "update") {
-        run(persistCaptionEdit(updateSegment({ downloadId, segmentId, text: edit.text })));
-      }
+      writeDraft({ ...open, status: "saving" });
+      const save: Effect.Effect<unknown, CaptionFailure> =
+        edit.kind === "delete"
+          ? deleteSegments({ downloadId, segmentIds: [segmentId] })
+          : updateSegment({ downloadId, segmentId, text: edit.text });
+      run(
+        persistCaptionEdit(save).pipe(
+          Effect.tap((saved) =>
+            Effect.sync(() => {
+              setCaptionDrafts((drafts) => ({
+                ...drafts,
+                [downloadId]: saved ? undefined : { ...open, status: "failed" },
+              }));
+            })
+          )
+        )
+      );
     };
+
+    /**
+     * Give the focus to the caption editor that a menu item opened. A closing menu gives it back to the line, and the
+     * question before a delete takes it itself.
+     */
+    const focusOpenCaptionEditor = useCallback((event: Event): void => {
+      const editor = listRef.current?.querySelector<HTMLElement>("[data-caption-editor]");
+      if (editor != null && pendingDeleteRef.current === null) {
+        event.preventDefault();
+        editor.focus();
+      }
+    }, []);
 
     /** Insert a caption next to a neighbor or at the playhead, then edit it. */
     const insertCaption = (input: { afterId?: string | null; beforeId?: string | null }): void => {
-      if (downloadId == null || downloadId === "" || !canEditCaptions) return;
+      if (downloadId == null || downloadId === "" || !canEditCaptions || returnToUnsavedCaption()) return;
       const hasNeighbor =
         (input.afterId != null && input.afterId !== "") || (input.beforeId != null && input.beforeId !== "");
       const insert = insertSegment({
@@ -1108,13 +1220,15 @@ export const makeTranscriptCaptionsPane = ({
     /** Delete one caption or the current selection. */
     const deleteCaptions = (segmentIds: string[]): void => {
       if (downloadId == null || downloadId === "" || !canEditCaptions || segmentIds.length === 0) return;
-      if (editingId != null && editingId !== "" && A.contains(segmentIds, editingId)) setEditingId(null);
       run(
         persistCaptionEdit(deleteSegments({ downloadId, segmentIds })).pipe(
           Effect.tap((saved) =>
             Effect.sync(() => {
               if (saved) {
                 setSelection(null);
+                if (draftRef.current !== undefined && A.contains(segmentIds, draftRef.current.segmentId)) {
+                  writeDraft(undefined);
+                }
                 toast.success(t("transcript.captionDeleted", { count: segmentIds.length }));
               }
             })
@@ -1238,8 +1352,14 @@ export const makeTranscriptCaptionsPane = ({
           return;
         }
         if (event.key === "Escape") {
-          if (editingIdRef.current != null && editingIdRef.current !== "") {
-            setEditingId(null);
+          // An open menu used this key to close itself.
+          if (event.defaultPrevented) {
+            return;
+          }
+          if (draftRef.current !== undefined) {
+            if (!returnToUnsavedCaption() && draftRef.current.status === "open") {
+              writeDraft(undefined);
+            }
             return;
           }
           if (selection != null) {
@@ -1251,7 +1371,7 @@ export const makeTranscriptCaptionsPane = ({
           (event.key === "Delete" || event.key === "Backspace") &&
           selection != null &&
           canEditCaptions &&
-          (editingIdRef.current == null || editingIdRef.current === "")
+          draftRef.current === undefined
         ) {
           event.preventDefault();
           requestDeleteCaptions(selection.ids);
@@ -1261,12 +1381,14 @@ export const makeTranscriptCaptionsPane = ({
       return () => {
         window.removeEventListener("keydown", onKeyDown);
       };
-    }, [canEditCaptions, pendingDeleteIds, requestDeleteCaptions, selection]);
+    }, [canEditCaptions, pendingDeleteIds, requestDeleteCaptions, returnToUnsavedCaption, selection, writeDraft]);
 
     /**
      * Start a potential Finder-style marquee on the caption list.
      */
     const onListPointerDown = (event: PointerEvent<HTMLDivElement>): void => {
+      // A drag that ends without a click leaves this set, and the next click would be lost.
+      suppressSeekRef.current = false;
       const list = listRef.current;
       if (list != null && !followPaused && !hasQuery && isScrollbarPointerDown(list, event.clientX)) {
         pauseFollow();
@@ -1364,7 +1486,7 @@ export const makeTranscriptCaptionsPane = ({
         className={
           embedded
             ? "flex h-full min-h-0 flex-col bg-background"
-            : "flex h-full min-h-0 flex-col border-border/60 border-t bg-background lg:border-t-0 lg:border-l"
+            : "flex h-full min-h-0 flex-col border-border/60 border-t bg-background lg:border-t-0 lg:border-s"
         }
       >
         <div className={embedded ? "px-4" : "border-border/60 border-b px-4"}>
@@ -1402,10 +1524,10 @@ export const makeTranscriptCaptionsPane = ({
             ) : showSearch ? (
               <>
                 <div className="relative min-w-0 flex-1">
-                  <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                  <Search className="pointer-events-none absolute top-2.5 start-2.5 h-3.5 w-3.5 text-muted-foreground" />
                   <Input
                     aria-label={t("transcript.searchPlaceholder")}
-                    className="h-9 pl-8"
+                    className="h-9 ps-8"
                     data-testid="transcript-search"
                     onChange={(event) => {
                       setQuery(event.currentTarget.value);
@@ -1458,7 +1580,7 @@ export const makeTranscriptCaptionsPane = ({
                     aria-busy={secondary.loading}
                     aria-label={t("transcript.bilingual")}
                     aria-pressed={showBilingual}
-                    className={cn("h-9 w-9 rounded-r-none focus-visible:z-10", bilingualButtonClass)}
+                    className={cn("h-9 w-9 rounded-e-none focus-visible:z-10", bilingualButtonClass)}
                     data-testid="transcript-bilingual-toggle"
                     onClick={() => {
                       if (secondarySource != null) {
@@ -1482,7 +1604,7 @@ export const makeTranscriptCaptionsPane = ({
                 <DropdownMenuTrigger asChild>
                   <Button
                     aria-label={t("transcript.secondarySubtitle")}
-                    className={cn("h-9 w-7 rounded-l-none px-0 focus-visible:z-10", bilingualButtonClass)}
+                    className={cn("h-9 w-7 rounded-s-none px-0 focus-visible:z-10", bilingualButtonClass)}
                     data-testid="transcript-secondary-subtitle"
                     size="icon"
                     type="button"
@@ -1556,6 +1678,23 @@ export const makeTranscriptCaptionsPane = ({
                   <Sparkles />
                   {t("transcript.transcribe")}
                 </Button>
+              </div>
+            ) : null}
+            {noTranscript ? (
+              <div
+                className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center"
+                data-testid="transcript-none"
+              >
+                <div className="flex max-w-sm flex-col gap-1 text-sm">
+                  <p className="font-medium">{t("transcript.noTranscript")}</p>
+                  {onStart == null ? <p className="text-muted-foreground">{t("transcript.mediaMissing")}</p> : null}
+                </div>
+                {onStart == null ? null : (
+                  <Button onClick={onStart} size="sm" type="button">
+                    <Sparkles />
+                    {t("transcript.transcribe")}
+                  </Button>
+                )}
               </div>
             ) : null}
             {noSpeech ? <p className="px-4 pt-4 text-muted-foreground text-sm">{noSpeechDetail}</p> : null}
@@ -1633,13 +1772,16 @@ export const makeTranscriptCaptionsPane = ({
                         active={active}
                         canEdit={canEditCaptions}
                         currentTimeMs={active ? currentTimeMs : 0}
-                        editing={editingId === segment.id}
+                        draft={draft?.segmentId === segment.id ? draft : undefined}
+                        focusEditorRef={focusEditorRef}
                         hasQuery={hasQuery}
                         isSearchHit={
                           hasQuery ? matches[activeMatch]?.id === segment.id : focusedSegmentId === segment.id
                         }
                         onChangeSpeaker={(speakerId) => void changeCaptionSpeaker(segment.id, speakerId)}
-                        onCommitEdit={(text) => void commitEditCaption(segment.id, text)}
+                        onChangeDraft={changeDraft}
+                        onCloseMenu={focusOpenCaptionEditor}
+                        onCommitEdit={commitEditCaption}
                         onDelete={() =>
                           requestDeleteCaptions(selected && selection != null ? selection.ids : [segment.id])
                         }
@@ -1667,7 +1809,7 @@ export const makeTranscriptCaptionsPane = ({
           </div>
           {marquee != null ? <CaptionMarqueeBox marquee={marquee} /> : null}
           {followPaused && !hasQuery && currentSegmentId != null && currentSegmentId !== "" && selection == null ? (
-            <div className="absolute right-3 bottom-6 z-10">
+            <div className="absolute end-3 bottom-6 z-10">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -1900,10 +2042,14 @@ export const makeTranscriptCaptionsPane = ({
     active: boolean;
     canEdit: boolean;
     currentTimeMs: number;
-    editing: boolean;
+    /** Set while this line is open for editing. */
+    draft: TranscriptCaptionDraft | undefined;
+    focusEditorRef: CaptionTextEditorProps["focusRef"];
     hasQuery: boolean;
     isSearchHit: boolean;
+    onChangeDraft: (text: string) => void;
     onChangeSpeaker: (speakerId: string) => void;
+    onCloseMenu: (event: Event) => void;
     onCommitEdit: (text: string) => void;
     onDelete: () => void;
     onEdit: () => void;
@@ -1930,10 +2076,13 @@ export const makeTranscriptCaptionsPane = ({
     active,
     canEdit,
     currentTimeMs,
-    editing,
+    draft,
+    focusEditorRef,
     hasQuery,
     isSearchHit,
+    onChangeDraft,
     onChangeSpeaker,
+    onCloseMenu,
     onCommitEdit,
     onDelete,
     onEdit,
@@ -1979,9 +2128,12 @@ export const makeTranscriptCaptionsPane = ({
         data-segment-id={segment.id}
         data-streaming={streamingLine ? "true" : undefined}
       >
+        {/* The name beside the picture does the same, so the keyboard and screen readers pass over the picture. */}
         <button
+          aria-hidden="true"
           className="flex size-5 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0 leading-none"
           onClick={openCaption}
+          tabIndex={-1}
           title={hasQuery ? t("transcript.searchJumpTo") : undefined}
           type="button"
         >
@@ -1994,7 +2146,7 @@ export const makeTranscriptCaptionsPane = ({
         </button>
         <div className="flex h-5 min-w-0 items-center gap-2">
           <button
-            className="cursor-pointer truncate border-0 bg-transparent p-0 font-medium text-foreground text-sm leading-none hover:underline"
+            className="cursor-pointer truncate border-0 bg-transparent p-0 font-medium text-foreground text-sm leading-5 hover:underline"
             onClick={openCaption}
             title={hasQuery ? t("transcript.searchJumpTo") : undefined}
             type="button"
@@ -2010,19 +2162,24 @@ export const makeTranscriptCaptionsPane = ({
             {formatClock(segment.startMs / 1000)}
           </button>
         </div>
-        <p className="col-start-2 text-start text-sm leading-relaxed [overflow-wrap:anywhere]">
-          {editing ? (
+        <p
+          className="col-start-2 text-start text-sm leading-relaxed [overflow-wrap:anywhere]"
+          dir={draft === undefined ? "auto" : undefined}
+        >
+          {draft !== undefined ? (
             <CaptionTextEditor
-              initialText={segment.text}
-              onCancel={() => onCommitEdit(segment.text)}
+              draft={draft}
+              focusRef={focusEditorRef}
+              onChange={onChangeDraft}
               onCommit={onCommitEdit}
+              storedText={segment.text}
             />
           ) : streamingLine ? (
             <>
               {segment.text}
               {streaming ? (
                 <span
-                  className="ml-0.5 inline-block h-[0.9em] w-px translate-y-[0.1em] animate-pulse bg-primary align-middle"
+                  className="ms-0.5 inline-block h-[0.9em] w-px translate-y-[0.1em] animate-pulse bg-primary align-middle"
                   data-testid="transcript-stream-caret"
                 />
               ) : null}
@@ -2077,7 +2234,7 @@ export const makeTranscriptCaptionsPane = ({
     return (
       <ContextMenu>
         <ContextMenuTrigger asChild>{body}</ContextMenuTrigger>
-        <ContextMenuContent data-caption-menu="true">
+        <ContextMenuContent data-caption-menu="true" onCloseAutoFocus={onCloseMenu}>
           <ContextMenuItem onClick={onEdit}>
             <Pencil />
             {t("transcript.captionEdit")}
@@ -2109,65 +2266,93 @@ export const makeTranscriptCaptionsPane = ({
     );
   });
 
+  /** True once the editor holds another text than the one it opened with. An emptied editor holds nothing to lose. */
+  function isCaptionChanged({ original, text }: TranscriptCaptionDraft): boolean {
+    return captionDraftEdit(Str.trim(text), original).kind === "update";
+  }
+
+  /** An open menu keeps the focus to itself, and hands it over to the open editor when it closes. */
+  function focusUnlessMenuOpen(editor: HTMLElement | null): void {
+    if (document.activeElement?.closest('[role="menu"]') == null) {
+      editor?.focus();
+    }
+  }
+
   interface CaptionTextEditorProps {
-    initialText: string;
-    onCancel: () => void;
+    draft: TranscriptCaptionDraft;
+    /** Set by the action that opens the editor. An editor that only comes back into view leaves the focus alone. */
+    focusRef: { current: boolean };
+    onChange: (text: string) => void;
     onCommit: (text: string) => void;
+    storedText: string;
   }
 
   /**
    * Inline caption editor. Enter saves, Shift+Enter inserts a newline, Escape cancels.
    *
-   * @param props.initialText Text shown when editing starts.
-   * @param props.onCancel Leave without changing the stored text.
-   * @param props.onCommit Persist the draft.
+   * @param props.draft Text and state of the editor.
+   * @param props.onCommit Persist this text.
+   * @param props.storedText Text of the line without the edit.
    */
-  function CaptionTextEditor({ initialText, onCancel, onCommit }: CaptionTextEditorProps) {
+  function CaptionTextEditor({ draft, focusRef, onChange, onCommit, storedText }: CaptionTextEditorProps) {
     const { t } = useTranslation();
-    const [value, setValue] = useState(initialText);
-    const committedRef = useRef(false);
-    const focusEditor = useCallback((element: HTMLTextAreaElement | null) => {
-      element?.focus();
-    }, []);
-    /**
-     * Save once, ignoring later blur after Enter already committed.
-     *
-     * @param text Draft to persist.
-     */
-    const finish = (text: string): void => {
-      if (committedRef.current) {
-        return;
+    const errorId = useId();
+    const editorRef = useRef<HTMLTextAreaElement>(null);
+    const failed = draft.status === "failed";
+    const saving = draft.status === "saving";
+    useEffect(() => {
+      const end = editorRef.current?.value.length ?? 0;
+      editorRef.current?.setSelectionRange(end, end);
+      if (focusRef.current) {
+        focusRef.current = false;
+        focusUnlessMenuOpen(editorRef.current);
       }
-      committedRef.current = true;
-      onCommit(text);
-    };
+    }, [focusRef]);
+    useEffect(() => {
+      // A disabled field drops the focus. Take it back unless it went somewhere else.
+      if (!saving && (document.activeElement === null || document.activeElement === document.body)) {
+        editorRef.current?.focus();
+      }
+    }, [saving]);
     return (
-      <textarea
-        aria-label={t("transcript.captionEdit")}
-        ref={focusEditor}
-        className="field-sizing-content w-full resize-none rounded-sm bg-background/80 p-1 text-sm leading-relaxed outline-none ring-1 ring-primary/40"
-        data-caption-editor="true"
-        data-testid="transcript-caption-editor"
-        onBlur={() => finish(value)}
-        onChange={(event) => setValue(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (event.key === "Escape") {
-            event.preventDefault();
-            committedRef.current = true;
-            onCancel();
-            return;
-          }
-          if (event.key === "Enter" && !event.shiftKey) {
-            event.preventDefault();
-            finish(value);
-          }
-        }}
-        onPointerDown={(event) => event.stopPropagation()}
-        placeholder={t("transcript.captionPlaceholder")}
-        rows={2}
-        value={value}
-      />
+      <>
+        <textarea
+          aria-busy={saving}
+          aria-describedby={failed ? errorId : undefined}
+          aria-invalid={failed}
+          aria-label={t("transcript.captionEdit")}
+          ref={editorRef}
+          className="field-sizing-content w-full resize-none rounded-sm bg-background/80 p-1 text-sm leading-relaxed outline-none ring-1 ring-primary/40"
+          data-caption-editor="true"
+          data-testid="transcript-caption-editor"
+          dir={draft.text === "" ? undefined : "auto"}
+          disabled={saving}
+          onBlur={() => onCommit(draft.text)}
+          onChange={(event) => onChange(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === "Escape") {
+              event.preventDefault();
+              // The stored text changes nothing, and it removes a new line that is still empty.
+              onCommit(storedText);
+              return;
+            }
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              onCommit(draft.text);
+            }
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+          placeholder={t("transcript.captionPlaceholder")}
+          rows={2}
+          value={draft.text}
+        />
+        {failed ? (
+          <span className="block text-destructive text-xs" data-testid="transcript-caption-error" id={errorId}>
+            {t("transcript.captionSaveFailed")}
+          </span>
+        ) : null}
+      </>
     );
   }
 

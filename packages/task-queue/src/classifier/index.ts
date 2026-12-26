@@ -172,8 +172,10 @@ type Secrets = readonly (readonly [pattern: RegExp, print: (match: RegExpExecArr
 /** The sign-ins of addresses. With `remove` a sign-in goes without a trace, so that the address stays usable. */
 const signIns = (remove: boolean): Secrets => [
   // Addresses, also those inside another address. A program can print a mistyped one with one slash or three.
+  // A double quote belongs to the address, because a password can hold one, unless the text goes on behind it as in
+  // `"http://a:1","b":"c@d"`.
   [
-    /((?<=\b(?:https?|ftp|socks(?:4a?|5h?)?)):\/+|:\/\/+)((?:(?!:\/\/|\bhttps?:\/)[^\s"])+)/gi,
+    /((?<=\b(?:https?|ftp|socks(?:4a?|5h?)?)):\/+|:\/\/+)((?:(?!:\/\/|\bhttps?:\/)(?:[^\s"]|"(?![\s,:{}[\]]|$)))+)/gi,
     ([, separator, address = ""]) => `${separator}${hideUserInfo(address, remove)}`,
   ],
   // The same in an address that is a query value: %3A%2F%2F is "://" and %40 is "@". In an address that is encoded
@@ -186,7 +188,7 @@ const signIns = (remove: boolean): Secrets => [
   ],
 ];
 const SIGN_INS = signIns(true);
-const SECRETS: Secrets = [
+const MARKED_SIGN_INS: Secrets = [
   ...signIns(false),
   // The part of "user:password" that a library reads as the host or the port
   [
@@ -199,6 +201,9 @@ const SECRETS: Secrets = [
   [/(cast to integer value as |nonnumeric port: )(?:'[^'\r\n]*'|"[^"\r\n]*")/g, ([, text]) => `${text}'${REDACTED}'`],
   // yt-dlp makes the ID of a plain address from its last part, which can be the user name and password
   [/(\[generic\] |\[info\] (?=\S+: Downloading ))[^\s@]\S*@/g, ([, tag]) => `${tag}${REDACTED}@`],
+];
+const SECRETS: Secrets = [
+  ...MARKED_SIGN_INS,
   // Authorization / cookie / api key headers
   [/(authorization|cookie|x-api-key|x-auth-token):\s*[^\r\n]+/gi, hideValue],
   // Inline cookies/tokens that yt-dlp may print as flags
@@ -221,7 +226,9 @@ function hideValue([, name]: RegExpExecArray): string {
 
 /** Hides the user name and password in front of a host. Takes the address without its scheme. */
 function hideUserInfo(address: string, remove: boolean): string {
-  const [authority = "", user = "", host = ""] = /^(?:([^/\\?#]*)@)?([^/\\?#@]*)/.exec(address) ?? [];
+  // A quoted text writes a quote as \" or \', which is a part of the name. Any other backslash ends it like a slash.
+  const [authority = "", user = "", host = ""] =
+    /^(?:((?:[^/\\?#]|\\["'])*)@)?((?:[^/\\?#@]|\\["'])*)/.exec(address) ?? [];
   let end = user.length;
   // A full name is the host after a user name, and also in front of a port number. A later "@" belongs to the path.
   // So "first.last:12/password@host" stays as it is: nothing tells it from a host with a port and a path.
@@ -244,7 +251,9 @@ function hideUserInfo(address: string, remove: boolean): string {
     end = last || cut || end;
   }
   // A guess and a mark that is there already stay visible, or the rest would look like the address that somebody gave.
-  if (remove && end > 0 && end === user.length && user !== REDACTED) return Str.slice(end + 1)(address);
+  // With a quote in it the sign-in is a guess too.
+  const certain = end === user.length && user !== REDACTED && !Str.includes('"')(user);
+  if (remove && end > 0 && certain) return Str.slice(end + 1)(address);
   return end > 0 ? `${REDACTED}${Str.slice(end)(address)}` : address;
 }
 
@@ -305,6 +314,27 @@ export function sanitizeOutput(s: string): string {
  */
 export function removeSignIns(text: string): string {
   return rewrite(text, SIGN_INS);
+}
+
+/**
+ * Print `<redacted>` in place of each sign-in in a text, also where a download
+ * tool prints a part of it without its address. Use it for a reader who may
+ * know that there is a sign-in. Everything else stays as it is.
+ *
+ * **Example** (Mark the sign-in of a proxy)
+ *
+ * ```ts
+ * import { hideSignIns } from "@vidbee/task-queue/classifier"
+ *
+ * console.log(hideSignIns("yt-dlp --proxy http://user:password@proxy.example:8080"))
+ * // "yt-dlp --proxy http://<redacted>@proxy.example:8080"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export function hideSignIns(text: string): string {
+  return rewrite(text, MARKED_SIGN_INS);
 }
 
 export const takeStderrTail: { (s: string, bytes?: number): string; (bytes?: number): (s: string) => string } = dual(

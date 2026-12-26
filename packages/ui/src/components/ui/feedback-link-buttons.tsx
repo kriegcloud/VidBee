@@ -7,7 +7,8 @@ import {
   buildFeedbackReport,
   FEEDBACK_GITHUB_URL,
   FEEDBACK_REPORT_FILENAME,
-  type FeedbackDiagnostics
+  type FeedbackDiagnostics,
+  redactFeedbackText
 } from '../../lib/feedback-diagnostics'
 import { Button, type ButtonProps } from './button'
 import {
@@ -36,7 +37,7 @@ const FAQ_URL = 'https://vidbee.org/docs/faq/'
 const normalizeErrorText = (value?: string | null): string =>
   value ? value.replace(/\s+/g, ' ').trim() : ''
 
-/** Format the diagnostic snippet for the GitHub issue template. */
+/** Format the diagnostic snippet for the GitHub issue template. Everybody can read an issue, so it holds no sign-in. */
 const buildIssueLogs = (
   errorText: string,
   sourceUrl: string | undefined,
@@ -53,7 +54,7 @@ const buildIssueLogs = (
     lines.push(`**${commandLabel}:**\n\`\`\`bash\n${ytDlpCommand}\n\`\`\`\n`)
   }
   lines.push(`**${errorLabel}:**\n${errorText}`)
-  return lines.join('\n')
+  return redactFeedbackText(lines.join('\n'))
 }
 
 interface FeedbackLinkButtonsProps {
@@ -255,7 +256,7 @@ export const FeedbackLinkButtons = ({
               </Button>
             )
           })}
-          {showGroupSeparator && <div className="mx-1 h-4 border-border/40 border-l" />}
+          {showGroupSeparator && <div className="mx-1 h-4 border-border/40 border-s" />}
         </>
       )}
       {feedbackLinks.map((resource) => {
@@ -295,6 +296,7 @@ export const FeedbackLinkButtons = ({
           <Textarea
             aria-label={t('download.feedback.diagnosticReport')}
             className="h-72 resize-none overflow-auto font-mono [field-sizing:fixed]"
+            dir="ltr"
             readOnly
             value={report}
           />

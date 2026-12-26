@@ -68,7 +68,7 @@ function MentionOption({
   return (
     <button
       aria-selected={active}
-      className="relative z-10 flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left outline-none"
+      className="relative z-10 flex w-full items-center gap-2 rounded-lg px-2 py-1 text-start outline-none"
       id={`${listId}-${index}`}
       onClick={() => onSelect(item)}
       onMouseDown={(event) => event.preventDefault()}

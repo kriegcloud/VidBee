@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
-import { APP_PROTOCOL, APP_PROTOCOL_SCHEME } from '@shared/constants'
+import {
+  APP_PROTOCOL,
+  APP_PROTOCOL_SCHEME,
+  WINDOW_MAXIMIZED_CHANNEL,
+  WINDOW_UNMAXIMIZED_CHANNEL
+} from '@shared/constants'
 import type { YtDlpKernelStatus } from '@shared/types'
 import { isPlaylistLikeUrl } from '@vidbee/ui/lib/url-kind'
 import * as Layer from 'effect/Layer'
@@ -10,8 +15,7 @@ import {
   BrowserWindow,
   type BrowserWindowConstructorOptions,
   ipcMain,
-  protocol,
-  shell
+  protocol
 } from 'electron'
 import appIcon from '../../build/icon.png?asset'
 import {
@@ -75,6 +79,7 @@ import {
   subscribeTranscriptBroadcasts
 } from './lib/transcript-host'
 import { startVideoLibraryFiles } from './lib/video-library-host'
+import { openWindowLink } from './lib/window-links'
 import { getMainWindowState, rememberMainWindowState } from './lib/window-state'
 import { initializeYtDlpKernelService, stopYtDlpKernelService } from './lib/ytdlp-kernel-host'
 import { startExtensionApiServer, stopExtensionApiServer } from './local-api'
@@ -565,6 +570,11 @@ getDesktopSubscriptions().on('changed', () => {
  * Create and load the main desktop window.
  */
 export function createWindow(): void {
+  // The window closes before the services end, so a click on the tray or Dock icon can find none.
+  if (isAppQuitting()) {
+    return
+  }
+
   const isMac = process.platform === 'darwin'
   const isWindows = process.platform === 'win32'
   shouldKeepMainWindowHiddenAtStartup =
@@ -602,6 +612,8 @@ export function createWindow(): void {
   mainWindow = new BrowserWindow(windowOptions)
   registerFoundationWindow(mainWindow.webContents, 'visible')
   rememberMainWindowState(mainWindow, maximized)
+  mainWindow.on('maximize', () => sendToRenderer(WINDOW_MAXIMIZED_CHANNEL))
+  mainWindow.on('unmaximize', () => sendToRenderer(WINDOW_UNMAXIMIZED_CHANNEL))
 
   mainWindow.on('close', (event) => {
     if (isAppQuitting()) {
@@ -661,7 +673,7 @@ export function createWindow(): void {
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    openWindowLink(details.url)
     return { action: 'deny' }
   })
 
@@ -1284,7 +1296,7 @@ app.on('before-quit', (event) => {
   if (!isAppQuitPrepared()) {
     event.preventDefault()
     if (!isAppQuitting()) {
-      void prepareAppQuit().then(() => {
+      void prepareAppQuit(rendererFailed ? null : mainWindow).then(() => {
         app.quit()
       })
     }

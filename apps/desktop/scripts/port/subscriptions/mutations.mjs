@@ -20,11 +20,11 @@ const sessionLoad = `    const token = registered.success;
     );
     if (outcome._tag === "Failure") {
       yield* Effect.logError("Failed to load subscriptions:", outcome.failure);
-      return;
+      return false;
     }
     if (outcome.success.exit._tag === "Failure") {
       yield* Effect.logError("Failed to load subscriptions:", outcome.success.exit.error);
-      return;
+      return false;
     }
     publish(outcome.success.exit.value);`
 export const mutations = [

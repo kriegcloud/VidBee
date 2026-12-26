@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Settings2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { cn } from '../lib/cn'
 import { aiModelIconComponent } from './ai-provider-icon'
@@ -34,6 +34,8 @@ export function AgentModelSelect<T extends string>({
   selectedModel,
   onModelChange,
   onOpen,
+  onManageProviders,
+  note,
   t
 }: {
   value: T
@@ -43,6 +45,10 @@ export function AgentModelSelect<T extends string>({
   selectedModel: string
   onModelChange: (value: string) => Promise<void>
   onOpen?: () => void
+  /** Open the place where the person can add another provider. */
+  onManageProviders?: () => void
+  /** One sentence about the listed models, for example that one needs a sign-in. */
+  note?: string
   t: (key: string) => string
 }) {
   const [open, setOpen] = useState(false)
@@ -133,6 +139,7 @@ export function AgentModelSelect<T extends string>({
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        aria-label={triggerLabel}
         className="w-72 overflow-visible rounded-lg p-1.5 shadow-lg"
         data-testid="agent-model-menu"
         side="top"
@@ -150,7 +157,7 @@ export function AgentModelSelect<T extends string>({
         >
           <PopoverTrigger asChild>
             <button
-              className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted/60"
+              className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-start text-sm hover:bg-muted/60"
               data-testid="agent-model-submenu-trigger"
               type="button"
             >
@@ -159,13 +166,14 @@ export function AgentModelSelect<T extends string>({
                 <span className="flex size-5 shrink-0 items-center justify-center">
                   <SelectedIcon aria-hidden className="block size-4" />
                 </span>
-                <span className="min-w-0 truncate text-left">{selectedLabel}</span>
-                <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+                <span className="min-w-0 truncate text-start">{selectedLabel}</span>
+                <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 rtl:rotate-180" />
               </span>
             </button>
           </PopoverTrigger>
           <PopoverContent
             align="start"
+            aria-label={t('agentChat.model')}
             className="w-72 overflow-hidden rounded-lg p-0 shadow-lg"
             data-testid="agent-model-command-menu"
             side="left"
@@ -183,7 +191,7 @@ export function AgentModelSelect<T extends string>({
                   const Icon = item.icon
                   return (
                     <CommandMenuItem
-                      className="h-9 items-center gap-2.5 py-1.5 pr-2 pl-3"
+                      className="h-9 items-center gap-2.5 py-1.5 ps-3 pe-2"
                       icon={HiddenCommandIcon}
                       value={item.value}
                     >
@@ -192,7 +200,7 @@ export function AgentModelSelect<T extends string>({
                           <Icon className="block size-4 shrink-0 object-contain" size={16} />
                         ) : null}
                       </span>
-                      <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                      <span className="flex min-w-0 flex-1 items-center gap-2 text-start">
                         <span className="min-w-0 flex-1 truncate" title={item.label}>
                           {item.label}
                         </span>
@@ -211,6 +219,28 @@ export function AgentModelSelect<T extends string>({
               />
               <CommandMenuEmpty>{t('agentChat.noModels')}</CommandMenuEmpty>
             </CommandMenu>
+            {note || onManageProviders ? (
+              <div className="border-t p-1.5">
+                {note ? (
+                  <p className="px-2.5 py-1.5 text-muted-foreground text-xs">{note}</p>
+                ) : null}
+                {onManageProviders ? (
+                  <button
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-start text-sm hover:bg-muted/60"
+                    data-testid="agent-manage-providers"
+                    onClick={() => {
+                      setModelsOpen(false)
+                      setOpen(false)
+                      onManageProviders()
+                    }}
+                    type="button"
+                  >
+                    <Settings2 aria-hidden="true" className="size-4 text-muted-foreground" />
+                    {t('agentChat.manageProviders')}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </PopoverContent>
         </Popover>
         {failed ? (
@@ -231,19 +261,20 @@ export function AgentModelSelect<T extends string>({
           >
             <PopoverTrigger asChild>
               <button
-                className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted/60"
+                className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-start text-sm hover:bg-muted/60"
                 data-testid="agent-thinking-submenu-trigger"
                 type="button"
               >
                 <span className="shrink-0 font-medium">{t('agentChat.reasoningEffort')}</span>
                 <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-muted-foreground">
                   <span className="truncate">{thinkingLabel}</span>
-                  <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+                  <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 rtl:rotate-180" />
                 </span>
               </button>
             </PopoverTrigger>
             <PopoverContent
               align="start"
+              aria-label={t('agentChat.reasoningEffort')}
               className="w-44 overflow-hidden rounded-lg p-1 shadow-lg"
               data-testid="agent-thinking-submenu"
               side="left"
@@ -254,7 +285,7 @@ export function AgentModelSelect<T extends string>({
                 return (
                   <button
                     className={cn(
-                      'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm',
+                      'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-start text-sm',
                       selected ? 'bg-muted' : 'hover:bg-muted/60'
                     )}
                     key={level}

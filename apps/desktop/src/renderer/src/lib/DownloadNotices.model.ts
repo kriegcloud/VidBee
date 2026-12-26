@@ -39,6 +39,7 @@ export interface NoticeRecord {
   readonly createdAt: number;
   readonly downloadedAt?: number | undefined;
   readonly error?: string | undefined;
+  readonly errorCategory?: string | undefined;
   readonly internalStatus?: string | undefined;
   readonly parentId?: string | undefined;
   readonly playlistId?: string | undefined;
@@ -68,9 +69,12 @@ export const isPausedRecord = (record: {
   readonly subStatus?: string | undefined;
 }): boolean => record.status === "pending" && (record.internalStatus ?? record.subStatus) === "paused";
 
+/** What is known about one failure: the text as it came, and the category that the queue gave it. */
+type NewestFailure = Pick<NoticeRecord, "error" | "errorCategory">;
+
 /**
  * The downloads of one group that failed or wait for one cause. `latest` is the time of the newest failure, and
- * `detail` and `url` belong to that failure.
+ * `detail`, `failure` and `url` belong to that failure. A group that only waits has no `failure`.
  *
  * **Example** (Count the posts behind a cause)
  *
@@ -85,6 +89,7 @@ export const isPausedRecord = (record: {
 export interface GroupCause {
   readonly detail: string;
   readonly failed: number;
+  readonly failure?: NewestFailure | undefined;
   readonly group: string;
   readonly key: string;
   readonly latest: number;
@@ -154,6 +159,7 @@ export interface DownloadNotice {
   readonly detail: string;
   readonly entries: ReadonlyArray<GroupCause>;
   readonly failed: number;
+  readonly failure?: NewestFailure | undefined;
   readonly latest: number;
   readonly paused: number;
   readonly url: string;
@@ -214,9 +220,16 @@ const entryId = (entry: { readonly group: string; readonly key: string }): strin
 const withRecord = (entry: GroupCause, record: NoticeRecord, failedAt: number | null): GroupCause => {
   if (failedAt === null) return { ...entry, paused: entry.paused + 1 };
   const failed = entry.failed + 1;
-  return entry.failed > 0 && failedAt <= entry.latest
-    ? { ...entry, failed }
-    : { ...entry, failed, latest: failedAt, detail: failureLine(record.error ?? ""), url: record.url };
+  if (entry.failed > 0 && failedAt <= entry.latest) return { ...entry, failed };
+  const { error, errorCategory, url } = record;
+  return {
+    ...entry,
+    detail: failureLine(error ?? ""),
+    failed,
+    failure: { error, errorCategory },
+    latest: failedAt,
+    url,
+  };
 };
 
 const addOne = (counts: MutableHashMap.MutableHashMap<string, number>, key: string): void => {
@@ -288,6 +301,7 @@ const merge = (cause: FailureCause | null, entries: A.NonEmptyReadonlyArray<Grou
     detail: newest.detail,
     entries,
     failed: A.reduce(entries, 0, (sum, entry) => sum + entry.failed),
+    failure: newest.failure,
     latest: newest.latest,
     paused: A.reduce(entries, 0, (sum, entry) => sum + entry.paused),
     url: newest.url,

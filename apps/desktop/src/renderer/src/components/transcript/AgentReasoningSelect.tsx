@@ -1,4 +1,6 @@
+import { useCloudAccount } from '@renderer/hooks/use-cloud-account'
 import { ipcEvents, ipcServices } from '@renderer/lib/ipc'
+import { openSettingsTab } from '@renderer/lib/settings-navigation'
 import type { AgentThinkingLevel } from '@shared/agent-chat'
 import type { AgentComposerOptions } from '@shared/extension-chat'
 import { AgentModelSelect } from '@vidbee/ui/components/agent-model-select'
@@ -18,6 +20,7 @@ export function AgentReasoningSelect({
   onProviderChange?: () => void
 }) {
   const { t } = useTranslation()
+  const { loading, user } = useCloudAccount()
   const pending = useRef(0)
   const changed = useRef(onProviderChange)
   changed.current = onProviderChange
@@ -48,7 +51,9 @@ export function AgentReasoningSelect({
     <AgentModelSelect
       levels={levels}
       models={options?.models ?? []}
+      note={loading || user ? undefined : t('agentChat.cloudNeedsSignIn')}
       onChange={onChange}
+      onManageProviders={() => openSettingsTab('providers')}
       onModelChange={async (model) => {
         await ipcServices.ai.selectAgentComposerModel(model)
         await refresh()

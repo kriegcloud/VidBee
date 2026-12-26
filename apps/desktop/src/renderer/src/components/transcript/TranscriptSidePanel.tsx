@@ -33,6 +33,7 @@ export function TranscriptSidePanel(props: TranscriptSidePanelProps & { readonly
     failed = false,
     noSpeech,
     noSpeechDetail,
+    noTranscript = false,
     onCancel,
     onRetry,
     onSeek,
@@ -54,7 +55,7 @@ export function TranscriptSidePanel(props: TranscriptSidePanelProps & { readonly
     streamLive = running,
   } = props;
   return (
-    <div className="relative flex h-full min-h-0 flex-col border-border/60 border-t bg-background lg:border-t-0 lg:border-l">
+    <div className="relative flex h-full min-h-0 flex-col border-border/60 border-t bg-background lg:border-t-0 lg:border-s">
       {tabs}
       <div className="relative flex min-h-0 flex-1 flex-col" data-vt="transcript-tab">
         {activePrompt ?? (
@@ -68,6 +69,7 @@ export function TranscriptSidePanel(props: TranscriptSidePanelProps & { readonly
             failed={failed}
             noSpeech={noSpeech}
             noSpeechDetail={noSpeechDetail}
+            noTranscript={noTranscript}
             onCancel={onCancel}
             onRetry={onRetry}
             onSeek={onSeek}

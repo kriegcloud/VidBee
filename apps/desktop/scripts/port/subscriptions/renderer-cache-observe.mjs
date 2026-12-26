@@ -46,7 +46,7 @@ export async function observe(mutation) {
       react,
       'react/jsx-runtime': { jsx, jsxs: jsx },
       jotai: { useAtomValue: () => live, useSetAtom: () => noop },
-      'react-i18next': { useTranslation: () => ({ t: (x) => x }) },
+      'react-i18next': { useTranslation: () => ({ i18n: { language: 'en' }, t: (x) => x }) },
       '@renderer/composition/SubscriptionCapabilitiesProvider': {
         useSubscriptionCapabilities: () => ({
           historyStatus: (id) => {

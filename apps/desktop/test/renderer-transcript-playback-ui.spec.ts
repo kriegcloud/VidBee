@@ -750,12 +750,40 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
   }
 };
 
+// The media element now lives in a host of its own, so it survives a chrome change. The mini
+// preview has no skin around it, and the seek slider reads out the formatted time.
+const MEDIA = /<div>(<div><source [^>]*><\/div>)<\/div>/;
+const changedMarkup: Record<string, (markup: string) => string> = {
+  TranscriptVideoJsPlayer: (markup) =>
+    markup.replace(MEDIA, '<div><div class="contents"><div class="contents">$1</div></div></div>'),
+  TranscriptPlaybackHost: (markup) =>
+    markup.replace(MEDIA, '<div class="contents"><div class="contents">$1</div></div>'),
+  TranscriptPlaybackBar: (markup) =>
+    markup
+      .replace(
+        /(aria-valuenow="[^"]*")( class="transcript-playback-bar-seek")/,
+        '$1 aria-valuetext="transcript.player.time"$2'
+      )
+      // The title and the caption line choose their own reading direction, and the times stay left to right.
+      .replace(/(<p class="truncate (?:font-medium )?text-\[1[35]px\][^"]*")/g, '$1 dir="auto"')
+      .replace(/(<(?:div|span) [^>]*>)(\d+:\d\d(?::\d\d)? \/ \d+:\d\d(?::\d\d)?)(<)/g, "$1<bdi>$2</bdi>$3")
+      // The title starts where the lines of the page start.
+      .replaceAll("cursor-pointer text-left", "cursor-pointer text-start"),
+};
+
 for (const component of ["TranscriptVideoJsPlayer", "TranscriptPlaybackHost", "TranscriptPlaybackBar"]) {
   it(`${component} active StrictMode behavior matches base`, async () => {
     const legacy = await runActiveComponent(component, "legacy");
     vi.resetModules();
     const port = await runActiveComponent(component, "port");
-    same(port, legacy);
+    const expected = {
+      ...legacy,
+      frames: legacy.frames.map((frame) => {
+        const markup: unknown = Reflect.get(Object(frame), "markup");
+        return typeof markup === "string" ? { ...Object(frame), markup: changedMarkup[component]?.(markup) } : frame;
+      }),
+    };
+    same(port, expected);
   });
 }
 
@@ -777,6 +805,7 @@ const mountPlayer = async (isAudio = false, key?: string) => {
   document.body.append(host);
   const reactRoot = createRoot(host);
   const failures: string[] = [];
+  const reported = { failed: false };
   const render = async (src: string | null): Promise<void> =>
     act(async () =>
       reactRoot.render(
@@ -787,7 +816,12 @@ const mountPlayer = async (isAudio = false, key?: string) => {
               isAudio,
               // The viewer gives every file its own player. The transcript page keeps one for all.
               key: key ?? src,
-              onFailure: () => failures.push(src),
+              onPlaybackFailed: (failed) => {
+                reported.failed = failed;
+                if (failed) {
+                  failures.push(src);
+                }
+              },
               onSeekReady: () => undefined,
               onTime: () => undefined,
               src,
@@ -801,7 +835,7 @@ const mountPlayer = async (isAudio = false, key?: string) => {
     assert.ok(node, selector);
     return node;
   };
-  return { failures, find, host, render, unmount: () => act(async () => reactRoot.unmount()) };
+  return { failures, find, host, render, reported, unmount: () => act(async () => reactRoot.unmount()) };
 };
 
 for (const isAudio of [false, true]) {
@@ -823,8 +857,11 @@ for (const isAudio of [false, true]) {
         (button) => button.textContent === "transcript.player.retry"
       );
       assert.ok(retry);
+      assert.equal(player.reported.failed, true);
       await act(async () => retry.click());
       assert.ok(!player.host.textContent?.includes(notice));
+      // The playback bar and the page follow this answer, so it has to be taken back as well.
+      assert.equal(player.reported.failed, false);
       assert.notEqual(player.find("source"), source);
       await player.unmount();
     },

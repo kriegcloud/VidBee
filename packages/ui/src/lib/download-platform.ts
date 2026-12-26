@@ -782,6 +782,10 @@ const hostLabel = (host: string): string => {
   if (!trimmed) {
     return OTHER_PLATFORM.label
   }
+  // A numeric address has no brand in it.
+  if (trimmed.startsWith('[') || /^\d+(\.\d+){3}$/.test(trimmed)) {
+    return trimmed
+  }
   return titleCaseBrand(brandFromHost(trimmed))
 }
 

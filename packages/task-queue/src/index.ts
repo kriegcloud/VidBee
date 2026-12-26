@@ -1,6 +1,7 @@
 export {
   classify,
   defaultMaxAttempts,
+  hideSignIns,
   parseRetryAfter,
   removeSignIns,
   sanitizeOutput,

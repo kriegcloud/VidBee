@@ -21,6 +21,7 @@ import { transcriptMapAtom } from '@renderer/store/transcripts'
 import type { AgentRunEvent, AgentThreadSummary } from '@shared/agent-chat'
 import { AgentHistoryList } from '@vidbee/ui/components/agent-workspace'
 import { useAtomValue } from 'jotai'
+import type { FormEvent } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -84,6 +85,12 @@ export function TranscriptPromptHistory({
   const [pendingDelete, setPendingDelete] = useState<AgentThreadSummary | null>(null)
   const [pendingRename, setPendingRename] = useState<AgentThreadSummary | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
+  const [loadFailed, setLoadFailed] = useState(false)
+  const reload = useRef<(() => void) | null>(null)
+  const [drawer, setDrawer] = useState<HTMLDivElement | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const savingRef = useRef(false)
   const catalogMemory = useRef(new Map<string, CatalogMemoryEntry>())
   const catalogClock = useRef(0)
 
@@ -108,6 +115,7 @@ export function TranscriptPromptHistory({
   const accept = useCallback((next: AgentThreadSummary[], seen = catalogClock.current): void => {
     setItems(mergeCatalogList(next, catalogMemory.current, seen, { historyOnly: true }))
     setLoaded(true)
+    setLoadFailed(false)
   }, [])
 
   /**
@@ -130,7 +138,7 @@ export function TranscriptPromptHistory({
         .catch((error) => {
           logger.error('Failed to load conversation history', error)
           if (!cancelled) {
-            setLoaded(true)
+            setLoadFailed(true)
           }
         })
     }
@@ -151,38 +159,69 @@ export function TranscriptPromptHistory({
         })
       )
     }
+    reload.current = refresh
     refresh()
     const off = ipcEvents.on('ai:agent-event', onEvent)
     window.addEventListener('focus', refresh)
     window.addEventListener('online', refresh)
     return () => {
       cancelled = true
+      reload.current = null
       ipcEvents.removeListener('ai:agent-event', off)
       window.removeEventListener('focus', refresh)
       window.removeEventListener('online', refresh)
     }
   }, [accept, open])
 
+  /** Run one change from a dialog. The dialog stays open with an error when it fails. */
+  const saveChange = async (
+    change: () => Promise<AgentThreadSummary[]>,
+    onSaved: () => void,
+    logMessage: string
+  ): Promise<void> => {
+    if (savingRef.current) {
+      return
+    }
+    savingRef.current = true
+    setSaving(true)
+    setSaveFailed(false)
+    const seen = catalogClock.current
+    try {
+      accept(await change(), seen)
+      onSaved()
+    } catch (error) {
+      logger.error(logMessage, error)
+      setSaveFailed(true)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }
+
+  /** Close both dialogs, unless their request still runs. */
+  const closeDialogs = (): void => {
+    if (savingRef.current) {
+      return
+    }
+    setSaveFailed(false)
+    setPendingDelete(null)
+    setPendingRename(null)
+  }
+
   /**
    * Save the title chosen in the rename dialog.
    */
-  const confirmRename = async (): Promise<void> => {
-    if (!pendingRename) {
+  const confirmRename = async (event: FormEvent): Promise<void> => {
+    event.preventDefault()
+    if (!(pendingRename && renameDraft.trim())) {
       return
     }
-    const seen = catalogClock.current
-    try {
-      accept(
-        await ipcServices.ai.renameAgentThread({
-          threadId: pendingRename.id,
-          title: renameDraft
-        }),
-        seen
-      )
-      setPendingRename(null)
-    } catch (error) {
-      logger.error('Failed to rename conversation', error)
-    }
+    const threadId = pendingRename.id
+    await saveChange(
+      () => ipcServices.ai.renameAgentThread({ threadId, title: renameDraft }),
+      () => setPendingRename(null),
+      'Failed to rename conversation'
+    )
   }
 
   /**
@@ -193,119 +232,160 @@ export function TranscriptPromptHistory({
       return
     }
     const item = pendingDelete
-    const seen = catalogClock.current
-    try {
-      accept(await ipcServices.ai.deleteAgentThread(item.id), seen)
-      setPendingDelete(null)
-      onDeleted(item)
-    } catch (error) {
-      logger.error('Failed to delete conversation', error)
-    }
+    await saveChange(
+      () => ipcServices.ai.deleteAgentThread(item.id),
+      () => {
+        setPendingDelete(null)
+        onDeleted(item)
+      },
+      'Failed to delete conversation'
+    )
   }
 
   return (
-    <>
-      <Sheet onOpenChange={onOpenChange} open={open}>
-        <SheetContent
-          className="flex h-full w-full flex-col gap-0 p-0 sm:max-w-sm"
-          data-testid="transcript-prompt-history-drawer"
-          side="right"
-        >
-          <SheetHeader className="shrink-0 space-y-1 border-border/60 border-b px-4 py-3 pr-12 text-left">
-            <SheetTitle>{t('transcript.promptHistory')}</SheetTitle>
-            <SheetDescription className="sr-only">
-              {t('transcript.promptHistoryDescription')}
-            </SheetDescription>
-          </SheetHeader>
-          <AgentHistoryList
-            canRename={(item) => item.promptId === 'chat'}
-            currentId={
-              currentThreadId ??
-              titledItems.find(
-                (item) => item.downloadId === currentDownloadId && item.promptId === currentPromptId
-              )?.id
-            }
-            emptyLabel={t('transcript.promptHistoryEmpty')}
-            groups={groups.map((group) => ({ ...group, label: historyGroupLabel(group, t) }))}
-            labels={{
-              running: t('transcript.promptRunning'),
-              more: t('transcript.promptHistoryMore'),
-              rename: t('transcript.promptHistoryRename'),
-              delete: t('transcript.promptHistoryDelete')
-            }}
-            loaded={loaded}
-            onDelete={setPendingDelete}
-            onRename={(row) => {
-              setPendingRename(row)
-              setRenameDraft(row.title.trim())
-            }}
-            onSelect={onSelect}
-            title={(item) =>
-              agentHistoryDisplayTitle(
-                item,
-                t('transcript.promptHistoryUntitled'),
-                promptLabel(item.promptId)
-              )
-            }
-          />
-        </SheetContent>
-      </Sheet>
-      <Dialog
-        onOpenChange={(next) => {
-          if (!next) {
-            setPendingDelete(null)
+    <Sheet onOpenChange={onOpenChange} open={open}>
+      <SheetContent
+        className="flex h-full w-full flex-col gap-0 p-0 sm:max-w-sm"
+        data-testid="transcript-prompt-history-drawer"
+        onEscapeKeyDown={(event) => {
+          // Escape answers the question on top first.
+          if (pendingDelete || pendingRename) {
+            event.preventDefault()
           }
         }}
-        open={Boolean(pendingDelete)}
+        ref={setDrawer}
+        side="right"
       >
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>{t('transcript.promptHistoryDeleteTitle')}</DialogTitle>
-            <DialogDescription>{t('transcript.promptHistoryDeleteDescription')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button onClick={() => setPendingDelete(null)} type="button" variant="outline">
-              {t('transcript.promptHistoryDeleteCancel')}
-            </Button>
-            <Button onClick={() => void confirmDelete()} type="button" variant="destructive">
-              {t('transcript.promptHistoryDelete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Dialog
-        onOpenChange={(next) => {
-          if (!next) {
-            setPendingRename(null)
-          }
-        }}
-        open={Boolean(pendingRename)}
-      >
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>{t('transcript.promptHistoryRenameTitle')}</DialogTitle>
-            <DialogDescription>{t('transcript.promptHistoryRenameDescription')}</DialogDescription>
-          </DialogHeader>
-          <Input
-            maxLength={80}
-            onChange={(event) => setRenameDraft(event.target.value)}
-            placeholder={t('transcript.promptHistoryRenamePlaceholder')}
-            value={renameDraft}
-          />
-          <DialogFooter>
-            <Button onClick={() => setPendingRename(null)} type="button" variant="outline">
-              {t('transcript.promptHistoryDeleteCancel')}
-            </Button>
+        <SheetHeader className="shrink-0 space-y-1 border-border/60 border-b px-4 py-3 pe-12 text-start">
+          <SheetTitle>{t('transcript.promptHistory')}</SheetTitle>
+          <SheetDescription className="sr-only">
+            {t('transcript.promptHistoryDescription')}
+          </SheetDescription>
+        </SheetHeader>
+        {loadFailed ? (
+          <div className="flex flex-col items-start gap-2 px-5 py-4" role="alert">
+            <p className="text-destructive text-sm">{t('transcript.promptHistoryLoadFailed')}</p>
             <Button
-              disabled={!renameDraft.trim()}
-              onClick={() => void confirmRename()}
+              onClick={() => {
+                setLoadFailed(false)
+                reload.current?.()
+              }}
+              size="sm"
               type="button"
+              variant="outline"
             >
-              {t('transcript.promptHistoryRenameSave')}
+              {t('transcript.promptTryAgain')}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+          </div>
+        ) : null}
+        <AgentHistoryList
+          canRename={(item) => item.promptId === 'chat'}
+          currentId={
+            currentThreadId ??
+            titledItems.find(
+              (item) => item.downloadId === currentDownloadId && item.promptId === currentPromptId
+            )?.id
+          }
+          emptyLabel={t('transcript.promptHistoryEmpty')}
+          groups={groups.map((group) => ({ ...group, label: historyGroupLabel(group, t) }))}
+          labels={{
+            running: t('transcript.promptRunning'),
+            more: t('transcript.promptHistoryMore'),
+            rename: t('transcript.promptHistoryRename'),
+            delete: t('transcript.promptHistoryDelete')
+          }}
+          loaded={loaded}
+          onDelete={setPendingDelete}
+          onRename={(row) => {
+            setPendingRename(row)
+            setRenameDraft(row.title.trim())
+          }}
+          onSelect={onSelect}
+          title={(item) =>
+            agentHistoryDisplayTitle(
+              item,
+              t('transcript.promptHistoryUntitled'),
+              promptLabel(item.promptId)
+            )
+          }
+        />
+        {/* The drawer keeps the focus and the pointer to itself, so its questions open inside it. */}
+        <Dialog
+          onOpenChange={(next) => {
+            if (!next) {
+              closeDialogs()
+            }
+          }}
+          open={Boolean(pendingDelete)}
+        >
+          <DialogContent container={drawer} showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>{t('transcript.promptHistoryDeleteTitle')}</DialogTitle>
+              <DialogDescription>
+                {t('transcript.promptHistoryDeleteDescription')}
+              </DialogDescription>
+            </DialogHeader>
+            {saveFailed ? (
+              <p className="text-destructive text-sm" role="alert">
+                {t('transcript.promptHistoryDeleteFailed')}
+              </p>
+            ) : null}
+            <DialogFooter>
+              <Button disabled={saving} onClick={closeDialogs} type="button" variant="outline">
+                {t('transcript.promptHistoryDeleteCancel')}
+              </Button>
+              <Button
+                disabled={saving}
+                onClick={() => void confirmDelete()}
+                type="button"
+                variant="destructive"
+              >
+                {t('transcript.promptHistoryDelete')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <Dialog
+          onOpenChange={(next) => {
+            if (!next) {
+              closeDialogs()
+            }
+          }}
+          open={Boolean(pendingRename)}
+        >
+          <DialogContent container={drawer} showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>{t('transcript.promptHistoryRenameTitle')}</DialogTitle>
+              <DialogDescription>
+                {t('transcript.promptHistoryRenameDescription')}
+              </DialogDescription>
+            </DialogHeader>
+            <form className="contents" onSubmit={(event) => void confirmRename(event)}>
+              <Input
+                aria-label={t('transcript.promptHistoryRenamePlaceholder')}
+                maxLength={80}
+                onChange={(event) => setRenameDraft(event.target.value)}
+                placeholder={t('transcript.promptHistoryRenamePlaceholder')}
+                readOnly={saving}
+                value={renameDraft}
+              />
+              {saveFailed ? (
+                <p className="text-destructive text-sm" role="alert">
+                  {t('transcript.promptHistoryRenameFailed')}
+                </p>
+              ) : null}
+              <DialogFooter>
+                <Button disabled={saving} onClick={closeDialogs} type="button" variant="outline">
+                  {t('transcript.promptHistoryDeleteCancel')}
+                </Button>
+                <Button disabled={saving || !renameDraft.trim()} type="submit">
+                  {t('transcript.promptHistoryRenameSave')}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </SheetContent>
+    </Sheet>
   )
 }

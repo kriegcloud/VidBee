@@ -11,9 +11,8 @@ import { useSetAtom } from 'jotai'
 import { AlertCircle, FolderOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { getDownloadErrorGuidance } from '../../lib/download-error-guidance'
+import { getDownloadErrorGuidance, requestErrorText } from '../../lib/download-error-guidance'
 import { useAppInfo } from '../feedback/FeedbackLinks'
-import { cookieFailureGuidanceCopy } from './DownloadParseError.model'
 
 interface DownloadParseErrorBannerProps {
   title: string
@@ -21,6 +20,10 @@ interface DownloadParseErrorBannerProps {
   sourceUrl?: string | null
   ytDlpCommand?: string
   showFeedback?: boolean
+  /** Ready sentence for a failure without technical text, such as an empty playlist. */
+  message?: string
+  /** Lets the person correct the address that failed. */
+  onEditLink?: () => void
 }
 
 /**
@@ -33,15 +36,19 @@ export function DownloadParseErrorBanner({
   error,
   sourceUrl,
   ytDlpCommand,
-  showFeedback = false
+  showFeedback = false,
+  message,
+  onEditLink
 }: DownloadParseErrorBannerProps) {
   const { t } = useTranslation()
   const appInfo = useAppInfo()
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
   const cookieFailureKind = getCookieSetupFailureKind(error)
+  const reported = message ? '' : requestErrorText(error)
+  // An error that repeats the title carries no technical text: the link was read, but held no media.
+  const detail = reported === title ? '' : reported
   const guidance =
-    (cookieFailureKind ? cookieFailureGuidanceCopy(cookieFailureKind, t) : null) ??
-    getDownloadErrorGuidance(error)
+    reported === title ? 'download.errorGuidance.noMedia' : getDownloadErrorGuidance(error)
   const needsFilesPermission = cookieFailureKind === 'macos-files-permission'
 
   /**
@@ -65,14 +72,23 @@ export function DownloadParseErrorBanner({
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
         <div className="min-w-0 flex-1 space-y-1">
           <p className="font-medium text-destructive text-sm">{title}</p>
-          <p className="break-words text-muted-foreground text-xs">{guidance ?? error}</p>
-          {guidance ? (
-            <p className="break-words text-[11px] text-muted-foreground/70">{error}</p>
+          <p className="break-words text-muted-foreground text-xs" dir="auto">
+            {message ?? t(guidance)}
+          </p>
+          {detail ? (
+            <p className="break-words text-[11px] text-muted-foreground" dir="auto">
+              {detail}
+            </p>
           ) : null}
         </div>
       </div>
-      {cookieFailureKind ? (
+      {cookieFailureKind || onEditLink ? (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {onEditLink ? (
+            <Button className="h-7 px-2 text-xs" onClick={onEditLink} size="sm" variant="outline">
+              {t('download.editLink')}
+            </Button>
+          ) : null}
           {needsFilesPermission ? (
             <Button
               className="h-7 gap-1 px-2 text-xs"
@@ -84,16 +100,18 @@ export function DownloadParseErrorBanner({
               {t('download.cookiesSetupOpenFilesSettings')}
             </Button>
           ) : null}
-          <Button
-            className="h-7 px-2 text-xs"
-            onClick={() => {
-              setCookieSetupRequest({ failureKind: cookieFailureKind })
-            }}
-            size="sm"
-            variant="outline"
-          >
-            {t('download.cookiesSetupAction')}
-          </Button>
+          {cookieFailureKind ? (
+            <Button
+              className="h-7 px-2 text-xs"
+              onClick={() => {
+                setCookieSetupRequest({ failureKind: cookieFailureKind })
+              }}
+              size="sm"
+              variant="outline"
+            >
+              {t('download.cookiesSetupAction')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {showFeedback ? (

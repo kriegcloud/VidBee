@@ -108,6 +108,24 @@ describe('MCP settings', () => {
     }
   })
 
+  it('shows no part of a proxy sign-in, also for an address without a scheme', async () => {
+    const { getAgentSettings } = await vi.importActual<
+      typeof import('../src/main/lib/agent-capability-host')
+    >('../src/main/lib/agent-capability-host')
+    const shown = (proxy: string) => {
+      host.getAll.mockReturnValue({ proxy })
+      return getAgentSettings().settings.proxy
+    }
+    expect(shown('')).toBe('')
+    expect(shown('host:1080')).toBe('http://host:1080/')
+    expect(shown('me:fake@host:1080')).toBe('http://REDACTED:REDACTED@host:1080/')
+    expect(shown('socks4://me:fake@host:1080')).toBe('socks4://REDACTED:REDACTED@host:1080')
+    expect(shown('me:fake@host')).toBe('http://REDACTED:REDACTED@host/')
+    for (const proxy of ['http://me:fa ke@host:1', 'ftp://me:fake@host']) {
+      expect(shown(proxy), proxy).toBe('[configured]')
+    }
+  })
+
   it('prevents permission escalation and credential writes before reaching the host', async () => {
     for (const input of [
       { agentManagementTools: 'full' },

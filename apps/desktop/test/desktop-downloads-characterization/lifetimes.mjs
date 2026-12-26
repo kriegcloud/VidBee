@@ -165,7 +165,9 @@ export const lifetimeCases = {
           getCookieSetupFailureKind: () => null,
           hasConfiguredCookieSettings: () => false
         },
-        '../lib/download-error-guidance': { getDownloadErrorGuidance: () => null },
+        '../lib/download-error-guidance': {
+          getDownloadErrorGuidance: () => 'notifications.downloadFailed'
+        },
         '../lib/logger': { logger: { error: (...a) => trace.push(['error', ...a]) } },
         '../store/downloads': symbols,
         '../store/settings': {

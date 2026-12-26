@@ -182,6 +182,25 @@ export const shouldAutoStartAsr = (snapshot: {
 }): boolean => snapshot.listState === "none" && snapshot.sourceFilePath != null && snapshot.sourceFilePath !== "";
 
 /**
+ * True when a loaded download has no transcript and no task that would make one.
+ *
+ * @param snapshot Compact transcript status, or null while it is still loading.
+ *
+ * **Example** (Report a download without a transcript)
+ *
+ * ```ts
+ * import { hasNoTranscript } from "./transcript-library.js"
+ * hasNoTranscript({ listState: "none", record: null }) // => true
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const hasNoTranscript = (
+  snapshot: { readonly listState: TranscriptListState; readonly record?: object | null | undefined } | null
+): boolean => snapshot !== null && snapshot.listState === "none" && snapshot.record == null;
+
+/**
  * True when local ASR is already queued or running, not a captions speaker overlay.
  *
  * @param snapshot Compact transcript status for the open download.

@@ -1543,7 +1543,7 @@ Preserve truthiness explicitly: empty path fallback, boolean side-effect convers
 
 HashMap/HashSet iteration does not determine emitted arrays, group order, serialized fields or listener order. Keep explicit ordered sequences where observable.
 
-Existing title-bar listeners request `window-maximized` and `window-unmaximized`, while the inspected main code supplies no corresponding producer. Do not add one during this port (`R/components/ui/title-bar.tsx:19–34`). Record listener-wrapper cleanup behavior during characterization; any cleanup difference beyond the new scoped transport’s required lifecycle belongs in section 9 before implementation.
+Existing title-bar listeners request `window-maximized` and `window-unmaximized`, while the main code inspected for this port supplied no corresponding producer, and the port did not add one. Since `fix/ui-qa-shell` (2026-12-25) `main/index.ts` sends both events and the title bar removes its listener wrappers. Record listener-wrapper cleanup behavior during characterization; any cleanup difference beyond the new scoped transport’s required lifecycle belongs in section 9 before implementation.
 
 ## 12. Decisions on the draft’s open questions
 

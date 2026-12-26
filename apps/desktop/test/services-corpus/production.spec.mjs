@@ -639,6 +639,25 @@ describe('pure kernel report and legacy clock adapter', () => {
     expect(url.searchParams.get('logs')).toBe(`${'x'.repeat(4000)}\n…(truncated)`)
     expect(url.searchParams.get('app_version')).toBe('VidBeep v1.0')
   })
+
+  it('keeps the account name and a sign-in out of the public issue', async () => {
+    const { buildKernelErrorReport, buildKernelIssueUrl } = await import(
+      '../../src/renderer/src/legacy/kernel-error-report'
+    )
+    const info = { appVersion: '1.0', osVersion: 'Linux' }
+    const report = buildKernelErrorReport(
+      {
+        error:
+          'EACCES: /home/zQ7x/.config/vidbee/yt-dlp, proxy http://me:p"zQ7x@proxy.example:8080',
+        state: 'unavailable'
+      },
+      info
+    )
+    expect(report).not.toContain('zQ7x')
+    expect(report).toContain('EACCES: /home/[USER]/.config/vidbee/yt-dlp')
+    expect(report).toContain('http://REDACTED@proxy.example:8080')
+    expect(buildKernelIssueUrl(report, info)).not.toContain('zQ7x')
+  })
 })
 
 describe('review counterexamples at the production boundary', () => {

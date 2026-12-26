@@ -12,6 +12,7 @@ import { Fragment, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useGroupNotices } from '../../hooks/use-download-notices'
+import { useKeptFocus } from '../../hooks/use-kept-focus'
 import { useRowThumbnail } from '../../hooks/use-row-thumbnail'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
@@ -82,6 +83,7 @@ export function PostDownloadGroup({
   url
 }: PostDownloadGroupProps) {
   const { t } = useTranslation()
+  const keptFocus = useKeptFocus()
   const summary = summarizePlaylistGroup({
     statuses: records.map(playlistGroupRecordStatus),
     totalCount: records.length
@@ -136,21 +138,28 @@ export function PostDownloadGroup({
   }
 
   return (
-    <div className="mr-6 ml-12 rounded-md border border-border/50 bg-muted/20" data-post-group="">
-      <div className="flex items-center justify-between gap-2">
+    <div className="ms-12 me-6 rounded-md border border-border/50 bg-muted/20" data-post-group="">
+      <div className="flex items-center justify-between gap-2" {...keptFocus.watch}>
         <button
           aria-expanded={expanded}
           aria-label={`${toggleLabel}: ${title}`}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 px-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 px-3 text-start transition-colors hover:bg-muted/40 active:bg-muted/60"
           onClick={onToggle}
+          ref={keptFocus.staying}
           title={toggleLabel}
           type="button"
         >
           <span className="flex shrink-0 items-center justify-center text-muted-foreground">
-            {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            {expanded ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+            )}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium text-foreground text-xs">{title}</span>
+            <span className="block truncate font-medium text-foreground text-xs" dir="auto">
+              {title}
+            </span>
             <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
               {counts.map((count, index) => (
                 <Fragment key={count.key}>
@@ -173,7 +182,7 @@ export function PostDownloadGroup({
             ) : null}
           </span>
         </button>
-        <div className="flex shrink-0 items-center gap-1 pr-2">
+        <div className="flex shrink-0 items-center gap-1 pe-2">
           {partyShortcut}
           {uncovered.length > 0 && onRetryFailed ? (
             <Button

@@ -94,7 +94,7 @@ export async function observe(mutation) {
   }
   h = await reactHost(mutation, {
     jotai: Jotai,
-    'react-i18next': { useTranslation: () => ({ t: (key) => key }) },
+    'react-i18next': { useTranslation: () => ({ i18n: { language: 'en' }, t: (key) => key }) },
     'next-themes': { useTheme: () => ({ setTheme: noop }) },
     '@tanstack/react-router': {
       useRouteContext: () => ({ platform: 'linux' }),
@@ -124,6 +124,7 @@ export async function observe(mutation) {
       foundationEvents: ipcEvents,
       foundationClients: { app: { getVersion: async () => 'fixture' } }
     },
+    './lib/scroll-areas': { MAIN_SCROLL_AREA: 'main' },
     './lib/transcript-playback': {
       isTranscriptDetailPathname: () => false,
       shouldShowPlaybackBar: () => false,
