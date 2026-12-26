@@ -29,6 +29,11 @@ make and 58 kB on disk.
   for the window only and is not offered to agents.
 - The size limit deletes exact cache names only. A picture that this session showed never leaves, so
   one very long session can pass the limit. The next session then cleans up.
+- A cut-off JPEG keeps the original too. ffmpeg would fill its missing part with green.
+- Unfinished copies that a quit or crash left behind go after a day.
+- Going back reads the kept pages again one after another, up to ten. If a scan refuses one of them,
+  only the first page is read, so the list can be used at once.
+- Kept rows are dimmed when reading them again failed.
 - Kept rows take no action until they were read again. The verdict on parties-ui-09 advised against
   keeping rows, but the task asked for it.
 

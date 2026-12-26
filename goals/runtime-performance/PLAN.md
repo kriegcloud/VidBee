@@ -15,7 +15,7 @@ Each lane owns its files, works on its own branch and is merged into `t3/runtime
 | 3 | Start: second launch, listeners, yt-dlp wait, share page, languages, layout renders | done |
 | 4 | Library scan and its queries | done |
 | 5 | Face recognition | done |
-| 6 | Parties screens and tile pictures | doing |
+| 6 | Parties screens and tile pictures | done |
 | 7 | Downloads screens | done |
 | 8 | Download queue, profile maps and process log | doing |
 | 9 | Messages between main process and window | done |

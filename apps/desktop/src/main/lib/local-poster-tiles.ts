@@ -161,6 +161,9 @@ export const buildTileArgs = (source: TileSource, tile: TileWidth, target: strin
   '-y',
   '-threads',
   '1',
+  // Without this ffmpeg fills the missing part of a cut-off picture with green and reports success.
+  '-err_detect',
+  'explode',
   '-i',
   'pipe:0',
   '-an',

@@ -364,6 +364,42 @@ it('shows the data of the last visit at once, marks it as old and reads it again
   expect(MutableHashMap.has(kept, '8')).toBe(false)
 })
 
+it('shows one current page on return when a scan refuses every second page', async () => {
+  const kept = MutableHashMap.empty()
+  let library = 1
+  let scanning = false
+  const load = vi.fn((cursor) => {
+    const [number, revision] = cursor ? cursor.split(':').map(Number) : [1, library]
+    if (revision !== library) {
+      return Promise.reject({ code: 'staleCursor' })
+    }
+    // Each file that a scan finishes raises the revision, so the next cursor is refused.
+    if (scanning) {
+      library += 1
+    }
+    return Promise.resolve(page([number], `${number + 1}:${revision}`, revision))
+  })
+  await show(() => usePartyPages('party', 1, load, true, kept))()
+  await act(async () => current.more())
+  await act(async () => current.more())
+  expect(current.data.rows).toEqual([1, 2, 3])
+
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  scanning = true
+  load.mockClear()
+  await show(() => usePartyPages('party', 1, load, true, kept))()
+  expect(current).toMatchObject({ loading: false, data: { pages: 1, rows: [1] } })
+  expect(current.error).toBeUndefined()
+  expect(current.stale).toBeFalsy()
+  expect(load.mock.calls).toEqual([[], ['2:1'], []])
+
+  // After the scan more pages load as usual.
+  scanning = false
+  await act(async () => current.more())
+  expect(current).toMatchObject({ loading: false, data: { pages: 2, rows: [1, 2] } })
+})
+
 it('reads once when the first status arrives, also when it fails', async () => {
   vi.useFakeTimers()
   for (const status of [

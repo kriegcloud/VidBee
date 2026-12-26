@@ -184,6 +184,17 @@ describe('gallery copies', () => {
     })
   )
 
+  it.live('shows the original of a picture that is cut off', () =>
+    fromPromise(async () => {
+      const folder = join(root, 'cut')
+      const cache = new LocalPosterCache(folder)
+      const jpeg = picture('1200x1600', 'mjpeg')
+      const file = save('cut.jpg', jpeg.subarray(0, Math.round(jpeg.length * 0.6)))
+      expect(await cached(cache, file)).toEqual({ missing: false, url: null })
+      expect(readdirSync(join(folder, 'thumbnails'))).toEqual([])
+    })
+  )
+
   it.live('tries a picture that ffmpeg refuses only once and leaves no file behind', () =>
     fromPromise(async () => {
       const folder = join(root, 'refused')
@@ -222,14 +233,18 @@ describe('poster cache limit', () => {
         `my-${name(1)}`
       ]
       const own = [name(1), name(2, 'poster'), name(3), name(4), name(5), name(6)]
-      const folder = fill(join(root, 'limit'), [...strangers, ...own])
+      const leftOver = [`${name(1)}.12.tmp`, `${name(2, 'poster')}.345.tmp`]
+      const folder = fill(join(root, 'limit'), [...strangers, ...leftOver, ...own])
       mkdirSync(join(folder, name(7)))
+      // This one is being written.
+      const unfinished = `${name(8)}.12.tmp`
+      writeFileSync(join(folder, unfinished), '')
       const limit = new PosterLimit(400)
       // This one is on screen.
       limit.hold(join(folder, name(1)))
       await limit.added(folder, 100)
       expect(readdirSync(folder).sort()).toEqual(
-        [...strangers, name(1), name(5), name(6), name(7)].sort()
+        [...strangers, name(1), name(5), name(6), name(7), unfinished].sort()
       )
     })
   )
@@ -239,7 +254,7 @@ describe('poster cache limit', () => {
       const folder = fill(join(root, 'used'), [name(1), name(2), name(3)])
       await new PosterLimit().touch(join(folder, name(1)), Date.now() - 2 * 86_400_000)
       await new PosterLimit(250).added(folder, 100)
-      expect(readdirSync(folder)).toEqual([name(1), name(3)])
+      expect(readdirSync(folder).sort()).toEqual([name(1), name(3)])
     })
   )
 
@@ -253,7 +268,7 @@ describe('poster cache limit', () => {
         full.hold(join(folder, file))
       }
       await full.added(folder, 100)
-      expect(readdirSync(folder)).toEqual(names)
+      expect(readdirSync(folder).sort()).toEqual(names)
       await full.added(join(root, 'absent'), 100)
     })
   )

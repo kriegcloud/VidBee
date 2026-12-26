@@ -10,6 +10,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Only names that the poster cache gives. Downloaded thumbnails share the folder and must stay. */
 const OWN_NAME = /^(?:poster-[0-9a-f]{40}\.jpg|tile-(?:480|800)-[0-9a-f]{40}\.(?:jpg|png))$/
+/** The same names while a picture is written. A quit or crash leaves such a file behind. */
+const OWN_UNFINISHED = /^(?:poster|tile-(?:480|800))-[0-9a-f]{40}\.(?:jpg|png)\.\d+\.tmp$/
 
 /**
  * Keeps the pictures that the poster cache made below a size. The one that was not used for longest
@@ -58,11 +60,18 @@ export class PosterLimit {
   private async clean(directory: string): Promise<void> {
     const files: Array<{ name: string; size: number; used: number }> = []
     for (const name of await fsPromises.readdir(directory)) {
-      if (OWN_NAME.test(name)) {
-        const info = await fsPromises.lstat(path.join(directory, name)).catch(() => null)
-        if (info?.isFile()) {
-          files.push({ name, size: info.size, used: info.mtimeMs })
-        }
+      const unfinished = OWN_UNFINISHED.test(name)
+      if (!(unfinished || OWN_NAME.test(name))) {
+        continue
+      }
+      const info = await fsPromises.lstat(path.join(directory, name)).catch(() => null)
+      if (!info?.isFile()) {
+        continue
+      }
+      if (!unfinished) {
+        files.push({ name, size: info.size, used: info.mtimeMs })
+      } else if (Date.now() - info.mtimeMs > DAY_MS) {
+        await fsPromises.rm(path.join(directory, name), { force: true })
       }
     }
     let total = files.reduce((sum, { size }) => sum + size, 0)

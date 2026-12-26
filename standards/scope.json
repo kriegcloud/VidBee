@@ -40931,6 +40931,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/local-poster-tiles.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/third-party-licenses.spec.mjs",
       "package": "vidbee",
       "classification": "active",

@@ -378,6 +378,7 @@ export function usePartyPages<A>(
   const [before] = useState(() => readKept(kept, scope)?.pages ?? 1)
   const depth = useRef({ scope, pages: before, loaded: before })
   const append = useRef<Page<A> | undefined>(undefined)
+  const returning = useRef(before > 1)
   const result = usePartyQuery(
     scope,
     revision,
@@ -387,7 +388,7 @@ export function usePartyPages<A>(
         append.current = undefined
       }
       const prefix = append.current
-      const count = depth.current.pages
+      let count = depth.current.pages
       append.current = undefined
       const read = async (initial?: Page<A>): Promise<Page<A>> => {
         let current = initial ?? (await load())
@@ -415,10 +416,17 @@ export function usePartyPages<A>(
           if (failureCode(reason) !== 'staleCursor' || !active()) {
             throw reason
           }
+          // The rows of the last visit take no clicks until this read ends. A scan can refuse every
+          // second page, so ask for the first one only, which it cannot refuse.
+          if (returning.current) {
+            count = 1
+            depth.current = { scope, pages: 1, loaded: 1 }
+          }
           return read()
         })
         if (active()) {
           depth.current.loaded = count
+          returning.current = false
         }
         return { ...page, pages: count }
       } catch (reason) {

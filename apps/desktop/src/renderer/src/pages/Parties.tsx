@@ -361,7 +361,7 @@ function Directory({
       )}
       <ul
         aria-busy={(waiting || rows.stale) && !rows.error}
-        className={waiting ? 'party-directory' : 'party-directory party-kept'}
+        className={waiting || rows.error ? 'party-directory' : 'party-directory party-kept'}
         inert={waiting || rows.stale}
       >
         {rows.data?.rows.map((party) => (
@@ -1505,7 +1505,7 @@ function PartyDetail({
               <PartyGallery
                 busy={(waiting || media.stale) && !media.error}
                 items={media.data?.rows}
-                kept={!waiting}
+                kept={!(waiting || media.error)}
                 onOpen={openTile}
                 selection={
                   view === 'library'
