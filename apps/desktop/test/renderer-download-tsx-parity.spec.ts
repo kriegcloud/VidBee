@@ -336,6 +336,11 @@ const pinnedAdditions: ReadonlyArray<{
         '<div data-ui-stub="DialogDescription">history.confirmDeleteSelectedDescription:{"count":2}</div><p class="text-muted-foreground text-sm">partyAccounts.historyNotice</p></div>'
       ),
   },
+  {
+    since: "2026-12-26",
+    reason: "the list header has an opaque background, so its backdrop blur was never visible",
+    apply: (markup) => markup.replace(/(gap-4 bg-background p-0 px-6 py-4) backdrop-blur(?=")/g, "$1"),
+  },
 ];
 
 const withPinnedAdditions = (markup: string): string =>

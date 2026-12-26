@@ -1287,6 +1287,12 @@ const shiftNoticeUpdatesSite = shiftSite([
   [layoutSite, 44, 298, 1],
   [layoutSite, 299, 99_999, 2],
 ]);
+// 2026-12-26 (runtime-performance): a list row reads its own entry of the shared stores, and the
+// extension poll is a function of its own. The existing calls did not change.
+const shiftRowAtomsSite = shiftSite([
+  [downloadItemSite, 1, 99_999, 15],
+  [`${rendererRoot}hooks/use-extension-cookie-connection.ts`, 1, 99_999, -11],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1315,10 +1321,10 @@ const mappingQueueRow = (
 });
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
-  mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
+  mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 43, 164, [
     anchor(`${rendererRoot}lib/map-auto-download.ts`, 144, "invoke"),
   ]),
-  mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
+  mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 94, 165),
 ];
 const imageDetailSite = `${rendererRoot}pages/ImageDetail.tsx`;
 const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
@@ -1729,14 +1735,16 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               ),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftNoticeUpdatesSite(
-                    shiftAccountToolsSite(
-                      shiftDownloadSite(
-                        shiftSharedQueueSite(
-                          shiftPartyLinkSite(
-                            shiftGroupSelectionSite(
-                              shiftThumbnailSite(
-                                shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                  shiftRowAtomsSite(
+                    shiftNoticeUpdatesSite(
+                      shiftAccountToolsSite(
+                        shiftDownloadSite(
+                          shiftSharedQueueSite(
+                            shiftPartyLinkSite(
+                              shiftGroupSelectionSite(
+                                shiftThumbnailSite(
+                                  shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                                )
                               )
                             )
                           )

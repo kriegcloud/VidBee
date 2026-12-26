@@ -882,6 +882,28 @@ const matchKnownPlatform = (host: string): DownloadPlatform | null => {
   return platform ? toDownloadPlatform(platform) : null
 }
 
+/** The answer depends on the host alone, and a long history repeats a few hosts. */
+const HOST_CACHE_LIMIT = 500
+const platformByHost = new Map<string, DownloadPlatform>()
+
+const resolveHostPlatform = (host: string): DownloadPlatform => {
+  const cached = platformByHost.get(host)
+  if (cached) {
+    return cached
+  }
+  const normalizedHost = stripWww(host)
+  const platform = matchKnownPlatform(host) ?? {
+    key: normalizedHost,
+    label: hostLabel(normalizedHost),
+    domain: normalizedHost
+  }
+  if (platformByHost.size >= HOST_CACHE_LIMIT) {
+    platformByHost.clear()
+  }
+  platformByHost.set(host, platform)
+  return platform
+}
+
 /**
  * Resolve a download URL into a platform used by the home filter tabs.
  */
@@ -905,17 +927,7 @@ export const resolveDownloadPlatform = (url: string): DownloadPlatform => {
       return OTHER_PLATFORM
     }
 
-    const known = matchKnownPlatform(host)
-    if (known) {
-      return known
-    }
-
-    const normalizedHost = stripWww(host)
-    return {
-      key: normalizedHost,
-      label: hostLabel(normalizedHost),
-      domain: normalizedHost
-    }
+    return resolveHostPlatform(host)
   } catch {
     return OTHER_PLATFORM
   }
