@@ -261,6 +261,8 @@ if (args.includes('--worker')) {
     try { nativeWindowInspection = await command('Browser.getWindowForTarget', { targetId: pages[0].id }) }
     catch (error) { nativeWindowInspection = { error: error.message } }
     await command('Page.bringToFront')
+    // The hidden window of the background profile gets its first focus here. Wait for it. Without it the comparison still fails.
+    for(let i=0;i<250&&!(await cdp.evaluate('document.hasFocus()')).result.value;i++)await delay(20)
     const minimize = await cdp.evaluate(`(async () => {
       const focused = document.hasFocus()
       await window.electron.ipcRenderer.invoke('window.minimize')
