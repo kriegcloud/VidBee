@@ -307,8 +307,13 @@ it.live("names every field in the edit dialog", () =>
     const dialog = document.querySelector('[role="dialog"]');
     const labelled = (label) => [...dialog.querySelectorAll("label")].find((node) => node.textContent === label);
     await click(document.getElementById(labelled(en.advancedOptions.title).htmlFor));
-    const fields = [...dialog.querySelectorAll('input:not([aria-hidden="true"]), [role="combobox"]')];
-    const named = ({ ariaLabel, id }) => Boolean(ariaLabel || dialog.querySelector(`label[for="${id}"]`));
+    const fields = [...dialog.querySelectorAll('input:not([aria-hidden="true"]), [role="combobox"], [role="switch"]')];
+    const named = (node) =>
+      Boolean(
+        node.ariaLabel ||
+          document.getElementById(node.getAttribute("aria-labelledby"))?.textContent ||
+          dialog.querySelector(`label[for="${node.id}"]`)
+      );
     expect(fields.length).toBeGreaterThan(5);
     expect(fields.filter((node) => !named(node)).map((node) => node.outerHTML)).toEqual([]);
   })

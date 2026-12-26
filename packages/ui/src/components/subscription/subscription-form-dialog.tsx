@@ -179,6 +179,8 @@ export function SubscriptionFormDialog({
   const downloadTypeId = useId()
   const downloadQualityId = useId()
   const downloadContainerId = useId()
+  const autoDownloadId = useId()
+  const onlyLatestId = useId()
   const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false)
   const initializedFormRef = useRef<string | null>(null)
   const defaultDownloadType = downloadDefaults?.downloadType ?? 'video'
@@ -596,8 +598,9 @@ export function SubscriptionFormDialog({
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2">
-              <p className="text-sm">{t('subscriptions.fields.autoDownload')}</p>
+              <p className="text-sm" id={autoDownloadId}>{t('subscriptions.fields.autoDownload')}</p>
               <Switch
+                aria-labelledby={autoDownloadId}
                 checked={autoDownload}
                 label=""
                 onToggle={() => setAutoDownload((current) => !current)}
@@ -605,8 +608,9 @@ export function SubscriptionFormDialog({
             </div>
             {autoDownload && profile === null ? (
               <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2">
-                <p className="text-sm">{t('subscriptions.fields.onlyLatest')}</p>
+                <p className="text-sm" id={onlyLatestId}>{t('subscriptions.fields.onlyLatest')}</p>
                 <Switch
+                  aria-labelledby={onlyLatestId}
                   checked={onlyLatest}
                   label=""
                   onToggle={() => setOnlyLatest((current) => !current)}
