@@ -13,6 +13,7 @@ import {
   usePartySearchField,
   usePartyStatus
 } from '../../src/renderer/src/pages/parties/PartyQueries.js'
+import { usePartyShortcuts } from '../../src/renderer/src/pages/parties/PartyShortcuts.js'
 import { partyClient } from '../../src/renderer/src/runtime/PartyClient.entry.js'
 import { FailureCode } from '../../src/shared/Parties.model.js'
 
@@ -311,4 +312,32 @@ it('reads only the next page of rows that are newer than the shown revision', as
   await act(async () => current.more())
   expect(load.mock.calls).toEqual([['next']])
   expect(current.data.rows).toEqual(['a', 'next'])
+})
+
+it('keeps the shortcuts of known links while a changed list is looked up', async () => {
+  const profile = (url, owner = null) => ({ url, owner, state: owner ? 'claimed' : 'unclaimed' })
+  const answers = []
+  const resolve = vi.fn(
+    ({ urls }) => new Promise((done, fail) => answers.push({ urls, done, fail }))
+  )
+  partyClient.mockResolvedValue({ 'Parties.ResolveAccounts': resolve })
+  let urls = ['a', 'b']
+  const render = show(() => usePartyShortcuts(urls))
+  await render()
+  expect(current).toBeUndefined()
+  await act(async () => answers.shift().done([profile('a'), profile('b')]))
+  urls = ['b', 'c']
+  await render()
+  expect(answers[0].urls).toEqual(['b', 'c'])
+  expect(current.get('b')).toEqual(profile('b'))
+  // The new answer replaces the older one, also when a link has no shortcut any more.
+  await act(async () => answers.shift().done([{ ...profile('b'), state: 'ignored' }, profile('c')]))
+  expect(current.get('b')).toBeUndefined()
+  expect(current.get('c')).toEqual(profile('c'))
+  // A link that left the list is still known when it comes back.
+  expect(current.get('a')).toEqual(profile('a'))
+  urls = ['a']
+  await render()
+  await act(async () => answers.shift().fail({ code: 'unavailable' }))
+  expect(current).toBeUndefined()
 })
