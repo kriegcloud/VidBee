@@ -15,7 +15,14 @@ onLedgerBind(() => {
   liveGeneration = -1
 })
 
+// The ledger replaces a patch when it changes, so an unchanged patch keeps its projection and its row.
+const projectedPatches = new WeakMap<LedgerLivePatch, DownloadLivePatch>()
+
 const projectLivePatch = (value: LedgerLivePatch): DownloadLivePatch => {
+  const known = projectedPatches.get(value)
+  if (known) {
+    return known
+  }
   const next: DownloadLivePatch = {}
   if (value.progress !== undefined) {
     next.progress = value.progress as DownloadProgress
@@ -26,6 +33,7 @@ const projectLivePatch = (value: LedgerLivePatch): DownloadLivePatch => {
   if (value.ytDlpLog !== undefined) {
     next.ytDlpLog = value.ytDlpLog as string
   }
+  projectedPatches.set(value, next)
   return next
 }
 
