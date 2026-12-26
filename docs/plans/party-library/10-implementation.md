@@ -15,9 +15,10 @@ the December 21 redesign. The acceptance evidence below records the earlier
 implementation builds.
 
 1. Open **Parties**, create a person, organization or collective, and choose
-   **Accounts** → **Link profiles**. Select saved profiles or paste links. Review
+   **Manage accounts** → **Add links**. Select saved profiles or paste links. Review
    the proposed ownership and media changes before applying them. A party
    may own several accounts on one site. Each account has at most one owner.
+   Other pages, such as a portfolio, are saved as [websites](15-party-websites.md).
 2. Open **Library** for local files. Open **Posts** for saved posts
    and coverage. Partial coverage means that evidence is missing or could
    not be verified. Refresh reads local sources. The profile launcher is

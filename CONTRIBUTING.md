@@ -10,9 +10,10 @@ and tests. New third-party dependencies belong in the root catalog, with
 `catalog:` in manifests. Use Conventional Commits for commits and PR titles.
 
 Before submitting, run `bun run check`, `bun run test`, `bun run deps:check` and
-`bun run port:check`. Ported package checks use the patched tsrs compiler and
-Biome; tests use `@effect/vitest` via `bunx --bun vitest run`. Legacy audit tests
-remain available as `bun run test:audit`.
+`bun run port:check`, and `bun run packets:check` when you changed `goals/` or
+`explorations/`. Ported package checks use the patched tsrs compiler and Biome;
+tests use `@effect/vitest` via `bunx --bun vitest run`. Legacy audit tests remain
+available as `bun run test:audit`.
 
 Format only the files you change. Ported packages use `biome check --write .`
 from their package directory. Legacy desktop formatting uses `bun run fix`.

@@ -1,0 +1,44 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "rows": [
+                {
+                  "id": "<id:1>",
+                  "partyId": "<id:2>",
+                  "url": "https://www.example.org/portfolio",
+                  "label": "Golden portfolio"
+                }
+              ],
+              "total": 1,
+              "next": null,
+              "revision": 9,
+              "partial": false
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "rows": [
+          {
+            "id": "<id:1>",
+            "partyId": "<id:2>",
+            "url": "https://www.example.org/portfolio",
+            "label": "Golden portfolio"
+          }
+        ],
+        "total": 1,
+        "next": null,
+        "revision": 9,
+        "partial": false
+      }
+    }
+  }
+}

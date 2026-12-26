@@ -317,7 +317,7 @@
       "executable": false
     },
     {
-      "file": ".claude/skills/design-taste-frontend",
+      "file": ".claude/skills",
       "package": "vidbee-workspace",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -1150,7 +1150,7 @@
       "executable": false
     },
     {
-      "file": "apps/desktop/.claude/skills/nexmoe-best-practices-release",
+      "file": "apps/desktop/.claude/skills",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",

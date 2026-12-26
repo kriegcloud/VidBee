@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Party missing: This party does not have that website. Read list_party_websites for its current ids."
+      }
+    ],
+    "isError": true
+  }
+}

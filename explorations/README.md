@@ -42,3 +42,23 @@ Its SPEC must cite that request or decision and identify the owning exploration.
 
 The checker validates file structure. A reviewer verifies the map, unresolved
 questions and Benjamin’s actual confirmation.
+
+## Settled decisions stay as they are
+
+Once an answered decision is on main, its question, answer and reasons are
+history. The checker compares it with main and accepts only new link targets,
+`governs` and the marks of a later decision (`superseded_by` and
+`state: superseded`). To change a ruling, write a new decision.
+
+## Commands
+
+```sh
+bun run packets                             # where every exploration and goal stands
+bun run packets show explorations/<slug>    # its files, its goals and its decisions
+bun run packets decisions [<packet>]        # one line for each decision
+bun run packets supersede <new decision>    # marks the decisions that it replaces
+```
+
+`decisions` takes `--open` (waiting for an answer), `--against` (answered
+differently from the recommendation) and `--unconfirmed` (chosen by an
+orchestrator and not confirmed by Benjamin yet).

@@ -1,8 +1,11 @@
 import * as Arr from 'effect/Array'
+import * as HashMap from 'effect/HashMap'
+import * as HashSet from 'effect/HashSet'
 
 import type {
   FaceCommand,
   FacePage,
+  FaceQueue,
   FaceRow,
   FaceMedia as Media
 } from '../../../../shared/PartyFaces.model'
@@ -13,7 +16,16 @@ export type FaceRequest = typeof FaceCommand.Type
 export type FaceMedia = typeof Media.Type
 
 export type FaceControl = 'enable' | 'disable' | 'pause' | 'resume' | 'scan' | 'delete'
-export type FaceDecision = 'assign' | 'approve' | 'confirm' | 'reject' | 'correct'
+export type FaceDecision =
+  | 'assign'
+  | 'approve'
+  | 'confirm'
+  | 'reject'
+  | 'correct'
+  | 'ignore'
+  | 'restore'
+/** A review queue of the host, or every face that is not ignored. */
+export type FaceView = FaceQueue | 'history'
 
 export interface FaceMethods {
   readonly 'Parties.Faces': (request: FaceRequest) => Promise<FaceReport>
@@ -70,3 +82,19 @@ export const groupFaces = (rows: readonly Face[]): readonly FaceGroup[] =>
       }))
     }
   })
+
+/** Faces and the distinct files behind them. One file can hold several faces. */
+export const faceCounts = (rows: readonly Face[]) => ({
+  faces: rows.length,
+  files: HashSet.size(HashSet.fromIterable(rows.map((face) => face.itemId)))
+})
+
+/** One spoken name per face. Faces that would sound the same also get a number. */
+export const faceLabels = (faces: readonly Face[], label: (face: Face) => string) =>
+  HashMap.fromIterable(
+    Object.entries(Arr.groupBy(faces, label)).flatMap(([text, same]) =>
+      same.map(
+        (face, index) => [face.id, same.length > 1 ? `${text} · ${index + 1}` : text] as const
+      )
+    )
+  )

@@ -17,6 +17,48 @@ const seconds = S.Finite.check(S.isGreaterThanOrEqualTo(0)).pipe(
 );
 
 /**
+ * One question for a review. Unassigned includes suggestions, because a suggestion is not an
+ * assignment. Groups holds people without a name who were seen more than once.
+ *
+ * **Example** (Tell a queue of people without a name from a history)
+ *
+ * ```ts
+ * import { FaceQueue } from "./PartyFaces.model.js"
+ * export const isHistory = (queue: typeof FaceQueue.Type) => queue === "confirmed" || queue === "references"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const FaceQueue = LiteralKit(["unassigned", "groups", "suggestions", "ignored", "confirmed", "references"]).pipe(
+  $I.annoteSchema("FaceQueue", {
+    description: "A review queue. A party narrows all but unassigned and groups. Only ignored shows ignored faces.",
+  })
+);
+/**
+ * Decoded data for {@link FaceQueue}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type FaceQueue = typeof FaceQueue.Type;
+
+/**
+ * The most faces that one command names or one page shows. Longer work goes in explicit batches.
+ *
+ * **Example** (Check a selection before sending it)
+ *
+ * ```ts
+ * import { faceLimit } from "./PartyFaces.model.js"
+ * export const fits = (ids: ReadonlyArray<string>) => ids.length <= faceLimit
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const faceLimit = 500;
+
+/**
  * Desktop-only review commands. The renderer cannot submit paths or embeddings.
  *
  * **Example** (Request unnamed observations)
@@ -46,15 +88,18 @@ export const FaceCommand = S.Struct({
     "confirm",
     "reject",
     "correct",
+    "ignore",
+    "restore",
   ]),
   partyId: S.optionalKey(id),
   /** The name a correction starts from, so a face that got another name meanwhile is refused. */
   from: S.optionalKey(id),
   itemId: S.optionalKey(id),
-  ids: S.optionalKey(S.Array(id).check(S.isMaxLength(5000))),
+  ids: S.optionalKey(S.Array(id).check(S.isMaxLength(faceLimit))),
   unnamedOnly: S.optionalKey(S.Boolean),
+  queue: S.optionalKey(FaceQueue),
   offset: S.optionalKey(count),
-  limit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 500 }))),
+  limit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: faceLimit }))),
   decision: S.optionalKey(LiteralKit(["keep", "review"])),
   confirmed: S.optionalKey(S.Boolean),
 }).pipe($I.annoteSchema("FaceCommand", { description: "A desktop face review, query or scan control." }));
@@ -130,7 +175,8 @@ export const FaceReason = LiteralKit(["unreadable", "large", "changed", "engine"
 export type FaceReason = typeof FaceReason.Type;
 
 /**
- * A page of moments plus durable queue counts. Only the list action fills the rows.
+ * A page of moments plus durable queue counts. Only the list action fills the rows and both totals,
+ * which cover every match of the filter, not just this page.
  *
  * **Example** (Read progress from a decoded page)
  *
@@ -156,6 +202,7 @@ export const FacePage = S.Struct({
   /** Up to twenty of the files behind the failed count. */
   failures: S.Array(S.Struct({ id, file: S.String, reason: FaceReason })),
   total: count,
+  totalFiles: count,
   rows: S.Array(FaceRow),
   /** Changes with the reviewable faces, not with progress. */
   revision: count,

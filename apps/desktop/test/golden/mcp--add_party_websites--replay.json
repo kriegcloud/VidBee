@@ -1,0 +1,40 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "added": [],
+              "existing": [
+                {
+                  "id": "<id:1>",
+                  "partyId": "<id:2>",
+                  "url": "https://www.example.org/portfolio",
+                  "label": null
+                }
+              ],
+              "refused": []
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "added": [],
+        "existing": [
+          {
+            "id": "<id:1>",
+            "partyId": "<id:2>",
+            "url": "https://www.example.org/portfolio",
+            "label": null
+          }
+        ],
+        "refused": []
+      }
+    }
+  }
+}

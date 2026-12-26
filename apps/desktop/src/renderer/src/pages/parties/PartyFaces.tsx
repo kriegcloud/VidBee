@@ -2,11 +2,25 @@ import * as Arr from 'effect/Array'
 import * as HashMap from 'effect/HashMap'
 import * as HashSet from 'effect/HashSet'
 import * as Option from 'effect/Option'
-import { Pause, Play, RefreshCw, ScanFace, ScanSearch } from 'lucide-react'
+import {
+  BookmarkCheck,
+  CircleCheck,
+  EyeOff,
+  Images,
+  Pause,
+  Play,
+  RefreshCw,
+  ScanFace,
+  ScanLine,
+  ScanSearch,
+  UserRoundSearch,
+  UsersRound
+} from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FailureCode } from '../../../../shared/Parties.model'
+import type { FailureCode, PartyLabel } from '../../../../shared/Parties.model'
 import { PartyFailure } from '../../../../shared/Parties.model'
+import { faceLimit } from '../../../../shared/PartyFaces.model'
 import { Button } from '../../components/ui/button'
 import {
   Dialog,
@@ -30,18 +44,42 @@ import {
   type FaceDecision,
   type FaceGroup,
   type FaceReport,
+  type FaceView,
+  faceCounts,
+  faceLabels,
   groupFaces
 } from './PartyFaces.model'
-import { failureCode, usePartyPoll, usePartyQuery } from './PartyQueries'
+import { failureCode, usePageVisible, usePartyPoll, usePartyQuery } from './PartyQueries'
 import { EmptyPartyView, PartyDialogContent, PartyError } from './PartyUI'
 
 const pageSize = 48
-/** The most rows that the host returns at once. */
-const readLimit = 500
+const viewIcons = {
+  history: Images,
+  unassigned: ScanLine,
+  groups: UsersRound,
+  suggestions: UserRoundSearch,
+  ignored: EyeOff,
+  confirmed: CircleCheck,
+  references: BookmarkCheck
+}
+const libraryViews: readonly FaceView[] = [
+  'history',
+  'unassigned',
+  'groups',
+  'suggestions',
+  'ignored'
+]
+const personViews: readonly FaceView[] = ['history', 'confirmed', 'suggestions', 'references']
+/** Only a face without a confirmed name can be ignored. */
+const hidingViews: readonly FaceView[] = ['unassigned', 'groups', 'suggestions', 'ignored']
+
+type Person = Pick<PartyLabel, 'id' | 'name'>
 
 interface FacesProps {
   partyId?: string
   name?: string
+  /** Put the name on the button too, where the page around it does not show the person. */
+  showName?: boolean
 }
 
 interface Batch {
@@ -60,15 +98,16 @@ export function PartyFaces(props: FacesProps) {
       <DialogTrigger asChild>
         <Button data-testid="faces-open" size="sm" variant="outline">
           <ScanFace aria-hidden="true" />
+          {props.showName && <bdi>{props.name} · </bdi>}
           {t('partyFaces.title')}
         </Button>
       </DialogTrigger>
-      <PartyDialogContent className="party-health">
+      <PartyDialogContent className="party-health party-face-review">
         <DialogHeader>
           <DialogTitle>
             {props.name ? `${t('partyFaces.title')} · ${props.name}` : t('partyFaces.title')}
           </DialogTitle>
-          <DialogDescription>{t('partyFaces.description')}</DialogDescription>
+          <DialogDescription className="sr-only">{t('partyFaces.description')}</DialogDescription>
         </DialogHeader>
         <FacesPanel {...props} />
       </PartyDialogContent>
@@ -78,8 +117,13 @@ export function PartyFaces(props: FacesProps) {
 
 interface Notice {
   text: string
-  /** `result` takes the focus, because the pressed button disappears. `request` ends with the scan. */
-  kind: 'result' | 'request'
+  /**
+   * `result` takes the focus, because the pressed button disappears. `request` ends with the scan,
+   * and `limit` with the next change of the selection.
+   */
+  kind: 'result' | 'request' | 'limit'
+  /** The person who got the faces. The notice links to them. */
+  person?: Person
 }
 
 /** One change at a time for the whole dialog, with one place for its outcome. */
@@ -87,6 +131,10 @@ function useFaceAction(settled: () => void) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ code: FailureCode; message?: string }>()
   const [notice, setNotice] = useState<Notice>()
+  const clear = () => {
+    setError(undefined)
+    setNotice(undefined)
+  }
   const run = async (
     task: () => Promise<Notice | undefined>,
     explain?: (code: FailureCode) => string | undefined
@@ -95,8 +143,7 @@ function useFaceAction(settled: () => void) {
       return
     }
     setBusy(true)
-    setError(undefined)
-    setNotice(undefined)
+    clear()
     try {
       setNotice(await task())
     } catch (reason) {
@@ -107,23 +154,27 @@ function useFaceAction(settled: () => void) {
       settled()
     }
   }
-  return { busy, error, notice, run, setNotice }
+  return { busy, clear, error, notice, run, setNotice }
 }
 
 type FaceAction = ReturnType<typeof useFaceAction>
 
 function FacesPanel(props: FacesProps) {
+  const { name, partyId } = props
   const { t } = useTranslation()
   const [deleting, setDeleting] = useState(false)
+  const [view, setView] = useState<FaceView>('history')
+  const [choosing, setChoosing] = useState(false)
   const status = usePartyQuery('status', 0, async () =>
     (await faceClient())['Parties.Faces']({ action: 'status' })
   )
   const action = useFaceAction(status.retry)
-  const { busy, error, notice, run, setNotice } = action
+  const { busy, clear, error, notice, run, setNotice } = action
   const feedback = useRef<HTMLParagraphElement>(null)
   const report = status.data
   const scanning = report?.enabled === true && !report.paused && report.pending > 0
-  usePartyPoll(status, report?.enabled && !report.paused, scanning ? 2000 : 5000)
+  const visible = usePageVisible(status.retry)
+  usePartyPoll(status, report?.enabled && !report.paused && visible, scanning ? 2000 : 5000)
 
   useLayoutEffect(() => {
     if (notice?.kind === 'result') {
@@ -138,50 +189,110 @@ function FacesPanel(props: FacesProps) {
     }
   }, [scanning, setNotice])
 
-  const control = (name: FaceControl) =>
+  const show = (next: FaceView, references: boolean) => {
+    clear()
+    setView(next)
+    setChoosing(references)
+  }
+  const control = (request: FaceControl) =>
     run(async () => {
       try {
         const client = await faceClient()
         await client['Parties.Faces']({
-          action: name,
-          ...(name === 'delete' ? { confirmed: true } : {})
+          action: request,
+          ...(request === 'delete' ? { confirmed: true } : {})
         })
       } finally {
         setDeleting(false)
       }
-      return name === 'delete' || name === 'scan'
-        ? { text: t(`partyFaces.done_${name}`), kind: name === 'delete' ? 'result' : 'request' }
+      return request === 'delete' || request === 'scan'
+        ? {
+            text: t(`partyFaces.done_${request}`),
+            kind: request === 'delete' ? 'result' : 'request'
+          }
         : undefined
     })
 
   return (
-    <div className="party-health-panel">
-      <div className="party-face-feedback">
-        <PartyError code={error?.code} message={error?.message} />
-        {notice && (
-          <p
-            className="party-notice"
-            data-testid="faces-notice"
-            ref={feedback}
-            role="status"
-            tabIndex={-1}
-          >
-            {notice.text}
-          </p>
+    <div className="party-face-workspace" data-off={report?.enabled === false}>
+      {report?.enabled && (
+        <div className="party-face-sidebar">
+          <fieldset aria-label={t('partyFaces.title')} className="party-face-queues">
+            {(partyId ? personViews : libraryViews).map((value) => {
+              const Icon = viewIcons[value]
+              const current = view === value && !choosing
+              return (
+                <Button
+                  aria-pressed={current}
+                  data-testid={`faces-queue-${value}`}
+                  disabled={busy}
+                  key={value}
+                  onClick={() => {
+                    if (!current) {
+                      show(value, false)
+                    }
+                  }}
+                  size="sm"
+                  variant="ghost"
+                >
+                  <Icon aria-hidden="true" strokeWidth={1.75} />
+                  {t(`partyFaces.${value}`)}
+                </Button>
+              )
+            })}
+          </fieldset>
+        </div>
+      )}
+      <div className="party-health-panel party-face-results">
+        <div className="party-face-feedback">
+          <PartyError code={error?.code} message={error?.message} />
+          <PartyError code={status.error} retry={status.retry} />
+          {notice && (
+            <div className="party-notice">
+              <p data-testid="faces-notice" ref={feedback} role="status" tabIndex={-1}>
+                {notice.text}
+              </p>
+              {notice.person && (
+                <PartyFaces name={notice.person.name} partyId={notice.person.id} showName />
+              )}
+            </div>
+          )}
+        </div>
+        {!report && status.loading && <p role="status">{t('parties.loading')}</p>}
+        {report?.enabled && partyId && (
+          <label className="party-check">
+            <input
+              checked={choosing}
+              data-testid="faces-choose-references"
+              disabled={busy}
+              onChange={(event) => show(view, event.target.checked)}
+              type="checkbox"
+            />
+            {t('partyFaces.chooseReferences', { name })}
+          </label>
+        )}
+        {report?.enabled && (
+          // Another view is another question, so it starts with an empty selection.
+          <FaceReview
+            action={action}
+            choosing={choosing}
+            key={choosing ? 'choosing' : view}
+            latest={report.revision}
+            name={name}
+            onChosen={() => setChoosing(false)}
+            partyId={partyId}
+            scanning={scanning}
+            view={view}
+          />
         )}
       </div>
-      <PartyError code={status.error} retry={status.retry} />
-      {!report && status.loading && <p role="status">{t('parties.loading')}</p>}
       {report && (
         <FaceControls
           busy={busy}
-          onControl={(name) => void control(name)}
-          onDelete={props.partyId ? undefined : () => setDeleting(true)}
+          onControl={(request) => void control(request)}
+          onDelete={partyId ? undefined : () => setDeleting(true)}
           report={report}
         />
-      )}
-      {report?.enabled && (
-        <FaceReview {...props} action={action} latest={report.revision} scanning={scanning} />
       )}
       {deleting && (
         <FaceDelete
@@ -194,34 +305,43 @@ function FacesPanel(props: FacesProps) {
   )
 }
 
-/** Read as many moments as are on screen, plus the names of the people in them. */
-function useFaces({ partyId, name }: FacesProps, unnamedOnly: boolean) {
+interface ViewProps {
+  partyId?: string
+  name?: string
+  view: FaceView
+  /** Unnamed faces of the whole library, to find examples of one person. */
+  choosing: boolean
+}
+
+/** Read as many faces as are on screen, plus the names of the people in them. */
+function useFaces({ choosing, name, partyId, view }: ViewProps) {
   const wanted = useRef(pageSize)
   const names = useRef(HashMap.empty<string, string>())
-  const query = usePartyQuery(unnamedOnly ? 'unnamed' : 'all', 0, async (active) => {
+  const query = usePartyQuery('faces', 0, async (active) => {
     const client = await faceClient()
     const read = (offset: number, limit: number) =>
       client['Parties.Faces']({
         action: 'list',
-        ...(unnamedOnly ? { unnamedOnly: true } : {}),
+        ...(choosing ? { unnamedOnly: true } : view === 'history' ? {} : { queue: view }),
         ...(partyId ? { partyId } : {}),
         offset,
         limit
       })
     // A scan can add faces between two reads. The first revision then offers another update.
-    const { revision, ...first } = await read(0, Math.min(readLimit, wanted.current))
+    const { revision, ...first } = await read(0, Math.min(faceLimit, wanted.current))
     const rows = [...first.rows]
-    let { total } = first
+    let { total, totalFiles } = first
     while (rows.length < Math.min(wanted.current, total)) {
       if (!active()) {
         throw PartyFailure.make({ code: 'cancelled' })
       }
-      const next = await read(rows.length, Math.min(readLimit, wanted.current - rows.length))
+      const next = await read(rows.length, Math.min(faceLimit, wanted.current - rows.length))
       if (next.rows.length === 0) {
         break
       }
       rows.push(...next.rows)
       total = next.total
+      totalFiles = next.totalFiles
     }
     if (partyId && name) {
       names.current = HashMap.set(names.current, partyId, name)
@@ -242,7 +362,13 @@ function useFaces({ partyId, name }: FacesProps, unnamedOnly: boolean) {
       }
     }
     const faces = Arr.dedupeWith(rows, (left, right) => left.id === right.id)
-    return { faces, names: names.current, revision, total: Math.max(total, faces.length) }
+    return {
+      faces,
+      names: names.current,
+      revision,
+      total: Math.max(total, faces.length),
+      totalFiles: Math.max(totalFiles, faceCounts(faces).files)
+    }
   })
   const { data, retry } = query
   return {
@@ -250,9 +376,6 @@ function useFaces({ partyId, name }: FacesProps, unnamedOnly: boolean) {
     more: () => {
       wanted.current = (data?.faces.length ?? 0) + pageSize
       retry()
-    },
-    reset: () => {
-      wanted.current = pageSize
     }
   }
 }
@@ -261,22 +384,33 @@ function useFaces({ partyId, name }: FacesProps, unnamedOnly: boolean) {
 function FaceReview({
   action,
   latest,
-  name,
-  partyId,
-  scanning
-}: FacesProps & { action: FaceAction; latest: number; scanning: boolean }) {
+  onChosen,
+  scanning,
+  ...shown
+}: ViewProps & {
+  action: FaceAction
+  latest: number
+  /** The faces became references, so the question is answered. */
+  onChosen: () => void
+  scanning: boolean
+}) {
   const { t } = useTranslation()
-  const [choosing, setChoosing] = useState(false)
-  const list = useFaces({ partyId, name }, choosing)
+  const { choosing, partyId, view } = shown
+  const list = useFaces(shown)
   const [checked, setChecked] = useState(HashSet.empty<string>())
+  // Faces of the groups that someone trimmed. Such a group never goes back to all of its faces by itself.
+  const [edited, setEdited] = useState(HashSet.empty<string>())
   const [naming, setNaming] = useState<Batch>()
-  const [conflict, setConflict] = useState<Batch>()
+  const [conflict, setConflict] = useState<{ batch: Batch; person?: Person }>()
   const [viewed, setViewed] = useState<{ face: Face; moments: readonly Face[]; title: string }>()
   const { data, error, loading, retry } = list
   // Rows that are being replaced can be outdated. They stay readable, but take no decisions.
   const busy = action.busy || loading
   const outdated = data !== undefined && latest > data.revision
   const empty = data?.faces.length === 0
+  const rows = data?.faces ?? []
+  const groups = groupFaces(rows)
+  const selected = rows.filter((face) => HashSet.has(checked, face.id))
 
   useEffect(() => {
     if (empty && outdated && !loading && !error) {
@@ -284,33 +418,46 @@ function FaceReview({
     }
   }, [empty, outdated, loading, error, retry])
 
-  const choose = (next: boolean) => {
-    list.reset()
-    setChecked(HashSet.empty())
-    setChoosing(next)
+  const select = (next: HashSet.HashSet<string>, trimmed: readonly Face[] = []) => {
+    if (HashSet.size(next) > faceLimit) {
+      action.setNotice({ text: t('partyFaces.batchLimit'), kind: 'limit' })
+      return
+    }
+    action.setNotice((notice) => (notice?.kind === 'limit' ? undefined : notice))
+    setEdited((previous) =>
+      HashSet.union(previous, HashSet.fromIterable(trimmed.map((face) => face.id)))
+    )
+    setChecked(next)
   }
 
-  const apply = async (batch: Batch) => {
+  const apply = async (batch: Batch, person?: Person) => {
     await action.run(
       async () => {
         try {
           await (await faceClient())['Parties.Faces'](batch)
         } catch (reason) {
           if (batch.action === 'correct' && !batch.decision && failureCode(reason) === 'conflict') {
-            setConflict(batch)
+            setConflict({ batch, person })
             return
           }
           setConflict(undefined)
           throw reason
         }
         setConflict(undefined)
+        const applied = HashSet.fromIterable(batch.ids)
+        const done = groups
+          .filter((group) => group.faces.some((face) => HashSet.has(applied, face.id)))
+          .flatMap((group) => group.faces.map((face) => face.id))
+        // The other groups keep their selection and the faces that were left out.
+        setChecked((previous) => HashSet.difference(previous, applied))
+        setEdited((previous) => HashSet.difference(previous, HashSet.fromIterable(done)))
         if (batch.action === 'approve' && choosing) {
-          choose(false)
+          onChosen()
         }
-        setChecked((previous) => HashSet.filter(previous, (id) => !batch.ids.includes(id)))
         return {
           text: `${t(`partyFaces.done_${batch.action}`)} · ${batch.ids.length}`,
-          kind: 'result'
+          kind: 'result',
+          person
         }
       },
       (code) =>
@@ -328,7 +475,6 @@ function FaceReview({
       return { text: t('partyFaces.done_deep'), kind: 'request' }
     })
 
-  const groups = groupFaces(data?.faces ?? [])
   const unnamed = groups.filter((group) => group.kind === 'unnamed')
   const titleOf = (group: FaceGroup) =>
     group.partyId === null
@@ -336,84 +482,131 @@ function FaceReview({
       : Option.getOrElse(HashMap.get(data?.names ?? HashMap.empty(), group.partyId), () =>
           t('partyFaces.unknownPerson')
         )
-  const more = data !== undefined && data.faces.length < data.total
+  const ignored = view === 'ignored' && !choosing
+  const hide = ignored ? 'restore' : 'ignore'
+  // The scan can still add to these views. The others change only with a decision.
+  const growing =
+    scanning &&
+    (choosing || view === 'history' || (view !== 'ignored' && hidingViews.includes(view)))
+  const nothing = view === 'history' && !choosing ? 'partyFaces.empty' : 'partyFaces.queueEmpty'
+  /** Keep the focus on a button that has nothing to do right now. */
+  const soft = (id: string, label: string, ready: boolean, run: () => void) => (
+    <Button
+      aria-disabled={busy || !ready}
+      data-testid={`faces-${id}`}
+      onClick={() => {
+        if (!busy && ready) {
+          run()
+        }
+      }}
+      size="sm"
+      variant={id === 'clear' ? 'ghost' : 'outline'}
+    >
+      {id === 'latest' && <RefreshCw aria-hidden="true" />}
+      {label}
+    </Button>
+  )
 
   return (
     <>
-      {partyId && (
-        <label className="party-check">
-          <input
-            checked={choosing}
-            data-testid="faces-choose-references"
-            disabled={action.busy}
-            onChange={(event) => choose(event.target.checked)}
-            type="checkbox"
-          />
-          {t('partyFaces.chooseReferences', { name })}
-        </label>
+      {data && (
+        <div className="party-face-scope">
+          <div className="party-row" data-testid="faces-counts" role="status">
+            <span>
+              {t('partyFaces.total')} ·{' '}
+              {t('partyFaces.counts', { faces: data.total, files: data.totalFiles })}
+            </span>
+            <span>
+              {t('partyFaces.loaded')} · {t('partyFaces.counts', faceCounts(rows))}
+            </span>
+            <strong>
+              {t('partyFaces.selected')} · {t('partyFaces.counts', faceCounts(selected))}
+            </strong>
+          </div>
+          <div className="party-row">
+            {!empty && (
+              <>
+                {soft(
+                  'select-loaded',
+                  t('partyFaces.selectLoaded'),
+                  selected.length < rows.length && rows.length <= faceLimit,
+                  () => select(HashSet.fromIterable(rows.map((face) => face.id)))
+                )}
+                {soft('clear', t('partyFaces.clearSelection'), selected.length > 0, () =>
+                  select(HashSet.empty())
+                )}
+                {hidingViews.includes(view) && !choosing && (
+                  <Button
+                    data-testid={`faces-${hide}`}
+                    disabled={busy || selected.length === 0}
+                    onClick={() =>
+                      void apply({ action: hide, ids: selected.map((face) => face.id) })
+                    }
+                    size="sm"
+                    variant="outline"
+                  >
+                    {t(`partyFaces.${hide}`)} · {selected.length}
+                  </Button>
+                )}
+              </>
+            )}
+            {/* It stays in place and keeps the focus. Only its state follows the scan. */}
+            {soft('latest', t('partyFaces.latest'), outdated, retry)}
+          </div>
+          {rows.length > faceLimit && <p className="party-muted">{t('partyFaces.batchLimit')}</p>}
+        </div>
       )}
-      <div className="party-row party-between">
-        <span className="party-count" data-testid="faces-shown">
-          {data && !empty && t('partyFaces.shown', { shown: data.faces.length, total: data.total })}
-        </span>
-        {/* It stays in place and keeps the focus. Only its state follows the scan. */}
-        <Button
-          aria-disabled={busy || !outdated}
-          data-testid="faces-latest"
-          onClick={() => {
-            if (!busy && outdated) {
-              retry()
-            }
-          }}
-          size="sm"
-          variant="outline"
-        >
-          <RefreshCw aria-hidden="true" />
-          {t('partyFaces.latest')}
-        </Button>
-      </div>
       <PartyError code={error} retry={retry} />
       {!data && loading && <p role="status">{t('parties.loading')}</p>}
-      {empty && (
-        <EmptyPartyView>{t(scanning ? 'partyFaces.waiting' : 'partyFaces.empty')}</EmptyPartyView>
+      {empty && <EmptyPartyView>{t(growing ? 'partyFaces.waiting' : nothing)}</EmptyPartyView>}
+      {!ignored && groups.some((group) => choosing || group.kind !== 'unnamed') && (
+        <p className="party-muted">{t('partyFaces.referenceHelp')}</p>
       )}
-      {groups.length > 0 && <p className="party-muted">{t('partyFaces.referenceHelp')}</p>}
-      {groups.map((group) => (
-        <FaceGroupSection
-          busy={busy}
-          checked={checked}
-          choosing={choosing}
-          group={group}
-          key={group.key}
-          onApply={(decision, ids) => {
-            const target = choosing ? partyId : group.partyId
-            void apply({
-              action: decision,
-              ids,
-              ...(target && (decision === 'correct' ? { from: target } : { partyId: target }))
-            })
-          }}
-          onCheck={(ids, add) =>
-            setChecked((previous) =>
-              ids.reduce(
-                (set, id) => (add ? HashSet.add(set, id) : HashSet.remove(set, id)),
-                previous
+      {groups.map((group) => {
+        const title = titleOf(group)
+        return (
+          <FaceGroupSection
+            busy={busy}
+            checked={checked}
+            choosing={choosing}
+            edited={group.faces.some((face) => HashSet.has(edited, face.id))}
+            group={group}
+            ignored={ignored}
+            key={group.key}
+            onApply={(decision, ids) => {
+              const target = choosing ? partyId : group.partyId
+              void apply({
+                action: decision,
+                ids,
+                ...(target && (decision === 'correct' ? { from: target } : { partyId: target }))
+              })
+            }}
+            onDeep={(itemId) => void deepen(itemId)}
+            onName={(decision, ids) =>
+              setNaming({
+                action: decision,
+                ids,
+                ...(group.partyId ? { from: group.partyId } : {})
+              })
+            }
+            onOpen={(face, moments, heading) => setViewed({ face, moments, title: heading })}
+            onSelect={(ids) =>
+              select(
+                HashSet.union(
+                  HashSet.difference(
+                    checked,
+                    HashSet.fromIterable(group.faces.map((face) => face.id))
+                  ),
+                  HashSet.fromIterable(ids)
+                ),
+                group.faces
               )
-            )
-          }
-          onDeep={(itemId) => void deepen(itemId)}
-          onName={(decision, ids) =>
-            setNaming({
-              action: decision,
-              ids,
-              ...(group.partyId ? { from: group.partyId } : {})
-            })
-          }
-          onOpen={(face, moments, title) => setViewed({ face, moments, title })}
-          title={titleOf(group)}
-        />
-      ))}
-      {more && (
+            }
+            title={title}
+          />
+        )
+      })}
+      {data !== undefined && rows.length < data.total && (
         <div className="party-page-footer">
           {loading && <span role="status">{t('parties.loading')}</span>}
           <Button
@@ -435,9 +628,9 @@ function FaceReview({
           close={() => setNaming(undefined)}
           count={naming.ids.length}
           except={naming.from}
-          onChoose={(party) => {
+          onChoose={({ id, name }) => {
             setNaming(undefined)
-            void apply({ ...naming, partyId: party.id })
+            void apply({ ...naming, partyId: id }, { id, name })
           }}
         />
       )}
@@ -445,8 +638,8 @@ function FaceReview({
         <FaceConflict
           busy={action.busy}
           close={() => setConflict(undefined)}
-          count={conflict.ids.length}
-          decide={(decision) => void apply({ ...conflict, decision })}
+          count={conflict.batch.ids.length}
+          decide={(decision) => void apply({ ...conflict.batch, decision }, conflict.person)}
         />
       )}
       {viewed && <FaceViewer {...viewed} close={() => setViewed(undefined)} />}
@@ -480,8 +673,19 @@ function FaceControls({
   const total = completed + failed + pending + waiting
   const toggle = paused ? 'resume' : 'pause'
   const ToggleIcon = paused ? Play : Pause
+  // Nothing happens until someone uses one of the controls, so they must be in view.
+  const needed = !enabled || paused || total === 0
+  const [open, setOpen] = useState(needed)
+  useEffect(() => {
+    if (needed) {
+      setOpen(true)
+    }
+  }, [needed])
   return (
-    <section aria-label={t('partyFaces.settings')} className="party-health-panel">
+    <section
+      aria-label={t('partyFaces.settings')}
+      className="party-health-panel party-face-controls"
+    >
       {enabled && stopped && (
         <p className="party-notice" data-testid="faces-stopped" role="alert">
           {t('partyFaces.stopped', { action: t('partyHealth.resume') })}
@@ -521,64 +725,72 @@ function FaceControls({
           </div>
         </details>
       )}
-      <p className="party-muted">{t(enabled ? 'partyFaces.onHelp' : 'partyFaces.offHelp')}</p>
-      <div className="party-row">
-        {enabled ? (
-          <>
-            {/* Keep the controls stationary when a background job starts. */}
+      <details
+        className="party-face-settings"
+        data-testid="faces-settings"
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+        open={open}
+      >
+        <summary>{t('partyFaces.settings')}</summary>
+        <p className="party-muted">{t(enabled ? 'partyFaces.onHelp' : 'partyFaces.offHelp')}</p>
+        <div className="party-row">
+          {enabled ? (
+            <>
+              {/* Keep the controls stationary when a background job starts. */}
+              <Button
+                data-testid={`faces-${toggle}`}
+                disabled={busy || (!paused && pending === 0)}
+                onClick={() => onControl(toggle)}
+                size="sm"
+                variant="outline"
+              >
+                <ToggleIcon aria-hidden="true" />
+                {t(`partyHealth.${toggle}`)}
+              </Button>
+              <Button
+                data-testid="faces-scan"
+                disabled={busy}
+                onClick={() => onControl('scan')}
+                size="sm"
+                variant="outline"
+              >
+                <ScanSearch aria-hidden="true" />
+                {t('partyFaces.scan')}
+              </Button>
+              <Button
+                data-testid="faces-disable"
+                disabled={busy}
+                onClick={() => onControl('disable')}
+                size="sm"
+                variant="ghost"
+              >
+                {t('partyFaces.disable')}
+              </Button>
+            </>
+          ) : (
             <Button
-              data-testid={`faces-${toggle}`}
-              disabled={busy || (!paused && pending === 0)}
-              onClick={() => onControl(toggle)}
-              size="sm"
-              variant="outline"
-            >
-              <ToggleIcon aria-hidden="true" />
-              {t(`partyHealth.${toggle}`)}
-            </Button>
-            <Button
-              data-testid="faces-scan"
+              data-testid="faces-enable"
               disabled={busy}
-              onClick={() => onControl('scan')}
+              onClick={() => onControl('enable')}
               size="sm"
-              variant="outline"
             >
-              <ScanSearch aria-hidden="true" />
-              {t('partyFaces.scan')}
+              {t('partyFaces.enable')}
             </Button>
+          )}
+          {/* Every stored face belongs to a file in these counts. */}
+          {onDelete && total > 0 && (
             <Button
-              data-testid="faces-disable"
+              data-testid="faces-delete"
               disabled={busy}
-              onClick={() => onControl('disable')}
+              onClick={onDelete}
               size="sm"
               variant="ghost"
             >
-              {t('partyFaces.disable')}
+              {t('partyFaces.delete')}…
             </Button>
-          </>
-        ) : (
-          <Button
-            data-testid="faces-enable"
-            disabled={busy}
-            onClick={() => onControl('enable')}
-            size="sm"
-          >
-            {t('partyFaces.enable')}
-          </Button>
-        )}
-        {/* Every stored face belongs to a file in these counts. */}
-        {onDelete && total > 0 && (
-          <Button
-            data-testid="faces-delete"
-            disabled={busy}
-            onClick={onDelete}
-            size="sm"
-            variant="ghost"
-          >
-            {t('partyFaces.delete')}…
-          </Button>
-        )}
-      </div>
+          )}
+        </div>
+      </details>
     </section>
   )
 }
@@ -587,23 +799,28 @@ function FaceGroupSection({
   busy,
   checked,
   choosing,
+  edited,
   group,
+  ignored,
   onApply,
-  onCheck,
   onDeep,
   onName,
   onOpen,
+  onSelect,
   title
 }: {
   busy: boolean
   choosing: boolean
   checked: HashSet.HashSet<string>
+  edited: boolean
   group: FaceGroup
+  ignored: boolean
   onApply: (action: FaceDecision, ids: readonly string[]) => void
-  onCheck: (ids: readonly string[], add: boolean) => void
   onDeep: (itemId: string) => void
   onName: (action: FaceDecision, ids: readonly string[]) => void
   onOpen: (face: Face, moments: readonly Face[], title: string) => void
+  /** Replace the selection inside this group. */
+  onSelect: (ids: readonly string[]) => void
   title: string
 }) {
   const { t } = useTranslation()
@@ -617,8 +834,14 @@ function FaceGroupSection({
   const idsOf = (rows: readonly Face[]) => rows.map((face) => face.id)
   const unconfirmed = idsOf(selected.filter((face) => face.suggested || !face.confirmed))
   const candidates = idsOf(selected.filter((face) => !face.reference))
-  // Naming a whole group is the usual case, so it needs no selection.
-  const unnamed = idsOf(selected.length > 0 ? selected : faces)
+  // Naming a whole group is the usual case, so it needs no selection. Once someone changed what
+  // belongs to it, only the selected faces count, even when none is left.
+  const naming = kind === 'unnamed' && !choosing && !ignored
+  const trimmed = edited || selected.length > 0
+  const included = trimmed ? selected : faces
+  const labels = faceLabels(faces, (face) =>
+    [title, face.file, ...(face.kind === 'video' ? [formatClock(face.seconds)] : [])].join(' · ')
+  )
   const action = (
     id: string,
     label: string,
@@ -628,10 +851,10 @@ function FaceGroupSection({
     <Button
       aria-label={`${label} · ${ids.length} · ${title}`}
       data-testid={`faces-${id}`}
-      disabled={busy || ids.length === 0}
+      disabled={busy || ids.length === 0 || ids.length > faceLimit}
       onClick={() => run(ids)}
       size="sm"
-      variant="outline"
+      variant={id === 'assign' || id === 'confirm' ? 'default' : 'outline'}
     >
       {label} · {ids.length}
     </Button>
@@ -639,17 +862,22 @@ function FaceGroupSection({
   const tiles = (rows: readonly Face[]) => (
     <ul className="party-gallery party-faces">
       {rows.map((face) => {
-        const clock = face.kind === 'video' ? formatClock(face.seconds) : undefined
-        const label = [title, face.file, clock].filter(Boolean).join(' · ')
+        const label = Option.getOrElse(HashMap.get(labels, face.id), () => title)
+        const isChecked = HashSet.has(checked, face.id)
+        const excluded = naming && trimmed && !isChecked
+        const change = excluded ? 'include' : 'exclude'
         return (
-          <li key={face.id}>
+          <li data-excluded={excluded || undefined} key={face.id}>
             <input
               aria-label={t('partyFaces.select', { name: label })}
-              checked={HashSet.has(checked, face.id)}
+              checked={isChecked}
               className="party-file-select"
               data-testid="faces-select"
               disabled={busy}
-              onChange={(event) => onCheck([face.id], event.target.checked)}
+              onChange={(event) => {
+                const rest = idsOf(selected).filter((id) => id !== face.id)
+                onSelect(event.target.checked ? [...rest, face.id] : rest)
+              }}
               type="checkbox"
             />
             <button
@@ -661,22 +889,39 @@ function FaceGroupSection({
             >
               <span className="party-tile-media">
                 <img alt="" decoding="async" src={`data:image/jpeg;base64,${face.crop}`} />
+                {face.kind === 'video' && (
+                  <span className="party-face-clock">{formatClock(face.seconds)}</span>
+                )}
               </span>
             </button>
             <span className="party-tile-label">
-              {!clock && (
+              {face.kind === 'image' && (
                 <strong title={face.file}>
                   <bdi>{face.file}</bdi>
                 </strong>
               )}
               <small className="party-tile-status">
-                {clock && <span>{clock}</span>}
                 {kind === 'named' && face.confirmed && (
                   <span className="party-confirmed">{t('partyFaces.confirmed')}</span>
                 )}
                 {face.reference && <span>{t('partyFaces.reference')}</span>}
               </small>
             </span>
+            {naming && (
+              <Button
+                aria-label={`${t(`partyFaces.${change}`)} · ${label}`}
+                data-testid={`faces-${change}`}
+                disabled={busy}
+                onClick={() => {
+                  const others = idsOf(included).filter((id) => id !== face.id)
+                  onSelect(excluded ? [...others, face.id] : others)
+                }}
+                size="sm"
+                variant="ghost"
+              >
+                {t(`partyFaces.${change}`)}
+              </Button>
+            )}
           </li>
         )
       })}
@@ -692,70 +937,105 @@ function FaceGroupSection({
       <div className="party-row party-between">
         <h3 className="party-break">
           {kind === 'suggested' ? heading : <bdi>{heading}</bdi>}{' '}
-          <span className="party-count">
-            {partial ? t('partyFaces.shown', { shown: faces.length, total }) : total}
-          </span>
+          {(partial || !naming) && (
+            <span className="party-count">
+              {partial
+                ? t('partyFaces.shown', { shown: faces.length, total })
+                : t('partyFaces.counts', faceCounts(faces))}
+            </span>
+          )}
         </h3>
         <label className="party-check">
           <input
             aria-label={`${all} · ${title}`}
             checked={selected.length === faces.length}
             data-testid="faces-select-all"
-            disabled={busy}
-            onChange={(event) => onCheck(idsOf(faces), event.target.checked)}
+            disabled={busy || faces.length > faceLimit}
+            onChange={(event) => onSelect(event.target.checked ? idsOf(faces) : [])}
             type="checkbox"
           />
           {all}
         </label>
       </div>
-      {images.length > 0 && tiles(images)}
-      {videos.map(({ itemId, file, moments }) => (
-        <div className="party-face-video" key={itemId}>
-          <div className="party-row party-between">
-            <h4 className="party-break">
-              <bdi>{file}</bdi>{' '}
-              <span className="party-count">
-                {t('partyFaces.moments')} {moments.length}
-              </span>
-            </h4>
+      {naming && (
+        <div className="party-row party-face-draft">
+          <span data-testid="faces-included" role="status">
+            {t('partyFaces.remaining')} · {t('partyFaces.counts', faceCounts(included))}
+          </span>
+          {edited && (
             <Button
-              aria-label={`${t('partyFaces.deep')} · ${file}`}
-              data-testid="faces-deep"
-              disabled={busy}
-              onClick={() => onDeep(itemId)}
+              aria-label={`${t('partyFaces.reset')} · ${title}`}
+              data-testid="faces-reset"
+              disabled={busy || faces.length > faceLimit}
+              onClick={() => onSelect(idsOf(faces))}
               size="sm"
-              title={t('partyFaces.deepHelp')}
               variant="ghost"
             >
-              <ScanSearch aria-hidden="true" />
-              {t('partyFaces.deep')}
+              {t('partyFaces.reset')}
             </Button>
-          </div>
-          {tiles(moments)}
-        </div>
-      ))}
-      <div className="party-row">
-        {kind === 'unnamed' &&
-          !choosing &&
-          action('assign', t('partyFaces.assign'), unnamed, (ids) => onName('assign', ids))}
-        {kind === 'suggested' &&
-          action('reject', t('partyFaces.reject'), idsOf(selected), (ids) =>
-            onApply('reject', ids)
           )}
-        {(kind === 'suggested' || unconfirmed.length > 0) &&
-          kind !== 'unnamed' &&
-          action('confirm', t('partyFaces.confirm'), unconfirmed, (ids) => onApply('confirm', ids))}
-        {(kind !== 'unnamed' || choosing) &&
-          action('approve', t('partyFaces.approve'), candidates, (ids) => onApply('approve', ids))}
-        {kind === 'named' && (
-          <>
-            {action('move', t('partyFaces.move'), idsOf(selected), (ids) => onName('correct', ids))}
-            {action('remove', t('partyFaces.remove'), idsOf(selected), (ids) =>
-              onApply('correct', ids)
-            )}
-          </>
+          {action('assign', t('partyFaces.assign'), idsOf(included), (ids) =>
+            onName('assign', ids)
+          )}
+        </div>
+      )}
+      <div className="party-face-sources" data-paired={images.length === 1 && videos.length === 1}>
+        {images.length > 0 && (
+          <div className="party-face-video">
+            <h4>{t('parties.kind_image')}</h4>
+            {tiles(images)}
+          </div>
         )}
+        {videos.map(({ itemId, file, moments }) => (
+          <div className="party-face-video" key={itemId}>
+            <div className="party-row party-between">
+              <h4 className="party-break">
+                <bdi>{file}</bdi>{' '}
+                <span className="party-count">
+                  {t('partyFaces.moments')} {moments.length}
+                </span>
+              </h4>
+              <Button
+                aria-label={`${t('partyFaces.deep')} · ${file}`}
+                data-testid="faces-deep"
+                disabled={busy}
+                onClick={() => onDeep(itemId)}
+                size="sm"
+                title={t('partyFaces.deepHelp')}
+                variant="ghost"
+              >
+                <ScanSearch aria-hidden="true" />
+                {t('partyFaces.deep')}
+              </Button>
+            </div>
+            {tiles(moments)}
+          </div>
+        ))}
       </div>
+      {!(ignored || naming) && (
+        <div className="party-row party-face-actions">
+          {kind === 'suggested' &&
+            action('reject', t('partyFaces.reject'), idsOf(selected), (ids) =>
+              onApply('reject', ids)
+            )}
+          {(kind === 'suggested' || unconfirmed.length > 0) &&
+            kind !== 'unnamed' &&
+            action('confirm', t('partyFaces.confirm'), unconfirmed, (ids) =>
+              onApply('confirm', ids)
+            )}
+          {action('approve', t('partyFaces.approve'), candidates, (ids) => onApply('approve', ids))}
+          {kind === 'named' && (
+            <>
+              {action('move', t('partyFaces.move'), idsOf(selected), (ids) =>
+                onName('correct', ids)
+              )}
+              {action('remove', t('partyFaces.remove'), idsOf(selected), (ids) =>
+                onApply('correct', ids)
+              )}
+            </>
+          )}
+        </div>
+      )}
     </section>
   )
 }

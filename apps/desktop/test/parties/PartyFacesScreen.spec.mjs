@@ -1,11 +1,17 @@
 // @vitest-environment happy-dom
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
+import * as HashMap from 'effect/HashMap'
+import * as Option from 'effect/Option'
 import { createElement, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { vi } from 'vitest'
 import { PartyFaces } from '../../src/renderer/src/pages/parties/PartyFaces.js'
-import { groupFaces } from '../../src/renderer/src/pages/parties/PartyFaces.model.js'
+import {
+  faceCounts,
+  faceLabels,
+  groupFaces
+} from '../../src/renderer/src/pages/parties/PartyFaces.model.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
 const fixture = vi.hoisted(() => ({ client: {}, seek: vi.fn() }))
@@ -72,9 +78,22 @@ const get = (id, root) => all(id, root)[0]
 const group = (kind) => document.querySelector(`[data-kind="${kind}"]`)
 const wait = (assertion) => vi.waitFor(assertion, { interval: 10 })
 const click = async (id, root) => {
-  await wait(() => expect(get(id, root())?.disabled).toBe(false))
+  await wait(() => {
+    expect(get(id, root())?.disabled).toBe(false)
+    expect(get(id, root()).getAttribute('aria-disabled')).not.toBe('true')
+  })
   get(id, root()).click()
 }
+const openQueue = async (view) => {
+  await click(`queue-${view}`, page)
+  await wait(() => expect(get(`queue-${view}`).getAttribute('aria-pressed')).toBe('true'))
+}
+const checkedBoxes = () => all('select').filter((box) => box.checked)
+const linkedPerson = () => document.querySelector('.party-notice [data-testid="faces-open"]')
+const closeDialog = () =>
+  document.activeElement.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+  )
 const page = () => document
 const names = (root) => all('tile', root).map((tile) => tile.getAttribute('aria-label'))
 const section = (kind) => () => group(kind) ?? undefined
@@ -108,6 +127,7 @@ const scenario = (report, props, test) =>
       const answer = ({ action, limit = 48, offset = 0 }) => ({
         ...state,
         total: state.rows.length,
+        totalFiles: faceCounts(state.rows).files,
         rows: action === 'list' ? state.rows.slice(offset, offset + limit) : []
       })
       const faces = vi.fn(async (input) => answer(input))
@@ -165,6 +185,18 @@ it('counts the faces of a group that later pages still hold', () => {
   const [group] = groupFaces([face('u1', { groupTotal: 60 }), face('u2', { groupTotal: 60 })])
   expect(group.faces).toHaveLength(2)
   expect(group.total).toBe(60)
+})
+
+it('counts files once and tells apart the names of faces that look the same', () => {
+  const same = { kind: 'video', itemId: 'clip', file: 'clip.mp4', seconds: 5 }
+  const faces = [face('a'), face('b', same), face('c', same)]
+  expect(faceCounts(faces)).toEqual({ faces: 3, files: 2 })
+  const labels = faceLabels(faces, ({ file }) => file)
+  expect(faces.map(({ id }) => Option.getOrNull(HashMap.get(labels, id)))).toEqual([
+    'a.jpg',
+    'clip.mp4 · 1',
+    'clip.mp4 · 2'
+  ])
 })
 
 it.live('explains the stored data before turning on, and deletes only after agreement', () =>
@@ -234,6 +266,10 @@ it.live('names a whole unnamed group, and offers only people', () =>
       limit: 48
     })
     await wait(() => expect(document.activeElement).toBe(get('notice')))
+    expect(get('notice').textContent).toBe('partyFaces.done_assign · 3')
+    expect(linkedPerson().textContent).toContain('Mio')
+    linkedPerson().click()
+    await wait(() => expect(document.body.textContent).toContain('partyFaces.title · Mio'))
   })
 )
 
@@ -298,7 +334,7 @@ it.live('asks what happens to the last supporting appearance, then resubmits the
       ])
     )
     await wait(() => expect(get('review')).toBeUndefined())
-    get('select', group('named')).click()
+    await click('select', section('named'))
     await click('move', section('named'))
     // The person the faces already have is not a destination.
     await wait(() => expect(all('person')).toHaveLength(1))
@@ -313,6 +349,8 @@ it.live('asks what happens to the last supporting appearance, then resubmits the
         decision: 'keep'
       })
     )
+    // The question in between does not lose who the faces went to.
+    await wait(() => expect(linkedPerson()?.textContent).toContain('Mio'))
   })
 )
 
@@ -429,7 +467,8 @@ it.live('says how much of a large group is on screen, and selects only that', ()
     {},
     async ({ edits }) => {
       await wait(() => expect(all('tile')).toHaveLength(48))
-      expect(get('shown').textContent).toBe('partyFaces.shown 48 50')
+      expect(get('counts').textContent).toContain('partyFaces.total · partyFaces.counts 50 50')
+      expect(get('counts').textContent).toContain('partyFaces.loaded · partyFaces.counts 48 48')
       expect(get('group').querySelector('h3').textContent).toContain('partyFaces.shown 48 50')
       expect(get('select-all').getAttribute('aria-label')).toContain('partyFaces.selectShown 48')
       document.querySelector('.party-page-footer button').click()
@@ -496,5 +535,352 @@ it.live('starts a person with selected unnamed references without confirming fil
       )
       await wait(() => expect(get('choose-references').checked).toBe(false))
     }
+  )
+)
+
+const mixed = Array.from({ length: 12 }, (_, index) =>
+  face(`mixed-${index}`, { itemId: index === 0 ? 'solo' : 'shared', groupTotal: 12 })
+)
+const ids = (rows) => rows.map((row) => row.id)
+const included = (faces, files) => `partyFaces.remaining · partyFaces.counts ${faces} ${files}`
+
+it.live('trims a group by detection, resets it, and never assigns an emptied draft', () =>
+  scenario({ rows: mixed }, {}, async ({ edits }) => {
+    await openQueue('groups')
+    await click('exclude', page)
+    await wait(() => expect(get('included').textContent).toBe(included(11, 1)))
+    await click('assign', page)
+    await wait(() => expect(get('person')).toBeTruthy())
+    closeDialog()
+    await wait(() => expect(get('person')).toBeUndefined())
+    expect(edits()).toEqual([])
+    await click('reset', page)
+    await wait(() => expect(get('included').textContent).toBe(included(12, 2)))
+    await click('clear', page)
+    await wait(() => expect(get('included').textContent).toBe(included(0, 0)))
+    expect(get('assign').disabled).toBe(true)
+    await click('reset', page)
+    await click('exclude', page)
+    await click('assign', page)
+    await click('person', page)
+    await wait(() =>
+      expect(edits()).toEqual([{ action: 'assign', ids: ids(mixed.slice(1)), partyId: 'rei' }])
+    )
+  })
+)
+
+it.live('keeps what was left out when a scan adds a face to the group', () =>
+  scenario({ rows: mixed }, {}, async ({ edits, state }) => {
+    await click('exclude', page)
+    await wait(() => expect(get('included').textContent).toBe(included(11, 1)))
+    state.rows = [...mixed, face('later')]
+    state.revision = 10
+    await click('scan', page)
+    await click('latest', page)
+    await wait(() => expect(all('tile')).toHaveLength(13))
+    // Nobody has seen the new face yet, so it does not join the draft.
+    expect(get('included').textContent).toBe(included(11, 1))
+    expect(all('include')).toHaveLength(2)
+    await click('assign', page)
+    await click('person', page)
+    await wait(() => expect(edits().at(-1).ids).toEqual(ids(mixed.slice(1))))
+  })
+)
+
+it.live('keeps the exclusions of one group after a decision about another', () =>
+  scenario({ rows: [...mixed, face('other', { groupId: 'other' })] }, {}, async ({ edits }) => {
+    await click('exclude', page)
+    await wait(() => expect(get('included').textContent).toBe(included(11, 1)))
+    all('assign')[1].click()
+    await click('person', page)
+    await wait(() => expect(edits()[0].ids).toEqual(['other']))
+    await wait(() => expect(get('notice')).toBeTruthy())
+    expect(get('included').textContent).toBe(included(11, 1))
+    await click('assign', page)
+    await click('person', page)
+    await wait(() => expect(edits()[1].ids).toEqual(ids(mixed.slice(1))))
+    // Named faces leave the draft. A face that stays behind starts a new one.
+    await wait(() => expect(get('included').textContent).toBe(included(12, 2)))
+  })
+)
+
+it.live('keeps a selection of 48 faces across pages and clears it with the queue', () =>
+  scenario(
+    { rows: Array.from({ length: 1308 }, (_, i) => face(String(i), { groupTotal: 1308 })) },
+    {},
+    async ({ edits }) => {
+      await openQueue('unassigned')
+      await click('select-loaded', page)
+      await wait(() =>
+        expect(get('counts').textContent).toContain(
+          'partyFaces.total · partyFaces.counts 1308 1308'
+        )
+      )
+      document.querySelector('.party-page-footer button').click()
+      await wait(() => expect(all('tile')).toHaveLength(96))
+      expect(checkedBoxes()).toHaveLength(48)
+      await click('ignore', page)
+      await wait(() =>
+        expect(edits()).toEqual([
+          { action: 'ignore', ids: Array.from({ length: 48 }, (_, i) => String(i)) }
+        ])
+      )
+      await openQueue('ignored')
+      await wait(() => expect(get('restore')?.disabled).toBe(true))
+      expect(checkedBoxes()).toHaveLength(0)
+      expect(get('assign')).toBeUndefined()
+      expect(get('exclude')).toBeUndefined()
+      await wait(() => expect(get('select').disabled).toBe(false))
+      get('select').click()
+      await click('restore', page)
+      await wait(() => expect(edits().at(-1)).toEqual({ action: 'restore', ids: ['0'] }))
+    }
+  )
+)
+
+it.live(
+  'drops late answers of another queue and tells failure, retry, loading and empty apart',
+  () =>
+    scenario({}, {}, async ({ answer, faces }) => {
+      let release
+      const pending = new Promise((resolve) => {
+        release = resolve
+      })
+      let failed = false
+      faces.mockImplementation(async (input) => {
+        if (input.queue === 'groups') {
+          return pending
+        }
+        if (input.queue === 'suggestions') {
+          if (!failed) {
+            failed = true
+            throw Object.assign(new Error('unavailable'), { code: 'unavailable' })
+          }
+          return { ...answer(input), rows: [], total: 0, totalFiles: 0 }
+        }
+        return answer(input)
+      })
+      await openQueue('groups')
+      expect(document.body.textContent).toContain('parties.loading')
+      expect(get('tile')).toBeUndefined()
+      await openQueue('suggestions')
+      await wait(() => expect(document.querySelector('[role="alert"] button')).toBeTruthy())
+      document.querySelector('[role="alert"] button').click()
+      await wait(() => expect(document.body.textContent).toContain('partyFaces.queueEmpty'))
+      release(answer({ action: 'list' }))
+      await pending
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(get('tile')).toBeUndefined()
+      expect(get('queue-suggestions').getAttribute('aria-pressed')).toBe('true')
+    })
+)
+
+it.live('returns to the same face and selection after a look at its file', () =>
+  scenario({}, { partyId: 'rei', name: 'Rei' }, async ({ faces }) => {
+    for (const queue of ['confirmed', 'references', 'suggestions']) {
+      await openQueue(queue)
+      await wait(() =>
+        expect(faces).toHaveBeenCalledWith({
+          action: 'list',
+          queue,
+          partyId: 'rei',
+          offset: 0,
+          limit: 48
+        })
+      )
+    }
+    await click('select', page)
+    const source = get('tile')
+    source.focus()
+    source.click()
+    await wait(() => expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(2))
+    closeDialog()
+    await wait(() => expect(document.activeElement).toBe(source))
+    expect(get('select').checked).toBe(true)
+  })
+)
+
+it.live('leaves the reference picker even when its first read fails', () =>
+  scenario({}, { partyId: 'rei', name: 'Rei' }, async ({ answer, faces }) => {
+    faces.mockImplementation(async (input) => {
+      if (input.unnamedOnly) {
+        throw Object.assign(new Error('unavailable'), { code: 'unavailable' })
+      }
+      return answer(input)
+    })
+    await click('choose-references', page)
+    await wait(() => expect(document.querySelector('[role="alert"]')).toBeTruthy())
+    expect(get('queue-history').getAttribute('aria-pressed')).toBe('false')
+    await click('choose-references', page)
+    await wait(() => expect(get('queue-history').getAttribute('aria-pressed')).toBe('true'))
+    await wait(() => expect(get('tile')).toBeTruthy())
+  })
+)
+
+it.live('names every control apart and keeps the focus on the selection buttons', () =>
+  scenario(
+    {
+      rows: ['a', 'b', 'b'].map((itemId, index) =>
+        face(String(index), {
+          kind: 'video',
+          itemId,
+          file: `${itemId}.mp4`,
+          seconds: 5,
+          groupTotal: 3
+        })
+      )
+    },
+    {},
+    async ({ edits }) => {
+      await openQueue('groups')
+      await click('select-loaded', page)
+      const selected = (faces, files) =>
+        expect(get('counts').textContent).toContain(
+          `partyFaces.selected · partyFaces.counts ${faces} ${files}`
+        )
+      await wait(() => selected(3, 2))
+      expect(get('counts').getAttribute('role')).toBe('status')
+      for (const key of ['select', 'tile', 'exclude']) {
+        const controls = all(key)
+        expect(controls).toHaveLength(3)
+        expect(controls.every((control) => control.tabIndex === 0)).toBe(true)
+        expect(
+          faceCounts(controls.map((row) => ({ itemId: row.getAttribute('aria-label') })))
+        ).toEqual({ faces: 3, files: 3 })
+      }
+      expect(get('select-loaded').getAttribute('aria-disabled')).toBe('true')
+      get('clear').focus()
+      await click('clear', page)
+      await wait(() => expect(get('clear').getAttribute('aria-disabled')).toBe('true'))
+      expect(document.activeElement).toBe(get('clear'))
+      get('select-loaded').focus()
+      await click('select-loaded', page)
+      await wait(() => expect(get('select-loaded').getAttribute('aria-disabled')).toBe('true'))
+      expect(document.activeElement).toBe(get('select-loaded'))
+      await openQueue('unassigned')
+      await wait(() => selected(0, 0))
+      expect(checkedBoxes()).toHaveLength(0)
+      expect(edits()).toEqual([])
+    }
+  )
+)
+
+const loadAll = async (count) => {
+  await openQueue('unassigned')
+  await wait(() => expect(all('select')).toHaveLength(48))
+  while (all('select').length < count) {
+    const loaded = all('select').length
+    await wait(() =>
+      expect(
+        document.querySelector('.party-page-footer button').getAttribute('aria-disabled')
+      ).toBe('false')
+    )
+    document.querySelector('.party-page-footer button').click()
+    await wait(() => expect(all('select')).toHaveLength(Math.min(count, loaded + 48)))
+  }
+}
+
+it.live('refuses more than 500 selected faces and says so until the selection changes', () =>
+  scenario(
+    {
+      rows: Array.from({ length: 501 }, (_, i) =>
+        face(String(i), { groupId: i === 500 ? 'last' : 'first', groupTotal: i === 500 ? 1 : 500 })
+      )
+    },
+    {},
+    async ({ edits }) => {
+      await loadAll(501)
+      expect(get('select-loaded').getAttribute('aria-disabled')).toBe('true')
+      await click('select-all', page)
+      await wait(() => expect(checkedBoxes()).toHaveLength(500))
+      all('select').at(-1).click()
+      await wait(() => expect(get('notice')?.textContent).toBe('partyFaces.batchLimit'))
+      expect(all('select').at(-1).checked).toBe(false)
+      expect(checkedBoxes()).toHaveLength(500)
+      get('select').click()
+      await wait(() => expect(get('notice')).toBeUndefined())
+      all('select').at(-1).click()
+      await wait(() => expect(all('select').at(-1).checked).toBe(true))
+      expect(edits()).toEqual([])
+      await click('ignore', page)
+      await wait(() =>
+        expect(edits()[0].ids).toEqual(Array.from({ length: 500 }, (_, i) => String(i + 1)))
+      )
+    }
+  )
+)
+
+it.live('asks for a part of one group that is over the limit', () =>
+  scenario(
+    { rows: Array.from({ length: 501 }, (_, i) => face(String(i), { groupTotal: 501 })) },
+    {},
+    async ({ edits }) => {
+      await loadAll(501)
+      expect(get('select-all').disabled).toBe(true)
+      expect(get('assign').disabled).toBe(true)
+      all('select').at(-1).click()
+      await click('assign', page)
+      await click('person', page)
+      await wait(() =>
+        expect(edits()).toEqual([{ action: 'assign', ids: ['500'], partyId: 'rei' }])
+      )
+    }
+  )
+)
+
+it.live(
+  'shows the settings while recognition waits for someone, and never closes them itself',
+  () =>
+    scenario({}, {}, async ({ state }) => {
+      const settings = get('settings')
+      expect(settings.open).toBe(false)
+      state.paused = true
+      await click('scan', page)
+      await wait(() => expect(settings.open).toBe(true))
+      state.paused = false
+      await click('resume', page)
+      await wait(() => expect(get('pause')).toBeTruthy())
+      expect(settings.open).toBe(true)
+    })
+)
+
+it.live('shows the settings of an index that is still empty', () =>
+  scenario({ completed: 0, rows: [] }, {}, async () => {
+    expect(get('settings').open).toBe(true)
+    expect(get('delete')).toBeUndefined()
+  })
+)
+
+it.live('reads the state only while the window is on screen', () =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      return vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    }),
+    (visibility) =>
+      scenario({ pending: 1 }, {}, async ({ faces }) => {
+        const reads = () => faces.mock.calls.filter(([{ action }]) => action === 'status').length
+        const turn = (state) => {
+          visibility.mockReturnValue(state)
+          document.dispatchEvent(new Event('visibilitychange'))
+        }
+        const before = reads()
+        await vi.advanceTimersByTimeAsync(2100)
+        await wait(() => expect(reads()).toBeGreaterThan(before))
+        const timers = vi.getTimerCount()
+        turn('hidden')
+        // React drops the next read a moment later. A minute that passes at once must not come first.
+        await wait(() => expect(vi.getTimerCount()).toBeLessThan(timers))
+        const hidden = reads()
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(reads()).toBe(hidden)
+        turn('visible')
+        await wait(() => expect(reads()).toBe(hidden + 1))
+      }),
+    (visibility) =>
+      Effect.sync(() => {
+        visibility.mockRestore()
+        vi.useRealTimers()
+      })
   )
 )

@@ -9,3 +9,6 @@ pre-commit:
       run: bunx biome check --files-ignore-unknown=true --no-errors-on-unmatched {staged_files}
     port-check:
       run: bun run port:check
+    packets-check:
+      glob: "{explorations,goals}/**"
+      run: bun run packets:check

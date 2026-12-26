@@ -54,6 +54,7 @@ account. Keep useful partial results visible.
 | --- | --- |
 | [Implementation and verification](10-implementation.md) | Operator guidance, schema, test evidence and limits |
 | [Social collection](11-social-collection.md) | Explicit collection, tags, metadata, graph and the C1–C13 decisions |
+| [Websites of a party](15-party-websites.md) | Pages that are no social account, mixed pastes and the W1–W3 decisions |
 | [Implementation action plan](07-action-plan.md) | Work packages, dependencies, exit criteria and planning decisions P1–P3 |
 | [Implementation contracts](08-contracts.md) | Store, account evidence, file reporting, verification, desktop wiring and RPC design |
 | [Acceptance and recovery](09-acceptance.md) | Test matrix, resource targets, backup, recovery and rollback |

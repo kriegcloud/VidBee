@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 20;
+export const schemaVersion = 22;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -969,10 +969,10 @@ export const nineteenthSchema: ReadonlyArray<string> = [
 ];
 
 /**
- * Give every uninterrupted visit in a video one lead face, so that a decision reaches all of its
- * frames. Pictures and embeddings move out of the rows that every list and comparison reads.
+ * Keep web pages with a party and list them in its graph. The key makes a page unique within one party, so other parties
+ * may save it too.
  *
- * **Example** (Check the visit migration version)
+ * **Example** (Check the website migration version)
  *
  * ```ts
  * import { twentiethSchema } from "./PartySchema.js"
@@ -983,6 +983,48 @@ export const nineteenthSchema: ReadonlyArray<string> = [
  * @since 0.0.0
  */
 export const twentiethSchema: ReadonlyArray<string> = [
+  `CREATE TABLE party_website (
+    id TEXT PRIMARY KEY, party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    url TEXT NOT NULL, key TEXT NOT NULL, label TEXT, UNIQUE(party_id,key)
+  ) STRICT`,
+  "DROP VIEW IF EXISTS party_graph",
+  ...graphSchema,
+  "PRAGMA user_version=20",
+];
+
+/**
+ * Remember detections set aside in review, apart from identity decisions, so restoring one brings back its old state.
+ *
+ * **Example** (Check the ignored detection migration version)
+ *
+ * ```ts
+ * import { twentyFirstSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentyFirstSchema.at(-1) === "PRAGMA user_version=21"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentyFirstSchema: ReadonlyArray<string> = [
+  "CREATE TABLE face_ignore(face_id TEXT PRIMARY KEY REFERENCES face_sample ON DELETE CASCADE) STRICT",
+  "PRAGMA user_version=21",
+];
+
+/**
+ * Give every uninterrupted visit in a video one lead face, so that a decision reaches all of its
+ * frames. Pictures and embeddings move out of the rows that every list and comparison reads.
+ *
+ * **Example** (Check the visit migration version)
+ *
+ * ```ts
+ * import { twentySecondSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentySecondSchema.at(-1) === "PRAGMA user_version=22"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentySecondSchema: ReadonlyArray<string> = [
   // An interrupted job runs again from the start and discards these anyway.
   "DELETE FROM face_sample WHERE staging IS NOT NULL",
   `CREATE TABLE face_crop (
@@ -996,16 +1038,20 @@ export const twentiethSchema: ReadonlyArray<string> = [
   "INSERT INTO face_vector SELECT id,vector FROM face_sample",
   "ALTER TABLE face_sample DROP COLUMN vector",
   "ALTER TABLE face_sample ADD COLUMN moment TEXT NOT NULL DEFAULT ''",
-  `WITH steps AS (
-    SELECT id,item_id,cluster,party_id,seconds,score,approved,
-      coalesce(seconds-lag(seconds) OVER (PARTITION BY item_id,cluster,party_id ORDER BY seconds,id)>3.5,0) gap
-    FROM face_sample
+  // Ignored and visible frames never share a visit, so the upgrade neither hides nor shows a face.
+  `WITH frames AS (
+    SELECT f.*,EXISTS(SELECT 1 FROM face_ignore g WHERE g.face_id=f.id) ignored FROM face_sample f
+  ), steps AS (
+    SELECT *,coalesce(
+      seconds-lag(seconds) OVER (PARTITION BY item_id,cluster,party_id,ignored ORDER BY seconds,id)>3.5,0) gap
+    FROM frames
   ), visits AS (
-    SELECT *,sum(gap) OVER (PARTITION BY item_id,cluster,party_id ORDER BY seconds,id) visit FROM steps
+    SELECT *,sum(gap) OVER (PARTITION BY item_id,cluster,party_id,ignored ORDER BY seconds,id) visit FROM steps
   ), leads AS (
     SELECT id,first_value(id) OVER (
-      PARTITION BY item_id,cluster,party_id,visit ORDER BY approved DESC,score DESC,seconds,id) lead FROM visits
+      PARTITION BY item_id,cluster,party_id,ignored,visit ORDER BY approved DESC,score DESC,seconds,id) lead FROM visits
   ) UPDATE face_sample SET moment=leads.lead FROM leads WHERE leads.id=face_sample.id`,
+  "DELETE FROM face_ignore WHERE face_id NOT IN (SELECT moment FROM face_sample)",
   "CREATE INDEX face_moment ON face_sample(moment)",
   "CREATE INDEX face_representative ON face_sample(id) WHERE id=cluster",
   "CREATE INDEX face_reference ON face_sample(id) WHERE approved=1",
@@ -1013,5 +1059,5 @@ export const twentiethSchema: ReadonlyArray<string> = [
     reason TEXT CHECK(reason IN ('unreadable','large','changed','engine','unknown'))`,
   "UPDATE face_job SET reason='unknown' WHERE state='failed'",
   "CREATE INDEX face_reason ON face_job(item_id) WHERE reason IS NOT NULL",
-  "PRAGMA user_version=20",
+  "PRAGMA user_version=22",
 ];

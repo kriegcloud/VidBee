@@ -47,6 +47,7 @@ it.effect(
     yield* db.exec('ALTER TABLE mapped_post DROP COLUMN media')
     yield* db.exec('DROP TABLE account_picture')
     yield* db.exec('DROP TABLE party_portrait_removed')
+    yield* db.exec('DROP TABLE party_website')
     yield* db.exec('DROP TABLE account_gap')
     yield* db.exec('DROP TABLE forgotten_file')
     yield* db.exec('DROP INDEX occurrence_gone')
@@ -59,6 +60,7 @@ it.effect(
     for (const table of [
       'face_crop',
       'face_vector',
+      'face_ignore',
       'face_rejection',
       'face_support',
       'face_suggestion',
@@ -70,7 +72,7 @@ it.effect(
     }
     yield* db.exec('PRAGMA user_version=9')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
     expect(
       yield* db.number("SELECT count(*) n FROM mapped_post WHERE id='m' AND media IS NULL")
     ).toBe(1)
@@ -90,6 +92,7 @@ it.effect(
     yield* db.exec('CREATE VIEW party_graph(node) AS SELECT NULL WHERE 0')
     yield* db.exec('DROP TABLE account_picture')
     yield* db.exec('DROP TABLE party_portrait_removed')
+    yield* db.exec('DROP TABLE party_website')
     yield* db.exec('DROP TABLE account_gap')
     yield* db.exec('DROP TABLE forgotten_file')
     yield* db.exec('DROP INDEX occurrence_gone')
@@ -102,6 +105,7 @@ it.effect(
     for (const table of [
       'face_crop',
       'face_vector',
+      'face_ignore',
       'face_rejection',
       'face_support',
       'face_suggestion',
@@ -114,7 +118,7 @@ it.effect(
     yield* db.exec('PRAGMA user_version=10')
     expect(yield* db.number(graph)).toBe(0)
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
     expect(yield* db.number(graph)).toBe(1)
     yield* db.validate()
   })
@@ -133,6 +137,7 @@ it.effect(
     for (const table of [
       'face_crop',
       'face_vector',
+      'face_ignore',
       'face_rejection',
       'face_support',
       'face_suggestion',
@@ -142,6 +147,7 @@ it.effect(
     ]) {
       yield* db.exec(`DROP TABLE ${table}`)
     }
+    yield* db.exec('DROP TABLE party_website')
     yield* db.exec('DROP TABLE account_gap')
     yield* db.exec('DROP TABLE forgotten_file')
     yield* db.exec('DROP INDEX occurrence_gone')
@@ -152,7 +158,7 @@ it.effect(
     yield* db.exec('PRAGMA user_version=13')
     expect(yield* db.number(graph)).toBe(0)
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
     expect(yield* db.number(graph)).toBe(1)
     expect(yield* db.number("SELECT count(*) n FROM party_link WHERE task_id='task'")).toBe(1)
     yield* db.validate()

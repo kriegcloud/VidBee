@@ -1,0 +1,28 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "id": "<id:1>",
+              "partyId": "<id:2>",
+              "url": "https://www.example.org/portfolio",
+              "label": "Golden portfolio"
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "id": "<id:1>",
+        "partyId": "<id:2>",
+        "url": "https://www.example.org/portfolio",
+        "label": "Golden portfolio"
+      }
+    }
+  }
+}

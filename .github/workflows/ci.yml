@@ -53,6 +53,9 @@ jobs:
       - name: Dependency catalog check
         run: bun run deps:check
 
+      - name: Packet check
+        run: bun run packets:check
+
   build:
     name: Linux packaged build
     uses: ./.github/workflows/build.yml

@@ -41,9 +41,10 @@ answer: "In the guide"
   `explorations/<slug>`, `goals/<slug>` or `goals/<slug>#7`.
 - Preserve settled answers. To change one, write a new answered file listing
   the old paths in `supersedes`, relative to the repo without `.md`. Append
-  `#part` for partial replacement. Add the new path under `superseded_by` on
-  each old file and use `state: superseded` only for full replacement.
-  Open choices supersede nothing.
+  `#part` for partial replacement. Then run
+  `bun run packets supersede <new decision>`. It adds the new path under
+  `superseded_by` on each old file and sets `state: superseded` only for full
+  replacement. Open choices supersede nothing.
 - Record confirmation in Benjamin’s words in a new answered decision. Use
   `confirms` to list each whole delegated decision once as a quoted path
   without `.md` or fragment. Leave the earlier choices intact.

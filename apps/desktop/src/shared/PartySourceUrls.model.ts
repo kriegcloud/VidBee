@@ -68,7 +68,7 @@ export const parsePartyProfile = (value: string): SourceProfile | null => {
   return { site: mapped.platform, account, url: mapped.profileUrl };
 };
 
-const profileTemplates: Readonly<Record<string, string>> = {
+const templates = {
   instagram: "https://www.instagram.com/{account}/",
   x: "https://x.com/{account}",
   tiktok: "https://www.tiktok.com/@{account}",
@@ -84,6 +84,15 @@ const profileTemplates: Readonly<Record<string, string>> = {
   onlyfans: "https://onlyfans.com/{account}",
   fansly: "https://fansly.com/{account}",
 };
+const profileTemplates: Readonly<Record<string, string>> = templates;
+
+/**
+ * A site whose profiles can be the accounts of a party. A table with one entry per site can use it as its key type.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type ProfileSite = keyof typeof templates;
 
 /**
  * Builds a canonical profile URL for a supported site and handle. Unknown sites or handles that fail validation yield null.

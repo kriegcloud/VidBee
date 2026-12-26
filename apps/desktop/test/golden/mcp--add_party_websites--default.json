@@ -1,0 +1,58 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "added": [
+                {
+                  "id": "<id:1>",
+                  "partyId": "<id:2>",
+                  "url": "https://www.example.org/portfolio",
+                  "label": null
+                }
+              ],
+              "existing": [],
+              "refused": [
+                {
+                  "url": "https://www.instagram.com/golden.party/",
+                  "reason": "account"
+                },
+                {
+                  "url": "https://t.co/golden",
+                  "reason": "short"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "added": [
+          {
+            "id": "<id:1>",
+            "partyId": "<id:2>",
+            "url": "https://www.example.org/portfolio",
+            "label": null
+          }
+        ],
+        "existing": [],
+        "refused": [
+          {
+            "url": "https://www.instagram.com/golden.party/",
+            "reason": "account"
+          },
+          {
+            "url": "https://t.co/golden",
+            "reason": "short"
+          }
+        ]
+      }
+    }
+  }
+}

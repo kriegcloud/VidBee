@@ -1,0 +1,6 @@
+interface:
+  display_name: "Update Dependencies"
+  short_description: "Move VidBee's dependencies and own the pull request through merge"
+  default_prompt: "Use $deps-update to update VidBee's dependencies on a dated branch, verify the result and own the pull request through merge."
+policy:
+  allow_implicit_invocation: false

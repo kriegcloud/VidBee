@@ -41,7 +41,8 @@ const readMemory = () => {
   return { available: field("MemAvailable"), total: field("MemTotal") }
 }
 
-const listen = (name) =>
+/** Hold an abstract socket name, or resolve with undefined while another process holds it. */
+export const listen = (name) =>
   new Promise((resolve, reject) => {
     const server = createServer((socket) => socket.destroy())
     server.once("error", (error) => (error.code === "EADDRINUSE" ? resolve(undefined) : reject(error)))

@@ -6,10 +6,10 @@ import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
-import { FaceReason, FaceRow } from "../../../shared/PartyFaces.model.js";
+import { FaceReason, FaceRow, faceLimit } from "../../../shared/PartyFaces.model.js";
 import { fail, key, TextId } from "./PartyStore.js";
 import type { PartyFailure } from "../../../shared/Parties.model.js";
-import type { FaceCommand, FacePage } from "../../../shared/PartyFaces.model.js";
+import type { FaceCommand, FacePage, FaceQueue } from "../../../shared/PartyFaces.model.js";
 import type { Store } from "./PartyStore.js";
 
 const $I = $DesktopId.create("main/lib/parties/PartyFaces");
@@ -78,6 +78,17 @@ const Entry = S.Struct({ ...FaceRow.fields, reference: bit, confirmed: bit, sugg
 const current = "o.available=1 AND o.current=1";
 const present = (item: string) => `EXISTS(SELECT 1 FROM occurrence o WHERE o.item_id=${item} AND ${current})`;
 const reviewable = `f.staging IS NULL AND f.dismissed=0 AND ${present("f.item_id")}`;
+// Someone set the whole visit aside. Its lead stands for later frames too.
+const ignored = "EXISTS(SELECT 1 FROM face_ignore g WHERE g.face_id=f.moment)";
+const queues: Record<FaceQueue, string> = {
+  unassigned: "f.party_id IS NULL",
+  groups: "f.party_id IS NULL AND v.party_id IS NULL",
+  suggestions: "f.party_id IS NULL AND v.party_id IS NOT NULL",
+  ignored: "f.party_id IS NULL",
+  confirmed: `EXISTS(
+    SELECT 1 FROM appearance a WHERE a.party_id=f.party_id AND a.item_id=f.item_id AND a.verdict='appears')`,
+  references: "f.approved=1",
+};
 // Decisions name faces by ID. Everything that they change covers the whole visit of each face.
 const inVisits = "(SELECT id FROM face_sample WHERE moment IN (SELECT value FROM json_each(?)))";
 const encodeIds = S.encodeEffect(S.fromJsonString(S.Array(S.String)));
@@ -127,6 +138,7 @@ const report = Effect.fnUntraced(function* (db: Store): Effect.fn.Return<FacePag
     pending: open - counts.waiting,
     failures: A.map(failures, ({ id, path, reason }) => ({ id, file: fileName(path ?? ""), reason })),
     total: 0,
+    totalFiles: 0,
     rows: [],
   };
 });
@@ -135,27 +147,30 @@ const report = Effect.fnUntraced(function* (db: Store): Effect.fn.Return<FacePag
 // ends with a complete group, so that nobody decides about half of one without noticing.
 // Whole groups are placed first, so that only the faces of this page are sorted and read in full.
 const page = Effect.fnUntraced(function* (db: Store, input: FaceCommand): Effect.fn.Return<FacePage, PartyFailure> {
-  const party = input.partyId ?? null;
   const offset = input.offset ?? 0;
+  const queue = input.unnamedOnly === true ? "groups" : input.queue;
+  // A person's own page has no use for faces without any relation to that person.
+  const party = queue === "unassigned" || queue === "groups" ? undefined : input.partyId;
   const [scope, filter] =
-    input.unnamedOnly === true
-      ? ["AND f.party_id IS NULL AND v.party_id IS NULL", []]
-      : party === null
-        ? ["", []]
-        : [
-            `AND coalesce(f.party_id,v.party_id)=?
-             AND NOT EXISTS(SELECT 1 FROM exclusion e WHERE e.item_id=f.item_id AND e.party_id=?)`,
-            [party, party],
-          ];
+    party === undefined
+      ? ["", []]
+      : [
+          `AND coalesce(f.party_id,v.party_id)=?
+           AND NOT EXISTS(SELECT 1 FROM exclusion e WHERE e.item_id=f.item_id AND e.party_id=?)`,
+          [party, party],
+        ];
+  // Someone who was seen once is no recurring person. A list of possible examples shows them as well.
+  const recurring = input.queue === "groups" && input.unnamedOnly !== true ? "HAVING count(*)>1" : "";
   const found = yield* db.rows(
-    S.Struct({ ...Entry.fields, file: S.NullOr(S.String), total: S.Int }),
+    S.Struct({ ...Entry.fields, file: S.NullOr(S.String), total: S.Int, totalFiles: S.Int }),
     `WITH ${suggestions}, listed AS MATERIALIZED (
       SELECT f.id,f.item_id,f.cluster,f.seconds,coalesce(f.party_id,v.party_id) party_id,
         CASE WHEN f.party_id IS NOT NULL THEN 2 WHEN v.party_id IS NOT NULL THEN 0 ELSE 1 END state
       FROM face_sample f LEFT JOIN visits v ON v.moment=f.id
-      WHERE f.id=f.moment AND ${reviewable} ${scope}
+      WHERE f.id=f.moment AND ${reviewable} AND ${queue === "ignored" ? ignored : `NOT ${ignored}`}
+        ${queue === undefined ? "" : `AND ${queues[queue]}`} ${scope}
     ), sized AS (
-      SELECT state,coalesce(party_id,cluster) name,party_id,count(*) size FROM listed GROUP BY 1,2
+      SELECT state,coalesce(party_id,cluster) name,party_id,count(*) size FROM listed GROUP BY 1,2 ${recurring}
     ), ordered AS (
       SELECT s.state,s.name,s.size,sum(s.size) OVER () total,sum(s.size) OVER (
         ORDER BY s.state,CASE WHEN s.state=1 THEN -s.size END,lower(p.name),s.name ROWS UNBOUNDED PRECEDING)-s.size before
@@ -169,6 +184,8 @@ const page = Effect.fnUntraced(function* (db: Store, input: FaceCommand): Effect
         JOIN content i ON i.id=l.item_id
     ) SELECT b.id,b.item_id itemId,b.cluster groupId,b.party_id partyId,b.kind,b.seconds,f.score,c.value crop,
       f.approved reference,b.state=0 suggested,b.size groupTotal,b.total,
+      (SELECT count(DISTINCT l.item_id) FROM listed l
+        ${recurring === "" ? "" : "WHERE l.cluster IN (SELECT name FROM sized)"}) totalFiles,
       b.state=2 AND EXISTS(
         SELECT 1 FROM appearance a WHERE a.party_id=b.party_id AND a.item_id=b.item_id AND a.verdict='appears') confirmed,
       (SELECT o.path FROM occurrence o WHERE o.item_id=b.item_id AND ${current} ORDER BY o.saved DESC LIMIT 1) file
@@ -178,12 +195,16 @@ const page = Effect.fnUntraced(function* (db: Store, input: FaceCommand): Effect
     offset + (input.limit ?? 48),
     offset,
     offset,
-    offset + 500
+    offset + faceLimit
   );
+  const [first] = found;
+  // The list became shorter than the place that someone asked for. Its counts are still wanted.
+  if (first === undefined && offset > 0) return { ...(yield* page(db, { ...input, offset: 0, limit: 1 })), rows: [] };
   return {
     ...(yield* report(db)),
-    total: found[0]?.total ?? offset,
-    rows: A.map(found, ({ total: _, file, ...row }) => ({ ...row, file: fileName(file ?? "") })),
+    total: first?.total ?? 0,
+    totalFiles: first?.totalFiles ?? 0,
+    rows: A.map(found, ({ total: _, totalFiles: __, file, ...row }) => ({ ...row, file: fileName(file ?? "") })),
   };
 });
 
@@ -346,6 +367,15 @@ const decide = Effect.fnUntraced(function* (db: Store, input: FaceCommand) {
     chosen
   );
   const visits = yield* idList(A.map(found, (visit) => visit.id));
+  const inList = "face_id IN (SELECT value FROM json_each(?))";
+  const aside = yield* db.number(`SELECT count(*) n FROM face_ignore WHERE ${inList}`, visits);
+  // An ignored face has to come back before anyone can say who it is.
+  if (aside !== (action === "restore" ? found.length : 0)) return yield* fail("changed");
+  if (action === "restore") return yield* db.exec(`DELETE FROM face_ignore WHERE ${inList}`, visits);
+  if (action === "ignore") {
+    if (A.some(found, (visit) => visit.party !== null)) return yield* fail("changed");
+    return yield* db.exec("INSERT INTO face_ignore SELECT value FROM json_each(?)", visits);
+  }
   const remember = "INSERT OR IGNORE INTO face_rejection SELECT id";
   const clear = `DELETE FROM face_rejection WHERE party_id=? AND face_id IN ${inVisits}`;
   if (action === "reject") {
