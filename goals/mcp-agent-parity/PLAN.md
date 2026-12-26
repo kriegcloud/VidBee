@@ -72,6 +72,8 @@ Steps 16 to 19 passed the static checks on 2026-12-25: `bun run check`, `bun run
 
 Packaged proof is separate. All 672 golden cases matched, but the golden run ended with its known DNS audit failure. The packaged Party journeys and an offline rehearsal over MCP passed. See the [folder and queue goldens](history/2026-12-24-goldens.md).
 
-Steps 2, 12, 14, 15, 20 and 21 passed the same checks on 2026-12-25 on commit `47fc7608`. All 13 stages of `bun run test` and all 7 stages of `bun run check` passed at their unchanged limits, run separately and side by side. `bun run deps:check`, `bun run port:check` and `bun run packets:check` passed too.
+Steps 2, 12, 14, 15, 20 and 21 passed the same checks on 2026-12-25 on commit `4e1424b7`. All 13 stages of `bun run test` and all 7 stages of `bun run check` passed at their unchanged limits, run separately and side by side. `bun run deps:check`, `bun run port:check` and `bun run packets:check` passed too.
 
-On the package of that commit the Party journeys, the 100,000-item journey and the rehearsal over MCP passed. 630 golden cases matched. 16 of the 81 Downloads recordings differ because of intended changes to the answers. The [app action goldens](history/2026-12-25-app-goldens.md#downloads-recordings) list them.
+On the package of that commit the Party journeys, the 100,000-item journey and the rehearsal over MCP passed. All 711 golden cases matched, but the golden run ended with its known DNS audit failure. 16 of the 81 Downloads recordings had been changed before, because the answers changed on purpose. The [app action goldens](history/2026-12-25-app-goldens.md#downloads-recordings) list them.
+
+A review of `43b08b8b` then found cases in which a task could still start before it was saved, or stay behind without a way to start. They were fixed after the merge, with tests in [`review-queue.test.ts`](../../packages/task-queue/test/review-queue.test.ts). The package was not built again for that change.
