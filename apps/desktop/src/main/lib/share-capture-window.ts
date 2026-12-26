@@ -5,7 +5,7 @@ import {
   type MermaidExportImage,
   type MermaidExportPayload
 } from '@shared/types/mermaid-export'
-import { BrowserWindow, clipboard, ipcMain, nativeImage } from 'electron'
+import { BrowserWindow, clipboard, ipcMain, type NativeImage, nativeImage } from 'electron'
 import {
   SHARE_CAPTURE_HASH,
   SHARE_CAPTURE_READY_CHANNEL,
@@ -164,22 +164,18 @@ const waitForShareCapturePaint = (
   })
 
 /**
- * Stack captured bitmaps top-to-bottom into one PNG.
+ * Stack captured bitmaps top-to-bottom into one image.
  *
  * @param strips Window snapshots in top-to-bottom order.
  * @param nativeImage Electron nativeImage (or test stand-in).
  */
-export const stitchShareCaptureStrips = (
+const joinShareCaptureStrips = (
   strips: ShareCaptureImage[],
   nativeImage: ShareCaptureDeps['nativeImage']
-): Buffer => {
+): ShareCaptureImage => {
   const first = strips[0]
-  if (strips.length === 1) {
-    const png = first?.toPNG?.()
-    if (!png) {
-      throw new Error('Share card capture is empty')
-    }
-    return png
+  if (first && strips.length === 1) {
+    return first
   }
   if (!nativeImage.createFromBitmap) {
     throw new Error('Share card stitch requires nativeImage.createFromBitmap')
@@ -208,8 +204,27 @@ export const stitchShareCaptureStrips = (
   if (image.isEmpty() || !image.toPNG) {
     throw new Error('Share card stitch is empty')
   }
-  return image.toPNG()
+  return image
 }
+
+const shareCapturePng = (image: ShareCaptureImage): Buffer => {
+  const png = image.toPNG?.()
+  if (!png) {
+    throw new Error('Share card capture is empty')
+  }
+  return png
+}
+
+/**
+ * Stack captured bitmaps top-to-bottom into one PNG.
+ *
+ * @param strips Window snapshots in top-to-bottom order.
+ * @param nativeImage Electron nativeImage (or test stand-in).
+ */
+export const stitchShareCaptureStrips = (
+  strips: ShareCaptureImage[],
+  nativeImage: ShareCaptureDeps['nativeImage']
+): Buffer => shareCapturePng(joinShareCaptureStrips(strips, nativeImage))
 
 /**
  * Build the hidden-window URL that mounts the share-capture page.
@@ -427,10 +442,10 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
    *
    * @param payload Serializable card props.
    */
-  const captureShareCardPngOnce = async (
+  const captureShareCardOnce = async (
     payload: ShareCardPayload,
     retention?: NativeRetention
-  ): Promise<{ png: Buffer; layout: ShareCaptureReadyMessage['layout'] }> => {
+  ): Promise<{ image: ShareCaptureImage; layout: ShareCaptureReadyMessage['layout'] }> => {
     const window = await ensureShareCaptureWindow()
     try {
       return await paintShareCapture(window, payload, retention)
@@ -449,7 +464,7 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
     window: ShareCaptureWindowLike,
     payload: ShareCardPayload,
     retention?: NativeRetention
-  ): Promise<{ png: Buffer; layout: ShareCaptureReadyMessage['layout'] }> => {
+  ): Promise<{ image: ShareCaptureImage; layout: ShareCaptureReadyMessage['layout'] }> => {
     const requestId = nextRequestId
     nextRequestId += 1
     const ready = waitForShareCardReady(requestId)
@@ -515,7 +530,7 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
     } finally {
       await window.webContents.executeJavaScript(shareCaptureOffsetScript(0))
     }
-    return { png: stitchShareCaptureStrips(strips, deps.nativeImage), layout: size.layout }
+    return { image: joinShareCaptureStrips(strips, deps.nativeImage), layout: size.layout }
   }
 
   /** Serialize share cards and diagram exports so they cannot replace another caller's renderer. */
@@ -530,7 +545,7 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
 
   /** Capture a share card without overlapping another hidden-window export. */
   const captureShareCard = (payload: ShareCardPayload, retention?: NativeRetention) =>
-    serializeCapture(() => captureShareCardPngOnce(payload, retention))
+    serializeCapture(() => captureShareCardOnce(payload, retention))
 
   /** Export a single diagram using the same serialized private renderer and destroy it on every outcome. */
   const exportMermaidDiagram = (
@@ -578,18 +593,18 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
   const captureShareCardPng = async (
     payload: ShareCardPayload,
     retention?: NativeRetention
-  ): Promise<Buffer> => (await captureShareCard(payload, retention)).png
+  ): Promise<Buffer> => shareCapturePng((await captureShareCard(payload, retention)).image)
 
   /** Capture and paginate the same rendered layout so page breaks cannot go stale. */
   const captureShareCardPages = async (
     payload: ShareCardPayload,
     imageCount?: number
   ): Promise<Buffer[]> => {
-    const { png, layout } = await captureShareCard(payload)
+    const { image, layout } = await captureShareCard(payload)
     if (!layout) {
       throw new Error('Share card pagination layout is missing')
     }
-    return splitShareImage(png, layout, imageCount)
+    return splitShareImage(image, layout, imageCount)
   }
 
   const deliverCardCommand = (
@@ -643,14 +658,7 @@ const defaultHost = createShareCaptureHost({
       registerFoundationWindow(native.webContents, 'capture')
     }
   },
-  clipboard: {
-    writeImage: (image) => {
-      if (!image.toPNG) {
-        throw new Error('Share capture image cannot be encoded as PNG')
-      }
-      clipboard.writeImage(nativeImage.createFromBuffer(image.toPNG()))
-    }
-  },
+  clipboard: { writeImage: (image) => clipboard.writeImage(image as NativeImage) },
   ipcMain,
   nativeImage
 })
