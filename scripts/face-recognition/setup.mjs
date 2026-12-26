@@ -17,7 +17,7 @@ const unused = /^(include|share|lib\/(libpython|libtcl|tcl|tk|itcl|thread|python
 // The worker runs with -B from a read-only folder, so ship the bytecode of what it imports. Unchecked
 // files ignore source times, which packaging changes. Relative names keep build paths out of them.
 const bytecode = `
-import os, py_compile, sys
+import locale, os, py_compile, shutil, sys  # argparse loads locale and shutil late
 sys.path.insert(0, sys.argv[1])
 import worker
 worker.load_cv2()
@@ -49,7 +49,7 @@ try {
   if (process.platform === 'linux') {
     const target = join(root, 'runtime')
     const build = join(stage, 'runtime')
-    const fingerprint = JSON.stringify([pins, process.arch, 'bytecode', 'stripped'])
+    const fingerprint = JSON.stringify([pins, process.arch, 'bytecode-2', 'stripped'])
     const marker = join(target, 'versions.json')
     if (!existsSync(marker) || readFileSync(marker, 'utf8') !== fingerprint) {
       const uv = (...args) => execFileSync('uv', args, { encoding: 'utf8' }).trim()
