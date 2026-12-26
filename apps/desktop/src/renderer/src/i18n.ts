@@ -2,6 +2,7 @@ import { defaultLanguageCode, normalizeLanguageCode } from '@vidbee/i18n/languag
 import { createLazyI18nOptions, lazyLocaleBackend } from '@vidbee/i18n/lazy'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
+import { isShareCaptureHash } from '../../compatibility/shared/types/share-card'
 
 const LAST_LANGUAGE_KEY = 'vidbee:last-language'
 
@@ -35,11 +36,13 @@ void i18n
   .init(createLazyI18nOptions())
   .then(syncLanguageDirection)
 
+// The hidden capture window never learns the settings and draws its picture in English.
+const followsSettings = !isShareCaptureHash(globalThis.location?.hash ?? '')
+const lastLanguage = followsSettings ? readLastLanguage() : defaultLanguageCode
 /**
  * Settles when the texts of the last session's language are in place, and is undefined for English.
  * The settings still decide the language; this only keeps English text away until they arrive.
  */
-const lastLanguage = readLastLanguage()
 export const lastLanguageLoad =
   lastLanguage === defaultLanguageCode
     ? undefined
@@ -47,6 +50,8 @@ export const lastLanguageLoad =
         () => undefined,
         () => undefined
       )
-i18n.on('languageChanged', rememberLanguage)
+if (followsSettings) {
+  i18n.on('languageChanged', rememberLanguage)
+}
 
 export default i18n
