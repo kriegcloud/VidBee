@@ -9,7 +9,7 @@ const kill=process.kill.bind(process);
 process.kill=(pid,signal)=>{if(!spawned.has(pid)||pid<=1)throw Error('fixture refused unknown PID');return kill(pid,signal);};
 function executable(command){
   const value=String(command);
-  if(value===process.execPath||value==='/bin/sh'||value==='/usr/bin/unshare'||value.startsWith(process.env.TMPDIR+'/')||value.includes('/node_modules/@esbuild/')||['yt-dlp','vidbee-desktop','open','cmd'].includes(value))return;
+  if(value===process.execPath||value==='/bin/sh'||value.startsWith(process.env.TMPDIR+'/')||value.includes('/node_modules/@esbuild/')||['yt-dlp','vidbee-desktop','open','cmd'].includes(value))return;
   throw Error('fixture refused uncontrolled worker executable: '+value);
 }
 for(const method of ['spawn','spawnSync','execFile','execFileSync','fork']){

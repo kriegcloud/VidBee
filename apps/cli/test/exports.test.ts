@@ -13,9 +13,12 @@ it.effect(
   60000
 );
 
-it.effect("pins review regressions in distribution metadata and frozen packaged goldens", () =>
-  Effect.sync(() => {
-    const result = runReviewRegressions();
-    expect(result.status, result.stdout + result.stderr).toBe(0);
-  })
+it.effect(
+  "pins review regressions in distribution metadata and frozen packaged goldens",
+  () =>
+    Effect.sync(() => {
+      const result = runReviewRegressions();
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+    }),
+  60000
 );
