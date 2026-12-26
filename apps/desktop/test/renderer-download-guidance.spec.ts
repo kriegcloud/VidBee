@@ -118,6 +118,7 @@ it("the row names a lost connection as the notice above the list does", () => {
     "ERROR: Got error: 1024 bytes read, 2048 more expected. Giving up after 10 retries",
     "ERROR: error reading response",
     "ERROR: Unable to download webpage: The read operation timed out",
+    "ERROR: Unable to download webpage: (<HTTPSConnection(host='192.0.2.1', port=443)>, 'Connection to 192.0.2.1 timed out. (connect timeout=3.0)')",
     "ERROR: ffmpeg could not open the stream: failed to resolve hostname",
   ]) {
     assert.equal(getDownloadErrorGuidance(error), "download.errorGuidance.network", error);

@@ -30,6 +30,13 @@ describe("failureCause", () => {
     ["ERROR: Unable to download webpage: The handshake operation timed out", "network"],
     ["ERROR: Unable to download webpage: <urlopen error timed out>", "network"],
     ["ERROR: curl: (28) Failed to connect to example.com port 443 after 20001 ms", "network"],
+    [
+      "ERROR: Unable to download webpage: (<HTTPSConnection(host='192.0.2.1', port=443) at 0x7f3c>, 'Connection to 192.0.2.1 timed out. (connect timeout=3.0)') (caused by TransportError(\"(<HTTPSConnection>)\"))",
+      "network",
+    ],
+    ["ERROR: unable to download video data: timed out", "network"],
+    ["[download] Got error: timed out. Retrying (1/10)...", "network"],
+    ["ERROR: Unable to download webpage: <urlopen error [WinError 10060] A connection attempt failed>", "network"],
     ["OSError: [Errno 28] No space left on device", "disk-full"],
     ["PermissionError: [Errno 13] Permission denied: '/data/a.mp4'", "folder-access"],
     ["ERROR: ffmpeg not found. Please install or provide the path", "tool"],
