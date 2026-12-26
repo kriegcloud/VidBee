@@ -179,6 +179,8 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         readonly mapOptions: SocialMapOptions;
         readonly owner: string;
         readonly platform: MappedProfilePlatform;
+        /** Counts the jobs of every profile, so two jobs of the same millisecond keep their order. */
+        readonly position: number;
         readonly profileUrl: string;
         readonly settings: DownloadRuntimeSettings | undefined;
         state: MappingJobState;
@@ -187,6 +189,7 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
       }
       /** Jobs per saved profile, in queue order; only the head runs, because they share one file. */
       let queues = HashMap.empty<string, ReadonlyArray<QueuedJob>>();
+      let enqueued = 0;
       const queueOf = (target: string): ReadonlyArray<QueuedJob> =>
         Option.getOrElse(HashMap.get(queues, target), (): ReadonlyArray<QueuedJob> => []);
       const dequeue = (job: QueuedJob): void => {
@@ -423,6 +426,7 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
           enqueuedAt: yield* Clock.currentTimeMillis,
           controller: host.makeAbortController(),
           finished: yield* Deferred.make<void, ManagerError>(),
+          position: ++enqueued,
           state: "queued",
           forked: false,
         };
@@ -471,17 +475,17 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         state: job.state,
         enqueuedAt: job.enqueuedAt,
       });
+      const oldestFirst = Order.combine(
+        Order.mapInput(Order.Number, (job: QueuedJob) => job.enqueuedAt),
+        Order.mapInput(Order.Number, (job: QueuedJob) => job.position)
+      );
       const jobs = Effect.sync(() =>
         pipe(
           HashMap.values(queues),
           A.fromIterable,
-          A.flatMap((queue) =>
-            A.map(
-              A.filter(queue, (job) => !job.controller.signal.aborted),
-              toJob
-            )
-          ),
-          A.sort(Order.mapInput(Order.Number, (job: MappingJob) => job.enqueuedAt))
+          A.flatMap((queue) => A.filter(queue, (job) => !job.controller.signal.aborted)),
+          A.sort(oldestFirst),
+          A.map(toJob)
         )
       );
       const flush = Effect.suspend(() => {

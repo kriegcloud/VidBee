@@ -164,3 +164,15 @@ it.effect("a flush before the quit saves the rest, and later posts at once", () 
     expect(later.ids).toEqual(["1", "2", "3"]);
   })
 );
+
+it.effect("jobs of several profiles from the same millisecond are listed in the order of the requests", () =>
+  Effect.gen(function* () {
+    const h = yield* start(() => Effect.never);
+    const owners = ["golf", "alpha", "echo", "bravo", "hotel", "delta", "foxtrot", "charlie"];
+    for (const owner of owners) yield* h.manager.map(`https://www.threads.com/@${owner}/media`, "media");
+    const jobs = yield* h.manager.jobs;
+    expect(A.dedupe(A.map(jobs, (job) => job.enqueuedAt))).toHaveLength(1);
+    expect(A.map(jobs, (job) => job.owner)).toEqual(owners);
+    yield* Scope.close(h.scope, Exit.void);
+  })
+);
