@@ -483,6 +483,52 @@ const input = (field, value) => {
   field.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
+// The drawer holds the focus and switches the pointer off outside itself.
+const usable = (element) => {
+  element.focus()
+  let top = element
+  while (top && !top.style.pointerEvents) {
+    top = top.parentElement
+  }
+  return document.activeElement === element && top?.style.pointerEvents !== 'none'
+}
+const pressEscape = () =>
+  act(async () =>
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' })
+    )
+  )
+
+it.live('keeps the questions of the history drawer usable, and Escape closes only them', () =>
+  mounted(async ({ render }) => {
+    ai.listAgentHistory.mockResolvedValue([chat])
+    const onOpenChange = vi.fn()
+    await render(TranscriptPromptHistory, { ...history, onOpenChange })
+    await vi.waitFor(() => expect(button('rename chat-1')).toBeDefined())
+    for (const [start, control] of [
+      [
+        'rename chat-1',
+        () => find(`input[aria-label="${transcript.promptHistoryRenamePlaceholder}"]`)
+      ],
+      ['delete chat-1', () => button(transcript.promptHistoryDelete)]
+    ]) {
+      button(start).focus()
+      await click(button(start))
+      await vi.waitFor(() =>
+        expect(find('[data-slot="dialog-content"]').contains(document.activeElement), start).toBe(
+          true
+        )
+      )
+      expect(usable(control()), start).toBe(true)
+      await pressEscape()
+      await vi.waitFor(() => expect(find('[data-slot="dialog-content"]')).toBeNull())
+      expect(onOpenChange, start).not.toHaveBeenCalled()
+    }
+    await pressEscape()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+)
+
 it.live('renames a conversation with Enter, once, and keeps the dialog open on failure', () =>
   mounted(async ({ render }) => {
     ai.listAgentHistory.mockResolvedValue([chat])
