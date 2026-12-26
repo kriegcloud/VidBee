@@ -2,8 +2,8 @@
 
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
-import { file, TOML } from 'bun'
-import { catalog } from '../../../package.json'
+import { file, TOML, write } from 'bun'
+import { catalog, faceRuntime } from '../../../package.json'
 
 // Use yt-dlp's locked uv workflow in a separate environment. These Python
 // distributions must never be resolved as JavaScript packages by Bun.
@@ -18,4 +18,21 @@ for (const name of [...manifest.project.dependencies, ...overrides]) {
   }
 }
 
-execFileSync(process.env.UV?.trim() || 'uv', ['sync', '--locked'], { cwd, stdio: 'inherit' })
+const uv = process.env.UV?.trim() || 'uv'
+if (process.argv.includes('--package')) {
+  // Reuse the Linux interpreter staged by setup:faces, with a separate locked package tree.
+  const version = faceRuntime.python.split('.').slice(0, 2).join('.')
+  const python = join(cwd, `../../../scripts/face-recognition/runtime/bin/python${version}`)
+  const target = join(cwd, '.packaged')
+  execFileSync(uv, ['sync', '--locked', '--python', python, '--no-dev', '--link-mode', 'copy'], {
+    cwd,
+    stdio: 'inherit',
+    env: { ...process.env, UV_PROJECT_ENVIRONMENT: target }
+  })
+  const pins = Object.fromEntries(
+    manifest.project.dependencies.map((name) => [name, catalog[name]])
+  )
+  await write(join(target, 'pins.json'), JSON.stringify(pins))
+} else {
+  execFileSync(uv, ['sync', '--locked'], { cwd, stdio: 'inherit' })
+}

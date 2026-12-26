@@ -41,4 +41,4 @@ After the local main checkout fast-forwarded, the workstation installer rebuilt 
 
 ## Follow-up
 
-A later [test and repair of the face pages](../../../docs/audits/2026-12-26-party-faces-review.md) moved the library to schema 22. A decision now checks only the selected faces, so a new scan result no longer invalidates a selection. "Scan more closely" now keeps known faces and their decisions. The acceptance criteria above still hold.
+A later [test and repair of the face pages](../../../docs/audits/2026-12-26-party-faces-review.md) moved the library to schema 23. A decision now checks only the selected faces, so a new scan result no longer invalidates a selection. "Scan more closely" now keeps known faces and their decisions. The acceptance criteria above still hold.

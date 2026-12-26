@@ -8,7 +8,6 @@ import { monitorEventLoopDelay, performance, PerformanceObserver } from 'node:pe
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { crc32 } from 'node:zlib'
-import { migrate } from './packaged-parties-schema.mjs'
 
 // Run inside the launcher's private mount namespace. Put the media on its
 // disposable tmpfs and keep SQLite on the same volume as the synthetic profiles.
@@ -23,7 +22,7 @@ async function seed() {
   const { DatabaseSync } = await import('node:sqlite')
   const { tsImport } = await import('tsx/esm/api')
   const schema = await tsImport('../../apps/desktop/src/main/lib/parties/PartySchema.ts', import.meta.url)
-  const { rebuildAccounts, rebuildDirty } = schema
+  const { initialSchema, secondSchema, thirdSchema, rebuildAccounts, rebuildDirty } = schema
   const { physicalStamp } = await tsImport('../../apps/desktop/src/main/lib/parties/PartyFilesNode.ts', import.meta.url)
   const media = mkdtempSync('/tmp/party-stills-')
   const sample = readFileSync('../main/media/A-stage.png')
@@ -40,7 +39,7 @@ async function seed() {
   const db = new DatabaseSync('userdata/parties.db')
   try {
     db.exec('PRAGMA foreign_keys=ON; BEGIN')
-    migrate(db, schema, 0, 3)
+    for (const ddl of [...initialSchema, ...secondSchema, ...thirdSchema]) db.exec(ddl)
     db.exec(`
       INSERT INTO party VALUES('large','Northline Archive','collective','perf');
       INSERT INTO account(id,site,handle,url) VALUES('project','x','archive','https://x.com/archive');
@@ -72,8 +71,13 @@ async function seed() {
     // Preserve the legacy v3/v4 seeds for reproducing earlier measurements.
     const version = process.argv[3] === '--schema-current' ? schema.schemaVersion :
       process.argv[3] === '--schema-v4' ? 4 : 3
-    migrate(db, schema, 3, version)
+    if (version === schema.schemaVersion) {
+      for (const ddl of schema.migrationStatements({ current: 3, preview: false })) db.exec(ddl)
+    } else if (version === 4) {
+      for (const ddl of schema.fourthSchema) db.exec(ddl)
+    }
     db.exec('COMMIT')
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, version)
     assert.equal(db.prepare('SELECT count(*) n FROM gallery').get().n, 100000)
     assert.equal(db.prepare('PRAGMA quick_check').get().quick_check, 'ok')
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
@@ -330,18 +334,24 @@ export async function measureJourney(u, run, observer, owned, {
       // Compile once to avoid creating a new navigation script on every visit.
       await u.evaluate((visible) => {
         const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
-        // A picture gets its address once its saved copy was looked up, and a copy can replace the
-        // original while it is decoded. Wait for the picture that stays.
-        const decoded = async (image, start) => {
-          while (true) {
-            const address = image.src
-            if (address && await image.decode().then(() => true, error => {
-              if (image.src === address) throw error
-              return false
-            })) return
-            if (performance.now() - start > 5500) throw Error('A picture in view did not load')
+        // PartyPicture looks up a copy after layout. Count empty slots too, so
+        // that a missing picture cannot make a visit look faster.
+        const decodeTile = async (tile, start) => {
+          while (performance.now() - start < 5500) {
+            const image = tile.querySelector('img')
+            if (image?.currentSrc && image.complete) {
+              const source = image.src
+              try {
+                await image.decode()
+              } catch (error) {
+                // A smaller copy can replace the original during decode.
+                if (image.isConnected && image.src === source) throw error
+              }
+              if (image.isConnected && image.src === source && image.naturalWidth > 0) return
+            }
             await frame()
           }
+          throw Error('A visible gallery picture did not load')
         }
         const visit = async (forward) => {
           const link = document.querySelector(visible)
@@ -354,14 +364,14 @@ export async function measureJourney(u, run, observer, owned, {
           }
           await frame()
           const presented = performance.now()
-          const images = [...document.querySelectorAll('.party-gallery img')].filter(image => {
-            const rect = image.getBoundingClientRect()
+          const tiles = [...document.querySelectorAll('.party-gallery .party-tile-media')].filter(tile => {
+            const rect = tile.getBoundingClientRect()
             return rect.top < innerHeight && rect.bottom > 0
           })
-          await Promise.all(images.map(image => decoded(image, start)))
+          await Promise.all(tiles.map(tile => decodeTile(tile, start)))
           await frame()
           return { paint: presented - start, decoded: performance.now() - start,
-            thumbnails: images.length, sinceDocument: presented,
+            thumbnails: tiles.length, sinceDocument: presented,
             start: performance.timeOrigin + start, end: performance.timeOrigin + performance.now(),
             first: document.querySelector('.party-tile strong').textContent }
         }

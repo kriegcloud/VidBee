@@ -63,8 +63,8 @@ photographs. A suggestion never changes a file until someone confirms it.
 
 ## Findings of the retest
 
-The upgrade from schema 19 to 22 kept all 321 faces, 4 rejections, 4 confirmed appearances and 137 scan
-jobs, and started no new scan. All seven queues and all ten website checks passed. Seven findings were
+The upgrade from schema 19 to these fixes, which were schema 22 in the tested build, kept all 321 faces,
+4 rejections, 4 confirmed appearances and 137 scan jobs, and started no new scan. All seven queues and all ten website checks passed. Seven findings were
 new. Two more were the rest of FD-4 and FD-5.
 
 | Finding | Severity | What happened | What it does now |
@@ -88,7 +88,8 @@ still suggested. A model that could not be read paused the scan with the message
 
 While the fixes were being made, another branch added review queues, exclusions and hidden faces
 ([goal](../../goals/party-face-review/SPEC.md), #109 and #110) to the same files. It went first, with
-schema 21. These fixes sit on top as schema 22. Its acceptance criteria still hold, with one
+schema 21. Account review ([goal](../../goals/parties-offline-review/SPEC.md), #113) followed with
+schema 22. These fixes sit on top as schema 23. The acceptance criteria still hold, with one
 difference: a new scan result no longer invalidates a selection, because decisions no longer depend on
 a revision of the whole library.
 

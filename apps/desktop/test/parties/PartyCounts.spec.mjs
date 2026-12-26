@@ -23,6 +23,7 @@ import * as TestClock from 'effect/testing/TestClock'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makeEvidence } from '../../src/main/lib/parties/PartyEvidence.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
+import { makeLibrary } from '../../src/main/lib/parties/PartyLibrary.js'
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import {
   eighteenthSchema,
@@ -245,6 +246,41 @@ it.effect('counts every file of a party once and opens exactly the counted files
       unavailable: 1,
       withheld: 1
     })
+  })
+)
+
+it.effect('keeps Connections media aligned with the gallery through Forget and verification', () =>
+  Effect.gen(function* () {
+    const { app, party, save } = yield* fixture()
+    const profile = instagram('quartz_demo')
+    const partyId = yield* party('Quartz', profile)
+    const prior = yield* save('unrelated.jpg', [{ profile }])
+    const file = yield* save('unverified.jpg', [{ profile }], false)
+    const media = () => app.connections.list(-1, { partyId, kind: 'media' })
+    const id = `media/${file.itemId}`
+    const before = yield* media()
+    expect(before.total).toBe(2)
+    expect(before.rows.find((row) => row.id === id)).toMatchObject({ choice: 'verify' })
+    const preview = yield* app.library.previewForget(1, {
+      partyId,
+      itemId: prior.itemId,
+      version: prior.version
+    })
+    yield* app.recovery.forget(1, preview.token)
+    const withheld = Effect.fnUntraced(function* () {
+      expect(yield* parts(app, partyId)).toMatchObject({ items: 0, withheld: 1 })
+      expect(yield* media()).toMatchObject({ total: 0, rows: [] })
+      const selected = yield* app.connections.preview(1, { partyId, name: 'Friend', records: [id] })
+      expect(selected).toMatchObject({ omitted: [id], view: { records: [] } })
+    })
+    yield* withheld()
+    const ignores = yield* app.recovery.list(1, {})
+    yield* app.recovery.clear(1, { id: ignores.rows[0].id, revision: ignores.revision })
+    yield* withheld()
+    yield* app.evidence.publish(file, digest(file.path))
+    expect(yield* parts(app, partyId)).toMatchObject({ items: 1, withheld: 0 })
+    expect(yield* media()).toMatchObject({ total: 1, rows: [{ id, choice: 'ready' }] })
+    yield* app.db.validate()
   })
 )
 
@@ -652,7 +688,7 @@ const reopenOlder = Effect.fnUntraced(function* ({ root, storage }, statements, 
 it.effect('brings a filled version 14 library to the schema of a new one', () =>
   Effect.gen(function* () {
     const { root, db, storage } = yield* fixture()
-    expect(schemaVersion).toBe(22)
+    expect(schemaVersion).toBe(23)
     expect(seventeenthSchema.at(-1)).toBe('PRAGMA user_version=17')
     const fresh = yield* schemaOf(db)
     const upgraded = yield* reopenOlder(
@@ -662,11 +698,110 @@ it.effect('brings a filled version 14 library to the schema of a new one', () =>
       UPDATE library SET partial=1,last_refresh=5;`
     )
     expect(yield* schemaOf(upgraded)).toEqual(fresh)
-    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
+    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
     expect(yield* upgraded.number('SELECT unattributed n FROM library')).toBe(0)
     expect(yield* upgraded.number('SELECT unreadable n FROM pending_gap')).toBe(1)
     const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
     expect(yield* app.directory.get('p')).toMatchObject({ items: 1, waiting: 0, gaps: [] })
+  })
+)
+
+const namesake = `INSERT INTO account(id,site,handle,url)
+  SELECT 'b',site,handle,url FROM account WHERE id='a';`
+
+it.effect(
+  'keeps a version 14 split ambiguous and preserves the saved account behind each claim',
+  Effect.fnUntraced(function* () {
+    const { root, storage } = yield* fixture()
+    const db = yield* reopenOlder(
+      { root, storage },
+      older,
+      `${namesake}
+       INSERT INTO party VALUES('q','North','person','s');
+       INSERT INTO claim VALUES('b','q');`
+    )
+    const { directory } = makePartyServices({ db, storage, files: {}, liveTask: () => false })
+    const run = yield* directory.discovery.discover(1, {
+      partyId: 'p',
+      requestId: 'split',
+      accountIds: [],
+      urls: [x('quartz_demo').url]
+    })
+    const batch = yield* directory.discovery.review(1, {
+      partyId: 'p',
+      view: 'run',
+      runId: run.id
+    })
+    expect(batch.rows).toMatchObject([{ problem: 'ambiguous', accountId: null, owner: null }])
+    for (const [partyId, accountId, files] of [
+      ['p', 'a', 1],
+      ['q', 'b', 0]
+    ]) {
+      expect((yield* directory.profiles(1, { partyId })).rows).toMatchObject([
+        { accountId, files, standing: 'live' }
+      ])
+    }
+    yield* db.validate()
+  })
+)
+
+it.effect(
+  'keeps a version 15 former handle and its files apart from the new live account',
+  Effect.fnUntraced(function* () {
+    const { root, storage } = yield* fixture()
+    const db = yield* reopenOlder(
+      { root, storage },
+      [...older, ...fifteenthSchema],
+      `${namesake} UPDATE account SET standing='historical' WHERE id='a';`
+    )
+    const { directory } = makePartyServices({ db, storage, files: {}, liveTask: () => false })
+    expect((yield* directory.profiles(1, { partyId: 'p' })).rows).toMatchObject([
+      { accountId: 'a', files: 1, standing: 'historical' }
+    ])
+    expect(yield* directory.resolve([x('quartz_demo').url])).toMatchObject([
+      { accountId: 'b', files: 0, standing: 'live', state: 'unclaimed' }
+    ])
+    yield* db.validate()
+  })
+)
+
+it.effect(
+  'undoes a version 17 Restore after upgrade, returning the name and only the transferred post',
+  Effect.fnUntraced(function* () {
+    const { root, storage } = yield* fixture()
+    const db = yield* reopenOlder(
+      { root, storage },
+      [...older, ...fifteenthSchema, ...sixteenthSchema, ...seventeenthSchema],
+      `${namesake}
+       UPDATE account SET version=2, standing='historical' WHERE id='b';
+       UPDATE account SET version=3 WHERE id='a';
+       INSERT INTO mapped_post(id,observed_id,listing,post,url) VALUES
+         ('original','a','posts','1',''),('later','a','posts','2','');
+       INSERT INTO correction VALUES('restore','p','restore','a',NULL,'p','p',3,NULL,1);
+       INSERT INTO correction_name VALUES('restore','b',2);
+       INSERT INTO correction_post VALUES('restore','later','b');`
+    )
+    const { directory } = makePartyServices({ db, storage, files: {}, liveTask: () => false })
+    const { undoId } = yield* directory.get('p')
+    expect(undoId).toBe('restore')
+    const { token } = yield* directory.preview(1, { partyId: 'p', action: 'undo', undoId })
+    yield* directory.apply(1, token)
+    expect(yield* directory.resolve([x('quartz_demo').url])).toMatchObject([
+      { accountId: 'b', standing: 'live', state: 'unclaimed' }
+    ])
+    expect((yield* directory.profiles(1, { partyId: 'p' })).rows).toMatchObject([
+      { accountId: 'a', files: 1, standing: 'historical' }
+    ])
+    expect(
+      yield* db.rows(
+        S.Struct({ post: S.String, observed_id: S.String }),
+        'SELECT post,observed_id FROM mapped_post ORDER BY post'
+      )
+    ).toEqual([
+      { post: '1', observed_id: 'a' },
+      { post: '2', observed_id: 'b' }
+    ])
+    yield* db.validate()
   })
 )
 
@@ -687,7 +822,7 @@ it.effect('adds websites to a filled version 19 library and keeps its content', 
       "INSERT INTO appearance VALUES('p','i','appears');"
     )
     expect(yield* schemaOf(upgraded)).toEqual(fresh)
-    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
+    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
     expect(yield* upgraded.number('SELECT count(*) n FROM appearance')).toBe(1)
     const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
     expect(yield* app.directory.get('p')).toMatchObject({ name: 'Quartz', accounts: 1 })
@@ -721,6 +856,40 @@ it.effect('counts the saved files of a post again when an earlier library is ope
       { account_id: 'a', saved: 1, coverage: 'partial' }
     ])
     expect(yield* upgraded.number('SELECT count(*) n FROM dirty_map')).toBe(0)
+  })
+)
+
+it.effect('checks direct attribution from the files on the gallery page', () =>
+  Effect.gen(function* () {
+    const { app, db, party, save } = yield* fixture()
+    const profile = x('quartz_demo')
+    const partyId = yield* party('Quartz', profile)
+    const file = yield* save('one.jpg', [{ profile }])
+    const issued = []
+    const library = makeLibrary({
+      ...app,
+      db: {
+        ...db,
+        rows: (row, sql, ...args) => {
+          issued.push([sql, args])
+          return db.rows(row, sql, ...args)
+        }
+      }
+    })
+    const page = yield* library.gallery(1, { partyId }, 'library')
+    expect(page.rows).toMatchObject([{ id: file.itemId, direct: true }])
+    const [sql, args] = issued.find(([text]) => text.includes('FROM gallery g'))
+    const plan = yield* db.rows(
+      S.Struct({ parent: S.Number, detail: S.String }),
+      `EXPLAIN QUERY PLAN ${sql}`,
+      ...args
+    )
+    // A claim-first lookup can visit every source of the account for every tile.
+    const claim = plan.find(({ detail }) => detail.startsWith('SEARCH c '))
+    const lookup = plan.filter(({ parent }) => parent === claim.parent)
+    expect(lookup[0].detail).toContain('occurrence_item (item_id=?)')
+    expect(lookup[1].detail).toContain('observed_file (occurrence_id=?')
+    expect(claim.detail).toContain('account_id=?')
   })
 )
 

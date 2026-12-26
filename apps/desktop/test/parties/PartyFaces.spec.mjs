@@ -21,6 +21,8 @@ import {
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
 import { FaceCommand, FacePage } from '../../src/shared/PartyFaces.model.js'
+import { beforeDiscovery } from './before-discovery.mjs'
+import { beforeVisits } from './before-visits.mjs'
 
 const detection = (index, seconds = 0) => ({
   score: 0.96,
@@ -344,22 +346,6 @@ const beforeAccountGaps = Effect.fnUntraced(function* (db) {
   yield* beforeWebsites(db)
 })
 
-/** Give the faces back the shape that they had before a video showed whole visits. */
-const beforeVisits = Effect.fnUntraced(function* (db) {
-  for (const index of ['face_moment', 'face_representative', 'face_reference', 'face_reason']) {
-    yield* db.exec(`DROP INDEX ${index}`)
-  }
-  for (const column of ['crop', 'vector']) {
-    yield* db.exec(`ALTER TABLE face_sample ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`)
-    yield* db.exec(
-      `UPDATE face_sample SET ${column}=(SELECT value FROM face_${column} WHERE face_id=id)`
-    )
-    yield* db.exec(`DROP TABLE face_${column}`)
-  }
-  yield* db.exec('ALTER TABLE face_sample DROP COLUMN moment')
-  yield* db.exec('ALTER TABLE face_job DROP COLUMN reason')
-})
-
 for (const version of [15, 16, 17]) {
   it.effect(
     `preserves reviewed faces from the v${version} preview during the account migration`,
@@ -376,9 +362,10 @@ for (const version of [15, 16, 17]) {
         if (version === 15) {
           yield* db.exec('DROP TABLE face_rejection')
         }
+        yield* beforeDiscovery(db)
         yield* db.exec(`PRAGMA user_version=${version}`)
         yield* db.initialize(false)
-        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
+        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
         expect(
           yield* db.number(
             "SELECT count(*) n FROM pragma_table_info('account') WHERE name='standing'"
@@ -410,9 +397,10 @@ it.effect('adds an empty face index to a v15 historical account database', () =>
       yield* db.exec(`DROP TABLE ${table}`)
     }
     yield* beforeAccountGaps(db)
+    yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=15')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
     expect(yield* db.number('SELECT enabled n FROM face_settings')).toBe(0)
     expect(yield* db.number('SELECT count(*) n FROM face_sample')).toBe(0)
     yield* db.validate()
@@ -448,6 +436,7 @@ it.effect('gives the frames of a v19 library one lead per visit and keeps every 
     }
     yield* db.exec("UPDATE face_job SET state='failed' WHERE item_id='a'")
     yield* beforeWebsites(db)
+    yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=19')
     yield* db.initialize(false)
     const page = yield* command('list')
@@ -475,9 +464,10 @@ it.effect('adds an empty ignore list to a reviewed v20 index', () =>
     const before = yield* command('list')
     yield* beforeVisits(db)
     yield* db.exec('DROP TABLE face_ignore')
+    yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=20')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(22)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
     expect(yield* command('list')).toEqual(before)
     expect((yield* command('list', { queue: 'ignored' })).total).toBe(0)
     expect(yield* db.number('SELECT count(*) n FROM face_rejection')).toBe(1)
@@ -486,9 +476,55 @@ it.effect('adds an empty ignore list to a reviewed v20 index', () =>
   })
 )
 
+it.effect(
+  'reopens a reviewed v21 library with its face decisions intact and an empty account queue',
+  () =>
+    Effect.gen(function* () {
+      const { db, command, photo, visits, storage } = yield* fixture()
+      yield* command('approve', { ids: [photo.id], partyId: 'p' })
+      yield* command('confirm', { ids: [photo.id], partyId: 'p' })
+      yield* command('ignore', { ids: [visits[0].id] })
+      const ignored = yield* command('list', { queue: 'ignored' })
+      expect(ignored.total).toBe(1)
+      yield* beforeVisits(db)
+      yield* beforeDiscovery(db)
+      yield* db.exec('PRAGMA user_version=21')
+      storage.close()
+
+      const reopened = yield* storage.open
+      expect(yield* reopened.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
+      const revision = yield* reopened.number('SELECT revision n FROM face_settings')
+      expect(yield* faceCommand(reopened, { action: 'list', queue: 'ignored', revision })).toEqual(
+        ignored
+      )
+      expect(
+        yield* reopened.number('SELECT count(*) n FROM face_ignore WHERE face_id=?', visits[0].id)
+      ).toBe(1)
+      expect(
+        yield* reopened.number(
+          "SELECT approved n FROM face_sample WHERE id=? AND party_id='p'",
+          photo.id
+        )
+      ).toBe(1)
+      expect(
+        yield* reopened.number(
+          "SELECT count(*) n FROM face_support WHERE face_id=? AND party_id='p'",
+          photo.id
+        )
+      ).toBe(1)
+      expect(
+        yield* reopened.number(
+          "SELECT count(*) n FROM appearance WHERE item_id='a' AND party_id='p' AND verdict='appears'"
+        )
+      ).toBe(1)
+      expect(yield* reopened.number('SELECT count(*) n FROM review_candidate')).toBe(0)
+      yield* reopened.validate()
+    })
+)
+
 const listed = (page) => page.rows.map((row) => row.id).sort()
 
-it.effect('neither hides nor shows a face when a v21 library learns about visits', () =>
+it.effect('neither hides nor shows a face when a v22 library learns about visits', () =>
   Effect.gen(function* () {
     const { db, command } = yield* fixture()
     yield* db.exec('DELETE FROM face_sample')
@@ -514,7 +550,7 @@ it.effect('neither hides nor shows a face when a v21 library learns about visits
         yield* db.exec('INSERT INTO face_ignore VALUES(?)', id)
       }
     }
-    yield* db.exec('PRAGMA user_version=21')
+    yield* db.exec('PRAGMA user_version=22')
     yield* db.initialize(false)
     const frames = Effect.fnUntraced(function* (ids) {
       const found = yield* db.rows(

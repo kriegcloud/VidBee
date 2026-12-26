@@ -8,8 +8,10 @@ import * as Struct from "effect/Struct";
 import * as M from "../../../shared/Parties.model.js";
 import { classifyPartyAddress } from "../../../shared/PartyAddresses.model.js";
 import { parsePartyProfile, profileForAccount } from "../../../shared/PartySourceUrls.model.js";
+import { makeDiscovery } from "./PartyDiscovery.js";
 import { Account, accountQuery, gapQuery, pageMeta, showTile, visible, waitingMatch } from "./PartyEvidence.js";
 import { fail, key, TextId } from "./PartyStore.js";
+import type { ReviewCommit } from "../../../shared/PartyDiscovery.model.js";
 import type { SourceProfile } from "../../../shared/PartySources.model.js";
 import type { Evidence } from "./PartyEvidence.js";
 import type { Session } from "./PartySession.js";
@@ -333,6 +335,7 @@ export const makeDirectory = ({
   const canMap = Effect.fnUntraced(function* (partyId: string | null, url: string) {
     const profile = parsePartyProfile(url);
     if (profile === null) return partyId === null;
+    if (profile.site === "github" || profile.site === "discord") return false;
     return (
       (yield* db.number(
         `SELECT (EXISTS(SELECT 1 FROM account a LEFT JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
@@ -611,8 +614,15 @@ export const makeDirectory = ({
   });
   const claim = Effect.fnUntraced(function* (id: string, partyId: string | null) {
     yield* endCollection(id);
-    yield* db.exec("DELETE FROM claim WHERE account_id=?", id);
-    if (partyId !== null) yield* db.exec("INSERT INTO claim(account_id,party_id) VALUES(?,?)", id, partyId);
+    // Undo Split changes the source version but leaves its claim intact.
+    // Deleting that claim would withdraw a still valid review decision.
+    yield* db.exec("DELETE FROM claim WHERE account_id=? AND party_id IS NOT ?", id, partyId);
+    if (partyId !== null)
+      yield* db.exec(
+        "INSERT INTO claim(account_id,party_id) VALUES(?,?) ON CONFLICT(account_id) DO NOTHING",
+        id,
+        partyId
+      );
     yield* db.exec("UPDATE account SET version=version+1 WHERE id=?", id);
   });
   const setStanding = Effect.fnUntraced(function* (id: string, standing: Account["standing"]) {
@@ -723,6 +733,8 @@ export const makeDirectory = ({
     if (change.action === "split" && target !== null) yield* db.exec("DELETE FROM account WHERE id=?", target.id);
   });
   const change = Effect.fnUntraced(function* (input: M.AccountDraft, rows: ReadonlyArray<M.Profile>) {
+    // Preserve the exact canonical claims in preview order for review receipts.
+    const linked: string[] = [];
     if (input.action === "link") {
       for (const row of rows) {
         if (row.state !== "unclaimed") continue;
@@ -730,6 +742,7 @@ export const makeDirectory = ({
           const { account, ambiguous } = yield* evidence.ensure(row, "historical");
           if (ambiguous || account.owner !== null || account.canonical !== null) return yield* fail("conflict");
           yield* claim(account.id, input.partyId);
+          linked.push(account.id);
           yield* db.exec(
             `INSERT INTO correction(id,party_id,action,source_id,new_owner,source_version,revision)
             SELECT ?,?,'link',a.id,?,a.version,l.revision+1 FROM account a CROSS JOIN library l WHERE a.id=?`,
@@ -742,23 +755,30 @@ export const makeDirectory = ({
         }
         if (input.accountId !== undefined) {
           yield* claim(input.accountId, input.partyId);
+          linked.push(input.accountId);
           continue;
         }
         const parsed = parsePartyProfile(row.url);
         if (parsed === null) return yield* fail("invalid");
         const { account, ambiguous } = yield* evidence.ensure(parsed);
         if (ambiguous || account.owner !== null) return yield* fail("conflict");
-        yield* claim(account.canonical ?? account.id, input.partyId);
+        const accountId = account.canonical ?? account.id;
+        yield* claim(accountId, input.partyId);
+        linked.push(accountId);
       }
-      return;
+      return linked;
     }
-    if (input.action === "undo") return yield* reverse(input);
+    if (input.action === "undo") {
+      yield* reverse(input);
+      return linked;
+    }
     const source = yield* load(input.accountId ?? "");
     const id = key();
     let targetId: string | null = null;
     if (input.action === "retire" || input.action === "restore") {
       yield* setStanding(source.id, input.action === "retire" ? "historical" : "live");
     } else if (input.action === "split") {
+      yield* discovery.beforeSplit(source.id);
       yield* endCollection(source.id);
       targetId = key();
       yield* db.exec(
@@ -807,27 +827,54 @@ export const makeDirectory = ({
         id
       );
     }
+    return linked;
   });
-  const commit = (draft: M.AccountDraft, revision: number) =>
+  const discovery = makeDiscovery({ db, session, requireParty, resolve, profileFor, impact });
+  const commit = (input: M.AccountDraft, revision: number, review?: ReviewCommit) =>
     db.write(
       Effect.gen(function* () {
+        if (review !== undefined) {
+          const prior = yield* discovery.receipt(review.client, review.token);
+          if (prior !== undefined) return prior;
+        }
         if ((yield* db.metadata).revision !== revision) return yield* fail("stalePreview");
+        const draft = review === undefined ? input : yield* discovery.before(input.partyId, review);
         const summary = yield* impact(draft);
-        if (summary.changes === 0) return yield* fail("stalePreview");
-        yield* change(draft, summary.rows);
-        return yield* db.advance();
+        if (summary.changes === 0 || (review !== undefined && summary.changes !== review.selection.length))
+          return yield* fail("stalePreview");
+        const linked = yield* change(draft, summary.rows);
+        const result = yield* db.advance();
+        if (review !== undefined) yield* discovery.after(draft, review, result.revision, linked);
+        if (["join", "split", "retire", "restore", "undo"].includes(draft.action)) yield* discovery.reconcile();
+        return result;
       })
     );
   const apply = Effect.fnUntraced(function* (client: number, token: string, save: typeof commit = commit) {
+    const prior = yield* discovery.receipt(client, token);
+    if (prior !== undefined) return prior;
     const meta = yield* db.metadata;
     const entry = yield* session.selection(client, token, "accounts", meta.revision);
     if (entry.result !== undefined) return entry.result;
     if (entry.change.kind !== "accounts") return yield* fail("invalid");
-    const result = yield* save(entry.change.draft, entry.revision);
+    const result = yield* save(entry.change.draft, entry.revision, entry.change.review);
     entry.result = result;
     return result;
   });
-  return { get, requireParty, create, rename, find, profiles, resolve, canMap, prepare, preview, commit, apply };
+  return {
+    discovery,
+    get,
+    requireParty,
+    create,
+    rename,
+    find,
+    profiles,
+    resolve,
+    canMap,
+    prepare,
+    preview,
+    commit,
+    apply,
+  };
 };
 /**
  * Directory reads, link previews, commits and undo for a single store.

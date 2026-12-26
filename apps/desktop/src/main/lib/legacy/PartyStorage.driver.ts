@@ -16,6 +16,7 @@ import {
 import { join } from 'node:path'
 import { releaseHandle, runtimeForHandle } from '@vidbee/db/legacy'
 import Database from 'better-sqlite3'
+import * as MessageDigest from 'effect/crypto/Digest'
 import * as Effect from 'effect/Effect'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
@@ -165,7 +166,11 @@ const connect = (
       yield* operation(() =>
         handle.function('face_similarity', { deterministic: true }, makeFaceSimilarity())
       )
-      const store = yield* operation(() => runtimeForHandle(handle).runSync(makeStore()))
+      const store = yield* operation(() =>
+        runtimeForHandle(handle).runSync(
+          makeStore().pipe(Effect.provide(MessageDigest.layerWebCrypto))
+        )
+      )
       if (prepare === 'snapshot') {
         // A pre-upgrade snapshot must retain its original schema.
         yield* store.exec('PRAGMA secure_delete=ON')

@@ -1,4 +1,6 @@
 const brands: Record<string, string> = {
+  discord: 'Discord',
+  github: 'GitHub',
   instagram: 'Instagram',
   x: 'X',
   tiktok: 'TikTok',

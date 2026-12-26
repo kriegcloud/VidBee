@@ -1,5 +1,6 @@
 import * as S from "effect/Schema";
 import { AccountDraft, AccountPreview, Delta, FailureCode } from "../../../shared/Parties.model.js";
+import { ReviewCommit } from "../../../shared/PartyDiscovery.model.js";
 
 // Only a validated, bounded draft crosses the worker boundary. Document tokens stay in main.
 const request = { userData: S.NonEmptyString, draft: AccountDraft };
@@ -22,7 +23,7 @@ const request = { userData: S.NonEmptyString, draft: AccountDraft };
  */
 export const Command = S.Union([
   S.Struct({ kind: S.Literal("preview"), ...request }),
-  S.Struct({ kind: S.Literal("commit"), ...request, ...Delta.fields }),
+  S.Struct({ kind: S.Literal("commit"), ...request, ...Delta.fields, review: S.optionalKey(ReviewCommit) }),
 ]);
 /**
  * An account preview or revision-checked commit accepted by the correction worker.
