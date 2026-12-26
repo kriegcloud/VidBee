@@ -12,6 +12,7 @@ import { useTranscriptConversation } from '@renderer/composition/TranscriptConve
 import { transcriptWidgetPorts } from '@renderer/composition/TranscriptWidgets'
 import { DesktopChromeContext, useTitleBar } from '@renderer/desktop-chrome'
 import { useCachedThumbnail } from '@renderer/hooks/use-cached-thumbnail'
+import { useDownloadRecord } from '@renderer/hooks/use-playback-source'
 import { plainTranslate } from '@renderer/lib/plain-translate'
 import { buildTranscriptPlaybackInput } from '@renderer/lib/transcript-playback-source'
 import { transcriptTabSearch } from '@renderer/lib/transcript-tab-search'
@@ -53,7 +54,7 @@ import { canLinkToParty } from '../pages/parties/PartyShortcuts.model'
 import { TranscriptPage } from '../pages/Transcript'
 import type { TranscriptInfoFields } from '../pages/TranscriptInfo.model'
 import type { TranscriptRouteProps } from '../pages/TranscriptRoute.props'
-import { type DownloadRecord, downloadRecordsAtom } from '../store/downloads'
+import type { DownloadRecord } from '../store/downloads'
 import {
   transcriptViewportPorts,
   useTranscriptActions,
@@ -218,15 +219,7 @@ const downloadFieldsForInfo = (
 }
 
 const useTranscriptDownload: TranscriptRouteProps['useDownload'] = (downloadId) => {
-  const records = useAtomValue(downloadRecordsAtom)
-  const download = useMemo(() => {
-    for (const record of records.values()) {
-      if (record.id === downloadId) {
-        return record
-      }
-    }
-    return null
-  }, [downloadId, records])
+  const download = useDownloadRecord(downloadId)
 
   return useMemo(
     () => ({
@@ -277,15 +270,8 @@ const sidePanelPorts = {
  * transcribe and opens the image detail instead.
  */
 const useIsSingleImage = (downloadId: string): boolean => {
-  const records = useAtomValue(downloadRecordsAtom)
-  return useMemo(() => {
-    for (const record of records.values()) {
-      if (record.id === downloadId) {
-        return opensImageDetail(record)
-      }
-    }
-    return false
-  }, [downloadId, records])
+  const record = useDownloadRecord(downloadId)
+  return record !== null && opensImageDetail(record)
 }
 
 /** Supply the existing playback and conversation views at the transcript route boundary. */

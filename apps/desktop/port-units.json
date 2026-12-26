@@ -2942,6 +2942,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-playback-source.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-bilingual-captions.ts",
       "partition": "strict",
       "capability": "9.3-transcription",
@@ -3477,6 +3483,12 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/store/agent-tasks.ts",
+      "partition": "legacy",
+      "capability": "9.4-ai",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/active-transcripts.ts",
       "partition": "legacy",
       "capability": "9.4-ai",
       "environments": ["web"]

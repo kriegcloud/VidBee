@@ -20,6 +20,12 @@ const playbackCuePausedAtom = atom((get) => {
   return get(playbackClockAtom).playing !== true
 })
 
+/** Only the playing item. Changes of other transcripts must not render the host and the bar. */
+const playingSnapshotAtom = atom((get) => {
+  const downloadId = get(playbackSessionAtom)?.downloadId
+  return downloadId ? get(transcriptMapAtom)[downloadId] : undefined
+})
+
 /**
  * Shared cues for the playing item. The host and the bar share this store entry.
  *
@@ -36,11 +42,10 @@ const playbackCuePausedAtom = atom((get) => {
 export const useTranscriptPlaybackCues = (): TranscriptSegmentView[] => {
   const session = useAtomValue(playbackSessionAtom)
   const paused = useAtomValue(playbackCuePausedAtom)
-  const transcriptMap = useAtomValue(transcriptMapAtom)
+  const snapshot = useAtomValue(playingSnapshotAtom)
   const cues = useAtomValue(playbackCueStateAtom)
   const sync = useSetAtom(syncPlaybackCuesAtom)
   const downloadId = session?.downloadId ?? null
-  const snapshot = downloadId ? transcriptMap[downloadId] : undefined
   const record = snapshot?.record
   const identity = playbackCueBodyKey(snapshot)
   const updatedAt = record?.updatedAt ?? 0
