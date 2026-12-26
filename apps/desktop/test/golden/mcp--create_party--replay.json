@@ -22,6 +22,7 @@
               "excluded": 0,
               "references": 0,
               "undoId": null,
+              "undoes": null,
               "gaps": [],
               "hasPortrait": false
             }
@@ -46,6 +47,7 @@
         "excluded": 0,
         "references": 0,
         "undoId": null,
+        "undoes": null,
         "gaps": [],
         "hasPortrait": false
       }
