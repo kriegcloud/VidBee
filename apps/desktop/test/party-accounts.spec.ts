@@ -1,8 +1,11 @@
 import { describe, expect, it } from '@effect/vitest'
 import {
   accountDraftUrls,
-  canApplyAccountPreview,
-  canPreviewAccountUrls
+  accountPreviewToken,
+  canPreviewAccountUrls,
+  isRefusedProfile,
+  savedWebsiteKey,
+  sortPastedAddresses
 } from '../src/renderer/src/pages/parties/PartyAccounts.model.js'
 import {
   historyPartyProfile,
@@ -10,7 +13,7 @@ import {
   subscriptionPartyProfile,
   validatePartyLinkSearch
 } from '../src/renderer/src/pages/parties/PartyShortcuts.model.js'
-import type { AccountDraft, AccountPreview, Profile } from '../src/shared/Parties.model.js'
+import type { Profile } from '../src/shared/Parties.model.js'
 
 const instagram = 'https://www.instagram.com/northline/'
 const holder = { id: 'other', name: 'Northline', kind: 'collective' } as const
@@ -25,21 +28,6 @@ const profile: Profile = {
   files: 2,
   posts: 1
 }
-const link: AccountDraft = { action: 'link', partyId: 'rei', urls: [instagram] }
-const preview: AccountPreview = {
-  token: 'preview',
-  revision: 3,
-  rows: [profile],
-  files: 2,
-  posts: 1,
-  uncertain: 1,
-  gained: 2,
-  existing: 0,
-  lost: 0,
-  retainedByAccount: 0,
-  retainedByAppearance: 0,
-  changes: 1
-}
 
 describe('Parties account controls', () => {
   it('keeps invalid URLs editable and respects the batch request bounds', () => {
@@ -49,36 +37,118 @@ describe('Parties account controls', () => {
     ])
     expect(canPreviewAccountUrls([])).toBe(false)
     expect(canPreviewAccountUrls([instagram, 'bad-address'])).toBe(true)
-    expect(canPreviewAccountUrls(['x'.repeat(2049)])).toBe(false)
     expect(canPreviewAccountUrls(Array.from({ length: 101 }, (_, index) => String(index)))).toBe(
       false
     )
   })
 
-  it('requires a fresh token and an explicit transfer for claims held by another party', () => {
-    const claimed = { ...preview, rows: [{ ...profile, state: 'claimed' as const, owner: holder }] }
-    expect(canApplyAccountPreview(link, preview, 2)).toBe(true)
-    expect(canApplyAccountPreview(link, preview, 3)).toBe(true)
-    expect(canApplyAccountPreview(link, preview, 4)).toBe(false)
-    expect(canApplyAccountPreview(link, { ...preview, token: null }, 3)).toBe(false)
-    expect(canApplyAccountPreview(link, claimed, 3)).toBe(false)
+  it('takes addresses out of a sentence without cutting a bracket of their own', () => {
     expect(
-      canApplyAccountPreview(
-        link,
-        {
-          ...claimed,
-          rows: [{ ...profile, state: 'duplicate', owner: holder }]
-        },
-        3
+      accountDraftUrls(
+        '(https://example.org/about), "https://example.org/a_(film)". <https://example.org/>;'
       )
-    ).toBe(false)
+    ).toEqual(['https://example.org/about', 'https://example.org/a_(film)', 'https://example.org/'])
+    expect(accountDraftUrls('(see https://example.org/a_(film)). https://example.org/a),')).toEqual(
+      ['see', 'https://example.org/a_(film)', 'https://example.org/a']
+    )
+    expect(accountDraftUrls('()) ")" ;')).toEqual([])
+    // Notices in Arabic isolate an address with these marks, and a copy takes them along.
+    expect(accountDraftUrls('\u200f\u2068https://example.org/\u2069')).toEqual([
+      'https://example.org/'
+    ])
+    // Text may follow the closing mark directly.
+    expect(accountDraftUrls('\u2068https://example.org/a\u2069。')).toEqual([
+      'https://example.org/a',
+      '。'
+    ])
     expect(
-      canApplyAccountPreview(
-        { action: 'transfer', partyId: 'rei', accountId: 'instagram:northline' },
-        claimed,
-        3
-      )
-    ).toBe(true)
+      accountDraftUrls('\u2068https://example.org/a\u2069、\u2068https://example.org/b\u2069')
+    ).toEqual(['https://example.org/a', 'https://example.org/b'])
+    // Chats end a line with a space of no width, and web pages break a long address with it.
+    expect(accountDraftUrls('https://example.org/\u200b')).toEqual(['https://example.org/'])
+    expect(accountDraftUrls('https://exam\u200bple.org/\u200babout')).toEqual([
+      'https://example.org/about'
+    ])
+    expect(accountDraftUrls(`https://example.org/a\u200b${instagram}`)).toEqual([
+      'https://example.org/a',
+      instagram
+    ])
+    expect(accountDraftUrls('(https://example.org/a_(film))')).toEqual([
+      'https://example.org/a_(film)'
+    ])
+  })
+
+  it('splits addresses that only a comma, a semicolon or a bar joins', () => {
+    for (const mark of [',', ';', '|', '、']) {
+      expect(accountDraftUrls(`https://example.org/a${mark}${instagram}`)).toEqual([
+        'https://example.org/a',
+        instagram
+      ])
+    }
+    // Empty cells of a table. Reading such a run once for each of its marks would block the window.
+    const cells = ','.repeat(200_000)
+    expect(accountDraftUrls(`https://example.org/a${cells}${instagram}${cells}`)).toEqual([
+      'https://example.org/a',
+      instagram
+    ])
+    for (const address of [
+      'https://example.org/a,b;c|d',
+      'https://web.archive.org/web/2020/https://example.org/'
+    ]) {
+      expect(accountDraftUrls(address)).toEqual([address])
+    }
+  })
+
+  it('sorts a mixed paste into accounts, websites and problems', () => {
+    const pasted = sortPastedAddresses([
+      'instagram.com/northline',
+      'www.imdb.com/name/nm0000001/?ref_=nv_sr_1',
+      'http://imdb.com/name/nm0000001',
+      'https://www.instagram.com/p/C123/',
+      'https://t.co/abc',
+      'not-an-address'
+    ])
+    expect(pasted.accounts).toEqual([{ input: 'instagram.com/northline', url: instagram }])
+    // Two spellings of one page are one website.
+    expect(pasted.websites).toHaveLength(1)
+    expect(pasted.websites[0].input).toBe('www.imdb.com/name/nm0000001/?ref_=nv_sr_1')
+    expect(savedWebsiteKey('https://imdb.com/name/nm0000001/')).toBe(pasted.websites[0].key)
+    expect(pasted.problems).toEqual([
+      { input: 'https://www.instagram.com/p/C123/', reason: 'post' },
+      { input: 'https://t.co/abc', reason: 'short' },
+      { input: 'not-an-address', reason: 'invalid' }
+    ])
+  })
+
+  it('lets one address that is too long block nothing', () => {
+    const long = `https://example.org/${'a'.repeat(2048)}`
+    const drafts = accountDraftUrls(`${instagram} ${long}`)
+    expect(canPreviewAccountUrls(drafts)).toBe(true)
+    expect(sortPastedAddresses(drafts)).toEqual({
+      accounts: [{ input: instagram, url: instagram }],
+      websites: [],
+      problems: [{ input: long, reason: 'invalid' }]
+    })
+  })
+
+  it('uses the token of a preview until the library is newer', () => {
+    const preview = { token: 'preview', revision: 3 }
+    expect(accountPreviewToken(preview, 2)).toBe('preview')
+    expect(accountPreviewToken(preview, 3)).toBe('preview')
+    expect(accountPreviewToken(preview, 4)).toBeNull()
+    expect(accountPreviewToken({ ...preview, token: null }, 3)).toBeNull()
+    expect(accountPreviewToken(undefined, 3)).toBeNull()
+  })
+
+  it('refuses only the rows that a link never takes', () => {
+    const own = { ...holder, id: 'rei' }
+    expect(isRefusedProfile(profile, 'rei')).toBe(false)
+    expect(isRefusedProfile({ state: 'claimed', owner: own }, 'rei')).toBe(false)
+    expect(isRefusedProfile({ state: 'duplicate', owner: null }, 'rei')).toBe(false)
+    expect(isRefusedProfile({ state: 'claimed', owner: holder }, 'rei')).toBe(true)
+    expect(isRefusedProfile({ state: 'duplicate', owner: holder }, 'rei')).toBe(true)
+    expect(isRefusedProfile({ state: 'ambiguous', owner: null }, 'rei')).toBe(true)
+    expect(isRefusedProfile({ state: 'invalid', owner: null }, 'rei')).toBe(true)
   })
 })
 

@@ -80,6 +80,10 @@ const calls: Record<string, readonly [string, unknown]> = {
     { partyId: 'p', action: 'link', urls: ['https://www.instagram.com/rei/'] }
   ],
   ApplyAccounts: ['apply_party_accounts', { token: 't' }],
+  Websites: ['list_party_websites', { partyId: 'p', limit: 10 }],
+  AddWebsites: ['add_party_websites', { partyId: 'p', urls: ['https://example.org/rei'] }],
+  RenameWebsite: ['rename_party_website', { partyId: 'p', id: 'w', label: 'Portfolio' }],
+  RemoveWebsite: ['remove_party_website', { partyId: 'p', id: 'w' }],
   Library: ['list_party_library', { partyId: 'p', kind: 'image' }],
   Appearances: ['list_party_appearances', { partyId: 'p' }],
   Mapped: ['list_party_mapped_posts', { partyId: 'p', missing: true }],

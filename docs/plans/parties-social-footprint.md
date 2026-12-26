@@ -267,6 +267,10 @@ the selected eligible subset enters the existing impact preview. A later
 conflict invalidates that preview and requires a fresh selection or preview.
 Transfers stay in the existing correction flow.
 
+The paste in **Manage accounts** follows this rule since
+[websites were added](party-library/15-party-websites.md#w1--build-websites-and-unblock-mixed-batches-together).
+The persistent offline review is still to be built.
+
 ### D4 · Reopening a rejection
 
 Benjamin chose “Reopen manually or on new identity evidence, showing exactly

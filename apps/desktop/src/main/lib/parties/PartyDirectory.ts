@@ -6,6 +6,7 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as Struct from "effect/Struct";
 import * as M from "../../../shared/Parties.model.js";
+import { classifyPartyAddress } from "../../../shared/PartyAddresses.model.js";
 import { parsePartyProfile, profileForAccount } from "../../../shared/PartySourceUrls.model.js";
 import { Account, accountQuery, gapQuery, pageMeta, showTile, visible, waitingMatch } from "./PartyEvidence.js";
 import { fail, key, TextId } from "./PartyStore.js";
@@ -70,6 +71,20 @@ const CorrectionRow = S.Struct({
   source_version: S.Int,
   target_version: S.NullOr(S.Int),
 });
+/** The supported profile at an address, however it was written. */
+const profileAt = (input: string): SourceProfile | null => {
+  const address = classifyPartyAddress(input);
+  return address.kind === "account" ? address.profile : null;
+};
+/**
+ * The part of a link draft that can be committed. An address that cannot be linked does not hold back the others. A saved
+ * footprint stays whole, and so does a draft in which nothing can be linked.
+ */
+const linkable = (draft: M.AccountDraft, rows: ReadonlyArray<M.Profile>): M.AccountDraft => {
+  if (draft.action !== "link" || draft.urls === undefined) return draft;
+  const urls = A.filter(draft.urls, (_, index) => rows[index]?.state === "unclaimed");
+  return urls.length === 0 || urls.length === draft.urls.length ? draft : { ...draft, urls };
+};
 const searchText = (text?: string) => Str.toLowerCase(Str.trim(text ?? ""));
 const unknownProfile = (url: string, profile: SourceProfile | null, standing: M.Profile["standing"]): M.Profile => ({
   standing,
@@ -294,9 +309,7 @@ export const makeDirectory = ({
       const standing = typeof item === "string" ? "live" : "historical";
       const url = typeof item === "string" ? item : "";
       const parsed =
-        typeof item === "string"
-          ? parsePartyProfile(Str.trim(item))
-          : profileForAccount({ site: item.site, account: item.handle });
+        typeof item === "string" ? profileAt(item) : profileForAccount({ site: item.site, account: item.handle });
       if (parsed === null) {
         const invalid = unknownProfile(url, null, standing);
         rows.push(typeof item === "string" ? invalid : { ...invalid, site: item.site, account: item.handle });
@@ -558,8 +571,10 @@ export const makeDirectory = ({
   const prepare = (input: M.AccountDraft) =>
     db.read(
       Effect.gen(function* () {
+        const whole = yield* impact(input);
+        const draft = linkable(input, whole.rows);
         const summary: M.AccountPreview = {
-          ...(yield* impact(input)),
+          ...(draft === input ? whole : { ...(yield* impact(draft)), rows: whole.rows }),
           revision: (yield* db.metadata).revision,
           token: null,
         };
@@ -577,7 +592,9 @@ export const makeDirectory = ({
     const { revision } = summary;
     if ((yield* db.metadata).revision !== revision) return yield* fail("stalePreview");
     const token =
-      summary.changes === 0 ? null : yield* session.preview(client, revision, { kind: "accounts", draft: input });
+      summary.changes === 0
+        ? null
+        : yield* session.preview(client, revision, { kind: "accounts", draft: linkable(input, summary.rows) });
     return { ...summary, token };
   });
   const endCollection = Effect.fnUntraced(function* (accountId: string) {
