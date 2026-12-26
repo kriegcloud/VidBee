@@ -18,7 +18,7 @@ export interface DiscoveryProps {
   generation: number
   busy: boolean
   run: (work: () => Promise<void>) => Promise<boolean>
-  onChanged: () => void
+  onChanged: (revision?: number) => void
   onPreview: (input: Request<'PreviewReview'>) => void
 }
 
@@ -305,13 +305,13 @@ export function ReviewItem({
     }
     void run(async () => {
       const client = await partyClient()
-      await client['Parties.DecideAccount']({
+      const result = await client['Parties.DecideAccount']({
         partyId,
         candidate,
         action,
         requestId: crypto.randomUUID()
       })
-      onChanged()
+      onChanged(result.revision)
     })
   }
   const preview = (action: Request<'PreviewReview'>['action']) => {
@@ -542,14 +542,14 @@ export function PartyDiscovery(props: DiscoveryProps) {
   }
   const onRun = (result: DiscoveryRun) => {
     navigate('run', result)
-    onChanged()
+    onChanged(result.revision)
   }
   const withdraw = (id: string) =>
     void run(async () => {
       const client = await partyClient()
-      await client['Parties.WithdrawDiscovery']({ partyId, runId: id })
+      const result = await client['Parties.WithdrawDiscovery']({ partyId, runId: id })
       setRemoving(undefined)
-      onChanged()
+      onChanged(result.revision)
     })
   return (
     <section aria-label={t('partyDiscovery.title')} className="party-discovery">

@@ -334,6 +334,25 @@ export async function measureJourney(u, run, observer, owned, {
       // Compile once to avoid creating a new navigation script on every visit.
       await u.evaluate((visible) => {
         const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+        // PartyPicture looks up a copy after layout. Count empty slots too, so
+        // that a missing picture cannot make a visit look faster.
+        const decodeTile = async (tile, start) => {
+          while (performance.now() - start < 5500) {
+            const image = tile.querySelector('img')
+            if (image?.currentSrc && image.complete) {
+              const source = image.src
+              try {
+                await image.decode()
+              } catch (error) {
+                // A smaller copy can replace the original during decode.
+                if (image.isConnected && image.src === source) throw error
+              }
+              if (image.isConnected && image.src === source && image.naturalWidth > 0) return
+            }
+            await frame()
+          }
+          throw Error('A visible gallery picture did not load')
+        }
         const visit = async (forward) => {
           const link = document.querySelector(visible)
           const start = performance.now()
@@ -345,14 +364,14 @@ export async function measureJourney(u, run, observer, owned, {
           }
           await frame()
           const presented = performance.now()
-          const images = [...document.querySelectorAll('.party-gallery img')].filter(image => {
-            const rect = image.getBoundingClientRect()
+          const tiles = [...document.querySelectorAll('.party-gallery .party-tile-media')].filter(tile => {
+            const rect = tile.getBoundingClientRect()
             return rect.top < innerHeight && rect.bottom > 0
           })
-          await Promise.all(images.map(image => image.decode()))
+          await Promise.all(tiles.map(tile => decodeTile(tile, start)))
           await frame()
           return { paint: presented - start, decoded: performance.now() - start,
-            thumbnails: images.length, sinceDocument: presented,
+            thumbnails: tiles.length, sinceDocument: presented,
             start: performance.timeOrigin + start, end: performance.timeOrigin + performance.now(),
             first: document.querySelector('.party-tile strong').textContent }
         }

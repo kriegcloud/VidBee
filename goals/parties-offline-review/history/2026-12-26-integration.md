@@ -379,6 +379,27 @@ Chromium 157 and FFmpeg 9.0.2 in an isolated filesystem and network
 namespace. This checks the historical recordings. The installed FFmpeg
 and the browser capture code are unchanged.
 
+## Integration with the runtime changes
+
+After [PR 111](https://github.com/kriegcloud/VidBee/pull/111), the source
+gate and 753 golden comparisons passed on `ea861c7b`. Two packaged runs
+exposed timing problems.
+
+- A version 17 library upgraded to 22, but one Defer click left no receipt.
+  A [renderer test](../../../apps/desktop/test/parties/PartyWorkspaceScreen.spec.mjs)
+  reproduced the disabled button when a status reply caught up with the
+  batch on screen. The account dialog now reports each committed revision
+  immediately. The test checks that a matching status after the paste and
+  after Defer leaves the batch alone. A newer revision still blocks action
+  until the replacement rows arrive.
+- The [gallery measurement](../../../scripts/desktop-foundation/packaged-parties-measure.mjs)
+  tried to decode images before the new thumbnail lookup had supplied a
+  source. It now waits for each visible tile, including empty slots, and
+  checks the decoded source again if a smaller copy replaces the original.
+  Against the same package, all 240 visits passed with 100,000 items and
+  250,000 observations. The 95th percentile for paint was 55.8 ms against
+  the unchanged 250 ms limit.
+
 ## Proof boundary
 
 Use the package's own parser files with the developer environment absent.

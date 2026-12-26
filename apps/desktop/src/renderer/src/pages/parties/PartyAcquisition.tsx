@@ -207,15 +207,15 @@ export function PartyJobProgress({
   useEffect(() => {
     if (seen.current !== result.revision) {
       seen.current = result.revision
-      onChanged()
+      onChanged(result.revision)
     }
   }, [onChanged, result.revision])
   const cancel = () =>
     void run(async () => {
       const client = await partyClient()
-      await client['Parties.CancelDiscoveryJob'](input)
+      const cancelled = await client['Parties.CancelDiscoveryJob'](input)
       status.retry()
-      onChanged()
+      onChanged(cancelled.revision)
     })
   return (
     <div className="party-review-evidence">

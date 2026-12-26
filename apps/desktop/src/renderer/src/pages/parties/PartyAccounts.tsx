@@ -52,7 +52,7 @@ interface PartyAccountsProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialUrl?: string
-  onChanged: () => void
+  onChanged: (revision?: number) => void
   revision: number
   /** The section shown first. A pasted link always starts at its own section. */
   initialSection?: Section
@@ -275,10 +275,10 @@ function AccountDialog({
     setNotice(undefined)
   }
 
-  const updateAfterCommit = () => {
+  const updateAfterCommit = (committedRevision?: number) => {
     setGeneration((value) => value + 1)
     websites.retry()
-    onChanged()
+    onChanged(committedRevision)
   }
 
   const token = accountPreviewToken(preview?.data, revision)
@@ -310,8 +310,8 @@ function AccountDialog({
       const client = await partyClient()
       if (token) {
         // Before the websites, because saving those makes the token stale.
-        await client['Parties.ApplyAccounts']({ token })
-        updateAfterCommit()
+        const result = await client['Parties.ApplyAccounts']({ token })
+        updateAfterCommit(result.revision)
       }
       setRequest(undefined)
       if (!addresses) {

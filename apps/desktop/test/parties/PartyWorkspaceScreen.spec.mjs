@@ -3482,22 +3482,38 @@ it.live('reviews a mixed paste offline, opens the evidence and applies only the 
       candidate: null
     }
     const repeat = { ...row, id: 'copy', position: 3, problem: 'duplicate', duplicateOf: 1 }
+    let revision = 1
+    let reported = { revision, pending: 0 }
+    client['Parties.Status'] = async () => reported
+    client['Parties.Refresh'] = async () => reported
+    client['Parties.Profiles'] = async () => page([], revision)
+    client['Parties.Websites'] = async () => page([], revision)
+    client['Parties.Library'] = async () => page(photos, revision)
+    client['Parties.DiscoverAccounts'] = vi.fn(async () => {
+      revision += 1
+      return { id: 'r', revision }
+    })
     client['Parties.DecideAccount'] = vi.fn(async () => {
       row.state = 'deferred'
       candidate.version++
-      return { revision: 2 }
+      revision += 1
+      return { revision }
     })
-    client['Parties.DiscoverAccounts'] = vi.fn(async () => ({ id: 'r' }))
-    client['Parties.ReviewAccounts'] = vi.fn(async ({ view }) =>
-      page(view === 'queue' ? [] : view === 'evidence' ? [row] : [row, invalid, repeat])
-    )
-    client['Parties.ReviewHistory'] = async () => page([])
+    let held
+    const batch = () => page([row, invalid, repeat], revision)
+    client['Parties.ReviewAccounts'] = vi.fn(async ({ view }) => {
+      if (view === 'run') {
+        return held?.promise ?? batch()
+      }
+      return page(view === 'queue' ? [] : [row], revision)
+    })
+    client['Parties.ReviewHistory'] = async () => page([], revision)
     client['Parties.PreviewReview'] = vi.fn(async () => ({
       rows: [{ ...row, state: 'unclaimed', owner: null, accountId: null, standing: 'live' }],
       changes: 1,
       files: 2,
       posts: 1,
-      revision: 1,
+      revision,
       token: 'selected',
       lost: 0,
       gained: 2,
@@ -3506,7 +3522,7 @@ it.live('reviews a mixed paste offline, opens the evidence and applies only the 
       retainedByAppearance: 0,
       uncertain: 0
     }))
-    client['Parties.ApplyAccounts'] = vi.fn(async () => ({ revision: 2 }))
+    client['Parties.ApplyAccounts'] = vi.fn(async () => ({ revision: revision + 1 }))
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
@@ -3532,6 +3548,30 @@ it.live('reviews a mixed paste offline, opens the evidence and applies only the 
       requestId: expect.any(String)
     })
     expect(document.querySelectorAll('.party-review-title input')).toHaveLength(1)
+    // Status can catch up between a button press and release. A batch already at that
+    // revision must stay interactive. A genuinely newer revision must block stale actions.
+    const report = async (pending) => {
+      reported = { revision, pending }
+      button(p.refresh).click()
+      await wait(() =>
+        expect(find('.party-index [role="status"]').textContent).toBe(
+          p.pendingCount_other.replace('{{count}}', String(pending))
+        )
+      )
+    }
+    const reads = () =>
+      client['Parties.ReviewAccounts'].mock.calls.filter(([q]) => q.view === 'run')
+    held = Promise.withResolvers()
+    await report(2)
+    expect(reads()).toHaveLength(1)
+    expect(button(d.defer).disabled).toBe(false)
+    revision += 1
+    await report(3)
+    await wait(() => expect(reads()).toHaveLength(2))
+    expect(button(d.defer).disabled).toBe(true)
+    held.resolve(batch())
+    held = undefined
+    await wait(() => expect(button(d.defer)?.disabled).toBe(false))
     button(d.why).click()
     await wait(() => expect(find('.party-review-evidence')?.textContent).toContain('profiles/1'))
     find('.party-review-title input').click()
@@ -3546,6 +3586,9 @@ it.live('reviews a mixed paste offline, opens the evidence and applies only the 
     })
     expect(find('.party-review-title input').checked).toBe(false)
     expect(button(`${a.previewLink} · 0`).disabled).toBe(true)
+    const readsAfterDefer = reads().length
+    await report(4)
+    expect(reads()).toHaveLength(readsAfterDefer)
     find('.party-review-title input').click()
     await wait(() => expect(button(`${a.previewLink} · 1`)?.disabled).toBe(false))
     button(`${a.previewLink} · 1`).click()
