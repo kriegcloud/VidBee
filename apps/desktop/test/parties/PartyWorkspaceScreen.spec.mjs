@@ -3690,8 +3690,11 @@ it.live(
       }
       const ref = { partyId: 'sharing', id: 's', version: 1 }
       let list = []
+      const refreshed = Promise.withResolvers()
       client['Parties.Connections'] = vi.fn(async () => page([fact, privateItem]))
-      client['Parties.FriendSelections'] = vi.fn(async () => list)
+      client['Parties.FriendSelections'] = vi.fn(async () =>
+        list[0]?.live ? refreshed.promise : list
+      )
       client['Parties.PreviewFriend'] = vi.fn(async () => ({
         token: 'preview',
         omitted: [],
@@ -3744,6 +3747,10 @@ it.live(
       button(d.startLive).click()
       await wait(() => expect(find('.party-connections').textContent).toContain(d.copied))
       expect(client['Parties.ConnectFriend']).toHaveBeenCalledExactlyOnceWith(ref)
+      // Copying can finish before the refreshed selection arrives.
+      expect(button(d.stopLive).disabled).toBe(true)
+      refreshed.resolve(list)
+      await wait(() => expect(button(d.stopLive)?.disabled).toBe(false))
       button(d.stopLive).click()
       await wait(() => expect(find('.party-connections').textContent).toContain(d.confirmStop))
       expect(client['Parties.StopFriend']).not.toHaveBeenCalled()

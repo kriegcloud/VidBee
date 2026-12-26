@@ -163,6 +163,53 @@ profiles and still requires the 27 additions of the Parties rail label.
 The two invalid profiles cannot reset. No frozen observations changed.
 Both the curation and folder pilot fixture checks passed with schema 22.
 
+## Gallery and sharing at scale
+
+The [store benchmark](../../../scripts/desktop-foundation/party-library-benchmark.mjs)
+with `--pager` used 100,000 items, 250,000 observations and 48 tiles per
+page. SQLite started the direct attribution lookup at the Party's claims.
+That let it read the entire account again for each tile. A read-only
+comparison on the synthetic database returned identical first and last
+pages with the lookup starting at each item's files.
+
+The [gallery query](../../../apps/desktop/src/main/lib/parties/PartyLibrary.ts)
+now uses `CROSS JOIN` to keep that order. The [query plan test](../../../apps/desktop/test/parties/PartyCounts.spec.mjs)
+failed before the change and now checks the actual page statement for
+file, observation and account lookups. The existing [attribution test](../../../apps/desktop/test/parties/PartyStore.spec.mjs)
+checks manual links, appearance answers and Unlink.
+
+The table shows the 95th percentile in milliseconds across 30 source
+requests per case on this workstation. These times exclude screen painting.
+
+| Read | Main at `832c6e35` | Before the query change | After the query change |
+| --- | ---: | ---: | ---: |
+| First page | 2,612.04 | 2,780.89 | 12.05 |
+| One account | 2,592.62 | 3,109.67 | 14.27 |
+| First page while reading a file | 2,751.34 | 2,948.72 | 13.41 |
+
+The packaged fixture on `832c6e35` stopped at schema 17 and expected 21.
+A private copy of the fixture applied that revision's missing migrations
+18 through 21 to the synthetic data. With the unchanged main package it
+recorded 60 of 240 visits before the 190-second worker deadline. The
+partial sample had a 3,002.9 ms paint time at the 95th percentile. The
+candidate uses the shared migration sequence and the original time limits.
+
+A separate disposable check used the same fixture size for Connections.
+The list counted 100,003 records. Two media pages held 96 distinct IDs.
+The first attempt used placeholder paths, which the exclusion check
+correctly refused. The second used three real synthetic PNGs with distinct
+embedded comments. FFmpeg re-encoded all three without those comments.
+A friend read the previews, an account and a name. Twenty reads took
+65.08 ms at the 95th percentile. Excluding one image left four records
+on the next read, changed the visible revision and reduced the owner
+list by one. Stopping the selection invalidated the credential.
+
+One repeat of the [workspace test](../../../apps/desktop/test/parties/PartyWorkspaceScreen.spec.mjs)
+clicked Stop as soon as the copy notice appeared. A refresh can still
+disable Stop at that point. The test now holds the refresh open, checks
+that the button is disabled and waits for it to become available before
+checking the separate confirmation.
+
 ## Proof boundary
 
 Use the package's own parser files with the developer environment absent.

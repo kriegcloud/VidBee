@@ -20,6 +20,7 @@ import * as S from 'effect/Schema'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makeEvidence } from '../../src/main/lib/parties/PartyEvidence.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
+import { makeLibrary } from '../../src/main/lib/parties/PartyLibrary.js'
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import {
   eighteenthSchema,
@@ -813,6 +814,40 @@ it.effect('counts the saved files of a post again when an earlier library is ope
       { account_id: 'a', saved: 1, coverage: 'partial' }
     ])
     expect(yield* upgraded.number('SELECT count(*) n FROM dirty_map')).toBe(0)
+  })
+)
+
+it.effect('checks direct attribution from the files on the gallery page', () =>
+  Effect.gen(function* () {
+    const { app, db, party, save } = yield* fixture()
+    const profile = x('quartz_demo')
+    const partyId = yield* party('Quartz', profile)
+    const file = yield* save('one.jpg', [{ profile }])
+    const issued = []
+    const library = makeLibrary({
+      ...app,
+      db: {
+        ...db,
+        rows: (row, sql, ...args) => {
+          issued.push([sql, args])
+          return db.rows(row, sql, ...args)
+        }
+      }
+    })
+    const page = yield* library.gallery(1, { partyId }, 'library')
+    expect(page.rows).toMatchObject([{ id: file.itemId, direct: true }])
+    const [sql, args] = issued.find(([text]) => text.includes('FROM gallery g'))
+    const plan = yield* db.rows(
+      S.Struct({ parent: S.Number, detail: S.String }),
+      `EXPLAIN QUERY PLAN ${sql}`,
+      ...args
+    )
+    // A claim-first lookup can visit every source of the account for every tile.
+    const claim = plan.find(({ detail }) => detail.startsWith('SEARCH c '))
+    const lookup = plan.filter(({ parent }) => parent === claim.parent)
+    expect(lookup[0].detail).toContain('occurrence_item (item_id=?)')
+    expect(lookup[1].detail).toContain('observed_file (occurrence_id=?')
+    expect(claim.detail).toContain('account_id=?')
   })
 )
 
