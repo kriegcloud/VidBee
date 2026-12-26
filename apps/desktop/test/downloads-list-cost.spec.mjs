@@ -144,10 +144,25 @@ it('formats dates in the language of the app, with one shared formatter', () => 
   now.mockReturnValue(1_060_001)
   formatDateTime(date, 'en')
   expect(make).toHaveBeenCalledTimes(1)
+  const offset = new Date().getTimezoneOffset()
+  vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(offset + 60)
+  formatDateTime(date, 'en')
+  formatDateTime(date, 'en')
+  expect(make).toHaveBeenCalledTimes(2)
 
   const invalid = new Date(Number.POSITIVE_INFINITY)
   expect(formatRowDate(invalid, 'en')).toBe('Invalid Date')
   expect(() => formatDateTime(invalid, 'en')).toThrow(RangeError)
+})
+
+it('formats the first date of all without a language', async () => {
+  vi.resetModules()
+  const fresh = await import('../../../packages/ui/src/lib/format-date-time')
+  const options = { dateStyle: 'medium', timeStyle: 'short' }
+  const date = new Date(2026, 1, 3, 14, 5)
+  expect(fresh.formatDateTime(date, undefined)).toBe(
+    new Intl.DateTimeFormat(undefined, options).format(date)
+  )
 })
 
 it('checks a cached picture by its first bytes and still drops a wrong one', async () => {
