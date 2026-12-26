@@ -241,3 +241,109 @@ it("a direct link to a media file can be downloaded, and a page without media sa
     assert.deepEqual(asked, format ? [format] : []);
   }
 }, 180_000);
+
+it("a look at the other tab keeps the chosen quality and frame rate", async () => {
+  const https = { protocol: "https", filesize: 1000 };
+  const picture = (format_id: string, ext: string, vcodec: string, height: number, fps: number) => ({
+    ...https,
+    format_id,
+    ext,
+    vcodec,
+    height,
+    fps,
+    acodec: "none",
+    video_ext: ext,
+  });
+  const sound = (format_id: string, ext: string, acodec: string, tbr: number) => ({
+    ...https,
+    format_id,
+    ext,
+    acodec,
+    tbr,
+    vcodec: "none",
+    video_ext: "none",
+  });
+  const formats = [
+    picture("137", "mp4", "avc1.640028", 1080, 30),
+    picture("298", "mp4", "avc1.4d4020", 720, 60),
+    picture("135", "mp4", "avc1.4d401e", 480, 30),
+    picture("247", "webm", "vp9", 720, 30),
+    picture("244", "webm", "vp9", 480, 30),
+    sound("140", "m4a", "mp4a.40.2", 128),
+    sound("139", "m4a", "mp4a.40.5", 48),
+    sound("251", "webm", "opus", 140),
+    sound("249", "webm", "opus", 50),
+  ];
+  const videoButton = "download.downloadVideo";
+  const audioButton = "download.downloadAudio";
+  const cases = [
+    { steps: ["135", "audio", "video"], action: videoButton, format: "135" },
+    { steps: ["60", "audio", "video"], action: videoButton, format: "298" },
+    { steps: ["webm", "244", "audio", "video"], action: videoButton, format: "244" },
+    { steps: ["audio", "139", "video", "audio"], action: audioButton, format: "139" },
+    { steps: ["webm", "audio", "249", "video", "audio"], action: audioButton, format: "249" },
+  ];
+  for (const { steps, action, format } of cases) {
+    const asked: string[] = [];
+    const answers = {
+      "download.getVideoInfoWithCommand": { info: { id: "clip", title: "clip", formats }, ytDlpCommand: "yt-dlp" },
+      "download.startDownload": (_id: string, options: { format: string }) => {
+        asked.push(options.format);
+        return true;
+      },
+    };
+    await mountDialog(answers, {}, async (document) => {
+      await openPopover(document);
+      await type(addressField(document), video);
+      await settle(() => button(document, "download.fetch").click());
+      const filters = document.querySelector<HTMLButtonElement>('button[aria-label="advancedOptions.title"]');
+      assert.ok(filters, "filters");
+      await settle(() => filters.click());
+      for (const step of steps) {
+        const choice = document.querySelector<HTMLButtonElement>(`button[data-value="${step}"]`);
+        assert.ok(choice, `missing choice ${step}`);
+        await settle(() => choice.click());
+      }
+      await settle(() => button(document, action).click());
+    });
+    assert.deepEqual(
+      asked.map((selector) => selector.split(/[+/]/)[0]),
+      [format],
+      steps.join(" → ")
+    );
+  }
+}, 180_000);
+
+it("nothing can be downloaded from a tab without formats", async () => {
+  const info = {
+    id: "clip",
+    title: "clip",
+    formats: [
+      { format_id: "18", ext: "mp4", vcodec: "avc1.42001E", acodec: "mp4a.40.2", video_ext: "mp4", protocol: "https" },
+    ],
+  };
+  await mountDialog({ "download.getVideoInfoWithCommand": { info, ytDlpCommand: "yt-dlp" } }, {}, async (document) => {
+    await openPopover(document);
+    await type(addressField(document), video);
+    await settle(() => button(document, "download.fetch").click());
+    assert.equal(button(document, "download.downloadVideo").disabled, false);
+    await settle(() => document.querySelector<HTMLButtonElement>('button[data-value="audio"]')?.click());
+    assert.match(document.body.textContent ?? "", /download\.linkHasNoAudio/);
+    assert.equal(button(document, "download.downloadAudio").disabled, true);
+    await settle(() => document.querySelector<HTMLButtonElement>('button[data-value="video"]')?.click());
+    assert.equal(button(document, "download.downloadVideo").disabled, false);
+  });
+}, 180_000);
+
+it("a link to a gallery closes the field when its download started, and keeps the link when not", async () => {
+  const pin = "https://www.pinterest.com/pin/123456789/";
+  for (const started of [true, false]) {
+    await mountDialog({ "download.startDownload": started }, {}, async (document) => {
+      await openPopover(document);
+      await type(addressField(document), pin);
+      await settle(() => button(document, "download.fetch").click());
+      assert.equal(popoverOpen(document), !started);
+      if (!started) assert.equal(addressField(document).value, pin);
+    });
+  }
+}, 180_000);

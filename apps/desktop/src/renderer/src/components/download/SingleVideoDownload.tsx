@@ -47,6 +47,8 @@ export interface SingleVideoState {
   selectedContainer?: string
   selectedCodec?: string
   selectedFps?: string
+  /** The filters leave no format to choose, although one was selected before. */
+  nothingListed?: boolean
 }
 
 interface SingleVideoDownloadProps {
@@ -69,7 +71,9 @@ interface FormatListProps {
   type: 'video' | 'audio'
   codec?: string
   selectedFormat: string
+  nothingListed: boolean
   onFormatChange: (formatId: string) => void
+  onNothingListedChange: (nothingListed: boolean) => void
 }
 
 /** Render the selectable quality list for the current container/codec filters. */
@@ -79,7 +83,9 @@ const FormatList = ({
   type,
   codec,
   selectedFormat,
-  onFormatChange
+  nothingListed,
+  onFormatChange,
+  onNothingListedChange
 }: FormatListProps) => {
   const { t } = useTranslation()
   const [settings] = useAtom(settingsAtom)
@@ -121,18 +127,19 @@ const FormatList = ({
 
   const list = type === 'video' ? videoFormats : audioFormats
 
-  const nothingToSelect = list?.length === 0
+  // Without a selected format Download is off anyway.
+  const hidesSelection = list ? list.length === 0 && selectedFormat !== '' : undefined
   useEffect(() => {
-    // Keep Download off while no format is listed.
-    if (nothingToSelect && selectedFormat) {
-      onFormatChange('')
+    // The list is also empty for a moment after a change of the tab, so the selection stays.
+    if (hidesSelection !== undefined && hidesSelection !== nothingListed) {
+      onNothingListedChange(hidesSelection)
     }
-  }, [nothingToSelect, onFormatChange, selectedFormat])
+  }, [hidesSelection, nothingListed, onNothingListedChange])
 
   if (!list) {
     return null
   }
-  if (nothingToSelect) {
+  if (list.length === 0) {
     return (
       <p className="px-2.5 py-2 text-muted-foreground text-xs" role="status">
         {emptyText}
@@ -276,20 +283,22 @@ export function SingleVideoDownload({
     [formatsByCodec, activeTab]
   )
 
-  useEffect(
-    () =>
-      singleVideoScheduleFps({
-        framerates,
-        selectedFps,
-        activeTab,
-        onStateChange,
-        schedule: (callback) => {
-          const timer = setTimeout(callback, 0)
-          return () => clearTimeout(timer)
-        }
-      }),
-    [framerates, selectedFps, activeTab, onStateChange]
-  )
+  useEffect(() => {
+    if (selectedContainer && !containers.includes(selectedContainer)) {
+      // Left over from the other tab. The frame rates are known once the container has changed.
+      return
+    }
+    return singleVideoScheduleFps({
+      framerates,
+      selectedFps,
+      activeTab,
+      onStateChange,
+      schedule: (callback) => {
+        const timer = setTimeout(callback, 0)
+        return () => clearTimeout(timer)
+      }
+    })
+  }, [containers, framerates, selectedContainer, selectedFps, activeTab, onStateChange])
 
   const filteredFormats = useMemo(
     () => singleVideoFilteredFormats({ formatsByCodec, selectedFps, activeTab }),
@@ -499,6 +508,7 @@ export function SingleVideoDownload({
               codec={selectedCodec}
               emptyText={emptyText}
               formats={filteredFormats}
+              nothingListed={state.nothingListed ?? false}
               onFormatChange={(formatId) =>
                 onStateChange(
                   activeTab === 'video'
@@ -506,6 +516,7 @@ export function SingleVideoDownload({
                     : { selectedAudioFormat: formatId }
                 )
               }
+              onNothingListedChange={(nothingListed) => onStateChange({ nothingListed })}
               selectedFormat={
                 activeTab === 'video' ? state.selectedVideoFormat : state.selectedAudioFormat
               }

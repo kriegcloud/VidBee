@@ -1455,7 +1455,7 @@ export function DownloadDialog({
                 videoInfo || loading ? (
                   !loading && videoInfo ? (
                     <Button
-                      disabled={loading || !selectedSingleFormat}
+                      disabled={loading || singleVideoState.nothingListed || !selectedSingleFormat}
                       onClick={handleSingleVideoDownload}
                     >
                       {singleVideoState.activeTab === 'video'

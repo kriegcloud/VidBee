@@ -224,7 +224,7 @@ export const useAddUrlInteraction = ({
         isThreadsUrl(trimmedUrl) ||
         isPinterestUrl(trimmedUrl)
       ) {
-        await onOneClickDownload(trimmedUrl)
+        await submitOneClickUrls([trimmedUrl])
         return
       }
 
@@ -267,7 +267,6 @@ export const useAddUrlInteraction = ({
       isPlaylistBusy,
       onEmptyUrl,
       onInvalidUrl,
-      onOneClickDownload,
       onParseSocial,
       onParseCollection,
       onParseProfile,
