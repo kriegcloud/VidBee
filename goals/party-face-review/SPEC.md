@@ -2,7 +2,7 @@
 type: Goal
 title: Review faces across VidBee Parties
 description: Review and correct batches of local face detections and verify each person’s appearances.
-status: active
+status: done
 from: explorations/party-face-review
 carriedFrom: goals/party-face-recognition
 ---
@@ -29,7 +29,9 @@ Keep existing local recognition, conservative matching, ingestion, deep scans an
 - [x] A4. Ignore a selected subset, restart, find only that subset under Ignored and restore one then several. Verify a new detection of the same guest still surfaces. PartyFaces.spec.mjs distinguishes Ignore, temporary exclusion and wrong-person rejection. Check upgrade, recognition off/on, file removal and face-data deletion with preserved parties and confirmed file verdicts.
 - [x] A5. On a person, switch between confirmed appearances and suggestions, identify approved examples, open a photo and seek to separated matched moments in one long video. Return to the same queue and context without silently selecting new results. Verify keyboard access, focus return and accessible counts in the desktop screen tests.
 - [x] A6. Confirm only selected files, approve examples separately, reject a lookalike and correct the last supporting face. Exercise keep and return-to-review in bulk. Verify unconfirmed files do not become eligible for curation through assignment, Ignore or restoration.
-- [ ] A7. Run the repository checks in [PLAN](PLAN.md) and replay A1–A6 in an isolated packaged Linux desktop using real local images and video plus deterministic fixtures for boundary cases. Record build, inputs, observed results and remaining limits in goal history without private media.
+- [x] A7. Run the repository checks in [PLAN](PLAN.md) and replay A1–A6 in an isolated packaged Linux desktop using real local images and video plus deterministic fixtures for boundary cases. Record build, inputs, observed results and remaining limits in goal history without private media.
+
+See the [Linux validation and installation record](history/2026-12-26-validation.md).
 
 ## Decisions
 
