@@ -8,6 +8,7 @@ import { monitorEventLoopDelay, performance, PerformanceObserver } from 'node:pe
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { crc32 } from 'node:zlib'
+import { migrate } from './packaged-parties-schema.mjs'
 
 // Run inside the launcher's private mount namespace. Put the media on its
 // disposable tmpfs and keep SQLite on the same volume as the synthetic profiles.
@@ -22,7 +23,7 @@ async function seed() {
   const { DatabaseSync } = await import('node:sqlite')
   const { tsImport } = await import('tsx/esm/api')
   const schema = await tsImport('../../apps/desktop/src/main/lib/parties/PartySchema.ts', import.meta.url)
-  const { initialSchema, secondSchema, thirdSchema, rebuildAccounts, rebuildDirty } = schema
+  const { rebuildAccounts, rebuildDirty } = schema
   const { physicalStamp } = await tsImport('../../apps/desktop/src/main/lib/parties/PartyFilesNode.ts', import.meta.url)
   const media = mkdtempSync('/tmp/party-stills-')
   const sample = readFileSync('../main/media/A-stage.png')
@@ -39,7 +40,7 @@ async function seed() {
   const db = new DatabaseSync('userdata/parties.db')
   try {
     db.exec('PRAGMA foreign_keys=ON; BEGIN')
-    for (const ddl of [...initialSchema, ...secondSchema, ...thirdSchema]) db.exec(ddl)
+    migrate(db, schema, 0, 3)
     db.exec(`
       INSERT INTO party VALUES('large','Northline Archive','collective','perf');
       INSERT INTO account(id,site,handle,url) VALUES('project','x','archive','https://x.com/archive');
@@ -71,64 +72,8 @@ async function seed() {
     // Preserve the legacy v3/v4 seeds for reproducing earlier measurements.
     const version = process.argv[3] === '--schema-current' ? schema.schemaVersion :
       process.argv[3] === '--schema-v4' ? 4 : 3
-    if (version >= 4) {
-      assert(Array.isArray(schema.fourthSchema))
-      for (const ddl of schema.fourthSchema) db.exec(ddl)
-    }
-    if (version >= 5) {
-      assert(Array.isArray(schema.fifthSchema))
-      for (const ddl of schema.fifthSchema) db.exec(ddl)
-    }
-    if (version >= 6) {
-      assert(Array.isArray(schema.sixthSchema))
-      for (const ddl of schema.sixthSchema) db.exec(ddl)
-    }
-    if (version >= 7) {
-      assert(Array.isArray(schema.seventhSchema))
-      for (const ddl of schema.seventhSchema) db.exec(ddl)
-    }
-    if (version >= 8) {
-      assert(Array.isArray(schema.eighthSchema))
-      for (const ddl of schema.eighthSchema) db.exec(ddl)
-    }
-    if (version >= 9) {
-      assert(Array.isArray(schema.ninthSchema))
-      for (const ddl of schema.ninthSchema) db.exec(ddl)
-    }
-    if (version >= 10) {
-      assert(Array.isArray(schema.tenthSchema))
-      for (const ddl of schema.tenthSchema) db.exec(ddl)
-    }
-    if (version >= 11) {
-      assert(Array.isArray(schema.eleventhSchema))
-      for (const ddl of schema.eleventhSchema) db.exec(ddl)
-    }
-    if (version >= 12) {
-      assert(Array.isArray(schema.twelfthSchema))
-      for (const ddl of schema.twelfthSchema) db.exec(ddl)
-    }
-    if (version >= 13) {
-      assert(Array.isArray(schema.thirteenthSchema))
-      for (const ddl of schema.thirteenthSchema) db.exec(ddl)
-    }
-    if (version >= 14) {
-      assert(Array.isArray(schema.fourteenthSchema))
-      for (const ddl of schema.fourteenthSchema) db.exec(ddl)
-    }
-    if (version >= 15) {
-      assert(Array.isArray(schema.fifteenthSchema))
-      for (const ddl of schema.fifteenthSchema) db.exec(ddl)
-    }
-    if (version >= 16) {
-      assert(Array.isArray(schema.sixteenthSchema))
-      for (const ddl of schema.sixteenthSchema) db.exec(ddl)
-    }
-    if (version >= 17) {
-      assert(Array.isArray(schema.seventeenthSchema))
-      for (const ddl of schema.seventeenthSchema) db.exec(ddl)
-    }
+    migrate(db, schema, 3, version)
     db.exec('COMMIT')
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, version)
     assert.equal(db.prepare('SELECT count(*) n FROM gallery').get().n, 100000)
     assert.equal(db.prepare('PRAGMA quick_check').get().quick_check, 'ok')
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])

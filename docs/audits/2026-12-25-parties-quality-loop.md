@@ -99,6 +99,11 @@ Two reds of `test:golden` had other causes:
   nothing left the machine. The run now tells Brave not to look up its own names. The audit allows no
   additional name.
 
+Then #90 and #92 reached `main`, and the packaged `curation` journey stopped before it started the app.
+Its fixture named the schema versions one by one up to 17, and the app opens version 19. The fixture of
+the measuring run had the same kind of list. Both now take the migrations from the app's own schema
+module, and a test that runs with every change fails if a version has none.
+
 A last pull request corrects all of these. It changes no application code and has the receipts of the
 complete gate.
 
