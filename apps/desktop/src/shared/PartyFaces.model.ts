@@ -24,7 +24,7 @@ const seconds = S.Finite.check(S.isGreaterThanOrEqualTo(0)).pipe(
  *
  * ```ts
  * import { FaceQueue } from "./PartyFaces.model.js"
- * export const isHistory = (queue: typeof FaceQueue.Type) => queue === "confirmed" || queue === "references"
+ * export const isHistory = (queue: FaceQueue) => queue === "confirmed" || queue === "references"
  * ```
  *
  * @category models
@@ -157,7 +157,7 @@ export type FaceRow = typeof FaceRow.Type;
  *
  * ```ts
  * import { FaceReason } from "./PartyFaces.model.js"
- * export const affectsEveryFile = (reason: typeof FaceReason.Type) => reason === "engine"
+ * export const affectsEveryFile = (reason: FaceReason) => reason === "engine"
  * ```
  *
  * @category models
