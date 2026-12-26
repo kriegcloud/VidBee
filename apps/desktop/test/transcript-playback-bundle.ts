@@ -632,7 +632,7 @@ export const loadBaseVideoJsReaders = async (): Promise<Record<string, (...args:
 const fakeVideoJsStubCjs = `
 const React = require("react");
 const push = (label) => globalThis.__videoJsTrace?.push(label);
-exports.VideoPlayer = exports.AudioPlayer = exports.I18nProvider = ({ children }) => children;
+exports.VideoPlayer = exports.AudioPlayer = ({ children }) => children;
 exports.VideoSkin = exports.AudioSkin = ({ children }) => React.createElement("div", {}, children);
 exports.Video = exports.Audio = ({ children }) => React.createElement("div", {}, children);
 exports.usePlayer = (selector) => {
@@ -640,6 +640,7 @@ exports.usePlayer = (selector) => {
   return selector ? selector(state) : state;
 };
 exports.useMedia = () => globalThis.__activeMedia ?? {};
+exports.I18nProvider = ({ children }) => children;
 `;
 
 const componentStubs: Record<string, string> = {
