@@ -99,7 +99,7 @@ const scenario = (report, props, test) =>
         pending: 0,
         completed: 5,
         failed: 0,
-        total: 7,
+        total: report.rows?.length ?? rows.length,
         totalFiles: 6,
         rows,
         revision: 9,
@@ -531,5 +531,19 @@ it.live('keeps source focus and selected evidence when checking person history',
     escapeDialog()
     await wait(() => expect(document.activeElement).toBe(source))
     expect(get('select').checked).toBe(true)
+  })
+)
+
+it.live('keeps an edited group empty after the host invalidates its membership', () =>
+  scenario({ rows: mixed }, {}, async ({ state, edits }) => {
+    await click('exclude', page)
+    await wait(() => expect(get('included').textContent).toContain('11 faces'))
+    state.revision += 1
+    state.rows = [...mixed, face('later')]
+    await click('scan', page)
+    await wait(() => expect(get('notice').textContent).toContain('partyFaces.stale'))
+    expect(get('assign').disabled).toBe(true)
+    expect(all('select').some((box) => box.checked)).toBe(false)
+    expect(edits()).toEqual([{ action: 'scan', revision: 10 }])
   })
 )

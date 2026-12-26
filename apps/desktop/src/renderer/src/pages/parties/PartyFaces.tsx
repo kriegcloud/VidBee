@@ -123,7 +123,7 @@ function useFaces({ partyId, name, revision }: FacesProps, unnamedOnly: boolean,
     // Never mix rows from two snapshots in the same review batch.
     const report = await read(0)
     const rows = [...report.rows]
-    let more = report.rows.length === pageSize
+    let more = report.rows.length === pageSize && report.total > rows.length
     for (let page = 1; more && page < pages.current.count; page += 1) {
       if (!active()) {
         throw PartyFailure.make({ code: 'cancelled' })
@@ -133,7 +133,7 @@ function useFaces({ partyId, name, revision }: FacesProps, unnamedOnly: boolean,
         throw PartyFailure.make({ code: 'staleCursor' })
       }
       rows.push(...next.rows)
-      more = next.rows.length === pageSize
+      more = next.rows.length === pageSize && report.total > rows.length
     }
     let known =
       names.current.revision === revision ? names.current.known : HashMap.empty<string, string>()
@@ -201,10 +201,12 @@ function FacesPanel(props: FacesProps) {
       selectionRevision.current !== undefined &&
       selectionRevision.current !== report.revision
     ) {
-      resetSelection()
+      // Preserve the explicitly edited state so a stale draft cannot revert to naming everyone.
+      setChecked(HashSet.empty())
+      selectionRevision.current = undefined
       setNotice({ text: t('partyFaces.stale') })
     }
-  }, [report, t, resetSelection])
+  }, [report, t])
   const scanning = report?.enabled === true && !report.paused && report.pending > 0
 
   useEffect(() => {
