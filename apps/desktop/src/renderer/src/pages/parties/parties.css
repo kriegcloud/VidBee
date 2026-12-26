@@ -2267,15 +2267,19 @@ button.party-link-option {
 .party-face-workspace[data-off="false"] .party-face-results {
   grid-area: 1 / 2 / 3 / 3;
 }
+.party-face-workspace .party-face-controls {
+  font-size: 0.8125rem;
+  gap: 0.5rem;
+}
+.party-face-scope button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
 .party-face-workspace[data-off="false"] .party-face-controls {
   min-block-size: 0;
   overflow-y: auto;
   padding: 0.5rem 1rem 1rem 0;
   border-inline-end: 1px solid var(--party-line);
-}
-.party-face-workspace .party-face-controls {
-  font-size: 0.8125rem;
-  gap: 0.5rem;
 }
 .party-face-settings summary,
 .party-face-video summary {

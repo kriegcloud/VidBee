@@ -418,11 +418,11 @@ function FacesPanel(props: FacesProps) {
                 {rows.length > 0 && (
                   <div className="party-row">
                     <Button
+                      aria-disabled={selected.length === rows.length || undefined}
                       data-testid="faces-select-loaded"
-                      disabled={
-                        locked || rows.length > batchLimit || selected.length === rows.length
-                      }
+                      disabled={locked || rows.length > batchLimit}
                       onClick={() =>
+                        selected.length !== rows.length &&
                         change(
                           groups.map((g) => g.key),
                           [],
@@ -435,9 +435,11 @@ function FacesPanel(props: FacesProps) {
                       {t('partyFaces.selectLoaded')}
                     </Button>
                     <Button
+                      aria-disabled={selected.length === 0 || undefined}
                       data-testid="faces-clear"
-                      disabled={locked || selected.length === 0}
+                      disabled={locked}
                       onClick={() =>
+                        selected.length > 0 &&
                         change(
                           groups.map((g) => g.key),
                           rows.map((row) => row.id),
@@ -829,6 +831,7 @@ function FaceGroupSection({
         </h3>
         <label className="party-check">
           <input
+            aria-label={`${t('partyFaces.selectAll')} · ${title}`}
             checked={selected.length === faces.length}
             data-testid="faces-select-all"
             disabled={busy || faces.length > batchLimit}
@@ -845,6 +848,7 @@ function FaceGroupSection({
           </span>
           {edited && (
             <Button
+              aria-label={`${t('partyFaces.reset')} · ${title}`}
               data-testid="faces-reset"
               disabled={busy || faces.length > batchLimit}
               onClick={() => onReplace(idsOf(faces))}

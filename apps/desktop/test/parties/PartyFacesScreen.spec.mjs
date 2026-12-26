@@ -605,6 +605,15 @@ it.live(
             3
           )
         }
+        expect(get('select-loaded').getAttribute('aria-disabled')).toBe('true')
+        get('clear').focus()
+        await click('clear', page)
+        await wait(() => expect(get('clear').getAttribute('aria-disabled')).toBe('true'))
+        expect(document.activeElement).toBe(get('clear'))
+        get('select-loaded').focus()
+        await click('select-loaded', page)
+        await wait(() => expect(get('select-loaded').getAttribute('aria-disabled')).toBe('true'))
+        expect(document.activeElement).toBe(get('select-loaded'))
         await click('queue-unassigned', page)
         await wait(() =>
           expect(get('counts')?.textContent).toContain('partyFaces.selected · 0 faces 0 files')
