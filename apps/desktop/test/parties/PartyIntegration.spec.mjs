@@ -2332,6 +2332,55 @@ it.effect(
     )
 )
 
+it.effect('C10 keeps the entries of a waiting list through a pause, a cancel and a shutdown', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const delivered = []
+      const names = ['listener_a', 'listener_b', 'listener_c']
+      const f = yield* fixture(({ id }) =>
+        Stream.fromIterable(names).pipe(
+          Stream.map((handle) => ({ type: 'follow', account: { handle, native: null } })),
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.andThen(
+                Effect.sync(() => delivered.push(id)),
+                Effect.never
+              )
+            )
+          )
+        )
+      )
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        await refresh(call)
+        await link(call, partyId, [instagram])
+        const [{ accountId }] = await call('ResolveAccounts', { urls: [instagram] })
+        const collect = (requestId) =>
+          call('Collect', { partyId, accountId, requestId, listings: ['followers'] })
+        const run = async (id) =>
+          (await call('Collections', { partyId })).rows.find((row) => row.id === id)
+        await collect('paused')
+        await eventually(async () =>
+          expect(await run(delivered[0])).toMatchObject({ count: 3, status: 'running' })
+        )
+        await call('CancelCollection', { partyId, id: delivered[0] })
+        await collect('cancelled')
+        await eventually(() => expect(delivered).toHaveLength(2))
+        await call('CancelCollection', { partyId, id: delivered[1] })
+        expect(await run(delivered[1])).toMatchObject({ count: 3, status: 'cancelled' })
+        await collect('stopped')
+        await eventually(() => expect(delivered).toHaveLength(3))
+        await f.restart()
+        await settled(call)
+        expect(await run(delivered[2])).toMatchObject({ count: 3, status: 'partial' })
+      })
+    })
+  )
+)
+
 it.effect(
   'C11 a restriction stops remaining listings on the site, including a queued comment job',
   () =>

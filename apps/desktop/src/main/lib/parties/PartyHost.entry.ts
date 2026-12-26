@@ -428,11 +428,21 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         const job = yield* read((app) => app.collections.start(next.id));
         let ended = false;
         yield* Stream.runForEach(port.read(job), (event) =>
-          read((app) => app.collections.receive(job, event)).pipe(
+          read((app) => app.collections.add(job, event)).pipe(
             Effect.tap(() =>
               Effect.sync(() => {
                 ended = event.type === "end";
               })
+            )
+          )
+        ).pipe(
+          // Save a group that is still open while the reader waits for its site.
+          Effect.raceFirst(
+            Effect.forever(
+              Effect.andThen(
+                Effect.sleep(250),
+                Effect.suspend(() => read((app) => app.collections.flush))
+              )
             )
           )
         );
@@ -468,6 +478,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     runningId = undefined;
     enqueued = false;
     if (active !== undefined) yield* Fiber.interrupt(active);
+    if (services !== undefined) yield* services.collections.flush.pipe(Effect.ignore);
   });
   const collect = (input: Request<"Collect">) =>
     desktop.collection === undefined
@@ -724,6 +735,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       "applyAccounts",
       Effect.gen(function* () {
         const app = yield* acquire;
+        // Unlinking an account ends its listing.
+        yield* app.collections.flush.pipe(Effect.ignore);
         const result = yield* app.directory.apply(client, token, desktop.changes?.commit);
         yield* refreshFolders(app.db);
         const id = runningId;
