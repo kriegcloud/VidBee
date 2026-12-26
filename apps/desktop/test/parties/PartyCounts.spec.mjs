@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -17,6 +18,7 @@ import * as HashSet from 'effect/HashSet'
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
+import * as TestClock from 'effect/testing/TestClock'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makeEvidence } from '../../src/main/lib/parties/PartyEvidence.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
@@ -44,6 +46,10 @@ import {
   twelfthSchema
 } from '../../src/main/lib/parties/PartySchema.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import {
+  partySourceInventory,
+  recentPartySourceIndex
+} from '../../src/main/lib/parties/PartySources.driver.js'
 import * as M from '../../src/shared/Parties.model.js'
 
 const instagram = (account) => ({
@@ -1045,5 +1051,53 @@ it.live('a scan looks again only at files whose record differs from what it saw'
     ).toEqual([{ path: away.path, state: 'unavailable' }])
     // A drive that is away leaves the scan incomplete.
     expect((yield* db.metadata).partial).toBe(1)
+  })
+)
+
+it.effect('reads unchanged maps only once a minute and notices a file of the same size', () =>
+  Effect.gen(function* () {
+    const { root, files, map } = yield* fixture()
+    const load = recentPartySourceIndex({ userData: root, inspect: files.inspect })
+    const posts = (index) => partySourceInventory({ index }).posts.map(({ post }) => post)
+    const save = (id) =>
+      map(x('quartz_demo'), { media: 'complete' }, 'quartz_demo', [
+        {
+          id,
+          url: `https://x.com/quartz_demo/status/${id}`,
+          author: 'quartz_demo',
+          images: 1,
+          videos: 0
+        }
+      ])
+    save('123')
+    const first = yield* load
+    expect(posts(first)).toEqual(['123'])
+    expect(yield* load).toBe(first)
+    save('456')
+    const second = yield* load
+    expect(posts(second)).toEqual(['456'])
+    // Each use starts the minute again.
+    yield* TestClock.adjust('40 seconds')
+    expect(yield* load).toBe(second)
+    yield* TestClock.adjust('40 seconds')
+    expect(yield* load).toBe(second)
+    yield* TestClock.adjust('61 seconds')
+    expect(yield* load).not.toBe(second)
+    // Every scan reports a file that it cannot read, and tries it again.
+    const issues = [{ kind: 'inventory', reference: 'social-profiles/quartz_demo.json' }]
+    const path = join(root, issues[0].reference)
+    chmodSync(path, 0o000)
+    const blocked = yield* load
+    expect(blocked.issues).toEqual(issues)
+    const again = yield* load
+    expect(again).not.toBe(blocked)
+    expect(again.issues).toEqual(issues)
+    chmodSync(path, 0o600)
+    expect(posts(yield* load)).toEqual(['456'])
+    // A broken file stays reported while its content is the same.
+    writeFileSync(path, '{')
+    const broken = yield* load
+    expect(yield* load).toBe(broken)
+    expect(broken.issues).toEqual(issues)
   })
 )

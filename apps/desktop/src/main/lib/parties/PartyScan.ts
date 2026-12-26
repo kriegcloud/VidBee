@@ -9,7 +9,7 @@ import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import { queueFaces } from "./PartyFaces.js";
 import { findFile } from "./PartyMedia.js";
-import { loadPartySourceIndex, matchPartySourceTasks, partySourceInventory } from "./PartySources.driver.js";
+import { matchPartySourceTasks, partySourceInventory, recentPartySourceIndex } from "./PartySources.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { PartyFailure, Portrait } from "../../../shared/Parties.model.js";
 import type { SourceIssue, SourcePost, SourceProfile } from "../../../shared/PartySources.model.js";
@@ -487,7 +487,7 @@ const savePictures = Effect.fnUntraced(function* ({ picture, services }: ScanInp
  * @since 0.0.0
  */
 export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
-  const { services, userData, queue } = input;
+  const { files, services, userData, queue } = input;
   const { evidence, media } = services;
   if (queue !== undefined) {
     yield* reconcilePending(services, queue);
@@ -495,7 +495,7 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
     yield* services.links.settle({ get: queue.get, thorough: true });
   }
   const knownProfiles = yield* evidence.known;
-  const index = yield* loadPartySourceIndex({ userData, knownProfiles });
+  const index = yield* recentPartySourceIndex({ userData, inspect: files.inspect, knownProfiles });
   const inventory = partySourceInventory({ index });
   // Compare first. Almost every scan finds the same maps, and one import statement per post takes seconds.
   const current = yield* evidence.known;
