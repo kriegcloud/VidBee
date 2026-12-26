@@ -386,7 +386,6 @@
     "goHome": "Aller à l'accueil",
     "reload": "Recharger l'application",
     "copyReport": "Copier le rapport d'erreur",
-    "copied": "Copié !",
     "copySuccess": "Rapport d'erreur copié dans le presse-papiers",
     "copyFailed": "Échec de la copie du rapport d'erreur",
     "showDetails": "Afficher les détails",
@@ -1236,7 +1235,7 @@
       "skillUpdatedAt": "Mis à jour le {{date}}",
       "trySkill": "Essayer",
       "skillShowInTranscript": "Afficher dans la barre latérale de la transcription",
-      "skillShowInTranscriptDescription": "Afficher cette compétence comme raccourci dans la barre latérale de la transcription. Son utilisation dans le chat et son exécution automatique se règlent séparément.",
+      "skillShowInTranscriptDescription": "Afficher ce Skill comme raccourci dans la barre latérale de la transcription. Son utilisation dans le chat et son exécution automatique se règlent séparément.",
       "skillAutoRun": "Exécution automatique",
       "skillAutoRunDescription": "Exécuter automatiquement une fois le téléchargement terminé et la transcription prête. Ce Skill reste toujours utilisable manuellement dans le chat.",
       "suggestedUsage": "Suggestions d’utilisation",
@@ -1283,8 +1282,8 @@
         }
       },
       "deletePrompt": "Supprimer le Skill",
-      "deletePromptTitle": "Effacer {{name}} ?",
-      "deletePromptDescription": "La compétence et tous ses fichiers seront supprimés de cet ordinateur. Cette action est irréversible.",
+      "deletePromptTitle": "Supprimer {{name}} ?",
+      "deletePromptDescription": "Le Skill et tous ses fichiers seront supprimés de cet ordinateur. Cette action est irréversible.",
       "restorePresets": "Restaurer les défauts",
       "presets": {
         "cliproxy": "CLIProxyAPI",
@@ -1775,7 +1774,7 @@
     "loading": "Chargement des abonnements…",
     "loadFailed": "Impossible de charger vos abonnements.",
     "removeTitle": "Supprimer « {{name}} » ?",
-    "removeDescription": "La liste des éléments trouvés pour cet abonnement est également supprimée. Les fichiers téléchargés restent sur le disque.",
+    "removeDescription": "La liste des éléments trouvés pour cet abonnement est également supprimée. Ses téléchargements encore en attente ou en cours sont annulés. Les fichiers téléchargés restent sur le disque.",
     "removeConfirm": "Supprimer l’abonnement",
     "empty": "Aucun abonnement pour l'instant. \nAjoutez vos chaînes préférées pour lancer le téléchargement automatique.",
     "edit": {

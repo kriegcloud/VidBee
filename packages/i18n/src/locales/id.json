@@ -377,7 +377,6 @@
     "goHome": "Ke beranda",
     "reload": "Muat ulang aplikasi",
     "copyReport": "Salin laporan kesalahan",
-    "copied": "Tersalin!",
     "copySuccess": "Laporan kesalahan disalin ke papan klip",
     "copyFailed": "Gagal menyalin laporan kesalahan",
     "showDetails": "Tampilkan detail",
@@ -389,7 +388,7 @@
     "helpText": "Jika kesalahan ini terus terjadi, silakan salin laporan kesalahan di atas dan bagikan dengan tim dukungan. Informasi kontak dapat ditemukan di halaman Tentang."
   },
   "errors": {
-    "batchRequiresOneClick": "Aktifkan Unduh Sekali Klik untuk menambahkan beberapa tautan sekaligus",
+    "batchRequiresOneClick": "Aktifkan Unduh Satu Klik untuk menambahkan beberapa tautan sekaligus",
     "clickToCopy": "Klik untuk menyalin detail",
     "clipboardEmpty": "Clipboard kosong",
     "desktopConnectionLost": "Koneksi ke aplikasi desktop terputus. Muat ulang jendela ini untuk terhubung kembali.",
@@ -843,7 +842,7 @@
     "cookiesFileInvalidSqlite": "Ini adalah basis data cookie browser (SQLite), bukan cookies.txt hasil ekspor berformat Netscape. Ekspor cookie sebagai file teks lalu coba lagi.",
     "cookiesFileInvalidFormat": "File yang dipilih bukan cookies.txt berformat Netscape. Ekspor cookie sebagai file teks (misalnya dengan ekstensi \"Get cookies.txt\") lalu coba lagi.",
     "cookiesFileInvalidNotFound": "File cookie yang dipilih tidak dapat dibuka. Pilih file lain.",
-    "clearCookiesFile": "Kosongkan",
+    "clearCookiesFile": "Hapus pilihan",
     "cookiesHelpTitle": "Menggunakan cookie",
     "cookiesHelpBrowser": "Pilih browser Anda di atas untuk menggunakan kembali sesi masuk secara otomatis.",
     "cookiesHelpFile": "Ekspor file cookie Netscape (lihat FAQ yt-dlp) dan pilih di sini saat diperlukan.",
@@ -864,7 +863,7 @@
     },
     "configFile": "Gunakan file konfigurasi",
     "configFileDescription": "File konfigurasi khusus untuk yt-dlp",
-    "clearConfigFile": "Kosongkan",
+    "clearConfigFile": "Hapus pilihan",
     "dark": "Gelap",
     "description": "Konfigurasikan preferensi unduhan dan pengaturan aplikasi Anda",
     "directorySelectError": "Gagal memilih direktori",
@@ -1240,7 +1239,7 @@
         }
       },
       "deletePrompt": "Hapus Skill",
-      "deletePromptTitle": "Hapus skill {{name}}?",
+      "deletePromptTitle": "Hapus Skill {{name}}?",
       "deletePromptDescription": "Skill dan semua filenya akan dihapus dari komputer ini. Tindakan ini tidak dapat dibatalkan.",
       "restorePresets": "Pulihkan bawaan",
       "presets": {
@@ -1730,7 +1729,7 @@
     "loading": "Memuat langganan…",
     "loadFailed": "Langganan Anda tidak dapat dimuat.",
     "removeTitle": "Hapus “{{name}}”?",
-    "removeDescription": "Daftar item yang ditemukan untuk langganan ini juga dihapus. File yang sudah diunduh tetap ada di disk.",
+    "removeDescription": "Daftar item yang ditemukan untuk langganan ini juga dihapus. Unduhan langganan ini yang masih menunggu atau berjalan dibatalkan. File yang sudah diunduh tetap ada di disk.",
     "removeConfirm": "Hapus langganan",
     "empty": "Belum ada berlangganan. Tambahkan saluran favorit Anda untuk mulai mengunduh otomatis.",
     "edit": {

@@ -28,6 +28,15 @@ const decodeSteps = S.decodeUnknownEffect(
     transcript: S.Struct({ promptSolutions: TranslationDictionary }),
   })
 );
+const decodeNames = S.decodeUnknownEffect(
+  S.Struct({
+    about: S.Struct({ title: S.String }),
+    error: S.Struct({ helpText: S.String }),
+    errors: S.Struct({ batchRequiresOneClick: S.String }),
+    settings: S.Struct({ title: S.String, cookiesTab: S.String, oneClickDownload: S.String }),
+    socialMedia: S.Struct({ tiktokSignIn: S.Struct({ missing: S.String }) }),
+  })
+);
 const Cancel = S.Struct({ cancel: S.String });
 const decodeAnswers = S.decodeUnknownEffect(
   S.Struct({
@@ -156,6 +165,26 @@ describe("i18n models", () => {
         const steps = A.filter(textValues(transcript.promptSolutions), (step) => /[→←]/u.test(step));
         const named = A.filter(steps, (step) => A.some(paths, (path) => Str.includes(path)(step)));
         expect({ code, steps: steps.length, named }).toEqual({ code, steps: 7, named: steps });
+      }
+    })
+  );
+  it.effect(
+    "repeats the name of a page or a setting as it stands there",
+    Effect.fnUntraced(function* () {
+      for (const [code, { translation }] of R.toEntries(translationResources)) {
+        const { about, error, errors, settings, socialMedia } = yield* decodeNames(translation);
+        // Russian puts each name into quotation marks of its own.
+        const hint = Str.replaceAll(/[«»]/gu, "")(socialMedia.tiktokSignIn.missing);
+        const found = {
+          about: Str.includes(about.title)(error.helpText),
+          cookies: A.some(["→", "←"], (arrow) =>
+            Str.includes(`${settings.title} ${arrow} ${settings.cookiesTab}`)(hint)
+          ),
+          oneClick: Str.includes(Str.toLowerCase(settings.oneClickDownload))(
+            Str.toLowerCase(errors.batchRequiresOneClick)
+          ),
+        };
+        expect({ code, ...found }).toEqual({ code, about: true, cookies: true, oneClick: true });
       }
     })
   );

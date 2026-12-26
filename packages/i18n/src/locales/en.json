@@ -377,7 +377,6 @@
     "goHome": "Go Home",
     "reload": "Reload App",
     "copyReport": "Copy Error Report",
-    "copied": "Copied!",
     "copySuccess": "Error report copied to clipboard",
     "copyFailed": "Failed to copy error report",
     "showDetails": "Show Details",
@@ -1730,7 +1729,7 @@
     "loading": "Loading subscriptions…",
     "loadFailed": "Your subscriptions could not be loaded.",
     "removeTitle": "Remove “{{name}}”?",
-    "removeDescription": "The list of items found for this subscription is deleted too. Downloaded files stay on disk.",
+    "removeDescription": "The list of items found for this subscription is deleted too. Its downloads that are still waiting or running are cancelled. Downloaded files stay on disk.",
     "removeConfirm": "Remove subscription",
     "empty": "No subscriptions yet. Add your favorite channels to start auto-downloading.",
     "edit": {

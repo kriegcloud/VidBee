@@ -377,7 +377,6 @@
     "goHome": "Zur Startseite",
     "reload": "App neu laden",
     "copyReport": "Fehlerbericht kopieren",
-    "copied": "Kopiert!",
     "copySuccess": "Fehlerbericht in die Zwischenablage kopiert",
     "copyFailed": "Fehlerbericht konnte nicht kopiert werden",
     "showDetails": "Details anzeigen",
@@ -1730,7 +1729,7 @@
     "loading": "Abonnements werden geladen …",
     "loadFailed": "Abonnements konnten nicht geladen werden.",
     "removeTitle": "„{{name}}“ entfernen?",
-    "removeDescription": "Die Liste der gefundenen Beiträge dieses Abonnements wird ebenfalls gelöscht. Heruntergeladene Dateien bleiben auf der Festplatte.",
+    "removeDescription": "Die Liste der gefundenen Beiträge dieses Abonnements wird ebenfalls gelöscht. Downloads des Abonnements, die noch warten oder laufen, werden abgebrochen. Heruntergeladene Dateien bleiben auf der Festplatte.",
     "removeConfirm": "Abonnement entfernen",
     "empty": "Noch keine Abonnements. Fügen Sie Ihre Lieblingskanäle hinzu, um mit dem automatischen Download zu beginnen.",
     "edit": {

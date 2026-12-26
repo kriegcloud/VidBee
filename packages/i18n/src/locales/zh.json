@@ -377,7 +377,6 @@
     "goHome": "返回首页",
     "reload": "重新加载应用",
     "copyReport": "复制错误报告",
-    "copied": "已复制！",
     "copySuccess": "错误报告已复制到剪贴板",
     "copyFailed": "复制错误报告失败",
     "showDetails": "显示详情",
@@ -1328,8 +1327,8 @@
         }
       },
       "deletePrompt": "删除 Skill",
-      "deletePromptTitle": "删除技能“{{name}}”？",
-      "deletePromptDescription": "将从此电脑删除该技能及其所有文件。此操作无法撤销。",
+      "deletePromptTitle": "删除 Skill“{{name}}”？",
+      "deletePromptDescription": "将从此电脑删除该 Skill 及其所有文件。此操作无法撤销。",
       "restorePresets": "恢复默认",
       "presets": {
         "cliproxy": "CLIProxyAPI",
@@ -1730,7 +1729,7 @@
     "loading": "正在加载订阅…",
     "loadFailed": "无法加载订阅。",
     "removeTitle": "要移除“{{name}}”吗？",
-    "removeDescription": "为此订阅找到的项目列表也会被删除。已下载的文件会保留在磁盘上。",
+    "removeDescription": "为此订阅找到的项目列表也会被删除。此订阅仍在等待或进行中的下载会被取消。已下载的文件会保留在磁盘上。",
     "removeConfirm": "移除订阅",
     "empty": "还没有订阅。\n添加你喜爱的频道以开始自动下载。",
     "edit": {

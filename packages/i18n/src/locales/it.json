@@ -386,7 +386,6 @@
     "goHome": "Vai alla home",
     "reload": "Ricarica app",
     "copyReport": "Copia rapporto errore",
-    "copied": "Copiato!",
     "copySuccess": "Rapporto di errore copiato negli appunti",
     "copyFailed": "Impossibile copiare il rapporto di errore",
     "showDetails": "Mostra dettagli",
@@ -1284,7 +1283,7 @@
       },
       "deletePrompt": "Elimina Skill",
       "deletePromptTitle": "Eliminare {{name}}?",
-      "deletePromptDescription": "La skill e tutti i suoi file verranno eliminati da questo computer. L’operazione non può essere annullata.",
+      "deletePromptDescription": "Lo Skill e tutti i suoi file verranno eliminati da questo computer. L’operazione non può essere annullata.",
       "restorePresets": "Ripristina predefiniti",
       "presets": {
         "cliproxy": "CLIProxyAPI",
@@ -1775,7 +1774,7 @@
     "loading": "Caricamento degli abbonamenti…",
     "loadFailed": "Impossibile caricare gli abbonamenti.",
     "removeTitle": "Rimuovere “{{name}}”?",
-    "removeDescription": "Viene eliminato anche l’elenco degli elementi trovati per questo abbonamento. I file scaricati restano sul disco.",
+    "removeDescription": "Viene eliminato anche l’elenco degli elementi trovati per questo abbonamento. I suoi download ancora in attesa o in corso vengono annullati. I file scaricati restano sul disco.",
     "removeConfirm": "Rimuovi abbonamento",
     "empty": "Nessun abbonamento ancora. \nAggiungi i tuoi canali preferiti per avviare il download automatico.",
     "edit": {

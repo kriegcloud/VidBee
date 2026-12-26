@@ -377,7 +377,6 @@
     "goHome": "ホームへ",
     "reload": "アプリを再読み込み",
     "copyReport": "エラーレポートをコピー",
-    "copied": "コピーしました！",
     "copySuccess": "エラーレポートをクリップボードにコピーしました",
     "copyFailed": "エラーレポートのコピーに失敗しました",
     "showDetails": "詳細を表示",
@@ -386,7 +385,7 @@
     "componentStack": "コンポーネントスタック",
     "noStackTrace": "利用可能なスタックトレースはありません",
     "fullReport": "完全なエラーレポート",
-    "helpText": "このエラーが続く場合は、上記のエラーレポートをコピーしてサポートチームに共有してください。連絡先は「概要」ページにあります。"
+    "helpText": "このエラーが続く場合は、上記のエラーレポートをコピーしてサポートチームに共有してください。連絡先は「について」ページにあります。"
   },
   "errors": {
     "batchRequiresOneClick": "複数のリンクをまとめて追加するには、ワンクリックダウンロードをオンにしてください",
@@ -840,16 +839,16 @@
     "browserForCookiesProfileInvalidEmpty": "選択したブラウザのプロファイルパスを入力してください。",
     "cookiesFile": "Cookie ファイル",
     "cookiesFileDescription": "認証のためにロードする Netscape 形式の Cookie ファイル",
-    "cookiesFileInvalidSqlite": "これはブラウザの Cookies データベース（SQLite）であり、エクスポートされた Netscape 形式の cookies.txt ではありません。Cookie をテキスト形式でエクスポートしてから再試行してください。",
+    "cookiesFileInvalidSqlite": "これはブラウザの Cookie データベース（SQLite）であり、エクスポートされた Netscape 形式の cookies.txt ではありません。Cookie をテキスト形式でエクスポートしてから再試行してください。",
     "cookiesFileInvalidFormat": "選択されたファイルは Netscape 形式の cookies.txt ではありません。\"Get cookies.txt\" などの拡張機能で Cookie をテキストファイルとしてエクスポートしてからやり直してください。",
-    "cookiesFileInvalidNotFound": "選択した Cookies ファイルを開けませんでした。別のファイルを選んでください。",
+    "cookiesFileInvalidNotFound": "選択した Cookie ファイルを開けませんでした。別のファイルを選んでください。",
     "clearCookiesFile": "選択を解除",
-    "cookiesHelpTitle": "Cookies の使用",
+    "cookiesHelpTitle": "Cookie の使用",
     "cookiesHelpBrowser": "サインイン セッションを自動的に再利用するには、上記のブラウザーを選択してください。",
     "cookiesHelpFile": "Netscape Cookie ファイルをエクスポートし (yt-dlp FAQ を参照)、必要に応じてここで選択します。",
     "cookiesGuideTitle": "使い方の案内が必要ですか？",
     "cookiesGuideDescription": "VidBeepでクッキーを使う手順を確認できます",
-    "cookiesGuideLink": "Cookies ガイドを開く",
+    "cookiesGuideLink": "Cookie ガイドを開く",
     "openLinkError": "リンクを開けませんでした",
     "browserOptions": {
       "brave": "Brave",
@@ -1193,7 +1192,7 @@
       "skillUpdatedAt": "更新日：{{date}}",
       "trySkill": "試してみる",
       "skillShowInTranscript": "文字起こしのサイドバーに表示",
-      "skillShowInTranscriptDescription": "このスキルのショートカットを文字起こしのサイドバーに表示します。チャットでの利用と自動実行は個別に設定されます。",
+      "skillShowInTranscriptDescription": "この Skill のショートカットを文字起こしのサイドバーに表示します。チャットでの利用と自動実行は個別に設定されます。",
       "skillAutoRun": "自動実行",
       "skillAutoRunDescription": "ダウンロードが完了し、文字起こしが準備できたら自動実行します。チャットではいつでもこの Skill を手動で使用できます。",
       "suggestedUsage": "おすすめの使い方",
@@ -1240,8 +1239,8 @@
         }
       },
       "deletePrompt": "Skill を削除",
-      "deletePromptTitle": "スキル「{{name}}」を削除しますか？",
-      "deletePromptDescription": "このスキルとそのすべてのファイルをこのコンピューターから削除します。元に戻すことはできません。",
+      "deletePromptTitle": "Skill「{{name}}」を削除しますか？",
+      "deletePromptDescription": "この Skill とそのすべてのファイルをこのコンピューターから削除します。元に戻すことはできません。",
       "restorePresets": "デフォルトに戻す",
       "presets": {
         "cliproxy": "CLIProxyAPI",
@@ -1730,7 +1729,7 @@
     "loading": "サブスクリプションを読み込んでいます…",
     "loadFailed": "サブスクリプションを読み込めませんでした。",
     "removeTitle": "「{{name}}」を削除しますか？",
-    "removeDescription": "この購読で見つかった項目の一覧も削除されます。ダウンロード済みのファイルはディスクに残ります。",
+    "removeDescription": "この購読で見つかった項目の一覧も削除されます。この購読の待機中または実行中のダウンロードはキャンセルされます。ダウンロード済みのファイルはディスクに残ります。",
     "removeConfirm": "購読を削除",
     "empty": "まだ購読はありません。\nお気に入りのチャンネルを追加して自動ダウンロードを開始します。",
     "edit": {

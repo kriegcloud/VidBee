@@ -386,7 +386,6 @@
     "goHome": "Ir para a página inicial",
     "reload": "Recarregar aplicativo",
     "copyReport": "Copiar relatório de erro",
-    "copied": "Copiado!",
     "copySuccess": "Relatório de erro copiado para a área de transferência",
     "copyFailed": "Falha ao copiar o relatório de erro",
     "showDetails": "Mostrar detalhes",
@@ -398,7 +397,7 @@
     "helpText": "Se esse erro persistir, copie o relatório de erro acima e compartilhe com a equipe de suporte. Você pode encontrar as informações de contato na página Sobre."
   },
   "errors": {
-    "batchRequiresOneClick": "Ative o download com um clique para adicionar vários links de uma vez",
+    "batchRequiresOneClick": "Ative o Download de Um Clique para adicionar vários links de uma vez",
     "clickToCopy": "Clique para copiar detalhes",
     "clipboardEmpty": "Área de transferência vazia",
     "desktopConnectionLost": "A ligação à aplicação de computador foi perdida. Recarregue esta janela para voltar a ligar.",
@@ -1236,7 +1235,7 @@
       "skillUpdatedAt": "Atualizado em {{date}}",
       "trySkill": "Experimentar",
       "skillShowInTranscript": "Mostrar na barra lateral da transcrição",
-      "skillShowInTranscriptDescription": "Mostra esta habilidade como atalho na barra lateral da transcrição. O uso no chat e a execução automática são controlados separadamente.",
+      "skillShowInTranscriptDescription": "Mostra este Skill como atalho na barra lateral da transcrição. O uso no chat e a execução automática são controlados separadamente.",
       "skillAutoRun": "Execução automática",
       "skillAutoRunDescription": "Executar automaticamente quando o download terminar e a transcrição estiver pronta. Este Skill pode ser usado manualmente no chat a qualquer momento.",
       "suggestedUsage": "Sugestões de uso",
@@ -1284,7 +1283,7 @@
       },
       "deletePrompt": "Excluir Skill",
       "deletePromptTitle": "Excluir {{name}}?",
-      "deletePromptDescription": "A habilidade e todos os seus arquivos serão excluídos deste computador. Não é possível desfazer.",
+      "deletePromptDescription": "O Skill e todos os seus arquivos serão excluídos deste computador. Não é possível desfazer.",
       "restorePresets": "Restaurar padrões",
       "presets": {
         "cliproxy": "CLIProxyAPI",
@@ -1775,7 +1774,7 @@
     "loading": "Carregando assinaturas…",
     "loadFailed": "Não foi possível carregar suas assinaturas.",
     "removeTitle": "Remover “{{name}}”?",
-    "removeDescription": "A lista de itens encontrados desta assinatura também é apagada. Os arquivos baixados continuam no disco.",
+    "removeDescription": "A lista de itens encontrados desta assinatura também é apagada. Os downloads dela ainda em espera ou em andamento são cancelados. Os arquivos baixados continuam no disco.",
     "removeConfirm": "Remover assinatura",
     "empty": "Ainda não há assinaturas. \nAdicione seus canais favoritos para iniciar o download automático.",
     "edit": {
