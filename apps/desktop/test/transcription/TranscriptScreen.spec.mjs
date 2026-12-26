@@ -240,7 +240,17 @@ it.live(
             sourceKind: 'asr'
           }
         })
-        const loaded = (updatedAt, text) => {
+        const line = (id, text, sortIndex) => ({
+          id,
+          startMs: sortIndex * 100,
+          endMs: (sortIndex + 1) * 100,
+          text,
+          speakerId: null,
+          confidence: null,
+          words: [],
+          sortIndex
+        })
+        const loaded = (updatedAt, ...texts) => {
           const value = compact(updatedAt)
           return {
             ...value,
@@ -251,18 +261,9 @@ it.live(
               supersededAt: null,
               sourceFilePath: null,
               speakers: [],
-              segments: [
-                {
-                  id: 's',
-                  startMs: 0,
-                  endMs: 100,
-                  text,
-                  speakerId: null,
-                  confidence: null,
-                  words: [],
-                  sortIndex: 0
-                }
-              ]
+              segments: A.map(texts, (text, index) =>
+                line(index === 0 ? 's' : `s${index}`, text, index)
+              )
             }
           }
         }
@@ -450,6 +451,103 @@ it.live(
           .reply(completion({ value: [{ startMs: 0, endMs: 100, text: 'Subtítulo anterior' }] }))
         yield* tick
         expect(secondaryCaption()).toBe('Subtítulo nuevo')
+
+        // A text that could not be saved lives only in its editor, so no other line opens over it.
+        const sent = (tag) => {
+          let total = 0
+          while (count(tag, total + 1)) {
+            total += 1
+          }
+          return total
+        }
+        const change = Effect.fnUntraced(function* (sequence, ...texts) {
+          const asked = sent('Transcript.GetDetail')
+          changes.observe(token, sequence, { kind: 'updated', value: compact(sequence) })
+          yield* until(() => count('Transcript.GetDetail', asked + 1), 'changed captions requested')
+          world
+            .request('Transcript.GetDetail', asked)
+            .reply(completion({ value: loaded(sequence, ...texts) }))
+          yield* until(() => caption() === texts.join(', '), 'changed captions shown')
+        })
+        const refuse = (tag, index) =>
+          world.request(tag, index).reply({
+            exit: {
+              _tag: 'Failure',
+              error: TranscriptOperationError.make({
+                operation: 'updateSegment',
+                legacyName: 'Error',
+                message: 'edit failed'
+              })
+            },
+            cuts: []
+          })
+        const row = (id) => host.querySelector(`[data-segment-id="${id}"]`)
+        const press = (key) =>
+          editor().dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }))
+        const chooseInMenu = Effect.fnUntraced(function* (id, label, whileOpen = Effect.void) {
+          row(id).dispatchEvent(
+            new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+          )
+          const item = () =>
+            Array.from(document.querySelectorAll('[role="menuitem"]')).find(
+              (entry) => entry.textContent === label
+            )
+          yield* until(() => item() !== undefined, `caption menu with ${label}`)
+          yield* whileOpen
+          item().click()
+          yield* until(() => menu() === null, 'caption menu closed again')
+          yield* tick
+        })
+        yield* change(4, 'Fresh B body', 'Next line')
+        yield* openEditor()
+        yield* commit('Unsaved caption edit')
+        yield* until(() => count('Transcript.UpdateSegment', 3), 'third edit dispatched')
+        refuse('Transcript.UpdateSegment', 2)
+        yield* until(() => editor()?.disabled === false, 'caption editor open after a failure')
+        for (const [index, label] of [
+          en.transcript.captionEdit,
+          en.transcript.captionInsertAfter
+        ].entries()) {
+          // The menu takes the focus, which tries the save again.
+          const retryFails = Effect.gen(function* () {
+            yield* until(() => count('Transcript.UpdateSegment', index + 4), 'edit tried again')
+            refuse('Transcript.UpdateSegment', index + 3)
+            yield* until(() => editor()?.disabled === false, 'editor open after another failure')
+          })
+          yield* chooseInMenu('s1', label, retryFails)
+          expect(row('s').contains(editor())).toBe(true)
+          expect(editor().value).toBe('Unsaved caption edit')
+          expect(document.activeElement).toBe(editor())
+        }
+        expect(sent('Transcript.InsertSegment')).toBe(0)
+        press('Escape')
+        yield* until(() => editor() === null, 'failed edit dropped by Escape')
+        expect(sent('Transcript.UpdateSegment')).toBe(5)
+
+        // Escape removes a new line that is still empty. When that fails, the editor stays usable.
+        yield* chooseInMenu('s1', en.transcript.captionInsertAfter)
+        yield* until(() => count('Transcript.InsertSegment'), 'insert dispatched')
+        yield* change(5, 'Fresh B body', 'Next line', '')
+        world.request('Transcript.InsertSegment').reply(
+          completion({
+            value: { segmentId: 's2', snapshot: loaded(5, 'Fresh B body', 'Next line', '') }
+          })
+        )
+        yield* until(() => row('s2')?.contains(editor()) === true, 'editor in the new line')
+        press('Escape')
+        yield* until(() => count('Transcript.DeleteSegments'), 'empty line removed')
+        refuse('Transcript.DeleteSegments', 0)
+        yield* until(
+          () => host.querySelector('[data-testid="transcript-caption-error"]') !== null,
+          'failed removal shown in the editor'
+        )
+        expect(editor().disabled).toBe(false)
+        press('Escape')
+        yield* until(() => count('Transcript.DeleteSegments', 2), 'empty line removed again')
+        world
+          .request('Transcript.DeleteSegments', 1)
+          .reply(completion({ value: loaded(5, 'Fresh B body', 'Next line') }))
+        yield* until(() => editor() === null, 'editor of the removed line closed')
 
         yield* until(() => count('Ai.WatchAgentEvents') && count('Account.WatchCreditsUpdated'))
         const agentWatcher = world.request('Ai.WatchAgentEvents')

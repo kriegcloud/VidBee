@@ -1057,8 +1057,8 @@ export const makeTranscriptCaptionsPane = ({
      */
     const beginEditCaption = useCallback(
       (segmentId: string): void => {
-        // Opening another line closes this one, and a failed save would lose its text.
-        if (!canEditCaptions || savingEditRef.current) {
+        // Opening another line closes this one, and a running or failed save would lose its text.
+        if (!canEditCaptions || savingEditRef.current || returnToUnsavedCaption()) {
           return;
         }
         setSelection(null);
@@ -1111,7 +1111,7 @@ export const makeTranscriptCaptionsPane = ({
 
     /** Insert a caption next to a neighbor or at the playhead, then edit it. */
     const insertCaption = (input: { afterId?: string | null; beforeId?: string | null }): void => {
-      if (downloadId == null || downloadId === "" || !canEditCaptions) return;
+      if (downloadId == null || downloadId === "" || !canEditCaptions || returnToUnsavedCaption()) return;
       const hasNeighbor =
         (input.afterId != null && input.afterId !== "") || (input.beforeId != null && input.beforeId !== "");
       const insert = insertSegment({
@@ -2063,11 +2063,7 @@ export const makeTranscriptCaptionsPane = ({
           dir={editing ? undefined : "auto"}
         >
           {editing ? (
-            <CaptionTextEditor
-              initialText={segment.text}
-              onCancel={() => onCommitEdit(segment.text, () => undefined)}
-              onCommit={onCommitEdit}
-            />
+            <CaptionTextEditor initialText={segment.text} onCommit={onCommitEdit} />
           ) : streamingLine ? (
             <>
               {segment.text}
@@ -2173,9 +2169,26 @@ export const makeTranscriptCaptionsPane = ({
     }
   }
 
+  /**
+   * A text that could not be saved exists only in its open editor. Go back to it instead of closing it.
+   *
+   * @returns True while such an editor is open.
+   */
+  function returnToUnsavedCaption(): boolean {
+    const editor = document.querySelector<HTMLElement>('[data-caption-editor][aria-invalid="true"]');
+    focusUnlessMenuOpen(editor);
+    return editor !== null;
+  }
+
+  /** An open menu keeps the focus to itself, and hands it over to the open editor when it closes. */
+  function focusUnlessMenuOpen(editor: HTMLElement | null): void {
+    if (document.activeElement?.closest('[role="menu"]') == null) {
+      editor?.focus();
+    }
+  }
+
   interface CaptionTextEditorProps {
     initialText: string;
-    onCancel: () => void;
     onCommit: (text: string, onFailed: () => void) => void;
   }
 
@@ -2183,10 +2196,9 @@ export const makeTranscriptCaptionsPane = ({
    * Inline caption editor. Enter saves, Shift+Enter inserts a newline, Escape cancels.
    *
    * @param props.initialText Text shown when editing starts.
-   * @param props.onCancel Leave without changing the stored text.
    * @param props.onCommit Persist the draft.
    */
-  function CaptionTextEditor({ initialText, onCancel, onCommit }: CaptionTextEditorProps) {
+  function CaptionTextEditor({ initialText, onCommit }: CaptionTextEditorProps) {
     const { t } = useTranslation();
     const [value, setValue] = useState(initialText);
     const [saving, setSaving] = useState(false);
@@ -2197,10 +2209,7 @@ export const makeTranscriptCaptionsPane = ({
     useEffect(() => {
       const end = editorRef.current?.value.length ?? 0;
       editorRef.current?.setSelectionRange(end, end);
-      // An open menu keeps the focus to itself, and hands it over when it closes.
-      if (document.activeElement?.closest('[role="menu"]') == null) {
-        editorRef.current?.focus();
-      }
+      focusUnlessMenuOpen(editorRef.current);
     }, []);
     useEffect(() => {
       // A disabled field drops the focus. Take it back unless it went somewhere else.
@@ -2244,8 +2253,8 @@ export const makeTranscriptCaptionsPane = ({
           event.stopPropagation();
           if (event.key === "Escape") {
             event.preventDefault();
-            committedRef.current = true;
-            onCancel();
+            // The stored text changes nothing, and it removes a new line that is still empty.
+            finish(initialText);
             return;
           }
           if (event.key === "Enter" && !event.shiftKey) {
