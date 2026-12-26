@@ -309,7 +309,7 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 17 || preview ? seventeenthSchema : []),
         ...(current < 18 && !preview ? eighteenthSchema : []),
         ...(current < 19 && !(preview && current >= 16) ? nineteenthSchema : []),
-        ...twentiethSchema,
+        ...(current < 20 ? twentiethSchema : []),
       ];
       yield* write(
         Effect.gen(function* () {

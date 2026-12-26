@@ -132,7 +132,9 @@ const shortPage = /^\/(?:share|t)\/[^/]/;
 const wrapper = /^lm?\.(?:facebook|instagram|threads)\.(?:com|net)$/;
 /** Parts of a query that name the page a visitor came from, never the page itself. */
 const tracker =
-  /^(?:utm_[^=]*|fbclid|gbraid|gclid|igshid|igsh|mc_cid|mc_eid|msclkid|ref_|spm_id_from|ttclid|twclid|vd_source|wbraid|yclid)(?:=|$)/;
+  /^(?:utm_[^=]*|_ga|fbclid|gbraid|gclid|igshid|igsh|mc_cid|mc_eid|mibextid|msclkid|ref_|spm_id_from|srsltid|ttclid|twclid|vd_source|wbraid|yclid)(?:=|$)/;
+/** Sites that add `si` to each address they share. On any other site it can name a page. */
+const shareHosts = /(?:^|\.)(?:soundcloud|spotify|youtube)\.com$/;
 /** An address without its scheme, such as `imdb.com/name/nm0000000`. An email address does not match. */
 const bareAddress = /^(?:[\p{L}\p{M}\p{N}-]+\.)+(?:[\p{L}\p{M}]{2,}|xn--[a-z0-9-]+)(?::\d+)?(?:[/?#]|$)/iu;
 const longestAddress = 2048;
@@ -178,8 +180,9 @@ const encodedIri = (href: string): string =>
 
 const website = (address: URL): PartyAddress => {
   const kept = new URL(address.href);
+  const shares = shareHosts.test(readableHost(address));
   kept.search = A.join(
-    A.filter(queryParts(address), (part) => !tracker.test(part)),
+    A.filter(queryParts(address), (part) => !(tracker.test(part) || (shares && /^si(?:=|$)/.test(part)))),
     "&"
   );
   const url = new URL(encodedIri(kept.href));

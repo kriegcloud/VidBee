@@ -80,6 +80,13 @@ it('takes every other web page as a website and gives one page one key', () => {
       'https://example.org/?q=quartz%20demo'
     ],
     ['example.org?q=%C3%BC', 'https://example.org/?q=ü', 'https://example.org/?q=%c3%bc'],
+    [
+      'open.spotify.com/artist/atlas',
+      'https://open.spotify.com/artist/atlas?si=a1',
+      'https://open.spotify.com/artist/atlas?si=b2'
+    ],
+    // Only the sites that share with this mark lose it. Elsewhere it can name a page.
+    ['example.org?si=5', 'https://example.org/?si=5&_ga=2.1&srsltid=x&mibextid=y'],
     ['example.org?t=b&t=a', 'https://example.org/?t=b&t=a'],
     ['example.org#/work', 'https://example.org/#/work'],
     ['example.org#F!abc', 'https://example.org/#F!abc'],

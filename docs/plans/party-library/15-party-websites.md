@@ -31,9 +31,14 @@ option each time.
 Benjamin chose “Build it, and unblock batches.” Save the accounts and
 websites that can be saved. Keep every other address in the box with its
 reason. This also delivers the [mixed batch rule D3](../parties-social-footprint.md#d3--mixed-batches)
-for the paste in **Manage accounts**. Rows that need a decision about
-another party or a former handle stay out of the batch, as before. The
-offline review with its saved history remains a separate delivery.
+for the paste in **Manage accounts**. An address that another party holds
+is left out and the rest is saved. Moving it still needs its own transfer.
+
+One gap stays as it was. An address that matches only a former handle is
+linked as a new current account, and the preview does not say so. The former
+account cannot be restored while that link exists. The separate review of
+such a match (D16) and the offline review with its saved history remain
+separate deliveries.
 
 ### W2 · A website may belong to any number of parties
 
@@ -62,12 +67,17 @@ address offline. The window, the library and the agent tools all use it.
 | A link that Instagram, Facebook or Threads wrapped, such as `l.instagram.com/?u=…` | Whatever the address in it is |
 | A short link such as `t.co` | Problem `short`: it hides its target |
 | A page of a supported site that names no profile | Problem `profile` |
-| Anything else, also an IP address or a local name | Problem `invalid` |
+| Anything else, also an IP address, `localhost`, a name without a dot or a common home network ending such as `.local` or `.lan` | Problem `invalid` |
 
 An address may omit `https://`. Two addresses are the same website when
 they differ only in scheme, `www.`, last slash, order of parameters,
-tracking parameters or a `#fragment`. A fragment that starts with `#/`,
-`#!` or `#F!` counts, because it selects a page of an app or a folder.
+common tracking parameters or a `#fragment`. The values of a repeated
+parameter keep their order. A fragment that starts with `#/`, `#!` or `#F!`
+counts, because it selects a page of an app or a folder.
+
+The list of tracking parameters is fixed. Removing an unknown one could
+change the page that the address opens. The mark `si` is removed only on
+Spotify, SoundCloud and YouTube, which add it to each address they share.
 
 ## Rules
 

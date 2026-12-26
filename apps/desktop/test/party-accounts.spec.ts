@@ -37,7 +37,6 @@ describe('Parties account controls', () => {
     ])
     expect(canPreviewAccountUrls([])).toBe(false)
     expect(canPreviewAccountUrls([instagram, 'bad-address'])).toBe(true)
-    expect(canPreviewAccountUrls(['x'.repeat(2049)])).toBe(false)
     expect(canPreviewAccountUrls(Array.from({ length: 101 }, (_, index) => String(index)))).toBe(
       false
     )
@@ -57,6 +56,14 @@ describe('Parties account controls', () => {
     expect(accountDraftUrls('\u200f\u2068https://example.org/\u2069')).toEqual([
       'https://example.org/'
     ])
+    // Text may follow the closing mark directly.
+    expect(accountDraftUrls('\u2068https://example.org/a\u2069。')).toEqual([
+      'https://example.org/a',
+      '。'
+    ])
+    expect(
+      accountDraftUrls('\u2068https://example.org/a\u2069、\u2068https://example.org/b\u2069')
+    ).toEqual(['https://example.org/a', 'https://example.org/b'])
     // Chats end a line with a space of no width, and web pages break a long address with it.
     expect(accountDraftUrls('https://example.org/\u200b')).toEqual(['https://example.org/'])
     expect(accountDraftUrls('https://exam\u200bple.org/\u200babout')).toEqual([
@@ -111,6 +118,17 @@ describe('Parties account controls', () => {
       { input: 'https://t.co/abc', reason: 'short' },
       { input: 'not-an-address', reason: 'invalid' }
     ])
+  })
+
+  it('lets one address that is too long block nothing', () => {
+    const long = `https://example.org/${'a'.repeat(2048)}`
+    const drafts = accountDraftUrls(`${instagram} ${long}`)
+    expect(canPreviewAccountUrls(drafts)).toBe(true)
+    expect(sortPastedAddresses(drafts)).toEqual({
+      accounts: [{ input: instagram, url: instagram }],
+      websites: [],
+      problems: [{ input: long, reason: 'invalid' }]
+    })
   })
 
   it('uses the token of a preview until the library is newer', () => {
