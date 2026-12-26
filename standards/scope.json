@@ -10117,6 +10117,20 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/packaged-files.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Proof that the app archive lists only the files and packages that the app loads.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/database-cache.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Proof that each open database keeps at most 4 MB of pages.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/desktop-queue-host.spec.ts",
       "package": "vidbee",
       "classification": "active",
