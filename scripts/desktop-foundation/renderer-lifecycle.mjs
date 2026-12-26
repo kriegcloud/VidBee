@@ -77,13 +77,15 @@ export async function lifecycleObservations(transform = source => source) {
   const afterReloadMount=newNavigation.slice()
   emit();next.ipcRenderer.emit('app:show-home',{});newCleanup()
   out.home={deliveries,deliveriesBeforeAbsence,afterReloadMount,newNavigation,before,slow,atHome,resubscribe,oldDocument,oldListeners:b.ipcRenderer.listenerCount('app:show-home'),newListeners:next.ipcRenderer.listenerCount('app:show-home')}
-  // Actual TitleBar cleanup supplies original callbacks to a wrapper-based API.
+  // The TitleBar must remove the wrappers that the preload API returned, not its own callbacks.
   const titleHooks=hooks(),titleBridge=bridge()
   const Title=sourceLoader({$transform:(source,file)=>locateLifecycleState(transform(source,file),file),react:titleHooks.react,'react/jsx-runtime':{jsx:(_type,props)=>props},'../../lib/ipc':{ipcEvents:titleBridge.ipcEvents,ipcServices:{window:{}}},
+    '../../lib/foundation':{foundationClients:{window:{isMaximized:async()=>false}},isFoundationDeparture:()=>false},'../../lib/logger':{logger:{warn:noop}},
+    $window:{addEventListener:noop,removeEventListener:noop},$document:{hasFocus:()=>false},
     $require:id=>id.endsWith('.css')||id.startsWith('~icons/')||id.startsWith('@vidbee/ui/')?auto:undefined
   })('apps/desktop/src/renderer/src/components/ui/title-bar.tsx').TitleBar
   const counts=[]
-  for(let i=0;i<2;i++){titleHooks.render(()=>Title({platform:'linux'}));const off=titleHooks.effects[0]();counts.push(titleBridge.ipcRenderer.listenerCount('window-maximized'));off();counts.push(titleBridge.ipcRenderer.listenerCount('window-maximized'))}
+  for(let i=0;i<2;i++){titleHooks.render(()=>Title({platform:'linux'}));const off=titleHooks.effects[0]();counts.push(titleBridge.ipcRenderer.listenerCount('window-maximized'));titleBridge.ipcRenderer.emit('window-maximized',{});titleBridge.ipcRenderer.emit('window-unmaximized',{});off();counts.push(titleBridge.ipcRenderer.listenerCount('window-maximized'))}
   titleBridge.ipcRenderer.emit('window-maximized',{});titleBridge.ipcRenderer.emit('window-unmaximized',{})
   out.title={counts,updates:titleHooks.updates,auth:titleBridge.trace}
   out.preload=[]

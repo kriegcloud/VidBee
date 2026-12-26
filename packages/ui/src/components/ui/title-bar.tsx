@@ -1,5 +1,6 @@
 import { Copy, Maximize2, Minus, X } from 'lucide-react'
 import type * as React from 'react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
 import { Button } from './button'
 import { DragRegion, NoDrag } from './drag-region'
@@ -13,10 +14,10 @@ interface TitleBarProps {
   className?: string
   children?: React.ReactNode
   icons?: {
-    minimize?: React.ComponentType<{ className?: string }>
-    maximize?: React.ComponentType<{ className?: string }>
-    restore?: React.ComponentType<{ className?: string }>
-    close?: React.ComponentType<{ className?: string }>
+    minimize?: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
+    maximize?: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
+    restore?: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
+    close?: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
   }
 }
 
@@ -33,6 +34,7 @@ export function TitleBar({
   children,
   icons
 }: TitleBarProps) {
+  const { t } = useTranslation()
   const MinimizeIcon = icons?.minimize ?? Minus
   const MaximizeIcon = icons?.maximize ?? Maximize2
   const RestoreIcon = icons?.restore ?? Copy
@@ -59,15 +61,17 @@ export function TitleBar({
       {isMac ? null : (
         <NoDrag className="flex items-center gap-1">
           <Button
+            aria-label={t('controls.minimize')}
             className="h-8 w-8 hover:bg-muted"
             disabled={!onMinimize}
             onClick={onMinimize}
             size="icon"
             variant="ghost"
           >
-            <MinimizeIcon className="h-4 w-4" />
+            <MinimizeIcon aria-hidden className="h-4 w-4" />
           </Button>
           <Button
+            aria-label={t(isMaximized ? 'controls.restore' : 'controls.maximize')}
             className="h-8 w-8 hover:bg-muted"
             disabled={!onMaximize}
             onClick={onMaximize}
@@ -75,19 +79,20 @@ export function TitleBar({
             variant="ghost"
           >
             {isMaximized ? (
-              <RestoreIcon className="h-4 w-4" />
+              <RestoreIcon aria-hidden className="h-4 w-4" />
             ) : (
-              <MaximizeIcon className="h-4 w-4" />
+              <MaximizeIcon aria-hidden className="h-4 w-4" />
             )}
           </Button>
           <Button
+            aria-label={t('transcript.export.close')}
             className="h-8 w-8 hover:bg-red-500 hover:text-white"
             disabled={!onClose}
             onClick={onClose}
             size="icon"
             variant="ghost"
           >
-            <CloseIcon className="h-4 w-4" />
+            <CloseIcon aria-hidden className="h-4 w-4" />
           </Button>
         </NoDrag>
       )}

@@ -84,7 +84,7 @@ export const AddUrlPopover = ({
           <Button
             className={cn(
               'h-[34px] px-3.5',
-              showLocalMenu ? 'rounded-none rounded-l-full' : 'rounded-full'
+              showLocalMenu ? 'rounded-none rounded-s-full' : 'rounded-full'
             )}
             disabled={submitting}
             onClick={onTriggerClick}
@@ -93,7 +93,7 @@ export const AddUrlPopover = ({
             {triggerLabel}
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-96 p-5" ref={contentRef}>
+        <PopoverContent align="end" aria-label={title} className="w-96 p-5" ref={contentRef}>
           <div className="flex flex-col">
             <div>
               <Label className="font-semibold text-sm leading-snug" htmlFor={textareaId}>
@@ -112,6 +112,7 @@ export const AddUrlPopover = ({
                 aria-invalid={Boolean(invalidMessage)}
                 autoFocus
                 className="-mx-[3px] mt-3 min-h-24 w-[calc(100%+6px)] resize-none rounded-lg border-transparent bg-muted/70 px-3.5 py-3 text-sm shadow-none focus-visible:border-ring focus-visible:bg-background dark:bg-muted/50"
+                dir={value ? 'ltr' : undefined}
                 disabled={submitting}
                 id={textareaId}
                 onChange={(event) => {
@@ -149,7 +150,7 @@ export const AddUrlPopover = ({
             <div className="mt-4 flex items-center justify-end gap-2 border-border/60 border-t pt-3">
               {onOpenSupportedSites && supportedSitesLabel ? (
                 <Button
-                  className="mr-auto h-auto px-0 font-normal text-muted-foreground text-xs hover:bg-transparent hover:text-foreground"
+                  className="me-auto h-auto px-0 font-normal text-muted-foreground text-xs hover:bg-transparent hover:text-foreground"
                   onClick={onOpenSupportedSites}
                   type="button"
                   variant="ghost"
@@ -172,7 +173,7 @@ export const AddUrlPopover = ({
           <DropdownMenuTrigger asChild>
             <Button
               aria-label={moreActionsLabel}
-              className="h-[34px] rounded-none border-primary-foreground/25 border-l px-2"
+              className="h-[34px] rounded-none border-primary-foreground/25 border-s px-2"
               data-testid="add-url-more"
               type="button"
             >

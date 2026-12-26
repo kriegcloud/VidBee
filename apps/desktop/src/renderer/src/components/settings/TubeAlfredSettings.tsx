@@ -11,6 +11,7 @@ import {
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ipcEvents, ipcServices } from '../../lib/ipc'
+import { ConfirmDialog } from './ConfirmDialog'
 
 type KeyState =
   | Awaited<ReturnType<typeof ipcServices.ai.checkTubeAlfredKey>>
@@ -18,7 +19,7 @@ type KeyState =
 
 /**
  * Save the TubeAlfred key that lets YouTube videos without yt-dlp captions
- * use YouTube's own caption track before local speech recognition.
+ * use YouTube's own caption track before speech recognition.
  */
 export function TubeAlfredSettings() {
   const { t, i18n } = useTranslation()
@@ -26,6 +27,7 @@ export function TubeAlfredSettings() {
   const [state, setState] = useState<KeyState | null>(null)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  const [removeOpen, setRemoveOpen] = useState(false)
   // Each check or save takes a new number; only the latest one may set the status.
   const latest = useRef(0)
 
@@ -74,12 +76,24 @@ export function TubeAlfredSettings() {
     }
   }, [])
 
+  /** Delete the saved key. A failure is reported by the dialog that asked. */
+  const remove = async (): Promise<void> => {
+    const request = ++latest.current
+    const next = await ipcServices.ai.setTubeAlfredKey('')
+    if (latest.current === request) {
+      setState(next)
+    }
+  }
+
   const number = new Intl.NumberFormat(i18n.language)
   const status =
     state === null
       ? t('download.loading')
       : state.status === 'valid'
-        ? t('settings.tubeAlfred.valid', { credits: number.format(state.balance ?? 0) })
+        ? t('settings.tubeAlfred.valid', {
+            count: state.balance ?? 0,
+            credits: number.format(state.balance ?? 0)
+          })
         : t(`settings.tubeAlfred.${state.status}`)
   const saved = state !== null && state.status !== 'missing' && state.status !== 'notSaved'
 
@@ -112,12 +126,20 @@ export function TubeAlfredSettings() {
             {t('settings.tubeAlfred.save')}
           </Button>
           {saved ? (
-            <Button disabled={busy} onClick={() => void save('')} variant="outline">
+            <Button disabled={busy} onClick={() => setRemoveOpen(true)} variant="outline">
               {t('settings.tubeAlfred.remove')}
             </Button>
           ) : null}
         </ItemActions>
       </Item>
+      <ConfirmDialog
+        actionLabel={t('settings.tubeAlfred.removeAction')}
+        description={t('settings.tubeAlfred.removeDescription')}
+        onConfirm={remove}
+        onOpenChange={setRemoveOpen}
+        open={removeOpen}
+        title={t('settings.tubeAlfred.removeTitle')}
+      />
     </ItemGroup>
   )
 }

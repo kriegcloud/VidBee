@@ -66,27 +66,42 @@ export const useTranscriptViewport = ({
   const detailRequestRef = useRef(0);
   const detailExpectRef = useRef<{ identity: string | null; updatedAt: number }>({ identity: null, updatedAt: 0 });
   const hadListedTranscript = useRef(false);
+  // The page stays mounted when it moves on to another download.
+  const shownDownloadRef = useRef(downloadId);
+  shownDownloadRef.current = downloadId;
   const [snapshot, setSnapshot] = useState<TranscriptSnapshotView | null>(null);
-  const [holdingAsrIdle, setHoldingAsrIdle] = useState(false);
+  const [holdingAsrIdle, setHolding] = useState(false);
   const [partials, setPartials] = useState<TranscriptSegmentView[]>(emptySegments);
   const invalidateDetail = useCallback(() => {
     detailRequestRef.current = bumpDetailRequest(detailRequestRef.current);
   }, []);
 
+  const setHoldingAsrIdle = useCallback(
+    (holding: boolean) => {
+      if (shownDownloadRef.current === downloadId) setHolding(holding);
+    },
+    [downloadId]
+  );
+
+  // The answer to an action on the previous download still belongs in the list, but not on this page.
   const applyLoaded = useCallback(
     (next: TranscriptSnapshotView) => {
-      invalidateDetail();
-      setSnapshot((current) => mergeTranscriptDetail(current, next));
+      if (shownDownloadRef.current === downloadId) {
+        invalidateDetail();
+        setSnapshot((current) => mergeTranscriptDetail(current, next));
+      }
       upsert(next);
     },
-    [invalidateDetail, upsert]
+    [downloadId, invalidateDetail, upsert]
   );
 
   useEffect(() => {
     let active = true;
     hadListedTranscript.current = false;
-    setHoldingAsrIdle(false);
+    setHolding(false);
     setSnapshot(null);
+    // The lines of the previous download must not stand on the page of this one.
+    setPartials(emptySegments);
     void refresh()
       .then((next) => {
         if (!active) return;
@@ -173,10 +188,13 @@ export const useTranscriptViewport = ({
   const listState = snapshot?.listState;
   useEffect(() => {
     if (listState === undefined || !isInProgressTranscript(listState)) return;
-    // A late restoration intentionally applies even after the route changes.
+    let active = true;
     void ports.readPartials(downloadId).then((rows) => {
-      setPartials(toPartialSegmentViews(rows));
+      if (active) setPartials(toPartialSegmentViews(rows));
     });
+    return () => {
+      active = false;
+    };
   }, [downloadId, listState, ports]);
 
   return { snapshot, partials, holdingAsrIdle, setHoldingAsrIdle, invalidateDetail, applyLoaded };

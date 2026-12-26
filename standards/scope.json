@@ -8696,6 +8696,27 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/renderer-download-guidance.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Unit tests for the playlist selection, failure guidance and frame rate recovery (2026-12-25).",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-rows.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Interaction tests for download rows and the history list (2026-12-25).",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-dialog.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Interaction tests for the download dialog (2026-12-25).",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/renderer-media-kind.spec.ts",
       "package": "vidbee",
       "classification": "pending-port",

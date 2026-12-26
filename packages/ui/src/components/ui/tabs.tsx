@@ -511,7 +511,9 @@ const TabPanel = forwardRef<HTMLDivElement, TabPanelProps>(
         className={cn(
           // `flex` on consumers must not override the HTML `hidden` attribute
           // or both tab panels stay in layout and the active one looks empty.
-          "min-h-0 outline-none [&[hidden]]:hidden",
+          // A panel that is leaving stays mounted for one more frame. Shown, it would
+          // push the new panel down and make the browser move the scroll position.
+          "min-h-0 outline-none data-ending-style:hidden [&[hidden]]:hidden",
           className
         )}
         {...props}

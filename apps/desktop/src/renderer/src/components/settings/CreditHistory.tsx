@@ -90,13 +90,13 @@ export function CreditHistory({ refreshVersion }: { refreshVersion: number }) {
         <Table aria-label={t('settings.account.creditHistoryTitle')} className="mt-2">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className={`${TABLE_HEAD_CLASS} pl-0`}>
+              <TableHead className={`${TABLE_HEAD_CLASS} ps-0`}>
                 {t('settings.account.giftHistoryReason')}
               </TableHead>
               <TableHead className={`${TABLE_HEAD_CLASS} w-[8.5rem]`}>
                 {t('settings.account.giftHistoryDate')}
               </TableHead>
-              <TableHead className={`${TABLE_HEAD_CLASS} w-20 pr-0 text-right`}>
+              <TableHead className={`${TABLE_HEAD_CLASS} w-20 pe-0 text-end`}>
                 {t('settings.account.giftHistoryCredits')}
               </TableHead>
             </TableRow>
@@ -104,7 +104,7 @@ export function CreditHistory({ refreshVersion }: { refreshVersion: number }) {
           <TableBody>
             {page?.items.map((item) => (
               <TableRow className="hover:bg-background/60" key={item.id}>
-                <TableCell className={`${TABLE_CELL_CLASS} max-w-0 pl-0 font-medium`}>
+                <TableCell className={`${TABLE_CELL_CLASS} max-w-0 ps-0 font-medium`}>
                   <p className="truncate" title={item.taskLabel || undefined}>
                     {item.taskLabel || t('settings.account.reservationTask')}
                   </p>
@@ -119,15 +119,14 @@ export function CreditHistory({ refreshVersion }: { refreshVersion: number }) {
                     {time.format(item.createdAt)}
                   </time>
                 </TableCell>
-                <TableCell
-                  className={`${TABLE_CELL_CLASS} pr-0 text-right font-medium tabular-nums`}
-                >
+                <TableCell className={`${TABLE_CELL_CLASS} pe-0 text-end font-medium tabular-nums`}>
                   {item.credits
                     ? `−${number.format(item.credits)}`
                     : t('settings.account.creditHistoryNoCharge')}
                   {item.refundedCredits > 0 ? (
                     <p className="mt-1 font-normal text-muted-foreground text-xs">
                       {t('settings.account.creditHistoryRefunded', {
+                        count: item.refundedCredits,
                         credits: number.format(item.refundedCredits)
                       })}
                     </p>

@@ -255,3 +255,55 @@ it('waits for the acquired transcript executor before releasing the foundation o
   expect(owner.isAppQuitPrepared()).toBe(true)
   expect(events).toEqual(['allow', 'transcription', 'foundation'])
 })
+
+for (const outcome of ['closes', 'hangs', 'is gone']) {
+  it(`lets the page save before the foundation ends when the window ${outcome}`, async () => {
+    const events = []
+    const asked = Promise.withResolvers()
+    const load = sourceLoader({
+      '../utils/logger': { warn: (text) => events.push(text) },
+      './quit-confirmation-host': { allowAppQuit: () => events.push('allow') },
+      './ai-prompt-runner': { stopAllPromptRuns: async () => {} },
+      './agent-chat-runner': { stopAllAgentRuns: async () => {} },
+      './task-queue-host': {
+        stopDesktopInstagramProfileMappings: async () => {},
+        stopAcquiredDesktopTranscription: () => undefined
+      },
+      './foundation-disposal': {
+        takeFoundationDisposal: () => async () => { events.push('foundation') }
+      }
+    })
+    const owner = load('apps/desktop/src/main/lib/app-quit.ts')
+    const window = new EventEmitter()
+    window.isDestroyed = () => outcome === 'is gone'
+    window.close = () => {
+      // The close handler of the real window asks this question and stays open without a yes.
+      events.push(owner.isAppQuitting() ? 'close' : 'refused')
+      asked.resolve()
+    }
+    vi.useFakeTimers()
+    try {
+      const preparation = owner.prepareAppQuit(window)
+      if (outcome !== 'is gone') {
+        await asked.promise
+        await vi.advanceTimersByTimeAsync(1999)
+        expect(events).toEqual(['allow', 'close'])
+        if (outcome === 'closes') {
+          window.emit('closed')
+        } else {
+          await vi.advanceTimersByTimeAsync(1)
+        }
+      }
+      await preparation
+      expect(owner.isAppQuitPrepared()).toBe(true)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(events).toEqual({
+      closes: ['allow', 'close', 'foundation'],
+      hangs: ['allow', 'close', 'The window did not close in time; continuing quit.', 'foundation'],
+      'is gone': ['allow', 'foundation']
+    }[outcome])
+  })
+}

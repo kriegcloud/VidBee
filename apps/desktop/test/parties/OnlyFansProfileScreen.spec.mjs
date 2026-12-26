@@ -334,3 +334,20 @@ test.each([8 * 60_000, 2 * 60 * 60_000])(
     await dialog.close()
   }
 )
+
+test('tells which kind of media is shown and keeps the folder next to the actions', async () => {
+  const dialog = await open({
+    command: async () => profile({ items: [item('1'), { ...item('2'), category: 'videos' }] })
+  })
+  const pressed = () =>
+    [...document.querySelectorAll('button[aria-pressed="true"]')].map((entry) => entry.textContent)
+  assert.deepEqual(pressed(), ['All'])
+  await click('Videos')
+  assert.deepEqual(pressed(), ['Videos'])
+  assert.match(text(), /1 item/)
+  assert.doesNotMatch(text(), /91 \/ 1/)
+  const folder = [...document.querySelectorAll('input')].find((entry) => entry.dir === 'ltr')
+  assert.equal(folder.labels[0].textContent, 'Download location')
+  assert.ok(folder.closest('.sticky').contains(button('Download selected')))
+  await dialog.close()
+})

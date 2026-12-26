@@ -31,6 +31,7 @@ export function PlaylistPreviewCard({ playlist, entries, onClear }: PlaylistPrev
         <div className="min-w-0 flex-1 space-y-1">
           <CardTitle
             className="wrap-break-word truncate font-semibold text-base sm:text-lg"
+            dir="auto"
             title={playlist.title}
           >
             {playlist.title || t('playlist.untitled')}
@@ -62,7 +63,7 @@ export function PlaylistPreviewCard({ playlist, entries, onClear }: PlaylistPrev
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="rounded-md border border-border/60 bg-muted/20">
-          <ScrollArea className="max-h-64 w-full overflow-y-auto overflow-x-hidden pr-1">
+          <ScrollArea className="max-h-64 w-full overflow-y-auto overflow-x-hidden pe-1">
             <ol className="w-full min-w-0 divide-y divide-border/60 text-sm leading-snug">
               {entries.length === 0 ? (
                 <li className="px-4 py-6 text-center text-muted-foreground text-xs">
@@ -86,6 +87,7 @@ export function PlaylistPreviewCard({ playlist, entries, onClear }: PlaylistPrev
                     ) : null}
                     <span
                       className="wrap-break-word min-w-0 flex-1 overflow-hidden truncate text-sm"
+                      dir="auto"
                       title={entry.title}
                     >
                       {entry.title}

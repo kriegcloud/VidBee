@@ -58,7 +58,10 @@ export async function observe(mutation) {
         )
       },
       'react-i18next': {
-        useTranslation: () => ({ t: (key, p) => (p?.status ? `${key}:${p.status}` : key) })
+        useTranslation: () => ({
+          i18n: { language: 'en' },
+          t: (key, p) => (p?.status ? `${key}:${p.status}` : key)
+        })
       },
       '@renderer/store/downloads': { downloadsArrayAtom: downloads },
       '../lib/logger': { logger: { error: (...args) => trace.push(['error', ...args]) } },
@@ -96,6 +99,9 @@ export async function observe(mutation) {
         }
         if (id.startsWith('@renderer/components/ui/')) {
           return h.ui
+        }
+        if (id === '@vidbee/ui/lib/format-date-time') {
+          return h.load('packages/ui/src/lib/format-date-time.ts')
         }
         if (id.startsWith('@renderer/') || id.startsWith('@vidbee/ui/')) {
           return inert

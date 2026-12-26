@@ -6,6 +6,9 @@ import { TaskQueueHooks } from "../TaskQueue.service.js";
 import { MinHeap } from "../util/min-heap.js";
 import { RetryScheduler } from "./RetryScheduler.service.js";
 import type { Cancel } from "../QueueTimers.service.js";
+
+/** Node fires a timer with a longer delay at once. An early tick finds nothing due and waits again. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 export const computeBackoffMs: {
   (suggestedMs: number | null, rng: () => number): (attempt: number) => number;
   (attempt: number, suggestedMs: number | null, rng: () => number): number;
@@ -35,7 +38,7 @@ export const make = Effect.fnUntraced(function* <E>(onDue: (id: string, at: numb
     if (top === undefined) return;
     const now = yield* timers.now;
     timer = yield* timers.after(
-      Math.max(0, top.nextRetryAt - now),
+      Math.min(Math.max(0, top.nextRetryAt - now), MAX_TIMER_MS),
       Effect.suspend(() => {
         timer = null;
         return tick;

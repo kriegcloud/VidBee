@@ -39,7 +39,6 @@ const ScrollArea = forwardRef<ComponentRef<typeof ScrollAreaPrimitive.Root>, Scr
       <ScrollAreaContext.Provider value={isTouch}>
         {isTouch ? (
           <div
-            aria-roledescription="scroll area"
             className={cn('relative', className, 'overflow-hidden')}
             data-orientation={orientation}
             data-slot="scroll-area"

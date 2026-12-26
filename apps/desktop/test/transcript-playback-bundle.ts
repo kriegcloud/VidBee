@@ -3,11 +3,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import vm from "node:vm";
 import { types } from "node:util";
-import * as esbuild from "esbuild";
+import vm from "node:vm";
 import * as HashSet from "effect/HashSet";
 import * as Predicate from "effect/Predicate";
+import * as esbuild from "esbuild";
 
 /**
  * Closed comparison domain: all primitives (including -0, NaN, bigint and symbols),
@@ -40,9 +40,19 @@ export const toPlain = (value: unknown): unknown => {
     seen.set(input, nextId++);
     const ownConstructor = Object.getOwnPropertyDescriptor(input, "constructor")?.value;
     if (types.isProxy(ownConstructor)) throw new Error("Unsupported intrinsic in comparison: Proxy constructor");
-    const hasSlots = types.isMap(input) || types.isSet(input) || types.isDate(input) || types.isRegExp(input) ||
-      types.isArrayBuffer(input) || types.isSharedArrayBuffer(input) || ArrayBuffer.isView(input) || types.isNativeError(input);
-    const nativePrototype = prototypeOnly && Predicate.isFunction(ownConstructor) && Object.getOwnPropertyDescriptor(ownConstructor, "prototype")?.value === input &&
+    const hasSlots =
+      types.isMap(input) ||
+      types.isSet(input) ||
+      types.isDate(input) ||
+      types.isRegExp(input) ||
+      types.isArrayBuffer(input) ||
+      types.isSharedArrayBuffer(input) ||
+      ArrayBuffer.isView(input) ||
+      types.isNativeError(input);
+    const nativePrototype =
+      prototypeOnly &&
+      Predicate.isFunction(ownConstructor) &&
+      Object.getOwnPropertyDescriptor(ownConstructor, "prototype")?.value === input &&
       Function.prototype.toString.call(ownConstructor).includes("[native code]");
     if (!nativePrototype && (!prototypeOnly || hasSlots) && Object.hasOwn(input, "constructor")) {
       throw new Error("Unsupported intrinsic in comparison: own constructor");
@@ -65,17 +75,30 @@ export const toPlain = (value: unknown): unknown => {
     }
     const tag = Object.prototype.toString.call(input).slice(8, -1);
     const proto = Object.getPrototypeOf(input);
-    const prototypeConstructor = proto === null ? undefined : Object.getOwnPropertyDescriptor(proto, "constructor")?.value;
+    const prototypeConstructor =
+      proto === null ? undefined : Object.getOwnPropertyDescriptor(proto, "constructor")?.value;
     if (types.isProxy(prototypeConstructor)) throw new Error("Unsupported intrinsic in comparison: Proxy constructor");
-    const prototypeName = Predicate.isFunction(prototypeConstructor) ? Object.getOwnPropertyDescriptor(prototypeConstructor, "name")?.value : "anonymous";
-    const prototype = proto === null ? "null" : Array.isArray(input) && prototypeName === "Array" ? "array" :
-      Object.getPrototypeOf(proto) === null && prototypeName === "Object" ? "plain" : `constructor:${prototypeName}`;
+    const prototypeName = Predicate.isFunction(prototypeConstructor)
+      ? Object.getOwnPropertyDescriptor(prototypeConstructor, "name")?.value
+      : "anonymous";
+    const prototype =
+      proto === null
+        ? "null"
+        : Array.isArray(input) && prototypeName === "Array"
+          ? "array"
+          : Object.getPrototypeOf(proto) === null && prototypeName === "Object"
+            ? "plain"
+            : `constructor:${prototypeName}`;
     if (!prototypeOnly && typeof input === "object" && !hasSlots && !Array.isArray(input)) {
       if (tag !== "Object") throw new Error(`Unsupported intrinsic in comparison: ${tag}`);
       for (let owner = proto; owner !== null; owner = Object.getPrototypeOf(owner)) {
         const ctor = Object.getOwnPropertyDescriptor(owner, "constructor")?.value;
         if (types.isProxy(ctor)) throw new Error("Unsupported intrinsic in comparison: Proxy constructor");
-        if (Predicate.isFunction(ctor) && Function.prototype.toString.call(ctor).includes("[native code]") && Object.getOwnPropertyDescriptor(ctor, "name")?.value !== "Object") {
+        if (
+          Predicate.isFunction(ctor) &&
+          Function.prototype.toString.call(ctor).includes("[native code]") &&
+          Object.getOwnPropertyDescriptor(ctor, "name")?.value !== "Object"
+        ) {
           throw new Error("Unsupported intrinsic in comparison: failed intrinsic brand");
         }
       }
@@ -84,33 +107,68 @@ export const toPlain = (value: unknown): unknown => {
       const descriptor = Object.getOwnPropertyDescriptor(input, key);
       if (descriptor === undefined) throw new Error("own property disappeared during comparison");
       const attributes = { enumerable: descriptor.enumerable, configurable: descriptor.configurable };
-      return [key, "value" in descriptor
-        ? { ...attributes, kind: "data", writable: descriptor.writable, value: encode(descriptor.value, Predicate.isFunction(input) && key === "prototype") }
-        : { ...attributes, kind: "accessor", get: encode(descriptor.get), set: encode(descriptor.set) }];
+      return [
+        key,
+        "value" in descriptor
+          ? {
+              ...attributes,
+              kind: "data",
+              writable: descriptor.writable,
+              value: encode(descriptor.value, Predicate.isFunction(input) && key === "prototype"),
+            }
+          : { ...attributes, kind: "accessor", get: encode(descriptor.get), set: encode(descriptor.set) },
+      ];
     });
     // Stop at each realm's builtin prototype; custom prototypes have observable descriptors.
     const constructor = proto === null ? undefined : Object.getOwnPropertyDescriptor(proto, "constructor")?.value;
     if (types.isProxy(constructor)) throw new Error("Unsupported intrinsic in comparison: Proxy constructor");
-    const builtinPrototype = Predicate.isFunction(constructor) && Object.getOwnPropertyDescriptor(constructor, "prototype")?.value === proto &&
+    const builtinPrototype =
+      Predicate.isFunction(constructor) &&
+      Object.getOwnPropertyDescriptor(constructor, "prototype")?.value === proto &&
       Function.prototype.toString.call(constructor).includes("[native code]");
     const prototypeProperties = proto !== null && !builtinPrototype ? encode(proto, true) : undefined;
-    const common = { tag, prototype, prototypeProperties, properties, extensible: Object.isExtensible(input), sealed: Object.isSealed(input), frozen: Object.isFrozen(input) };
+    const common = {
+      tag,
+      prototype,
+      prototypeProperties,
+      properties,
+      extensible: Object.isExtensible(input),
+      sealed: Object.isSealed(input),
+      frozen: Object.isFrozen(input),
+    };
     // Function name/arity are already represented by their own descriptors.
     if (typeof input !== "object") return common;
     if (prototypeOnly && !hasSlots) return common;
-    if (types.isMap(input)) return { ...common,
-      entries: Array.from(Map.prototype.entries.call(input), ([key, entry]) => [encode(key), encode(entry)]) };
-    if (types.isSet(input)) return { ...common, values: Array.from(Set.prototype.values.call(input), (entry) => encode(entry)) };
+    if (types.isMap(input))
+      return {
+        ...common,
+        entries: Array.from(Map.prototype.entries.call(input), ([key, entry]) => [encode(key), encode(entry)]),
+      };
+    if (types.isSet(input))
+      return { ...common, values: Array.from(Set.prototype.values.call(input), (entry) => encode(entry)) };
     if (types.isDate(input)) return { ...common, value: Date.prototype.getTime.call(input) };
-    if (types.isRegExp(input)) return { ...common,
-      source: Object.getOwnPropertyDescriptor(RegExp.prototype, "source")?.get?.call(input),
-      flags: ["hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode", "unicodeSets", "sticky"].map((key) => Object.getOwnPropertyDescriptor(RegExp.prototype, key)?.get?.call(input)) };
+    if (types.isRegExp(input))
+      return {
+        ...common,
+        source: Object.getOwnPropertyDescriptor(RegExp.prototype, "source")?.get?.call(input),
+        flags: ["hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode", "unicodeSets", "sticky"].map(
+          (key) => Object.getOwnPropertyDescriptor(RegExp.prototype, key)?.get?.call(input)
+        ),
+      };
     const bufferSlot = (buffer: ArrayBufferLike, key: string): unknown =>
-      Object.getOwnPropertyDescriptor(types.isSharedArrayBuffer(buffer) ? SharedArrayBuffer.prototype : ArrayBuffer.prototype, key)?.get?.call(buffer);
-    if (types.isArrayBuffer(input) || types.isSharedArrayBuffer(input)) return { ...common,
-      byteLength: bufferSlot(input, "byteLength"),
-      resizable: bufferSlot(input, "resizable"), maxByteLength: bufferSlot(input, "maxByteLength"),
-      growable: bufferSlot(input, "growable"), bytes: Array.from(new Uint8Array(input)) };
+      Object.getOwnPropertyDescriptor(
+        types.isSharedArrayBuffer(buffer) ? SharedArrayBuffer.prototype : ArrayBuffer.prototype,
+        key
+      )?.get?.call(buffer);
+    if (types.isArrayBuffer(input) || types.isSharedArrayBuffer(input))
+      return {
+        ...common,
+        byteLength: bufferSlot(input, "byteLength"),
+        resizable: bufferSlot(input, "resizable"),
+        maxByteLength: bufferSlot(input, "maxByteLength"),
+        growable: bufferSlot(input, "growable"),
+        bytes: Array.from(new Uint8Array(input)),
+      };
     if (ArrayBuffer.isView(input)) {
       const viewPrototype = types.isDataView(input) ? DataView.prototype : Object.getPrototypeOf(Uint8Array.prototype);
       const slot = (key: string) => Object.getOwnPropertyDescriptor(viewPrototype, key)?.get?.call(input);
@@ -120,8 +178,13 @@ export const toPlain = (value: unknown): unknown => {
       if (bufferSlot(buffer, "resizable") === true || bufferSlot(buffer, "growable") === true) {
         throw new Error("Unsupported intrinsic in comparison: view over a resizable backing buffer");
       }
-      return { ...common, byteOffset, byteLength, buffer: encode(buffer),
-        bytes: Array.from(new Uint8Array(buffer, byteOffset, byteLength)) };
+      return {
+        ...common,
+        byteOffset,
+        byteLength,
+        buffer: encode(buffer),
+        bytes: Array.from(new Uint8Array(buffer, byteOffset, byteLength)),
+      };
     }
     // Errors expose name/message as ordinary properties, already encoded as descriptors
     // on the value and custom prototypes; there are no intrinsic getters for these fields.
@@ -131,7 +194,11 @@ export const toPlain = (value: unknown): unknown => {
       for (let owner = proto; owner !== null; owner = Object.getPrototypeOf(owner)) {
         const ctor = Object.getOwnPropertyDescriptor(owner, "constructor")?.value;
         if (types.isProxy(ctor)) throw new Error("Unsupported intrinsic in comparison: Proxy constructor");
-        if (Predicate.isFunction(ctor) && Function.prototype.toString.call(ctor).includes("[native code]") && Object.getOwnPropertyDescriptor(ctor, "name")?.value !== "Object") {
+        if (
+          Predicate.isFunction(ctor) &&
+          Function.prototype.toString.call(ctor).includes("[native code]") &&
+          Object.getOwnPropertyDescriptor(ctor, "name")?.value !== "Object"
+        ) {
           throw new Error("Unsupported intrinsic in comparison: failed intrinsic brand");
         }
       }
@@ -157,8 +224,7 @@ export const gitText = (relativePath: string): string =>
 // The oracle commit is immutable. Index its trees and blobs once instead of
 // starting a Git process for every extension probe during component bundling.
 const basePaths = HashSet.fromIterable(
-  execFileSync("git", ["ls-tree", "-r", "-t", "-z", "--name-only", BASE], { cwd: root, encoding: "utf8" })
-    .split("\0")
+  execFileSync("git", ["ls-tree", "-r", "-t", "-z", "--name-only", BASE], { cwd: root, encoding: "utf8" }).split("\0")
 );
 
 const existsAtBase = (relativePath: string): boolean => HashSet.has(basePaths, relativePath);
@@ -353,7 +419,8 @@ exports.usePlayer = () => ({ player: { dispose: () => push("video:dispose"), on:
 exports.useMedia = () => ({});
 exports.Audio = () => null;
 exports.AudioPlayer = ({ children }) => children;
-exports.AudioSkin = () => null;`,
+exports.AudioSkin = () => null;
+exports.I18nProvider = ({ children }) => children;`,
   "tanstack-router-stub":
     'exports.useNavigate = () => () => undefined; exports.useRouterState = (input) => { const state = { location: { pathname: "/" } }; if (input instanceof Function) return input(state); if (input && input.select instanceof Function) return input.select(state); return state; };',
 };
@@ -573,6 +640,7 @@ exports.usePlayer = (selector) => {
   return selector ? selector(state) : state;
 };
 exports.useMedia = () => globalThis.__activeMedia ?? {};
+exports.I18nProvider = ({ children }) => children;
 `;
 
 const componentStubs: Record<string, string> = {
@@ -920,7 +988,10 @@ const shareMainPlugins = (era: "legacy" | "port"): esbuild.Plugin => ({
     }));
     build.onResolve({ filter: /^\.\/App$/ }, () => ({ path: "app-stub", namespace: "stub" }));
     build.onResolve({ filter: /^\.\/i18n$/ }, () => ({ path: "i18n-stub", namespace: "stub" }));
-    build.onResolve({ filter: /^\.\/lib\/logger$/ }, () => ({ path: "logger-stub", namespace: "stub" }));
+    build.onResolve({ filter: /^(?:\.|@renderer)\/lib\/logger$/ }, () => ({ path: "logger-stub", namespace: "stub" }));
+    build.onResolve({ filter: /^\.\/components\/error\/report-renderer-error$/ }, (args) => ({
+      path: path.join(args.resolveDir, `${args.path}.ts`),
+    }));
     build.onResolve({ filter: /^\.\/lib\/foundation$/ }, () => ({ path: "foundation-stub", namespace: "stub" }));
     build.onResolve({ filter: /@vitejs\/plugin-react\/preamble/ }, () => ({
       path: "vite-preamble-stub",

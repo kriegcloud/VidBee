@@ -27,7 +27,7 @@ function PlanStep({
       : t(`agentChat.eventStatus.${step.status}`)
   return (
     <li
-      className="relative flex items-start gap-3 pb-3 text-xs after:absolute after:top-6 after:bottom-1 after:left-[9.5px] after:w-px after:bg-border/60 last:pb-0 last:after:hidden"
+      className="relative flex items-start gap-3 pb-3 text-xs after:absolute after:start-[9.5px] after:top-6 after:bottom-1 after:w-px after:bg-border/60 last:pb-0 last:after:hidden"
       data-status={step.status}
     >
       <span
@@ -108,7 +108,7 @@ export function AgentProgress({
         <button
           aria-controls={contentId}
           aria-expanded={open}
-          className="min-w-0 flex-1 rounded-sm py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-w-0 flex-1 rounded-sm py-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => setOpen((value) => !value)}
           type="button"
         >
@@ -174,7 +174,7 @@ export function AgentProgress({
                   <li className="flex min-w-0 items-center gap-2 text-xs" key={artifact.id}>
                     <File aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="break-all">{artifact.name}</span>
-                    <Badge className="ml-auto shrink-0" variant="outline">
+                    <Badge className="ms-auto shrink-0" variant="outline">
                       {t('agentChat.eventStatus.completed')}
                     </Badge>
                   </li>

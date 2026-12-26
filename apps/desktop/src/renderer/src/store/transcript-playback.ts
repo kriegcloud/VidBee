@@ -399,6 +399,7 @@ const resetPlaybackSurface = (set: Setter): void => {
   set(playbackClockAtom, EMPTY_PLAYBACK_CLOCK);
   set(playbackPresentationAtom, EMPTY_PLAYBACK_PRESENTATION);
   set(playbackControlsAtom, null);
+  set(playbackFailedAtom, false);
 };
 
 /**
@@ -520,6 +521,22 @@ export const playbackAspectRatioAtom = atom<number | null>(null);
  * @since 0.0.0
  */
 export const playbackControlsAtom = atom<TranscriptPlayerControls | null>(null);
+
+/**
+ * Whether the current item cannot be played, for example because its file is missing.
+ *
+ * **Example** (Read the failure)
+ *
+ * ```ts
+ * import { playbackFailedAtom } from "@renderer/store/transcript-playback";
+ *
+ * console.log(playbackFailedAtom.init); // false
+ * ```
+ *
+ * @category atoms
+ * @since 0.0.0
+ */
+export const playbackFailedAtom = atom(false);
 
 /**
  * DOM targets used when re-homing the player between bar and page.
@@ -692,6 +709,32 @@ export const releaseIdlePlaybackAtom = atom(null, (get, set, downloadId: string)
 });
 
 /**
+ * Keep a clip that has ended loaded on its own transcript page, as if it was not started yet.
+ *
+ * **Details**
+ *
+ * The page shows the player for as long as it is open. Playing the clip again starts the session again, and
+ * leaving the page drops it.
+ *
+ * **Example** (Rest session)
+ *
+ * ```ts
+ * import { restPlaybackSessionAtom } from "./transcript-playback.js"
+ * // jotai set(restPlaybackSessionAtom)
+ * ```
+ *
+ * @category state
+ * @since 0.0.0
+ */
+export const restPlaybackSessionAtom = atom(null, (get, set) => {
+  const current = get(playbackSessionAtom);
+  if (current === null) {
+    return;
+  }
+  set(playbackSessionAtom, { ...current, playWhenReady: false, seekTo: null, started: false });
+});
+
+/**
  * Stop playback and dispose the global player.
  *
  * **Example** (Close session)
@@ -710,6 +753,7 @@ export const closePlaybackSessionAtom = atom(null, (_get, set) => {
   set(playbackPresentationAtom, EMPTY_PLAYBACK_PRESENTATION);
   set(playbackAspectRatioAtom, null);
   set(playbackControlsAtom, null);
+  set(playbackFailedAtom, false);
 });
 
 /**

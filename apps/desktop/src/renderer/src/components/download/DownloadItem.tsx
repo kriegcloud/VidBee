@@ -16,6 +16,10 @@ import {
 } from '@renderer/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { plainTranslate } from '@renderer/lib/plain-translate'
+import {
+  buildAudioFormatPreference,
+  buildVideoFormatPreference
+} from '@shared/utils/format-preferences'
 import { useNavigate } from '@tanstack/react-router'
 import { getCookieSetupFailureKind } from '@vidbee/downloader-core/cookie-setup'
 import type { TaskCreationMetadata } from '@vidbee/task-queue-legacy'
@@ -32,6 +36,7 @@ import {
   LOCAL_DOWNLOAD_PLATFORM_KEY,
   resolveDownloadPlatform
 } from '@vidbee/ui/lib/download-platform'
+import { formatDateTime } from '@vidbee/ui/lib/format-date-time'
 import { isListIgnoreTarget } from '@vidbee/ui/lib/list-marquee'
 import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
 import { useAtomValue, useSetAtom } from 'jotai'
@@ -56,9 +61,11 @@ import {
 } from '../../../../compatibility/shared/utils/download-file'
 import { useCachedThumbnail } from '../../hooks/use-cached-thumbnail'
 import type { DownloadSelectionModifiers } from '../../hooks/use-download-selection'
+import { useKeptFocus } from '../../hooks/use-kept-focus'
 import { useRowThumbnail } from '../../hooks/use-row-thumbnail'
+import { useVideoHeight } from '../../hooks/use-video-height'
 import { isPausedRecord } from '../../lib/DownloadNotices.model'
-import { getDownloadErrorGuidance } from '../../lib/download-error-guidance'
+import { downloadFailureGuidance } from '../../lib/download-error-guidance'
 import { rememberDownloadListFocus } from '../../lib/download-list-focus'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
@@ -82,10 +89,12 @@ import {
   playbackSessionAtom,
   takePlaybackSessionAtom
 } from '../../store/transcript-playback'
+import { addPlaybackPlaylistItemsAtom } from '../../store/transcript-playlist'
 import { transcriptMapAtom } from '../../store/transcripts'
 import { useAppInfo } from '../feedback/FeedbackLinks'
 import { TranscriptAudioEqualizer } from '../transcript/TranscriptAudioEqualizer'
 import { AgentTaskIndicator } from './AgentTaskIndicator'
+import { deleteFileRequestAtom } from './DeleteFileDialog'
 import { DownloadRecordContextMenuItems } from './DownloadRecordContextMenuItems'
 import { DownloadTroubleshootButton } from './DownloadTroubleshootButton'
 import { resolveDownloadContents } from './download-contents'
@@ -170,17 +179,11 @@ const formatFileSize = (bytes?: number) => {
   return `${(bytes / 1024 ** order).toFixed(1)} ${sizes[order]}`
 }
 
-const formatDateShort = (timestamp?: number) => {
-  if (!timestamp) {
-    return ''
-  }
-  const date = new Date(timestamp)
-  return date.toLocaleString(undefined, {
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+const SHORT_DATE: Intl.DateTimeFormatOptions = {
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit'
 }
 
 /** Render the shared library row, with a compact details link for Agent Chat cards. */
@@ -194,7 +197,8 @@ export function DownloadItem({
   selectionContextMenu,
   onToggleSelect
 }: DownloadItemProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const keptFocus = useKeptFocus()
   const appInfo = useAppInfo()
   const settings = useAtomValue(settingsAtom)
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
@@ -205,11 +209,13 @@ export function DownloadItem({
   const agentTaskAiSnapshot = useAtomValue(agentTaskAiSnapshotAtom)
   const playbackSession = useAtomValue(playbackSessionAtom)
   const takePlaybackSession = useSetAtom(takePlaybackSessionAtom)
+  const addPlaylistItems = useSetAtom(addPlaybackPlaylistItemsAtom)
   const playbackPlaying = useAtomValue(playbackPlayingAtom)
   const isNowPlaying = isNowPlayingLibraryItem(playbackSession, download.id)
   const addDownload = useSetAtom(addDownloadAtom)
   const removeDownload = useSetAtom(removeDownloadAtom)
   const removeHistory = useSetAtom(removeHistoryRecordAtom)
+  const requestDeleteFile = useSetAtom(deleteFileRequestAtom)
   const isHistory = download.entryType === 'history'
   const timestamp = download.completedAt ?? download.downloadedAt ?? download.createdAt
   const resolvedExtension = resolveDownloadExtension(download)
@@ -227,10 +233,13 @@ export function DownloadItem({
   const [fileExists, setFileExists] = useState(false)
   // undefined while the existence check runs, null when nothing was found.
   const [existingFilePath, setExistingFilePath] = useState<string | null | undefined>()
+  // True only after a check found the recorded file gone, never while it runs or when it fails.
+  const [fileMissing, setFileMissing] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [logAutoScroll, setLogAutoScroll] = useState(true)
-  // Saved yt-dlp log fetched on demand for terminal items (live stream is gone).
-  const [savedLog, setSavedLog] = useState<string | null>(null)
+  // Saved yt-dlp log fetched on demand for terminal items (live stream is gone). It belongs to
+  // the run it was read for, so a retry never shows the log of the run before.
+  const [savedLog, setSavedLog] = useState<{ run: string; text: string } | null>(null)
   const logContainerRef = useRef<HTMLDivElement | null>(null)
   const coverRef = useRef<HTMLDivElement | null>(null)
   const lastSheetOpenRef = useRef(false)
@@ -255,6 +264,7 @@ export function DownloadItem({
 
   // Check if file exists when download data changes
   useEffect(() => {
+    setFileMissing(false)
     if (!(download.filePath || (download.title && download.downloadPath))) {
       setExistingFilePath(null)
       setFileExists(false)
@@ -285,8 +295,11 @@ export function DownloadItem({
     }
     const checkFileExists = async () => {
       let filePath: string | null = null
+      let missing = false
       try {
         filePath = (await queueFileCheck(findFile, () => active)) ?? null
+        // Without a recorded path the names are only guesses, so finding none proves nothing.
+        missing = filePath === null && Boolean(download.filePath)
       } catch (error) {
         logger.error('Failed to check file existence:', error)
       }
@@ -294,6 +307,7 @@ export function DownloadItem({
       if (active) {
         setExistingFilePath(filePath)
         setFileExists(filePath !== null)
+        setFileMissing(missing)
       }
     }
 
@@ -311,50 +325,110 @@ export function DownloadItem({
 
   /** Cancel the task and remove its row only after the main process confirms persistence. */
   const handleCancel = async (): Promise<void> => {
+    if (
+      await runQueueAction(
+        (id) => ipcServices.download.cancelDownload(id),
+        'Failed to cancel download:',
+        'notifications.cancelFailed'
+      )
+    ) {
+      removeDownload(download.id)
+    }
+  }
+
+  /** Run one queue action and report it when it fails or changes nothing. */
+  const runQueueAction = async (
+    action: (id: string) => Promise<boolean>,
+    logMessage: string,
+    failureKey: string
+  ): Promise<boolean> => {
     if (isHistory) {
-      return
+      return false
     }
     try {
-      const cancelled = await ipcServices.download.cancelDownload(download.id)
-      if (cancelled) {
-        removeDownload(download.id)
+      if (await action(download.id)) {
+        return true
       }
     } catch (error) {
-      logger.error('Failed to cancel download:', error)
+      logger.error(logMessage, error)
     }
+    toast.error(t(failureKey))
+    return false
   }
 
   /**
    * Pause an in-flight download without dropping the queue row.
    */
   const handlePause = async () => {
-    if (isHistory) {
-      return
-    }
-    try {
-      await ipcServices.download.pauseDownload(download.id)
-    } catch (error) {
-      logger.error('Failed to pause download:', error)
-    }
+    await runQueueAction(
+      (id) => ipcServices.download.pauseDownload(id),
+      'Failed to pause download:',
+      'notifications.pauseFailed'
+    )
   }
 
   /**
    * Resume a paused download from the preserved partial file.
    */
   const handleResume = async () => {
-    if (isHistory) {
-      return
-    }
+    await runQueueAction(
+      (id) => ipcServices.download.resumeDownload(id),
+      'Failed to resume download:',
+      'notifications.resumeFailed'
+    )
+  }
+
+  /** Start transcribing again and say so when it cannot start. */
+  const handleRetryTranscript = async () => {
     try {
-      await ipcServices.download.resumeDownload(download.id)
+      await ipcServices.transcript.retry(download.id)
     } catch (error) {
-      logger.error('Failed to resume download:', error)
+      logger.error('Failed to retry transcription:', error)
+      toast.error(t('transcript.retryFailed'))
+    }
+  }
+
+  /** Queue the link of a completed download whose file is gone as a new download. */
+  const handleDownloadAgain = async () => {
+    const id = `download_${Date.now()}_${Math.random().toString(36).slice(7)}`
+    try {
+      const started = await ipcServices.download.startDownload(id, {
+        url: download.url,
+        type: download.type,
+        format:
+          download.type === 'video'
+            ? buildVideoFormatPreference(settings)
+            : buildAudioFormatPreference(settings),
+        containerFormat: download.type === 'video' ? settings.oneClickContainer : undefined,
+        customDownloadPath: download.downloadPath
+      })
+      if (!started) {
+        toast.info(t('notifications.downloadAlreadyQueued'))
+        return
+      }
+      addDownload({
+        id,
+        url: download.url,
+        title: download.title,
+        thumbnail: download.thumbnail,
+        type: download.type,
+        status: 'pending',
+        progress: { percent: 0 },
+        createdAt: Date.now()
+      })
+    } catch (error) {
+      logger.error('Failed to download the missing file again:', error)
+      toast.error(t('notifications.downloadFailed'))
     }
   }
 
   const handleRetryDownload = async () => {
     if (!download.url) {
       toast.error(t('errors.emptyUrl'))
+      return
+    }
+    if (isFileMissing) {
+      await handleDownloadAgain()
       return
     }
     try {
@@ -515,34 +589,11 @@ export function DownloadItem({
     }
   }
 
-  /** Remove the resolved file and its record even if another action already deleted the file. */
-  const handleDeleteFile = async () => {
-    try {
-      if (!existingFilePath) {
-        toast.error(t('notifications.removeFailed'))
-        return
-      }
-      const deleted = await ipcServices.fs.deleteFile(existingFilePath, true)
-
-      if (!deleted) {
-        toast.error(t('notifications.removeFailed'))
-        return
-      }
-
-      setFileExists(false)
-      setExistingFilePath(null)
-      if (
-        isHistory ||
-        download.status === 'completed' ||
-        download.status === 'error' ||
-        download.status === 'cancelled'
-      ) {
-        await ipcServices.history.removeHistoryItem(download.id)
-      }
-      removeHistory(download.id)
-      removeDownload(download.id)
-    } catch (error) {
-      logger.error('Failed to delete file:', error)
+  /** Ask first. The dialog of the list deletes the file and removes the row. */
+  const handleDeleteFile = () => {
+    if (existingFilePath) {
+      requestDeleteFile({ download, filePath: existingFilePath })
+    } else {
       toast.error(t('notifications.removeFailed'))
     }
   }
@@ -598,6 +649,11 @@ export function DownloadItem({
     handleOpenTranscript()
   }
 
+  const isMediaMissing = fileMissing && download.status === 'completed' && Boolean(contents.media)
+  const isFileMissing =
+    isMediaMissing &&
+    // Refresh checks the source of a collection again. A new download would replace its settings.
+    !download.collectionSummary
   const playableInput = {
     ...playbackInput,
     filePath:
@@ -620,7 +676,7 @@ export function DownloadItem({
    * Put this media first in the playlist and start playing it immediately.
    */
   const handlePlayNow = (): boolean => {
-    if (!playableInput.filePath) {
+    if (isMediaMissing || !playableInput.filePath) {
       toast.error(t('transcript.mediaMissing'))
       return false
     }
@@ -630,10 +686,20 @@ export function DownloadItem({
   }
 
   /**
-   * Queue this media from the context menu and confirm it with a cover fly.
+   * Add this media to the end of the playlist. What is playing keeps playing, and nothing starts.
    */
   const handleAddToPlaylist = (): void => {
-    handlePlayNow()
+    if (isMediaMissing || !playableInput.filePath) {
+      toast.error(t('transcript.mediaMissing'))
+      return
+    }
+    const added = addPlaylistItems([download.id])
+    if (added === 0) {
+      toast.info(t('transcript.player.playlist.alreadyAdded'))
+      return
+    }
+    flyCoverToPlaylist()
+    toast.success(t('transcript.player.playlist.addedCount', { count: added }))
   }
 
   const isPausedDownload = isPausedRecord(download)
@@ -700,9 +766,13 @@ export function DownloadItem({
   const platform = resolveDownloadPlatform(download.url)
   const isLocalMedia = platform.key === LOCAL_DOWNLOAD_PLATFORM_KEY
   const transcriptListState = transcript?.listState ?? 'none'
-  const canRetry = !isLocalMedia && canRetryDownload(download.status)
+  // A photo page has no single link that downloads just this file again.
+  const canRetry =
+    !isLocalMedia && (canRetryDownload(download.status) || (isFileMissing && !isImage))
   const canPlayMedia =
-    !download.collectionSummary && isCompletedStatus && Boolean(playableInput.filePath)
+    !(download.collectionSummary || isFileMissing) &&
+    isCompletedStatus &&
+    Boolean(playableInput.filePath)
   const actionsAlwaysVisible = isInProgressStatus
   const hoverActionsClass = `flex items-center justify-end gap-0.5 transition-opacity ${
     actionsAlwaysVisible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
@@ -743,11 +813,18 @@ export function DownloadItem({
     download.fileSize ||
     download.totalSize
   const inlineFileSize = selectedFormatSize ? formatFileSize(selectedFormatSize) : undefined
-  const displayErrorMessage = getDownloadErrorGuidance(download.error) ?? download.error
-  const cookieFailureKind = getCookieSetupFailureKind(download.error)
-  const qualityLabel = getQualityLabel(download)
+  const errorGuidance = downloadFailureGuidance(download)
+  const cookieFailureKind =
+    getCookieSetupFailureKind(download.error) ??
+    (errorGuidance === 'download.cookiesSetupNeeded' ? 'needed' : null)
+  const fellBack = isCompletedStatus && didFallbackFromPick(download)
+  const deliveredHeight = useVideoHeight(fellBack ? existingFilePath : null)
+  const deliveredQuality = deliveredHeight ? `${deliveredHeight}p` : undefined
+  const qualityLabel = fellBack ? deliveredQuality : getQualityLabel(download)
   const liveLog = download.ytDlpLog ?? ''
-  const logContent = liveLog.trim().length > 0 ? liveLog : (savedLog ?? '')
+  const logRun = `${download.id}:${download.status}:${download.completedAt ?? ''}`
+  const savedLogText = savedLog?.run === logRun ? savedLog.text : null
+  const logContent = liveLog.trim().length > 0 ? liveLog : (savedLogText ?? '')
   const hasLogContent = logContent.trim().length > 0
   const canShowSheet = isInProgressStatus || hasLogContent || isTerminalStatus
   const isSelectedHistory = selectionEnabled && isSelected
@@ -770,12 +847,19 @@ export function DownloadItem({
     }
   }, [logAutoScroll, logContent, sheetOpen])
 
+  // Two failed runs can carry the same marks, so a new run always drops the saved log.
+  useEffect(() => {
+    if (!isTerminalStatus) {
+      setSavedLog(null)
+    }
+  }, [isTerminalStatus])
+
   // Load persisted logs for failed rows before feedback opens, or when viewing terminal logs.
   useEffect(() => {
     if (
       !((sheetOpen || download.status === 'error') && isTerminalStatus) ||
       liveLog.trim().length > 0 ||
-      savedLog !== null
+      savedLogText !== null
     ) {
       return
     }
@@ -783,19 +867,18 @@ export function DownloadItem({
     void (async () => {
       try {
         const item = await ipcServices.history.getHistoryById(download.id)
-        if (!cancelled) {
-          setSavedLog(item?.ytDlpLog ?? '')
+        // A row that is not saved yet has no log to keep. Opening the logs reads it again.
+        if (!cancelled && item) {
+          setSavedLog({ run: logRun, text: item.ytDlpLog ?? '' })
         }
-      } catch {
-        if (!cancelled) {
-          setSavedLog('')
-        }
+      } catch (error) {
+        logger.error('Failed to read the saved download log:', error)
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [sheetOpen, isTerminalStatus, liveLog, savedLog, download.id, download.status])
+  }, [sheetOpen, isTerminalStatus, liveLog, savedLogText, logRun, download.id, download.status])
 
   const handleLogScroll = () => {
     const container = logContainerRef.current
@@ -827,7 +910,7 @@ export function DownloadItem({
       )
     })
     if (progressInfo?.currentSpeed) {
-      metaItems.push({ key: 'speed', node: progressInfo.currentSpeed })
+      metaItems.push({ key: 'speed', node: <bdi>{progressInfo.currentSpeed}</bdi> })
     }
   } else if (download.status !== 'completed' && statusText) {
     metaItems.push({
@@ -844,6 +927,12 @@ export function DownloadItem({
       )
     })
   }
+  if (isFileMissing) {
+    metaItems.push({
+      key: 'file-missing',
+      node: <span className="text-destructive">{t('download.fileMissing')}</span>
+    })
+  }
   if (agentTasks?.length) {
     metaItems.push({
       key: 'agent-tasks',
@@ -851,13 +940,13 @@ export function DownloadItem({
     })
   }
   if (timestamp && !showInlineProgress) {
-    metaItems.push({ key: 'date', node: formatDateShort(timestamp) })
+    metaItems.push({ key: 'date', node: formatDateTime(timestamp, i18n.language, SHORT_DATE) })
   }
   if (qualityLabel && !showInlineProgress) {
-    metaItems.push({ key: 'quality', node: qualityLabel })
+    metaItems.push({ key: 'quality', node: <bdi>{qualityLabel}</bdi> })
   }
   if (inlineFileSize && !showInlineProgress) {
-    metaItems.push({ key: 'size', node: inlineFileSize })
+    metaItems.push({ key: 'size', node: <bdi>{inlineFileSize}</bdi> })
   }
   if (download.fileCount && download.fileCount > 1 && !showInlineProgress) {
     metaItems.push({
@@ -896,7 +985,7 @@ export function DownloadItem({
           aria-current={isNowPlaying ? 'true' : undefined}
           aria-label={download.title}
           aria-pressed={selectionEnabled ? isSelected : undefined}
-          className={`group relative w-full max-w-full overflow-hidden text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${compact ? 'cursor-pointer rounded-xl px-3 py-3 hover:bg-accent/50' : 'px-6 py-2'} ${
+          className={`group relative w-full max-w-full overflow-hidden text-start transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${compact ? 'cursor-pointer rounded-xl px-3 py-3 hover:bg-accent/50' : 'px-6 py-2'} ${
             isSelectedHistory || isContextMenuOpen ? 'bg-primary/10' : ''
           }`}
           data-download-id={download.id}
@@ -952,7 +1041,7 @@ export function DownloadItem({
             >
               {selectionEnabled && (
                 <div
-                  className={`pointer-events-auto absolute top-1 left-1 z-30 rounded-md transition ${
+                  className={`pointer-events-auto absolute start-1 top-1 z-30 rounded-md transition ${
                     isSelected || selectionActive
                       ? 'opacity-100'
                       : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'
@@ -1037,6 +1126,7 @@ export function DownloadItem({
                     <p
                       className="min-w-0 cursor-pointer truncate font-medium text-sm hover:underline"
                       data-download-activate=""
+                      dir="auto"
                     >
                       {download.title}
                     </p>
@@ -1056,6 +1146,7 @@ export function DownloadItem({
                       ? 'hidden'
                       : 'pointer-events-auto relative z-20 flex shrink-0 items-center justify-end gap-0.5 text-muted-foreground'
                   }
+                  {...keptFocus.watch}
                 >
                   {!isImage && transcriptListState === 'failed' ? (
                     <Tooltip>
@@ -1065,7 +1156,7 @@ export function DownloadItem({
                           className="h-8 w-8 shrink-0 rounded-full"
                           onClick={(event) => {
                             event.stopPropagation()
-                            void ipcServices.transcript.retry(download.id)
+                            void handleRetryTranscript()
                           }}
                           size="icon"
                           variant="ghost"
@@ -1186,6 +1277,7 @@ export function DownloadItem({
                         aria-label={t('history.moreActions')}
                         className="h-8 w-8 shrink-0 rounded-full"
                         onClick={openContextMenuFromClick}
+                        ref={keptFocus.staying}
                         size="icon"
                         variant="ghost"
                       >
@@ -1216,15 +1308,15 @@ export function DownloadItem({
               {/* Format-fallback hint: shown on completed rows when yt-dlp's
                   resolved format id does not contain the user-picked id (e.g.
                   user picked Bilibili 4K but only 1080p actually streamed). */}
-              {download.status === 'completed' && didFallbackFromPick(download) && (
+              {fellBack && (
                 <div className="flex flex-col gap-0.5 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1.5">
                   <span className="font-medium text-amber-600 text-xs dark:text-amber-400">
                     {t('download.formatFallbackTitle')}
                   </span>
                   <span className="text-[11px] text-muted-foreground">
-                    {t('download.formatFallbackHint', {
-                      resolved: download.resolvedFormatId
-                    })}
+                    {deliveredQuality
+                      ? t('download.formatFallbackHint', { resolved: deliveredQuality })
+                      : t('download.formatFallbackHintUnknown')}
                   </span>
                 </div>
               )}
@@ -1232,11 +1324,12 @@ export function DownloadItem({
               {/* Error message */}
               {download.status === 'error' && (
                 <div className="flex flex-col gap-1.5">
-                  {displayErrorMessage ? (
-                    <p className="line-clamp-2 w-full overflow-hidden text-destructive text-xs">
-                      {displayErrorMessage}
-                    </p>
-                  ) : null}
+                  <p
+                    className="pointer-events-auto line-clamp-3 w-full overflow-hidden text-destructive text-xs"
+                    title={download.error}
+                  >
+                    {t(errorGuidance)}
+                  </p>
                   {cookieFailureKind ? (
                     <div className="pointer-events-auto">
                       <Button
@@ -1301,8 +1394,10 @@ export function DownloadItem({
                 side="right"
               >
                 <div className="flex h-full min-h-0 flex-col overflow-hidden">
-                  <SheetHeader className="shrink-0 border-b px-6 pt-6 pb-4">
-                    <SheetTitle className="line-clamp-2">{download.title}</SheetTitle>
+                  <SheetHeader className="shrink-0 border-b px-6 pe-12 pt-6 pb-4">
+                    <SheetTitle className="line-clamp-2 w-fit max-w-full" dir="auto">
+                      {download.title}
+                    </SheetTitle>
                     <SheetDescription>{t('download.logsTab')}</SheetDescription>
                   </SheetHeader>
                   <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
@@ -1347,9 +1442,7 @@ export function DownloadItem({
             onCopyToClipboard={() => {
               void handleCopyToClipboard()
             }}
-            onDeleteFile={() => {
-              void handleDeleteFile()
-            }}
+            onDeleteFile={handleDeleteFile}
             onDeleteRecord={() => {
               void handleDeleteRecord()
             }}
@@ -1377,7 +1470,7 @@ export function DownloadItem({
               void handleRetryDownload()
             }}
             onTranscriptRetry={() => {
-              void ipcServices.transcript.retry(download.id)
+              void handleRetryTranscript()
             }}
             showAddToPlaylist={isImage ? false : undefined}
             showTranscriptRetry={!isImage && transcriptListState === 'failed'}

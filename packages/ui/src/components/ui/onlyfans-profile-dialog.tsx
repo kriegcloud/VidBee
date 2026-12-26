@@ -17,7 +17,7 @@ import { profileMapStatus } from '../../lib/profile-map-status'
 import { Button } from './button'
 import { Checkbox } from './checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog'
-import { Input } from './input'
+import { ProfileDialogFooter } from './profile-dialog-footer'
 
 interface Props {
   url: string
@@ -502,11 +502,11 @@ export function OnlyFansProfileDialog({
         <DialogHeader>
           <DialogTitle>
             {platform} ·{' '}
-            {creatorUsername
-              ? `@${creatorUsername}`
-              : chatId
-                ? t('onlyFans.chat', { id: chatId })
-                : `@${profile?.username ?? ''}`}
+            {!creatorUsername && chatId ? (
+              t('onlyFans.chat', { id: chatId })
+            ) : (
+              <bdi dir="ltr">@{creatorUsername || (profile?.username ?? '')}</bdi>
+            )}
           </DialogTitle>
           <DialogDescription>
             {t(
@@ -525,6 +525,7 @@ export function OnlyFansProfileDialog({
           >
             {sources.options.map((option) => (
               <Button
+                aria-pressed={sourceKey === option.key}
                 disabled={busy || mapping}
                 key={option.key}
                 onClick={() => {
@@ -551,24 +552,6 @@ export function OnlyFansProfileDialog({
           >
             {t('onlyFans.openBrowser')}
           </Button>
-          {(['media', 'photos', 'videos'] as const).map((value) => (
-            <Button
-              key={value}
-              onClick={() => {
-                setCategory(value)
-                setSelected(HashSet.empty<string>())
-              }}
-              variant={category === value ? 'default' : 'outline'}
-            >
-              {t(
-                value === 'media'
-                  ? 'download.all'
-                  : value === 'photos'
-                    ? 'profileCollections.photos'
-                    : 'onlyFans.videos'
-              )}
-            </Button>
-          ))}
           <Button
             disabled={batchMapping || busy}
             onClick={() => {
@@ -589,6 +572,28 @@ export function OnlyFansProfileDialog({
           )}
         </div>
         {mapOptions}
+        <div className="flex flex-wrap gap-1.5">
+          {(['media', 'photos', 'videos'] as const).map((value) => (
+            <Button
+              aria-pressed={category === value}
+              key={value}
+              onClick={() => {
+                setCategory(value)
+                setSelected(HashSet.empty<string>())
+              }}
+              size="sm"
+              variant={category === value ? 'default' : 'outline'}
+            >
+              {t(
+                value === 'media'
+                  ? 'download.all'
+                  : value === 'photos'
+                    ? 'profileCollections.photos'
+                    : 'onlyFans.videos'
+              )}
+            </Button>
+          ))}
+        </div>
         {profile && mapping && hasRecovery ? (
           <MappingProgress
             lastResponseAt={files.view?.lastResponseAt}
@@ -615,7 +620,7 @@ export function OnlyFansProfileDialog({
           <p className="text-sm">{t(isFansly ? 'fansly.sessionHint' : 'onlyFans.sessionHint')}</p>
         )}
         {shownError && (
-          <p className="break-words text-destructive text-sm" role="alert">
+          <p className="break-words text-destructive text-sm" dir="auto" role="alert">
             {shownError}
           </p>
         )}
@@ -693,7 +698,7 @@ export function OnlyFansProfileDialog({
               <span className="min-w-0 flex-1">
                 {item.postId} / {item.id}
                 {fileFor(item.id)?.path && (
-                  <span className="block break-all text-muted-foreground text-xs">
+                  <span className="block break-all text-muted-foreground text-xs" dir="ltr">
                     {fileFor(item.id)?.path}
                   </span>
                 )}
@@ -717,15 +722,11 @@ export function OnlyFansProfileDialog({
             </label>
           ))}
         </div>
-        <div className="shrink-0 space-y-3 border-t pt-3">
-          <label className="space-y-1 text-sm" htmlFor={inputId}>
-            {t('settings.downloadPath')}
-            <Input
-              id={inputId}
-              onChange={(event) => setDirectory(event.target.value)}
-              value={directory}
-            />
-          </label>
+        <ProfileDialogFooter
+          directory={directory}
+          inputId={inputId}
+          onDirectoryChange={setDirectory}
+        >
           {hasRecovery ? (
             <div className="flex flex-wrap gap-2">
               <Button
@@ -779,7 +780,7 @@ export function OnlyFansProfileDialog({
               {t('instagramProfile.downloadSelected')} ({HashSet.size(selected)})
             </Button>
           )}
-        </div>
+        </ProfileDialogFooter>
       </DialogContent>
     </Dialog>
   )

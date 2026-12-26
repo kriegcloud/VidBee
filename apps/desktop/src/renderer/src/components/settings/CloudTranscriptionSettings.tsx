@@ -29,7 +29,7 @@ export function CloudTranscriptionSettings({
   onChange: <K extends "transcriptionProvider" | "cloudTranscriptionModelId">(
     key: K,
     value: AppSettings[K]
-  ) => void | Promise<void>;
+  ) => void | Promise<boolean>;
   onOpenAccount: () => void;
   ports: CloudTranscriptionPorts;
 }) {
@@ -80,6 +80,7 @@ export function CloudTranscriptionSettings({
   const model = O.getOrUndefined(
     A.findFirst(catalog?.models ?? [], (item) => item.id === settings.cloudTranscriptionModelId)
   );
+  const catalogLoading = user != null && catalog == null && !error;
   const number = new Intl.NumberFormat(i18n.language);
   return (
     <ItemGroup>
@@ -94,7 +95,7 @@ export function CloudTranscriptionSettings({
             onValueChange={(value) => void onChange("transcriptionProvider", value === "cloud" ? "cloud" : "local")}
             value={settings.transcriptionProvider}
           >
-            <SelectTrigger aria-label={t("settings.cloudTranscription.provider")} className="w-48">
+            <SelectTrigger aria-label={t("settings.cloudTranscription.provider")} className="w-fit min-w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -108,23 +109,33 @@ export function CloudTranscriptionSettings({
         <Item variant="muted">
           <ItemContent>
             <ItemTitle>{model?.name ?? t("settings.cloudTranscription.cloud")}</ItemTitle>
-            <ItemDescription>
-              {model != null
-                ? t("settings.cloudTranscription.price", {
-                    credits: number.format(model.creditsPerSecond * 60),
-                  })
-                : t(user != null ? "download.loading" : "settings.cloudTranscription.signInDescription")}
-            </ItemDescription>
+            {model != null ? (
+              <ItemDescription>
+                {t("settings.cloudTranscription.price", {
+                  count: model.creditsPerSecond * 60,
+                  credits: number.format(model.creditsPerSecond * 60),
+                })}
+              </ItemDescription>
+            ) : null}
+            {user == null ? (
+              <ItemDescription>{t("settings.cloudTranscription.signInDescription")}</ItemDescription>
+            ) : null}
+            {catalogLoading ? <ItemDescription role="status">{t("download.loading")}</ItemDescription> : null}
             {user != null && credits != null ? (
               <ItemDescription>
                 {t("settings.cloudTranscription.balance", {
+                  count: credits.remainingCredits,
                   credits: number.format(credits.remainingCredits),
                 })}
               </ItemDescription>
             ) : null}
             <ItemDescription>{t("settings.cloudTranscription.automatic")}</ItemDescription>
             <ItemDescription>{t("settings.cloudTranscription.timing")}</ItemDescription>
-            {error ? <ItemDescription>{t("settings.cloudTranscription.unavailable")}</ItemDescription> : null}
+            {error ? (
+              <ItemDescription className="text-destructive" role="alert">
+                {t("settings.cloudTranscription.unavailable")}
+              </ItemDescription>
+            ) : null}
             {catalog != null && model == null ? (
               <ItemDescription>{t("settings.cloudTranscription.modelUnavailable")}</ItemDescription>
             ) : null}
@@ -150,7 +161,7 @@ export function CloudTranscriptionSettings({
                 onValueChange={(value) => void onChange("cloudTranscriptionModelId", value)}
                 value={settings.cloudTranscriptionModelId}
               >
-                <SelectTrigger aria-label={t("settings.cloudTranscription.model")} className="w-48">
+                <SelectTrigger aria-label={t("settings.cloudTranscription.model")} className="w-fit min-w-48 max-w-72">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

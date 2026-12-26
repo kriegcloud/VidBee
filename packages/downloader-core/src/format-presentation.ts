@@ -2,6 +2,7 @@ import * as A from "effect/Array";
 import { dual } from "effect/Function";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
+import * as P from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
@@ -10,21 +11,56 @@ import type { VideoFormat } from "./types.js";
 
 type FormatType = typeof DownloadMediaType.Type;
 
-const isVideoFormat = (format: VideoFormat): boolean =>
-  format.videoExt !== "none" && Boolean(format.vcodec) && format.vcodec !== "none";
-const isAudioFormat = (format: VideoFormat): boolean => {
-  const hasAudio = Boolean(format.acodec);
-  const hasVideoExt = Boolean(format.videoExt);
-  const hasVideoCodec = Boolean(format.vcodec);
-  return (
-    hasAudio &&
-    format.acodec !== "none" &&
-    (format.videoExt === "none" || !hasVideoExt || !hasVideoCodec || format.vcodec === "none")
-  );
+/**
+ * What yt-dlp says about the streams of a format. A codec that it does not know is missing.
+ * The word "none" means that the format has no such stream.
+ */
+interface FormatStreams {
+  readonly acodec?: unknown;
+  readonly vcodec?: unknown;
+  readonly videoExt?: unknown;
+}
+
+const isMissing = (value: unknown): boolean => !P.isTruthy(value);
+const isNamed = (value: unknown): boolean => !isMissing(value) && value !== "none";
+
+const namesVideo = ({ vcodec, videoExt }: FormatStreams): boolean => videoExt !== "none" && isNamed(vcodec);
+const namesAudio = ({ acodec, vcodec, videoExt }: FormatStreams): boolean =>
+  isNamed(acodec) && (videoExt === "none" || isMissing(videoExt) || !isNamed(vcodec));
+
+/** A direct link to a video file and a stream list without codecs give only the file extension. */
+const mayHoldVideo = ({ acodec, vcodec, videoExt }: FormatStreams): boolean =>
+  isMissing(vcodec) && !isNamed(acodec) && isNamed(videoExt);
+/** A direct link to an audio file says that there is no video, and leaves the audio codec out. */
+const mayHoldAudio = ({ acodec, vcodec, videoExt }: FormatStreams): boolean =>
+  isMissing(acodec) && vcodec === "none" && videoExt === "none";
+
+/** Tell whether a format can be offered for download as video or as audio. */
+export const isDownloadableFormat = (streams: FormatStreams): boolean =>
+  namesVideo(streams) || namesAudio(streams) || mayHoldVideo(streams) || mayHoldAudio(streams);
+
+interface FormatSelection<T> {
+  readonly streamsOf: (format: T) => FormatStreams;
+  readonly type: FormatType;
+}
+
+const selectFormatsByTypeDataFirst = <T>(formats: readonly T[], { type, streamsOf }: FormatSelection<T>): T[] => {
+  const [names, mayHold] = type === "video" ? [namesVideo, mayHoldVideo] : [namesAudio, mayHoldAudio];
+  const named = A.filter(formats, (format) => names(streamsOf(format)));
+  return named.length > 0 ? named : A.filter(formats, (format) => mayHold(streamsOf(format)));
 };
 
+/**
+ * Choose the formats of one type. Formats without a codec name count only when no other format
+ * names one, so the lists of sites that describe their formats stay as they are.
+ */
+export const selectFormatsByType: {
+  <T>(selection: FormatSelection<T>): (formats: readonly T[]) => T[];
+  <T>(formats: readonly T[], selection: FormatSelection<T>): T[];
+} = dual(2, selectFormatsByTypeDataFirst);
+
 const filterFormatsByTypeDataFirst = <T extends VideoFormat>(formats: readonly T[], type: FormatType): T[] =>
-  A.filter(formats, type === "video" ? isVideoFormat : isAudioFormat);
+  selectFormatsByTypeDataFirst(formats, { type, streamsOf: (format) => format });
 
 export const filterFormatsByType: {
   (type: FormatType): <T extends VideoFormat>(formats: readonly T[]) => T[];
@@ -116,8 +152,8 @@ export const getDisplayFormats = <T extends VideoFormat>({
   type: FormatType;
   codec?: string;
 }): { videoFormats: T[]; audioFormats: T[] } => {
-  const videos = A.filter(formats, isVideoFormat);
-  const audios = A.filter(formats, isAudioFormat);
+  const videos = filterFormatsByTypeDataFirst(formats, "video");
+  const audios = filterFormatsByTypeDataFirst(formats, "audio");
   const videoFormats = pickGroups(videos, videoGroupKey, compareVideoQuality).sort(compareVideoQuality);
   const audioFormats =
     type === "audio" && codec === "auto" ? pickGroups(audios, audioGroupKey, compareAudioQuality) : audios;

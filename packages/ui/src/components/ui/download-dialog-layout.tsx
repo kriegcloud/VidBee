@@ -66,7 +66,7 @@ export const DownloadDialogLayout = ({
         )}
         ref={contentRef}
       >
-        <DialogHeader className="shrink-0 items-start space-y-1.5 pr-8 text-left">
+        <DialogHeader className="shrink-0 items-start space-y-1.5 pe-8 text-start">
           <DialogTitle className="text-xl leading-tight">{dialogTitle}</DialogTitle>
           <DialogDescription>{dialogSubtitle}</DialogDescription>
         </DialogHeader>
@@ -79,7 +79,10 @@ export const DownloadDialogLayout = ({
           value={activeTab}
         >
           <div className="mt-3 shrink-0 border-border/60 border-t pt-3">
-            <TabsList className={cn('w-fit', downloadDialogRadius, '[&>div]:rounded-md')}>
+            <TabsList
+              aria-label={dialogTitle}
+              className={cn('w-fit', downloadDialogRadius, '[&>div]:rounded-md')}
+            >
               <TabItem disabled={tabsDisabled} icon={Video} label={singleTabLabel} value="single" />
               <TabItem
                 disabled={tabsDisabled}
