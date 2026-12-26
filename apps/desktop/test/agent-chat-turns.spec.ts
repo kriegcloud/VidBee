@@ -55,8 +55,14 @@ vi.mock('../src/main/lib/agent-session', () => ({
   streamAgentCompletion: vi.fn()
 }))
 
-import { sendAgentMessage } from '../src/main/lib/agent-chat-runner'
-import { getAgentChatStore } from '../src/main/lib/agent-chat-store'
+import {
+  openAgentThread,
+  readAgentEvents,
+  renameAgentThread,
+  sendAgentMessage
+} from '../src/main/lib/agent-chat-runner'
+import { getAgentChatStore, publicAgentThread } from '../src/main/lib/agent-chat-store'
+import { restoreVideoAgentEntries } from '../src/main/lib/agent-durable-session'
 
 const db = new Database(':memory:')
 connection.mockReturnValue({ sqlite: db })
@@ -163,5 +169,44 @@ describe('Agent chat turns', () => {
     expect(options.task).toBe(
       `${options.thread.runs.at(-1).instruction}\nLatest user request: sent question ${turn}`
     )
+  })
+
+  it('views show the same activity as a complete load, without the inherited entries', () => {
+    const { id, downloadId, promptId } = threeTurns()
+    const store = getAgentChatStore()
+    // A run stopped before its first message has only inherited entries.
+    const stopped = store.get(id)
+    const last = stopped?.runs.at(-1)
+    if (!(stopped && last)) {
+      throw new Error('Missing test conversation')
+    }
+    stopped.runs.push({ ...last, id: `${id}-r4`, createdAt: 9000 })
+    store.save(stopped, 'run.started')
+    const complete = publicAgentThread(store.get(id) as AgentThread)
+    expect(complete.runs.map((run) => run.activity?.length)).toEqual([1, 1, 1, 0])
+
+    expect(openAgentThread(downloadId, promptId, id)).toEqual(complete)
+    expect(readAgentEvents(id, 0).snapshot).toEqual(complete)
+    const own = store.get(id, { sessionEntries: 'own' })
+    expect(own?.runs.map((run) => run.sessionEntries?.length)).toEqual([3, 3, 3, undefined])
+
+    const stored = db.prepare('SELECT * FROM agent_run_entries ORDER BY run_id, seq').all()
+    renameAgentThread(id, 'A new title')
+    expect(db.prepare('SELECT * FROM agent_run_entries ORDER BY run_id, seq').all()).toEqual(stored)
+    expect(publicAgentThread(store.get(id) as AgentThread).runs).toEqual(complete.runs)
+  })
+
+  it('a new turn continues from every entry of the selected reply', async () => {
+    const thread = threeTurns()
+    const run = getAgentChatStore().get(thread.id)?.runs.at(-1)
+    const stored = db.prepare('SELECT * FROM agent_run_entries ORDER BY run_id, seq').all()
+
+    const next = await sent({ threadId: thread.id, text: 'next question' })
+    expect(restoreVideoAgentEntries(next)).toHaveLength(9)
+    expect(next.thread.runs[2].sessionEntries).toEqual(run?.sessionEntries)
+
+    const retry = await sent({ threadId: thread.id, retryMessageId: `${thread.id}-a2` })
+    expect(restoreVideoAgentEntries(retry)).toHaveLength(3)
+    expect(db.prepare('SELECT * FROM agent_run_entries ORDER BY run_id, seq').all()).toEqual(stored)
   })
 })

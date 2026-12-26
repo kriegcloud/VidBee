@@ -31,7 +31,8 @@ import {
   type AgentThinkingOptions,
   type AgentThread,
   agentThinkingElapsedMs,
-  draftAgentImages
+  draftAgentImages,
+  selectedAgentMessages
 } from '../../shared/agent-chat'
 import { type AgentPermissionMode, parseAgentPermissionMode } from '../../shared/agent-permissions'
 import {
@@ -343,7 +344,7 @@ export function openAgentThread(
   }
   const store = getAgentChatStore()
   if (threadId) {
-    const stored = store.get(threadId)
+    const stored = store.get(threadId, { sessionEntries: 'own' })
     if (!stored || stored.downloadId !== downloadId) {
       throw new Error('Unknown conversation')
     }
@@ -399,7 +400,7 @@ export function sendAgentMessage(input: AgentChatInput): AgentThread {
   }
   const store = getAgentChatStore()
   const thread = input.threadId
-    ? store.get(input.threadId)
+    ? store.get(input.threadId, { sessionEntries: 'own' })
     : store.open(input.downloadId, input.promptId)
   if (!thread || thread.downloadId !== input.downloadId) {
     throw new Error('Unknown conversation')
@@ -480,6 +481,11 @@ export function sendAgentMessage(input: AgentChatInput): AgentThread {
   // Build prior context before inserting this run's assistant placeholder.
   const user = thread.messages.find((message) => message.id === parentId)
   const contextLeafId = user?.parentId ?? null
+  // The new session continues from the entries of this one run; the others only show their own part.
+  const contextRunId = selectedAgentMessages({ ...thread, leafId: contextLeafId }).at(-1)?.runId
+  if (contextRunId) {
+    store.loadEntries(thread, contextRunId)
+  }
   const runId = randomUUID()
   const messageId = randomUUID()
   const run: AgentChatRun = {
@@ -604,7 +610,7 @@ export async function stopAgentRun(threadId: string): Promise<AgentThread | null
     await waitForAgentStop(entry)
     return publicAgentThread(entry.thread)
   }
-  const thread = getAgentChatStore().get(threadId)
+  const thread = getAgentChatStore().get(threadId, { sessionEntries: 'own' })
   return thread ? publicAgentThread(thread) : null
 }
 
@@ -613,7 +619,7 @@ export function selectAgentBranch(threadId: string, messageId: string): AgentThr
   if (active.has(threadId)) {
     throw new Error('Stop the current response before switching versions')
   }
-  const thread = getAgentChatStore().get(threadId)
+  const thread = getAgentChatStore().get(threadId, { sessionEntries: 'own' })
   if (!thread?.messages.some((message) => message.id === messageId)) {
     throw new Error('Unknown reply')
   }
@@ -730,7 +736,7 @@ export async function attachAgentImages(
   select: (remaining: number) => Promise<AgentImageAttachment[]>
 ): Promise<AgentThread> {
   const store = getAgentChatStore()
-  const original = active.get(threadId)?.thread ?? store.get(threadId)
+  const original = active.get(threadId)?.thread ?? store.get(threadId, { sessionEntries: 'own' })
   if (!original) {
     throw new Error('Unknown conversation')
   }
@@ -739,7 +745,7 @@ export async function attachAgentImages(
     throw new Error('Too many images selected')
   }
   const images = await select(remaining)
-  const thread = active.get(threadId)?.thread ?? store.get(threadId)
+  const thread = active.get(threadId)?.thread ?? store.get(threadId, { sessionEntries: 'own' })
   if (!thread || draftAgentImages(thread).length + images.length > AGENT_MAX_MESSAGE_IMAGES) {
     await removeAgentImageFiles(images)
     throw new Error('Image selection could not be saved')
@@ -765,7 +771,7 @@ export function setAgentThinkingLevel(threadId: string, level: AgentThinkingLeve
     throw new Error('Invalid thinking level')
   }
   const store = getAgentChatStore()
-  const thread = active.get(threadId)?.thread ?? store.get(threadId)
+  const thread = active.get(threadId)?.thread ?? store.get(threadId, { sessionEntries: 'own' })
   if (!thread) {
     throw new Error('Unknown conversation')
   }
@@ -787,7 +793,7 @@ export function setAgentThinkingLevel(threadId: string, level: AgentThinkingLeve
 /** Remove an unused draft attachment while retaining images referenced by any reply branch. */
 export async function removeAgentImage(threadId: string, imageId: string): Promise<AgentThread> {
   const store = getAgentChatStore()
-  const thread = active.get(threadId)?.thread ?? store.get(threadId)
+  const thread = active.get(threadId)?.thread ?? store.get(threadId, { sessionEntries: 'own' })
   const image = thread?.images?.find((item) => item.id === imageId)
   if (!(thread && image)) {
     throw new Error('Unknown image attachment')

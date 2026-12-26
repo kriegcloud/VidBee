@@ -145,7 +145,9 @@ function validCommand(value: unknown): value is ExtensionChatCommand {
 
 /** Read one committed directory and the live selected conversation from Desktop. */
 function state(session: ChatSession): ExtensionChatState {
-  const selected = session.threadId ? getAgentChatStore().get(session.threadId) : null
+  const selected = session.threadId
+    ? getAgentChatStore().get(session.threadId, { sessionEntries: false })
+    : null
   if (!selected) {
     session.threadId = undefined
   }
@@ -191,7 +193,7 @@ async function execute(session: ChatSession, command: ExtensionChatCommand): Pro
       if (command.type === 'create') {
         return createAgentThread(session.downloadId).id
       }
-      const stored = getAgentChatStore().get(command.threadId)
+      const stored = getAgentChatStore().get(command.threadId, { sessionEntries: false })
       if (!stored) {
         throw new Error('Conversation no longer exists')
       }
@@ -219,7 +221,9 @@ async function execute(session: ChatSession, command: ExtensionChatCommand): Pro
     ) {
       throw new Error('Skill is no longer available')
     }
-    const stored = command.threadId ? getAgentChatStore().get(command.threadId) : null
+    const stored = command.threadId
+      ? getAgentChatStore().get(command.threadId, { sessionEntries: false })
+      : null
     if (command.threadId && !stored) {
       throw new Error('Conversation no longer exists')
     }
@@ -234,7 +238,7 @@ async function execute(session: ChatSession, command: ExtensionChatCommand): Pro
     }
     return
   }
-  const stored = getAgentChatStore().get(command.threadId)
+  const stored = getAgentChatStore().get(command.threadId, { sessionEntries: false })
   if (!stored) {
     throw new Error('Conversation no longer exists')
   }
