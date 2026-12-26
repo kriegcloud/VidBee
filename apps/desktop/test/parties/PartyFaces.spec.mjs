@@ -340,6 +340,8 @@ const beforeAccountGaps = Effect.fnUntraced(function* (db) {
   yield* db.exec('DROP INDEX occurrence_gone')
   yield* db.exec('ALTER TABLE library DROP COLUMN unattributed')
   yield* db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
+  // The graph names this table, and SQLite checks the graph when a column goes.
+  yield* db.exec('DROP TABLE party_website')
 })
 
 for (const version of [15, 16, 17]) {
@@ -359,7 +361,7 @@ for (const version of [15, 16, 17]) {
         }
         yield* db.exec(`PRAGMA user_version=${version}`)
         yield* db.initialize(false)
-        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(19)
+        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
         expect(
           yield* db.number(
             "SELECT count(*) n FROM pragma_table_info('account') WHERE name='standing'"
@@ -390,7 +392,7 @@ it.effect('adds an empty face index to a v15 historical account database', () =>
     yield* beforeAccountGaps(db)
     yield* db.exec('PRAGMA user_version=15')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(19)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
     expect(yield* db.number('SELECT enabled n FROM face_settings')).toBe(0)
     expect(yield* db.number('SELECT count(*) n FROM face_sample')).toBe(0)
     yield* db.validate()

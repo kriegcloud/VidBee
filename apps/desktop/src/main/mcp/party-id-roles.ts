@@ -34,6 +34,8 @@ const forTool: Record<string, Record<string, string>> = {
     undoId: 'Only for undo: undoId from get_party.'
   },
   apply_party_accounts: { token: 'token from preview_party_accounts.' },
+  rename_party_website: { id: 'Website id from list_party_websites or add_party_websites.' },
+  remove_party_website: { id: 'Website id from list_party_websites or add_party_websites.' },
   apply_party_recovery: { token: 'token from preview_party_recovery.' },
   start_party_downloads: { token: 'token from preview_party_downloads.' },
   forget_party_item: { token: 'token from preview_party_forget.' },

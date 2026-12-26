@@ -9,6 +9,7 @@ export const PARTY_READ_TOOLS = [
   'find_parties',
   'get_party',
   'list_party_profiles',
+  'list_party_websites',
   'resolve_party_accounts',
   'preview_party_accounts',
   'list_party_library',
@@ -152,6 +153,7 @@ export async function runPartyCases({ mcp, call }) {
   await settle(mcp)
   await call('after-journey', 'get_party_status')
   await runPartyRenameCases(call, partyId, create)
+  await runPartyWebsiteCases(call, partyId)
 }
 
 /** Rename the party, repeat and undo the call, and refuse a caller that knows an older name. */
@@ -166,6 +168,27 @@ async function runPartyRenameCases(call, partyId, create) {
   await call('former-name', 'find_parties', { search: create.name })
   await call('renamed', 'create_party', create)
   await call('undo', 'rename_party', { partyId, name: create.name, expectedName: rename.name })
+}
+
+/** Save websites, repeat one in another spelling, refuse what is not a website and take it all back. */
+async function runPartyWebsiteCases(call, partyId) {
+  const url = 'https://www.example.org/portfolio'
+  await call('empty', 'list_party_websites', { partyId })
+  await call('default', 'add_party_websites', {
+    partyId,
+    urls: [url, 'example.org/portfolio/?utm_source=golden', account, 'https://t.co/golden']
+  })
+  await call('replay', 'add_party_websites', { partyId, urls: [url] })
+  await call('unknown', 'add_party_websites', { partyId: 'golden-unknown', urls: [url] })
+  const saved = await call('default', 'list_party_websites', { partyId })
+  const id = saved?.rows?.[0]?.id
+  if (typeof id !== 'string') {
+    throw new Error('list_party_websites did not return the saved website')
+  }
+  await call('rename', 'rename_party_website', { partyId, id, label: 'Golden portfolio' })
+  await call('renamed', 'list_party_websites', { partyId })
+  await call('remove', 'remove_party_website', { partyId, id })
+  await call('replay', 'remove_party_website', { partyId, id })
 }
 
 /** Give the party a folder of its own, read it back and return to the general folder. */

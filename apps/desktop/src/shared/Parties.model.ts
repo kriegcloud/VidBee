@@ -2,6 +2,7 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
+import { AddressProblem } from "./PartyAddresses.model.js";
 import { CurationRequest, PreviewRequest } from "./PartyCuration.model.js";
 import { FolderChange } from "./PartyFolders.model.js";
 import { Maintenance, MaintenanceOutcome } from "./PartyMaintenance.model.js";
@@ -15,7 +16,7 @@ const Id = S.NonEmptyString.check(S.isMaxLength(160)).pipe(
   $I.annoteSchema("Id", { description: "A bounded identifier for a local record or an opaque session token." })
 );
 const Locator = S.String.check(S.isMaxLength(2048)).pipe(
-  $I.annoteSchema("Locator", { description: "An account URL supplied for validation before linking." })
+  $I.annoteSchema("Locator", { description: "A web address, or the name of a site or an account." })
 );
 const Search = S.String.check(S.isMaxLength(256)).pipe(
   $I.annoteSchema("Search", { description: "A bounded label or search string for the party directory." })
@@ -1967,6 +1968,80 @@ export const AddLinksResult = S.Struct({
 export type AddLinksResult = typeof AddLinksResult.Type;
 
 /**
+ * A web page about a party that is not one of its social accounts, such as a portfolio or a film database entry. It is a
+ * bookmark: VidBeep opens it in the browser and never reads it. Several parties may keep the same page. Without a label
+ * the host name stands for it.
+ *
+ * **Example** (Name a saved website)
+ *
+ * ```ts
+ * import * as Effect from "effect/Effect"
+ * import * as S from "effect/Schema"
+ * import { PartyWebsite } from "./Parties.model.js"
+ * import { websiteHost } from "./PartyAddresses.model.js"
+ *
+ * export const title = Effect.gen(function* () {
+ *   const website = yield* S.decodeEffect(PartyWebsite)({
+ *     id: "website-4",
+ *     partyId: "party-quartz",
+ *     url: "https://www.quartz-demo.example/work",
+ *     label: null,
+ *   })
+ *   return website.label ?? websiteHost(website.url)
+ * })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const PartyWebsite = S.Struct({ id: Id, partyId: Id, url: Locator, label: S.NullOr(Search) }).pipe(
+  $I.annoteSchema("PartyWebsite", {
+    description: "A web page saved with a party, and the name that the operator gave it.",
+  })
+);
+/**
+ * Decoded website of a party. See {@link PartyWebsite} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type PartyWebsite = typeof PartyWebsite.Type;
+
+/**
+ * Outcome of saving websites with a party. `existing` pages were saved before, perhaps under a different spelling of the
+ * address. A refused address keeps the spelling of the request. The reason `account` means that it is a social profile,
+ * which is linked as an account instead.
+ *
+ * **Example** (Find the addresses that are accounts)
+ *
+ * ```ts
+ * import * as Arr from "effect/Array"
+ * import type { AddWebsitesResult } from "./Parties.model.js"
+ * export const accounts = (result: AddWebsitesResult) =>
+ *   Arr.filter(result.refused, (row) => row.reason === "account")
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const AddWebsitesResult = S.Struct({
+  added: S.Array(PartyWebsite),
+  existing: S.Array(PartyWebsite),
+  refused: S.Array(S.Struct({ url: Locator, reason: LiteralKit(["account", ...AddressProblem.literals]) })),
+}).pipe(
+  $I.annoteSchema("AddWebsitesResult", {
+    description: "The websites that are new, those that the party had already and the addresses that were not saved.",
+  })
+);
+/**
+ * Decoded outcome of saving websites with a party. See {@link AddWebsitesResult} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type AddWebsitesResult = typeof AddWebsitesResult.Type;
+
+/**
  * Payload codecs for the Parties procedures, keyed by their short method names. Each codec validates the shape used by its RPC.
  *
  * **Example** (Validate directory creation and versioned source review payloads)
@@ -2042,6 +2117,16 @@ export const requests = {
   ResolveAccounts: S.Struct({ urls: S.Array(Locator).check(S.isMaxLength(100)) }),
   PreviewAccounts: AccountDraft,
   ApplyAccounts: ActionToken,
+  Websites: S.Struct({ ...party, ...paging }),
+  AddWebsites: S.Struct({ ...party, urls: S.Array(Locator).check(S.isMinLength(1), S.isMaxLength(100)) }),
+  RenameWebsite: S.Struct({
+    ...party,
+    id: Id,
+    label: S.Trim.check(S.isMaxLength(160)).annotate({
+      description: "The new name. An empty one shows the host name of the page again.",
+    }),
+  }),
+  RemoveWebsite: S.Struct({ ...party, id: Id }),
   Library: LibraryQuery,
   Mapped: S.Struct({ ...party, ...paging, accountId: S.optionalKey(Id), missing: S.optionalKey(S.Boolean) }),
   Appearances: LibraryQuery,

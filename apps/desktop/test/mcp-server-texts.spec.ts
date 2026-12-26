@@ -132,12 +132,13 @@ describe('Texts of the Desktop MCP server', () => {
     expectOrder(instructions, 'get_party_folders', 'set_party_folder', 'control_map_queue')
   })
 
-  it('says which rows block a whole account link', async () => {
+  it('says which rows an account link leaves out', async () => {
     const { tools } = await client.listTools()
     const text = tools.find(({ name }) => name === 'preview_party_accounts')?.description ?? ''
-    // PartyStore.spec.mjs shows that one such row takes the token away from the new accounts beside it.
+    // PartyStore.spec.mjs shows that such an address is left out, and that such a former name blocks the call.
     expectOrder(text, 'footprints', 'site', 'handle', 'action=retire', 'action=restore')
     expectOrder(text, 'token is null', 'invalid', 'ambiguous', 'another party', 'action=transfer')
+    expectOrder(text, 'urls is left out', 'footprints blocks the whole call', 'add_party_websites')
   })
 
   it('sends agents that want the party folder from partyIds to add_party_links', async () => {

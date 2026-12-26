@@ -3581,7 +3581,7 @@
       },
       {
         "name": "get_party",
-        "description": "Read one party: name, kind, cover, hasPortrait, and counts of accounts, files, mapped posts, uncertain sources, exclusions and references. items (in the library), waiting (needs a source decision), unavailable (not on disk) and withheld (hidden until verified) count different files. uncertain counts source matches, and one file can have several. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, so map them again with map_party_account; cause files counts downloads with fewer files than reported, see get_party_health. gaps is empty when every account is fully checked. undoId is the last account change that preview_party_accounts can undo, or null; undoes says what that change was and names one of its accounts. Read its accounts with list_party_profiles and its files with list_party_library.",
+        "description": "Read one party: name, kind, cover, hasPortrait, and counts of accounts, files, mapped posts, uncertain sources, exclusions and references. items (in the library), waiting (needs a source decision), unavailable (not on disk) and withheld (hidden until verified) count different files. uncertain counts source matches, and one file can have several. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, so map them again with map_party_account; cause files counts downloads with fewer files than reported, see get_party_health. gaps is empty when every account is fully checked. undoId is the last account change that preview_party_accounts can undo, or null; undoes says what that change was and names one of its accounts. Read its accounts with list_party_profiles, its websites with list_party_websites and its files with list_party_library.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3661,7 +3661,7 @@
       },
       {
         "name": "create_party",
-        "description": "Create a party (person, organization or collective). Search find_parties first, because the same name can exist twice. Returns the party. Link its accounts next with preview_party_accounts and apply_party_accounts.",
+        "description": "Create a party (person, organization or collective). Search find_parties first, because the same name can exist twice. Returns the party. Link its accounts next with preview_party_accounts and apply_party_accounts, and save its websites with add_party_websites.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3877,7 +3877,7 @@
       },
       {
         "name": "resolve_party_accounts",
-        "description": "Check up to 100 live profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links.",
+        "description": "Check up to 100 live profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links. A website such as a portfolio is no profile: save it with add_party_websites.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3897,7 +3897,7 @@
               "type": "string",
               "maxLength": 2048,
               "title": "Locator",
-              "description": "An account URL supplied for validation before linking."
+              "description": "A web address, or the name of a site or an account."
             }
           }
         },
@@ -3917,7 +3917,7 @@
       },
       {
         "name": "preview_party_accounts",
-        "description": "Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link takes exactly one of urls (live profiles), one unclaimed accountId, or footprints (1–100 objects with site and handle for former names, without @ or a URL). Historical accounts are never mapped or downloaded. action=retire marks a linked accountId historical and keeps its claim and files. action=restore makes it live again. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked: one row blocks the whole call, or every account belongs to this party already. Read state and owner of each row. unclaimed would be linked. claimed with this party as owner and duplicate change nothing and block nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party block all rows of the call. Leave the blocking addresses out and preview the others again. For a live account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.",
+        "description": "Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link takes exactly one of urls (live profiles), one unclaimed accountId, or footprints (1–100 objects with site and handle for former names, without @ or a URL). Historical accounts are never mapped or downloaded. action=retire marks a linked accountId historical and keeps its claim and files. action=restore makes it live again. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked. Read state and owner of each row. unclaimed will be linked. claimed with this party as owner and duplicate change nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party cannot be linked. Such an address in urls is left out while the token links the others, so tell the user about it; one such row in footprints blocks the whole call, so preview again without it. A website such as a portfolio or an IMDb page is invalid here: save it with add_party_websites. For a live account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4009,7 +4009,7 @@
               "type": "string",
               "maxLength": 2048,
               "title": "Locator",
-              "description": "An account URL supplied for validation before linking."
+              "description": "A web address, or the name of a site or an account."
             },
             "vidbee/shared/Parties.model/AccountDraft": {
               "type": "object",
@@ -4146,6 +4146,206 @@
               "additionalProperties": false,
               "title": "ActionToken",
               "description": "A single preview token scoped to the requesting document."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_party_websites",
+        "description": "List the websites of a party, in the order they were added: web pages about it that are no account of a supported site, such as a portfolio, a shop or an IMDb page. label is the name the user gave the page, or null. A website is a bookmark. VidBeep never maps it or downloads from it, and several parties can have the same one. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "next from the previous page of this tool, with the same filters."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "add_party_websites",
+        "description": "Save up to 100 web pages with a party, at once and without a preview. The pages are not opened, and an address may come without https://. Returns added (the new websites), existing (those the party had already, also when the address was written in another way) and refused (addresses that were not saved, with a reason). A page that is given twice in one call is returned once. Reasons: account is a profile of a supported site, so link it with preview_party_accounts. post is a single post or media link, so download it with add_party_links. short is a short link that hides its target, so pass the address it leads to. profile is a page of a supported site that names no profile. long has more than 2,048 characters. invalid is not the address of a public web page. To undo, call remove_party_website for each id in added.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            },
+            "urls": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          },
+          "required": ["partyId", "urls"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Locator": {
+              "type": "string",
+              "maxLength": 2048,
+              "title": "Locator",
+              "description": "A web address, or the name of a site or an account."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "rename_party_website",
+        "description": "Give a website of a party a name of up to 160 characters, such as Portfolio. An empty label removes the name, and the window then shows the host name of the page. The address stays; to change it, add the new address and remove the old one. Returns the website.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Website id from list_party_websites or add_party_websites."
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": ["partyId", "id", "label"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "remove_party_website",
+        "description": "Remove a website from a party at once. Other parties keep theirs, and no files or accounts change. To undo, add its url again with add_party_websites and give it its label again with rename_party_website; it then stands last in the list.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Website id from list_party_websites or add_party_websites."
+            }
+          },
+          "required": ["partyId", "id"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
             }
           }
         },
@@ -7252,7 +7452,7 @@
       },
       {
         "name": "export_party_graph",
-        "description": "Write all parties to one JSON-LD file at destination, an absolute .jsonld path that must not exist yet. The export always covers every party: names, accounts, appearance answers, captions, comments, tags and follows. That is private data about people, so ask the user before you send the file anywhere. Returns saved and the number of nodes. The window asks with a save dialog; here destination replaces it.",
+        "description": "Write all parties to one JSON-LD file at destination, an absolute .jsonld path that must not exist yet. The export always covers every party: names, accounts, websites, appearance answers, captions, comments, tags and follows. That is private data about people, so ask the user before you send the file anywhere. Returns saved and the number of nodes. The window asks with a save dialog; here destination replaces it.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",

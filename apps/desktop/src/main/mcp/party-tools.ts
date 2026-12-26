@@ -72,6 +72,9 @@ const accountHints: FailureHints = {
   conflict:
     'The accounts are not in the state this action needs. For transfer, partyId is the receiving party and must not own the account already. Read list_party_profiles without partyId to see the owner.'
 }
+const websiteHints: FailureHints = {
+  missing: 'This party does not have that website. Read list_party_websites for its current ids.'
+}
 /** The picture is up to 48 KiB of base64, so lists only say whether there is one. */
 const withoutPortrait = <P extends { readonly portrait?: string | null }>({
   portrait,
@@ -231,7 +234,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'get_party',
-      'Read one party: name, kind, cover, hasPortrait, and counts of accounts, files, mapped posts, uncertain sources, exclusions and references. items (in the library), waiting (needs a source decision), unavailable (not on disk) and withheld (hidden until verified) count different files. uncertain counts source matches, and one file can have several. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, so map them again with map_party_account; cause files counts downloads with fewer files than reported, see get_party_health. gaps is empty when every account is fully checked. undoId is the last account change that preview_party_accounts can undo, or null; undoes says what that change was and names one of its accounts. Read its accounts with list_party_profiles and its files with list_party_library.',
+      'Read one party: name, kind, cover, hasPortrait, and counts of accounts, files, mapped posts, uncertain sources, exclusions and references. items (in the library), waiting (needs a source decision), unavailable (not on disk) and withheld (hidden until verified) count different files. uncertain counts source matches, and one file can have several. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, so map them again with map_party_account; cause files counts downloads with fewer files than reported, see get_party_health. gaps is empty when every account is fully checked. undoId is the last account change that preview_party_accounts can undo, or null; undoes says what that change was and names one of its accounts. Read its accounts with list_party_profiles, its websites with list_party_websites and its files with list_party_library.',
       requests.Get,
       async (input, signal) => withoutPortrait(await call('Get', input, signal)),
       read
@@ -252,7 +255,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'create_party',
-      'Create a party (person, organization or collective). Search find_parties first, because the same name can exist twice. Returns the party. Link its accounts next with preview_party_accounts and apply_party_accounts.',
+      'Create a party (person, organization or collective). Search find_parties first, because the same name can exist twice. Returns the party. Link its accounts next with preview_party_accounts and apply_party_accounts, and save its websites with add_party_websites.',
       S.Struct({ ...requests.Create.fields, requestId: optionalRequestId }),
       async ({ requestId, ...input }, signal) =>
         withoutPortrait(
@@ -306,13 +309,13 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'resolve_party_accounts',
       'ResolveAccounts',
-      "Check up to 100 live profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links.",
+      "Check up to 100 live profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links. A website such as a portfolio is no profile: save it with add_party_websites.",
       read
     ),
     procedure(
       'preview_party_accounts',
       'PreviewAccounts',
-      'Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link takes exactly one of urls (live profiles), one unclaimed accountId, or footprints (1–100 objects with site and handle for former names, without @ or a URL). Historical accounts are never mapped or downloaded. action=retire marks a linked accountId historical and keeps its claim and files. action=restore makes it live again. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked: one row blocks the whole call, or every account belongs to this party already. Read state and owner of each row. unclaimed would be linked. claimed with this party as owner and duplicate change nothing and block nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party block all rows of the call. Leave the blocking addresses out and preview the others again. For a live account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.',
+      'Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link takes exactly one of urls (live profiles), one unclaimed accountId, or footprints (1–100 objects with site and handle for former names, without @ or a URL). Historical accounts are never mapped or downloaded. action=retire marks a linked accountId historical and keeps its claim and files. action=restore makes it live again. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked. Read state and owner of each row. unclaimed will be linked. claimed with this party as owner and duplicate change nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party cannot be linked. Such an address in urls is left out while the token links the others, so tell the user about it; one such row in footprints blocks the whole call, so preview again without it. A website such as a portfolio or an IMDb page is invalid here: save it with add_party_websites. For a live account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.',
       { readOnlyHint: true },
       accountHints
     ),
@@ -320,6 +323,32 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       'apply_party_accounts',
       'ApplyAccounts',
       'Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read recentMaintenance in get_party_status before you preview again. Map newly linked live accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.'
+    ),
+    procedure(
+      'list_party_websites',
+      'Websites',
+      `List the websites of a party, in the order they were added: web pages about it that are no account of a supported site, such as a portfolio, a shop or an IMDb page. label is the name the user gave the page, or null. A website is a bookmark. VidBeep never maps it or downloads from it, and several parties can have the same one. ${paging}`,
+      read
+    ),
+    procedure(
+      'add_party_websites',
+      'AddWebsites',
+      'Save up to 100 web pages with a party, at once and without a preview. The pages are not opened, and an address may come without https://. Returns added (the new websites), existing (those the party had already, also when the address was written in another way) and refused (addresses that were not saved, with a reason). A page that is given twice in one call is returned once. Reasons: account is a profile of a supported site, so link it with preview_party_accounts. post is a single post or media link, so download it with add_party_links. short is a short link that hides its target, so pass the address it leads to. profile is a page of a supported site that names no profile. long has more than 2,048 characters. invalid is not the address of a public web page. To undo, call remove_party_website for each id in added.',
+      { idempotentHint: true }
+    ),
+    procedure(
+      'rename_party_website',
+      'RenameWebsite',
+      'Give a website of a party a name of up to 160 characters, such as Portfolio. An empty label removes the name, and the window then shows the host name of the page. The address stays; to change it, add the new address and remove the old one. Returns the website.',
+      { idempotentHint: true },
+      websiteHints
+    ),
+    procedure(
+      'remove_party_website',
+      'RemoveWebsite',
+      'Remove a website from a party at once. Other parties keep theirs, and no files or accounts change. To undo, add its url again with add_party_websites and give it its label again with rename_party_website; it then stands last in the list.',
+      {},
+      websiteHints
     ),
     defineMcpSchemaTool(
       'map_party_account',
@@ -559,7 +588,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'export_party_graph',
-      'Write all parties to one JSON-LD file at destination, an absolute .jsonld path that must not exist yet. The export always covers every party: names, accounts, appearance answers, captions, comments, tags and follows. That is private data about people, so ask the user before you send the file anywhere. Returns saved and the number of nodes. The window asks with a save dialog; here destination replaces it.',
+      'Write all parties to one JSON-LD file at destination, an absolute .jsonld path that must not exist yet. The export always covers every party: names, accounts, websites, appearance answers, captions, comments, tags and follows. That is private data about people, so ask the user before you send the file anywhere. Returns saved and the number of nodes. The window asks with a save dialog; here destination replaces it.',
       S.Struct({
         destination: absolute.check(
           S.makeFilter(
