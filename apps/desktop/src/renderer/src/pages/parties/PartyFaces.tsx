@@ -843,20 +843,23 @@ function FaceGroupSection({
           <span data-testid="faces-included" role="status">
             {t('partyFaces.remaining')} · {t('partyFaces.counts', faceCounts(included))}
           </span>
-          <Button
-            data-testid="faces-reset"
-            disabled={busy || !edited || faces.length > batchLimit}
-            onClick={() => onReplace(idsOf(faces))}
-            size="sm"
-            variant="ghost"
-          >
-            {t('partyFaces.reset')}
-          </Button>
+          {edited && (
+            <Button
+              data-testid="faces-reset"
+              disabled={busy || faces.length > batchLimit}
+              onClick={() => onReplace(idsOf(faces))}
+              size="sm"
+              variant="ghost"
+            >
+              {t('partyFaces.reset')}
+            </Button>
+          )}
+          {action('assign', t('partyFaces.assign'), unnamed, (ids) => onName('assign', ids))}
         </div>
       )}
       <div className="party-face-sources" data-paired={images.length === 1 && videos.length === 1}>
         {images.length > 0 && (
-          <div className="party-face-video">
+          <div className="party-face-video party-face-stills">
             <h4>{t('parties.kind_image')}</h4>
             {tiles(images)}
           </div>
@@ -883,7 +886,7 @@ function FaceGroupSection({
             </div>
             {tiles(moments, videoIndex + 1)}
             {extra.length > 0 && (
-              <details>
+              <details open={trimming}>
                 <summary>
                   {t('partyFaces.detections')} · {extra.length}
                 </summary>
@@ -893,11 +896,8 @@ function FaceGroupSection({
           </div>
         ))}
       </div>
-      {!ignored && (
+      {!(ignored || trimming) && (
         <div className="party-row party-face-actions">
-          {kind === 'unnamed' &&
-            !choosing &&
-            action('assign', t('partyFaces.assign'), unnamed, (ids) => onName('assign', ids))}
           {kind === 'suggested' &&
             action('reject', t('partyFaces.reject'), idsOf(selected), (ids) =>
               onApply('reject', ids)
