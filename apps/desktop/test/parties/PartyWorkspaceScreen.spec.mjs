@@ -2810,7 +2810,7 @@ it.live('opens, renames and removes a website of the party', () =>
     const first = () => row('https://www.example.org/about')
     const second = () => row('https://other.example.org/')
     await wait(() => expect(button(a.websiteRename, dialog())).toBeTruthy())
-    const actions = [...dialog().querySelectorAll('li button')]
+    const actions = [first(), second()].flatMap((node) => [...node.querySelectorAll('button')])
     expect(actions.map((node) => node.getAttribute('aria-label'))).toEqual(
       ['example.org', 'other.example.org'].flatMap((name) =>
         [a.websiteOpen, a.websiteRename, a.websiteRemove].map((action) => `${action} · ${name}`)

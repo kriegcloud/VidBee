@@ -524,8 +524,10 @@ it.live('asks once when the list and the state cannot be read, and repeats both'
     await click('scan', page)
     await wait(() => expect(alerts()).toHaveLength(2))
     await openQueue('unassigned')
-    await wait(() => expect(faces.mock.lastCall[0].action).toBe('list'))
-    await wait(() => expect(alerts()).toHaveLength(1))
+    // Until the list has failed too, Retry has only the state to repeat.
+    await wait(() => expect(document.body.textContent).not.toContain('parties.loading'))
+    expect(faces.mock.lastCall[0].action).toBe('list')
+    expect(alerts()).toHaveLength(1)
     const before = faces.mock.calls.length
     faces.mockImplementation(async (input) => answer(input))
     alerts()[0].querySelector('button').click()
