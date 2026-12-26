@@ -249,16 +249,43 @@ describe('proxy field', () => {
   it('explains a wrong address and keeps it unsaved until it is corrected', async () => {
     await show('advanced')
     const input = field(en.settings.proxy)
-    type(input, '127.0.0.1:1080')
+    type(input, 'ftp://127.0.0.1:1080')
     leave(input)
     await until(() => expect(errorOf(input)).toBe(en.settings.proxyInvalid))
     expect(input.getAttribute('aria-invalid')).toBe('true')
-    expect(input.value).toBe('127.0.0.1:1080')
+    expect(input.value).toBe('ftp://127.0.0.1:1080')
     expect(main.saves).toEqual([])
+    expect(main.toast.error).not.toHaveBeenCalled()
     type(input, 'http://127.0.0.1:1080')
     leave(input)
     await until(() => expect(main.saves).toEqual([['proxy', 'http://127.0.0.1:1080']]))
     expect(errorOf(input)).toBeUndefined()
+  })
+
+  it('saves an address without a scheme as an HTTP proxy', async () => {
+    await show('advanced')
+    const input = field(en.settings.proxy)
+    type(input, ' 127.0.0.1:1080 ')
+    leave(input)
+    await until(() => expect(main.saves).toEqual([['proxy', 'http://127.0.0.1:1080']]))
+    await until(() => expect(input.value).toBe('http://127.0.0.1:1080'))
+    expect(errorOf(input)).toBeUndefined()
+  })
+
+  it('reports a refused address that is lost with the section or the page', async () => {
+    const reported = [en.settings.proxy, { description: en.settings.proxyInvalid }]
+    await show('advanced')
+    type(field(en.settings.proxy), 'ftp://host:1')
+    ;[...document.querySelectorAll('[role="tab"]')]
+      .find((tab) => tab.textContent === en.settings.general)
+      .click()
+    await until(() => expect(main.toast.error.mock.calls).toEqual([reported]))
+    screen.close()
+    await show('advanced')
+    type(field(en.settings.proxy), 'ftp://host:2')
+    screen.close()
+    await until(() => expect(main.toast.error.mock.calls).toEqual([reported, reported]))
+    expect(main.saves).toEqual([])
   })
 
   it('saves text that is still being edited when the user opens another section', async () => {
@@ -282,6 +309,19 @@ describe('proxy field', () => {
     main.answer = null
     press(input, 'Enter')
     await until(() => expect(main.settings.proxy).toBe('http://host:1'))
+  })
+
+  it('shows a new saved address instead of text that could not be saved', async () => {
+    await show('advanced')
+    main.answer = () => Promise.reject(new Error('disk full'))
+    const input = field(en.settings.proxy)
+    type(input, 'http://host:1')
+    leave(input)
+    await until(() => expect(main.toast.error).toHaveBeenCalledOnce())
+    await until(() => expect(input.value).toBe('http://host:1'))
+    main.settings = { ...main.settings, proxy: 'http://other:2' }
+    screen.reload()
+    await until(() => expect(input.value).toBe('http://other:2'))
   })
 })
 

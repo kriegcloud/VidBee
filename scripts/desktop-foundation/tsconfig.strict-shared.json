@@ -65,6 +65,7 @@
     "../../apps/desktop/src/shared/mcp.ts",
     "../../apps/desktop/src/shared/media-transform.ts",
     "../../apps/desktop/src/shared/overview-result.ts",
+    "../../apps/desktop/src/shared/proxy-address.ts",
     "../../apps/desktop/src/shared/skill-install.ts",
     "../../apps/desktop/src/shared/source-media-kind.ts",
     "../../apps/desktop/src/shared/subtitle-export.ts",

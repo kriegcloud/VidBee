@@ -11,6 +11,7 @@ import {
 } from '../../compatibility/shared/agent-settings'
 import { AI_PROVIDER_PRESETS, getAiProviderPreset } from '../../compatibility/shared/ai-presets'
 import { mediaTransformSchema } from '../../compatibility/shared/media-transform'
+import { isProxyAddress } from '../../shared/proxy-address'
 import { settingsManager } from '../settings.compatibility'
 import { isOutsideDownloadPath } from './agent-tool-approval'
 import { ffmpegManager } from './ffmpeg-manager'
@@ -125,14 +126,8 @@ export async function updateAgentSettings(
       throw new Error(`${key} must be a regular file`)
     }
   }
-  if (patch.proxy) {
-    const proxy = new URL(patch.proxy)
-    if (
-      !['http:', 'https:', 'socks4:', 'socks5:', 'socks5h:'].includes(proxy.protocol) ||
-      patch.proxy.includes('REDACTED')
-    ) {
-      throw new Error('Provide a valid proxy URL, not a redacted value')
-    }
+  if (patch.proxy && (!isProxyAddress(patch.proxy) || patch.proxy.includes('REDACTED'))) {
+    throw new Error('Provide a valid proxy URL, not a redacted value')
   }
   if (patch.downloadPath) {
     const library = settingsManager.getAll().downloadPath

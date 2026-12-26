@@ -2102,12 +2102,6 @@
       "environments": ["web"]
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/settings/proxy-address.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["web"]
-    },
-    {
       "file": "apps/desktop/src/renderer/src/components/settings/use-paged-list.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -3729,6 +3723,12 @@
     },
     {
       "file": "apps/desktop/src/shared/overview-result.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node", "web"]
+    },
+    {
+      "file": "apps/desktop/src/shared/proxy-address.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["node", "web"]

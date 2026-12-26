@@ -1,5 +1,4 @@
 import { DraftInput } from '@renderer/components/settings/DraftInput'
-import { isProxyAddress } from '@renderer/components/settings/proxy-address'
 import { SettingRow, SettingSwitchRow } from '@renderer/components/settings/SettingRow'
 import {
   SETTINGS_NAV_ITEMS,
@@ -29,6 +28,7 @@ import {
 import { TabItem, TabPanel, Tabs, TabsList } from '@renderer/components/ui/tabs'
 import { TitleBar } from '@renderer/components/ui/title-bar'
 import { AGENT_PERMISSION_MODES, parseAgentPermissionMode } from '@shared/agent-permissions'
+import { completeProxyAddress, isProxyAddress } from '@shared/proxy-address'
 import {
   type DownloadMirror,
   defaultSettings,
@@ -714,8 +714,12 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                       <div className="w-64 space-y-1">
                         <DraftInput
                           {...label}
+                          complete={completeProxyAddress}
                           dir="ltr"
                           onCommit={(value) => handleSettingChange('proxy', value)}
+                          onRefused={(problem) =>
+                            toast.error(t('settings.proxy'), { description: problem })
+                          }
                           placeholder={t('settings.proxyPlaceholder')}
                           validate={(value) =>
                             isProxyAddress(value) ? null : t('settings.proxyInvalid')

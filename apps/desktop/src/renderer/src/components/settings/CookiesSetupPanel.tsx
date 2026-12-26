@@ -408,6 +408,7 @@ export function CookiesSetupPanel({
                 <DraftInput
                   aria-describedby={showBrowserProfileWarning ? profileWarningId : undefined}
                   aria-label={t('settings.browserForCookiesProfile')}
+                  key={browserForCookiesValue}
                   onCommit={saveProfile}
                   placeholder={t('settings.browserForCookiesProfilePlaceholder')}
                   value={browserCookiesProfileValue}

@@ -19,8 +19,8 @@ import {
   modelSettings,
   startModelDraft
 } from '../../src/renderer/src/components/settings/ai-model-draft.js'
-import { isProxyAddress } from '../../src/renderer/src/components/settings/proxy-address.js'
 import { errorDetail } from '../../src/renderer/src/lib/error-detail.js'
+import { completeProxyAddress, isProxyAddress } from '../../src/shared/proxy-address.js'
 
 const catalog = {
   allowDisableThinking: false,
@@ -57,6 +57,17 @@ it('accepts no proxy or a complete address, and nothing else', () => {
   ]) {
     expect(isProxyAddress(value), value).toBe(false)
   }
+})
+
+it('reads a bare host and port as an HTTP proxy, and changes no other text', () => {
+  for (const value of ['127.0.0.1:1080', 'localhost:8080', 'user:secret@host:1', '[::1]:8080']) {
+    expect(completeProxyAddress(value)).toBe(`http://${value}`)
+    expect(isProxyAddress(completeProxyAddress(value)), value).toBe(true)
+  }
+  for (const value of ['', 'host', 'socks5://host:1080', 'ftp://host:21', 'host name:80']) {
+    expect(completeProxyAddress(value)).toBe(value)
+  }
+  expect(isProxyAddress(completeProxyAddress('host:99999'))).toBe(false)
 })
 
 it('removes the transport prefix from technical error text', () => {

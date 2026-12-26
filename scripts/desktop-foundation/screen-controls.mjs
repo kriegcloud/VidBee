@@ -15,7 +15,6 @@ export async function screenControlObservations() {
       jotai:{useAtom:()=>[settings,()=>{}],useSetAtom:atom=>atom==='save'?async patch=>{trace.push(['save',patch]);settings[patch.key]=patch.value;return true}:()=>{}},
       '../store/settings':{settingsAtom:'settings',saveSettingAtom:'save',loadSettingsAtom:'load'},
       '../lib/ipc':{ipcServices:{app:{getPlatform:async()=> 'darwin'},fs:Object.fromEntries(['selectDirectory','selectFile'].map(name=>[name,async()=>{trace.push([name]);if(pathMode==='failure')throw Error('selection failed');return pathMode==='selected'?`/fixture/${name}`:null}]))}},
-      '@renderer/components/settings/proxy-address':sourceLoader()('apps/desktop/src/renderer/src/components/settings/proxy-address.ts'),
       '../lib/logger':{logger:{error:(...args)=>trace.push(['error',...args.map(v=>v instanceof Error?v.message:v)])}},sonner:{toast:{error:value=>trace.push(['toast',value])}},
       '@renderer/components/settings/SettingsSectionNav':{SettingsSectionNav:'SettingsSectionNav',SETTINGS_NAV_ITEMS:[{value:'general',labelKey:'settings.general'},{value:'metadata',labelKey:'settings.metadata'},{value:'advanced',labelKey:'settings.advanced'}]},
       $require:id=>id.startsWith('@renderer/')||id.startsWith('@vidbee/ui/')||id.startsWith('../assets/')||id==='lucide-react'?slots:undefined})
