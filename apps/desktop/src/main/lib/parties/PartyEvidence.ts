@@ -873,25 +873,30 @@ export const makeEvidence = (db: Store) => {
         if ((yield* changed) !== before) yield* db.advance();
       })
     );
-  const probeState = (file: Location, state: "unavailable" | "changed" | null) =>
-    state === null
-      ? db.exec(
-          `DELETE FROM health_probe WHERE occurrence_id=? AND EXISTS(
+  // Raised with each saved or cleared mark. These marks do not advance the revision of the library.
+  let probeChanges = 0;
+  const probeState = Effect.fnUntraced(function* (file: Location, state: "unavailable" | "changed" | null) {
+    if (state === null)
+      yield* db.exec(
+        `DELETE FROM health_probe WHERE occurrence_id=? AND EXISTS(
           SELECT 1 FROM occurrence WHERE id=? AND current=1 AND stamp=? AND path=?)`,
-          file.id,
-          file.id,
-          file.stamp,
-          file.path
-        )
-      : db.exec(
-          `INSERT INTO health_probe(occurrence_id,state)
+        file.id,
+        file.id,
+        file.stamp,
+        file.path
+      );
+    else
+      yield* db.exec(
+        `INSERT INTO health_probe(occurrence_id,state)
           SELECT id,? FROM occurrence WHERE id=? AND current=1 AND stamp=? AND path=?
           ON CONFLICT(occurrence_id) DO UPDATE SET state=excluded.state WHERE state<>excluded.state`,
-          state,
-          file.id,
-          file.stamp,
-          file.path
-        );
+        state,
+        file.id,
+        file.stamp,
+        file.path
+      );
+    if ((yield* db.number("SELECT changes() n")) > 0) probeChanges += 1;
+  });
   // Bring the decisions on two records of one file together before one of the rows is dropped.
   // The version cannot tell them apart: a copied decision starts again at version 1, and joining
   // two accounts raises the version without any decision.
@@ -1395,6 +1400,7 @@ export const makeEvidence = (db: Store) => {
     located,
     missingTasks,
     probeState,
+    probeChanges: Effect.sync(() => probeChanges),
     reconciliationPaths,
     linkedFile,
     removeTask,
