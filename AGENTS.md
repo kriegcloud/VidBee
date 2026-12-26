@@ -45,5 +45,8 @@ Graduate only with a complete brief including appetite, a mapped first slice,
 no blocking questions, reasons for deferrals and Benjamin’s logged confirmation.
 A named request or logged decision can open a goal directly with a cited source.
 Use [grill-with-docs](.agents/skills/grill-with-docs/SKILL.md) to settle choices.
-Run `bun run packets:check` for the two packet roots. The checker lives in
-`scripts/` so any VidBee checkout can run it with Bun. `bun run check` checks code.
+Run `bun run packets` to see where each packet stands and `bun run packets:check`
+for the layout of the two packet roots. Both live in `scripts/` and need only Bun.
+A decision that is settled on main stays as it is and plan steps keep their numbers.
+`bun run check` checks code. To run a goal with `/goal`, use the condition in
+[goals](goals/README.md#run-a-goal-with-goal).
