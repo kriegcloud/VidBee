@@ -11,6 +11,7 @@ import {
 import * as O from 'effect/Option'
 import * as S from 'effect/Schema'
 import {
+  AppWindow,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -22,7 +23,6 @@ import {
   LayoutGrid,
   type LucideIcon,
   Music,
-  PictureInPicture2,
   Plus,
   Trash2,
   X
@@ -720,9 +720,6 @@ export const VideoPlayerView = ({
           labelled
           onClick={onFolder}
         />
-        <span className="min-w-0 truncate px-1 font-semibold text-sm" dir="auto" title={name}>
-          {name}
-        </span>
         <BarButton
           className={FLIPPED}
           disabled={!previous}
@@ -740,6 +737,10 @@ export const VideoPlayerView = ({
           label={t('videos.player.next')}
           onClick={() => next && onPlay(next)}
         />
+        {/* After the buttons, which would move with the length of every name. */}
+        <span className="min-w-0 truncate px-1 font-semibold text-sm" dir="auto" title={name}>
+          {name}
+        </span>
         <span className="flex-1" />
         {video?.library?.transcript ? (
           <BarButton
@@ -779,7 +780,7 @@ export const VideoPlayerView = ({
           <DropdownMenuPrimitive.Portal container={menuLayer}>
             <DropdownMenuPrimitive.Content
               align="end"
-              className="z-50 min-w-52 rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+              className="data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-52 origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto overflow-x-hidden overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[state=open]:animate-in"
               data-slot="dropdown-menu-content"
               // Not the button gets the focus back, but the player, unless a question already has it.
               onCloseAutoFocus={(event) => event.preventDefault()}
@@ -787,6 +788,11 @@ export const VideoPlayerView = ({
               onKeyDown={(event) => event.stopPropagation()}
               sideOffset={4}
             >
+              <DropdownMenuItem onSelect={() => playElsewhere(actions.playInNewWindow)}>
+                <AppWindow />
+                {t('videos.actions.playNewWindow')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => void leaveFor(actions.showInFolder)}>
                 <FolderOpen />
                 {t('videos.actions.showInFolder')}
@@ -798,10 +804,6 @@ export const VideoPlayerView = ({
               <DropdownMenuItem onSelect={() => video && actions.copyPath(video)}>
                 <Copy />
                 {t('videos.actions.copyPath')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => playElsewhere(actions.playInNewWindow)}>
-                <PictureInPicture2 />
-                {t('videos.actions.playNewWindow')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={askToTrash} variant="destructive">

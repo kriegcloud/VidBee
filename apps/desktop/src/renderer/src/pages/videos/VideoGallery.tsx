@@ -249,9 +249,10 @@ const GalleryToolbar = ({
           title={t('videos.tileSize')}
         >
           <LayoutGrid aria-hidden="true" className="size-4 shrink-0" />
+          {/* The primary colour is too dark for a dark track, so Chromium would paint a white one. */}
           <input
             aria-label={t('videos.tileSize')}
-            className="w-24 accent-primary"
+            className="w-24 accent-ring"
             max={tileWidthRange.max}
             min={tileWidthRange.min}
             onChange={(event) => onSettings({ ...settings, tileWidth: event.target.valueAsNumber })}
@@ -295,7 +296,12 @@ const SelectionBar = ({ actions, onClear, onTrash, selection }: SelectionBarProp
           {t('videos.actions.showInFolder')}
         </Button>
       ) : null}
-      <Button onClick={() => onTrash(selection)} size="sm" variant="ghost">
+      <Button
+        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+        onClick={() => onTrash(selection)}
+        size="sm"
+        variant="ghost"
+      >
         <Trash2 aria-hidden="true" />
         {t('videos.actions.trash')}
       </Button>
@@ -639,6 +645,7 @@ export const VideoGallery = ({
             {t(source._tag === 'Folder' ? 'videos.folderFailed' : 'videos.filesFailed')}
           </p>
           <Button
+            className="text-foreground"
             disabled={library.retrying}
             onClick={() => library.refresh()}
             size="sm"
@@ -656,7 +663,12 @@ export const VideoGallery = ({
       return (
         <>
           <p>{t('videos.emptyFilter', { query: query.trim() })}</p>
-          <Button onClick={() => setQuery('')} size="sm" variant="outline">
+          <Button
+            className="text-foreground"
+            onClick={() => setQuery('')}
+            size="sm"
+            variant="outline"
+          >
             {t('videos.clearFilter')}
           </Button>
         </>

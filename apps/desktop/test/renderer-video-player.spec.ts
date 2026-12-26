@@ -929,6 +929,28 @@ describe("the bar of the player", () => {
     expect(started).toEqual([pathOf("b")]);
   });
 
+  it("keeps the arrows in their place, whatever the length of the name", async () => {
+    const { host } = await mount();
+    const name = [...host.querySelectorAll("span")].find((entry) => entry.title === "b.mp4");
+    if (!name) throw new Error("the name is missing");
+    for (const label of ["Folder", "Previous video", "Next video"]) {
+      const order = buttonOf(host, label).compareDocumentPosition(name);
+      expect(order & Node.DOCUMENT_POSITION_FOLLOWING, label).toBeTruthy();
+    }
+  });
+
+  it("lists the entries in the order of the menu of a tile", async () => {
+    const { host } = await mount();
+    const menu = await openMenu(host);
+    expect([...menu.querySelectorAll('[role="menuitem"]')].map((entry) => entry.textContent?.trim())).toEqual([
+      "Play in a new window",
+      "Show in folder",
+      "Open with the default player",
+      "Copy path",
+      "Move to trash",
+    ]);
+  });
+
   it.each([
     ["Show in folder", "folder b.mp4 playing"],
     ["Open with the default player", "default player b.mp4 paused"],

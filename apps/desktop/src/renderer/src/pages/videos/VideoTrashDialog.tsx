@@ -68,7 +68,7 @@ export const VideoTrashDialog = ({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button disabled={busy} onClick={onCancel} variant="ghost">
+          <Button disabled={busy} onClick={onCancel} variant="outline">
             {t('videos.trash.cancel')}
           </Button>
           <Button disabled={busy} onClick={onConfirm} variant="destructive">
