@@ -1,0 +1,8 @@
+[project]
+name = "vidbee-party-sidecars"
+version = "0.0.0"
+requires-python = ">=3.11,<3.14"
+dependencies = ["maigret", "socid-extractor"]
+
+[tool.uv]
+package = false
