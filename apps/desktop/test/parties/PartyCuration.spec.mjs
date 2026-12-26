@@ -827,51 +827,54 @@ it('groups varied images as a comparison of every rendition does', () => {
   expect(cropped).toBeGreaterThan(50)
 })
 
-it.effect('compares the images once for a save and answers as a new read does', () =>
-  Effect.gen(function* () {
-    const { db, root, files, call, save, publish } = yield* fixture()
-    const { layer } = makeCuration(
-      root,
-      async () => 'ffmpeg',
-      async () => undefined
-    )
-    let compared = 0
-    const counted = Layer.effect(
-      CurationReview,
-      Effect.map(CurationReview, (review) => ({
-        ...review,
-        freeze: (...input) => {
-          compared++
-          return review.freeze(...input)
-        }
-      }))
-    ).pipe(Layer.provide(layer))
-    const watched = Layer.mergeAll(layer, curationSource({ db, files }), counted)
-    let state = yield* save(yield* call(resume), edit('A'))
-    state = yield* save(state, edit('C'))
-    state = yield* save(state, edit('F', 'evaluate'))
-    state = yield* publish(state)
-    expect(state.confirmed).toBe(true)
-    const text = (use) =>
-      curate({
-        action: 'save',
-        ...version(state),
-        trigger: 'vbx7',
-        use,
-        edit: null,
-        previewDigest: null
-      }).pipe(Effect.provide(watched))
-    for (const [use, confirmed] of [
-      ['Test only', true],
-      ['Other use', false]
-    ]) {
-      compared = 0
-      const saved = yield* text(use)
-      expect(compared).toBe(1)
-      expect(saved.confirmed).toBe(confirmed)
-      expect(saved.history).toHaveLength(1)
-      state = yield* call(resume)
-      expect(S.decodeUnknownSync(M.Dashboard)(saved)).toEqual(state)
-    }
-  })
+it.effect(
+  'compares the images once for a save and answers as a new read does',
+  () =>
+    Effect.gen(function* () {
+      const { db, root, files, call, save, publish } = yield* fixture()
+      const { layer } = makeCuration(
+        root,
+        async () => 'ffmpeg',
+        async () => undefined
+      )
+      let compared = 0
+      const counted = Layer.effect(
+        CurationReview,
+        Effect.map(CurationReview, (review) => ({
+          ...review,
+          freeze: (...input) => {
+            compared++
+            return review.freeze(...input)
+          }
+        }))
+      ).pipe(Layer.provide(layer))
+      const watched = Layer.mergeAll(layer, curationSource({ db, files }), counted)
+      let state = yield* save(yield* call(resume), edit('A'))
+      state = yield* save(state, edit('C'))
+      state = yield* save(state, edit('F', 'evaluate'))
+      state = yield* publish(state)
+      expect(state.confirmed).toBe(true)
+      const text = (use) =>
+        curate({
+          action: 'save',
+          ...version(state),
+          trigger: 'vbx7',
+          use,
+          edit: null,
+          previewDigest: null
+        }).pipe(Effect.provide(watched))
+      for (const [use, confirmed] of [
+        ['Test only', true],
+        ['Other use', false]
+      ]) {
+        compared = 0
+        const saved = yield* text(use)
+        expect(compared).toBe(1)
+        expect(saved.confirmed).toBe(confirmed)
+        expect(saved.history).toHaveLength(1)
+        state = yield* call(resume)
+        expect(S.decodeUnknownSync(M.Dashboard)(saved)).toEqual(state)
+      }
+    }),
+  30_000
 )

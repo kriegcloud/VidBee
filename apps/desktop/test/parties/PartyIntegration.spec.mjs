@@ -2799,6 +2799,9 @@ it.live(
           media: 'all',
           policy: 'new'
         }
+        // The host looks for downloads to start once a second. Begin right after such a start, so that
+        // it does not look between here and the restart below.
+        await f.restart()
         const review = await call('PreviewDownloads', scope)
         expect(review).toMatchObject({ eligible: 2, unknownSizes: 2 })
         expect(tasks.size).toBe(0)
