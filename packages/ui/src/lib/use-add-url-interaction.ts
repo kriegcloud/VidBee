@@ -39,6 +39,48 @@ const resolveSubmittedUrl = async (
 
 type AddUrlTab = 'single' | 'playlist' | 'profile'
 
+/** Where a confirmed link goes. Only `one-click` starts a download without another question. */
+type SubmitRoute = 'collection' | 'one-click' | 'playlist' | 'profile' | 'single' | 'social'
+
+/** Choose the route of a link, for the submission and for the words on its button. */
+const resolveSubmitRoute = (
+  url: string,
+  options: {
+    activeTab: AddUrlTab
+    isOneClickDownloadEnabled: boolean
+    opensCollections: boolean
+    opensSocial: boolean
+  }
+): SubmitRoute => {
+  const mappedSource = resolveMappedProfileSource(url)
+  if (mappedSource && mappedSource.platform !== 'facebook') {
+    return 'profile'
+  }
+  if (options.opensCollections && resolveCollectionProfile(url)) {
+    return 'collection'
+  }
+  if (options.opensSocial && resolveSocialSource(url)) {
+    return 'social'
+  }
+  if (
+    isVscoGalleryUrl(url) ||
+    isFacebookGalleryUrl(url) ||
+    isTikTokPhotoUrl(url) ||
+    isThreadsUrl(url) ||
+    isPinterestUrl(url)
+  ) {
+    return 'one-click'
+  }
+  const { surface } = resolveDownloadWorkflow(url)
+  if (surface === 'browser-profile' || surface === 'native-profile') {
+    return 'profile'
+  }
+  if (surface === 'playlist' || options.activeTab === 'playlist') {
+    return 'playlist'
+  }
+  return options.isOneClickDownloadEnabled ? 'one-click' : 'single'
+}
+
 interface UseAddUrlInteractionOptions {
   activeTab: AddUrlTab
   sourceUrl: string
@@ -64,6 +106,8 @@ interface UseAddUrlInteractionResult {
   addUrlValue: string
   batchRequiresOneClick: boolean
   canConfirmAddUrl: boolean
+  /** Whether confirming starts the downloads at once instead of opening a dialog first. */
+  confirmStartsDownload: boolean
   hasAddUrlValue: boolean
   handleActiveTabChange: (tab: AddUrlTab) => Promise<void>
   handleConfirmAddUrl: () => Promise<void>
@@ -101,6 +145,17 @@ export const useAddUrlInteraction = ({
   const addUrlValues = classifyIngestText(trimmedAddUrlValue).urls
   const batchRequiresOneClick = addUrlValues.length > 1 && !isOneClickDownloadEnabled
   const canConfirmAddUrl = addUrlValues.length > 0 && !batchRequiresOneClick
+  const opensCollections = onParseCollection !== undefined
+  const opensSocial = onParseSocial !== undefined
+  const confirmStartsDownload =
+    addUrlValues.length === 1
+      ? resolveSubmitRoute(addUrlValues[0], {
+          activeTab,
+          isOneClickDownloadEnabled,
+          opensCollections,
+          opensSocial
+        }) === 'one-click'
+      : isOneClickDownloadEnabled
 
   /** Fetch the current source in the selected mode instead of exposing an empty tab. */
   const handleActiveTabChange = useCallback(
@@ -202,74 +257,40 @@ export const useAddUrlInteraction = ({
       }
 
       const trimmedUrl = await resolveSubmittedUrl(inputUrl, onResolveUrl)
-      const mappedSource = resolveMappedProfileSource(trimmedUrl)
+      const route = resolveSubmitRoute(trimmedUrl, {
+        activeTab,
+        isOneClickDownloadEnabled,
+        opensCollections,
+        opensSocial
+      })
 
-      if (mappedSource && mappedSource.platform !== 'facebook') {
-        setAddUrlPopoverOpen(false)
-        await onParseProfile(trimmedUrl)
-        return
-      }
-
-      if (resolveCollectionProfile(trimmedUrl) && onParseCollection) {
-        setAddUrlPopoverOpen(false)
-        await onParseCollection(trimmedUrl)
-        return
-      }
-
-      if (resolveSocialSource(trimmedUrl) && onParseSocial) {
-        setAddUrlPopoverOpen(false)
-        await onParseSocial(trimmedUrl)
-        return
-      }
-
-      if (
-        isVscoGalleryUrl(trimmedUrl) ||
-        isFacebookGalleryUrl(trimmedUrl) ||
-        isTikTokPhotoUrl(trimmedUrl) ||
-        isThreadsUrl(trimmedUrl) ||
-        isPinterestUrl(trimmedUrl)
-      ) {
+      if (route === 'one-click') {
         await submitOneClickUrls([trimmedUrl])
         return
       }
-
-      const workflow = resolveDownloadWorkflow(trimmedUrl)
-      if (workflow.surface === 'browser-profile' || workflow.surface === 'native-profile') {
-        setAddUrlPopoverOpen(false)
-        await onParseProfile(trimmedUrl)
-        return
-      }
-
-      if (workflow.surface === 'playlist') {
-        if (isPlaylistBusy) {
-          return
-        }
-        setAddUrlPopoverOpen(false)
-        await onParsePlaylist(trimmedUrl)
-        return
-      }
-
-      if (activeTab === 'playlist') {
-        if (isPlaylistBusy) {
-          return
-        }
-        setAddUrlPopoverOpen(false)
-        await onParsePlaylist(trimmedUrl)
-        return
-      }
-
-      if (isOneClickDownloadEnabled) {
-        await submitOneClickUrls([trimmedUrl])
+      if (route === 'playlist' && isPlaylistBusy) {
         return
       }
 
       setAddUrlPopoverOpen(false)
-      await onParseSingle(trimmedUrl)
+      if (route === 'profile') {
+        await onParseProfile(trimmedUrl)
+      } else if (route === 'collection') {
+        await onParseCollection?.(trimmedUrl)
+      } else if (route === 'social') {
+        await onParseSocial?.(trimmedUrl)
+      } else if (route === 'playlist') {
+        await onParsePlaylist(trimmedUrl)
+      } else {
+        await onParseSingle(trimmedUrl)
+      }
     },
     [
       activeTab,
       isOneClickDownloadEnabled,
       isPlaylistBusy,
+      opensCollections,
+      opensSocial,
       onEmptyUrl,
       onInvalidUrl,
       onParseSocial,
@@ -307,6 +328,7 @@ export const useAddUrlInteraction = ({
     addUrlValue,
     batchRequiresOneClick,
     canConfirmAddUrl,
+    confirmStartsDownload,
     hasAddUrlValue,
     handleActiveTabChange,
     handleConfirmAddUrl,

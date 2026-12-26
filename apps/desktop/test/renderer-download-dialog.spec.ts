@@ -72,7 +72,7 @@ it("one click keeps the link and says why when nothing started, and closes when 
       async (document) => {
         await openPopover(document);
         await type(addressField(document), video);
-        await settle(() => button(document, "download.fetch").click());
+        await settle(() => button(document, "download.oneClickDownloadNow").click());
         assert.equal(popoverOpen(document), !started);
         if (!started) assert.equal(addressField(document).value, video);
       }
@@ -98,7 +98,7 @@ it("one click keeps the technical text of a failure it cannot explain", async ()
       async (document) => {
         await openPopover(document);
         await type(addressField(document), links);
-        await settle(() => button(document, "download.fetch").click());
+        await settle(() => button(document, "download.oneClickDownloadNow").click());
       },
       {},
       details
@@ -115,7 +115,7 @@ it("a batch keeps only the links that did not start", async () => {
     async (document) => {
       await openPopover(document);
       await type(addressField(document), `${video}\n${other}`);
-      await settle(() => button(document, "download.fetch").click());
+      await settle(() => button(document, "download.oneClickDownloadNow").click());
       assert.equal(popoverOpen(document), true);
       assert.equal(addressField(document).value, other);
     }
@@ -138,7 +138,7 @@ it("a link that arrives while another one starts is started after it, and none s
         });
       await openPopover(document);
       await type(addressField(document), video);
-      await settle(() => button(document, "download.fetch").click());
+      await settle(() => button(document, "download.oneClickDownloadNow").click());
       await paste(pin);
       await paste(video);
       assert.equal(waiting.length, 1, "one link at a time");
@@ -405,9 +405,43 @@ it("a link to a gallery closes the field when its download started, and keeps th
     await mountDialog({ "download.startDownload": started }, {}, async (document) => {
       await openPopover(document);
       await type(addressField(document), pin);
-      await settle(() => button(document, "download.fetch").click());
+      await settle(() => button(document, "download.oneClickDownloadNow").click());
       assert.equal(popoverOpen(document), !started);
       if (!started) assert.equal(addressField(document).value, pin);
+    });
+  }
+}, 180_000);
+
+it("the button says whether it starts the download or fetches first", async () => {
+  const pin = "https://www.pinterest.com/pin/123456789/";
+  const profile = "https://www.instagram.com/fixture/";
+  const playlist = "https://www.youtube.com/playlist?list=PLfixture";
+  const fetches = "download.fetch";
+  const starts = "download.oneClickDownloadNow";
+  const cases = [
+    [false, video, fetches],
+    [false, pin, starts],
+    [false, `${video}\n${pin}`, fetches],
+    [true, video, starts],
+    [true, `${video}\n${playlist}`, starts],
+    [true, playlist, fetches],
+    [true, profile, fetches],
+  ] as const;
+  for (const oneClickDownload of [false, true]) {
+    await mountDialog({}, { oneClickDownload }, async (document) => {
+      await openPopover(document);
+      for (const [setting, links, label] of cases) {
+        if (setting !== oneClickDownload) continue;
+        await type(addressField(document), links);
+        const popover = addressField(document).closest("[data-ui-stub=PopoverContent]");
+        assert.ok(popover, "popover");
+        const labels = [...popover.querySelectorAll("button")].map((node) => node.textContent?.trim());
+        assert.deepEqual(
+          labels.filter((text) => text === fetches || text === starts),
+          [label],
+          `${links} with one click ${oneClickDownload}`
+        );
+      }
     });
   }
 }, 180_000);

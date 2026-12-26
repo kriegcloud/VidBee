@@ -723,6 +723,7 @@ export function DownloadDialog({
     addUrlValue,
     batchRequiresOneClick,
     canConfirmAddUrl,
+    confirmStartsDownload,
     handleActiveTabChange,
     handleConfirmAddUrl,
     handleOpenAddUrlPopover,
@@ -1266,7 +1267,9 @@ export function DownloadDialog({
                 addLocalMediaLabel={t('transcript.library.addMedia')}
                 cancelLabel={t('download.cancel')}
                 confirmDisabled={!canConfirmAddUrl}
-                confirmLabel={t('download.fetch')}
+                confirmLabel={
+                  confirmStartsDownload ? t('download.oneClickDownloadNow') : t('download.fetch')
+                }
                 contentRef={popoverRef}
                 description={t('download.enterUrlDescription')}
                 invalidMessage={

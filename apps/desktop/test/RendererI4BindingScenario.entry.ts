@@ -2604,12 +2604,14 @@ if (
       active(start.id)?.title
     )
 
+    // Pinned change 2026-12-25 (fix/ui-qa-home): the button says when it starts the download at once.
+    const startNowKey = selectedApp ? 'download.oneClickDownloadNow' : 'download.fetch'
     const quickUrl = 'https://www.youtube.com/watch?v=quick-fixture'
     clipboardText = quickUrl
     legacyVideoStartReply = Promise.withResolvers<boolean>()
     await click('download.pasteUrlButton')
     assert.equal(document.querySelector('textarea')?.value, quickUrl)
-    await click('download.fetch')
+    await click(startNowKey)
     const { start: quick, request: selectedQuick } = admittedStart(1)
     const quickOptions = {
       url: quickUrl,
@@ -2654,7 +2656,7 @@ if (
     clipboardText = [currentPlaylistUrl, supersededPlaylistUrl].join('\n')
     await click('download.pasteUrlButton')
     assert.equal(document.querySelector('textarea')?.value, clipboardText)
-    await click('download.fetch')
+    await click(startNowKey)
     const admittedPlaylist = (index: number, url: string) => {
       assert.equal(boundPlaylistStarts.length, selectedApp ? index + 1 : 0)
       assert.equal(positionalPlaylistStarts.length, selectedApp ? 0 : index + 1)
@@ -4063,14 +4065,10 @@ if (
       ...historyRow(id),
       status: 'cancelled'
     }))
-    // Two different reasons: a single shared reason has its retry in the failure notice instead.
-    const groupRetries = [
-      { id: 'group-failed-first', error: 'Fixture stopped at the start' },
-      { id: 'group-failed-second', error: 'Fixture lost its last part' }
-    ].map(({ id, error }, index) => ({
+    const groupRetries = ['group-failed-first', 'group-failed-second'].map((id, index) => ({
       ...historyRow(id),
       status: 'error',
-      error,
+      error: 'Fixture failed group item',
       playlistId: 'retry-playlist',
       playlistTitle: 'Mounted retry playlist',
       playlistIndex: index + 1
