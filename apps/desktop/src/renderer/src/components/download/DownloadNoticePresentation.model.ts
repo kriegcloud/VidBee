@@ -1,4 +1,5 @@
 import * as Str from "effect/String";
+import { downloadFailureGuidance } from "../../lib/DownloadGuidance.model.js";
 import type { DownloadNotice } from "../../lib/DownloadNotices.model.js";
 
 /**
@@ -25,7 +26,8 @@ export interface NoticeCopy {
 type Translate = (key: string, values: { readonly [name: string]: number | string }) => string;
 
 /**
- * Say what stopped the downloads and what to do about it. A reason that VidBeep does not know is quoted as it came.
+ * Say what stopped the downloads and what to do about it. A reason without a notice of its own gets the text of its
+ * row, and one that VidBeep does not know is quoted as it came.
  *
  * **Example** (Show the keys that are used)
  *
@@ -45,7 +47,7 @@ export const noticeCopy = (input: {
   readonly t: Translate;
 }): NoticeCopy => {
   const { browser, notice, site, t } = input;
-  const { cause, detail, failed, paused } = notice;
+  const { cause, failed, failure, paused } = notice;
   if (cause === null) {
     return {
       detail: t("downloadNotice.seeEach", { count: failed }),
@@ -55,6 +57,8 @@ export const noticeCopy = (input: {
   const reason = t(`downloadNotice.reason.${cause.kind}`, { site });
   const title = paused > 0 ? t("downloadNotice.paused", { reason }) : reason;
   if (cause.kind === "other") {
+    const guidance = downloadFailureGuidance(failure ?? {});
+    const detail = guidance === "download.errorGuidance.unknown" ? notice.detail : t(guidance, {});
     // Some languages put a word before the number. That word stands first in the title here.
     return { detail, title: paused > 0 ? title : Str.capitalize(t("playlist.groupErrors", { count: failed })) };
   }

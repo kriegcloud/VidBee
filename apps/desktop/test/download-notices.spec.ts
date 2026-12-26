@@ -213,6 +213,7 @@ describe("hasOpenNotice", () => {
 
 describe("noticeCopy", () => {
   const words: { readonly [key: string]: string } = {
+    "download.errorGuidance.processing": "Try another format.",
     "downloadNotice.different": "Different reasons",
     "downloadNotice.paused": "Paused: {{reason}}",
     "downloadNotice.reason.browser-check": "{{site}} wants a check",
@@ -247,6 +248,15 @@ describe("noticeCopy", () => {
     expect(copies([...failures, waiting("other: error: the wheel is broken")])).toEqual([
       { detail: "ERROR: The wheel is broken", title: "Paused: The downloads keep failing" },
     ]);
+  });
+
+  it("says what to do about a failure that the row explains too", () => {
+    const broken = "ERROR: Postprocessing: Error opening input files: Invalid data found when processing input";
+    const processing = { detail: "Try another format.", title: "2 failed" };
+    expect(copies([failed(broken, 1), failed(broken, 2)])).toEqual([processing]);
+    // The text alone says nothing here. The queue knows the category.
+    const byCategory = { errorCategory: "ffmpeg" };
+    expect(copies([strange("wheel", 1), failed("ERROR: The wheel is broken", 2, byCategory)])).toEqual([processing]);
   });
 
   it("starts the title with a capital in a language that puts a word before the number", () => {
