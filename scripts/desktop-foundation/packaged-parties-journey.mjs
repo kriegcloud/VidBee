@@ -406,6 +406,8 @@ function keyboard(u) {
   const tabTo = async (selector) => {
     for (let i = 0; i < 32; i++) {
       await u.key('Tab', 9)
+      // An open dialog takes the focus back in the next frame. Pressing Tab before that walks through the page behind.
+      await u.view('new Promise((resolve) => requestAnimationFrame(() => resolve(true)))')
       if (await focused(selector)) return
     }
     throw Error('Keyboard focus did not reach ' + selector)

@@ -240,8 +240,11 @@ if (args.includes('--worker')) {
     await delay(1500)
     const reloaded = await cdp.evaluate(`(async () => {
       const until = Date.now()+10000
-      while (!document.querySelector('[role="switch"]')) { if(Date.now()>until)throw Error('reload deadline');await new Promise(r=>setTimeout(r,50)) }
-      const target = [...document.querySelectorAll('[role="switch"]')].find(node=>node.closest('[data-slot="item"]')?.innerText.includes('One-Click Download'))
+      const find = () => [...document.querySelectorAll('[role="switch"]')].find(node=>node.closest('[data-slot="item"]')?.innerText.includes('One-Click Download'))
+      // The switch can show its default until the saved settings arrive. A wrong value still comes back at the deadline.
+      while (find()?.getAttribute('aria-checked') !== ${JSON.stringify(observations.controls.after)} && Date.now() < until) await new Promise(r=>setTimeout(r,50))
+      const target = find()
+      if (!target) throw Error('reload deadline')
       return { checked: target.getAttribute('aria-checked'), settings: await window.electron.ipcRenderer.invoke('settings.getAll') }
     })()`)
     assert(!reloaded.exceptionDetails, JSON.stringify(reloaded.exceptionDetails))
@@ -253,6 +256,8 @@ if (args.includes('--worker')) {
     try { nativeWindowInspection = await command('Browser.getWindowForTarget', { targetId: pages[0].id }) }
     catch (error) { nativeWindowInspection = { error: error.message } }
     await command('Page.bringToFront')
+    // The hidden window of the background profile gets its first focus here. Wait for it. Without it the comparison still fails.
+    for(let i=0;i<250&&!(await cdp.evaluate('document.hasFocus()')).result.value;i++)await delay(20)
     const minimize = await cdp.evaluate(`(async () => {
       const focused = document.hasFocus()
       await window.electron.ipcRenderer.invoke('window.minimize')
