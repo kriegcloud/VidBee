@@ -218,13 +218,14 @@ describe('Agent chat turns', () => {
     expect(db.prepare('SELECT * FROM agent_run_entries ORDER BY run_id, seq').all()).toEqual(stored)
   })
 
-  it('tool progress keeps the run alive without saving the conversation again', async () => {
+  it('tool progress keeps the run alive and saves it at most every five seconds', async () => {
     const thread = getAgentChatStore().create('agent-workspace', 'chat')
     const types = (): string[] =>
       readAgentEvents(thread.id, 0).events.map((event: { type: string }) => event.type)
     const activity = vi.spyOn(AgentRunTimers.prototype, 'activity')
     let emit: (event: Record<string, unknown>) => void = () => undefined
-    const seen = { saved: -1, alive: -1 }
+    const seen = { saved: -1, alive: -1, thinkingMs: -1, updatedMs: -1 }
+    const now = vi.spyOn(Date, 'now')
     createSession.mockReset()
     createSession.mockResolvedValue({
       agent: {
@@ -244,11 +245,25 @@ describe('Agent chat turns', () => {
         const tool = { toolCallId: 'call', toolName: 'run_task' }
         emit({ type: 'tool_execution_start', ...tool })
         const before = { saved: types().length, alive: activity.mock.calls.length }
-        for (let step = 0; step < 10; step += 1) {
+        const stored = () => {
+          const saved = getAgentChatStore().get(thread.id)
+          return {
+            thinkingMs: saved?.messages.at(-1)?.thinkingMs ?? 0,
+            updatedAt: saved?.runs.at(-1)?.updatedAt ?? 0
+          }
+        }
+        const first = stored()
+        // One minute with ten updates a second.
+        for (let step = 1; step <= 600; step += 1) {
+          now.mockReturnValue(first.updatedAt + step * 100)
           emit({ type: 'tool_execution_update', ...tool })
         }
+        const last = stored()
+        now.mockRestore()
         seen.saved = types().length - before.saved
         seen.alive = activity.mock.calls.length - before.alive
+        seen.thinkingMs = last.thinkingMs - first.thinkingMs
+        seen.updatedMs = last.updatedAt - first.updatedAt
         emit({ type: 'tool_execution_end', ...tool, isError: false })
         throw new Error('No model in this test')
       }
@@ -263,7 +278,8 @@ describe('Agent chat turns', () => {
       expect(getAgentChatStore().get(thread.id)?.runs.at(-1)?.status).toBe('error')
     })
     activity.mockRestore()
-    expect(seen).toEqual({ saved: 0, alive: 10 })
+    // A client that polls, and a restart after a crash, are at most five seconds behind.
+    expect(seen).toEqual({ saved: 12, alive: 612, thinkingMs: 60_000, updatedMs: 60_000 })
     expect(types()).toEqual(expect.arrayContaining(['tool.started', 'tool.completed']))
   })
 })

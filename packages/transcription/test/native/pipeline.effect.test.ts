@@ -236,8 +236,24 @@ const longAudio = Layer.succeed(Audio, {
   extract: unused,
   readPcm: Effect.fn("fixture.longPcm")(() => Effect.succeed({ sampleRate: 1000, samples: new Float32Array(150_000) })),
 });
+/** The real checkpoint files. `append` counts as a read, because it loads the manifest first. */
+const countedCheckpoints = Layer.effect(
+  Checkpoints,
+  Effect.gen(function* () {
+    const real = yield* Checkpoints;
+    const state = yield* Calls;
+    const read = Effect.sync(() => {
+      state.calls.push("read");
+    });
+    return Checkpoints.of({
+      ...real,
+      load: Effect.fn("fixture.load")((...args) => Effect.andThen(read, real.load(...args))),
+      append: Effect.fn("fixture.append")((...args) => Effect.andThen(read, real.append(...args))),
+    });
+  })
+);
 const stored = sherpaLayer().pipe(
-  Layer.provideMerge(Layer.mergeAll(models, longAudio, sherpa)),
+  Layer.provideMerge(Layer.mergeAll(models, longAudio, sherpa, countedCheckpoints)),
   Layer.provideMerge(state),
   Layer.provideMerge(attempt)
 );
@@ -258,6 +274,10 @@ layer(stored, { buildPerTest: true })("native Sherpa checkpoints", (it) => {
       const expected = yield* pipeline.run({ ...input, manifestPath: whole }, emptySink);
       expect(expected.segments).toHaveLength(10);
       expect(decodes()).toBe(10);
+      // The manifest is read before the first piece and never again.
+      const firstPiece = state.calls.indexOf("decode");
+      expect(A.take(state.calls, firstPiece)).toContain("read");
+      expect(A.drop(state.calls, firstPiece)).not.toContain("read");
 
       const killed = yield* prepare();
       for (const stop of [1, 4, 9]) {

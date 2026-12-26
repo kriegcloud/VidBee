@@ -216,6 +216,9 @@ function broadcast(event: AgentRunEvent): void {
   }
 }
 
+/** A tool can report progress ten times a second for minutes; each save writes the whole reply. */
+const TOOL_PROGRESS_SAVE_MS = 5000
+
 /** Keep the thinking clock running through every persisted event until the run settles. */
 function syncThinkingMs(entry: ActiveAgentRun, now = Date.now()): void {
   const message = entry.thread.messages.find((item) => item.id === entry.run.messageId)
@@ -1784,8 +1787,11 @@ function subscribeRunSession(ctx: AgentRunContext): () => void {
       persist(entry, 'tool.completed', true)
       void ctx.appendAppState('tools')
     } else if (event.type === 'tool_execution_update') {
-      // Carries no output, so nothing is stored: it only shows that the tool still works.
+      // Carries no output. A save every few seconds shows clients that the tool still works.
       entry.timers?.activity()
+      if (Date.now() - run.updatedAt >= TOOL_PROGRESS_SAVE_MS) {
+        persist(entry, 'tool.execution_update', true)
+      }
     } else if (['turn_start', 'turn_end', 'agent_start', 'agent_end'].includes(event.type)) {
       persist(entry, event.type.replace('_', '.'), true)
     }
