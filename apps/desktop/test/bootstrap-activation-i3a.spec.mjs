@@ -6623,7 +6623,7 @@ test('activated cold transcript cycle keeps store and model lazy and one partial
 
 for (const format of ['md', 'pdf', 'png', 'pages']) {
   test(`activated extension chat ${format} export reads the published IPC task and selected History`, async () => {
-    const run = async (revision) => {
+    const run = async (revision, thinkingMs) => {
       const calls = []
       const threadId = '12345678-1234-4234-8234-123456789abc'
       const messageId = '22345678-1234-4234-8234-123456789abc'
@@ -6688,7 +6688,14 @@ for (const format of ['md', 'pdf', 'png', 'pages']) {
           leafId: messageId,
           messages: [
             { id: 'user', role: 'user', parentId: null, text: 'Question' },
-            { id: messageId, role: 'assistant', parentId: 'user', runId: 'run', text: 'Answer' }
+            {
+              id: messageId,
+              role: 'assistant',
+              parentId: 'user',
+              runId: 'run',
+              text: 'Answer',
+              thinkingMs
+            }
           ],
           runs: [{ id: 'run', status: 'completed' }],
           artifacts: []
@@ -6733,6 +6740,15 @@ for (const format of ['md', 'pdf', 'png', 'pages']) {
       }
     }
     expect(await run()).toEqual(await run('f28d553c'))
+    // The old code cannot read the plural forms of the thinking time, so only the current code runs here.
+    const { calls, result } = await run(undefined, 61_000)
+    const thought = 'Thought for 1 minute 1 second'
+    if (format === 'md') {
+      const text = Buffer.from(result[0].dataUrl.split(',')[1], 'base64').toString()
+      expect(text).toContain(thought)
+    } else {
+      expect(calls[0][1].thinkingLabel).toBe(thought)
+    }
   })
 }
 

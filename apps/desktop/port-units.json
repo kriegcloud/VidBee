@@ -1310,6 +1310,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/dictionary-text.ts",
+      "partition": "legacy",
+      "capability": "9.4-ai",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/extension-chat-actions.ts",
       "partition": "legacy",
       "capability": "9.4-ai",
