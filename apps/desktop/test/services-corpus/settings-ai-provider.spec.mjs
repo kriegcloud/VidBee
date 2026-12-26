@@ -158,6 +158,21 @@ it('looks up every model, and a late answer keeps what the user typed', async ()
   await until(() => expect(byTestId('ai-provider-context-window').value).toBe('128000'))
 })
 
+it('saves a provider again whose output limit was left empty', async () => {
+  // The catalog names a limit that is not below the saved context window.
+  const large = { ...capabilities('Model A', 200_000, true), maxTokens: 131_072 }
+  ai.lookupCatalogModel = vi.fn(async () => large)
+  const { onSave } = await open({ providers: [saved('a', 'model-a', 128_000, true)] })
+  await until(() => expect(document.body.textContent).toContain('Model A'))
+  expect(byTestId('ai-provider-max-tokens').value).toBe('')
+  type(labelled(en.settings.ai.apiKey), 'fixture-key')
+  await until(() => expect(button(en.settings.ai.save).disabled).toBe(false))
+  button(en.settings.ai.save).click()
+  await until(() => expect(onSave).toHaveBeenCalledTimes(1))
+  const [entry] = onSave.mock.calls[0][0]
+  expect([entry.contextWindow, entry.maxTokens]).toEqual([128_000, undefined])
+})
+
 it('explains each broken rule at its field once the field was left', async () => {
   await open({ providers: pair })
   const context = byTestId('ai-provider-context-window')

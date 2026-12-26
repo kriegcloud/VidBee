@@ -57,6 +57,9 @@ export const startModelDraft = (saved?: AiProviderConfig | null): ModelDraft => 
   if (!saved) {
     return { ...base, fields: EMPTY_FIELDS, locked: [] }
   }
+  // Every save since these settings exist writes all three. What is still empty then was left empty.
+  const complete =
+    saved.tools !== undefined && saved.vision !== undefined && saved.reasoning !== undefined
   return {
     ...base,
     fields: {
@@ -71,7 +74,7 @@ export const startModelDraft = (saved?: AiProviderConfig | null): ModelDraft => 
     },
     // The catalog may add what an older version did not save, but never replaces a saved setting.
     locked: FIELD_NAMES.filter((field) =>
-      field === 'contextWindow' ? saved.contextWindow : saved[field] !== undefined
+      field === 'contextWindow' ? saved.contextWindow : complete || saved[field] !== undefined
     )
   }
 }
@@ -99,11 +102,16 @@ export const applyCatalog = (draft: ModelDraft, found: CatalogCapabilities | nul
       }
     : EMPTY_FIELDS
   const kept = Object.fromEntries(draft.locked.map((field) => [field, draft.fields[field]]))
+  const fields: ModelFields = { ...values, ...kept }
+  // A limit from the catalog can be too large for a smaller context window that the user chose.
+  if (!draft.locked.includes('maxTokens') && modelProblem(fields) === 'maxTokens') {
+    fields.maxTokens = ''
+  }
   return {
     ...draft,
     catalogName: found?.name ?? null,
     catalogStatus: found ? 'matched' : 'missing',
-    fields: { ...values, ...kept }
+    fields
   }
 }
 

@@ -131,16 +131,53 @@ describe('model settings', () => {
   })
 
   it('takes from the catalog what an older version did not save', () => {
-    const saved = { id: 'one', modelId: 'm', contextWindow: 32_000, vision: true }
+    const saved = { id: 'one', modelId: 'm', contextWindow: 100_000, vision: true }
     const draft = applyCatalog(startModelDraft(saved), catalog)
     expect(draft.fields).toMatchObject({
-      contextWindow: '32000',
+      contextWindow: '100000',
       maxTokens: '64000',
       thinkingLevels: ['low', 'high'],
       vision: true
     })
     // An untouched model is still written back as it was.
     expect(modelSettings(draft, saved).maxTokens).toBeUndefined()
+  })
+
+  it('never fills in an output limit that the context window does not allow', () => {
+    const saved = { id: 'one', modelId: 'm', contextWindow: 32_000, vision: true }
+    for (const draft of [
+      startModelDraft(saved),
+      editModelDraft(startModelDraft(), { contextWindow: '64000' })
+    ]) {
+      const { fields } = applyCatalog(draft, catalog)
+      expect(fields.maxTokens).toBe('')
+      expect(modelProblem(fields)).toBeNull()
+    }
+    // A limit that the user typed stays, together with its message.
+    const typed = editModelDraft(startModelDraft(saved), { maxTokens: '40000' })
+    expect(modelProblem(applyCatalog(typed, catalog).fields)).toBe('maxTokens')
+  })
+
+  it('keeps settings that were left empty on purpose', () => {
+    const saved = {
+      id: 'one',
+      modelId: 'm',
+      contextWindow: 128_000,
+      reasoning: true,
+      tools: true,
+      vision: true
+    }
+    const larger = { ...catalog, maxTokens: 131_072 }
+    for (const found of [catalog, larger, null]) {
+      const { fields } = applyCatalog(startModelDraft(saved), found)
+      expect(fields).toMatchObject({ contextWindow: '128000', maxTokens: '', thinkingLevels: [] })
+      expect(modelProblem(fields)).toBeNull()
+    }
+    const unknownWindow = applyCatalog(
+      startModelDraft({ ...saved, contextWindow: undefined }),
+      larger
+    )
+    expect(unknownWindow.fields).toMatchObject({ contextWindow: '200000', maxTokens: '' })
   })
 })
 

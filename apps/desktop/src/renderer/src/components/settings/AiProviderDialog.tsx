@@ -736,7 +736,7 @@ export function AiProviderDialog({
                   </div>
                 </>
               ) : null}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="mt-2 grid grid-cols-2 gap-3">
                 <div className="grid gap-2">
                   <Label htmlFor={contextWindowId}>{t('agentChat.inputTokens')}</Label>
                   <Input
