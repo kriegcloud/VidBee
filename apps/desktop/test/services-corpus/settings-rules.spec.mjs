@@ -65,7 +65,9 @@ it('accepts no proxy or a complete address, and nothing else', () => {
     'http://host:99999',
     'http://me:12#cret@host:1080',
     'http://me:12/cret@host:1080',
-    'socks5://me:12?cret@host:1080'
+    'socks5://me:12?cret@host:1080',
+    'socks5://me@corp.example:12\\cret@host:1080',
+    'socks5://a\\b@corp.example:12cret@host:1080'
   ]) {
     expect(isProxyAddress(value), value).toBe(false)
   }

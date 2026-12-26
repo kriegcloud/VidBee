@@ -83,6 +83,13 @@ test('hides the sign-in of a proxy whose user name is an e-mail address', () => 
     ),
     `curl: (5) Unsupported proxy syntax in 'http://REDACTED@host.example:8080/': Port number was not a number.`
   )
+  // Python prints a text with both kinds of quotes with a backslash in front of the single one.
+  assert.equal(
+    redactFeedbackText(
+      `TransportError('in socks5h://ann@corp.test:80\\'"zQ7x@127.0.0.1:9: Bad port')`
+    ),
+    `TransportError('in socks5h://REDACTED@127.0.0.1:9: Bad port')`
+  )
 })
 
 test('hides a sign-in that stands in the same quotes as its option', () => {
@@ -129,6 +136,7 @@ test('reads a long line in linear time', () => {
     '\\"',
     '--proxy ',
     '"--proxy=',
+    '\\"--proxy=',
     '\'--proxy="--proxy=',
     '"--password=\\',
     'Proxy map: {',

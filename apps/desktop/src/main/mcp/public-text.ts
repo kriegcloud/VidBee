@@ -6,12 +6,14 @@ const MAX_REASON = 1000
 
 /** Options of yt-dlp whose value is, or can hold, a sign-in. */
 const SECRET_OPTION =
-  /^--(?:[a-z-]*(?:header|username|password|twofactor|token|secret|certificate|downloader-args|extractor-args|postprocessor-args)[a-z-]*|exec|netrc-cmd|ap-mso)$/
+  /^--(?=[a-z-]+$)(?:[a-z-]*?(?:header|username|password|twofactor|token|secret|certificate|downloader-args|extractor-args|postprocessor-args)|(?:exec|netrc-cmd|ap-mso)$)/
 const SECRET_SHORT_OPTION = /^-[up2]/
 /** Options whose value is a proxy. Its host stays, because it can be the reason of a failure. */
 const PROXY_OPTION = /^--(?:geo-verification-)?proxy$/
 /** The quoting of formatYtDlpCommand: an argument is bare, or in double quotes with escapes. */
 const QUOTED = /"((?:\\[\s\S]|[^"\\])*)"/g
+/** A line that repeats a command. A name in quotes can start with one dash, as in "-Live- in Berlin.mp4". */
+const COMMAND_LINE = /\s(?:--?|[["']+--)[a-z]/i
 const NEXT_ARGUMENT = /\s*((?:"(?:\\[\s\S]|[^"\\])*"|[^\s"])+)\s*/y
 
 /** The address of a page without the parameters that sign somebody in; what names the page stays. */
@@ -70,7 +72,7 @@ export function publicReason(error: unknown): string | undefined {
     .map((line) => line.trim())
     .filter(Boolean)
   const errors = lines.filter((line) => /\bERROR:/.test(line))
-  const kept = errors.length ? errors : lines.filter((line) => !/\s[["']*--?[a-z]/i.test(line))
+  const kept = errors.length ? errors : lines.filter((line) => !COMMAND_LINE.test(line))
   // The addresses go first: a mark for removed text would end them.
   const reason = sanitizeOutput(cleanAddresses(kept.join('\n'))).trim()
   return reason ? reason.slice(0, MAX_REASON) : undefined

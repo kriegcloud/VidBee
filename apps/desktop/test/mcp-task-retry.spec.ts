@@ -354,6 +354,14 @@ describe('The yt-dlp command of a task', () => {
     ).toBe(
       "ERROR: curl: (5) Unsupported proxy syntax in 'http://<redacted>@proxy.example:8080/': Bad port."
     )
+    // Python prints a text with both kinds of quotes with a backslash in front of the single one.
+    expect(
+      publicReason(
+        new Error(
+          `ERROR: TransportError('in socks5h://ann@corp.example:80\\'"ss1Q@127.0.0.1:9: Bad.')`
+        )
+      )
+    ).toBe("ERROR: TransportError('in socks5h://<redacted>@127.0.0.1:9: Bad.')")
   })
 
   it('holds no sign-in that stands in the same quotes as its option', async () => {
@@ -372,6 +380,22 @@ describe('The yt-dlp command of a task', () => {
     ]) {
       expect(publicReason(new Error(`${line}\nThe disk is full`))).toBe('The disk is full')
     }
+  })
+
+  it('leaves the reason of a failure that names a file or an option with one dash', () => {
+    for (const reason of [
+      "OSError: [Errno 36] File name too long: '-Live- in Berlin.mp4'",
+      'Media playlist "-Best of-" is private',
+      "Unrecognized option '-http_proxy'"
+    ]) {
+      expect(publicReason(new Error(reason))).toBe(reason)
+    }
+  })
+
+  it('is read in linear time, also with a very long option', async () => {
+    const begin = performance.now()
+    await command(`yt-dlp ${'--header'.repeat(25_000)}@`)
+    expect(performance.now() - begin).toBeLessThan(1000)
   })
 
   it('is not returned when a quote stays open, and the check takes no time', async () => {

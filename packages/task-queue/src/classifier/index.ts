@@ -226,8 +226,9 @@ function hideValue([, name]: RegExpExecArray): string {
 
 /** Hides the user name and password in front of a host. Takes the address without its scheme. */
 function hideUserInfo(address: string, remove: boolean): string {
-  // A quoted text writes a quote as \", which is a part of the name. Any other backslash ends it like a slash.
-  const [authority = "", user = "", host = ""] = /^(?:((?:[^/\\?#]|\\")*)@)?((?:[^/\\?#@]|\\")*)/.exec(address) ?? [];
+  // A quoted text writes a quote as \" or \', which is a part of the name. Any other backslash ends it like a slash.
+  const [authority = "", user = "", host = ""] =
+    /^(?:((?:[^/\\?#]|\\["'])*)@)?((?:[^/\\?#@]|\\["'])*)/.exec(address) ?? [];
   let end = user.length;
   // A full name is the host after a user name, and also in front of a port number. A later "@" belongs to the path.
   // So "first.last:12/password@host" stays as it is: nothing tells it from a host with a port and a path.

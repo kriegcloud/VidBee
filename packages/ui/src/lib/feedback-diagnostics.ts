@@ -71,13 +71,14 @@ const SIGN_IN_ARGUMENT = new RegExp(
   String.raw`(${SIGN_IN_OPTION}${BEFORE_VALUE})(?!\[REDACTED\])(?:${QUOTED}|\S+)`,
   'gi'
 )
-/** An option and its value in the same quotes. The value can hold a space. */
-const IN_QUOTES = String.raw`(?:\\.|(?!\1)[^\\\r\n])*`
+/** One character of an option and its value that stand in the same quotes. The value can hold a space. */
+const IN_QUOTES = String.raw`(?:\\.|(?!\1)[^\\\r\n])`
+/** Its sign-in has a length limit so that a long line without an "@" takes no longer to read. */
 const QUOTED_PROXY_ARGUMENT = new RegExp(
-  String.raw`(["'])(${PROXY_OPTION}=(?:\w+:\/\/)?)${IN_QUOTES}@`,
+  String.raw`(["'])(${PROXY_OPTION}=(?:\w+:\/\/)?)${IN_QUOTES}{0,500}@`,
   'gi'
 )
-const QUOTED_SIGN_IN_ARGUMENT = new RegExp(`(["'])(${SIGN_IN_OPTION}=)${IN_QUOTES}`, 'gi')
+const QUOTED_SIGN_IN_ARGUMENT = new RegExp(`(["'])(${SIGN_IN_OPTION}=)${IN_QUOTES}*`, 'gi')
 /** The debug log of yt-dlp repeats the proxy for each kind of address. */
 const PROXY_MAP = /\bProxy map: \{[^\r\n]*/gi
 

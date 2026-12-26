@@ -193,6 +193,10 @@ describe("pure kernel", () => {
         ['http://ali"ce:s3cret@media.example/x', "http://<redacted>@media.example/x"],
         ['http://ali\\"ce:s3cret@media.example/x', "http://<redacted>@media.example/x"],
         ['http://s3cret\\"@media.example/x', "http://<redacted>@media.example/x"],
+        // Python writes a text with both kinds of quotes like this.
+        [`'http://alice@corp.example:80\\'"s3cr@media.example:1'`, "'http://<redacted>@media.example:1'"],
+        [`'http://ali\\'"ce@corp.example:s3cr@media.example:1'`, "'http://<redacted>@media.example:1'"],
+        [`'http://ali"\\'ce@corp.example:s3cr@media.example:1'`, "'http://<redacted>@media.example:1'"],
         ['http://alice:s3"cr/et@media.example.test/x', "http://<redacted>@media.example.test/x"],
         ["http://alice:s3cr/et@media.example.test/clip.mp4", "http://<redacted>@media.example.test/clip.mp4"],
         // A log is hidden before a tool returns it.
