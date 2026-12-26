@@ -1145,6 +1145,27 @@ describe("a video that VidBeep cannot play", () => {
     expect(videoOf(host)).toBe(video);
   });
 
+  it("starts a file again that was replaced while it played, also when the list knew that before it broke", async () => {
+    const replaced = (size: number) => ({ library: libraryOf([clip("b", { facts: known("b"), size })]) });
+    const comeBack = () => act(async () => window.dispatchEvent(new Event("focus")));
+    const { host, update } = await mount(replaced(1));
+    await loadMetadata(videoOf(host), 1920);
+    await comeBack();
+    await update(replaced(2));
+    // The player goes on with what it has loaded and breaks on the first step to another place in the new file.
+    await failFile(videoOf(host));
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+    await comeBack();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(videoOf(host).paused).toBe(false);
+    // The new file was tried now, so it gets no further try.
+    await failFile(videoOf(host));
+    await comeBack();
+    await update({ library: { ...replaced(2).library } });
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+    expect(started).toHaveLength(2);
+  });
+
   it("starts a file again with the volume, mute and speed that it had by then", async () => {
     const { host, update } = await mount();
     await act(async () => {
@@ -1281,6 +1302,19 @@ describe("a video that VidBeep cannot play", () => {
     expect(note()).not.toBeNull();
     expect(host.textContent).not.toContain(UNSUPPORTED);
     expect(videoOf(host).paused).toBe(false);
+  });
+
+  it("keeps the note while the sound of a file goes on that is gone or locked", async () => {
+    const { host, update } = await mount();
+    await loadMetadata(videoOf(host), 0);
+    await update({ library: libraryOf([clip("b", { facts: { _tag: "Unreadable", path: pathOf("b") } })]) });
+    const sound = videoOf(host);
+    for (const videos of [[clip("a")], [clip("b", { facts: { _tag: "Denied", path: pathOf("b") } })]]) {
+      await update({ library: libraryOf(videos) });
+      expect(host.querySelector(".lucide-music")).not.toBeNull();
+      expect(videoOf(host)).toBe(sound);
+      expect(sound.paused).toBe(false);
+    }
   });
 
   it("starts a video that takes the place of a sound file", async () => {

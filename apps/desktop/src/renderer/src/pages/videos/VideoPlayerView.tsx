@@ -363,8 +363,8 @@ const VideoStage = ({
   const blocked = missing || video?.size === 0 || video?.facts?._tag === 'Denied'
   /** The file as the list knows it. */
   const file = blocked ? 'blocked' : video && `${video.mtimeMs} ${video.size}`
-  /** The file as it was when it failed or showed no picture. It is unknown when a failure came before the list. */
-  const [refused, setRefused] = useState<string | null>(null)
+  /** The file as it was when the player opened it. It is unknown when a failure came before the list. */
+  const [opened, setOpened] = useState<string | null>(null)
   /** The person came back to the window since the video gave way to a notice. */
   const [returned, setReturned] = useState(false)
   /** Another number makes another player. The old one would go on with the file that it has opened. */
@@ -382,22 +382,28 @@ const VideoStage = ({
     setStart(settings)
   }
   const seen = file ?? (failed ? 'unknown' : null)
-  if ((failed || pictureless) && refused === null && seen !== null) {
-    setRefused(seen)
-  } else if (unplayable && file !== null && file !== refused) {
+  if (opened === null && seen !== null) {
+    setOpened(seen)
+  } else if (unplayable && file !== null && file !== opened) {
     if (blocked) {
-      setRefused(file)
-    } else if (refused === 'blocked' || refused === 'unknown' || returned || !failed) {
+      setOpened(file)
+    } else if (opened === 'blocked' || opened === 'unknown' || returned || !failed) {
       // A failure reads the list again. Without the return, a file that still grows would be tried all the time.
       setFailed(false)
       setPictureless(false)
-      setRefused(null)
+      setOpened(file)
       setReturned(false)
       setAttempt(attempt + 1)
     }
   }
+  /** The last answer about the content. The player goes on with a file that is gone or locked now. */
+  const [measured, setMeasured] = useState<'Known' | 'Unreadable' | null>(null)
+  const answer = video?.facts?._tag ?? null
+  if (answer !== null && answer !== 'Denied' && answer !== measured) {
+    setMeasured(answer)
+  }
   // The measurement knows videos only, so a file that plays without a picture is a sound file.
-  const soundOnly = pictureless && video?.facts?._tag === 'Unreadable'
+  const soundOnly = pictureless && measured === 'Unreadable'
   const handleNoPicture = useCallback(() => setPictureless(true), [])
   const silentCodec = facts?.audioCodec && isSilent(facts.audioCodec) ? facts.audioCodec : null
 
