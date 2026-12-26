@@ -17,6 +17,7 @@ import { TranscriptPlaybackHost } from '../../src/renderer/src/components/transc
 import { TranscriptPlaybackSlot } from '../../src/renderer/src/components/transcript/TranscriptPlaybackSlot.js'
 import { TranscriptVideoJsPlayer } from '../../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js'
 import {
+  playbackFailedAtom,
   playbackSessionAtom,
   takePlaybackSessionAtom
 } from '../../src/renderer/src/store/transcript-playback.js'
@@ -272,3 +273,30 @@ for (const onPage of [true, false]) {
       })
   )
 }
+
+it.live('says for every clip whose file is gone that it cannot be played', () =>
+  mounted(async ({ render }) => {
+    localStorage.clear()
+    const store = createStore()
+    const open = (downloadId, filePath) =>
+      act(async () =>
+        store.set(takePlaybackSessionAtom, {
+          downloadId,
+          filePath,
+          isAudio: false,
+          subtitle: null,
+          thumbnail: null,
+          title: downloadId
+        })
+      )
+    const Screen = () => createElement(Provider, { store }, createElement(TranscriptPlaybackHost))
+    await render(Screen)
+    expect(store.get(playbackFailedAtom)).toBe(false)
+    await open('a', null)
+    expect(store.get(playbackFailedAtom)).toBe(true)
+    await open('b', null)
+    expect(store.get(playbackFailedAtom)).toBe(true)
+    await open('c', '/saved/c.mp4')
+    expect(store.get(playbackFailedAtom)).toBe(false)
+  })
+)

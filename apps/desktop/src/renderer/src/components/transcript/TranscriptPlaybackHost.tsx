@@ -47,7 +47,7 @@ import {
   updatePlaylistPlaybackProgressAtom
 } from '@renderer/store/transcript-playlist'
 import { transcriptMapAtom } from '@renderer/store/transcripts'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -85,7 +85,7 @@ export function TranscriptPlaybackHost(): ReactNode {
   const restorePlaybackSession = useSetAtom(restorePlaybackSessionAtom)
   const updatePlaylistProgress = useSetAtom(updatePlaylistPlaybackProgressAtom)
   const setControls = useSetAtom(playbackControlsAtom)
-  const setPlaybackFailed = useSetAtom(playbackFailedAtom)
+  const [shownFailure, setShownFailure] = useAtom(playbackFailedAtom)
   const markStarted = useSetAtom(markPlaybackStartedAtom)
   const consumePlayWhenReady = useSetAtom(consumePlaybackPlayWhenReadyAtom)
   const controls = useAtomValue(playbackControlsAtom)
@@ -153,9 +153,12 @@ export function TranscriptPlaybackHost(): ReactNode {
   const { getStartAt, persistTime } = useTranscriptPlaybackPosition(downloadId, playablePath)
   const [mediaFailed, setMediaFailed] = useState(false)
   const playbackFailed = Boolean(session) && (!filePath || Boolean(playerError) || mediaFailed)
+  // Every new session clears the shared value, also when the next file fails like the last one.
   useEffect(() => {
-    setPlaybackFailed(playbackFailed)
-  }, [playbackFailed, setPlaybackFailed])
+    if (shownFailure !== playbackFailed) {
+      setShownFailure(playbackFailed)
+    }
+  }, [playbackFailed, setShownFailure, shownFailure])
   const mediaSrc = playablePath ? toLocalFileSrc(playablePath) : null
   const segments = useTranscriptPlaybackCues()
   const vttText = useMemo(() => buildVttText(segments), [segments])
