@@ -348,6 +348,7 @@
   }
 }
 
+/* Playback runs from left to right in every language, so the fill, the thumb and the input do too. */
 .transcript-playback-bar-seek-wrap {
   position: absolute;
   top: 0;
@@ -355,6 +356,7 @@
   left: 0;
   z-index: 10;
   height: 16px;
+  direction: ltr;
 }
 
 .transcript-playback-bar-seek-track {
@@ -460,11 +462,9 @@
   transform: translate(-50%, 0) scale(1);
 }
 
-/* The drawn track runs from left to right in every language. The range input on top has to follow it. */
 .transcript-playback-bar-seek {
   position: absolute;
   inset: 0;
-  direction: ltr;
   width: 100%;
   height: 100%;
   margin: 0;
