@@ -91,7 +91,8 @@ Two reds of `test:golden` had other causes:
 - The app waits a random 0 to 3999 ms before it tries a failed download again. In one run that delay was
   26 ms, shorter than one poll of the test, and `browser-capture/drm-candidate` recorded the second
   attempt. The five cases that could meet this now run again when they missed the stop. A build that
-  never waits still fails.
+  never waits still fails. With the stop missed on purpose in all five, the complete suite passed. With
+  only one run allowed, the cases failed as they had in the gate.
 - Every comparison matched, and then the DNS audit stopped at `static.ads.brave.com`, also on an
   untouched `main` `de5566f9`. The browser capture opens the installed Brave, and version 1.101.68,
   installed here on 23 December, asks for that name at every start. The suite runs without a network, so
