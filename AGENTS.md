@@ -11,7 +11,9 @@
    collections use Effect HashMap/HashSet. Promise adapters belong in drivers,
    runtime execution in entrypoints and legacy facades.
 6. Every third-party version belongs in the root catalog; manifests use
-   `catalog:`. Keep `bun run deps:check` passing.
+   `catalog:`. Keep `bun run deps:check` passing. Update versions with
+   [deps-update](.agents/skills/deps-update/SKILL.md). `bun run deps:holds` says
+   why some stay behind.
 7. Ported packages use reference Biome rules and patched tsrs. Unported code
    retains legacy formatting and findings. Format only edited, ported files;
    preserve JavaScript build scripts. Lefthook checks without rewriting files.
@@ -32,12 +34,15 @@
     and console output. Keep code simple and accessible (KISS/YAGNI).
 11. Use Conventional Commits (`type(scope): subject`) for commits and PR titles.
 12. After your pull request has merged, remove your own worktree and its branch.
-    First look at `git status --ignored` in the worktree: it must be clean, and
-    Git deletes ignored files without asking, so keep what is still needed.
-    Then run `git worktree remove <path>`, never with `--force`, and delete the
+    First run `git fetch <remote>` and `git status --ignored` in the worktree. It
+    must have no changed or untracked file. Git deletes ignored files without
+    asking, so move those that are still needed.
+    Then run `bun run worktrees remove --mine <path>` from another checkout. It
+    refuses when something would be lost. Never use `--force`, and delete the
     branch as its own step with `git branch -d <branch>`. Leave T3-managed
     worktrees (`~/.t3/worktrees`) to T3, and never touch the worktree of another
-    task.
+    task. Main takes pull requests only. See
+    [branches and worktrees](docs/branches-and-worktrees.md).
 
 13. Keep every coding agent on the same settings: skills go only in
     `.agents/skills/`, instructions only in this file, and an MCP server goes in
@@ -52,5 +57,8 @@ Graduate only with a complete brief including appetite, a mapped first slice,
 no blocking questions, reasons for deferrals and Benjamin’s logged confirmation.
 A named request or logged decision can open a goal directly with a cited source.
 Use [grill-with-docs](.agents/skills/grill-with-docs/SKILL.md) to settle choices.
-Run `bun run packets:check` for the two packet roots. The checker lives in
-`scripts/` so any VidBee checkout can run it with Bun. `bun run check` checks code.
+Run `bun run packets` to see where each packet stands and `bun run packets:check`
+for the layout of the two packet roots. Both live in `scripts/` and need only Bun.
+A decision that is settled on main stays as it is and plan steps keep their numbers.
+`bun run check` checks code. To run a goal with `/goal`, use the condition in
+[goals](goals/README.md#run-a-goal-with-goal).

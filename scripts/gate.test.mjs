@@ -4,10 +4,10 @@ import { renderReceipt, STEPS } from "./gate.mjs"
 
 const input = { head: "a".repeat(40), base: "b".repeat(40), machine: "machine" }
 
-it("the gate runs the ci.yml steps in the same order, then the packet checker", () => {
+it("the gate runs the ci.yml steps in the same order", () => {
   const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8")
   const steps = [...workflow.matchAll(/run: bun run (\S+)/g)].map(([, step]) => step)
-  assert.deepStrictEqual(STEPS, [...steps, "packets:check"])
+  assert.deepStrictEqual(STEPS, steps)
 })
 
 it("a receipt names both commits, each result and what was not run", () => {
