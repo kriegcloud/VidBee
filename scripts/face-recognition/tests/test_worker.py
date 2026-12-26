@@ -10,6 +10,7 @@ exact. They prove the worker's plumbing, not the accuracy of YuNet or SFace.
 import base64
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -232,6 +233,14 @@ finally: print('PEAK', resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, file=
         for name in (worker.DETECTOR, worker.RECOGNIZER):
             (broken / name).write_bytes(b'broken')
         self.assert_fails(photo, 'image', 'OpenCV failed', models=broken)
+
+    @unittest.skipUnless(sys.platform == 'linux', 'counts threads in /proc')
+    def test_libraries_start_no_threads(self):
+        probe = 'import os, worker; worker.load_cv2(); print(len(os.listdir("/proc/self/task")))'
+        env = {key: value for key, value in os.environ.items() if not key.endswith('_NUM_THREADS')}
+        result = subprocess.run([sys.executable, '-B', '-c', probe], cwd=WORKER.parent, env=env,
+                                capture_output=True, text=True, timeout=100)
+        self.assertEqual(result.stdout.strip(), '1', result.stderr)
 
     def test_bad_arguments_fail(self):
         result = self.run_worker('x', 'audio')

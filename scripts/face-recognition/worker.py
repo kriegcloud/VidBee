@@ -55,6 +55,8 @@ def load_cv2():
     # OpenCV reads these once, on import. Playlists may only refer to local files.
     os.environ['OPENCV_IO_MAX_IMAGE_PIXELS'] = str(MAX_PHOTO_PIXELS)
     os.environ['OPENCV_FFMPEG_CAPTURE_OPTIONS'] = 'protocol_whitelist;file'
+    # NumPy and OpenCV would each start one BLAS thread per processor, and need none.
+    os.environ['OPENBLAS_NUM_THREADS'] = os.environ['OMP_NUM_THREADS'] = '1'
     try:
         import cv2
     except ImportError as error:
