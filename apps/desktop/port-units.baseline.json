@@ -7598,6 +7598,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/legacy/PartyParticipant.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/parties/PartyChangeWorker.model.ts",
       "partition": "strict",
       "capability": "parties",
