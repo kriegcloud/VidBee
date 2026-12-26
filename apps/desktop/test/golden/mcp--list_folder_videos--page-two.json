@@ -1,0 +1,56 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "name": "golden-videos",
+              "total": 3,
+              "folders": 2,
+              "linkedFolders": 1,
+              "otherVideos": 1,
+              "unreadable": 0,
+              "truncated": false,
+              "videos": [
+                {
+                  "path": "<run>/userdata/golden-videos/First clip.mp4",
+                  "size": 35476,
+                  "mtimeMs": 1735689601000,
+                  "name": "First clip.mp4",
+                  "folder": "",
+                  "library": null
+                }
+              ],
+              "nextCursor": "1735689601000:<run>/userdata/golden-videos/First clip.mp4"
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "name": "golden-videos",
+        "total": 3,
+        "folders": 2,
+        "linkedFolders": 1,
+        "otherVideos": 1,
+        "unreadable": 0,
+        "truncated": false,
+        "videos": [
+          {
+            "path": "<run>/userdata/golden-videos/First clip.mp4",
+            "size": 35476,
+            "mtimeMs": 1735689601000,
+            "name": "First clip.mp4",
+            "folder": "",
+            "library": null
+          }
+        ],
+        "nextCursor": "1735689601000:<run>/userdata/golden-videos/First clip.mp4"
+      }
+    }
+  }
+}

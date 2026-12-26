@@ -75,6 +75,7 @@ vi.mock('../src/main/lib/task-queue-host', () => ({
 }))
 vi.mock('../src/main/lib/transcript-host', () => ({}))
 vi.mock('../src/main/lib/ytdlp-kernel-host', () => ({}))
+vi.mock('../src/main/lib/legacy/LocalVideos.driver', () => ({}))
 vi.mock('../src/main/lib/legacy/McpBrowserCookies.entry', () => ({}))
 vi.mock('../src/main/lib/legacy/McpFiles.entry', () => ({}))
 vi.mock('../src/main/utils/logger', () => ({ scopedLoggers: { system: { warn: host.warn } } }))

@@ -1,0 +1,50 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "videos": [
+                {
+                  "path": "<run>/userdata/golden-videos/First clip.mp4",
+                  "size": 35476,
+                  "mtimeMs": 1735689601000
+                },
+                {
+                  "path": "<run>/userdata/golden-videos/Trip/Second clip.mp4",
+                  "size": 35476,
+                  "mtimeMs": 1735689602000
+                }
+              ],
+              "totalBytes": 70952,
+              "missing": ["<run>/userdata/golden-videos/missing.mp4"],
+              "library": []
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "videos": [
+          {
+            "path": "<run>/userdata/golden-videos/First clip.mp4",
+            "size": 35476,
+            "mtimeMs": 1735689601000
+          },
+          {
+            "path": "<run>/userdata/golden-videos/Trip/Second clip.mp4",
+            "size": 35476,
+            "mtimeMs": 1735689602000
+          }
+        ],
+        "totalBytes": 70952,
+        "missing": ["<run>/userdata/golden-videos/missing.mp4"],
+        "library": []
+      }
+    }
+  }
+}

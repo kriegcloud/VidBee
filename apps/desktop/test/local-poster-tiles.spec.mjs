@@ -232,8 +232,9 @@ describe('poster cache limit', () => {
         `tile-640-${'0'.repeat(40)}.jpg`,
         `my-${name(1)}`
       ]
-      const own = [name(1), name(2, 'poster'), name(3), name(4), name(5), name(6)]
-      const leftOver = [`${name(1)}.12.tmp`, `${name(2, 'poster')}.345.tmp`]
+      const videoStill = name(3, 'poster').replace('.jpg', '-640.jpg')
+      const own = [name(1), name(2, 'poster'), videoStill, name(4), name(5), name(6)]
+      const leftOver = [`${name(1)}.12.tmp`, `${name(2, 'poster')}.345.tmp`, `${videoStill}.9.tmp`]
       const folder = fill(join(root, 'limit'), [...strangers, ...leftOver, ...own])
       mkdirSync(join(folder, name(7)))
       // This one is being written.

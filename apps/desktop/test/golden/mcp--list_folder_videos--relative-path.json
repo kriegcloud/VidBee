@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Give an absolute path without quotes or spaces around it\n  at [\"path\"]"
+      }
+    ],
+    "isError": true
+  }
+}

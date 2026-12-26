@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Expected a string matching template literal parts\n  at [\"cursor\"]"
+      }
+    ],
+    "isError": true
+  }
+}

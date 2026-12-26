@@ -45,6 +45,7 @@ export async function observe(mutation) {
     './download-tools': { createMcpDownloadTools: () => [] },
     './history-tools': { createMcpHistoryTools: () => [] },
     './file-tools': { createMcpFileTools: () => [] },
+    './local-video-tools': { createMcpLocalVideoTools: () => [] },
     './task-tools': { createMcpTaskTools: () => [] },
     './ai-tools': { createMcpAiTools: () => [] },
     './export-tools': { createMcpExportTools: () => [] },

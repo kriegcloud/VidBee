@@ -1,0 +1,251 @@
+.video-gallery-scroll {
+  position: absolute;
+  inset: 0;
+  padding: 4px 12px 12px;
+  overflow-y: auto;
+  /* The gallery keeps its place itself, and the columns must not change when a scrollbar appears. */
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+/* The last row must not stay behind the bar with the actions. */
+.video-gallery-scroll[data-selecting="true"] {
+  padding-bottom: 72px;
+}
+/* It fills the view, so a drag can start and a click can clear the selection below the last tile. */
+.video-grid {
+  position: relative;
+  min-height: 100%;
+  outline: none;
+  user-select: none;
+}
+/* The margin around the tiles takes a drag and a click as well. */
+.video-grid::before {
+  position: absolute;
+  inset: -4px -12px -12px;
+  content: "";
+}
+.video-gallery-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.video-selection-bar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  padding-block: 6px;
+  padding-inline: 14px 6px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.22);
+  font-size: 0.8125rem;
+  transform: translateX(-50%);
+}
+
+.video-tile {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--muted);
+  color: #fff;
+  cursor: pointer;
+  /* A change inside one tile must not cost a layout of all the others. */
+  contain: strict;
+  container-type: inline-size;
+}
+/* Not the colour of a selected tile, whose ring lies in the same place. */
+.video-tile:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+.video-tile[aria-selected="true"] {
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 4px var(--primary);
+}
+/* The tile has the shape of the video, so this shows the whole picture. */
+.video-tile-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* A click on a video gives the focus to the video, and with it the keys of the tile are gone. */
+.video-tile-playback {
+  opacity: 0;
+  pointer-events: none;
+}
+.video-tile-playback[data-shown="true"] {
+  opacity: 1;
+  transition: opacity 0.22s;
+}
+.video-tile-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.video-tile-icon {
+  position: absolute;
+  inset: 0;
+  width: 24px;
+  height: 24px;
+  margin: auto;
+  color: var(--muted-foreground);
+}
+.video-tile-unreadable {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.3;
+  text-align: center;
+}
+.video-tile-unreadable svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.video-tile-badge {
+  position: absolute;
+  padding: 4px 5px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.62);
+  font:
+    500 11px / 1 ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+.video-tile-length {
+  bottom: 6px;
+  inset-inline-start: 6px;
+}
+.video-tile-resolution {
+  bottom: 6px;
+  inset-inline-end: 6px;
+}
+.video-tile-transcript {
+  top: 6px;
+  inset-inline-start: 6px;
+  padding: 4px;
+}
+.video-tile-transcript svg {
+  width: 13px;
+  height: 13px;
+}
+
+.video-tile-control {
+  position: absolute;
+  top: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.62);
+  cursor: pointer;
+}
+.video-tile-control svg {
+  width: 16px;
+  height: 16px;
+}
+.video-tile-more {
+  inset-inline-end: 6px;
+}
+.video-tile-select {
+  inset-inline-start: 6px;
+}
+.video-tile-select::before {
+  position: absolute;
+  inset: 6px;
+  border: 1.5px solid #fff;
+  border-radius: 3px;
+  content: "";
+}
+.video-tile-select svg {
+  opacity: 0;
+}
+.video-tile[aria-selected="true"] .video-tile-select {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.video-tile[aria-selected="true"] .video-tile-select::before {
+  display: none;
+}
+.video-tile[aria-selected="true"] .video-tile-select svg {
+  opacity: 1;
+}
+
+/* Details and controls are for the tile in use. The checkboxes stay while videos are being selected. */
+.video-tile-control,
+.video-tile-resolution {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.video-tile:is(:hover, :focus-visible, :focus-within)
+  :is(.video-tile-control, .video-tile-resolution),
+.video-gallery-scroll[data-selecting="true"] .video-tile-select {
+  opacity: 1;
+}
+/* The checkbox takes the place of the mark. */
+.video-tile:is(:hover, :focus-visible, :focus-within) .video-tile-transcript,
+.video-gallery-scroll[data-selecting="true"] .video-tile-transcript {
+  visibility: hidden;
+}
+/* A small tile has no room for the text beside the icon, nor for a second badge beside the length. */
+@container (max-width: 150px) {
+  .video-tile-unreadable-text,
+  .video-tile-resolution {
+    display: none;
+  }
+}
+/* Without a pointer that hovers, the controls could not be found. */
+@media (hover: none) {
+  .video-tile-control {
+    opacity: 1;
+  }
+  .video-tile-transcript {
+    visibility: hidden;
+  }
+}
+/* The checkbox still marks a selected tile that has the focus. */
+@media (forced-colors: active) {
+  .video-tile[aria-selected="true"]:not(:focus-visible) {
+    outline: 4px solid Highlight;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .video-tile-playback,
+  .video-tile-control,
+  .video-tile-resolution {
+    transition: none;
+  }
+}

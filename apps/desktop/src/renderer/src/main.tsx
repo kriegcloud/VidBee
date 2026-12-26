@@ -7,6 +7,7 @@ import './assets/global.css'
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { isShareCaptureHash } from '../../compatibility/shared/types/share-card'
+import { isVideoWindowHash } from '../../shared/VideoWindow.model'
 import App from './App'
 import { rememberAppVersion, reportRendererError } from './components/error/report-renderer-error'
 import i18n, { lastLanguageLoad } from './i18n'
@@ -16,6 +17,28 @@ import { logger } from './lib/logger'
 const ShareCapturePage = lazy(() =>
   import('./pages/ShareCapture').then((module) => ({ default: module.ShareCapturePage }))
 )
+const VideoWindowPage = lazy(() =>
+  import('./pages/videos/VideoWindowPage').then((module) => ({ default: module.VideoWindowPage }))
+)
+
+/** Pick what this document shows. Only the main window runs the app itself. */
+const page = () => {
+  const { hash } = window.location
+  if (isShareCaptureHash(hash)) {
+    return (
+      <Suspense fallback={null}>
+        <ShareCapturePage />
+      </Suspense>
+    )
+  }
+  return isVideoWindowHash(hash) ? (
+    <Suspense fallback={null}>
+      <VideoWindowPage />
+    </Suspense>
+  ) : (
+    <App />
+  )
+}
 
 /** Effect logging runner for document-owned work. */
 export const rendererLogging = getDesktopDocument().runtime
@@ -98,13 +121,7 @@ const showWindow = () => {
         document={documentOwner}
         failureMessage={() => i18n.t('errors.desktopConnectionLost')}
       >
-        {isShareCaptureHash(window.location.hash) ? (
-          <Suspense fallback={null}>
-            <ShareCapturePage />
-          </Suspense>
-        ) : (
-          <App />
-        )}
+        {page()}
       </DesktopAtomProvider>
     </StrictMode>
   )

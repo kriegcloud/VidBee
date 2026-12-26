@@ -93,18 +93,18 @@ const finishTranscriptionBeforeQuit = (transcription: Promise<void>): Promise<vo
     .then(finishPreparedFoundation)
 
 /**
- * Stop AI work once and close the given window before the services behind them end.
+ * Stop AI work once and close the given windows before the services behind them end.
  *
- * Leave the window out when its page has failed, because it can no longer save anything.
+ * Leave a window out when its page has failed, because it can no longer save anything.
  */
-export const prepareAppQuit = (window?: BrowserWindow | null): Promise<void> => {
+export const prepareAppQuit = (windows: readonly BrowserWindow[] = []): Promise<void> => {
   if (!preparation) {
     allowAppQuit()
     preparation = Promise.allSettled([
       stopAllPromptRuns(),
       stopAllAgentRuns(),
       stopDesktopInstagramProfileMappings(),
-      ...(window ? [closeWindowBeforeQuit(window)] : [])
+      ...windows.map(closeWindowBeforeQuit)
     ]).then((results) => {
       for (const result of results) {
         if (result.status === 'rejected') {

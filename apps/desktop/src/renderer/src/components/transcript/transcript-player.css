@@ -70,24 +70,50 @@
   right: 0;
 }
 
-/* The page player never hides its controls. */
-.transcript-player .video-controls-backdrop:not([data-visible]),
-.transcript-player .video-controls-content:not([data-visible]),
-.transcript-player
-  .video-controls-content:not([data-visible])
-  .video-controls-primary,
-.transcript-player
-  .video-controls-content:not([data-visible])
-  .video-controls-secondary {
-  filter: none;
-  opacity: 1;
-  pointer-events: auto;
-  scale: 1;
-  translate: none;
+/*
+ * The page player never hides its controls. The one that fills a video window
+ * does, but not while the keyboard is on one of them.
+ */
+.transcript-player:is(
+  :not(.transcript-player--fill),
+  :has(.video-controls-content :focus-visible)
+) {
+  .video-controls-backdrop:not([data-visible]),
+  .video-controls-content:not([data-visible]),
+  .video-controls-content:not([data-visible]) .video-controls-primary,
+  .video-controls-content:not([data-visible]) .video-controls-secondary {
+    filter: none;
+    opacity: 1;
+    pointer-events: auto;
+    scale: 1;
+    translate: none;
+  }
+
+  .video-controls-backdrop:not([data-visible]) {
+    pointer-events: none;
+  }
 }
 
-.transcript-player .video-controls-backdrop:not([data-visible]) {
-  pointer-events: none;
+/* The button in the middle of a small player fades on its own. */
+.transcript-player
+.video-controls-center:not([data-visible]):has(:focus-visible) {
+  filter: none;
+  opacity: 1;
+  scale: 1;
+}
+
+/*
+ * This strip bridges the gap between a button and its tooltip. The player counts it as height of a
+ * tooltip above the button only. With little room there the tooltip changes sides without an end.
+ */
+.transcript-player .media-tooltip::before {
+  content: none;
+}
+
+/* The video is at its end for a moment, because only the end tells how long it is. */
+.transcript-player[data-finding-length]
+:is(.media-time-value, .media-time-toggle, .transcript-clock) {
+  visibility: hidden;
 }
 
 .transcript-player--audio {
@@ -201,6 +227,15 @@
 /* A right-to-left page would put the minus sign of the remaining time behind the number. */
 .transcript-player :is(.media-time-value, .media-time-toggle) {
   direction: ltr;
+}
+
+/* The time line runs from left to right in every language, so the mark for a step back belongs on the left. */
+.transcript-player .video-status-indicators {
+  direction: ltr;
+}
+
+.transcript-player .media-seek-indicator-value {
+  unicode-bidi: plaintext;
 }
 
 /* TranscriptPlayerNotice reports playback errors, with a translated text and Retry. */

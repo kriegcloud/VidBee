@@ -663,3 +663,14 @@ Asked for by the owner: agents can do what a person does in the window. Decision
 | Plan | Changed to |
 | --- | --- |
 | The 81 Downloads goldens are frozen as the phase-start package recorded them | 16 of them admit 53 changed values, edited by hand: added fields in the answers for tasks, settings, the app status and failed skill runs, two error texts that name the next call, and the window's file name for exported videos. No field was removed. The [list](../../goals/mcp-agent-parity/history/2026-12-25-app-goldens.md#downloads-recordings) names each case. The recorder still accepts only the phase-start package. |
+
+## Amendments (2026-12-26, videos and folders in their own window)
+
+Asked for by the owner: open videos and folders of this computer with VidBeep. Design: `explorations/desktop-video-player`.
+
+| Plan | Changed to |
+| --- | --- |
+| The outer desktop mount serves Parties and `DownloadGroups` next to the frozen legacy procedures | It also serves `LocalVideos`: `List`, `Probe`, `Poster`, `Trash`, `Open`, `AddToLibrary`, `Transcribe` and `ShowTranscript`. The group fails with `DesktopOperationError` like the others. The frozen legacy IPC surface is unchanged. |
+| The app has one window for the user | There is a second kind: a video window, which plays one video or shows a folder as a gallery. It loads the same renderer entry with its request in the hash, keeps its own size, and closing it closes only the video. On Linux and Windows an app that was started for a video alone ends with its last video window, unless VidBeep closes to the tray. Notices of the main window still go to the main window alone. |
+| A media file given to the app at start is imported and transcribed | A video plays in a video window and changes nothing in the library. Adding it to the library and transcribing it are separate actions of that window. An audio file is imported as before. |
+| MCP tool-list golden | Three tools are added: `list_folder_videos`, `preview_trash_videos` and `trash_videos`. `import_media` has `transcribe`, where `false` adds the files to the library without a transcription. The default is as before. |

@@ -2,9 +2,10 @@ import { useRouter } from '@tanstack/react-router'
 import { AppSidebar, type AppSidebarItem } from '@vidbee/ui/components/ui/app-sidebar'
 import { appSidebarIcons } from '@vidbee/ui/components/ui/app-sidebar-icons'
 import { useAtomValue } from 'jotai'
-import { UsersRound } from 'lucide-react'
+import { FolderOpen, UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import '../../assets/title-bar.css'
+import { openVideoFolder } from '@renderer/hooks/use-video-actions'
 import { agentApprovalPendingAtom } from '@renderer/store/agent-tasks'
 import { homeAttentionAtom } from '@renderer/store/download-notices'
 
@@ -72,6 +73,13 @@ export function Sidebar({
       label: t('partyAccounts.nav'),
       onClick: () => onPageChange('parties'),
       onPress: preload('parties')
+    },
+    {
+      // The videos open in a window of their own, so this entry is never the current page.
+      id: 'videos',
+      icon: { active: FolderOpen, inactive: FolderOpen },
+      label: t('videos.openFolder'),
+      onClick: () => void openVideoFolder(t)
     },
     {
       id: 'tools',

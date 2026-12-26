@@ -1,0 +1,72 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "name": "golden-videos",
+              "total": 2,
+              "folders": 1,
+              "linkedFolders": 0,
+              "otherVideos": 1,
+              "unreadable": 0,
+              "truncated": false,
+              "videos": [
+                {
+                  "path": "<run>/userdata/golden-videos/First clip.mp4",
+                  "size": 35476,
+                  "mtimeMs": 1735689601000,
+                  "name": "First clip.mp4",
+                  "folder": "",
+                  "library": null
+                },
+                {
+                  "path": "<run>/userdata/golden-videos/Broken clip.mp4",
+                  "size": 21,
+                  "mtimeMs": 1735689600000,
+                  "name": "Broken clip.mp4",
+                  "folder": "",
+                  "library": null
+                }
+              ],
+              "nextCursor": null
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "name": "golden-videos",
+        "total": 2,
+        "folders": 1,
+        "linkedFolders": 0,
+        "otherVideos": 1,
+        "unreadable": 0,
+        "truncated": false,
+        "videos": [
+          {
+            "path": "<run>/userdata/golden-videos/First clip.mp4",
+            "size": 35476,
+            "mtimeMs": 1735689601000,
+            "name": "First clip.mp4",
+            "folder": "",
+            "library": null
+          },
+          {
+            "path": "<run>/userdata/golden-videos/Broken clip.mp4",
+            "size": 21,
+            "mtimeMs": 1735689600000,
+            "name": "Broken clip.mp4",
+            "folder": "",
+            "library": null
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Give the path of a video as list_folder_videos returns it\n  at [\"paths\"][0]"
+      }
+    ],
+    "isError": true
+  }
+}
