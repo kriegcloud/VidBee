@@ -330,6 +330,19 @@ export async function measureJourney(u, run, observer, owned, {
       // Compile once to avoid creating a new navigation script on every visit.
       await u.evaluate((visible) => {
         const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+        // A picture gets its address once its saved copy was looked up, and a copy can replace the
+        // original while it is decoded. Wait for the picture that stays.
+        const decoded = async (image, start) => {
+          while (true) {
+            const address = image.src
+            if (address && await image.decode().then(() => true, error => {
+              if (image.src === address) throw error
+              return false
+            })) return
+            if (performance.now() - start > 5500) throw Error('A picture in view did not load')
+            await frame()
+          }
+        }
         const visit = async (forward) => {
           const link = document.querySelector(visible)
           const start = performance.now()
@@ -345,7 +358,7 @@ export async function measureJourney(u, run, observer, owned, {
             const rect = image.getBoundingClientRect()
             return rect.top < innerHeight && rect.bottom > 0
           })
-          await Promise.all(images.map(image => image.decode()))
+          await Promise.all(images.map(image => decoded(image, start)))
           await frame()
           return { paint: presented - start, decoded: performance.now() - start,
             thumbnails: images.length, sinceDocument: presented,
