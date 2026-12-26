@@ -32,10 +32,12 @@
 12. After your pull request has merged, remove your own worktree and its branch.
     First look at `git status --ignored` in the worktree: it must be clean, and
     Git deletes ignored files without asking, so keep what is still needed.
-    Then run `git worktree remove <path>`, never with `--force`, and delete the
+    Then run `bun run worktrees remove --mine <path>` from another checkout. It
+    refuses when something would be lost. Never use `--force`, and delete the
     branch as its own step with `git branch -d <branch>`. Leave T3-managed
     worktrees (`~/.t3/worktrees`) to T3, and never touch the worktree of another
-    task.
+    task. Main takes pull requests only. See
+    [branches and worktrees](docs/branches-and-worktrees.md).
 
 ## Planning and decisions
 
