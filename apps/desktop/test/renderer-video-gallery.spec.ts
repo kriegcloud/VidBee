@@ -195,6 +195,7 @@ const many = (count: number): GalleryVideo[] =>
 const libraryOf = (videos: ReadonlyArray<GalleryVideo>, change: Partial<VideoLibrary> = {}): VideoLibrary => ({
   added: nothing,
   folders: 1,
+  gone: null,
   linkedFolders: 0,
   otherVideos: 0,
   measureIn: nothing,
@@ -1447,6 +1448,37 @@ describe("the menu of a video", () => {
     await pick("Copy path");
     expect(calls).toEqual(["copy b.mp4"]);
     expect(menu()).toBeNull();
+  });
+
+  it("plays a video that has disappeared in the place that its tile had", async () => {
+    const { played, update } = await mount(named("abcd"));
+    await enter(filterField(), "mp4");
+    await openMenu("b");
+    await update({ library: libraryOf(named("acd")) });
+    await pick("Play");
+    expect(played).toEqual([{ order: ["a", "b", "c", "d"].map(pathOf), path: pathOf("b") }]);
+  });
+
+  it("stays the menu of the selection when selected videos disappear", async () => {
+    const { calls, update } = await mount(named("abcd"));
+    const entries = ["Transcribe", "Clear Selection", "Move to trash"];
+    await click(buttonOf("Select a.mp4"));
+    await click(tileOf("b"));
+    await openMenu("b");
+    await press("ArrowDown");
+    expect(document.activeElement?.textContent).toBe("Transcribe");
+    // Its own video goes. The other one is still there and still selected.
+    await update({ library: libraryOf(named("acd")) });
+    expect(menuLabels()).toEqual(entries);
+    expect(menu()?.textContent).toContain("1 selected");
+    expect(document.activeElement?.textContent).toBe("Transcribe");
+    await press("Enter");
+    expect(calls).toEqual(["transcribe a.mp4"]);
+
+    await click(tileOf("c"));
+    await openMenu("a");
+    await update({ library: libraryOf(named("d")) });
+    expect(menuLabels()).toEqual(entries);
   });
 
   it("does not open on the background", async () => {

@@ -105,6 +105,7 @@ const clip = (name: string, change: Partial<GalleryVideo> = {}): GalleryVideo =>
 const libraryOf = (videos: ReadonlyArray<GalleryVideo>, change: Partial<VideoLibrary> = {}): VideoLibrary => ({
   added: nothing,
   folders: 1,
+  gone: null,
   linkedFolders: 0,
   otherVideos: 0,
   measured: 0,
@@ -1113,6 +1114,63 @@ describe("a video that VidBeep cannot play", () => {
     expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
   });
 
+  it("tries a file again that has changed once the person is back at the window", async () => {
+    // As a copy or a recording that goes on while the file is open.
+    const grown = (size: number) => ({ library: libraryOf([clip("b", { mtimeMs: size, size })]) });
+    const comeBack = () => act(async () => window.dispatchEvent(new Event("focus")));
+    const triesOf = async (step: () => Promise<void>) => {
+      const before = started.length;
+      await step();
+      return started.length - before;
+    };
+    const { host, update } = await mount(reading);
+    await failFile(videoOf(host));
+    // The list was not there yet, so this is the file that failed.
+    expect(await triesOf(() => update(grown(2)))).toBe(0);
+    expect(await triesOf(comeBack)).toBe(0);
+    expect(await triesOf(() => update(grown(2)))).toBe(0);
+    expect(await triesOf(() => update(grown(3)))).toBe(1);
+    await failFile(videoOf(host));
+    // The failure reads the list again. A file that grows all the time must not make the notice flicker.
+    expect(await triesOf(() => update(grown(4)))).toBe(0);
+    expect(await triesOf(() => update(grown(5)))).toBe(0);
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+    expect(await triesOf(comeBack)).toBe(1);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    // A video that plays goes on, whatever happens to its file.
+    const video = videoOf(host);
+    expect(await triesOf(comeBack)).toBe(0);
+    expect(await triesOf(() => update(grown(6)))).toBe(0);
+    expect(videoOf(host)).toBe(video);
+  });
+
+  it("starts a file again with the volume, mute and speed that it had by then", async () => {
+    const { host, update } = await mount();
+    await act(async () => {
+      Object.assign(videoOf(host), { muted: true, playbackRate: 1.5, volume: 0.2 });
+    });
+    const stored = localStorage.getItem(STORED);
+    await failFile(videoOf(host));
+    await update({ library: libraryOf([clip("a")]) });
+    await update({ library: libraryOf(abc) });
+    const { muted, playbackRate, volume } = videoOf(host);
+    expect({ muted, playbackRate, volume }).toEqual({ muted: true, playbackRate: 1.5, volume: 0.2 });
+    expect(localStorage.getItem(STORED)).toBe(stored);
+  });
+
+  it("tries a changed file again whose picture was left out", async () => {
+    const left = (size: number) => ({ library: libraryOf([clip("b", { facts: known("b"), size })]) });
+    const { host, update } = await mount(left(1));
+    await loadMetadata(videoOf(host), 0);
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+    await update(left(2));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await loadMetadata(videoOf(host), 1920);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it("says so, offers another player and still steps", async () => {
     const refresh = vi.fn();
     const { calls, host, played, update } = await mount({ library: libraryOf(abc, { refresh }) });
@@ -1145,6 +1203,10 @@ describe("a video that VidBeep cannot play", () => {
     // A list that was cut off does not prove that the file is gone.
     await update({ library: libraryOf([clip("a")], { truncated: true }) });
     expect(host.textContent).toContain(UNSUPPORTED);
+    await update({ library: libraryOf([clip("a")], { gone: pathOf("a"), truncated: true }) });
+    expect(host.textContent).toContain(UNSUPPORTED);
+    await update({ library: libraryOf([clip("a")], { gone: pathOf("b"), truncated: true }) });
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe(MISSING);
     await update({ library: libraryOf([clip("a")]) });
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(MISSING);
     await update({ library: libraryOf([], { status: "failed" }) });

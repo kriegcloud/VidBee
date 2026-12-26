@@ -133,20 +133,18 @@ const Videos = ({ request }: { request: VideoWindowRequest }) => {
   })
   const library = useVideoLibrary(source, source === request.source ? request.play : null)
   const currentOrder = useRef<readonly string[]>([])
-  /** The video at `view.path` as it was listed last. */
-  const lastListed = useRef<GalleryVideo | null>(null)
+  /** The videos that the order by name was made of last. */
+  const inOrder = useRef<readonly GalleryVideo[]>([])
   // A video that disappears while it plays keeps its place, so there still is a next one.
   const order = useMemo(() => {
     const listed = HashSet.fromIterable(library.videos.map((video) => video.path))
     if (view.order) {
       return view.order.filter((path) => path === view.path || HashSet.has(listed, path))
     }
-    const found = library.videos.find((video) => video.path === view.path)
-    lastListed.current = found ?? lastListed.current
-    const gone = !found && lastListed.current?.path === view.path ? lastListed.current : null
-    return sortVideos(gone ? [...library.videos, gone] : library.videos, 'name').map(
-      (video) => video.path
-    )
+    const isAtPath = (video: GalleryVideo) => video.path === view.path
+    const gone = library.videos.some(isAtPath) ? undefined : inOrder.current.find(isAtPath)
+    inOrder.current = gone ? [...library.videos, gone] : library.videos
+    return sortVideos(inOrder.current, 'name').map((video) => video.path)
   }, [library.videos, view.order, view.path])
   currentOrder.current = order
 

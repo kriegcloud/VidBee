@@ -99,6 +99,8 @@ const storeSettings = (settings: GallerySettings) => {
 }
 
 interface TileMenu {
+  /** It opened on one of several selected videos, so it is for all of them. */
+  readonly ofSelection: boolean
   readonly open: boolean
   /** Counts how often the menu opened. */
   readonly turn: number
@@ -452,7 +454,13 @@ export const VideoGallery = ({
     wasActive.current = active
   }, [active, focusTile, lastPlayed])
 
-  const play = (video: GalleryVideo) => onPlay(video.path, matchingPaths)
+  const play = (video: GalleryVideo) => {
+    // The menu may be about a video that has disappeared since. It keeps its place.
+    const paths = MutableHashMap.has(videoOf, video.path)
+      ? matchingPaths
+      : arrange([...library.videos, video]).map(({ path }) => path)
+    onPlay(video.path, paths)
+  }
 
   const lastFocused = focused !== null && order.includes(focused) ? focused : null
   /** The tile that Tab leads to. Until one had the focus it is the first one in view. */
@@ -537,7 +545,8 @@ export const VideoGallery = ({
       event.preventDefault()
       return
     }
-    setMenu((current) => ({ open: true, turn: (current?.turn ?? 0) + 1, video }))
+    const ofSelection = selection.length > 1 && selectedIds.has(video.path)
+    setMenu((current) => ({ ofSelection, open: true, turn: (current?.turn ?? 0) + 1, video }))
   }
 
   /** Keys of the tile that has the focus. Without one they go to the window. */
@@ -686,6 +695,8 @@ export const VideoGallery = ({
     : ''
   const menuVideo =
     menu && Option.getOrElse(MutableHashMap.get(videoOf, menu.video.path), () => menu.video)
+  /** What a menu of a selection is for. Its entries must not change when the selected videos disappear. */
+  const menuSelection = menuVideo && selection.length === 0 ? [menuVideo] : selection
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -793,7 +804,7 @@ export const VideoGallery = ({
                 onClear={clearSelection}
                 onPlay={play}
                 onTrash={moveToTrash}
-                selection={selection.length > 1 && selectedIds.has(menuVideo.path) ? selection : []}
+                selection={menu?.ofSelection ? menuSelection : []}
                 video={menuVideo}
               />
             ) : null}

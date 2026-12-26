@@ -25,6 +25,8 @@ export interface VideoLibrary {
   readonly added: (path: string, entry: LocalVideoLibraryEntry) => void
   /** How many folders hold videos. */
   readonly folders: number
+  /** The video that did not play, when nothing is there any more. */
+  readonly gone: string | null
   /** Number of links to folders. Those folders were not searched. */
   readonly linkedFolders: number
   /**
@@ -59,6 +61,7 @@ export interface VideoLibrary {
 type Listing = Pick<
   VideoLibrary,
   | 'folders'
+  | 'gone'
   | 'linkedFolders'
   | 'name'
   | 'otherVideos'
@@ -78,6 +81,7 @@ const libraryStartMs = 5000
 
 const loading: Listing = {
   folders: 0,
+  gone: null,
   linkedFolders: 0,
   name: '',
   otherVideos: 0,
@@ -113,7 +117,8 @@ const openSource = (
   let run = new AbortController()
   let nextFocusRead = Number.POSITIVE_INFINITY
   let headStart = first === null ? 0 : playerStartMs
-  let doubted: string | undefined
+  /** The video that did not play. */
+  let doubted: string | null = null
   let secondRead: ReturnType<typeof setTimeout> | undefined
 
   const publish = (next: Listing) => {
@@ -127,6 +132,7 @@ const openSource = (
   const accept = async (list: LocalVideoList, signal: AbortSignal) => {
     nextFocusRead = Date.now() + focusPauseMs
     const again = listing.status === 'ready'
+    const gone = list.videos.some(({ path }) => path === doubted) ? null : doubted
     if (!again && list.videos.every((video) => video.library === null)) {
       secondRead = setTimeout(read, libraryStartMs)
     }
@@ -170,6 +176,7 @@ const openSource = (
       )
       publish({
         folders,
+        gone,
         linkedFolders,
         name,
         otherVideos,
@@ -217,22 +224,30 @@ const openSource = (
     }
   }
 
+  /** The file as it is now, or null when nothing is there. */
+  const lookFor = async (path: string): Promise<LocalVideo | null> => {
+    const isIt = (video: LocalVideo) => video.path === path
+    const answer = await localVideosClient.list({ _tag: 'Files', paths: [path] }).catch(() => null)
+    const now = answer?.videos.find(isIt)
+    const old = listing.videos.find(isIt)
+    if (now || !old) {
+      return now ? { ...now, folder: old?.folder ?? now.folder } : null
+    }
+    // The answer also leaves out a file whose folder may not be entered. Only measuring tells that one apart.
+    const [facts] = await localVideosClient.probe([videoRevision(old)]).catch(() => [])
+    return facts?._tag === 'Denied' ? old : null
+  }
+
   const fail = async (error: unknown, signal: AbortSignal) => {
     // The reason is in English only. The gallery tells about the failure in the language of the window.
     logger.warn('Failed to read the videos:', error)
     // A list on screen is worth more than an error, for example while a disk wakes up. The read stopped its measuring.
     if (listing.status === 'ready') {
-      // The player says that a video is gone when it is not in the list.
-      const isGone =
-        doubted !== undefined &&
-        (await localVideosClient.list({ _tag: 'Files', paths: [doubted] }).then(
-          ({ videos }) => videos.length === 0,
-          () => true
-        ))
+      const now = doubted === null ? null : await lookFor(doubted)
       if (!signal.aborted) {
-        const videos = isGone
-          ? listing.videos.filter(({ path }) => path !== doubted)
-          : listing.videos
+        const videos = listing.videos.flatMap((video) =>
+          video.path === doubted ? (now ?? []) : video
+        )
         await accept({ ...listing, videos }, signal)
       }
     } else {
@@ -241,20 +256,20 @@ const openSource = (
     }
   }
 
-  /** A folder leaves out hidden files, and some of its videos when it has too many. The one that plays must be there. */
+  /**
+   * A folder leaves out hidden and empty files, those in folders that may not be read, and some of its videos when it
+   * has too many. The video that the window was opened for and the one that did not play must be there.
+   */
   const listVideos = async (signal: AbortSignal): Promise<LocalVideoList> => {
     const listed = await localVideosClient.list(source)
-    if (
-      first === null ||
-      source._tag === 'Files' ||
-      signal.aborted ||
-      listed.videos.some(({ path }) => path === first)
-    ) {
+    const leftOut = (doubted === first ? [first] : [first, doubted])
+      .filter((path) => path !== null)
+      .filter((path) => !listed.videos.some((video) => video.path === path))
+    if (leftOut.length === 0 || signal.aborted) {
       return listed
     }
-    const named = await localVideosClient.list({ _tag: 'Files', paths: [first] }).catch(() => null)
-    const video = named?.videos.find(({ path }) => path === first)
-    return video ? { ...listed, videos: [video, ...listed.videos] } : listed
+    const found = await Promise.all(leftOut.map(lookFor))
+    return { ...listed, videos: [...found.filter((video) => video !== null), ...listed.videos] }
   }
 
   const read = () => {
@@ -290,7 +305,7 @@ const openSource = (
     refresh: (unplayed?: string) => {
       // A video that did not start needs no quiet disk, but the reason why.
       headStart = 0
-      doubted = unplayed
+      doubted = unplayed ?? null
       // The failure stays on screen until there is an answer, and with it the button that asked.
       if (listing.status === 'failed') {
         publish({ ...listing, retrying: true })

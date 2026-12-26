@@ -354,23 +354,40 @@ const VideoStage = ({
 }: VideoStageProps): ReactNode => {
   const { t } = useTranslation()
   // The player reports every change. Giving the changes back would pull the volume slider away from the pointer.
-  const [start] = useState(settings)
+  const [start, setStart] = useState(settings)
   const [failed, setFailed] = useState(false)
   const [pictureless, setPictureless] = useState(false)
   const [noteClosed, setNoteClosed] = useState(false)
-  /** Reasons for a failure that can end while the notice about them is on screen. */
+  const facts = video?.facts?._tag === 'Known' ? video.facts : null
+  const unplayable = failed || (pictureless && facts !== null)
   const blocked = missing || video?.size === 0 || video?.facts?._tag === 'Denied'
-  const [wasBlocked, setWasBlocked] = useState(blocked)
-  if (blocked !== wasBlocked) {
-    setWasBlocked(blocked)
-    if (failed && !blocked) {
+  /** The file as the list knows it. */
+  const file = blocked ? 'blocked' : video && `${video.mtimeMs} ${video.size}`
+  /** The file as it was when it could not be played. */
+  const [refused, setRefused] = useState<string | null>(null)
+  /** The person came back to the window since then. */
+  const [returned, setReturned] = useState(false)
+  useEffect(() => {
+    if (!unplayable) {
+      return
+    }
+    const comeBack = () => setReturned(true)
+    window.addEventListener('focus', comeBack)
+    return () => window.removeEventListener('focus', comeBack)
+  }, [unplayable])
+  if (unplayable && file !== null && file !== refused) {
+    if (refused === null || blocked) {
+      setRefused(file)
+    } else if (refused === 'blocked' || returned) {
+      // A failure reads the list again. Without the return, a file that still grows would be tried all the time.
       setFailed(false)
       setPictureless(false)
+      setRefused(null)
+      setReturned(false)
+      setStart(settings)
     }
   }
   const handleNoPicture = useCallback(() => setPictureless(true), [])
-  const facts = video?.facts?._tag === 'Known' ? video.facts : null
-  const unplayable = failed || (pictureless && facts !== null)
   // The measurement knows videos only, so a file that plays without a picture is a sound file.
   const soundOnly = pictureless && video?.facts?._tag === 'Unreadable'
   const silentCodec = facts?.audioCodec && isSilent(facts.audioCodec) ? facts.audioCodec : null
@@ -540,9 +557,9 @@ export const VideoPlayerView = ({
     index < 0 ? null : t('videos.player.position', { index: index + 1, total: order.length })
   const previous = index > 0 ? order[index - 1] : undefined
   const next = index < 0 ? undefined : order[index + 1]
-  // A list that was cut off proves nothing about a file that is not in it.
-  const missing =
-    !video && (library.status === 'failed' || (library.status === 'ready' && !library.truncated))
+  // A list that was cut off proves nothing about a file that is not in it, unless somebody looked for the file.
+  const isComplete = library.status === 'ready' && !library.truncated
+  const missing = !video && (library.status === 'failed' || isComplete || library.gone === path)
 
   /** Run an action that shows something outside of this element. Full screen would cover it. */
   const leaveFor = async (run: (video: GalleryVideo) => void): Promise<void> => {

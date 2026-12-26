@@ -610,6 +610,60 @@ describe("the list of a video window", () => {
     expect(client.list).toHaveBeenLastCalledWith({ _tag: "Files", paths: [pathOf("c")] });
   });
 
+  it("keeps a video that did not play when only its folder may not be entered", async () => {
+    await read(folderSource());
+    const fails = (path: string) =>
+      act(async () => {
+        library.refresh(path);
+        await everythingDone();
+      });
+    client.probe = vi.fn(async (videos) => videos.map(({ path }) => ({ _tag: "Denied", path }) as const));
+    // Nobody can look at the files, and the list can not tell that from files that are gone.
+    client.list = vi.fn(async () => {
+      throw new Error("no access");
+    });
+    await fails(pathOf("c"));
+    expect(names()).toBe("b c a");
+    expect(videoOf("c").facts?._tag).toBe("Denied");
+    expect(library.gone).toBeNull();
+
+    // The same for a folder inside of the one that is shown, which can still be read.
+    client.list = vi.fn(async (source) => {
+      if (source._tag === "Files") throw new Error("no access");
+      return { ...listOf([clip("b")]), unreadable: 1 };
+    });
+    await fails(pathOf("a"));
+    expect(names()).toBe("a b");
+    expect(videoOf("a").facts?._tag).toBe("Denied");
+  });
+
+  it("looks for a video that did not play when the folder leaves it out", async () => {
+    await read(folderSource());
+    let named: ReadonlyArray<LocalVideo> = [];
+    client.list = vi.fn(async (source) => {
+      if (source._tag === "Folder") return { ...listOf([clip("b")]), truncated: true };
+      if (named.length === 0) throw new Error("no such file");
+      return listOf(named);
+    });
+    const goOn = (path?: string) =>
+      act(async () => {
+        library.refresh(path);
+        await everythingDone();
+      });
+    await goOn();
+    expect(library).toMatchObject({ gone: null, truncated: true });
+    expect(client.list).toHaveBeenCalledTimes(1);
+    // The list was cut off, so only this question tells that the video is gone.
+    await goOn(pathOf("c"));
+    expect(names()).toBe("b");
+    expect(library.gone).toBe(pathOf("c"));
+    named = [clip("c", { size: 0 })];
+    await goOn(pathOf("c"));
+    expect(names()).toBe("c b");
+    expect(videoOf("c").size).toBe(0);
+    expect(library.gone).toBeNull();
+  });
+
   it("takes videos out at once and ignores an older answer that still has them", async () => {
     await read(folderSource());
     const lists = hold<LocalVideoList>();
@@ -789,6 +843,21 @@ describe("the page of a video window", () => {
     disk = [clip("a"), clip("b"), clip("e")];
     await run(() => playerNow().library.refresh());
     expect(playerNow().order).toEqual([pathOf("a"), pathOf("b"), pathOf("d"), pathOf("e")]);
+  });
+
+  it("keeps the place of a video that disappears in the moment of the step to it", async () => {
+    disk = [clip("a"), clip("b"), clip("c"), clip("d")];
+    await openPage(pathOf("b"));
+    disk = [clip("a"), clip("b"), clip("d")];
+    // The list without the video and the step to it are drawn together.
+    await run(() => {
+      playerNow().library.refresh();
+      queueMicrotask(() => playerNow().onPlay(pathOf("c")));
+    });
+    const order = [pathOf("a"), pathOf("b"), pathOf("c"), pathOf("d")];
+    expect(playerNow()).toMatchObject({ order, path: pathOf("c") });
+    await run(() => playerNow().library.refresh());
+    expect(playerNow().order).toEqual(order);
   });
 
   it("leaves out videos that disappear while one plays from the gallery, and keeps the order of the gallery", async () => {

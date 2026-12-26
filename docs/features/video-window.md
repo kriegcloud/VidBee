@@ -71,9 +71,9 @@ is. “Transcribe” is a separate action and leaves out files that cannot be re
 A video that cannot be played says so and offers the default player of the
 computer. If VidBeep itself is the default player, use “Show in folder” and choose
 another player there. An empty file, a file without read permission and a file that
-is gone say that instead. Such a file plays once that has changed and you return to
-the window. When only the sound cannot be played, the picture plays and a note offers
-the default player too.
+is gone say that instead. A file that has changed since, for example because its
+copy is complete, starts by itself when you return to the window. When only the sound
+cannot be played, the picture plays and a note offers the default player too.
 
 The player plays what Chromium can decode. HEVC needs support from the graphics
 card, and AVI, WMV and MPEG files usually need another player.
