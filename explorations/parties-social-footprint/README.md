@@ -23,7 +23,7 @@ can wait for their respective slices.
 
 ## Trail
 
-- 2026-12-25 — Checked account corrections against the store test. Linking leaves the previous correction available to Undo. Opened the question of reversing an acceptance.
+- 2026-12-25 — Checked account corrections against the store test. Linking a current profile leaves the previous correction available to Undo. Opened the question of reversing an acceptance.
 - 2026-12-25 — Benjamin chose [one account at a time through the Unlink preview](decisions/2026-12-25-correct-accepted-links.md). The next choice concerns the suggestion after unlinking.
 - 2026-12-25 — Benjamin chose [withdrawn history until reopening or new identity evidence](decisions/2026-12-25-after-unlink.md). The correction flow is settled.
 - 2026-12-25 — Following the [owner MCP brief](../mcp-agent-parity/BRIEF.md#appetite), proposed a scope for the first delivery. The open choice is whether to include a packaged check.

@@ -10,7 +10,8 @@ import { catalog } from '../../../package.json'
 const cwd = join(import.meta.dir, '..', 'party-sidecars')
 const manifest = TOML.parse(await file(join(cwd, 'pyproject.toml')).text())
 const lock = TOML.parse(await file(join(cwd, 'uv.lock')).text())
-for (const name of manifest.project.dependencies) {
+const overrides = manifest.tool.uv['override-dependencies'] ?? []
+for (const name of [...manifest.project.dependencies, ...overrides]) {
   const versions = lock.package.filter((pkg) => pkg.name === name)
   if (versions.length !== 1 || versions[0].version !== catalog[name]) {
     throw new Error(`Expected ${name}==${catalog[name]} in the desktop sidecar lock`)

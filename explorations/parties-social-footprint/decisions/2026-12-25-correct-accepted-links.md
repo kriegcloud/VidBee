@@ -26,9 +26,10 @@ state and prevent the old acceptance from unlinking the new owner's account.
 
 I recommend opening the existing Unlink preview for the mistaken account
 from review history. The owner can check the media impact and keep the
-other two accounts linked. The [link operation](../../../apps/desktop/src/main/lib/parties/PartyDirectory.ts#L479)
-returns before recording a correction. A [store test](../../../apps/desktop/test/parties/PartyStore.spec.mjs#L681)
-shows that the current Undo can still reverse an earlier transfer.
+other two accounts linked. [Linking a current profile](../../../apps/desktop/src/main/lib/parties/PartyDirectory.ts#L723-L734)
+records no correction, so [Undo can still reverse an earlier transfer](../../../apps/desktop/test/parties/PartyStore.spec.mjs#L685-L704).
+[Linking a former handle](../../../apps/desktop/src/main/lib/parties/PartyDirectory.ts#L709-L722)
+records a `link` correction for each new claim. That [batch has its own Undo](../../../apps/desktop/test/parties/PartyStore.spec.mjs#L1882-L1884).
 
 A separate Undo batch would help when the owner selected the wrong Party.
 It would need a fresh preview of the links that acceptance created and

@@ -66,7 +66,7 @@ rejected and withdrawn rows stay out of the active queue.
   receipt together, including for a correction from review history.
 - Keep file scan results on their existing connection. The temporary
   discovery table serves that scan. The review needs durable records.
-- An ordinary Link leaves the previous correction available to Undo. Test
+- Linking a current profile leaves the previous correction available to Undo. Test
   that review history targets the selected account even after a transfer.
   Block a stale correction if the account has changed hands.
 
@@ -90,7 +90,7 @@ is the journey above. No goal exists for it.
 | Part | Existing code or test | NET-NEW work for the proposed slice |
 | --- | --- | --- |
 | Inputs and review | [Accounts](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.tsx), [profile parser](../../apps/desktop/src/shared/PartySourceUrls.model.ts), [batch rules](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.model.ts) | Keep row positions before deduplication, add a resumable list and show evidence and decision history. |
-| Durable decisions | [Parties schemas](../../apps/desktop/src/shared/Parties.model.ts), [library migrations](../../apps/desktop/src/main/lib/parties/PartySchema.ts), [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts) | Model review runs, provenance, versioned candidates, decisions and durable receipts. Test upgrades from v14 and v15. |
+| Durable decisions | [Parties schemas](../../apps/desktop/src/shared/Parties.model.ts), [library migrations](../../apps/desktop/src/main/lib/parties/PartySchema.ts), [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts) | Model review runs, provenance, versioned candidates, decisions and durable receipts. Test upgrades from v14, v15 and v17, including Undo after restoring a name. |
 | Preview and commit | [Directory](../../apps/desktop/src/main/lib/parties/PartyDirectory.ts), [session](../../apps/desktop/src/main/lib/parties/PartySession.ts), [worker command](../../apps/desktop/src/main/lib/parties/PartyChangeWorker.model.ts), [host](../../apps/desktop/src/main/lib/parties/PartyHost.entry.ts) | Bind the selected rows to the preview and commit their decisions in the account transaction. Refresh the library and folders. |
 | Owner MCP | [RPC](../../apps/desktop/src/shared/Parties.rpc.ts), [operations](../../apps/desktop/src/main/lib/parties/PartyOperations.ts), [parity test](../../apps/desktop/test/mcp-parties.spec.ts) | Expose review operations through the same schemas and previews. Verify parity with the window. |
 | Proof | [Store tests](../../apps/desktop/test/parties/PartyStore.spec.mjs), [account tests](../../apps/desktop/test/party-accounts.spec.ts), [packaged harness](../../scripts/desktop-foundation/packaged-parties.mjs) | Exercise mixed inputs, interrupted commits, retries, stale previews, suppression, correction and the packaged example. |

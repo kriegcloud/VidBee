@@ -26,7 +26,7 @@ to review. It never restores ownership automatically.
 ## Rationale
 
 The research report (§7.5) distinguishes a withdrawn acceptance from a
-rejection. The [existing Unlink action](../../../apps/desktop/src/main/lib/parties/PartyDirectory.ts#L517)
+rejection. The [existing Unlink action](../../../apps/desktop/src/main/lib/parties/PartyDirectory.ts#L758-L771)
 removes the ownership claim. [Library decision D12](../../../docs/plans/party-library/00-status.md#d12--preserve-judgments-across-unlink-and-reassignment)
 keeps independent appearance judgments. Neither sets a review queue policy.
 

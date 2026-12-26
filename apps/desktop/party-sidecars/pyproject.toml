@@ -6,3 +6,6 @@ dependencies = ["maigret", "socid-extractor"]
 
 [tool.uv]
 package = false
+# Maigret's upper bound excludes the fix for GHSA-6q48-6c7w-9gw2.
+# The setup script checks this transitive override against the root catalog.
+override-dependencies = ["certifi"]

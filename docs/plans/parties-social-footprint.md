@@ -18,7 +18,7 @@ one Party. The owner can still link a known account directly.
 The December 25 package in `~/Downloads/SOCIAL_FOOTPRINT` supplies the feature description.
 Read its README, implementation brief, research report (§§4, 7–12), repository
 audit and design review together. Use the tool catalog for individual adapters.
-The seed inspected `1fe906ea`. This plan checks the code at `3890a546` against
+The seed inspected `1fe906ea`. This plan checks the code at `9f644939` against
 the [library decisions](party-library/00-status.md) and
 [social collection decisions](party-library/11-social-collection.md).
 The explicit Discover action extends the earlier deferral of suggestions
@@ -26,8 +26,10 @@ in [the original linking decision](party-library/00-status.md#d5--link-accounts-
 The earlier [publisher study](../../explorations/party-media-discovery/README.md)
 stays parked.
 
-**Newer baseline.** This worktree has schema v14. Local `main` at
-`5403c588` includes the [v15 migration for former handles](https://github.com/kriegcloud/VidBee/blob/0c774158657bcc831802cd9e87cf7d1cace4ea52/apps/desktop/src/main/lib/parties/PartySchema.ts#L810-L824).
+**Library baseline.** The [store migrates libraries through v17](../../apps/desktop/src/main/lib/parties/PartyStore.ts#L282-L300).
+[Version 15](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L823-L828)
+distinguishes former handles from current accounts. [Version 17](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L880-L896)
+records the accounts and posts needed to undo a restored name.
 Use the next available migration after checking the implementation base.
 Preserve historical accounts, their files and their existing correction
 actions. Retiring a linked account keeps its ownership. Unlink removes it.
@@ -46,7 +48,7 @@ and recover a decision after a restart.
 | --- | --- | --- |
 | Select a Party and open Accounts | [PartyAccounts](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.tsx) and [revision-aware reads](../../apps/desktop/src/renderer/src/pages/parties/PartyQueries.ts) | Put **Discover accounts** beside Link. Show unfinished reviews without starting any jobs. |
 | Choose inputs | [Offline URL parsing](../../apps/desktop/src/shared/PartySourceUrls.model.ts), [batch rules](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.model.ts) and [ResolveAccounts](../../apps/desktop/src/shared/Parties.rpc.ts) | Retain who supplied each input. Use the current limit of 100 URLs, 2,048 characters each. Show invalid, duplicate, ambiguous, already linked and conflicting rows individually. |
-| Save the review | [Parties models](../../apps/desktop/src/shared/Parties.model.ts), [schema v14](../../apps/desktop/src/main/lib/parties/PartySchema.ts) and [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts) | Model run, seeds, evidence versions and origins, candidate support, contradictions and decisions before services. Append the next migration. The existing temporary `discovery` table belongs to file scans. |
+| Save the review | [Parties models](../../apps/desktop/src/shared/Parties.model.ts), [schema v17](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L17) and [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts) | Model run, seeds, evidence versions and origins, candidate support, contradictions and decisions before services. Append the next migration. The existing temporary `discovery` table belongs to file scans. |
 | Decide | [Directory](../../apps/desktop/src/main/lib/parties/PartyDirectory.ts), [session](../../apps/desktop/src/main/lib/parties/PartySession.ts) and [account worker](../../apps/desktop/src/main/lib/legacy/PartyChangeWorker.entry.ts) | Show platform, URL, known ID, reason, contrary evidence and media impact. Accept selected eligible rows through preview and apply. Defer keeps a candidate pending. Reject suppresses it across reruns for this Party. |
 | Return to the library | [Host](../../apps/desktop/src/main/lib/parties/PartyHost.entry.ts) and [operations](../../apps/desktop/src/main/lib/parties/PartyOperations.ts) | Refresh accounts, media and folder assignments through the existing path. Preserve correction history, undo and collection cancellation. Leave mapping, downloads and moves as separate actions. |
 
@@ -61,12 +63,12 @@ scan results. The [worker command](../../apps/desktop/src/main/lib/parties/Party
 currently carries the draft and revision for commit. Include the candidate IDs
 and versions needed to check the selection in that same write.
 
-**Two details matter for mixed batches (D3).** The [current paste helper](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.model.ts#L7)
+**Two details matter for mixed batches (D3).** The [current paste helper](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.model.ts#L8-L14)
 removes exact repeats. Keep each input position through review so the owner
 can see which row it duplicates. Only send the eligible selection to preview.
-When two saved accounts share a recycled handle, the [existing picker](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.tsx#L663)
+When two saved accounts share a recycled handle, the [existing picker](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.tsx#L750-L770)
 offers a separate preview by account ID. Preserve that path. A pasted URL
-alone cannot choose between them, as the [split-account test](../../apps/desktop/test/parties/PartyStore.spec.mjs#L916)
+alone cannot choose between them, as the [split-account test](../../apps/desktop/test/parties/PartyStore.spec.mjs#L949-L961)
 demonstrates.
 
 When only a former handle for this Party matches the pasted URL, keep that
@@ -91,8 +93,8 @@ still requires a separate correction.
 If one accepted account was a mistake, open **Unlink** from its review
 history and preview that account's current media impact. Leave the other
 accepted links in place. If the owner changed, show the new state and block
-the stale action. The [existing Undo](../../apps/desktop/test/parties/PartyStore.spec.mjs#L681)
-can still refer to an earlier transfer. Keep it separate from this action.
+the stale action. After linking a current profile, [Undo can still refer to an earlier transfer](../../apps/desktop/test/parties/PartyStore.spec.mjs#L685-L704).
+Keep it separate from this action.
 After Unlink succeeds, mark the original acceptance **Withdrawn**. Keep it
 in history across restarts and repeat pastes. Reopen only on request or a
 material identity change, showing what changed. A fresh acceptance still
@@ -192,7 +194,13 @@ through the [existing resolver](../../apps/desktop/src/main/lib/BundledResources
 with the development environment absent.
 
 Maigret 0.6.0 through 0.6.7 require the excluded `curl_cffi`. Release 0.5.0
-requires socid-extractor 0.0.27. Live site coverage remains unmeasured.
+requires socid-extractor 0.0.27 and caps `certifi` below the
+[security fix for compromised certificate authorities](https://osv.dev/vulnerability/GHSA-6q48-6c7w-9gw2).
+The [uv override](../../apps/desktop/party-sidecars/pyproject.toml) lets Requests
+use the catalog's patched `certifi` bundle. Setup checks that pin too.
+`uv pip check` still reports Maigret's published upper bound. Remove the
+override when a compatible Maigret release accepts a patched bundle without
+requiring `curl_cffi`. Live site coverage remains unmeasured.
 Leave the existing downloaders, FFmpeg/ffprobe and Playwright alone.
 This checkout lists `sharp` among trusted packages only. No additional copy
 was requested or added.
@@ -202,8 +210,10 @@ was requested or added.
 First prove with isolated fixtures that restart and replay preserve decisions,
 stale previews fail, rejected rows stay suppressed and a mixed batch never
 silently transfers another Party's account. Upgrade a v14 fixture with split
-handles and a v15 fixture with current and historical rows. Exercise undo,
-forget, recovery, folder refresh and tag refinement.
+handles, a v15 fixture with current and historical rows and a v17 fixture
+with a restored name. After upgrading the v17 fixture, verify that
+[Undo returns the name and its posts to the prior account](../../apps/desktop/test/parties/PartyStore.spec.mjs#L2104-L2130).
+Exercise forget, recovery, folder refresh and tag refinement.
 Test a mixed paste where one URL matches a former handle. Accepting the
 other rows must leave Restore available and preserve the former account's
 files. A new claim between preview and commit must invalidate the preview.
