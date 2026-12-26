@@ -31,8 +31,11 @@ export function Sidebar({
   const needsAttention = useAtomValue(homeAttentionAtom)
   const router = useRouter()
 
-  /** Load a page's code while the button is still down. The click that opens it follows. */
-  const preload = (page: Exclude<Page, 'home'>) => (): void => {
+  /**
+   * Load a page's code while the button is still down. The click that opens it follows. Subscriptions goes without:
+   * its first view then draws in one step, and the fade-in ends later.
+   */
+  const preload = (page: Exclude<Page, 'home' | 'subscriptions'>) => (): void => {
     void router.preloadRoute({ to: `/${page}` })
   }
 
@@ -60,8 +63,7 @@ export function Sidebar({
       active: currentPage === 'subscriptions',
       icon: appSidebarIcons.subscriptions,
       label: t('menu.rss'),
-      onClick: () => onPageChange('subscriptions'),
-      onPress: preload('subscriptions')
+      onClick: () => onPageChange('subscriptions')
     },
     {
       id: 'parties',

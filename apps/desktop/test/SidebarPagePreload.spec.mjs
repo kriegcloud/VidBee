@@ -51,7 +51,7 @@ const labels = {
   about: 'menu.about',
   chat: 'transcript.promptHistoryChat',
   parties: 'partyAccounts.nav',
-  settings: 'menu.preferences',
+  settings: 'settings.title',
   subscriptions: 'menu.rss'
 }
 const wait = (assertion) => fromPromise(() => vi.waitFor(assertion, { interval: 5, timeout: 5000 }))
@@ -111,7 +111,7 @@ const mount = Effect.fnUntraced(function* () {
   return { loads, opened, router }
 })
 
-for (const page of pages) {
+for (const page of pages.filter((page) => page !== 'subscriptions')) {
   it.live(`${page}: the press loads the code and the click opens the page`, () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -141,6 +141,24 @@ for (const page of pages) {
     )
   )
 }
+
+it.live('subscriptions loads on the click', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { loads } = yield* mount()
+      const target = button(labels.subscriptions)
+      pointer('pointerdown', target)
+      yield* Effect.sleep(30)
+      expect(loads.subscriptions).not.toHaveBeenCalled()
+      pointer('pointerup', target)
+      target.click()
+      yield* wait(() =>
+        expect(document.querySelector('main')?.textContent).toBe('page subscriptions')
+      )
+      expect(loads.subscriptions).toHaveBeenCalledTimes(1)
+    })
+  )
+)
 
 it.live('a press that is let go elsewhere leaves the page as it was', () =>
   Effect.scoped(

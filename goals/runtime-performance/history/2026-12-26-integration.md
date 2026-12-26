@@ -17,7 +17,7 @@ Each lane ran the tests of its own area. The whole list on the merged branch fou
 
 ## First visit to Chat
 
-The maths and HTML parsers now load with the pages that use them, not at every start. That made the first visit to Chat about 15 ms slower, once per session. A press on a sidebar button now starts loading the page's code, as every link in the app already does when the pointer reaches it. The click follows when the button is released. Loading waits for the press, so passing over the sidebar costs no memory. `SidebarPagePreload.spec.mjs` covers it.
+The maths and HTML parsers now load with the pages that use them, not at every start. That made the first visit to Chat about 15 ms slower, once per session. A press on a sidebar button now starts loading the page's code, as every link in the app already does when the pointer reaches it. The click follows when the button is released. Loading waits for the press, so passing over the sidebar costs no memory. With it, Chat shows its content 35 ms after the click instead of 91 ms. Subscriptions goes without: its first view then drew in one step and ended its fade-in about 65 ms later, in all eight runs. `SidebarPagePreload.spec.mjs` covers both.
 
 ## Left as it is
 
