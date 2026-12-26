@@ -74,8 +74,22 @@ expectations. The application was right in both cases:
 - The packaged `foundation` comparison expected a reset of the settings to send no event. Since #84 a
   reset tells every open window. The comparison now requires exactly that event.
 
-A last pull request corrects both. It changes no application code and has the receipts of the complete
-gate. On r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
+The runs after that correction met a workstation that was short of memory. Two journeys failed because
+they counted on a fast one:
+
+- The `parties` journey pressed Tab every few milliseconds. An open dialog takes the focus back in the
+  next frame, so with a late frame the test walked through the page behind the dialog. It now waits for
+  that frame.
+- Two settings checks in `foundation` read a control 1.5 seconds after a reload, before it was there or
+  before it had its saved value. They now wait for that and still fail if the value never comes.
+- The `background` profile of `foundation` starts with a hidden window. The test gave it the focus and
+  read it at once. In one of about 20 starts it was not there yet. The test now waits up to 5 seconds and
+  still fails without the focus. That one case did not come back when tried again on purpose.
+
+A last pull request corrects all of these. It changes no application code and has the receipts of the
+complete gate.
+
+On r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
 player of the viewer. The cause was a focus fix from #86. It is repaired and has its own test.
 
 One lane ends red on this workstation, on this branch and on an untouched `main` `de5566f9`. Every
@@ -205,7 +219,11 @@ The required findings were:
   right.
 - An unanswered notification service delays quitting by about 95 seconds per finished download.
 - `locale-set.mjs` refuses a singular form with `{{count}}` where English has none.
-- The heaviest screen tests exceed the 5-second limit on a loaded machine.
+- The heaviest screen, file and subscription tests exceed the 5-second limit on a loaded machine.
+- While the window draws no frame, Tab can leave an open dialog, because Base UI takes the focus back in
+  the next one. With frames held back by 300 ms, a held Tab key reached six controls behind the dialog.
+  Then the focus came back by itself. With frames 50 ms late it never left. This is the same for every
+  dialog of the app.
 - `apps/cli/dist/index.mjs` is tracked and has been out of date on `main` since 19 November.
 
 ## Not reached
