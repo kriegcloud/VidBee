@@ -28,6 +28,15 @@ const decodeSteps = S.decodeUnknownEffect(
     transcript: S.Struct({ promptSolutions: TranslationDictionary }),
   })
 );
+const Cancel = S.Struct({ cancel: S.String });
+const decodeAnswers = S.decodeUnknownEffect(
+  S.Struct({
+    app: S.Struct({ quitConfirm: Cancel }),
+    download: Cancel,
+    imageDetail: S.Struct({ discard: S.String, editor: S.Struct({ undo: S.String }) }),
+    settings: S.Struct({ ai: Cancel }),
+  })
+);
 const decodeOptions = S.decodeUnknownEffect(I18nOptions);
 const decodeLanguage = S.decodeUnknownEffect(LanguageCode);
 const decodeDefinition = S.decodeUnknownEffect(LanguageDefinition);
@@ -147,6 +156,16 @@ describe("i18n models", () => {
         const steps = A.filter(textValues(transcript.promptSolutions), (step) => /[→←]/u.test(step));
         const named = A.filter(steps, (step) => A.some(paths, (path) => Str.includes(path)(step)));
         expect({ code, steps: steps.length, named }).toEqual({ code, steps: 7, named: steps });
+      }
+    })
+  );
+  it.effect(
+    "gives the button that drops picture edits a name of its own",
+    Effect.fnUntraced(function* () {
+      for (const [code, { translation }] of R.toEntries(translationResources)) {
+        const { app, download, imageDetail, settings } = yield* decodeAnswers(translation);
+        const harmless = [app.quitConfirm.cancel, download.cancel, settings.ai.cancel, imageDetail.editor.undo];
+        expect({ code, same: A.contains(harmless, imageDetail.discard) }).toEqual({ code, same: false });
       }
     })
   );
