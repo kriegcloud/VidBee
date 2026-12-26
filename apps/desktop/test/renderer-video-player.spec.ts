@@ -1125,8 +1125,10 @@ describe("a video that VidBeep cannot play", () => {
     };
     const { host, update } = await mount(reading);
     await failFile(videoOf(host));
-    // The list was not there yet, so this is the file that failed.
-    expect(await triesOf(() => update(grown(2)))).toBe(0);
+    // The list was not there yet, so the file may have changed before it was listed. That is worth one try.
+    expect(await triesOf(comeBack)).toBe(0);
+    expect(await triesOf(() => update(grown(2)))).toBe(1);
+    await failFile(videoOf(host));
     expect(await triesOf(comeBack)).toBe(0);
     expect(await triesOf(() => update(grown(2)))).toBe(0);
     expect(await triesOf(() => update(grown(3)))).toBe(1);
@@ -1153,6 +1155,26 @@ describe("a video that VidBeep cannot play", () => {
     await failFile(videoOf(host));
     await update({ library: libraryOf([clip("a")]) });
     await update({ library: libraryOf(abc) });
+    const { muted, playbackRate, volume } = videoOf(host);
+    expect({ muted, playbackRate, volume }).toEqual({ muted: true, playbackRate: 1.5, volume: 0.2 });
+    expect(localStorage.getItem(STORED)).toBe(stored);
+  });
+
+  it("keeps the volume, mute and speed when a video whose picture was left out disappears and is back", async () => {
+    const { host, update } = await mount();
+    await act(async () => {
+      Object.assign(videoOf(host), { muted: true, playbackRate: 1.5, volume: 0.2 });
+    });
+    const stored = localStorage.getItem(STORED);
+    await loadMetadata(videoOf(host), 0);
+    const withFacts = { library: libraryOf([clip("a"), clip("b", { facts: known("b") })]) };
+    await update(withFacts);
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+    // The facts go away with the video. That is no reason to try it.
+    await update({ library: libraryOf([clip("a")]) });
+    expect(noticeOf(host).textContent).toBe(MISSING);
+    expect(started).toEqual([pathOf("b")]);
+    await update(withFacts);
     const { muted, playbackRate, volume } = videoOf(host);
     expect({ muted, playbackRate, volume }).toEqual({ muted: true, playbackRate: 1.5, volume: 0.2 });
     expect(localStorage.getItem(STORED)).toBe(stored);
@@ -1238,6 +1260,30 @@ describe("a video that VidBeep cannot play", () => {
     expect(note()).not.toBeNull();
     expect(host.textContent).not.toContain(UNSUPPORTED);
     expect(videoOf(host).paused).toBe(false);
+  });
+
+  it("lets a sound file play to its end when a video takes its place", async () => {
+    const { host, update } = await mount();
+    const video = videoOf(host);
+    await loadMetadata(video, 0);
+    const facts = { _tag: "Unreadable", path: pathOf("b") } as const;
+    await update({ library: libraryOf([clip("b", { facts })]) });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await update({ library: libraryOf([clip("b", { facts, size: 2 })]) });
+    await update({ library: libraryOf([clip("b", { facts: known("b"), size: 2 })]) });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector(".lucide-music")).not.toBeNull();
+    expect(videoOf(host)).toBe(video);
+    expect(video.paused).toBe(false);
+  });
+
+  it("notices a video that could not be measured at first", async () => {
+    const { host, update } = await mount();
+    await loadMetadata(videoOf(host), 0);
+    await update({ library: libraryOf([clip("b", { facts: { _tag: "Unreadable", path: pathOf("b") } })]) });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await update({ library: libraryOf([clip("b", { facts: known("b") })]) });
+    expect(host.textContent).toContain(UNSUPPORTED);
   });
 
   it.each(["aac", "pcm_s16le", null])("goes on when picture and sound (%s) are there", async (codec) => {

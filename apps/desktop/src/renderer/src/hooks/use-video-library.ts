@@ -224,18 +224,21 @@ const openSource = (
     }
   }
 
-  /** The file as it is now, or null when nothing is there. */
-  const lookFor = async (path: string): Promise<LocalVideo | null> => {
-    const isIt = (video: LocalVideo) => video.path === path
-    const answer = await localVideosClient.list({ _tag: 'Files', paths: [path] }).catch(() => null)
-    const now = answer?.videos.find(isIt)
-    const old = listing.videos.find(isIt)
-    if (now || !old) {
-      return now ? { ...now, folder: old?.folder ?? now.folder } : null
+  /** The files as they are now, in the same order and without those that are gone. */
+  const lookFor = async (paths: readonly string[]): Promise<LocalVideo[]> => {
+    const answer = await localVideosClient.list({ _tag: 'Files', paths }).catch(() => null)
+    const lookAt = async (path: string): Promise<LocalVideo | null> => {
+      const isIt = (video: LocalVideo) => video.path === path
+      const now = answer?.videos.find(isIt)
+      const old = listing.videos.find(isIt)
+      if (now || !old) {
+        return now ? { ...now, folder: old?.folder ?? now.folder } : null
+      }
+      // The answer also leaves out a file whose folder may not be entered. Only measuring tells that one apart.
+      const [facts] = await localVideosClient.probe([videoRevision(old)]).catch(() => [])
+      return facts?._tag === 'Denied' ? old : null
     }
-    // The answer also leaves out a file whose folder may not be entered. Only measuring tells that one apart.
-    const [facts] = await localVideosClient.probe([videoRevision(old)]).catch(() => [])
-    return facts?._tag === 'Denied' ? old : null
+    return (await Promise.all(paths.map(lookAt))).filter((video) => video !== null)
   }
 
   const fail = async (error: unknown, signal: AbortSignal) => {
@@ -243,10 +246,14 @@ const openSource = (
     logger.warn('Failed to read the videos:', error)
     // A list on screen is worth more than an error, for example while a disk wakes up. The read stopped its measuring.
     if (listing.status === 'ready') {
-      const now = doubted === null ? null : await lookFor(doubted)
+      // A folder that can't be read says nothing about its videos. Named files fail only when none of them is there.
+      const isDoubtful = ({ path }: LocalVideo) => source._tag === 'Files' || path === doubted
+      const doubtful = listing.videos.filter(isDoubtful).map(({ path }) => path)
+      const found = doubtful.length === 0 ? [] : await lookFor(doubtful)
       if (!signal.aborted) {
+        const now = HashMap.fromIterable(found.map((video) => [video.path, video] as const))
         const videos = listing.videos.flatMap((video) =>
-          video.path === doubted ? (now ?? []) : video
+          isDoubtful(video) ? Option.toArray(HashMap.get(now, video.path)) : video
         )
         await accept({ ...listing, videos }, signal)
       }
@@ -268,8 +275,13 @@ const openSource = (
     if (leftOut.length === 0 || signal.aborted) {
       return listed
     }
-    const found = await Promise.all(leftOut.map(lookFor))
-    return { ...listed, videos: [...found.filter((video) => video !== null), ...listed.videos] }
+    const found = await lookFor(leftOut)
+    // Some disks do not tell upper from lower case, so a renamed file is there under its old name too.
+    const isFound = (video: LocalVideo) =>
+      found.some(
+        (one) => sameFile(one, video) && one.path.toLowerCase() === video.path.toLowerCase()
+      )
+    return { ...listed, videos: [...found, ...listed.videos.filter((video) => !isFound(video))] }
   }
 
   const read = () => {

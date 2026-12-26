@@ -359,14 +359,16 @@ const VideoStage = ({
   const [pictureless, setPictureless] = useState(false)
   const [noteClosed, setNoteClosed] = useState(false)
   const facts = video?.facts?._tag === 'Known' ? video.facts : null
-  const unplayable = failed || (pictureless && facts !== null)
   const blocked = missing || video?.size === 0 || video?.facts?._tag === 'Denied'
   /** The file as the list knows it. */
   const file = blocked ? 'blocked' : video && `${video.mtimeMs} ${video.size}`
-  /** The file as it was when it could not be played. */
+  /** The file as it was when it could not be played. It is unknown when the list came later. */
   const [refused, setRefused] = useState<string | null>(null)
-  /** The person came back to the window since then. */
+  /** The file that plays without a picture because the measurement found none in it. */
+  const [soundFile, setSoundFile] = useState<string | null>(null)
+  /** The person came back to the window since the file was refused. */
   const [returned, setReturned] = useState(false)
+  const unplayable = refused !== null
   useEffect(() => {
     if (!unplayable) {
       return
@@ -375,21 +377,30 @@ const VideoStage = ({
     window.addEventListener('focus', comeBack)
     return () => window.removeEventListener('focus', comeBack)
   }, [unplayable])
-  if (unplayable && file !== null && file !== refused) {
-    if (refused === null || blocked) {
+  // The measurement knows videos only, so a file that plays without a picture is a sound file.
+  if (pictureless && soundFile === null && video?.facts?._tag === 'Unreadable') {
+    setSoundFile(file)
+  }
+  if (refused === null) {
+    // A sound file plays to its end, also when a video takes its place. The same file can still turn out to be a video.
+    const isReplacedSound = soundFile !== null && soundFile !== file
+    if (failed || (pictureless && facts !== null && !isReplacedSound)) {
+      setRefused(file ?? 'unknown')
+    }
+  } else if (file !== null && file !== refused) {
+    if (blocked) {
       setRefused(file)
     } else if (refused === 'blocked' || returned) {
       // A failure reads the list again. Without the return, a file that still grows would be tried all the time.
       setFailed(false)
       setPictureless(false)
+      setSoundFile(null)
       setRefused(null)
       setReturned(false)
       setStart(settings)
     }
   }
   const handleNoPicture = useCallback(() => setPictureless(true), [])
-  // The measurement knows videos only, so a file that plays without a picture is a sound file.
-  const soundOnly = pictureless && video?.facts?._tag === 'Unreadable'
   const silentCodec = facts?.audioCodec && isSilent(facts.audioCodec) ? facts.audioCodec : null
 
   const openDefault = (
@@ -449,12 +460,12 @@ const VideoStage = ({
         title={fileName(path)}
         volumeState={start}
       />
-      {soundOnly ? (
+      {soundFile === null ? null : (
         <Music
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-1/4 mx-auto size-16 text-white/40"
         />
-      ) : null}
+      )}
       {silentCodec && !noteClosed ? (
         <div
           className="absolute inset-x-0 top-25 z-10 mx-auto flex w-fit max-w-[calc(100%-1rem)] items-center gap-2 rounded-md bg-black/80 py-1.5 ps-3 pe-1.5 text-sm text-white"

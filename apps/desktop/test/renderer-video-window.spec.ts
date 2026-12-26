@@ -610,6 +610,36 @@ describe("the list of a video window", () => {
     expect(client.list).toHaveBeenLastCalledWith({ _tag: "Files", paths: [pathOf("c")] });
   });
 
+  it("empties a list of named files when all of them are gone, and shows them again when they are back", async () => {
+    await read({ _tag: "Files", paths: disk.map(({ path }) => path) });
+    expect(names()).toBe("b c a");
+    const comeBack = () =>
+      act(async () => {
+        vi.setSystemTime(Date.now() + 6000);
+        window.dispatchEvent(new Event("focus"));
+        await everythingDone();
+      });
+    // The main process has no list without a file.
+    const there = client.list;
+    client.list = vi.fn(async () => {
+      throw new Error("None of these files exist any more.");
+    });
+    await comeBack();
+    expect(library).toMatchObject({ status: "ready", videos: [] });
+    // Those that only may not be looked at stay.
+    client.list = there;
+    await comeBack();
+    expect(names()).toBe("b c a");
+    client.list = vi.fn(async () => {
+      throw new Error("None of these files exist any more.");
+    });
+    client.probe = vi.fn(async (videos) =>
+      videos.map(({ path }) => ({ _tag: path === pathOf("c") ? "Denied" : "Unreadable", path }) as const)
+    );
+    await comeBack();
+    expect(names()).toBe("c");
+  });
+
   it("keeps a video that did not play when only its folder may not be entered", async () => {
     await read(folderSource());
     const fails = (path: string) =>
@@ -661,6 +691,20 @@ describe("the list of a video window", () => {
     await goOn(pathOf("c"));
     expect(names()).toBe("c b");
     expect(videoOf("c").size).toBe(0);
+    expect(library.gone).toBeNull();
+  });
+
+  it("lists a file once when its new name differs only in upper and lower case", async () => {
+    // Some disks do not tell the two apart, so the file still answers to its old name.
+    await read(folderSource());
+    client.list = vi.fn(async (source) =>
+      listOf(source._tag === "Files" ? [clip("c")] : [clip("b"), { ...clip("c"), path: pathOf("C") }, clip("a")])
+    );
+    await act(async () => {
+      library.refresh(pathOf("c"));
+      await everythingDone();
+    });
+    expect(names()).toBe("c b a");
     expect(library.gone).toBeNull();
   });
 
