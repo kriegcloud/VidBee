@@ -39,6 +39,9 @@ export function DeleteFileDialog() {
   const [usage, setUsage] = useState<'free' | 'shared' | 'unknown'>()
   const [deleting, setDeleting] = useState(false)
 
+  // A question that was still open must not return with the next visit to the list.
+  useEffect(() => () => setRequest(null), [setRequest])
+
   useEffect(() => {
     setUsage(undefined)
     if (!request) {

@@ -390,6 +390,8 @@ export type ParitySandbox = {
   store?: ReturnType<typeof createStore>;
   setLivePatches?: (patches: ReadonlyMap<string, unknown>) => void;
   setRecords?: (records: ReadonlyArray<unknown>) => void;
+  /** Leaves the page of the component and returns to it. What its module keeps stays. */
+  remount?: () => void;
 };
 
 export const createParitySandbox = (seed?: Record<string, unknown>): ParitySandbox => ({
@@ -740,6 +742,8 @@ export const mountBundledStrict = async (
       const [live, setLive] = React.useState(props);
       const liveRef = React.useRef(props);
       const publications = React.useRef(0);
+      const [visit, setVisit] = React.useState(0);
+      sandbox.remount = () => setVisit((last) => last + 1);
       const write = React.useCallback((key: string, value: unknown) => {
         const next = typeof value === "function" ? Reflect.apply(value, undefined, [liveRef.current[key]]) : value;
         sandbox.trace.push(["prop-write", key, next]);
@@ -777,6 +781,7 @@ export const mountBundledStrict = async (
         if (sandbox.seed.imageProbe) setVersion(1);
       }, []);
       return React.createElement(Component, {
+        key: visit,
         ...live,
         ...(sandbox.seed.controlledVideo ? { onStateChange } : {}),
         ...(sandbox.seed.controlledPlaylist ? playlistSetters : {}),

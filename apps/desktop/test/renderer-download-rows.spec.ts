@@ -458,3 +458,14 @@ it("the question warns when another download uses the file, but still allows it"
     }
   );
 }, 180_000);
+
+it("an open question about a file does not return with the next visit to the list", async () => {
+  await mountList([item("clip")], { results: { "fs.fileExists": true } }, async (document, sandbox) => {
+    await askToDelete(document, "clip");
+    const { remount } = sandbox;
+    assert.ok(remount);
+    await settle(remount);
+    assert.ok(document.querySelector('[data-download-id="clip"]'));
+    noDialog(document);
+  });
+}, 180_000);
