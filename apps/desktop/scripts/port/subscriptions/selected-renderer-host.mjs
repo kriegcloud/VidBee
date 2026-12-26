@@ -413,7 +413,21 @@ function mcpErrorsExpectation(baseline) {
   return expected
 }
 
+// One list is read at a time: a change during a read starts the next one when the first has been sent.
+function publicationExpectation(baseline) {
+  const [subscribed, first, second] = baseline.pending[1]
+  const [, , , newest, older, ...rest] = baseline.complete[1]
+  return {
+    ...baseline,
+    pending: ['array', [subscribed, first]],
+    complete: ['array', [subscribed, first, older, second, newest, ...rest]]
+  }
+}
+
 export function cutoverExpectation(name, baseline) {
+  if (name === 'publication') {
+    return publicationExpectation(baseline)
+  }
   if (name === 'native-errors') {
     return mcpErrorsExpectation(baseline)
   }
@@ -440,11 +454,14 @@ export function cutoverExpectation(name, baseline) {
   }
   if (name === 'renderer-startup') {
     const [layout, _on, page, timer, _event, firstPoll, nextPoll, _off, clear] = baseline[1]
+    // The page skips polls while the window is hidden and loads when it shows again.
+    const mount = [layout, page, timer, retained(['document on', 'visibilitychange'])]
+    const release = [clear, retained(['document off', 'visibilitychange'])]
     return {
-      ordinary: ['array', [layout, page, timer, firstPoll, nextPoll, clear]],
+      ordinary: ['array', [...mount, firstPoll, nextPoll, ...release]],
       developmentReplay: [
         'array',
-        [layout, page, timer, clear, layout, page, timer, firstPoll, nextPoll, clear]
+        [...mount, ...release, ...mount, firstPoll, nextPoll, ...release]
       ]
     }
   }

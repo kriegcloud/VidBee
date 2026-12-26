@@ -36,6 +36,7 @@
     "./TaskExecutor.service": "./src/TaskExecutor.service.ts",
     "./TaskEvents.service": "./src/TaskEvents.service.ts",
     "./TaskEvents.layer": "./src/TaskEvents.layer.ts",
+    "./JournalCleanup": "./src/JournalCleanup.ts",
     "./TaskPersistence.layer": "./src/TaskPersistence.layer.ts",
     "./SourceAdmission.service": "./src/SourceAdmission.service.ts",
     "./RegistryInspection.service": "./src/RegistryInspection.service.ts",

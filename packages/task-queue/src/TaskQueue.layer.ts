@@ -547,9 +547,11 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
     const page = yield* store.list({ limit: Number.MAX_SAFE_INTEGER });
     for (const task of page.tasks) {
       if (task.parentId !== parentId || task.status === "failed" || task.status === "cancelled") continue;
+      // Compare the address first: the output check reads the disk.
+      if (downloadIdentity(task.input) !== identity) continue;
       if (task.status === "completed" && (task.output === null || !(yield* outputComplete(task.kind, task.output))))
         continue;
-      if (downloadIdentity(task.input) === identity) return task;
+      return task;
     }
     return undefined;
   });

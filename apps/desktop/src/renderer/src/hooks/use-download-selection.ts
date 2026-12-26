@@ -7,7 +7,10 @@ export interface DownloadSelectionModifiers {
 }
 
 /** Keep row, checkbox, keyboard and marquee selection on the same ordered set. */
-export const useDownloadSelection = (orderedIds: string[], rangeIds: string[]) => {
+export const useDownloadSelection = (
+  orderedIds: readonly string[],
+  rangeIds: readonly string[]
+) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const anchorRef = useRef<string | null>(null)
   const allSelected = orderedIds.length > 0 && orderedIds.every((id) => selectedIds.has(id))

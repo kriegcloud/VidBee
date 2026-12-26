@@ -58,7 +58,7 @@ import { toast } from 'sonner'
 import { buildFilePathCandidates } from '../../../../compatibility/shared/utils/download-file'
 import { useDownloadOriginContexts } from '../../hooks/use-download-origin-contexts'
 import { useDownloadSelection } from '../../hooks/use-download-selection'
-import { useExtensionCookieConnection } from '../../hooks/use-extension-cookie-connection'
+import { useExtensionConnected } from '../../hooks/use-extension-connected'
 import { cancelMappingJob, useMappingJobs } from '../../hooks/use-mapping-jobs'
 import { takeDownloadListFocus } from '../../lib/download-list-focus'
 import { buildDownloadListModel } from '../../lib/download-list-rows'
@@ -180,7 +180,7 @@ export function UnifiedDownloadHistory({
   const store = useStore()
   const requestPartyLink = useSetAtom(partyLinkRequestAtom)
   const settings = useAtomValue(settingsAtom)
-  const extensionConnection = useExtensionCookieConnection()
+  const extensionConnected = useExtensionConnected()
   const [platformFilter, setPlatformFilter] = useState(ALL_DOWNLOAD_PLATFORM_FILTER)
   const [savedProfiles, setSavedProfiles] = useAtom(savedProfilesAtom)
   const [originFilter, setOriginFilter] = useState('all')
@@ -226,7 +226,7 @@ export function UnifiedDownloadHistory({
     const browserSetting = settings.browserForCookies?.trim()
     return Boolean(browserSetting && browserSetting !== 'none')
   }, [settings.browserForCookies, settings.cookiesPath])
-  const showCookiesTip = !(hasCookieConfig || extensionConnection.connected)
+  const showCookiesTip = !(hasCookieConfig || extensionConnected)
   const canOpenCookiesSettings = Boolean(onOpenCookiesSettings ?? onOpenSettings)
 
   const historyRecords = useMemo(
@@ -364,7 +364,7 @@ export function UnifiedDownloadHistory({
     selectItem,
     setSelectedIds,
     toggleSelectAll
-  } = useDownloadSelection([...selectableIds], [...rangeIds])
+  } = useDownloadSelection(selectableIds, rangeIds)
   const selectedCount = selectedIds.size
   const selectedRecords = useMemo(
     () => downloadHistorySelectedRecords(historyRecords, selectableIds, selectedIds),
@@ -724,7 +724,7 @@ export function UnifiedDownloadHistory({
   return (
     // biome-ignore lint/a11y/useSemanticElements: library group scopes keyboard events for the list and floating toolbar
     <div className={cn('flex h-full flex-col')} onKeyDown={handleSelectionKeyDown} role="group">
-      <CardHeader className="z-50 gap-4 bg-background p-0 px-6 py-4 backdrop-blur">
+      <CardHeader className="z-50 gap-4 bg-background p-0 px-6 py-4">
         <DownloadFilterBar
           actions={
             <div className="flex items-center gap-2">

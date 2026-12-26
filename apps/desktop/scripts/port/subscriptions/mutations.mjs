@@ -491,8 +491,8 @@ mutations.push(
       'react-poll-cleanup',
       'renderer-react',
       `${renderer}pages/Subscriptions.tsx`,
-      'return () => window.clearInterval(timer)',
-      'return () => void timer'
+      'return () => {\n      window.clearInterval(timer)',
+      'return () => {\n      void timer'
     ],
     [
       'parent-profile-subset',

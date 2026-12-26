@@ -85,10 +85,14 @@ export const Response = memo(function Response({
       ),
     [remarkPlugins]
   )
+  const desktopComponents = useMemo(
+    () => ({ a: MarkdownLink, img: MarkdownImg, ...components }),
+    [components]
+  )
   return (
     <AgentResponse
       {...props}
-      components={{ a: MarkdownLink, img: MarkdownImg, ...components }}
+      components={desktopComponents}
       plugins={plugins}
       remarkPlugins={desktopRemarkPlugins as ResponseProps['remarkPlugins']}
       theme={resolvedTheme}

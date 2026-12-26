@@ -1,11 +1,19 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from '@effect/vitest'
+import { vi } from 'vitest'
 import { createVideoAgentSession } from '../src/main/lib/agent-session'
 import { resolvePiModel } from '../src/main/lib/ai-model'
 import { AGENT_PERMISSION_MODES } from '../src/shared/agent-permissions'
+
+const openJournal = vi.hoisted(() => vi.fn())
+vi.mock('@earendil-works/pi-durable/storage/jsonl/node', async (original) => {
+  const module = await original<typeof import('@earendil-works/pi-durable/storage/jsonl/node')>()
+  openJournal.mockImplementation(module.openNodeJsonlStorage)
+  return { ...module, openNodeJsonlStorage: openJournal }
+})
 
 it.each(AGENT_PERMISSION_MODES)(
   'runs an explicit skill in %s mode after a reviewer upgrade',
@@ -39,8 +47,10 @@ it.each(AGENT_PERMISSION_MODES)(
         )
         .join('')
       const requests: string[] = []
+      openJournal.mockClear()
       const session = await createVideoAgentSession({
         cwd,
+        storageDirectory: join(cwd, 'journal'),
         skillPaths: [skillPath],
         history: [],
         tools: [],
@@ -84,6 +94,9 @@ it.each(AGENT_PERMISSION_MODES)(
           role: 'assistant',
           content: [{ type: 'text', text: 'verified' }]
         })
+        // The journal of one run is never opened again, so it is not flushed to the disk.
+        expect(openJournal.mock.calls.map((call) => call[2])).toEqual([{ fsync: false }])
+        expect(await readdir(join(cwd, 'journal'))).not.toHaveLength(0)
       } finally {
         await session.dispose()
       }

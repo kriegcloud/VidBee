@@ -13,7 +13,7 @@ export async function bootObservations(onlyMode) {
     Object.assign(app,{focus:record('app:focus'),isPackaged:true,getPath:()=>'/synthetic/profile',setPath:record('setPath'),setName:record('name'),
       commandLine:{appendSwitch:record('switch')},requestSingleInstanceLock:()=>{trace.push(['lock']);return true},
       whenReady:()=>{trace.push(['whenReady']);return readiness.promise},getLoginItemSettings:()=>({wasOpenedAtLogin:mode==='windows-login'}),
-      setAsDefaultProtocolClient:()=>false,quit:record('quit'),getAppPath:()=>'/synthetic/app'})
+      setAsDefaultProtocolClient:()=>false,quit:record('quit'),relaunch:record('relaunch'),getAppPath:()=>'/synthetic/app'})
     class Window extends EventEmitter {
       visible=false;destroyed=false
       webContents=Object.assign(new EventEmitter(),{isDestroyed:()=>false,isCrashed:()=>false,
@@ -62,11 +62,12 @@ export async function bootObservations(onlyMode) {
       './lib/share-capture-window':{destroyShareCaptureWindow:record('capture:destroy'),isAppWindow:()=>true},
       './lib/quit-confirmation-host':{deferAppQuitIfNeeded:()=>{trace.push(['confirm',confirm]);return confirm}},
       './lib/app-quit':quitHost,
-      './lib/player-host':{stopPlayerHost:record('player:stop')},
+      './lib/player-host':{stopPlayerHost:record('player:stop'),trimPlayerPreviews:noop},
+      './lib/extension-cookies':{removeLiveCookieFiles:noop,removeOldTempFiles:noop},
       './lib/legacy/DesktopEventLog.entry':{recordDesktopEvent:()=>{},startDesktopEventLog:()=>{}},
-      $require:id=>{if(id.startsWith('node:')||id.startsWith('@shared/')||id==='./lib/startup-dependencies')return undefined;return{} }
+      $require:id=>{if(id.startsWith('node:')||id.startsWith('@shared/')||id==='./lib/startup-dependencies'||id==='./lib/start-again')return undefined;return{} }
     }
-    sourceLoader(overrides)('apps/desktop/src/main/index.ts')
+    const main=sourceLoader(overrides)('apps/desktop/src/main/index.ts')
     readiness.resolve();await turns()
     assert.equal(windows.length,1, JSON.stringify(trace))
     const beforeTools=trace.map(x=>x[0]);assert(!beforeTools.includes('migration'));assert(beforeTools.includes('idle'))
@@ -82,6 +83,24 @@ export async function bootObservations(onlyMode) {
       assert.equal(trace.filter(([event])=>event==='idle').length,1)
       shutdown.forEach(item=>item.resolve())
       await quit
+      continue
+    }
+    if(mode==='second-launch'){
+      const launch=()=>{const start=trace.length;app.emit('second-instance',{},['vidbee','--from-second','vidbee://open']);return trace.slice(start).filter(([event])=>['relaunch','focus','moveTop','show'].includes(event))}
+      const running=launch()
+      const quit=quitHost.prepareAppQuit()
+      const quitting=launch()
+      shutdown.forEach(item=>item.resolve())
+      await quit
+      out.push({mode,running,quitting,prepared:launch()})
+      continue
+    }
+    if(mode==='recreate-window'){
+      const listeners=()=>[trace.filter(([event])=>event==='download:on').map(([,event])=>event),ipcMain.listenerCount('error:renderer')]
+      const first=listeners()
+      main.createWindow()
+      assert.equal(windows.length,2)
+      out.push({mode,first,second:listeners()})
       continue
     }
     for(const status of [{ready:false,state:'preparing',source:null,progress:20,preparationStep:'copying',error:null,nodeVersion:null,ytDlpVersion:null},{ready:true,state:'up-to-date',source:'bundled',progress:null,preparationStep:null,error:null,nodeVersion:'fixture-node',ytDlpVersion:'fixture-ytdlp'}]){kernelCallback(status);kernelCallback(status)}

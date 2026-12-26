@@ -269,16 +269,18 @@ it.live('shows a failed history load instead of an empty history', () =>
   })
 )
 
+/** The playback clock standing still at one moment. */
+const timeAt = (ms) => ({ read: () => ms, subscribe: () => noop })
 const player = {
   currentSpeakerId: null,
-  currentTimeMs: 3000,
   durationMs: 10_000,
   info: { channel: 'Northline' },
   onSeek: noop,
   ports: transcriptWidgetPorts.speakers,
   resolveSpeaker: (id) => id ?? 'nobody',
   segments: [],
-  speakers: []
+  speakers: [],
+  time: timeAt(3000)
 }
 const segment = (id, startMs) => ({
   id,
@@ -336,7 +338,7 @@ it.live('sends a key press on a timeline to the next segment of that speaker', (
     const track = () => find('button[aria-label="Jump to the next part by Rei"]')
     await render(TranscriptSpeakersPane, props)
     await click(track())
-    await render(TranscriptSpeakersPane, { ...props, currentTimeMs: 9000 })
+    await render(TranscriptSpeakersPane, { ...props, time: timeAt(9000) })
     await click(track())
     expect(onSeek.mock.calls).toEqual([[6], [1]])
     track().getBoundingClientRect = () => ({ left: 0, width: 100 })

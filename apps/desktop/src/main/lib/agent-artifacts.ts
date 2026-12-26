@@ -13,7 +13,7 @@ export async function resolveAgentArtifact(
   artifactId: string,
   poster = false
 ): Promise<string> {
-  const thread = getAgentChatStore().get(threadId)
+  const thread = getAgentChatStore().get(threadId, { sessionEntries: false })
   const artifact = thread?.artifacts.find(
     (item) => item.id === artifactId && item.threadId === threadId
   )

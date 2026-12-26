@@ -50,6 +50,9 @@ const COMPOSER_SHAPE_TRANSITION = {
   type: 'spring'
 } as const
 
+// Shared, so a missing list does not look like a new one to the measuring effect.
+const NO_SKILLS: readonly AgentComposerSkill[] = []
+
 interface AgentChatComposerProps {
   skills?: readonly AgentComposerSkill[]
   videos?: readonly AgentVideoReference[]
@@ -158,7 +161,7 @@ function composerShapeTransition(reducedMotion: boolean | null) {
 
 /** Compose a persistent chat input with IME-safe keyboard submission and interruptible runs. */
 export function AgentChatComposer({
-  skills = [],
+  skills = NO_SKILLS,
   videos = [],
   skillsLabel = '',
   noSkillsLabel = '',
@@ -199,13 +202,15 @@ export function AgentChatComposer({
   const skillsOpen =
     !disabled && focused && !composing && mentionKey !== null && mentionKey !== dismissedMention
   const query = mention?.query.toLowerCase() ?? ''
-  const matchingItems = [...skills, ...videos].filter((item) => {
-    const text =
-      'id' in item
-        ? `${item.title} ${item.id}`
-        : `${item.name} ${item.label ?? ''} ${item.description ?? ''}`
-    return text.toLowerCase().includes(query)
-  })
+  const matchingItems = skillsOpen
+    ? [...skills, ...videos].filter((item) => {
+        const text =
+          'id' in item
+            ? `${item.title} ${item.id}`
+            : `${item.name} ${item.label ?? ''} ${item.description ?? ''}`
+        return text.toLowerCase().includes(query)
+      })
+    : []
   const activeSkillIndex = Math.min(skillHover.activeIndex ?? 0, matchingItems.length - 1)
   const sizerRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { promises as fs } from 'node:fs'
+import { promises as fs, lstatSync, readdirSync, truncateSync, unlinkSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -14,6 +14,7 @@ import {
   VIDBEE_EXTENSION_ORIGIN
 } from '@vidbee/downloader-core/cookie-setup'
 import { matchCookieSites } from '@vidbee/downloader-core-legacy/cookie-setup'
+import * as MutableHashSet from 'effect/MutableHashSet'
 import type {
   ExtensionCookieConnection,
   ExtensionCookieSourcePreference
@@ -35,6 +36,11 @@ const MAX_SESSIONS = 32
 const MAX_SOURCES = 64
 const MAX_COOKIE_ROWS = 4000
 const COOKIE_FILE_TTL_MS = 60 * 60 * 1000
+const COOKIE_FILE_NAME = /^vidbee-ext-cookies-[0-9a-f]{16}\.txt$/
+// Written by shareTempName. The receiving app may read a picture long after the menu closed.
+const SHARE_FILE_NAME = /^vidbee-share-\d+-\d+-./
+const OLD_TEMP_FILE_MS = 24 * 60 * 60 * 1000
+const liveCookieFiles = MutableHashSet.empty<string>()
 const BROWSER_IDS = new Set([
   'chrome',
   'chromium',
@@ -424,11 +430,74 @@ async function writeCookiesFile(netscape: string): Promise<string> {
     os.tmpdir(),
     `vidbee-ext-cookies-${randomBytes(8).toString('hex')}.txt`
   )
+  MutableHashSet.add(liveCookieFiles, filePath)
   await fs.writeFile(filePath, netscape, { encoding: 'utf8', mode: 0o600 })
   setTimeout(() => {
+    MutableHashSet.remove(liveCookieFiles, filePath)
     void fs.unlink(filePath).catch(() => undefined)
   }, COOKIE_FILE_TTL_MS)
   return filePath
+}
+
+/** Delete a temp file; one that is gone or in use needs no report. */
+function removeTempFile(filePath: string): void {
+  try {
+    unlinkSync(filePath)
+  } catch {
+    // The next cleanup of old files tries again.
+  }
+}
+
+/**
+ * Empty the signed-in cookie files of this run. Call it only after the downloads have stopped.
+ * A yt-dlp that is still reading a page writes its file again when it ends. It would make a
+ * deleted file anew and readable for every user, while an empty one stays private. The cleanup
+ * of old files deletes it later.
+ */
+export function removeLiveCookieFiles(): void {
+  for (const filePath of liveCookieFiles) {
+    try {
+      truncateSync(filePath)
+    } catch {
+      // It is already gone.
+    }
+  }
+  MutableHashSet.clear(liveCookieFiles)
+}
+
+/** Delete cookie files, and share pictures on macOS, that an earlier run left more than a day ago. */
+export function removeOldTempFiles(): void {
+  const directory = os.tmpdir()
+  const user = process.getuid?.()
+  let names: string[] = []
+  try {
+    names = readdirSync(directory)
+  } catch {
+    return
+  }
+  for (const name of names) {
+    if (
+      !(
+        COOKIE_FILE_NAME.test(name) ||
+        (process.platform === 'darwin' && SHARE_FILE_NAME.test(name))
+      )
+    ) {
+      continue
+    }
+    const filePath = path.join(directory, name)
+    try {
+      const stats = lstatSync(filePath)
+      if (
+        stats.isFile() &&
+        (user === undefined || stats.uid === user) &&
+        Date.now() - stats.mtimeMs > OLD_TEMP_FILE_MS
+      ) {
+        removeTempFile(filePath)
+      }
+    } catch {
+      // Another program removed it first.
+    }
+  }
 }
 
 /** Read a copy so reordering never mutates electron-store's cached settings value. */

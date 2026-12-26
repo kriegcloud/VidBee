@@ -1020,3 +1020,69 @@ it.live('keeps the warning for a saved file that really changed', () =>
     })
   )
 )
+
+it.live(
+  'draws one preview for fast crop changes and saves only the digest of the crop in the fields',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const host = document.createElement('div')
+        document.body.append(host)
+        const root = createRoot(host)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            root.unmount()
+            host.remove()
+          })
+        )
+        const measure = { width: 1024, height: 1024, detail: 8, light: 120 }
+        const digest = (crop) => String(crop.right % 10).repeat(64)
+        calls.preview.mockReset().mockImplementation(async ({ crop }) => ({
+          image: 'data:image/png;base64,AA==',
+          rendered: { ...measure, sha256: digest(crop) }
+        }))
+        const state = {
+          partyId: 'P',
+          draftVersion: 1,
+          revision: 1,
+          generation: 0,
+          rows: [row('A', false, false)],
+          issues: ['empty'],
+          trigger: 'abc',
+          use: 'test',
+          history: [],
+          confirmed: false
+        }
+        calls.curate.mockReset().mockImplementation(async () => state)
+        root.render(createElement(PartyCuration, { partyId: 'P', name: 'Fixture', revision: 1 }))
+        yield* until(() => expect(button('title')).toBeDefined())
+        button('title').click()
+        const picture = () => document.querySelector('.party-review-image img')
+        const status = () => document.querySelector('.party-review-image [role="status"]')
+        const right = () => document.querySelectorAll('input[type="number"]')[2]
+        yield* until(() => expect(picture()).toBeTruthy())
+        expect(calls.preview).toHaveBeenCalledTimes(1)
+
+        for (const value of ['81', '82', '83', '84']) {
+          change(right(), value)
+          yield* until(() => expect(right().value).toBe(value))
+          // The old picture leaves with the first change, so no old digest can be saved.
+          expect(picture()).toBeNull()
+          expect(status()).toBeTruthy()
+        }
+        expect(calls.preview).toHaveBeenCalledTimes(1)
+        expect(button('review').disabled).toBe(true)
+        yield* until(() => expect(picture()).toBeTruthy())
+        expect(calls.preview).toHaveBeenCalledTimes(2)
+        expect(calls.preview.mock.lastCall[0].crop.right).toBe(84)
+        yield* until(() => expect(button('review').disabled).toBe(false))
+        button('review').click()
+        yield* until(() => expect(calls.curate).toHaveBeenCalledTimes(2))
+        expect(calls.curate.mock.lastCall[0]).toMatchObject({
+          previewDigest: '4'.repeat(64),
+          edit: { crop: { right: 84 } }
+        })
+      })
+    ),
+  20_000
+)

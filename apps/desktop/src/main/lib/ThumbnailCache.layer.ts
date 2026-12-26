@@ -37,7 +37,8 @@ export interface ThumbnailDisk {
   readonly logError: (message: string, error: unknown) => void;
   readonly mkdirSync: (directory: string, options: { readonly recursive: true }) => void;
   readonly randomId: () => string;
-  readonly readFile: (filePath: string) => Promise<Uint8Array>;
+  /** The first 256 bytes, enough to tell the image type. */
+  readonly readHead: (filePath: string) => Promise<Uint8Array>;
   readonly rename: (from: string, to: string) => Promise<void>;
   readonly rm: (filePath: string) => Promise<void>;
   readonly stat: (filePath: string) => Promise<{ readonly isFile: () => boolean; readonly size: number }>;
@@ -118,7 +119,7 @@ const appUrl = (paths: Path.Path, userData: string, filePath: string): string =>
  *   existsSync: () => true,
  *   mkdirSync: () => undefined,
  *   stat: () => Promise.reject(new Error("missing")),
- *   readFile: () => Promise.reject(new Error("missing")),
+ *   readHead: () => Promise.reject(new Error("missing")),
  *   unlink: () => Promise.resolve(),
  *   writeFile: () => Promise.resolve(),
  *   rename: () => Promise.resolve(),
@@ -166,7 +167,7 @@ const make = Effect.fn("ThumbnailCache.compose")(function* (disk: ThumbnailDisk)
     filePath: string,
     extension: string
   ): Effect.fn.Return<boolean, MainFailure> {
-    const buffer = yield* step("thumbnail", () => disk.readFile(filePath)).pipe(Effect.orElseSucceed(() => null));
+    const buffer = yield* step("thumbnail", () => disk.readHead(filePath)).pipe(Effect.orElseSucceed(() => null));
     if (buffer === null || buffer.length === 0) return false;
     const sniffed = extensionFromBuffer(buffer);
     if (sniffed === null) return true;

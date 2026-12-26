@@ -1,5 +1,6 @@
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as N from "effect/Number";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
@@ -70,7 +71,7 @@ export const healthSelection = (
   // name two different files, so a download with keys does not stand for a missing file with another key.
   return {
     args,
-    sql: `WITH selected AS (
+    sql: `WITH selected AS MATERIALIZED (
       SELECT p.party_id,p.account_id,p.mapped_id,m.observed_id,m.listing,m.post,m.expected
       FROM mapped_page p JOIN mapped_post m ON m.id=p.mapped_id
       WHERE ${A.join(predicates, " AND ")}
@@ -145,6 +146,15 @@ const Report = S.Struct({
   total: S.Int,
 });
 
+type LastReport = {
+  readonly input: M.Request<"Health">;
+  readonly revision: number;
+  readonly probes: number;
+  readonly report: Omit<M.HealthReport, "scan">;
+};
+// The health window asks every second while a check runs, and most answers are equal. Keep one per open library.
+const lastReports = new WeakMap<PartyServices, LastReport>();
+
 /**
  * Count mapped posts before filtering and fetch member labels only for the requested page.
  *
@@ -162,6 +172,12 @@ export const readHealth = Effect.fnUntraced(function* (
   input: M.Request<"Health">,
   scan: M.HealthScan
 ) {
+  // Read the key first, so that a change during the query makes the next call read again.
+  const { revision } = yield* app.db.metadata;
+  const probes = yield* app.evidence.probeChanges;
+  const last = lastReports.get(app);
+  if (last?.revision === revision && last.probes === probes && Equal.equals(last.input, input))
+    return { ...last.report, scan };
   const query = healthSelection(input);
   const report = yield* app.db.one(
     Report,
@@ -205,14 +221,15 @@ export const readHealth = Effect.fnUntraced(function* (
     input.state ?? null,
     input.state ?? null
   );
-  return {
+  const named = {
     ...report,
-    scan,
     rows: A.map(report.rows, (row) => ({
       ...row,
       members: A.map(row.members, (member) => ({ ...member, name: A.lastNonEmpty(Str.split(member.name, /[/\\]/)) })),
     })),
   };
+  lastReports.set(app, { input, revision, probes, report: named });
+  return { ...named, scan };
 });
 
 /**

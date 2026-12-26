@@ -10,7 +10,9 @@ import * as References from "effect/References";
 import * as S from "effect/Schema";
 import { vi } from "vitest";
 import { DesktopMainLoggerLive } from "../src/main/logging/DesktopLogger.layer.js";
+import { createDesktopLogging } from "../src/main/logging/DesktopLogging.entry.js";
 import { receiveDesktopLog } from "../src/main/logging/ElectronLog.driver.js";
+import { OtlpConfiguration } from "../src/main/logging/Otlp.model.js";
 import { DesktopLogEntry, DesktopLogLevel } from "../src/shared/logging/DesktopLog.model.js";
 import { DesktopLogSink } from "../src/shared/logging/DesktopLog.service.js";
 import { DesktopLoggerLive, desktopLog } from "../src/shared/logging/DesktopLogger.layer.js";
@@ -41,6 +43,11 @@ const fake = vi.hoisted(() => {
   return { calls, log: { ...target(""), scope: target } };
 });
 vi.mock("electron-log/main", () => ({ default: fake.log }));
+const telemetry = vi.hoisted(() => ({ loads: 0 }));
+vi.mock("../src/main/logging/Otlp.layer.js", () => {
+  telemetry.loads += 1;
+  throw new Error("the telemetry module cannot be loaded");
+});
 
 const allLevels = Effect.fnUntraced(function* (identity: boolean) {
   const error = new Error("original");
@@ -111,6 +118,41 @@ for (const environment of ["development", "production"]) {
   }
 }
 
+it("loads the telemetry module only when enabled and keeps logging when that load fails", () => {
+  const off = createDesktopLogging(OtlpConfiguration.make({ enabled: false, endpoint: "", version: "" }));
+  return off.ready
+    .then((ready) => {
+      expect(ready).toBe(true);
+      expect(telemetry.loads).toBe(0);
+      return off.dispose();
+    })
+    .then(() => {
+      fake.calls.length = 0;
+      const on = createDesktopLogging(
+        OtlpConfiguration.make({ enabled: true, endpoint: "http://127.0.0.1/unused", version: "test" })
+      );
+      return on.ready
+        .then((ready) => {
+          expect(ready).toBe(false);
+          expect(telemetry.loads).toBeGreaterThan(0);
+          expect(fake.calls).toEqual([
+            {
+              level: "warn",
+              scope: "",
+              args: ["Desktop telemetry initialization failed; continuing without telemetry."],
+            },
+          ]);
+          return on.runPromise(Effect.succeed("ready"));
+        })
+        .then((value) => {
+          expect(value).toBe("ready");
+          return on.dispose();
+        });
+    })
+    .finally(() => {
+      fake.calls.length = 0;
+    });
+});
 it("rejects malformed bridge envelopes before touching the sink", () => {
   fake.calls.length = 0;
   A.forEach(

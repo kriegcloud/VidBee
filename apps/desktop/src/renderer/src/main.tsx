@@ -4,15 +4,18 @@ import '@vitejs/plugin-react/preamble'
 import './assets/main.css'
 import './assets/global.css'
 
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { isShareCaptureHash } from '../../compatibility/shared/types/share-card'
 import App from './App'
 import { rememberAppVersion, reportRendererError } from './components/error/report-renderer-error'
-import { ShareCapturePage } from './pages/ShareCapture'
-import './i18n'
-import i18n from './i18n'
+import i18n, { lastLanguageLoad } from './i18n'
 import { logger } from './lib/logger'
+
+// Only the hidden capture window needs this page and its math and HTML parsers.
+const ShareCapturePage = lazy(() =>
+  import('./pages/ShareCapture').then((module) => ({ default: module.ShareCapturePage }))
+)
 
 /** Effect logging runner for document-owned work. */
 export const rendererLogging = getDesktopDocument().runtime
@@ -88,13 +91,27 @@ import.meta.hot?.dispose(() => {
   root.unmount()
   releaseGlobalErrorHandlers()
 })
-root.render(
-  <StrictMode>
-    <DesktopAtomProvider
-      document={documentOwner}
-      failureMessage={() => i18n.t('errors.desktopConnectionLost')}
-    >
-      {isShareCaptureHash(window.location.hash) ? <ShareCapturePage /> : <App />}
-    </DesktopAtomProvider>
-  </StrictMode>
-)
+const showWindow = () => {
+  root.render(
+    <StrictMode>
+      <DesktopAtomProvider
+        document={documentOwner}
+        failureMessage={() => i18n.t('errors.desktopConnectionLost')}
+      >
+        {isShareCaptureHash(window.location.hash) ? (
+          <Suspense fallback={null}>
+            <ShareCapturePage />
+          </Suspense>
+        ) : (
+          <App />
+        )}
+      </DesktopAtomProvider>
+    </StrictMode>
+  )
+}
+
+if (lastLanguageLoad) {
+  void lastLanguageLoad.then(showWindow)
+} else {
+  showWindow()
+}

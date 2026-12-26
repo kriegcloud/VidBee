@@ -63,7 +63,7 @@ import { settingsManager } from '../../settings.compatibility'
 import { scopedLoggers } from '../../utils/logger'
 import { stopPromptRunsForDownload } from '../ai-prompt-runner'
 import { deletePersistedPromptRunsForDownload } from '../ai-prompt-store'
-import { runAutoSkillsForTranscript } from '../ai-skill-auto-run'
+import { autoSkillsNeedText, runAutoSkillsForTranscript } from '../ai-skill-auto-run'
 import {
   enqueueAsrModelDownload,
   listAsrModelTasks,
@@ -1097,7 +1097,8 @@ const legacyReadTranscriptionModelPrep = (): ModelPrepStatus =>
  */
 interface TranscriptPublications {
   models(windowId: number, status: ModelPrepStatus): void
-  change(windowId: number, channel: string, value: unknown): void
+  /** Returns whether the window watches the typed stream. */
+  change(windowId: number, channel: string, value: unknown): boolean
 }
 let transcriptPublications: TranscriptPublications | undefined
 export const installTranscriptPublications = (source: TranscriptPublications): void => {
@@ -1287,6 +1288,13 @@ const sendToWindows = (channel: string, payload: unknown): void => {
       returned = true
     }
     function deliver(): void {
+      // A window that watches the typed stream has no listener on the raw partial channel.
+      if (channel === 'transcript:partial') {
+        if (!transcriptPublications?.change(window.webContents.id, channel, payload)) {
+          window.webContents.send(channel, payload)
+        }
+        return
+      }
       window.webContents.send(channel, payload)
       transcriptPublications?.change(window.webContents.id, channel, payload)
     }
@@ -1344,6 +1352,7 @@ export const broadcastTranscript = (snapshot: TranscriptSnapshot): void => {
  * Publish the stored state of one download's transcript without touching the
  * media folder. Stage changes and queue transitions use this; detail views and
  * finished imports still scan sidecar captions through getTranscriptSnapshot.
+ * The message carries no segments, so they are read only when a skill may start.
  *
  * @param downloadTaskId Parent download id.
  */
@@ -1352,11 +1361,12 @@ export const broadcastTranscriptForDownload = (downloadTaskId: string): void => 
     retainedTranscriptHost.broadcastTranscriptForDownload(downloadTaskId)
     return
   }
+  const view = readTranscriptView(downloadTaskId, { importSidecars: false, scanSidecars: false })
+  const head = view.selected
   broadcastTranscript(
-    finishTranscriptSnapshot(
-      readTranscriptView(downloadTaskId, { importSidecars: false, scanSidecars: false }),
-      true
-    )
+    head && !autoSkillsNeedText(downloadTaskId, head.resultKind)
+      ? projectTranscriptSnapshot(view, { ...head, segments: [], speakers: [] })
+      : finishTranscriptSnapshot(view, true)
   )
 }
 

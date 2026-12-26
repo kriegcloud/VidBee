@@ -30,7 +30,11 @@ import {
   PartyShortcutItem,
   usePartyShortcuts
 } from '../../pages/parties/PartyShortcuts'
-import { canLinkToParty, historyPartyProfile } from '../../pages/parties/PartyShortcuts.model'
+import {
+  canLinkToParty,
+  groupPartyProfile,
+  historyPartyProfile
+} from '../../pages/parties/PartyShortcuts.model'
 import type { DownloadRecord } from '../../store/downloads'
 import { DownloadGroupSelection } from './DownloadGroupSelection'
 import {
@@ -228,13 +232,9 @@ export function DownloadHistoryVirtualList({
         MutableHashMap.set(sourceUrls, index, url)
       }
     } else {
-      // A presentation group is not evidence. Require every actual source to agree.
-      const first = historyPartyProfile(row.records[0]?.url, row.records[0]?.origin)
-      if (
-        first &&
-        row.records.every((record) => historyPartyProfile(record.url, record.origin) === first)
-      ) {
-        MutableHashMap.set(sourceUrls, index, first)
+      const url = groupPartyProfile(row.records)
+      if (url) {
+        MutableHashMap.set(sourceUrls, index, url)
       }
     }
   }

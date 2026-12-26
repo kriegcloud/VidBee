@@ -8,6 +8,7 @@ import * as HashMap from "effect/HashMap";
 import * as HashSet from "effect/HashSet";
 import * as Iterable from "effect/Iterable";
 import * as Layer from "effect/Layer";
+import * as MutableHashSet from "effect/MutableHashSet";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
@@ -122,6 +123,7 @@ export const layer = Layer.effect(
         let socialSummary: SocialCollectionSummary | undefined;
         let socialComplete = false;
         const socialAssets: SocialAssetFile[] = [];
+        const socialAssetPaths = MutableHashSet.empty<string>();
         let protocolError = false;
         let processRun: ProcessRun | undefined;
         const stdoutDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -277,8 +279,10 @@ export const layer = Layer.effect(
                 return;
               if (value !== null && typeof value === "object" && "type" in value && value.type === "asset") {
                 const asset = readSocialAsset(value);
-                if (asset !== null && !A.some(socialAssets, (known) => known.path === asset.path))
+                if (asset !== null && !MutableHashSet.has(socialAssetPaths, asset.path)) {
+                  MutableHashSet.add(socialAssetPaths, asset.path);
                   socialAssets.push(asset);
+                }
                 return;
               }
               if (

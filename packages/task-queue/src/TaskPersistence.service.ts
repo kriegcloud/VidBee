@@ -23,6 +23,10 @@ export class TaskPersistence extends Context.Service<
     readonly closeAttempt: (input: RecordCloseInput) => Effect.Effect<void, PersistenceError>;
     readonly appendJournal: (input: JournalAppendInput) => Effect.Effect<void, PersistenceError>;
     readonly findOpenSpawns: Effect.Effect<ProcessJournalRow[], PersistenceError>;
+    /** The highest journal row number, or 0 for an empty journal. */
+    readonly latestJournalSeq: Effect.Effect<number, PersistenceError>;
+    /** Remember that no process up to this row is open, so `findOpenSpawns` can skip those rows. */
+    readonly markJournalReconciled: (seq: number) => Effect.Effect<void, PersistenceError>;
     readonly loadAllTasks: Effect.Effect<Task[], PersistenceError>;
     readonly loadLatestAttempt: (taskId: string) => Effect.Effect<AttemptRow | null, PersistenceError>;
     readonly maintenance: Effect.Effect<void, PersistenceError>;

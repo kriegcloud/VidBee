@@ -360,6 +360,25 @@ describe("browser profile download refresh", () => {
   }
 
   {
+    const fixture = makeFixture([item("1"), item("2")]);
+    layer(fixture.layer)((it) => {
+      it.effect("new media that a payload lists twice is added once, in its first place", () =>
+        Effect.gen(function* () {
+          fixture.replies.push({ post: post(["4", "3", "4", "1", "3"], ["3"]) });
+          yield* fixture.download("1");
+          const stored = yield* fixture.savedStates;
+          expect(stored).toEqual([
+            ["1", "available", true],
+            ["2", "available", false],
+            ["4", "available", false],
+            ["3", "locked", false],
+          ]);
+        })
+      );
+    });
+  }
+
+  {
     const fixture = makeFixture([item("1", "locked", true), item("2", "locked")]);
     layer(fixture.layer)((it) => {
       it.effect("a spuriously locked item is refreshed on retry and upgraded when the site serves it", () =>

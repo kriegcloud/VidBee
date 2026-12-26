@@ -16,6 +16,7 @@ import { downloadEngine } from '../download-facade'
 import { ffmpegManager } from '../ffmpeg-manager'
 import { galleryDlManager } from '../gallery-dl-manager'
 import { historyManager } from '../history-manager'
+import { localPosterCache } from '../local-poster'
 import { installGalleryReports } from '../parties/GalleryReports'
 import { observeMappingEnds } from '../parties/MappingEnds'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
@@ -146,6 +147,7 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
     downloads: { ...makePartyDownloads(userData), started: mapQueue.started },
     portraits,
     pictures: makeAccountPictures(portraits, thumbnailCache),
+    tilePicture: (input) => Effect.promise(() => localPosterCache.getTilePicture(input)),
     curation: makeCuration(
       userData,
       () => ffmpegManager.ensureInitialized(),
@@ -307,7 +309,7 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
             removed(event.taskId)
           }
           if (event.type === 'snapshot-changed' && event.task.status === 'completed') {
-            complete()
+            complete(event.task)
           }
         })
     }

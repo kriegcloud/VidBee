@@ -13,6 +13,10 @@ const UNORDERED_LIST_CLASS =
 const LIST_ITEM_CLASS = '[&>:first-child]:mt-0 [&>p]:my-0 [&>p+p]:mt-1.5'
 const DIAGRAM_ICONS = { ZoomInIcon: PlusIcon, ZoomOutIcon: MinusIcon }
 const RESPONSE_CONTROLS = { code: { copy: true, download: false } }
+// Shared, because Streamdown draws every block again when a setting is a new object.
+const LIGHT_MERMAID: StreamdownProps['mermaid'] = { config: { theme: 'default' } }
+const DARK_MERMAID: StreamdownProps['mermaid'] = { config: { theme: 'dark' } }
+const SHIKI_THEME: NonNullable<StreamdownProps['shikiTheme']> = ['github-light', 'github-dark']
 
 export type ResponseProps = StreamdownProps & {
   /** Seek the player when a prompt clock token is clicked. */
@@ -118,15 +122,6 @@ function promptClockComponents(onSeek: (seconds: number) => void): Components {
 }
 
 /**
- * Map the app color scheme to a Mermaid diagram theme.
- *
- * @param theme Resolved next-themes value.
- */
-function mermaidThemeForApp(theme: string | undefined): 'dark' | 'default' {
-  return theme === 'dark' ? 'dark' : 'default'
-}
-
-/**
  * Streaming markdown renderer (ElevenLabs UI Response). Memoized wrapper
  * around Streamdown that trims first/last child margins and keeps FAQ
  * numbered items on one line.
@@ -145,24 +140,35 @@ export const AgentResponse = memo(function AgentResponse({
   onSeek,
   plugins,
   theme,
-  shikiTheme = ['github-light', 'github-dark'],
+  shikiTheme = SHIKI_THEME,
   ...props
 }: ResponseProps) {
   const content = typeof children === 'string' ? normalizePromptMarkdown(children) : children
   const clockComponents = useMemo(() => (onSeek ? promptClockComponents(onSeek) : null), [onSeek])
+  const allPlugins = useMemo(() => ({ ...promptStreamdownPlugins, ...plugins }), [plugins])
+  const { rehypePlugins, remarkPlugins } = props
+  // Streamdown compares linkSafety but none of the others, so a change of one must renew it.
+  const settings = useMemo(
+    () => ({
+      components: { ...LIST_COMPONENTS, ...clockComponents, ...components },
+      controls: controls === true ? RESPONSE_CONTROLS : controls,
+      icons: { ...DIAGRAM_ICONS, ...icons },
+      linkSafety: { enabled: false },
+      mermaid: mermaid ?? (theme === 'dark' ? DARK_MERMAID : LIGHT_MERMAID),
+      rehypePlugins,
+      remarkPlugins
+    }),
+    [clockComponents, components, controls, icons, mermaid, rehypePlugins, remarkPlugins, theme]
+  )
 
   return (
     <Streamdown
       className={cn('w-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0', className)}
-      components={{ ...LIST_COMPONENTS, ...clockComponents, ...components }}
-      controls={controls === true ? RESPONSE_CONTROLS : controls}
       dir={dir}
-      icons={{ ...DIAGRAM_ICONS, ...icons }}
       lineNumbers={lineNumbers}
-      linkSafety={{ enabled: false }}
-      mermaid={mermaid ?? { config: { theme: mermaidThemeForApp(theme) } }}
-      plugins={{ ...promptStreamdownPlugins, ...plugins }}
+      plugins={allPlugins}
       shikiTheme={shikiTheme}
+      {...settings}
       {...props}
     >
       {content}

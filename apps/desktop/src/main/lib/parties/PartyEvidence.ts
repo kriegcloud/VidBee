@@ -3,6 +3,7 @@ import * as A from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as H from "effect/HashSet";
+import * as MutableHashMap from "effect/MutableHashMap";
 import * as MutableHashSet from "effect/MutableHashSet";
 import * as O from "effect/Option";
 import * as S from "effect/Schema";
@@ -118,6 +119,14 @@ const Location = S.Struct({
  * @since 0.0.0
  */
 export type Location = typeof Location.Type;
+const LiveLocation = S.Struct({ ...Location.fields, probe: S.NullOr(S.String) });
+/**
+ * A file with the answer of its last health check, if the query read that too. Null means that nothing was wrong.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type CheckedLocation = Location & { readonly probe?: string | null };
 /**
  * Read a file version without its drive number. Linux can give a mounted drive another number after a restart,
  * while the file number, size and times stay with the file.
@@ -276,6 +285,7 @@ const Pending = S.Struct({ path: S.String, stamp: S.NullOr(S.String) });
  * @since 0.0.0
  */
 export const LostFiles = Pending.pipe(S.Array, S.fromJsonString);
+const MissingTask = S.Struct({ id: S.String, saved: S.Int, lost: LostFiles });
 /**
  * Join the lost files of a download with the files that its receipt names.
  * An older gallery download names only its first file. Its lost files prove what is missing.
@@ -307,6 +317,17 @@ export const withLost = ({
 const Located = S.Struct({ path: S.String, stamp: S.String, post: S.String, member: S.String });
 const StoredGap = S.Struct({ account: S.String, cause: GapCause, listing: S.String, reference: S.String });
 const MappedMember = S.Struct({ member: S.String, listed: S.Int });
+const MappedPost = S.Struct({
+  id: S.String,
+  listing: S.String,
+  post: S.String,
+  url: S.String,
+  expected: S.NullOr(S.Int),
+  author: S.NullOr(S.String),
+  published: S.NullOr(S.Finite),
+  media: S.NullOr(S.String),
+});
+const ListedMember = S.Struct({ id: S.String, member: S.String });
 const encodeStaged = S.encodeOption(S.fromJsonString(S.Unknown));
 const locator = (handle: string) => Str.toLowerCase(Str.trim(handle));
 /**
@@ -524,6 +545,51 @@ export const makeEvidence = (db: Store) => {
         if ((yield* changed) !== before) yield* db.advance();
       })
     );
+  /**
+   * The posts of one profile that `importInventory` could write. A post without a row under the live account always
+   * stays in the list, because only the import can tell a new post from one that a former account keeps.
+   */
+  const changedPosts = Effect.fnUntraced(function* (profile: SourceProfile, posts: ReadonlyArray<SourcePost>) {
+    const [account] = yield* accounts(profile);
+    if (account === undefined) return posts;
+    const saved = yield* db.rows(
+      MappedPost,
+      "SELECT id,listing,post,url,expected,author,published,media FROM mapped_post WHERE observed_id=?",
+      account.id
+    );
+    const rows = MutableHashMap.fromIterable(A.map(saved, (row) => [`${row.listing}\0${row.post}`, row] as const));
+    const listed = MutableHashMap.empty<string, MutableHashSet.MutableHashSet<string>>();
+    for (const { id, member } of yield* db.rows(
+      ListedMember,
+      `SELECT m.id,k.member FROM mapped_post m CROSS JOIN mapped_member k ON k.mapped_id=m.id
+      WHERE m.observed_id=? AND k.listed=1`,
+      account.id
+    )) {
+      const members = O.getOrElse(MutableHashMap.get(listed, id), () => MutableHashSet.empty<string>());
+      MutableHashMap.set(listed, id, MutableHashSet.add(members, member));
+    }
+    const kept = (next: string | number | null | undefined, old: string | number | null) =>
+      next === undefined || next === null || next === old;
+    return A.filter(posts, (post) => {
+      const place = `${post.listing}\0${post.post}`;
+      const row = O.getOrUndefined(MutableHashMap.get(rows, place));
+      if (row === undefined) return true;
+      const named = MutableHashSet.fromIterable(A.filter(post.members ?? [], (member) => member !== ""));
+      const current = O.getOrElse(MutableHashMap.get(listed, row.id), () => MutableHashSet.empty<string>());
+      const same =
+        post.url === row.url &&
+        kept(post.expected, row.expected) &&
+        kept(post.media, row.media) &&
+        kept(post.author, row.author) &&
+        kept(post.publishedAt, row.published) &&
+        (MutableHashSet.size(named) === 0 ||
+          (MutableHashSet.size(named) === MutableHashSet.size(current) &&
+            A.every(A.fromIterable(named), (member) => MutableHashSet.has(current, member))));
+      // The import writes this place, so a later entry for it must be written too.
+      if (!same) MutableHashMap.remove(rows, place);
+      return !same;
+    });
+  });
   const hasPicture = (profile: SourceProfile) =>
     db.number(
       `SELECT EXISTS(SELECT 1 FROM account a JOIN account_picture t ON t.account_id=a.id
@@ -807,25 +873,30 @@ export const makeEvidence = (db: Store) => {
         if ((yield* changed) !== before) yield* db.advance();
       })
     );
-  const probeState = (file: Location, state: "unavailable" | "changed" | null) =>
-    state === null
-      ? db.exec(
-          `DELETE FROM health_probe WHERE occurrence_id=? AND EXISTS(
+  // Raised with each saved or cleared mark. These marks do not advance the revision of the library.
+  let probeChanges = 0;
+  const probeState = Effect.fnUntraced(function* (file: Location, state: "unavailable" | "changed" | null) {
+    if (state === null)
+      yield* db.exec(
+        `DELETE FROM health_probe WHERE occurrence_id=? AND EXISTS(
           SELECT 1 FROM occurrence WHERE id=? AND current=1 AND stamp=? AND path=?)`,
-          file.id,
-          file.id,
-          file.stamp,
-          file.path
-        )
-      : db.exec(
-          `INSERT INTO health_probe(occurrence_id,state)
+        file.id,
+        file.id,
+        file.stamp,
+        file.path
+      );
+    else
+      yield* db.exec(
+        `INSERT INTO health_probe(occurrence_id,state)
           SELECT id,? FROM occurrence WHERE id=? AND current=1 AND stamp=? AND path=?
           ON CONFLICT(occurrence_id) DO UPDATE SET state=excluded.state WHERE state<>excluded.state`,
-          state,
-          file.id,
-          file.stamp,
-          file.path
-        );
+        state,
+        file.id,
+        file.stamp,
+        file.path
+      );
+    if ((yield* db.number("SELECT changes() n")) > 0) probeChanges += 1;
+  });
   // Bring the decisions on two records of one file together before one of the rows is dropped.
   // The version cannot tell them apart: a copied decision starts again at version 1, and joining
   // two accounts raises the version without any decision.
@@ -1082,7 +1153,9 @@ export const makeEvidence = (db: Store) => {
   const promoted = (taskId: string, created: number, completed: number) =>
     db.rows(
       Location,
-      `${locationQuery} JOIN promoted_member m ON m.occurrence_id=o.id
+      // Start from the few receipts of the task. The shared query lets SQLite start from every current file.
+      `SELECT o.id,o.item_id itemId,o.path,o.stamp,o.available,o.saved,i.sha,i.version,i.kind FROM promoted_member m
+      CROSS JOIN occurrence o ON o.id=m.occurrence_id CROSS JOIN content i ON i.id=o.item_id
       WHERE m.task_id=? AND m.created=? AND m.completed=? AND o.current=1 AND o.available=1
       ORDER BY o.id LIMIT 256`,
       taskId,
@@ -1098,11 +1171,7 @@ export const makeEvidence = (db: Store) => {
     );
   const missingTasks = (input: { readonly partyId: string; readonly mappedId: string; readonly accountId?: string }) =>
     db.rows(
-      S.Struct({
-        id: S.String,
-        saved: S.Int,
-        lost: LostFiles,
-      }),
+      MissingTask,
       `SELECT b.task_id id,COALESCE(pm.completed,o.saved) saved,
         json_group_array(DISTINCT json_object('path',o.path,'stamp',o.stamp)) lost FROM mapped_post m
       JOIN observation b ON b.observed_id=m.observed_id AND b.listing=m.listing AND b.post=m.post
@@ -1123,7 +1192,7 @@ export const makeEvidence = (db: Store) => {
     );
   const reconciliationPaths = (taskId: string, created: number, completed: number, primary?: string) =>
     db.rows(
-      S.Struct({ path: S.String, stamp: S.NullOr(S.String) }),
+      Pending,
       `SELECT path,stamp FROM pending_member WHERE task_id=? AND created=? AND completed=?
       UNION SELECT o.path,o.stamp FROM promoted_member m JOIN occurrence o ON o.id=m.occurrence_id
       WHERE m.task_id=? AND m.created=? AND m.completed=? AND o.current=1
@@ -1163,7 +1232,14 @@ export const makeEvidence = (db: Store) => {
       })
     );
   const liveBatch = (after: string, limit = 48) =>
-    db.rows(Location, `${locationQuery} WHERE o.current=1 AND o.id>? ORDER BY o.id LIMIT ?`, after, limit);
+    db.rows(
+      LiveLocation,
+      `SELECT o.id,o.item_id itemId,o.path,o.stamp,o.available,o.saved,i.sha,i.version,i.kind,h.state probe
+      FROM occurrence o JOIN content i ON i.id=o.item_id LEFT JOIN health_probe h ON h.occurrence_id=o.id
+      WHERE o.current=1 AND o.id>? ORDER BY o.id LIMIT ?`,
+      after,
+      limit
+    );
   const toVerify = (after: string) =>
     db.first(
       Location,
@@ -1303,6 +1379,7 @@ export const makeEvidence = (db: Store) => {
     known,
     linked,
     importInventory,
+    changedPosts,
     hasPicture,
     savePicture,
     fillPicture,
@@ -1323,6 +1400,7 @@ export const makeEvidence = (db: Store) => {
     located,
     missingTasks,
     probeState,
+    probeChanges: Effect.sync(() => probeChanges),
     reconciliationPaths,
     linkedFile,
     removeTask,

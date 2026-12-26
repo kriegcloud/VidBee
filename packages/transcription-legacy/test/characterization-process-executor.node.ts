@@ -51,6 +51,15 @@ for(const mode of ['success','exit-zero','exit-nonzero','signal-term','protocol-
   const end=await finished;const pid=requireFixturePid(pidFile);assert.throws(()=>process.kill(pid,0));assert.equal(end.result.type,mode==='success'?'success':mode==='cancel-ignore-term'?'cancelled':'error')
   trace.push(['requests',readFileSync(starts,'utf8').trim().split('\n').map(line=>JSON.parse(line))]);trace.push(['retained-work-dirs',readdirSync(join(root,'vidbee-transcript')).sort()]);compare(mode,trace,root);transcriptionPartials.clear(ctx.taskId)
 })
+test('a noisy worker leaves only the last 8192 characters of its log on the attempt', {timeout:30000},async(t)=>{
+  const root=mkdtempSync(join(tmpdir(),'vidbee-log-tail-'));t.after(()=>rmSync(root,{recursive:true,force:true}));const source=join(root,'source');writeFileSync(source,'media')
+  const worker=executable(root,'worker',"process.stdin.once('data',()=>{for(let i=0;i<200;i++)console.log(JSON.stringify({type:'log',stream:'stdout',line:'line '+i+' '+'y'.repeat(100)}));process.stderr.write('x'.repeat(1048576)+'\\nlast line',()=>process.exit(7))})")
+  let done:(e:ExecutorFinishEvent)=>void=()=>{};const finished=new Promise<ExecutorFinishEvent>(resolve=>done=resolve)
+  const executor=new TranscriptionExecutor({store:new MemoryTranscriptStore(),workerScript:worker,modelsDir:root,workDir:root,resolveFfmpegPath:()=>'/unused',execPath:NODE,forceLayer:'electron',skipProbe:true,maxWorkerRestarts:0,backend:'fake'})
+  executor.run({...ctx,input:buildTranscriptionInput({downloadTaskId:'download',sourceFilePath:source,trigger:'manual'})},callbacks([],done));const end=await finished
+  assert.equal(end.stderrTail,`${'x'.repeat(8182)}\nlast line`);assert.equal(end.stdoutTail.length,8192);assert.ok(end.stdoutTail.endsWith(`line 199 ${'y'.repeat(100)}\n`))
+  assert.ok(end.result.type==='error'&&end.result.error.rawMessage.endsWith(`${'x'.repeat(790)}\nlast line`));transcriptionPartials.clear(ctx.taskId)
+})
 test('parent heartbeat is unreferenced, stops during killed-but-alive gap, and cancel waits for owned worker reaping', {timeout:30000},async(t)=>{
   const root=mkdtempSync(join(tmpdir(),'vidbee-heartbeat-'));t.after(()=>rmSync(root,{recursive:true,force:true}));const source=join(root,'source');writeFileSync(source,'media');const ready=join(root,'ready');const term=join(root,'term')
   const worker=executable(root,'worker',`process.on('SIGTERM',()=>require('node:fs').writeFileSync(${JSON.stringify(term)},'term'));process.stdin.on('data',()=>require('node:fs').writeFileSync(${JSON.stringify(ready)},String(process.pid)+'\\n'));setInterval(()=>{},1000)`)

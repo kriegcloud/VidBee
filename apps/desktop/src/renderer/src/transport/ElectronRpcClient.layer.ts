@@ -540,7 +540,8 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
               })
             )
           );
-          if (measureFrame(frame).utf8 > 64 * 1024 * 1024) {
+          // One UTF-16 unit is at most three UTF-8 bytes, so a short frame needs no scan.
+          if (3 * frame.length > 64 * 1024 * 1024 && measureFrame(frame).utf8 > 64 * 1024 * 1024) {
             yield* close(client);
             return yield* clientError("FrameCapacity");
           }

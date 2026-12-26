@@ -335,6 +335,20 @@ export interface RetentionLease {
 export interface RetentionAccount {
   readonly reserve: (bytes: number, control?: boolean) => RetentionLease | undefined;
 }
+// Reading characters through Effect creates an Option for each one, so both
+// loops below read the UTF-8 bytes in parts from one reused buffer.
+const encoder = new TextEncoder();
+const encoded = new Uint8Array(16 * 1024);
+// A UTF-16 unit takes at most three bytes, so a part of this length always fits.
+const partUnits = Math.floor(encoded.length / 3);
+// Chromium copies the whole source for each call, so it gets one part and never the rest of the text.
+const encodePart = (text: string, start: number) => {
+  const end = start + partUnits;
+  // A pair cut in two would count as two broken characters, so its first half waits for the next part.
+  const cutsPair = end < text.length && O.exists(Str.charCodeAt(text, end - 1), (code) => code >> 10 === 0x36);
+  return encoder.encodeInto(Str.slice(start, cutsPair ? end - 1 : end)(text), encoded);
+};
+
 /**
  * Measures UTF-8 bytes, UTF-16 storage and JSON structural cost directly from a string before parsing or allocating an encoded byte buffer.
  *
@@ -355,25 +369,20 @@ export const measureFrame = (text: string) => {
   let structure = 1;
   let quoted = false;
   let escaped = false;
-  for (let i = 0; i < text.length; i++) {
-    const code = O.getOrElse(Str.charCodeAt(i)(text), () => 0);
-    if (code < 128) utf8++;
-    else if (code < 2048) utf8 += 2;
-    else if (
-      code >= 0xd800 &&
-      code <= 0xdbff &&
-      i + 1 < text.length &&
-      O.getOrElse(Str.charCodeAt(i + 1)(text), () => 0) >= 0xdc00 &&
-      O.getOrElse(Str.charCodeAt(i + 1)(text), () => 0) <= 0xdfff
-    ) {
-      utf8 += 4;
-      i++;
-      continue;
-    } else utf8 += 3;
-    if (escaped) escaped = false;
-    else if (quoted && code === 92) escaped = true;
-    else if (code === 34) quoted = !quoted;
-    else if (!quoted && (code === 44 || code === 58 || code === 91 || code === 123)) structure++;
+  for (let start = 0; start < text.length; ) {
+    const { read, written } = encodePart(text, start);
+    start += read;
+    utf8 += written;
+    for (let index = 0; index < written; index++) {
+      const byte = encoded[index] ?? 0;
+      if (byte >= 128) {
+        // Only the first byte of a character counts, and an emoji keeps the escape.
+        if (byte >= 0xc0 && byte < 0xf0) escaped = false;
+      } else if (escaped) escaped = false;
+      else if (quoted && byte === 92) escaped = true;
+      else if (byte === 34) quoted = !quoted;
+      else if (!quoted && (byte === 44 || byte === 58 || byte === 91 || byte === 123)) structure++;
+    }
   }
   // String + UTF8 IPC copy + decoded strings/nodes, including property/array overhead.
   return { utf8, retained: 4 * text.length + utf8 + 128 * structure };
@@ -527,6 +536,30 @@ const hasOversizedPrefix = (values: ReadonlyArray<unknown>) => {
   return true;
 };
 
+const notPlain = /[^ !#-[\]-~]/;
+// The charge of one string node: UTF-8 bytes and JSON escapes in one pass.
+const measureText = (text: string) => {
+  // Most strings are short, one byte per character and without escapes.
+  if (!notPlain.test(text)) return 128 + 4 * (text.length + 2) + text.length + 2;
+  let escapes = 0;
+  let utf8 = 0;
+  let suspect = false;
+  for (let start = 0; start < text.length; ) {
+    const { read, written } = encodePart(text, start);
+    start += read;
+    utf8 += written;
+    for (let index = 0; index < written; index++) {
+      const byte = encoded[index] ?? 0;
+      if (byte < 32) escapes += 5;
+      else if (byte === 34 || byte === 92) escapes++;
+      else if (byte === 0xef) suspect = true;
+    }
+  }
+  // Half of a surrogate pair is encoded as U+FFFD, which starts with 0xef.
+  if (suspect) for (const _ of Str.matchAll(/\p{Surrogate}/gu)(text)) escapes += 5;
+  return 128 + 4 * (text.length + escapes + 2) + utf8 + escapes + 2;
+};
+
 /**
  * Computes a conservative retained-data reservation before serialization; returns undefined for unsupported, cyclic or over-complex values instead of traversing unbounded native objects.
  *
@@ -544,7 +577,8 @@ const hasOversizedPrefix = (values: ReadonlyArray<unknown>) => {
  */
 export const measureValue = (input: unknown): number | undefined => {
   let nodes = 0;
-  const visit = (value: unknown, ancestors: ReadonlyArray<object>, depth: number): number | undefined => {
+  const ancestors = A.empty<object>();
+  const visit = (value: unknown, depth: number): number | undefined => {
     // Check the same Uint8Array instance boundary without building a schema
     // parser for every key in a large gallery or saved-profile response.
     if (P.isUint8Array(value)) return 256 + value.byteLength * 2;
@@ -553,44 +587,32 @@ export const measureValue = (input: unknown): number | undefined => {
     // expands to three tagged wire edges; 4 * 64 also covers RPC envelopes while
     // preserving the observation codec's full 64-level native depth contract.
     if (++nodes > valueBudget / 128 || depth > 4 * 64) return undefined;
-    if (P.isString(value)) {
-      let escapes = 0;
-      for (let index = 0; index < value.length; index++) {
-        const code = O.getOrElse(Str.charCodeAt(index)(value), () => 0);
-        if (code < 32) escapes += 5;
-        else if (code === 34 || code === 92) escapes++;
-        else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length) {
-          const next = O.getOrElse(Str.charCodeAt(index + 1)(value), () => 0);
-          if (next >= 0xdc00 && next <= 0xdfff) index++;
-          else escapes += 5;
-        } else if (code >= 0xd800 && code <= 0xdfff) escapes += 5;
-      }
-      return 128 + 4 * (value.length + escapes + 2) + measureFrame(value).utf8 + escapes + 2;
-    }
+    if (P.isString(value)) return measureText(value);
     if (P.isBigInt(value)) {
       // Observation codecs preserve bigint as decimal text. Account for that
       // temporary text as well as the retained native value, just as for strings.
-      const encoded = visit(value.toString(), ancestors, depth + 1);
+      const encoded = visit(value.toString(), depth + 1);
       return encoded === undefined ? undefined : 256 + encoded;
     }
     if (value === null || value === undefined || P.isBoolean(value) || P.isNumber(value)) return 128;
     if (!P.isObjectOrArray(value) || ancestors.includes(value)) return undefined;
     if (A.isArray(value) && hasOversizedPrefix(value)) return undefined;
     let size = 256;
-    const next = [...ancestors, value];
+    ancestors.push(value);
     for (const key of Reflect.ownKeys(value)) {
       const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
       if (descriptor?.enumerable !== true) continue;
       if (!P.isString(key) || !("value" in descriptor)) return undefined;
       const child: unknown = descriptor.value;
-      const amount = visit(child, next, depth + 1);
+      const amount = visit(child, depth + 1);
       if (amount === undefined) return undefined;
       size += key.length * 32 + amount + 128;
       if (size > valueBudget) return undefined;
     }
+    ancestors.pop();
     return size;
   };
-  return visit(input, [], 0);
+  return visit(input, 0);
 };
 
 /**

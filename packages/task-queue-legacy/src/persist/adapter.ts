@@ -78,6 +78,10 @@ export interface PersistAdapter {
   appendJournal(input: JournalAppendInput): Promise<void>
   /** Find spawn rows that have no matching close/killed entry. */
   findOpenSpawns(): Promise<ProcessJournalRow[]>
+  /** Highest journal row number. Optional with `markJournalReconciled`; both are synchronous so the start takes no extra turn. */
+  latestJournalSeq?(): number
+  /** Remember that every process up to this row has ended. */
+  markJournalReconciled?(seq: number): void
   /** Restore all task rows on startup (crash recovery). */
   loadAllTasks(): Promise<Task[]>
   /** Restore the latest attempt row per task on startup. */

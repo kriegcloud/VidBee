@@ -91,6 +91,19 @@ const extensionFromBuffer = (buffer: Buffer): string | null => {
   return null
 }
 
+/** As much of a file as `extensionFromBuffer` looks at. */
+const HEAD_BYTES = 256
+
+const readHead = async (filePath: string): Promise<Buffer> => {
+  const file = await fsPromises.open(filePath, 'r')
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(HEAD_BYTES), 0, HEAD_BYTES, 0)
+    return buffer.subarray(0, bytesRead)
+  } finally {
+    await file.close()
+  }
+}
+
 /**
  * Prefer sniffed bytes, then Content-Type, then the URL extension.
  */
@@ -216,7 +229,7 @@ export class ThumbnailCache {
    */
   private async isValidCachedImage(filePath: string, extension: string): Promise<boolean> {
     try {
-      const buffer = await fsPromises.readFile(filePath)
+      const buffer = await readHead(filePath)
       if (buffer.length === 0) {
         return false
       }

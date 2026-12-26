@@ -410,6 +410,24 @@ it.effect("an indeterminate-only patch does not write and a removed row stays re
   })
 );
 
+it.effect("progress of one download keeps the projected patch of another", () =>
+  Effect.sync(() => {
+    const ledger = makeDownloadLedger();
+    bindDownloadLedger(ledger);
+    const store = createStore();
+    for (const id of ["a", "b"]) {
+      store.set(addDownloadAtom, task({ id, createdAt: 1, status: "downloading" }));
+      store.set(updateDownloadAtom, { id, changes: { progress: { percent: 1 } } });
+    }
+    const before = store.get(downloadLivePatchesAtom);
+    store.set(updateDownloadAtom, { id: "a", changes: { progress: { percent: 2 } } });
+    const after = store.get(downloadLivePatchesAtom);
+    assert.notEqual(after, before);
+    assert.equal(after.get("a")?.progress?.percent, 2);
+    assert.equal(after.get("b"), before.get("b"));
+  })
+);
+
 it.effect("mutation keepIndeterminate fails the discarded-patch assertion", () =>
   Effect.sync(() => {
     const ledger = makeDownloadLedger({ keepIndeterminate: true });

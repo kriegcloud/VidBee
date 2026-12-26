@@ -8,7 +8,6 @@ import {
   type ModelThinkingLevel
 } from '@earendil-works/pi-ai'
 import { stream, streamSimple } from '@earendil-works/pi-ai/compat'
-import { BrowserWindow } from 'electron'
 import { aiProviderNeedsApiKey } from '../../compatibility/shared/ai-presets'
 import { resolveAiPromptContent } from '../../compatibility/shared/ai-prompts'
 import {
@@ -33,7 +32,6 @@ import { loadCloudModels } from './cloud-models'
 import { recordDesktopEvent } from './legacy/DesktopEventLog.entry'
 
 const log = scopedLoggers.ai
-const PROMPT_RUN_CHANNEL = 'ai:prompt-run'
 const STREAM_FLUSH_MS = 50
 /** OpenAI SDK needs a base URL; Cookie-authenticated Cloud HTTP still uses getDesktopAuthApiUrl(). */
 const VIDBEE_CLOUD_MODEL_ORIGIN = 'https://api.vidbee.org'
@@ -326,20 +324,6 @@ const recordPromptRun = ({ downloadId, promptId, status }: AiPromptRunSnapshot):
 }
 
 /**
- * Send a run snapshot to every renderer window.
- *
- * @param snapshot Latest run state.
- */
-const broadcastPromptRun = (snapshot: AiPromptRunSnapshot): void => {
-  recordPromptRun(snapshot)
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send(PROMPT_RUN_CHANNEL, snapshot)
-    }
-  }
-}
-
-/**
  * Create a pi-agent bound to one model, used for both local providers and Cloud.
  *
  * @param input Model, API key, and optional Cloud fetch interceptor.
@@ -457,7 +441,7 @@ const defaultDeps: PromptRunDeps = {
     }
   },
   now: () => Date.now(),
-  broadcast: broadcastPromptRun
+  broadcast: recordPromptRun
 }
 
 /**
@@ -471,7 +455,7 @@ const hydratePersistedRun = (snapshot: AiPromptRunSnapshot): void => {
     snapshot,
     unsubscribe: () => undefined,
     lastBroadcastAt: snapshot.updatedAt,
-    broadcast: broadcastPromptRun,
+    broadcast: recordPromptRun,
     discarded: false
   })
 }

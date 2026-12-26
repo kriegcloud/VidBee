@@ -249,7 +249,10 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
       const frame = yield* S.encodeEffect(S.fromJsonString(Output))(value).pipe(
         Effect.mapError(() => failure("EncodingFailed"))
       );
-      if (measureFrame(frame).utf8 > admissionOwner.bounds.frameBytes) return yield* failure("FrameCapacity");
+      const { frameBytes } = admissionOwner.bounds;
+      // One UTF-16 unit is at most three UTF-8 bytes, so a short frame needs no scan.
+      if (3 * frame.length > frameBytes && measureFrame(frame).utf8 > frameBytes)
+        return yield* failure("FrameCapacity");
       if (storageId !== undefined && client.storage !== undefined) {
         if (HashMap.size(client.storage) >= 4096) return yield* failure("BufferedCapacity");
         client.storage = HashMap.set(client.storage, storageId, retained);

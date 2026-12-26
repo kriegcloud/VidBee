@@ -1,20 +1,10 @@
+import { createRequire } from "node:module";
 import * as A from "effect/Array";
+import * as P from "effect/Predicate";
 import * as R from "effect/Record";
-import { supportedLanguageCodes } from "./languages.js";
-import ar from "./locales/ar.json" with { type: "json" };
-import de from "./locales/de.json" with { type: "json" };
+import * as Result from "effect/Result";
+import { defaultLanguageCode, supportedLanguageCodes } from "./languages.js";
 import en from "./locales/en.json" with { type: "json" };
-import es from "./locales/es.json" with { type: "json" };
-import fr from "./locales/fr.json" with { type: "json" };
-import id from "./locales/id.json" with { type: "json" };
-import it from "./locales/it.json" with { type: "json" };
-import ja from "./locales/ja.json" with { type: "json" };
-import ko from "./locales/ko.json" with { type: "json" };
-import pt from "./locales/pt.json" with { type: "json" };
-import ru from "./locales/ru.json" with { type: "json" };
-import tr from "./locales/tr.json" with { type: "json" };
-import zh from "./locales/zh.json" with { type: "json" };
-import zhTw from "./locales/zh-TW.json" with { type: "json" };
 import type { Resource } from "i18next";
 import type { LanguageCode } from "./languages.js";
 
@@ -35,32 +25,28 @@ type LocaleDictionary<English> = {
 
 export type TranslationDictionary = LocaleDictionary<typeof en>;
 
-const translationDictionaries: Record<LanguageCode, TranslationDictionary> = {
-  ar,
-  de,
-  en,
-  es,
-  fr,
-  id,
-  it,
-  ja,
-  ko,
-  pt,
-  ru,
-  tr,
-  "zh-TW": zhTw,
-  zh,
+// The desktop build puts the same `locales` folder beside its main bundle, so one path serves both.
+const requireLocale = createRequire(import.meta.url);
+
+const readDictionary = (code: LanguageCode): TranslationDictionary => {
+  const file = Result.try((): unknown => requireLocale(`./locales/${code}.json`));
+  if (Result.isSuccess(file) && P.isObject(file.success)) return { ...en, ...file.success };
+  process.emitWarning(`The ${code} texts could not be read. English is used instead.`);
+  return en;
+};
+
+/** English is built in. Another language is read once, when its texts are first used. */
+const lazyTranslation = (code: LanguageCode): { readonly translation: TranslationDictionary } => {
+  if (code === defaultLanguageCode) return { translation: en };
+  let dictionary: TranslationDictionary | undefined;
+  return {
+    get translation() {
+      dictionary ??= readDictionary(code);
+      return dictionary;
+    },
+  };
 };
 
 export const translationResources: Resource = R.fromEntries(
-  A.map(
-    supportedLanguageCodes,
-    (code) =>
-      [
-        code,
-        {
-          translation: translationDictionaries[code] ?? en,
-        },
-      ] as const
-  )
+  A.map(supportedLanguageCodes, (code) => [code, lazyTranslation(code)] as const)
 );

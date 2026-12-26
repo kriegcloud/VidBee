@@ -24,13 +24,16 @@ export function PartyHistoryNotice() {
   ) : null
 }
 
-/** Resolve each distinct visible profile in bounded local batches. */
+const shortcutLimit = 500
+
+/**
+ * Resolve each distinct visible profile in bounded local batches. Links that are already known stay
+ * while a changed list is looked up. All visible links are asked again, as nothing here tells when
+ * a party changed.
+ */
 export function usePartyShortcuts(values: ReadonlyArray<string | undefined>) {
   const key = JSON.stringify(A.dedupe(values.filter((value) => value !== undefined)).sort())
-  const [resolved, setResolved] = useState<{
-    key: string
-    profiles: MutableHashMap.MutableHashMap<string, Profile>
-  }>()
+  const [resolved, setResolved] = useState<MutableHashMap.MutableHashMap<string, Profile>>()
   useEffect(() => {
     const urls: string[] = JSON.parse(key)
     if (urls.length === 0) {
@@ -51,7 +54,17 @@ export function usePartyShortcuts(values: ReadonlyArray<string | undefined>) {
         }
       }
       if (active) {
-        setResolved({ key, profiles })
+        setResolved((known) => {
+          for (const [url, profile] of known ?? []) {
+            if (MutableHashMap.size(profiles) >= shortcutLimit) {
+              break
+            }
+            if (!urls.includes(url)) {
+              MutableHashMap.set(profiles, url, profile)
+            }
+          }
+          return profiles
+        })
       }
     }
     void load().catch(() => {
@@ -63,8 +76,8 @@ export function usePartyShortcuts(values: ReadonlyArray<string | undefined>) {
       active = false
     }
   }, [key])
-  return resolved?.key === key
-    ? { get: (url: string) => Option.getOrUndefined(MutableHashMap.get(resolved.profiles, url)) }
+  return resolved
+    ? { get: (url: string) => Option.getOrUndefined(MutableHashMap.get(resolved, url)) }
     : undefined
 }
 

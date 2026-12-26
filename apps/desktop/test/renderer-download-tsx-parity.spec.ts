@@ -371,6 +371,11 @@ const pinnedAdditions: ReadonlyArray<{
       ),
   },
   {
+    since: "2026-12-26",
+    reason: "the list header has an opaque background, so its backdrop blur was never visible",
+    apply: (markup) => markup.replace(/(gap-4 bg-background p-0 px-6 py-4) backdrop-blur(?=")/g, "$1"),
+  },
+  {
     since: "2026-12-25",
     reason: "the title of the log sheet stays clear of the close button",
     apply: (markup) =>

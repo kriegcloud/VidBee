@@ -1425,6 +1425,39 @@ const shiftNoticeUpdatesSite = shiftSite([
   [layoutSite, 44, 298, 1],
   [layoutSite, 299, 99_999, 2],
 ]);
+// 2026-12-26 (runtime-performance): the main process clears old temporary files late and at quit, a share
+// picture stays an image until it is written, a list row reads its own entry of the shared stores, and the
+// layout, icon menu, chat and subscriptions page render less often. These ranges use the coordinates after
+// every shift above. The existing calls did not change.
+const shiftPerformanceSite = shiftSite([
+  [mainSite, 46, 70, 1],
+  [mainSite, 71, 103, 2],
+  [mainSite, 104, 251, 3],
+  [mainSite, 253, 271, 4],
+  [mainSite, 272, 273, 5],
+  [mainSite, 274, 561, 6],
+  [mainSite, 567, 692, 33],
+  [mainSite, 694, 710, 37],
+  [mainSite, 714, 774, 35],
+  [mainSite, 775, 775, 36],
+  [mainSite, 777, 1038, 37],
+  [mainSite, 1039, 1094, 42],
+  [mainSite, 1095, 1261, 54],
+  [mainSite, 1262, 1337, 62],
+  [mainSite, 1338, 99_999, 63],
+  ["apps/desktop/src/main/lib/share-capture-window.ts", 214, 645, 15],
+  [layoutSite, 48, 58, -1],
+  [layoutSite, 74, 270, -1],
+  [layoutSite, 277, 99_999, -6],
+  [pageSite, 359, 99_999, 7],
+  [downloadItemSite, 75, 181, 1],
+  [downloadItemSite, 188, 205, 11],
+  [downloadItemSite, 211, 99_999, 13],
+  [`${rendererRoot}hooks/use-app-icon-playback-menu.ts`, 65, 99_999, -6],
+  [`${rendererRoot}hooks/use-extension-cookie-connection.ts`, 47, 47, -11],
+  [`${rendererRoot}components/transcript/AgentChatMessageView.tsx`, 46, 258, 2],
+  [`${rendererRoot}composition/TranscriptRoute.tsx`, 213, 295, 14],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1453,10 +1486,10 @@ const mappingQueueRow = (
 });
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
-  mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
+  mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 43, 164, [
     anchor(`${rendererRoot}lib/map-auto-download.ts`, 144, "invoke"),
   ]),
-  mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
+  mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 94, 165),
 ];
 const imageDetailSite = `${rendererRoot}pages/ImageDetail.tsx`;
 const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
@@ -1865,8 +1898,10 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(
                 A.map(expectedRow.producer, (site) =>
-                  shiftEventLogSite(
-                    shiftFailureNoticeSite(shiftUiSweepSite(shiftPartySite(shiftMappingQueueSite(site))))
+                  shiftPerformanceSite(
+                    shiftEventLogSite(
+                      shiftFailureNoticeSite(shiftUiSweepSite(shiftPartySite(shiftMappingQueueSite(site))))
+                    )
                   )
                 )
               ),
@@ -1887,13 +1922,15 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
                     (site) => !isRemovedProfileLookup(site)
                   ),
                   (site) =>
-                    shiftNoticeUpdatesSite(
-                      shiftAccountToolsSite(shiftFailureNoticeSite(shiftUiI18nSite(uiQaSite(shiftUiSweepSite(site)))))
+                    shiftPerformanceSite(
+                      shiftNoticeUpdatesSite(
+                        shiftAccountToolsSite(shiftFailureNoticeSite(shiftUiI18nSite(uiQaSite(shiftUiSweepSite(site)))))
+                      )
                     )
                 ),
                 ...A.map(
                   A.filter(uiQaAddedSites, (entry) => entry.procedure === row.procedure),
-                  (entry) => shiftFailureNoticeSite(shiftUiI18nSite(entry.site))
+                  (entry) => shiftPerformanceSite(shiftFailureNoticeSite(shiftUiI18nSite(entry.site)))
                 ),
               ]),
             };
