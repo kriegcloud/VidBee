@@ -1,11 +1,15 @@
 import { isDownloadTaskKind } from "@vidbee/task-queue/types";
+import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as MutableHashMap from "effect/MutableHashMap";
+import * as MutableHashSet from "effect/MutableHashSet";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Semaphore from "effect/Semaphore";
@@ -20,7 +24,7 @@ import { readHealth } from "./PartyHealth.js";
 import { makeHealthRecovery } from "./PartyHealthRecovery.js";
 import { healthScan } from "./PartyHealthScan.js";
 import { makeMaintenanceLog } from "./PartyMaintenanceLog.js";
-import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
+import { completionState, isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
 import { isAgent } from "./PartySession.js";
 import { fail, failUnexpected, failureDetail, logFailure, TextId } from "./PartyStore.js";
@@ -147,7 +151,8 @@ export interface PartyDesktop {
     paths: ReadonlyArray<{ readonly path: string; readonly stamp: string | null }>
   ) => Effect.Effect<"eligible" | "queued" | "failed" | "unavailable" | "replaced", PartyFailure>;
   readonly queue: PartyQueue & {
-    readonly observe: (onComplete: () => void, onRemoved: (taskId: string) => void) => () => void;
+    /** Reports every change of a completed task, so the same completion can come more than once. */
+    readonly observe: (onComplete: (task: Readonly<Task>) => void, onRemoved: (taskId: string) => void) => () => void;
   };
   readonly reconcileDownloads?: Effect.Effect<void>;
   /** Tell agents what changed in the library. It must not throw. */
@@ -223,7 +228,15 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   let queue: PartyQueue | undefined;
   let unsubscribe: (() => void) | undefined;
   let scan: Fiber.Fiber<void, PartyFailure> | undefined;
-  let requested = false;
+  let requested: "completion" | "now" | undefined;
+  // Runs after a scan for a completed download. Without it, a batch of downloads would keep scans running back to back.
+  let rest: Fiber.Fiber<void> | undefined;
+  let owed = false;
+  // What a scan read of each completed task: reported since the last scan began, in the running scan, in finished ones.
+  const reported = MutableHashMap.empty<string, string>();
+  let reading = MutableHashMap.empty<string, string>();
+  const covered = MutableHashMap.empty<string, string>();
+  const repeated = MutableHashSet.empty<string>();
   let reconciliation: Fiber.Fiber<void> | undefined;
   let maintaining = false;
   const maintenance = makeMaintenanceLog();
@@ -295,26 +308,60 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       if (recognition === running) recognition = undefined;
     });
   };
-  const schedule = (): void => {
+  const forgetCompletions = () => {
+    MutableHashMap.clear(reported);
+    MutableHashMap.clear(reading);
+    MutableHashMap.clear(covered);
+    MutableHashSet.clear(repeated);
+  };
+  const stopRest = () => {
+    const running = rest;
+    rest = undefined;
+    owed = false;
+    if (running !== undefined) running.pipe(Fiber.interrupt, Effect.runFork);
+  };
+  /** Let other work run for as long as the scan took. Whatever completes in the meantime shares the next scan. */
+  const startRest = (took: Duration.Duration) => {
+    const running = Duration.min(took, Duration.seconds(5)).pipe(Effect.sleep, Effect.runFork);
+    rest = running;
+    running.addObserver(() => {
+      if (rest !== running) return;
+      rest = undefined;
+      if (owed) schedule("completion");
+    });
+  };
+  const schedule = (reason: "completion" | "now" = "now"): void => {
     if (stopped || maintaining) return;
     if (scan !== undefined) {
-      requested = true;
+      if (requested !== "now") requested = reason;
       return;
     }
+    if (reason === "completion" && rest !== undefined) {
+      owed = true;
+      return;
+    }
+    stopRest();
+    let took = Duration.zero;
+    let result: Effect.Success<ReturnType<typeof scanLibrary>> | undefined;
     const job = Effect.gen(function* () {
       yield* Effect.sleep(40);
       const app = yield* acquire;
       // All requests received during the debounce or store open are already
       // covered by this scan. Only later events require another pass.
-      requested = false;
+      requested = undefined;
+      MutableHashSet.clear(repeated);
+      reading = MutableHashMap.fromIterable(reported);
+      MutableHashMap.clear(reported);
       const pictures = desktop.pictures;
-      yield* scanLibrary({
-        userData,
-        files,
-        queue,
-        services: app,
-        picture: pictures && ((url) => pictures.read(url, "cache")),
-      });
+      [took, result] = yield* Effect.timed(
+        scanLibrary({
+          userData,
+          files,
+          queue,
+          services: app,
+          picture: pictures && ((url) => pictures.read(url, "cache")),
+        })
+      );
       drainFaces();
       if (desktop.destinations !== undefined) yield* desktop.destinations.nameImages(app.db);
     }).pipe(
@@ -328,16 +375,26 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       scan = undefined;
       incomplete = Exit.isFailure(exit);
       record({ kind: "partyLibraryChanged", complete: !incomplete });
-      if (requested) {
-        requested = false;
-        schedule();
-      }
+      // A repeated report can be the only sign that a file is back, so only a scan that read everything covers it.
+      if (result?.whole === true && !incomplete) {
+        for (const [id, state] of reading) MutableHashMap.set(covered, id, state);
+        for (const id of result.wanting) MutableHashMap.remove(covered, id);
+      } else MutableHashMap.clear(covered);
+      if (A.some(A.fromIterable(repeated), (id) => !MutableHashMap.has(covered, id))) requested ??= "completion";
+      MutableHashSet.clear(repeated);
+      MutableHashMap.clear(reading);
+      if (reason === "completion") startRest(took);
+      const next = requested;
+      requested = undefined;
+      if (next !== undefined) schedule(next);
     });
   };
   const cancelScan = Effect.gen(function* () {
     const active = scan;
     scan = undefined;
-    requested = false;
+    requested = undefined;
+    stopRest();
+    forgetCompletions();
     if (active !== undefined) yield* Fiber.interrupt(active);
   });
   const read = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>) =>
@@ -530,7 +587,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     return maintenance.remember({
       revision: meta.revision,
       folders: folderChanges,
-      scanning: scan !== undefined,
+      scanning: scan !== undefined || owed,
       partial: meta.partial === 1 || incomplete,
       unattributed: yield* app.evidence.unattributed,
       pending,
@@ -547,7 +604,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   const lastStatus = () =>
     maintenance.snapshot({
       folders: folderChanges,
-      scanning: scan !== undefined || maintaining,
+      scanning: scan !== undefined || owed || maintaining,
       backup: storage.backupExists(),
     });
   const currentStatus = (client: number) =>
@@ -805,7 +862,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
           yield* app.evidence.removeTask(report.taskId);
           return;
         }
-        if ((yield* app.db.number("SELECT EXISTS(SELECT 1 FROM claim) n")) === 1) schedule();
+        if ((yield* app.db.number("SELECT EXISTS(SELECT 1 FROM claim) n")) === 1) schedule("completion");
       })
     );
   });
@@ -900,12 +957,26 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       reconciliation = Effect.sleep("5 seconds").pipe(Effect.andThen(pass), Effect.forever, desktop.logging.runFork);
     }
     unsubscribe = desktop.queue.observe(
-      () => {
+      (task) => {
         if (services === undefined && !storage.initialized()) return;
         settleLinks();
-        schedule();
+        const state = completionState(task);
+        const last = MutableHashMap.get(MutableHashMap.has(reading, task.id) ? reading : covered, task.id);
+        if (
+          !incomplete &&
+          !MutableHashMap.has(reported, task.id) &&
+          Equal.equals(last, state) &&
+          Option.isSome(state)
+        ) {
+          MutableHashSet.add(repeated, task.id);
+          return;
+        }
+        if (Option.isSome(state)) MutableHashMap.set(reported, task.id, state.value);
+        schedule("completion");
       },
       (id) => {
+        for (const states of [reported, reading, covered]) MutableHashMap.remove(states, id);
+        MutableHashSet.remove(repeated, id);
         if (services !== undefined || storage.initialized()) observe((app) => app.evidence.removeTask(id));
       }
     );
@@ -968,7 +1039,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     applyRecovery: (input: Request<"ApplyRecovery">, clientId: number) =>
       read((app) => healthRecovery.apply(app, input, clientId)),
     reconciliationPaths,
-    schedule,
+    schedule: () => schedule(),
     status,
     currentStatus,
     recovery,

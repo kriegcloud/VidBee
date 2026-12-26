@@ -268,7 +268,7 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
             removed(event.taskId)
           }
           if (event.type === 'snapshot-changed' && event.task.status === 'completed') {
-            complete()
+            complete(event.task)
           }
         })
     }

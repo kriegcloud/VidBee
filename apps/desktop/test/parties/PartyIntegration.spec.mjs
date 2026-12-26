@@ -219,7 +219,7 @@ const fixture = Effect.fnUntraced(
     }
     const complete = (task) => {
       tasks.set(task.id, task)
-      queueListener?.complete()
+      queueListener?.complete(task)
     }
     const clear = () => {
       const ids = [...tasks.keys()]
@@ -2063,6 +2063,98 @@ it.effect('a burst of completions during debounce requires a single queue scan',
       })
     })
   )
+)
+
+it.effect('a repeated report of a completed download starts no further scan', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { a, b, task } = instagramFixture(f)
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        await settled(call)
+        // The files are reported first, as in the app. Without a report they would count as missing.
+        f.tasks.set(task.id, task)
+        f.report(task, [a, b])
+        await eventually(() => expect(pendingPaths(f)).toEqual([a, b]))
+        f.complete(task)
+        await settled(call)
+        const initial = f.scans()
+        f.complete({ ...task, updatedAt: task.updatedAt + 1 })
+        await pause(200)
+        await settled(call)
+        expect(f.scans() - initial).toBe(0)
+        // Another output can name another file, so it needs a scan.
+        f.complete({ ...task, output: { ...task.output, filePath: f.media('replacement.mp4') } })
+        await eventually(() => expect(f.scans() - initial).toBe(1))
+        await settled(call)
+        f.checkBytes()
+      })
+    })
+  )
+)
+
+it.effect('a repeated report starts a scan while a file of the download is missing', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { task } = instagramFixture(f)
+      const missing = {
+        ...task,
+        output: { ...task.output, filePath: join(f.root, 'missing.mp4') }
+      }
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        await settled(call)
+        f.complete(missing)
+        await settled(call)
+        const initial = f.scans()
+        f.complete(missing)
+        await eventually(() => expect(f.scans() - initial).toBe(1))
+        await settled(call)
+      })
+    })
+  )
+)
+
+it.effect(
+  'a slow scan for a download is followed by a rest that only a refresh cuts short',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const f = yield* fixture()
+        const { a, task } = instagramFixture(f)
+        const release = f.holdReads()
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const { id: partyId } = await create(call)
+          await link(call, partyId, [instagram])
+          f.complete(task)
+          await eventually(() => expect(f.hashes.some(({ path }) => path === a)).toBe(true))
+          await pause(3000)
+          release()
+          await settled(call)
+          const initial = f.scans()
+          f.complete({ ...task, id: 'during-rest' })
+          await pause(500)
+          expect(await call('Status', {})).toMatchObject({ scanning: true })
+          expect(f.scans() - initial).toBe(0)
+          await refresh(call)
+          expect(f.scans() - initial).toBe(1)
+          // The refresh covered the waiting download too.
+          await pause(3500)
+          await settled(call)
+          expect(f.scans() - initial).toBe(1)
+        })
+      })
+    ),
+  20_000
 )
 
 it.effect('P1 keeps one observation per member when replaying a promoted gallery', () =>

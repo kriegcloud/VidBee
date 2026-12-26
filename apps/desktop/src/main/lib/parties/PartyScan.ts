@@ -78,6 +78,24 @@ export const isCurrentCompletion = ({
   readonly created: number;
   readonly completed: number;
 }) => task?.status === "completed" && task.createdAt === created && task.enteredStatusAt === completed;
+const encodeState = S.encodeOption(S.fromJsonString(S.Unknown));
+/**
+ * Everything that a scan reads of a completed task. Two reports with the same text need only one scan.
+ *
+ * **Example** (Compare two reports of one task)
+ *
+ * ```ts
+ * import { completionState } from "./PartyScan.js"
+ * import type { Task } from "@vidbee/task-queue/Task.model"
+ * import * as Equal from "effect/Equal"
+ * export const same = (first: Task, second: Task) => Equal.equals(completionState(first), completionState(second))
+ * ```
+ *
+ * @category getters
+ * @since 0.0.0
+ */
+export const completionState = ({ createdAt, enteredStatusAt, input, output }: Readonly<Task>) =>
+  encodeState([createdAt, enteredStatusAt, input, output]);
 const locator = (profile: SourceProfile) => `${profile.site}\0${profile.account}`;
 const pause = Effect.sleep(1);
 
@@ -514,4 +532,8 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   }
   if (unverified) yield* evidence.refresh(refreshedAt, true);
   yield* queueFaces(services.db);
+  // The caller can skip a repeated report only for a task whose files were all found by a scan that read everything.
+  const wanting = H.fromIterable(findings.nameless);
+  for (const { cause, reference } of findings.gaps) if (cause === "files") H.add(wanting, reference);
+  return { whole: !(findings.transient || findings.interrupted || unverified), wanting };
 });
