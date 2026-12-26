@@ -20,13 +20,20 @@ when the source suites pass.
 | 5 | Group copied sources, track conflicts and show the reasons for ranking. Recompute on withdrawal. | done [Ranking tests](../../apps/desktop/test/parties/PartyDiscovery.spec.mjs) |
 | 6 | Render one Party in Sigma with the same records and evidence as the keyboard list. | done [Graph check](../../scripts/desktop-foundation/packaged-parties-discovery.mjs) |
 | 7 | Preview selected records and serve five read-only friend tools. Check isolation and immediate correction. | done [Endpoint tests](../../apps/desktop/test/parties/PartyFriendHttp.spec.mjs) |
-| 8 | Run source checks, review the public MCP changes, build and verify the desktop, CLI and extension. | doing |
-| 9 | Merge the reviewed implementation into main. | todo |
-| 10 | Build merged main, check the extracted package and switch the workstation targets for next launch. | todo |
-| 11 | Record proof and close this packet separately on main. | todo |
+| 8 | Run source checks, review the public MCP changes, build and verify the desktop, CLI and extension. | done [Source and package checks](history/2026-12-26-delivery.md#source-checks) |
+| 9 | Merge the reviewed implementation into main. | done [PR 113](https://github.com/kriegcloud/VidBee/pull/113) |
+| 10 | Build merged main, check the extracted package and switch the workstation targets for next launch. | done [Workstation installation](history/2026-12-26-delivery.md#workstation-installation) |
+| 11 | Record proof and close this packet separately on main. | done [Delivery record](history/2026-12-26-delivery.md) |
 
-## Current status
+## Closing note
 
-There are no blocking product questions. The [integration notes](history/2026-12-26-integration.md)
-track the migration, parser and packaged checks. A provider trial depends on
-a specific measured gap under D11 and cannot block this delivery.
+The seven stages shipped together. The [integration notes](history/2026-12-26-integration.md)
+trace the corrections found in review. Recording the exact source batch
+keeps an explanation tied to the evidence the owner chose, even when two
+imports contain the same account. Testing the packaged app caught a missed
+Defer click and confirmed the fix for the file picker timeout.
+
+The [delivery record](history/2026-12-26-delivery.md) distinguishes the tested pull
+request build from the installed main build. The workstation uses the new
+version on its next launch. D11 still needs a measured gap before any
+provider trial.
