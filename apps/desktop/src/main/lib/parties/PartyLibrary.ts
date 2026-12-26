@@ -24,6 +24,8 @@ const TileRow = S.Struct({
   direct: S.BooleanFromBit,
   sources: M.Origin.pipe(S.Array, S.fromJsonString),
 });
+// The joins of "direct" keep their order. From the claims of the party, SQLite would read every match of its accounts
+// for each tile.
 const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.verdict,g.excluded,
   coalesce((SELECT path FROM occurrence WHERE item_id=i.id AND available=1 ORDER BY saved DESC,id LIMIT 1),
     (SELECT path FROM occurrence WHERE item_id=i.id AND available=0 ORDER BY saved DESC,id LIMIT 1)) path,
@@ -31,7 +33,8 @@ const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.
   EXISTS(SELECT 1 FROM reference WHERE party_id=g.party_id AND item_id=i.id AND cover=1) cover,
   EXISTS(SELECT 1 FROM party_item WHERE party_id=g.party_id AND item_id=i.id) linked,
   EXISTS(SELECT 1 FROM party_item WHERE party_id=g.party_id AND item_id=i.id)
-    OR EXISTS(SELECT 1 FROM occurrence o JOIN observation s ON s.occurrence_id=o.id JOIN claim c ON c.account_id=s.account_id
+    OR EXISTS(SELECT 1 FROM occurrence o CROSS JOIN observation s ON s.occurrence_id=o.id
+      CROSS JOIN claim c ON c.account_id=s.account_id
       WHERE o.item_id=i.id AND c.party_id=g.party_id AND s.state IN ('supported','attached')) direct,
   (SELECT count(*) FROM occurrence WHERE item_id=i.id AND available=1) copies,
   (SELECT count(*) FROM occurrence o JOIN observation s ON s.occurrence_id=o.id

@@ -737,6 +737,51 @@ it.effect('answers for a short download through indexes that lead to its own fil
   })
 )
 
+it.effect('reads the matches of each tile from its file, not from the linked accounts', () =>
+  Effect.gen(function* () {
+    const { app, storage, party, save } = yield* fixture()
+    const profile = x('quartz_demo')
+    const partyId = yield* party('Quartz', profile)
+    const file = yield* save('1.jpg', [{ profile }])
+    const issued = []
+    const record =
+      (read) =>
+      (schema, text, ...args) => {
+        issued.push([text, args])
+        return read(schema, text, ...args)
+      }
+    const { library } = makePartyServices({
+      db: { ...app.db, rows: record(app.db.rows), one: record(app.db.one) },
+      storage,
+      files: {},
+      liveTask: () => false
+    })
+    const { account_id: accountId } = yield* app.db.one(
+      S.Struct({ account_id: S.String }),
+      'SELECT account_id FROM claim WHERE party_id=?',
+      partyId
+    )
+    expect(yield* library.tile(partyId, file.itemId)).toMatchObject({ direct: true })
+    for (const view of ['library', 'appearances', 'exclusions', 'unavailable']) {
+      yield* library.gallery(1, { partyId }, view)
+    }
+    yield* library.gallery(1, { partyId, accountId }, 'library')
+    const tiles = issued.filter(([text]) => text.includes(' direct,'))
+    expect(tiles).toHaveLength(6)
+    for (const [text, args] of tiles) {
+      const steps = yield* app.db.rows(
+        S.Struct({ detail: S.String }),
+        `EXPLAIN QUERY PLAN ${text}`,
+        ...args
+      )
+      const plan = steps.map(({ detail }) => detail).join('\n')
+      // An account can have hundreds of thousands of matches, and a page has 48 tiles.
+      expect(plan).toContain('observed_file (occurrence_id=? AND state=?)')
+      expect(plan).not.toContain('resolved_account')
+    }
+  })
+)
+
 it.effect('lets an answer change in a version 16 library that is opened again', () =>
   Effect.gen(function* () {
     const { root, db, storage } = yield* fixture()
