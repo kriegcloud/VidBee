@@ -1,7 +1,8 @@
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
+const { isBuiltin } = require('node:module')
 const path = require('node:path')
-const { getRawHeader } = require('@electron/asar')
+const { extractFile, getRawHeader } = require('@electron/asar')
 const {
   pruneSherpaNatives,
   resolveUnpackedNodeModules,
@@ -35,6 +36,130 @@ const assertPackagedAppFiles = (archivePath) => {
   if (unexpected.length > 0) {
     throw new Error(
       `Unexpected app.asar payload: ${unexpected.join(', ')}. Ship runtime tools through extraResources.`
+    )
+  }
+}
+
+// Packages that are loaded by name or by path, so no import in out/ shows them.
+const RUNTIME_ROOTS = [
+  'jiti',
+  '@earendil-works/pi-ai',
+  '@earendil-works/pi-tui',
+  'pi-web-access',
+  '@gotgenes/pi-permission-system',
+  '@mzwing/pi-permission-auto-review',
+  'sherpa-onnx-node',
+  'better-sqlite3',
+  'better-auth',
+  'tree-sitter-bash',
+  'web-tree-sitter',
+  'playwright-core'
+]
+
+/**
+ * Lists the modules a compiled file imports or requires by a literal name.
+ * @param {{ parseSync: Function }} vite
+ * @param {string} name
+ * @param {string} source
+ * @returns {string[]}
+ */
+const importedModules = (vite, name, source) => {
+  const { errors, program } = vite.parseSync(name, source)
+  if (errors.length > 0) {
+    throw new Error(`afterPack: could not read the imports of ${name}: ${errors[0].message}`)
+  }
+  const modules = []
+  const visit = (node) => {
+    if (Array.isArray(node)) {
+      node.forEach(visit)
+      return
+    }
+    if (!node || typeof node !== 'object') {
+      return
+    }
+    let target = node.source
+    if (node.type === 'CallExpression') {
+      const callee = node.callee.name ?? node.callee.object?.name ?? ''
+      target = /^(__)?require\d*(\$\d+)?$/.test(callee) ? node.arguments[0] : undefined
+    }
+    const value =
+      target?.type === 'TemplateLiteral' && target.expressions.length === 0
+        ? target.quasis[0].value.cooked
+        : target?.value
+    if (typeof value === 'string') {
+      modules.push(value)
+    }
+    Object.values(node).forEach(visit)
+  }
+  visit(program)
+  return modules
+}
+
+/**
+ * Fail packaging when a package that the compiled app loads is missing from app.asar.
+ * @param {string} archivePath
+ * @param {string} sherpaPackage
+ */
+const assertPackagedModules = async (archivePath, sherpaPackage) => {
+  const vite = await import('vite')
+  const { header } = getRawHeader(archivePath)
+  const entryAt = (file) => file.split('/').reduce((entry, name) => entry?.files?.[name], header)
+  const read = (file) => extractFile(archivePath, path.normalize(file)).toString('utf8')
+  const missing = new Set()
+  const checked = new Set()
+
+  // Node looks in node_modules beside the importing package first, then in each parent.
+  const resolvePackage = (from, name) => {
+    for (let directory = from; ; directory = directory.slice(0, directory.lastIndexOf('/'))) {
+      const candidate = `${directory}/node_modules/${name}`.slice(1)
+      if (entryAt(`${candidate}/package.json`)) {
+        return candidate
+      }
+      if (!directory) {
+        return null
+      }
+    }
+  }
+  const requirePackage = (from, name, user) => {
+    const location = resolvePackage(from, name)
+    if (!location) {
+      missing.add(`${name} (${user})`)
+      return
+    }
+    if (checked.has(location)) {
+      return
+    }
+    checked.add(location)
+    const { dependencies = {} } = JSON.parse(read(`${location}/package.json`))
+    for (const dependency of Object.keys(dependencies)) {
+      requirePackage(`/${location}`, dependency, location)
+    }
+  }
+  const checkFolder = (folder) => {
+    for (const [name, entry] of Object.entries(entryAt(folder)?.files ?? {})) {
+      const file = `${folder}/${name}`
+      if (entry.files) {
+        checkFolder(file)
+      } else if (/\.[cm]?js$/.test(name)) {
+        for (const imported of importedModules(vite, file, read(file))) {
+          if (/^[./#]|^electron(\/|$)/.test(imported) || isBuiltin(imported)) {
+            continue
+          }
+          const parts = imported.split('/')
+          requirePackage('', parts.slice(0, imported.startsWith('@') ? 2 : 1).join('/'), file)
+        }
+      }
+    }
+  }
+
+  checkFolder('out/main')
+  checkFolder('out/preload')
+  for (const name of [...RUNTIME_ROOTS, sherpaPackage]) {
+    requirePackage('', name, 'loaded at run time')
+  }
+  if (missing.size > 0) {
+    throw new Error(
+      `Packages missing from app.asar: ${[...missing].join(', ')}. Remove their exclusion from electron-builder.yml.`
     )
   }
 }
@@ -202,9 +327,9 @@ exports.default = async function afterPack(context) {
       `afterPack: could not locate unpacked node_modules in ${context.appOutDir}`
     )
   }
-  assertPackagedAppFiles(
-    path.join(path.dirname(path.dirname(unpackedNodeModules)), 'app.asar')
-  )
+  const archivePath = path.join(path.dirname(path.dirname(unpackedNodeModules)), 'app.asar')
+  assertPackagedAppFiles(archivePath)
+  await assertPackagedModules(archivePath, keepSherpa)
   pruneSherpaNatives(unpackedNodeModules, keepSherpa, log)
 
   if (context.electronPlatformName !== 'darwin') {
@@ -251,6 +376,7 @@ exports.default = async function afterPack(context) {
 
 exports.BINARIES = BINARIES
 exports.assertPackagedAppFiles = assertPackagedAppFiles
+exports.assertPackagedModules = assertPackagedModules
 exports.STRIP_BINARIES = STRIP_BINARIES
 exports.lipoArchForElectronArch = lipoArchForElectronArch
 exports.listMachOArchitectures = listMachOArchitectures

@@ -1451,6 +1451,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/scripts/after-pack.test.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/scripts/build-vendored-ytdlp.js",
       "package": "vidbee",
       "classification": "plan-exclusion",

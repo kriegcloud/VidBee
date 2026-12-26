@@ -87,6 +87,15 @@ files:
   - '!node_modules/@zumer{,/**}'
   - '!node_modules/react-resizable-panels{,/**}'
   - '!node_modules/dayjs{,/**}'
+  # Nothing loads these yet. after-pack.cjs fails the build when an import needs one.
+  - '!node_modules/googleapis{,/**}'
+  - '!node_modules/exiftool-vendored{,/**}'
+  - '!node_modules/exiftool-vendored.pl{,/**}'
+  - '!node_modules/@ts-morph/common{,/**}'
+  - '!node_modules/prettier{,/**}'
+  - '!node_modules/libphonenumber-js{,/**}'
+  - '!node_modules/sigma{,/**}'
+  - '!node_modules/luxon{,/**}'
   # Main/renderer already bundle these; keep them out of app.asar.
   # Legacy plugins load through jiti; model providers are bundled with Durable.
   - '!node_modules/opencc-js{,/**}'
