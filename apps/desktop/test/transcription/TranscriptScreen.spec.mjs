@@ -94,9 +94,18 @@ it.live(
                 null,
                 createElement(
                   'output',
-                  { 'data-testid': 'visible-caption-workspace', 'data-download': props.downloadId },
+                  {
+                    'data-testid': 'visible-caption-workspace',
+                    'data-download': props.downloadId,
+                    'data-running': props.running
+                  },
                   A.map(props.segments, (segment) => segment.text).join(', ')
                 ),
+                createElement('button', {
+                  'data-testid': 'stop-run',
+                  onClick: props.onCancel,
+                  type: 'button'
+                }),
                 createElement(
                   'output',
                   { 'data-testid': 'visible-cues' },
@@ -119,22 +128,34 @@ it.live(
             vi.unstubAllGlobals()
           })
         )
-        const [ipc, typedRoutes, router, page, cloud, agent, tasks, playback, reading, sonner] =
-          yield* fromPromise(() =>
-            Promise.all([
-              import('../../src/renderer/src/lib/ipc.js'),
-              import('../../src/renderer/src/lib/transcript-routes.js'),
-              import('@tanstack/react-router'),
-              import('../../src/renderer/src/composition/TranscriptRoute.js'),
-              import('../../src/renderer/src/hooks/use-cloud-account.js'),
-              import('../../src/renderer/src/hooks/use-agent-task-events.js'),
-              import('../../src/renderer/src/store/agent-tasks.js'),
-              import('../../src/renderer/src/store/transcript-playback.js'),
-              import('../../src/renderer/src/store/transcript-reading.js'),
-              import('sonner'),
-              import('../../src/renderer/src/i18n.js')
-            ])
-          )
+        const [
+          ipc,
+          typedRoutes,
+          router,
+          page,
+          cloud,
+          agent,
+          tasks,
+          playback,
+          reading,
+          sonner,
+          library
+        ] = yield* fromPromise(() =>
+          Promise.all([
+            import('../../src/renderer/src/lib/ipc.js'),
+            import('../../src/renderer/src/lib/transcript-routes.js'),
+            import('@tanstack/react-router'),
+            import('../../src/renderer/src/composition/TranscriptRoute.js'),
+            import('../../src/renderer/src/hooks/use-cloud-account.js'),
+            import('../../src/renderer/src/hooks/use-agent-task-events.js'),
+            import('../../src/renderer/src/store/agent-tasks.js'),
+            import('../../src/renderer/src/store/transcript-playback.js'),
+            import('../../src/renderer/src/store/transcript-reading.js'),
+            import('sonner'),
+            import('../../src/renderer/src/store/transcript-map.atom.js'),
+            import('../../src/renderer/src/i18n.js')
+          ])
+        )
         const transcript = yield* fromPromise(() => makeTranscriptBinding(world.document))
         if (transcript === undefined) {
           throw new Error('Mounted transcript routes missing')
@@ -173,8 +194,9 @@ it.live(
         const opened = (index) => world.request('Transcript.GetForDownload', index)
         const watch = 'Transcript.WatchChanges'
         const count = (tag, n = 1) => hasTag({ frames: world.frames, tag, count: n })
-        const caption = () =>
-          host.querySelector('[data-testid="visible-caption-workspace"]')?.textContent
+        const workspace = () => host.querySelector('[data-testid="visible-caption-workspace"]')
+        const caption = () => workspace()?.textContent
+        const listed = (id) => store.get(library.transcriptMapAtom)[id]
         yield* until(() => count(watch))
         const changes = world.request(watch)
         const token = changes.register('transcript')
@@ -182,6 +204,8 @@ it.live(
         expect(opened(0).payload).toMatchObject({ downloadId: 'a', token })
         opened(0).reply(completion({ value: { ...detail('a'), listState: 'running' } }))
         yield* until(() => count('Transcript.GetPartials'))
+        host.querySelector('[data-testid="stop-run"]').click()
+        yield* until(() => count('Transcript.Cancel'))
         yield* fromPromise(() =>
           app.navigate({ to: '/downloads/$downloadId/transcript', params: { downloadId: 'b' } })
         )
@@ -196,15 +220,18 @@ it.live(
           .request('Transcript.GetPartials', 1)
           .reply(completion({ value: partial('Current B partial') }))
         yield* until(() => caption() === 'Current B partial')
+        // Answers for the download before come late. They must not change the page of this one.
         world
           .request('Transcript.GetPartials')
           .reply(completion({ value: partial('Late A partial') }))
-        yield* until(() => caption() === 'Late A partial')
-        expect(
-          host
-            .querySelector('[data-testid="visible-caption-workspace"]')
-            ?.getAttribute('data-download')
-        ).toBe('b')
+        expect(listed('a')?.listState).toBe('running')
+        world
+          .request('Transcript.Cancel')
+          .reply(completion({ value: { ...detail('a'), listState: 'none' } }))
+        yield* until(() => listed('a') === undefined, 'stopped run gone from the list')
+        yield* tick
+        expect(caption()).toBe('Current B partial')
+        expect(workspace()?.dataset).toMatchObject({ download: 'b', running: 'true' })
 
         const compact = (updatedAt) => ({
           ...detail('b'),
