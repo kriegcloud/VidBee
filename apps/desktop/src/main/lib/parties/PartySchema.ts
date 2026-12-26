@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 19;
+export const schemaVersion = 20;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -966,4 +966,22 @@ export const nineteenthSchema: ReadonlyArray<string> = [
     PRIMARY KEY(face_id,party_id)
   ) STRICT`,
   "PRAGMA user_version=19",
+];
+
+/**
+ * Remember detections set aside in review, apart from identity decisions, so restoring one brings back its old state.
+ *
+ * **Example** (Check the ignored detection migration version)
+ *
+ * ```ts
+ * import { twentiethSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentiethSchema.at(-1) === "PRAGMA user_version=20"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentiethSchema: ReadonlyArray<string> = [
+  "CREATE TABLE face_ignore(face_id TEXT PRIMARY KEY REFERENCES face_sample ON DELETE CASCADE) STRICT",
+  "PRAGMA user_version=20",
 ];
