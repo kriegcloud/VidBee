@@ -139,10 +139,10 @@ export async function observe(mutation) {
       replaceHistoryRecordsAtom: write()
     },
     './store/transcript-playlist': { playbackPlaylistAtom: Jotai.atom([]) },
+    './store/active-transcripts': { hasActiveTranscriptsAtom: Jotai.atom(false) },
     './store/transcripts': {
       loadTranscriptMapAtom: Jotai.atom(null, async () => {}),
-      upsertTranscriptAtom: write(),
-      transcriptMapAtom: Jotai.atom({})
+      upsertTranscriptAtom: write()
     },
     $require: (id, _file) => {
       if (id === capabilitiesModule) {

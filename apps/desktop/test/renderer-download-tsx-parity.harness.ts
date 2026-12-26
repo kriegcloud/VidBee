@@ -641,6 +641,7 @@ const loadBundledExport = (
     Buffer,
     URL,
     URLSearchParams,
+    TextEncoder,
     queueMicrotask,
     setTimeout,
     clearTimeout,

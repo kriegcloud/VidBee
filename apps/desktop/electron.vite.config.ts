@@ -572,7 +572,8 @@ export default defineConfig(({ mode }) => {
         }),
         tailwindcss(),
         thirdPartyLicenses(),
-        assertOneByteScripts()
+        // Only the production build escapes the characters that this check looks for.
+        mode !== 'development' && assertOneByteScripts()
       ]
     }
   }

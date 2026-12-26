@@ -6,6 +6,11 @@ import { renderer, retained, sourceLoader, transformer } from './harness.mjs'
 function startup(mutation, replayEffects) {
   const trace = []
   const effects = []
+  const document = {
+    hidden: false,
+    addEventListener: (name) => trace.push(['document on', name]),
+    removeEventListener: (name) => trace.push(['document off', name])
+  }
   let tick
   for (const [file, startText, endText] of [
     [
@@ -40,12 +45,13 @@ function startup(mutation, replayEffects) {
         const start = source.indexOf(startText)
         const end = source.indexOf(endText, start)
         assert(start >= 0 && end >= start, `Startup effect adapter needs updating: ${file}`)
-        return `import {useEffect,loadSubscriptions,binding} from 'fixture';${source.match(/const POLL_INTERVAL_MS = \d+/)?.[0] ?? ''};export function mount(){${source.slice(start, end + endText.length)}}`
+        return `import {useEffect,loadSubscriptions,binding,document} from 'fixture';${source.match(/const POLL_INTERVAL_MS = \d+/)?.[0] ?? ''};export function mount(){${source.slice(start, end + endText.length)}}`
       },
       fixture: {
         useEffect: (fn) => effects.push(fn),
         loadSubscriptions,
-        binding: { loadSubscriptions }
+        binding: { loadSubscriptions },
+        document
       }
     })
     load(renderer + file).mount()
@@ -60,6 +66,8 @@ function startup(mutation, replayEffects) {
     releasePage = mountPage()
   }
   tick()
+  tick()
+  document.hidden = true
   tick()
   releaseLayout?.()
   releasePage()

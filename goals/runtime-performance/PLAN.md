@@ -20,9 +20,9 @@ Each lane owns its files, works on its own branch and is merged into `t3/runtime
 | 8 | Download queue, profile maps and process log | done |
 | 9 | Messages between main process and window | done |
 | 10 | Transcripts, chats and AI settings | done |
-| 11 | Transcript, chat and subscription screens | doing |
+| 11 | Transcript, chat and subscription screens | done |
 | 12 | Converted videos, posters and temporary files | done |
 | 13 | Findings of the second sweep, native memory | done |
-| 14 | Independent review and fixes | todo |
-| 15 | Full checks, packaged proof and figures after the work | todo |
+| 14 | Independent review and fixes | done |
+| 15 | Full checks, packaged proof and figures after the work | doing |
 | 16 | Pull request merged, checkout updated, build installed | todo |
