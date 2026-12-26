@@ -2967,7 +2967,7 @@
     "savedProfiles": "搜尋已儲存的個人檔案",
     "search": "帳號名稱、網站或網址",
     "addresses": "個人檔案和網站",
-    "addressesHelp": "最多可貼上 100 個網址，以空格或換行分隔。支援網站上的個人檔案會連結為帳號，其他頁面會儲存為網站。",
+    "addressesHelp": "最多可貼上 100 個網址，以空格或換行分隔。支援網站上的個人檔案會連結為帳號，其他網站的頁面會儲存為網站。",
     "invalidDraft": "請檢查草稿。每批最多 100 筆，每個網址最多 2,048 個字元。",
     "selectProfile": "選取 {{site}} 的個人檔案 {{account}}",
     "accountLabel": "{{site}} / {{account}}",

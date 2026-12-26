@@ -49,6 +49,34 @@ describe('Parties account controls', () => {
         '(https://example.org/about), "https://example.org/a_(film)". <https://example.org/>;'
       )
     ).toEqual(['https://example.org/about', 'https://example.org/a_(film)', 'https://example.org/'])
+    expect(accountDraftUrls('(see https://example.org/a_(film)). https://example.org/a),')).toEqual(
+      ['see', 'https://example.org/a_(film)', 'https://example.org/a']
+    )
+    expect(accountDraftUrls('()) ")" ;')).toEqual([])
+    // Notices in Arabic isolate an address with these marks, and a copy takes them along.
+    expect(accountDraftUrls('\u200f\u2068https://example.org/\u2069')).toEqual([
+      'https://example.org/'
+    ])
+    // Chats end a line with a space of no width.
+    expect(accountDraftUrls('https://example.org/\u200b')).toEqual(['https://example.org/'])
+    expect(accountDraftUrls('(https://example.org/a_(film))')).toEqual([
+      'https://example.org/a_(film)'
+    ])
+  })
+
+  it('splits addresses that only a comma, a semicolon or a bar joins', () => {
+    for (const mark of [',', ';', '|', '、']) {
+      expect(accountDraftUrls(`https://example.org/a${mark}${instagram}`)).toEqual([
+        'https://example.org/a',
+        instagram
+      ])
+    }
+    for (const address of [
+      'https://example.org/a,b;c|d',
+      'https://web.archive.org/web/2020/https://example.org/'
+    ]) {
+      expect(accountDraftUrls(address)).toEqual([address])
+    }
   })
 
   it('sorts a mixed paste into accounts, websites and problems', () => {

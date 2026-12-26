@@ -2967,7 +2967,7 @@
     "savedProfiles": "搜索已保存的主页",
     "search": "账号名、站点或网址",
     "addresses": "主页和网站",
-    "addressesHelp": "最多可粘贴 100 个网址，用空格或换行分隔。受支持网站上的主页会关联为账号，其他页面会保存为网站。",
+    "addressesHelp": "最多可粘贴 100 个网址，用空格或换行分隔。受支持网站上的主页会关联为账号，其他网站的页面会保存为网站。",
     "invalidDraft": "请检查草稿。每批最多 100 条，每个网址最多 2,048 个字符。",
     "selectProfile": "选择 {{site}} 主页 {{account}}",
     "accountLabel": "{{site}} / {{account}}",

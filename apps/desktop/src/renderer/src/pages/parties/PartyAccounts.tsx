@@ -152,7 +152,8 @@ function AccountDialog({
     },
     section === 'link'
   )
-  const websites = usePartyPages(scope, revision, async (cursor) => {
+  // Its rows stay while they are read again, because each one can hold an open form and the focus.
+  const websites = usePartyPages(partyId, revision, async (cursor) => {
     const client = await partyClient()
     return client['Parties.Websites']({ partyId, limit: 100, ...(cursor ? { cursor } : {}) })
   })
@@ -253,6 +254,7 @@ function AccountDialog({
 
   const updateAfterCommit = () => {
     setGeneration((value) => value + 1)
+    websites.retry()
     onChanged()
   }
 
@@ -301,20 +303,28 @@ function AccountDialog({
         ...addresses.accounts.filter((_, index) => isRefused(data?.rows[index])),
         ...addresses.problems
       ].map(({ input }) => input)
+      let saved = token ? (data?.changes ?? 0) : 0
       if (newWebsites.length > 0) {
-        // If this fails, the box holds everything that is not saved yet.
+        // If this fails, the box holds everything that is not saved yet, and the notice says what is.
         setPaste([...kept, ...newWebsites.map(({ input }) => input)].join('\n'))
-        await client['Parties.AddWebsites']({ partyId, urls: newWebsites.map(({ url }) => url) })
+        if (token) {
+          setNotice(t('partyAccounts.accountChanged'))
+        }
+        // The library knows websites that this list has not loaded yet, so it does the counting.
+        const { added } = await client['Parties.AddWebsites']({
+          partyId,
+          urls: newWebsites.map(({ url }) => url)
+        })
+        saved += added.length
         updateAfterCommit()
       }
       setPaste(kept.join('\n'))
-      const saved = (token ? (data?.changes ?? 0) : 0) + newWebsites.length
       if (kept.length > 0) {
         setNotice(t('partyAccounts.linksPartlySaved', { saved, kept: kept.length }))
-      } else {
-        setSection('linked')
-        setNotice(t('partyAccounts.linksSaved', { saved }))
+        return
       }
+      setSection('linked')
+      setNotice(saved > 0 ? t('partyAccounts.linksSaved', { saved }) : t('partyAccounts.allSaved'))
     })
   }
 

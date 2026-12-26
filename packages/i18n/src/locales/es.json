@@ -3210,7 +3210,7 @@
     "savedProfiles": "Buscar perfiles guardados",
     "search": "Nombre de usuario, sitio o dirección",
     "addresses": "Perfiles y sitios web",
-    "addressesHelp": "Pega hasta 100 direcciones separadas por espacios o saltos de línea. Un perfil de un sitio compatible se vincula como cuenta. Cualquier otra página se guarda como sitio web.",
+    "addressesHelp": "Pega hasta 100 direcciones separadas por espacios o saltos de línea. Un perfil de un sitio compatible se vincula como cuenta. Las páginas de otros sitios se guardan como sitios web.",
     "invalidDraft": "Revisa el borrador. Cada lote puede incluir hasta 100 entradas, con un máximo de 2048 caracteres por dirección.",
     "selectProfile": "Seleccionar el perfil {{account}} de {{site}}",
     "accountLabel": "{{site}} / {{account}}",

@@ -59,13 +59,15 @@ address offline. The window, the library and the agent tools all use it.
 | Any other public web page | Website |
 | A page of a supported site that no mapper reads, such as a LinkedIn company | Website |
 | One post or media page | Problem `post`: it belongs in the media links |
+| A link that Instagram, Facebook or Threads wrapped, such as `l.instagram.com/?u=…` | Whatever the address in it is |
 | A short link such as `t.co` | Problem `short`: it hides its target |
 | A page of a supported site that names no profile | Problem `profile` |
 | Anything else, also an IP address or a local name | Problem `invalid` |
 
 An address may omit `https://`. Two addresses are the same website when
-they differ only in scheme, `www.`, last slash, order of parameters or
-tracking parameters.
+they differ only in scheme, `www.`, last slash, order of parameters,
+tracking parameters or a `#fragment`. A fragment that starts with `#/`,
+`#!` or `#F!` counts, because it selects a page of an app or a folder.
 
 ## Rules
 

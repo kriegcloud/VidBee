@@ -3210,7 +3210,7 @@
     "savedProfiles": "Buscar perfis salvos",
     "search": "Nome de usuário, site ou endereço",
     "addresses": "Perfis e sites",
-    "addressesHelp": "Cole até 100 endereços separados por espaços ou quebras de linha. Um perfil em um site compatível é vinculado como conta. Qualquer outra página é salva como site.",
+    "addressesHelp": "Cole até 100 endereços separados por espaços ou quebras de linha. Um perfil em um site compatível é vinculado como conta. As páginas de outros sites são salvas como sites.",
     "invalidDraft": "Confira o rascunho. Cada lote pode incluir até 100 entradas, com no máximo 2.048 caracteres por endereço.",
     "selectProfile": "Selecionar o perfil {{account}} em {{site}}",
     "accountLabel": "{{site}} / {{account}}",

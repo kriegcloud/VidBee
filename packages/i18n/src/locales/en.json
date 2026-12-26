@@ -3194,7 +3194,7 @@
     "savedProfiles": "Search saved profiles",
     "search": "Handle, site or address",
     "addresses": "Profiles and websites",
-    "addressesHelp": "Paste up to 100 addresses, separated by spaces or new lines. A profile on a supported site is linked as an account. Any other page is saved as a website.",
+    "addressesHelp": "Paste up to 100 addresses, separated by spaces or new lines. A profile on a supported site is linked as an account. Pages on other sites are saved as websites.",
     "invalidDraft": "Check the draft. A batch can include up to 100 entries with at most 2,048 characters per address.",
     "selectProfile": "Select {{site}} profile {{account}}",
     "accountLabel": "{{account}} on {{site}}",

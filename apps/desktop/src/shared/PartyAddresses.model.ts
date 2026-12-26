@@ -3,6 +3,7 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as A from "effect/Array";
 import * as HashSet from "effect/HashSet";
 import * as O from "effect/Option";
+import * as Order from "effect/Order";
 import * as R from "effect/Record";
 import * as Str from "effect/String";
 import { parsePartyPost, parsePartyProfile } from "./PartySourceUrls.model.js";
@@ -71,7 +72,7 @@ const sites: Readonly<Record<ProfileSite, Site>> = {
   x: {
     hosts: /^(?:(?:www|m|mobile)\.)?(?:x|twitter)\.com$/,
     www: "x.com",
-    subpage: [/^\/@?([^/]+)(?:\/articles)?\/?$/, "/$1"],
+    subpage: [/^\/@?([^/]+)(?:\/(?:articles|verified_followers))?\/?$/, "/$1"],
   },
   tiktok: { hosts: /^(?:(?:www|m|[a-z]{2})\.)?tiktok\.com$/, www: "www.tiktok.com" },
   threads: {
@@ -84,7 +85,8 @@ const sites: Readonly<Record<ProfileSite, Site>> = {
     hosts: /^(?:(?:www|m|[a-z]{2})\.)?linkedin\.com$/,
     www: "www.linkedin.com",
     subpage: [/^\/in\/([^/]+)\/(?:[a-z]{2}|details\/.+)\/?$/, "/in/$1/"],
-    pages: /^\/(?:company|school|showcase)\/[^/]/,
+    // The mapper cannot read a handle with a letter outside a-z, but the profile is still worth a bookmark.
+    pages: /^\/(?:company|in|school|showcase)\/[^/]/,
   },
   vsco: { hosts: /^(?:www\.)?vsco\.co$/, www: "vsco.co" },
   pinterest: {
@@ -95,14 +97,15 @@ const sites: Readonly<Record<ProfileSite, Site>> = {
   facebook: {
     hosts: /^(?:(?:www|m|mbasic|web|touch|[a-z]{2}-[a-z]{2})\.)?(?:facebook|fb)\.com$/,
     www: "www.facebook.com",
-    subpage: [/^\/([^/]+)\/(?:about|followers|friends|posts|videos)\/?$/, "/$1"],
+    // A page without a user name is at `/p/Name-<id>`, and its account is at `/<id>`.
+    subpage: [/^\/(?:p\/(?:[^/]*-)?(\d+)|([^/]+)\/(?:about|followers|friends|posts|videos))\/?$/, "/$1$2"],
     pages: /^\/(?:groups|p|pages)\/[^/]/,
   },
   redgifs: { hosts: /^(?:(?:www|v3)\.)?redgifs\.com$/, www: "www.redgifs.com" },
   youtube: {
     hosts: /^(?:(?:(?:www|m|music)\.)?youtube\.com|youtu\.be)$/,
     www: "www.youtube.com",
-    subpage: [/^\/(@[^/]+|channel\/[^/]+)\/(?:about|community|playlists|podcasts|posts|releases)\/?$/, "/$1"],
+    subpage: [/^\/(@[^/]+|channel\/[^/]+)\/(?:about|community|live|playlists|podcasts|posts|releases)\/?$/, "/$1"],
     pages: /^\/(?:c|user)\/[^/]/,
   },
   vk: { hosts: /^(?:(?:www|m|new)\.)?vk\.(?:com|ru|me)$/, www: "vk.com" },
@@ -115,20 +118,25 @@ const shortHosts = HashSet.make(
   "fb.me",
   "fb.watch",
   "lnkd.in",
+  "pic.twitter.com",
   "pin.it",
   "t.co",
+  "t.snapchat.com",
+  "vk.cc",
   "vm.tiktok.com",
   "vt.tiktok.com"
 );
 const shortPage = /^\/(?:share|t)\/[^/]/;
-/** Parameters that name the page a visitor came from, never the page itself. */
+/** Hosts that wrap every link of a profile. The wrapped address is in the parameter `u`. */
+const wrapper = /^lm?\.(?:facebook|instagram|threads)\.(?:com|net)$/;
+/** Parts of a query that name the page a visitor came from, never the page itself. */
 const tracker =
-  /^(?:utm_.*|fbclid|gbraid|gclid|igshid|igsh|mc_cid|mc_eid|msclkid|ref_|spm_id_from|ttclid|twclid|vd_source|wbraid|yclid)$/;
+  /^(?:utm_[^=]*|fbclid|gbraid|gclid|igshid|igsh|mc_cid|mc_eid|msclkid|ref_|spm_id_from|ttclid|twclid|vd_source|wbraid|yclid)(?:=|$)/;
 /** An address without its scheme, such as `imdb.com/name/nm0000000`. An email address does not match. */
-const bareAddress = /^(?:[\p{L}\p{N}-]+\.)+(?:\p{L}{2,}|xn--[a-z0-9-]+)(?::\d+)?(?:[/?#]|$)/iu;
+const bareAddress = /^(?:[\p{L}\p{M}\p{N}-]+\.)+(?:[\p{L}\p{M}]{2,}|xn--[a-z0-9-]+)(?::\d+)?(?:[/?#]|$)/iu;
 const longestAddress = 2048;
 /** A host name on the public web: its last label is a word. This leaves out every IP address, `localhost` and home networks. */
-const publicHost = /\.(?!(?:internal|local|localhost)\.?$)[a-z][a-z0-9-]*\.?$/;
+const publicHost = /\.(?!(?:arpa|corp|home|internal|lan|local|localhost)\.?$)[a-z][a-z0-9-]*\.?$/;
 
 /** The address of a public web page without a name or password in it, or null. */
 const publicPage = (address: string): URL | null => {
@@ -145,20 +153,31 @@ const readableHost = (url: URL): string => {
   return Str.includes(".")(short) ? short : host;
 };
 
+/** The parts of a query in their own spelling. `URLSearchParams` would damage every value that is not UTF-8. */
+const queryParts = (url: URL) => Str.split("&")(Str.slice(1)(url.search));
+
 /** One key for the addresses of one page, whatever their scheme, `www.`, last slash or order of parameters. */
 const websiteKey = (url: URL): string => {
-  const query = new URLSearchParams(url.search);
-  query.sort();
-  const search = query.toString();
-  // Other fragments only scroll. These two select a page of an app.
-  const route = /^#[/!]/.test(url.hash) ? url.hash : "";
+  const search = A.join(A.sort(queryParts(url), Order.String), "&");
+  // Other fragments only scroll. These select a page of an app, or a folder of MEGA (`#F!`).
+  const route = /^#(?:\/|F?!)/.test(url.hash) ? url.hash : "";
   return `${readableHost(url)}${url.port === "" ? "" : `:${url.port}`}${Str.replace(/\/+$/, "")(url.pathname)}${search === "" ? "" : `?${search}`}${route}`;
 };
 
+/** A URL may hold these characters as they are, but the graph export needs an IRI, which may not. */
+const encodedIri = (href: string): string =>
+  A.join(
+    A.map(Str.split("")(href), (sign) => (/[\\^`{|}]/.test(sign) ? encodeURIComponent(sign) : sign)),
+    ""
+  );
+
 const website = (address: URL): PartyAddress => {
-  const url = new URL(address.href);
-  // Deleting rewrites the whole query, so an address without trackers keeps its own spelling.
-  for (const name of A.filter([...url.searchParams.keys()], (key) => tracker.test(key))) url.searchParams.delete(name);
+  const kept = new URL(address.href);
+  kept.search = A.join(
+    A.filter(queryParts(address), (part) => !tracker.test(part)),
+    "&"
+  );
+  const url = new URL(encodedIri(kept.href));
   return url.href.length > longestAddress
     ? { kind: "problem", reason: "invalid" }
     : { kind: "website", url: url.href, key: websiteKey(url) };
@@ -192,6 +211,10 @@ export const classifyPartyAddress = (input: string): PartyAddress => {
   if (url === null) return { kind: "problem", reason: "invalid" };
   const host = Str.replace(/\.$/, "")(url.hostname);
   if (HashSet.has(shortHosts, host)) return { kind: "problem", reason: "short" };
+  if (wrapper.test(host)) {
+    const target = url.searchParams.get("u");
+    return target === null ? { kind: "problem", reason: "short" } : classifyPartyAddress(target);
+  }
   const known = supported(url.href);
   if (known !== null) return known;
   const site = O.getOrUndefined(A.findFirst(R.values(sites), ({ hosts }) => hosts.test(host)));

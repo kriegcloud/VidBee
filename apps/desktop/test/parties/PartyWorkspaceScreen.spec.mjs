@@ -2665,7 +2665,7 @@ it.live('saves what a mixed paste allows and keeps the rest in the address box',
     client['Parties.AddWebsites'] = vi.fn(async () => {
       calls.push('websites')
       revision += 1
-      return { added: 2, existing: 0, refused: [] }
+      return { added: [{ id: 'w1' }, { id: 'w2' }], existing: [], refused: [] }
     })
     render()
     await previewAddresses(
@@ -2706,7 +2706,7 @@ it.live('saves websites without asking the library for an account preview', () =
     client['Parties.AddWebsites'] = vi
       .fn()
       .mockRejectedValueOnce(new Error('Offline'))
-      .mockResolvedValue({ added: 1, existing: 0, refused: [] })
+      .mockResolvedValue({ added: [{ id: 'w1' }], existing: [], refused: [] })
     render()
     await previewAddresses('http://www.example.org https://example.org/about')
     await wait(() => expect(review()?.textContent).toContain(a.websiteSaved))
@@ -2723,6 +2723,44 @@ it.live('saves websites without asking the library for an account preview', () =
       urls: ['https://example.org/about']
     })
     expect(find('[role="dialog"] textarea')).toBeNull()
+    // The list on screen can lack a saved website, so the answer of the library counts.
+    client['Parties.AddWebsites'].mockResolvedValue({
+      added: [],
+      existing: [{ id: 'w2' }],
+      refused: []
+    })
+    button(a.addLinks, find('[role="dialog"]')).click()
+    await wait(() => expect(find('[role="dialog"] textarea')).toBeTruthy())
+    typeAddresses('https://later.example.org/')
+    await wait(() => expect(button(a.previewLink)?.disabled).toBe(false))
+    button(a.previewLink).click()
+    await saveAddresses()
+    await wait(() => expect(find('[role="dialog"]').textContent).toContain(a.allSaved))
+    expect(find('[role="dialog"]').textContent).not.toContain('Links saved')
+  })
+)
+
+it.live('says that the accounts are saved when only the websites fail', () =>
+  workspace('websites-fail', async ({ client, render }) => {
+    const a = en.partyAccounts
+    const url = 'https://www.instagram.com/free/'
+    client['Parties.PreviewAccounts'] = vi.fn(async () =>
+      accountDraft([{ ...source, account: 'free', url, owner: null, state: 'unclaimed' }], {
+        changes: 1,
+        token: 'preview'
+      })
+    )
+    client['Parties.ApplyAccounts'] = vi.fn(async () => ({ revision: 1 }))
+    client['Parties.AddWebsites'] = vi.fn().mockRejectedValue(new Error('Offline'))
+    render()
+    await previewAddresses(`${url} new.example.org`)
+    await saveAddresses()
+    const dialog = find('[role="dialog"]')
+    await wait(() =>
+      expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(a.writeFailed)
+    )
+    expect(dialog.querySelector('[role="status"]').textContent).toBe(a.accountChanged)
+    expect(dialog.querySelector('textarea').value).toBe('new.example.org')
   })
 )
 
@@ -2731,7 +2769,10 @@ it.live('opens, renames and removes a website of the party', () =>
     const a = en.partyAccounts
     const partyId = 'manage-websites'
     let revision = 1
-    let rows = [{ id: 'w', partyId, url: 'https://www.example.org/about', label: null }]
+    let rows = [
+      { id: 'w', partyId, url: 'https://www.example.org/about', label: null },
+      { id: 'other', partyId, url: 'https://other.example.org/', label: null }
+    ]
     const commit = (next) => {
       rows = next
       revision += 1
@@ -2740,38 +2781,54 @@ it.live('opens, renames and removes a website of the party', () =>
     client['Parties.Status'] = async () => ({ revision, pending: 0 })
     client['Parties.Websites'].mockImplementation(async () => page(rows, revision))
     client['Parties.RenameWebsite'] = vi.fn(async ({ label }) =>
-      commit([{ ...rows[0], label: label || null }])
+      commit([{ ...rows[0], label: label || null }, rows[1]])
     )
-    client['Parties.RemoveWebsite'] = vi.fn(async () => commit([]))
+    client['Parties.RemoveWebsite'] = vi.fn(async ({ id }) =>
+      commit(rows.filter((row) => row.id !== id))
+    )
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
     const dialog = () => find('[role="dialog"]')
+    const row = (url) =>
+      [...dialog().querySelectorAll('li')].find((node) => node.textContent.includes(url))
+    const first = () => row('https://www.example.org/about')
+    const second = () => row('https://other.example.org/')
     await wait(() => expect(button(a.websiteRename, dialog())).toBeTruthy())
     button(a.websiteOpen, dialog()).click()
     expect(fixture.openExternal).toHaveBeenLastCalledWith('https://www.example.org/about')
-    button(a.websiteRename, dialog()).click()
-    await wait(() => expect(dialog().querySelector('form input')).toBeTruthy())
-    const field = dialog().querySelector('form input')
+    button(a.websiteRename, first()).click()
+    await wait(() => expect(first().querySelector('input')).toBeTruthy())
+    const field = first().querySelector('input')
     expect(field.placeholder).toBe('example.org')
     input(field, 'Portfolio')
     await wait(() => expect(field.value).toBe('Portfolio'))
-    button(p.renameSave, dialog()).click()
+    // Saving one name must not discard the name that is typed in another row.
+    button(a.websiteRename, second()).click()
+    await wait(() => expect(second().querySelector('input')).toBeTruthy())
+    const draft = second().querySelector('input')
+    input(draft, 'Unfinished')
+    await wait(() => expect(draft.value).toBe('Unfinished'))
+    button(p.renameSave, first()).click()
     await wait(() => expect(dialog().textContent).toContain(a.websiteRenamed))
     expect(client['Parties.RenameWebsite']).toHaveBeenCalledExactlyOnceWith({
       partyId,
       id: 'w',
       label: 'Portfolio'
     })
-    await wait(() => expect(dialog().querySelector('form')).toBeNull())
+    await wait(() => expect(first().querySelector('form')).toBeNull())
     await wait(() => expect(dialog().textContent).toContain('Portfolio'))
-    button(a.websiteRemove, dialog()).click()
+    expect(draft.isConnected && draft.value).toBe('Unfinished')
+    expect(document.activeElement).toBe(button(a.websiteRename, first()))
+    button(a.websiteRemove, first()).click()
     // The address stays in the notice, so a wrong click can be taken back with a paste.
     await wait(() =>
       expect(dialog().textContent).toContain('Website removed · https://www.example.org/about')
     )
     expect(client['Parties.RemoveWebsite']).toHaveBeenCalledExactlyOnceWith({ partyId, id: 'w' })
-    await wait(() => expect(button(a.websiteRemove, dialog())).toBeUndefined())
+    await wait(() => expect(first()).toBeUndefined())
+    expect(draft.isConnected && draft.value).toBe('Unfinished')
+    expect(document.activeElement.textContent).toBe(a.websites)
   })
 )
 

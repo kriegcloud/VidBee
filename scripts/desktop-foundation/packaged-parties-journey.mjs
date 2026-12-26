@@ -283,6 +283,53 @@ async function link(u, { saved, paste }, { parties: p, partyAccounts: a } = l) {
   await dismiss(u)
 }
 
+/** One paste holds a profile, websites and a post. The post must not hold back the others. */
+async function websitesJourney(u, owned, profile) {
+  const post = `${profile}/status/7001`
+  const portfolio = 'https://portfolio.example.org/'
+  const stored = () => readDb(owned, 'parties.db', (db) =>
+    db.prepare('SELECT url, label FROM party_website ORDER BY rowid').all().map((row) => ({ ...row })))
+  const links = '.party-heading .party-websites'
+  const boxed = () => u.view(`document.querySelector('${dialog} textarea')?.value`)
+  await u.click(p.accounts, { scope: '.party-heading', prefix: true })
+  await u.click(a.addLinks, { scope: dialog, selector: 'nav button' })
+  await u.field(`${dialog} textarea`, [
+    profile, 'imdb.com/name/nm0000000/?ref_=demo', `${portfolio}?utm_source=demo`,
+    'https://studio.example.org/about', 'https://press.example.org/kit', post
+  ].join('\n'))
+  await u.click(a.previewLink, { scope: dialog })
+  await u.expectText(dialog, a.previewPasted)
+  await u.expectText(dialog, a.websitesHelp)
+  await u.expectText(dialog, a.problem_post)
+  await u.screenshot('websites-preview')
+  await u.click(a.saveLinks, { scope: `${dialog} section[aria-label]` })
+  await u.expectText(dialog, fill(a.linksPartlySaved, { saved: 5, kept: 1 }))
+  assert.equal(await boxed(), post)
+  await dismiss(u)
+  await until('three websites and the count of the others', () => u.count(links, 'li').then((n) => n === 4))
+  await u.expectText(links, 'imdb.com')
+  await u.screenshot('websites-heading')
+  await u.click(fill(p.gapMore, { count: 1 }), { scope: links })
+  await u.expectText(dialog, a.websitesHelp)
+  const row = (index, name) => ({ scope: `${dialog} .party-account-blocks:has(h3[tabindex="-1"]) li:nth-child(${index})`, name })
+  const rename = row(2, a.websiteRename)
+  await u.click(rename.name, { scope: rename.scope })
+  await u.field(`${rename.scope} input`, 'Portfolio')
+  await u.click(p.renameSave, { scope: rename.scope })
+  await u.expectText(rename.scope, 'Portfolio')
+  await u.screenshot('websites-linked')
+  const remove = row(4, a.websiteRemove)
+  await u.click(remove.name, { scope: remove.scope })
+  await until('removed website', async () => stored().length === 3)
+  await dismiss(u)
+  await until('all websites in the heading', () => u.count(links, 'li').then((n) => n === 3))
+  assert.deepEqual(stored(), [
+    { url: 'https://imdb.com/name/nm0000000/', label: null },
+    { url: portfolio, label: 'Portfolio' },
+    { url: 'https://studio.example.org/about', label: null }
+  ])
+}
+
 async function galleryNames(u, expected) {
   await until(`gallery ${expected.join(', ')}`, async () => {
     const names = await u.view(`[...document.querySelectorAll('${gallery} strong')].map(n => n.textContent).sort()`)
@@ -821,7 +868,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await party(u, 'Sol')
   await galleryNames(u, [names.a])
   await createParty(u, 'Studio Audio', 'organization')
-  await link(u, { paste: 'https://x.com/audio_fixture' })
+  await websitesJourney(u, owned, 'https://x.com/audio_fixture')
   await galleryNames(u, [names.audio])
   await renameJourney(u, names.audio)
   await open(u, names.audio)

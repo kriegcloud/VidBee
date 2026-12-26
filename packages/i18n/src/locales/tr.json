@@ -3194,7 +3194,7 @@
     "savedProfiles": "Kayıtlı profilleri ara",
     "search": "Kullanıcı adı, site veya adres",
     "addresses": "Profiller ve web siteleri",
-    "addressesHelp": "En fazla 100 adres yapıştırın. Adresleri boşlukla veya yeni satırla ayırın. Desteklenen bir sitedeki profil, hesap olarak bağlanır. Diğer tüm sayfalar web sitesi olarak kaydedilir.",
+    "addressesHelp": "En fazla 100 adres yapıştırın. Adresleri boşlukla veya yeni satırla ayırın. Desteklenen bir sitedeki profil, hesap olarak bağlanır. Diğer sitelerdeki sayfalar web sitesi olarak kaydedilir.",
     "invalidDraft": "Taslağı kontrol edin. Bir seferde en fazla 100 adres girebilirsiniz. Her adres en fazla 2.048 karakter olabilir.",
     "selectProfile": "{{site}} sitesindeki {{account}} profilini seç",
     "accountLabel": "{{site}} / {{account}}",

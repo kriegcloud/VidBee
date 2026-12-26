@@ -16,7 +16,7 @@ const Id = S.NonEmptyString.check(S.isMaxLength(160)).pipe(
   $I.annoteSchema("Id", { description: "A bounded identifier for a local record or an opaque session token." })
 );
 const Locator = S.String.check(S.isMaxLength(2048)).pipe(
-  $I.annoteSchema("Locator", { description: "An account URL supplied for validation before linking." })
+  $I.annoteSchema("Locator", { description: "A web address, or the name of a site or an account." })
 );
 const Search = S.String.check(S.isMaxLength(256)).pipe(
   $I.annoteSchema("Search", { description: "A bounded label or search string for the party directory." })

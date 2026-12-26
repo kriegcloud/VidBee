@@ -3210,7 +3210,7 @@
     "savedProfiles": "Cerca nei profili salvati",
     "search": "Nome utente, sito o indirizzo",
     "addresses": "Profili e siti web",
-    "addressesHelp": "Incolla fino a 100 indirizzi, separati da spazi o a capo. Un profilo su un sito supportato viene collegato come account. Qualsiasi altra pagina viene salvata come sito web.",
+    "addressesHelp": "Incolla fino a 100 indirizzi, separati da spazi o a capo. Un profilo su un sito supportato viene collegato come account. Le pagine di altri siti vengono salvate come siti web.",
     "invalidDraft": "Controlla la bozza. Ogni gruppo può contenere fino a 100 voci, con un massimo di 2048 caratteri per indirizzo.",
     "selectProfile": "Seleziona il profilo {{account}} su {{site}}",
     "accountLabel": "{{site}} / {{account}}",
