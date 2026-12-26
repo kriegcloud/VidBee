@@ -18,6 +18,7 @@ import {
 import { join } from "node:path"
 import {
   buildFiles,
+  changedHashes,
   copyDatabase,
   DATABASES,
   hashBuild,
@@ -25,6 +26,7 @@ import {
   ROOT,
   readSchema,
   run,
+  same,
   sha256
 } from "./files.mjs"
 import { readStaged } from "./stage.mjs"
@@ -68,7 +70,6 @@ const refuseWhileRunning = (paths) => {
   }
 }
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const describe = ({ version, migrations }) => `schema ${version}, ${migrations} migrations`
 
 /** The databases the first start of the new build changes, compared with what the launch test saw. */
@@ -151,9 +152,9 @@ export const switchBuild = async (paths, { dryRun = false, allowUpgrade = false 
     return
   }
   const hashes = await hashBuild(files)
-  for (const [key, value] of Object.entries(hashes)) {
-    if (staged[key] !== value)
-      throw new Error(`${key} of ${staged.name} changed since it was staged, nothing was changed`)
+  const wrong = changedHashes(hashes, staged)
+  if (wrong.length > 0) {
+    throw new Error(`${wrong.join(", ")} of ${staged.name} changed since it was staged, nothing was changed`)
   }
   const desktop = readFileSync(paths.desktopFile, "utf8")
   const versionLine = /^X-AppImage-Version=.*$/m
