@@ -247,10 +247,11 @@ const getActiveMainWindow = (): BrowserWindow | null => {
 setupDesktopAuth(getActiveMainWindow)
 flushPrivilegedSchemes()
 
-const sendToRenderer = (channel: string, ...args: unknown[]): void => {
+/** Returns true once the window has the message. */
+const sendToRenderer = (channel: string, ...args: unknown[]): boolean => {
   const window = getActiveMainWindow()
   if (!window) {
-    return
+    return false
   }
   try {
     window.webContents.send(channel, ...args)
@@ -267,8 +268,10 @@ const sendToRenderer = (channel: string, ...args: unknown[]): void => {
     if (channel === 'subscriptions:updated' && Number.isSafeInteger(window.webContents.id)) {
       subscriptionApp.publishDesktopSubscriptionSnapshot(window.webContents.id, args[0])
     }
+    return true
   } catch (error) {
     log.warn('Failed to send message to renderer:', channel, error)
+    return false
   }
 }
 
@@ -571,9 +574,9 @@ const broadcastSubscriptions = (): void => {
     .then((snapshot) => {
       const list = JSON.stringify(snapshot)
       // Only a recent copy counts: later the window may have read a newer list by itself.
-      if (list !== sentSubscriptions.list || Date.now() - sentSubscriptions.at > 1000) {
+      const isNew = list !== sentSubscriptions.list || Date.now() - sentSubscriptions.at > 1000
+      if (isNew && sendToRenderer('subscriptions:updated', snapshot)) {
         sentSubscriptions = { list, at: Date.now() }
-        sendToRenderer('subscriptions:updated', snapshot)
       }
     })
     .catch((err) => log.warn('Failed to broadcast subscriptions:updated:', err))
@@ -708,7 +711,11 @@ export function createWindow(): void {
   mainWindow.webContents.on('did-finish-load', () => {
     isRendererUnresponsive = false
     void listDesktopSubscriptionsSnapshot()
-      .then((snapshot) => sendToRenderer('subscriptions:updated', snapshot))
+      .then((snapshot) => {
+        // This list may be older than the last one sent, so the next change must send its own.
+        sentSubscriptions = { list: '', at: 0 }
+        sendToRenderer('subscriptions:updated', snapshot)
+      })
       .catch((err) => log.warn('Failed to send initial subscriptions snapshot:', err))
 
     setTimeout(() => {

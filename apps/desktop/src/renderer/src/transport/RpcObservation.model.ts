@@ -73,7 +73,21 @@ const numericToken = (value: number) => (Object.is(value, -0) ? "-0" : value.toS
 // 440-KiB structured settings document; the byte account now also bounds nodes.
 const observationBytes = 64 * 1024 * 1024;
 const minimumNodeBytes = 32;
-const makeBudget = () => {
+/**
+ * Counts the nodes and the text of one observation against the depth and size that the wire form allows.
+ *
+ * **Example** (Count one short text)
+ *
+ * ```ts
+ * import { makeObservationBudget } from "./RpcObservation.model.js"
+ * export const fits = makeObservationBudget()(0, "hello".length * 6);
+ * fits // => true
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const makeObservationBudget = () => {
   let nodes = 0;
   let bytes = 0;
   return (depth: number, textBytes = 32) => {
@@ -91,7 +105,7 @@ const nodesAreTraced = Effect.zipWith(
 );
 /** The same rules, order and failures as `packCore`, without an Effect per node. */
 const packTree = (input: unknown): Result.Result<WireValue, DeliveryError> => {
-  const budget = makeBudget();
+  const budget = makeObservationBudget();
   const ancestors = A.empty<object>();
   let refusal = "";
   const refuse = (reason: string) => {
@@ -163,7 +177,7 @@ const packTree = (input: unknown): Result.Result<WireValue, DeliveryError> => {
 const packCore = Effect.fnUntraced(function* (input: unknown) {
   const selection = yield* Effect.serviceOption(RendererTraceSelection);
   const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
-  const budget = makeBudget();
+  const budget = makeObservationBudget();
   const visitCore = Effect.fnUntraced(function* (
     value: unknown,
     ancestors: ReadonlyArray<object>,
@@ -225,7 +239,7 @@ export const pack = Effect.fnUntraced(function* (input: unknown) {
 });
 /** The same rules, order and failures as `unpackCore`, without an Effect per node. */
 const unpackTree = (input: WireValue): Result.Result<unknown, DeliveryError> => {
-  const budget = makeBudget();
+  const budget = makeObservationBudget();
   let refusal: string | undefined;
   const refuse = (reason: string) => {
     refusal = reason;
@@ -288,7 +302,7 @@ const unpackTree = (input: WireValue): Result.Result<unknown, DeliveryError> => 
 const unpackCore = Effect.fnUntraced(function* (input: WireValue) {
   const selection = yield* Effect.serviceOption(RendererTraceSelection);
   const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
-  const budget = makeBudget();
+  const budget = makeObservationBudget();
   const visitCore = Effect.fnUntraced(function* (
     node: WireValue,
     depth: number
@@ -347,7 +361,7 @@ export const unpack = Effect.fnUntraced(function* (input: WireValue) {
   return yield* tracePolicy === "Foundation" ? unpackNamed(input) : unpackCore(input);
 });
 // The same check as the `WireValue` union, as one walk. Deeper trees than
-// `makeBudget` allows are refused here already.
+// `makeObservationBudget` allows are refused here already.
 const isWireTree = (input: unknown, depth = 0): input is WireValue => {
   if (depth > 64 || !P.isObject(input)) return false;
   const { t: tag, v: value } = input;

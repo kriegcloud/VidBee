@@ -1009,7 +1009,8 @@ const probeAnswer = (rows, format = {}) =>
         }
       })
   })
-const cuesHead = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x1c, 0x53, 0xbb, 0x6b])
+// A whole segment of four bytes, which names a Cues index.
+const cuesHead = Buffer.from([0x18, 0x53, 0x80, 0x67, 0x84, 0x1c, 0x53, 0xbb, 0x6b])
 
 const playableLoader = (platform, script, trace, host = {}) => {
   const exists = host.exists ?? (() => false)
@@ -1035,6 +1036,7 @@ const playableLoader = (platform, script, trace, host = {}) => {
         return {
           closeSync() {},
           existsSync: (filePath) => exists(filePath),
+          fstatSync: () => stat(),
           mkdirSync: (directory, options) => {
             trace.push(['mkdir', directory, options])
           },
@@ -1176,7 +1178,7 @@ test('playable prepare matches probe argv, stderr, pixfmt, webm and win32 codecs
     '-v',
     'error',
     '-show_entries',
-    'format=format_name,duration:stream=codec_type,codec_name,pix_fmt:stream_disposition=default,attached_pic',
+    'format=format_name,duration,start_time:stream=codec_type,codec_name,pix_fmt,start_time:stream_disposition=default,attached_pic',
     '-of',
     'json',
     '/library/clip.mkv'

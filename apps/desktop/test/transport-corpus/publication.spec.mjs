@@ -136,3 +136,20 @@ it('still ends the stream for a bad value, a too large event and too many waitin
   const large = 'x'.repeat(9 * 1024 * 1024)
   assert.deepEqual(await deliver([large, large, large]), ['StreamOverflow'])
 })
+
+it('refuses text that the wire form has no room for', () => {
+  const account = makeRetentionLedger().forWindow('w')
+  const room = Math.floor((64 * 1024 * 1024) / 6)
+  const outcomes = ['x'.repeat(room), { ['k'.repeat(room)]: 1 }, ['x'.repeat(room - 100)]].map(
+    (value) => {
+      const expected = Exit.isSuccess(Effect.runSyncExit(Reference.pack(value)))
+      const actual = snapshotPublication({ value, account })
+      assert.equal(Result.isSuccess(actual), expected)
+      if (expected) {
+        actual.success.release()
+      }
+      return expected
+    }
+  )
+  assert.deepEqual(outcomes, [false, false, true])
+})

@@ -5,6 +5,7 @@ import * as P from "effect/Predicate";
 import * as Result from "effect/Result";
 import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import { measureValue } from "../../renderer/src/transport/ElectronRpc.model.js";
+import { makeObservationBudget } from "../../renderer/src/transport/RpcObservation.model.js";
 import type { RetentionAccount } from "../../renderer/src/transport/ElectronRpc.model.js";
 
 /**
@@ -42,14 +43,16 @@ export const publishRecipient = Effect.fn("Publication.recipient")(function* <A>
 const publicationBytes = 64 * 1024 * 1024;
 // The same rules as `pack` followed by `unpack`, as one walk without the wire form.
 const frozenCopy = (input: unknown): O.Option<unknown> => {
+  const budget = makeObservationBudget();
   const ancestors = A.empty<object>();
   let refused = false;
   const refuse = () => {
     refused = true;
   };
   const visit = (value: unknown, depth: number): unknown => {
-    if (depth > 64) return refuse();
-    if (value === undefined || value === null || P.isString(value) || P.isBoolean(value)) return value;
+    if (!budget(depth)) return refuse();
+    if (P.isString(value)) return budget(depth, value.length * 6) ? value : refuse();
+    if (value === undefined || value === null || P.isBoolean(value)) return value;
     if (P.isNumber(value) || P.isBigInt(value)) return value;
     if (!P.isObjectOrArray(value) || ancestors.includes(value)) return refuse();
     const isArray = A.isArray(value);
@@ -67,6 +70,7 @@ const frozenCopy = (input: unknown): O.Option<unknown> => {
       const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
       if (!P.isString(key) || descriptor === undefined || !("value" in descriptor) || descriptor.enumerable !== true)
         return refuse();
+      if (!isArray && !budget(depth, key.length * 6)) return refuse();
       const child = visit(descriptor.value, depth + 1);
       if (refused) return undefined;
       if (isArray) items.push(child);

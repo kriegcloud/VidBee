@@ -339,6 +339,15 @@ export interface RetentionAccount {
 // loops below read the UTF-8 bytes in parts from one reused buffer.
 const encoder = new TextEncoder();
 const encoded = new Uint8Array(16 * 1024);
+// A UTF-16 unit takes at most three bytes, so a part of this length always fits.
+const partUnits = Math.floor(encoded.length / 3);
+// Chromium copies the whole source for each call, so it gets one part and never the rest of the text.
+const encodePart = (text: string, start: number) => {
+  const end = start + partUnits;
+  // A pair cut in two would count as two broken characters, so its first half waits for the next part.
+  const cutsPair = end < text.length && O.exists(Str.charCodeAt(text, end - 1), (code) => code >> 10 === 0x36);
+  return encoder.encodeInto(Str.slice(start, cutsPair ? end - 1 : end)(text), encoded);
+};
 
 /**
  * Measures UTF-8 bytes, UTF-16 storage and JSON structural cost directly from a string before parsing or allocating an encoded byte buffer.
@@ -361,7 +370,7 @@ export const measureFrame = (text: string) => {
   let quoted = false;
   let escaped = false;
   for (let start = 0; start < text.length; ) {
-    const { read, written } = encoder.encodeInto(Str.slice(start)(text), encoded);
+    const { read, written } = encodePart(text, start);
     start += read;
     utf8 += written;
     for (let index = 0; index < written; index++) {
@@ -536,7 +545,7 @@ const measureText = (text: string) => {
   let utf8 = 0;
   let suspect = false;
   for (let start = 0; start < text.length; ) {
-    const { read, written } = encoder.encodeInto(Str.slice(start)(text), encoded);
+    const { read, written } = encodePart(text, start);
     start += read;
     utf8 += written;
     for (let index = 0; index < written; index++) {

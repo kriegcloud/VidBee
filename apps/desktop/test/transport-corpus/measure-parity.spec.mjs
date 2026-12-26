@@ -53,3 +53,27 @@ it('stops at the same depth and size as before', () => {
   assert(measured.includes(undefined))
   assert(measured.some((size) => size !== undefined))
 })
+
+it('measures a long text in short parts and never cuts a character', () => {
+  // Chromium copies the whole source of each call, which Node does not show in its timing.
+  const original = TextEncoder.prototype.encodeInto
+  let longest = 0
+  TextEncoder.prototype.encodeInto = function (source, target) {
+    longest = Math.max(longest, source.length)
+    return original.call(this, source, target)
+  }
+  try {
+    const limit = Math.floor((16 * 1024) / 3)
+    const parts = ['a', '\u4e2d', '\u{1f600}', '"\u{1f600}\\', '\ud83d', '\ude00\ud83d']
+    for (const part of parts) {
+      for (let before = limit - 3; before <= limit + 1; before++) {
+        const long = '\u00e9'.repeat(before) + part.repeat(limit)
+        assert.deepEqual(measureFrame(long), Reference.measureFrame(long))
+        assert.equal(measureValue(long), Reference.measureValue(long))
+      }
+    }
+    assert(longest > 0 && longest <= limit)
+  } finally {
+    TextEncoder.prototype.encodeInto = original
+  }
+})

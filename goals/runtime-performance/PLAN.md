@@ -18,7 +18,7 @@ Each lane owns its files, works on its own branch and is merged into `t3/runtime
 | 6 | Parties screens and tile pictures | doing |
 | 7 | Downloads screens | done |
 | 8 | Download queue, profile maps and process log | doing |
-| 9 | Messages between main process and window | doing |
+| 9 | Messages between main process and window | done |
 | 10 | Transcripts, chats and AI settings | doing |
 | 11 | Transcript, chat and subscription screens | doing |
 | 12 | Converted videos, posters and temporary files | done |

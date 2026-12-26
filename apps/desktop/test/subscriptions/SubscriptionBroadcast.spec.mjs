@@ -8,7 +8,7 @@ const start = () => {
   const source = readFileSync(new URL("../../src/main/index.ts", import.meta.url), "utf8");
   const from = source.indexOf("let listingSubscriptions");
   const part = source.slice(from, source.indexOf("/**", from));
-  const host = { now: 10_000, reads: [], sent: [], events: 0, warnings: 0 };
+  const host = { now: 10_000, reads: [], sent: [], events: 0, warnings: 0, window: true };
   new Function(
     "getDesktopSubscriptions",
     "listDesktopSubscriptionsSnapshot",
@@ -27,7 +27,7 @@ const start = () => {
     () => {
       host.events++;
     },
-    (_channel, snapshot) => host.sent.push(snapshot),
+    (_channel, snapshot) => host.window && host.sent.push(snapshot) > 0,
     {
       warn: () => {
         host.warnings++;
@@ -80,4 +80,16 @@ it("still sends the last state after a failed read", async () => {
   assert.deepEqual(host.sent, [[{ id: "a" }]]);
   host.change();
   assert.equal(host.reads.length, 1);
+});
+
+it("sends an unchanged list again when no window got it before", async () => {
+  const host = start();
+  host.window = false;
+  host.change();
+  await host.finish([{ id: "a" }]);
+  assert.equal(host.sent.length, 0);
+  host.window = true;
+  host.change();
+  await host.finish([{ id: "a" }]);
+  assert.deepEqual(host.sent, [[{ id: "a" }]]);
 });
