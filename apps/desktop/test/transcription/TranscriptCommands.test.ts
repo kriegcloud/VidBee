@@ -1,13 +1,20 @@
 import { expect, it } from "@effect/vitest";
 import { Task } from "@vidbee/task-queue/Task.model";
+import * as A from "effect/Array";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as S from "effect/Schema";
+import { TranscriptContent, TranscriptHost } from "../../src/main/lib/DesktopTranscript.service.js";
 import {
   makeTranscriptCommands,
   makeTranscriptImporter,
   makeTranscriptLifecycle,
   OnForcedTranscriptRetry,
+  projectTranscriptDetail,
+  withTranscriptContent,
 } from "../../src/main/lib/TranscriptHost.layer.js";
+import { listRecordFromHead } from "../../src/main/lib/transcript-list-snapshot.js";
 import { Detail, ImportResult } from "../../src/shared/Transcript.model.js";
 import type { TaskCreationMetadata } from "@vidbee/task-queue/Task.model";
 import type { EnqueueTranscriptionInput } from "@vidbee/transcription/Enqueue.model";
@@ -294,5 +301,96 @@ it.effect("publishes only after local import finishes and follows the returned r
       ["snapshot", "first"],
       ["publish", "first"],
     ]);
+  })
+);
+
+it.effect("publishes the same library update without loading segments unless a skill may need them", () =>
+  Effect.gen(function* () {
+    const head = {
+      id: "transcript",
+      downloadTaskId: "media",
+      transcriptionTaskId: "task",
+      resultKind: "transcript",
+      modelVersion: "fixture",
+      asrTier: null,
+      language: "en",
+      sourceFilePath: "/fixture/media",
+      sourceKind: "asr" as const,
+      supersededAt: null,
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const segment = {
+      id: "segment",
+      speakerId: null,
+      startMs: 0,
+      endMs: 1,
+      text: "text",
+      words: [],
+      confidence: null,
+      sortIndex: 0,
+    };
+    const loaded: string[] = [];
+    const published: Detail[] = [];
+    let selected: typeof head | null = head;
+    let needed = false;
+    const services = yield* Layer.build(
+      Layer.mergeAll(
+        Layer.mock(TranscriptHost, {
+          broadcastTranscript: (snapshot) =>
+            Effect.sync(() => {
+              published.push(snapshot);
+            }),
+        }),
+        Layer.mock(TranscriptContent, {
+          getById: (id) =>
+            Effect.sync(() => {
+              loaded.push(id);
+              return { ...head, speakers: [], segments: [segment] };
+            }),
+        })
+      )
+    );
+    const host = withTranscriptContent({
+      host: Context.get(services, TranscriptHost),
+      content: Effect.succeed(Context.get(services, TranscriptContent)),
+      readView: () =>
+        Effect.succeed({
+          active: undefined,
+          download: item,
+          downloadTaskId: "media",
+          latest: selected,
+          selected,
+          sourceFilePath: "/fixture/media",
+          sources: [],
+          task: undefined,
+          title: "Fixture",
+        }),
+      project: (view, record) => Effect.succeed(Detail.make(projectTranscriptDetail({ view, record, partial: null }))),
+      projectCues: () => expect.unreachable("cues"),
+      scanSidecars: () => Effect.succeed([]),
+      skillsNeedText: (id, kind) => {
+        expect([id, kind]).toEqual(["media", "transcript"]);
+        return Effect.succeed(needed);
+      },
+      originalStoreFailure: (cause) => cause,
+    });
+    yield* host.broadcastTranscriptForDownload("media");
+    expect(loaded).toEqual([]);
+    needed = true;
+    yield* host.broadcastTranscriptForDownload("media");
+    expect(loaded).toEqual(["transcript"]);
+    expect(published[1]?.record?.segments).toHaveLength(1);
+    expect(published[0]?.transcriptId).toBe("transcript");
+    // The window gets the record without its segments and speakers.
+    const [light, full] = A.map(published, (snapshot) => ({
+      ...snapshot,
+      record: listRecordFromHead(snapshot.record),
+    }));
+    expect(light).toEqual(full);
+    selected = null;
+    yield* host.broadcastTranscriptForDownload("media");
+    expect(published[2]?.record).toBeNull();
+    expect(loaded).toEqual(["transcript"]);
   })
 );
