@@ -61,6 +61,7 @@ import {
 } from '../../../../compatibility/shared/utils/download-file'
 import { useCachedThumbnail } from '../../hooks/use-cached-thumbnail'
 import type { DownloadSelectionModifiers } from '../../hooks/use-download-selection'
+import { useKeptFocus } from '../../hooks/use-kept-focus'
 import { useRowThumbnail } from '../../hooks/use-row-thumbnail'
 import { useVideoHeight } from '../../hooks/use-video-height'
 import { isPausedRecord } from '../../lib/DownloadNotices.model'
@@ -197,6 +198,7 @@ export function DownloadItem({
   onToggleSelect
 }: DownloadItemProps) {
   const { t, i18n } = useTranslation()
+  const keptFocus = useKeptFocus()
   const appInfo = useAppInfo()
   const settings = useAtomValue(settingsAtom)
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
@@ -1145,6 +1147,7 @@ export function DownloadItem({
                       ? 'hidden'
                       : 'pointer-events-auto relative z-20 flex shrink-0 items-center justify-end gap-0.5 text-muted-foreground'
                   }
+                  {...keptFocus.watch}
                 >
                   {!isImage && transcriptListState === 'failed' ? (
                     <Tooltip>
@@ -1275,6 +1278,7 @@ export function DownloadItem({
                         aria-label={t('history.moreActions')}
                         className="h-8 w-8 shrink-0 rounded-full"
                         onClick={openContextMenuFromClick}
+                        ref={keptFocus.staying}
                         size="icon"
                         variant="ghost"
                       >

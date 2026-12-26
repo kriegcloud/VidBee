@@ -65,25 +65,26 @@ const mountRow = async (
 const mountList = async (
   records: readonly Row[],
   seed: Record<string, unknown>,
-  drive: (document: Document) => Promise<void>
-) =>
-  (
-    await mountBundledStrict(
-      await listBundle,
-      "UnifiedDownloadHistory",
-      {},
-      createParitySandbox({
-        settings,
-        records,
-        recordMap: new Map(records.map((record) => [`${record.entryType}:${record.id}`, record])),
-        historyRecords: records.filter((record) => record.entryType === "history"),
-        activeRecords: records.filter((record) => record.entryType !== "history"),
-        ...seed,
-      }),
-      drive,
-      listEntry
-    )
-  ).trace;
+  drive: (document: Document, sandbox: ParitySandbox) => Promise<void>
+) => {
+  const sandbox = createParitySandbox({
+    settings,
+    records,
+    recordMap: new Map(records.map((record) => [`${record.entryType}:${record.id}`, record])),
+    historyRecords: records.filter((record) => record.entryType === "history"),
+    activeRecords: records.filter((record) => record.entryType !== "history"),
+    ...seed,
+  });
+  const { trace } = await mountBundledStrict(
+    await listBundle,
+    "UnifiedDownloadHistory",
+    {},
+    sandbox,
+    (document) => drive(document, sandbox),
+    listEntry
+  );
+  return trace;
+};
 
 it("a confirmed missing file is named in the row, cannot be played and can be downloaded again", async () => {
   const trace = await mountRow(
@@ -167,6 +168,63 @@ it("the log of a failed run is read again after a retry, and a failed read is tr
     }
   );
   assert.ok(events(trace, "log-error").length > 0, "the failed read is logged");
+}, 180_000);
+
+it("the row keeps the focus when the button that has it disappears", async () => {
+  await mountRow(
+    item("broken", { status: "error", error: "exit code 1" }),
+    { results: { "download.retryDownload": true } },
+    async (document, sandbox) => {
+      const action = (label: string) => document.querySelector<HTMLElement>(`button[aria-label="${label}"]`);
+      const publish = sandbox.setLivePatches;
+      assert.ok(publish);
+      await settle(() => {
+        action("download.retry")?.focus();
+        action("download.retry")?.click();
+      });
+      await settle(() => publish(new Map([["broken", { status: "downloading" }]])));
+      assert.equal(action("download.retry"), null);
+      assert.equal(document.activeElement, action("history.moreActions"));
+
+      // A focus elsewhere stays where it is.
+      const outside = document.body.appendChild(document.createElement("input"));
+      await settle(() => publish(new Map()));
+      await settle(() => {
+        action("download.retry")?.focus();
+        outside.focus();
+      });
+      await settle(() => publish(new Map([["broken", { status: "downloading" }]])));
+      assert.equal(document.activeElement, outside);
+      outside.remove();
+    }
+  );
+}, 180_000);
+
+it("a playlist keeps the focus when its retry button disappears", async () => {
+  const lesson = (id: string, extra: Record<string, unknown>) =>
+    item(id, { playlistId: "lessons", playlistTitle: "Lessons", ...extra });
+  const failed = { status: "error", error: "exit code 1" };
+  await mountList(
+    [lesson("one", failed), lesson("two", failed)],
+    { results: { "download.retryDownload": true } },
+    async (document, sandbox) => {
+      const retry = () => document.querySelector<HTMLElement>('button[title^="playlist.groupRetryFailed"]');
+      // The header offers the retry once the notice about the same failures is gone.
+      await settle(() => withText(document, "button", "downloadNotice.dismiss").click());
+      await settle(() => {
+        retry()?.focus();
+        retry()?.click();
+      });
+      assert.equal(document.activeElement, retry());
+      assert.ok(retry());
+      const running = { entryType: "active", status: "downloading" };
+      const publish = sandbox.setRecords;
+      assert.ok(publish);
+      await settle(() => publish([lesson("one", running), lesson("two", running)]));
+      assert.equal(retry(), null);
+      assert.match(document.activeElement?.getAttribute("aria-label") ?? "", /^playlist\.group\w+: Lessons$/);
+    }
+  );
 }, 180_000);
 
 it("cancel, pause and resume say when they fail or change nothing", async () => {

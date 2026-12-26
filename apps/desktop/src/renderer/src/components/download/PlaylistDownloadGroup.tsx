@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Play, RotateCw, Trash2 } from 'lucide-react'
 import { Fragment, type MouseEvent, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useGroupNotices, useResumeNotices } from '../../hooks/use-download-notices'
+import { useKeptFocus } from '../../hooks/use-kept-focus'
 import { downloadLivePatchesAtom } from '../../store/download-live-patch'
 import type { DownloadRecord } from '../../store/downloads'
 import { Button } from '../ui/button'
@@ -52,6 +53,7 @@ export function PlaylistDownloadGroup({
   isPlaylist = true
 }: PlaylistDownloadGroupProps) {
   const { t } = useTranslation()
+  const keptFocus = useKeptFocus()
   const { uncovered, waiting } = useGroupNotices(records)
   const resume = useResumeNotices()
   const retryLabel = t('playlist.groupRetryFailed', { count: uncovered.length })
@@ -108,12 +110,13 @@ export function PlaylistDownloadGroup({
 
   return (
     <div className="mx-6 rounded-md bg-muted/30">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2" {...keptFocus.watch}>
         <button
           aria-expanded={expanded}
           aria-label={`${toggleLabel}: ${displayTitle}`}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 px-3 transition-colors hover:bg-muted/40 active:bg-muted/60"
           onClick={onToggle}
+          ref={keptFocus.staying}
           title={toggleLabel}
           type="button"
         >

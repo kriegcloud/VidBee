@@ -2804,6 +2804,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-kept-focus.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-local-poster.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",

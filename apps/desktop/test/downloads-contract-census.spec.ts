@@ -1382,7 +1382,9 @@ const shiftReviewSite = shiftSite([
   [mappingDialogSite, 65, 354, -4],
   [mappingDialogSite, 355, 404, -1],
   [mappingDialogSite, 405, 99_999, 2],
-  [`${rendererRoot}components/download/DownloadItem.tsx`, 651, 99_999, 5],
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 1, 650, 2],
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 651, 99_999, 7],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 1, 99_999, 2],
   [pageSite, 453, 99_999, 11],
 ]);
 const shiftFailureNoticeSite = (site: CensusAnchor) =>
