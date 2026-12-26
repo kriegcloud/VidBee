@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
@@ -155,6 +155,23 @@ export default defineConfig(({ mode }) => {
                 fileName: `${name}.js`,
                 source: result.outputFiles[0].contents
               })
+            }
+          }
+        },
+        {
+          // @vidbee/i18n reads every language but English from this folder on first use.
+          name: 'emit-locale-files',
+          generateBundle() {
+            const locales = resolve(import.meta.dirname, '../../packages/i18n/src/locales')
+            for (const file of readdirSync(locales)) {
+              if (file !== 'en.json') {
+                const texts = JSON.parse(readFileSync(join(locales, file), 'utf8'))
+                this.emitFile({
+                  type: 'asset',
+                  fileName: `locales/${file}`,
+                  source: JSON.stringify(texts)
+                })
+              }
             }
           }
         },

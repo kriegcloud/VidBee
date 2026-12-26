@@ -20400,6 +20400,13 @@
       "executable": true
     },
     {
+      "file": "packages/i18n/test/LazyResources.test.ts",
+      "package": "@vidbee/i18n",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
       "file": "packages/i18n/test/Settled.driver.ts",
       "package": "@vidbee/i18n",
       "classification": "active",
