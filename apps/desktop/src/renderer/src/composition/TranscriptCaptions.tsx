@@ -41,7 +41,10 @@ import { formatClock } from '@renderer/lib/format-clock'
 import { plainTranslate } from '@renderer/lib/plain-translate'
 import { transcriptActions } from '@renderer/lib/transcript-routes'
 import { cn } from '@renderer/lib/utils'
-import { transcriptBilingualPreferencesAtom } from '@renderer/store/transcript-reading'
+import {
+  transcriptBilingualPreferencesAtom,
+  transcriptCaptionDraftsAtom
+} from '@renderer/store/transcript-reading'
 import {
   ThinkingStep,
   ThinkingSteps,
@@ -117,5 +120,6 @@ export const TranscriptCaptionsPane = makeTranscriptCaptionsPane({
   toast,
   transcriptStreamingPorts,
   useBilingualPreferences: () => useAtom(transcriptBilingualPreferencesAtom),
+  useCaptionDrafts: () => useAtom(transcriptCaptionDraftsAtom),
   copy: (text) => request(() => navigator.clipboard.writeText(text))
 })

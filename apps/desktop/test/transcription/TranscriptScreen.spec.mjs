@@ -71,9 +71,11 @@ it.live(
         vi.stubGlobal('getUser', () => Promise.resolve({ id: 'account' }))
         const boundary = '@renderer/composition/TranscriptCaptions'
         const conversationBoundary = '@renderer/composition/TranscriptConversation'
+        // The content of another tab in the side panel, instead of the captions.
+        let activePrompt = null
         vi.doMock(conversationBoundary, () => ({
           useTranscriptConversation: () => ({
-            activePrompt: null,
+            activePrompt,
             tabs: null,
             history: null,
             onTranslate: () => {}
@@ -531,25 +533,83 @@ it.live(
         yield* until(() => count('Transcript.UpdateSegment', 3), 'third edit dispatched')
         refuse('Transcript.UpdateSegment', 2)
         yield* until(() => editor()?.disabled === false, 'caption editor open after a failure')
+        // Whatever takes the focus from the editor tries the save again.
+        const retryFails = Effect.fnUntraced(function* (total) {
+          yield* until(() => count('Transcript.UpdateSegment', total), 'edit tried again')
+          refuse('Transcript.UpdateSegment', total - 1)
+          yield* until(() => editor()?.disabled === false, 'editor open after another failure')
+        })
         for (const [index, label] of [
           en.transcript.captionEdit,
           en.transcript.captionInsertAfter
         ].entries()) {
-          // The menu takes the focus, which tries the save again.
-          const retryFails = Effect.gen(function* () {
-            yield* until(() => count('Transcript.UpdateSegment', index + 4), 'edit tried again')
-            refuse('Transcript.UpdateSegment', index + 3)
-            yield* until(() => editor()?.disabled === false, 'editor open after another failure')
-          })
-          yield* chooseInMenu('s1', label, retryFails)
+          yield* chooseInMenu('s1', label, retryFails(index + 4))
           expect(row('s').contains(editor())).toBe(true)
           expect(editor().value).toBe('Unsaved caption edit')
           expect(document.activeElement).toBe(editor())
         }
         expect(sent('Transcript.InsertSegment')).toBe(0)
+        const unsaved = () => {
+          expect(row('s').contains(editor())).toBe(true)
+          expect(editor().value).toBe('Unsaved caption edit')
+          expect(editor().getAttribute('aria-invalid')).toBe('true')
+        }
+        // Escape closes the menu only.
+        row('s1').dispatchEvent(
+          new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+        )
+        yield* until(() => menu()?.contains(document.activeElement) === true, 'menu for Escape')
+        yield* retryFails(6)
+        document.activeElement.dispatchEvent(
+          new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        )
+        yield* until(() => menu() === null, 'menu closed by Escape')
+        yield* tick
+        unsaved()
+        // The question before a delete has the focus, not the editor behind it.
+        yield* chooseInMenu('s1', en.transcript.captionDelete, retryFails(7))
+        const question = () =>
+          document.querySelector('[data-testid="transcript-caption-delete-dialog"]')
+        yield* until(() => question() !== null, 'question before the delete')
+        yield* until(
+          () => question().contains(document.activeElement),
+          'focus in the question before the delete'
+        )
+        document.querySelector('[data-testid="transcript-caption-delete-cancel"]').click()
+        yield* until(() => question() === null, 'question closed')
+        unsaved()
+        // A search keeps the text and the focus where the user types.
+        editor().focus()
+        const search = host.querySelector('[data-testid="transcript-search"]')
+        search.focus()
+        yield* retryFails(8)
+        const searchFor = (text) => {
+          Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(
+            search,
+            text
+          )
+          search.dispatchEvent(new window.Event('input', { bubbles: true }))
+        }
+        searchFor('Fresh')
+        yield* until(() => row('s1') === null, 'only the found line')
+        yield* tick
+        unsaved()
+        expect(document.activeElement).toBe(search)
+        searchFor('')
+        yield* until(() => row('s1') !== null, 'every line again')
+        unsaved()
+        // Another tab of the side panel takes the place of the captions.
+        activePrompt = createElement('p', null, 'Other tab')
+        turnSplit()
+        yield* until(() => editor() === null, 'captions gone with their tab')
+        activePrompt = null
+        turnSplit()
+        yield* until(() => editor() !== null, 'captions back')
+        unsaved()
+        expect(sent('Transcript.UpdateSegment')).toBe(8)
         press('Escape')
         yield* until(() => editor() === null, 'failed edit dropped by Escape')
-        expect(sent('Transcript.UpdateSegment')).toBe(5)
+        expect(sent('Transcript.UpdateSegment')).toBe(8)
 
         // Escape removes a new line that is still empty. When that fails, the editor stays usable.
         yield* chooseInMenu('s1', en.transcript.captionInsertAfter)

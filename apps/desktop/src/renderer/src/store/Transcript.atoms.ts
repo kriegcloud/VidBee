@@ -5,7 +5,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { stripTranscriptMapSnapshot } from "../lib/transcript-detail-merge.js";
 import { transcriptModelPrep } from "./TranscriptModels.atoms.js";
 import { transcriptPromptHandoff } from "./TranscriptPromptTab.atoms.js";
-import { transcriptReading } from "./TranscriptReading.atoms.js";
+import { transcriptCaptionDrafts, transcriptReading } from "./TranscriptReading.atoms.js";
 import type { TranscriptListState, TranscriptSnapshotView } from "./TranscriptLibrary.model.js";
 
 /** Transcript view state read through the visible document's registry.
@@ -27,6 +27,7 @@ export const transcriptAtoms = {
   map: Atom.make<Record<string, TranscriptSnapshotView>>({}).pipe(Atom.keepAlive),
   modelPrep: transcriptModelPrep,
   reading: transcriptReading,
+  captionDrafts: transcriptCaptionDrafts,
   promptHandoff: transcriptPromptHandoff,
 };
 
