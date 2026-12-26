@@ -11,7 +11,7 @@ import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import { sameToken } from "../../renderer/src/transport/DocumentDelivery.model.js";
-import { makeRetentionLedger, measureValue } from "../../renderer/src/transport/ElectronRpc.model.js";
+import { makeRetentionLedger } from "../../renderer/src/transport/ElectronRpc.model.js";
 import { RendererTraceSelection } from "../../shared/RendererTracePolicy.service.js";
 import { snapshotPublication } from "./Publication.service.js";
 import { exactFamilySelection } from "./RegistrationPolicy.model.js";
@@ -243,26 +243,14 @@ export const makeSubscriptions = ({
           (value) => {
             if (!sub.active || overflow) return;
             const captureAttempt = Result.try({
-              try: () => {
-                const estimate = measureValue(value);
-                const staging = account.reserve(
-                  estimate === undefined ? 64 * 1024 * 1024 : Math.min(64 * 1024 * 1024, estimate * 4 + 4096)
-                );
-                if (staging === undefined) return Result.fail(failure("Capacity"));
-                const projected = Result.try({
-                  try: () => snapshotPublication({ value: snapshot(value).value, account, staging }),
-                  catch: () => failure("ObservationEncodingFailed"),
-                });
-                if (Result.isFailure(projected)) staging.release();
-                return Result.isFailure(projected) ? Result.fail(projected.failure) : projected.success;
-              },
+              try: () => snapshotPublication({ value: snapshot(value).value, account }),
               catch: () => failure("ObservationEncodingFailed"),
             });
             const captured = Result.isFailure(captureAttempt)
               ? Result.fail(captureAttempt.failure)
               : captureAttempt.success;
             if (Result.isFailure(captured)) {
-              terminate(captured.failure.reason);
+              terminate(captured.failure.reason === "ObservationCapacity" ? "Capacity" : captured.failure.reason);
               return;
             }
             const retained = captured.success;

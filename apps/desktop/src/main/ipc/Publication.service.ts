@@ -1,16 +1,11 @@
-import { $DesktopId } from "@vidbee/identity/packages";
+import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as O from "effect/Option";
 import * as P from "effect/Predicate";
 import * as Result from "effect/Result";
-import * as RpcSerialization from "effect/rpc/RpcSerialization";
-import * as S from "effect/Schema";
 import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import { measureValue } from "../../renderer/src/transport/ElectronRpc.model.js";
-import { sameObservation } from "../../renderer/src/transport/RpcCensus.model.js";
-import { ObservedValue } from "../../renderer/src/transport/RpcObservation.model.js";
-import type { RetentionAccount, RetentionLease } from "../../renderer/src/transport/ElectronRpc.model.js";
-
-const $TransportId = $DesktopId.create("main/ipc/Publication.service");
+import type { RetentionAccount } from "../../renderer/src/transport/ElectronRpc.model.js";
 
 /**
  * Runs one source-owned recipient step, preserving legacy listener order and isolating migrated delivery and reporting failures so later legacy recipients still run.
@@ -42,6 +37,49 @@ export const publishRecipient = Effect.fn("Publication.recipient")(function* <A>
     );
 });
 
+// The most one event may charge. The charge is the size of the native copy, because
+// the tagged wire form needs several times more and only exists while it is sent.
+const publicationBytes = 64 * 1024 * 1024;
+// The same rules as `pack` followed by `unpack`, as one walk without the wire form.
+const frozenCopy = (input: unknown): O.Option<unknown> => {
+  const ancestors = A.empty<object>();
+  let refused = false;
+  const refuse = () => {
+    refused = true;
+  };
+  const visit = (value: unknown, depth: number): unknown => {
+    if (depth > 64) return refuse();
+    if (value === undefined || value === null || P.isString(value) || P.isBoolean(value)) return value;
+    if (P.isNumber(value) || P.isBigInt(value)) return value;
+    if (!P.isObjectOrArray(value) || ancestors.includes(value)) return refuse();
+    const isArray = A.isArray(value);
+    const prototype: unknown = Reflect.getPrototypeOf(value);
+    if (!isArray && prototype !== null && prototype !== Object.prototype) return refuse();
+    const keys = Reflect.ownKeys(value);
+    if (isArray && keys.length !== value.length + 1) return refuse();
+    ancestors.push(value);
+    const items: Array<unknown> = [];
+    const target: Record<string, unknown> = {};
+    for (const key of keys) {
+      if (isArray && key === "length") continue;
+      // A gap and an extra property together keep the number of keys.
+      if (isArray && key !== `${items.length}`) return refuse();
+      const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+      if (!P.isString(key) || descriptor === undefined || !("value" in descriptor) || descriptor.enumerable !== true)
+        return refuse();
+      const child = visit(descriptor.value, depth + 1);
+      if (refused) return undefined;
+      if (isArray) items.push(child);
+      else if (key === "__proto__") Reflect.defineProperty(target, key, { value: child, enumerable: true });
+      else target[key] = child;
+    }
+    ancestors.pop();
+    return Object.freeze(isArray ? items : target);
+  };
+  const copy = visit(input, 0);
+  return refused ? O.none() : O.some(copy);
+};
+
 /**
  * Captures an immutable, observation-preserving publication at the existing source send point; the returned release callback owns the snapshot charge until delivery or discard.
  *
@@ -60,51 +98,20 @@ export const publishRecipient = Effect.fn("Publication.recipient")(function* <A>
 export const snapshotPublication = <A>({
   value,
   account,
-  staging,
 }: {
   readonly value: A;
   readonly account: RetentionAccount;
-  readonly staging?: RetentionLease;
 }) => {
-  const estimated = measureValue(value);
-  const retained =
-    staging ??
-    account.reserve(estimated === undefined ? 64 * 1024 * 1024 : Math.min(64 * 1024 * 1024, estimated * 4 + 4096));
+  const bytes = measureValue(value);
+  if (bytes === undefined || bytes > publicationBytes) return Result.fail(failure("ObservationEncodingFailed"));
+  const retained = account.reserve(bytes);
   if (retained === undefined) return Result.fail(failure("ObservationCapacity"));
-  const codec = RpcSerialization.json
-    .codecFor(ObservedValue)
-    .pipe($TransportId.annoteSchema("codec", { description: "codec boundary in the desktop transport contract." }));
-  const freeze = (value: unknown): void => {
-    if (!P.isObjectOrArray(value)) return;
-    for (const key of Reflect.ownKeys(value)) {
-      const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
-      if (descriptor !== undefined && "value" in descriptor) {
-        const child: unknown = descriptor.value;
-        freeze(child);
-        Reflect.defineProperty(value, key, { ...descriptor, writable: false, configurable: false });
-      }
-    }
-    Reflect.preventExtensions(value);
-  };
-  const result = S.encodeUnknownResult(codec)(value).pipe(
-    Result.flatMap((wire) => S.decodeUnknownResult(codec)(wire).pipe(Result.map((copy) => ({ wire, copy })))),
-    Result.flatMap(({ wire, copy }) => {
-      const bytes = measureValue(wire);
-      if (bytes === undefined || bytes > retained.bytes()) return Result.fail(failure("ObservationCapacity"));
-      const checked = S.decodeUnknownResult(
-        S.declare((copy: unknown): copy is A => sameObservation({ left: value, right: copy }))
-      )(copy);
-      return checked.pipe(
-        Result.mapError(() => failure("ObservationEncodingFailed")),
-        Result.map((copy) => {
-          freeze(copy);
-          retained.resize(bytes);
-          return { value: copy, bytes, release: retained.release };
-        })
-      );
-    }),
-    Result.mapError(() => failure("ObservationEncodingFailed"))
-  );
-  if (Result.isFailure(result)) retained.release();
-  return result;
+  const copy = frozenCopy(value);
+  // The walk refuses each value that it cannot copy as the same observation.
+  const result = O.filter(copy, (_copy): _copy is A => true);
+  if (O.isNone(result)) {
+    retained.release();
+    return Result.fail(failure("ObservationEncodingFailed"));
+  }
+  return Result.succeed({ value: result.value, bytes, release: retained.release });
 };
