@@ -1961,6 +1961,40 @@ it.effect(
 )
 
 it.effect(
+  'gives an old post to the new account too once that one lists it in any listing',
+  Effect.fnUntraced(function* () {
+    const { app, band, posts, observations, root, stamp, replay, profiles } = yield* reusedName()
+    const { db, directory, evidence } = app
+    const { items } = yield* directory.get(band)
+    yield* replay
+    const { former } = yield* profiles
+    // The same person can use the name again. Their new check finds an old post in another listing.
+    const [{ source }] = observations
+    const [old] = posts.filter(({ post }) => post === source.post)
+    yield* evidence.importInventory([], [{ ...old, listing: 'reels' }])
+    yield* replay
+    const pages = db.rows(
+      S.Struct({ listing: S.String, coverage: S.String }),
+      `SELECT m.listing,p.coverage FROM mapped_page p JOIN mapped_post m ON m.id=p.mapped_id
+      JOIN account a ON a.id=m.observed_id AND a.standing='live'
+      WHERE m.post=? AND p.party_id=? AND p.account_id='' ORDER BY m.listing`,
+      source.post,
+      band
+    )
+    const [first] = yield* pages
+    expect(first).toEqual({ listing: old.listing, coverage: 'saved' })
+    // The files are in the library already, and a new one belongs to the new account only.
+    expect((yield* directory.get(band)).items).toBe(items)
+    const path = join(root, 'again.jpg')
+    writeFileSync(path, 'again')
+    yield* evidence.ingest([{ source: { ...source, taskId: 'again', path }, stamp: stamp(path) }])
+    const next = yield* profiles
+    expect(next.former).toEqual(former)
+    expect((yield* directory.get(band)).items).toBe(items + 1)
+  })
+)
+
+it.effect(
   'takes a former account back once the new account of that name is unlinked',
   Effect.fnUntraced(function* () {
     const { app, band, igId, posts, undoId, replay, profiles } = yield* reusedName()

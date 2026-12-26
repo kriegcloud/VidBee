@@ -420,31 +420,34 @@ export const makeEvidence = (db: Store) => {
     if ((yield* accounts(profile, "historical")).length > 0) return;
     return yield* createAccount(profile, "live");
   });
-  // The next owner of a reused name gets the same replay. What the former account already has stays there only.
+  // The next owner of a reused name gets the same replay. What the former account already has stays there only,
+  // unless the new account lists the post itself. Then the same person came back, and a post key is unique on its site.
   const formerOf = (post: Pick<SourcePost, "profile" | "listing" | "post">, accountId: string) =>
     db.first(
       Account,
       `${accountQuery} WHERE a.site=? AND a.handle=? AND a.standing='historical'
         AND EXISTS(SELECT 1 FROM mapped_post WHERE observed_id=a.id AND listing=? AND post=?)
-        AND NOT EXISTS(SELECT 1 FROM mapped_post WHERE observed_id=? AND listing=? AND post=?)
+        AND NOT EXISTS(SELECT 1 FROM mapped_post WHERE observed_id=? AND post=?)
         ORDER BY c.party_id IS NULL,a.rowid DESC LIMIT 1`,
       post.profile.site,
       locator(post.profile.account),
       post.listing,
       post.post,
       accountId,
-      post.listing,
       post.post
     );
-  const savedByFormer = (source: SourceFile) =>
+  const savedByFormer = (source: SourceFile, accountId: string) =>
     db.number(
       `SELECT EXISTS(SELECT 1 FROM occurrence o CROSS JOIN observation s ON s.occurrence_id=o.id
         CROSS JOIN account a ON a.id=s.observed_id
-        WHERE o.path=? AND s.task_id=? AND a.site=? AND a.handle=? AND a.standing='historical') n`,
+        WHERE o.path=? AND s.task_id=? AND a.site=? AND a.handle=? AND a.standing='historical')
+        AND NOT EXISTS(SELECT 1 FROM mapped_post WHERE observed_id=? AND post=?) n`,
       source.path,
       source.taskId,
       source.profile.site,
-      locator(source.profile.account)
+      locator(source.profile.account),
+      accountId,
+      source.post
     );
   const remember = Effect.fnUntraced(function* (post: SourcePost) {
     const found = yield* observed(post.profile);
@@ -652,7 +655,7 @@ export const makeEvidence = (db: Store) => {
   const record = Effect.fnUntraced(function* ({ source, stamp, digest, social: supplied }: ObservationInput) {
     const found = yield* observed(source.profile);
     if (found === undefined) return;
-    if ((yield* savedByFormer(source)) === 1) return;
+    if ((yield* savedByFormer(source, found.account.id)) === 1) return;
     // A download of the former account can also end after that account was retired. Its file goes to the post.
     const former = yield* formerOf(source, found.account.id);
     const { account, ambiguous } = former === undefined ? found : { account: former, ambiguous: false };
