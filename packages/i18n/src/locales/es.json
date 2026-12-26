@@ -3496,7 +3496,8 @@
     "undo": "Vista previa de la reversión",
     "unlink": "Vista previa de la desvinculación",
     "preview": "Revisar el cambio en la cuenta",
-    "changes": "Cambios",
+    "changes": "Cambios en cuentas",
+    "newWebsites": "Sitios web nuevos",
     "previewLink": "Vista previa de los vínculos",
     "previewTransfer": "Vista previa de la transferencia",
     "previewJoin": "Vista previa de la fusión",
@@ -3724,7 +3725,7 @@
     "reason_engine": "El reconocimiento facial no pudo iniciarse.",
     "reason_unknown": "La revisión falló por un motivo desconocido.",
     "error_missing": "Algunos de estos rostros ya no están en la lista. No se cambió nada. Los que siguen aquí continúan seleccionados.",
-    "error_changed": "Algunos de estos rostros tienen ahora otro nombre. No se cambió nada. Comprueba los nombres y vuelve a intentarlo.",
+    "error_changed": "Mientras tanto, a algunos de estos rostros se les puso nombre, se ignoraron o se restauraron. No se cambió nada. Comprueba la selección y vuelve a intentarlo.",
     "error_conflict": "Al menos uno de estos archivos está oculto para esta persona o marcado como que no aparece. No se confirmó nada."
   }
 }

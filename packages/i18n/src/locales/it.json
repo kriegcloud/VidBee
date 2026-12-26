@@ -3496,7 +3496,8 @@
     "undo": "Anteprima dell’annullamento",
     "unlink": "Anteprima dello scollegamento",
     "preview": "Verifica la modifica dell’account",
-    "changes": "Modifiche",
+    "changes": "Modifiche agli account",
+    "newWebsites": "Nuovi siti web",
     "previewLink": "Anteprima dei collegamenti",
     "previewTransfer": "Anteprima del trasferimento",
     "previewJoin": "Anteprima dell’unione",
@@ -3724,7 +3725,7 @@
     "reason_engine": "Il riconoscimento facciale non è riuscito ad avviarsi.",
     "reason_unknown": "La verifica non è riuscita per un motivo sconosciuto.",
     "error_missing": "Alcuni di questi volti non sono più nell’elenco. Non è stato modificato nulla. I volti ancora presenti restano selezionati.",
-    "error_changed": "Alcuni di questi volti ora hanno un altro nome. Non è stato modificato nulla. Controlla i nomi e riprova.",
+    "error_changed": "Nel frattempo ad alcuni di questi volti è stato dato un nome, oppure sono stati ignorati o ripristinati. Non è stato modificato nulla. Controlla la selezione e riprova.",
     "error_conflict": "Almeno uno di questi file è nascosto per questa persona o indicato come file in cui non compare. Non è stato confermato nulla."
   }
 }

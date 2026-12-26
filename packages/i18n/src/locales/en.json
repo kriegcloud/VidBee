@@ -3426,7 +3426,8 @@
     "undo": "Preview undo",
     "unlink": "Preview unlink",
     "preview": "Review the account change",
-    "changes": "Changes",
+    "changes": "Account changes",
+    "newWebsites": "New websites",
     "previewLink": "Preview links",
     "previewTransfer": "Preview transfer",
     "previewJoin": "Preview merge",
@@ -3642,7 +3643,7 @@
     "reason_engine": "Face recognition could not start.",
     "reason_unknown": "The check failed. VidBeep does not know why.",
     "error_missing": "Some of these faces are no longer in the list. Nothing was changed. Your selection keeps the faces that are still here.",
-    "error_changed": "Some of these faces have a different name now. Nothing was changed. Check the names, then try again.",
+    "error_changed": "Some of these faces were named, ignored or restored in the meantime. Nothing was changed. Check your selection, then try again.",
     "error_conflict": "At least one of these files is hidden for this person or marked as not showing them. Nothing was confirmed."
   }
 }

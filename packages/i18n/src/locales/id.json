@@ -3426,7 +3426,8 @@
     "undo": "Pratinjau pembatalan perubahan",
     "unlink": "Pratinjau pelepasan tautan",
     "preview": "Tinjau perubahan akun",
-    "changes": "Perubahan",
+    "changes": "Perubahan akun",
+    "newWebsites": "Situs web baru",
     "previewLink": "Pratinjau penautan",
     "previewTransfer": "Pratinjau pengalihan",
     "previewJoin": "Pratinjau penggabungan",
@@ -3642,7 +3643,7 @@
     "reason_engine": "Pengenalan wajah tidak dapat dimulai.",
     "reason_unknown": "Pemeriksaan gagal karena alasan yang tidak diketahui.",
     "error_missing": "Beberapa wajah ini tidak ada lagi dalam daftar. Tidak ada yang diubah. Wajah yang masih ada tetap dipilih.",
-    "error_changed": "Beberapa wajah ini sekarang memiliki nama lain. Tidak ada yang diubah. Periksa namanya, lalu coba lagi.",
+    "error_changed": "Sementara itu, beberapa wajah ini telah diberi nama, diabaikan, atau dipulihkan. Tidak ada yang diubah. Periksa pilihan Anda, lalu coba lagi.",
     "error_conflict": "Setidaknya satu berkas ini disembunyikan untuk orang ini atau ditandai tidak menampilkannya. Tidak ada yang dikonfirmasi."
   }
 }

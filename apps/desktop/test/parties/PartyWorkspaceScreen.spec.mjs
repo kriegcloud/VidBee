@@ -2685,6 +2685,14 @@ it.live('saves what a mixed paste allows and keeps the rest in the address box',
     })
     expect(review().textContent).toContain('https://example.org/about')
     expect(review().textContent).toContain(a.problem_post)
+    const counts = [...review().querySelectorAll('.party-metrics > div')]
+    expect(counts.map((node) => node.textContent)).toEqual([
+      `${a.changes}1`,
+      `${a.newWebsites}2`,
+      `${p.localMedia}0`,
+      `${p.mapped}0`,
+      `${a.uncertain}0`
+    ])
     await saveAddresses()
     await wait(() => expect(find('[role="dialog"]').textContent).toContain('Links saved · 3'))
     expect(find('[role="dialog"]').textContent).toContain('Left in the address box · 2.')
@@ -2715,6 +2723,8 @@ it.live('saves websites without asking the library for an account preview', () =
     render()
     await previewAddresses('http://www.example.org https://example.org/about')
     await wait(() => expect(review()?.textContent).toContain(a.websiteSaved))
+    // One of the two is saved already.
+    expect(review().querySelector('.party-metrics').textContent).toBe(`${a.newWebsites}1`)
     expect(client['Parties.PreviewAccounts']).not.toHaveBeenCalled()
     await saveAddresses()
     // Nothing is lost when the write fails.
@@ -2800,6 +2810,12 @@ it.live('opens, renames and removes a website of the party', () =>
     const first = () => row('https://www.example.org/about')
     const second = () => row('https://other.example.org/')
     await wait(() => expect(button(a.websiteRename, dialog())).toBeTruthy())
+    const actions = [...dialog().querySelectorAll('li button')]
+    expect(actions.map((node) => node.getAttribute('aria-label'))).toEqual(
+      ['example.org', 'other.example.org'].flatMap((name) =>
+        [a.websiteOpen, a.websiteRename, a.websiteRemove].map((action) => `${action} · ${name}`)
+      )
+    )
     button(a.websiteOpen, dialog()).click()
     expect(fixture.openExternal).toHaveBeenLastCalledWith('https://www.example.org/about')
     button(a.websiteRename, first()).click()

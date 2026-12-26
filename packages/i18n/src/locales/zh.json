@@ -3199,7 +3199,8 @@
     "undo": "预览撤销",
     "unlink": "预览解除关联",
     "preview": "核对账号变更",
-    "changes": "变更",
+    "changes": "账号变更",
+    "newWebsites": "新网站",
     "previewLink": "预览关联",
     "previewTransfer": "预览转移结果",
     "previewJoin": "预览合并结果",
@@ -3642,7 +3643,7 @@
     "reason_engine": "人脸识别无法启动。",
     "reason_unknown": "检查失败，原因未知。",
     "error_missing": "其中一些人脸已不在列表中。未做任何更改。仍在列表中的人脸保持选中。",
-    "error_changed": "其中一些人脸现在有了其他姓名。未做任何更改。请核对姓名后重试。",
+    "error_changed": "在此期间，其中一些人脸已被命名、忽略或恢复。未做任何更改。请核对所选人脸后重试。",
     "error_conflict": "其中至少一个文件已对此人隐藏，或被标记为此人未出现。未确认任何内容。"
   }
 }

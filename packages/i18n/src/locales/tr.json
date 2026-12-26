@@ -3426,7 +3426,8 @@
     "undo": "Geri almayı önizle",
     "unlink": "Bağlantıyı kaldırmayı önizle",
     "preview": "Hesap değişikliğini incele",
-    "changes": "Değişiklikler",
+    "changes": "Hesap değişiklikleri",
+    "newWebsites": "Yeni web siteleri",
     "previewLink": "Bağlama işlemini önizle",
     "previewTransfer": "Aktarımı önizle",
     "previewJoin": "Birleştirmeyi önizle",
@@ -3642,7 +3643,7 @@
     "reason_engine": "Yüz tanıma başlatılamadı.",
     "reason_unknown": "Kontrol bilinmeyen bir nedenle başarısız oldu.",
     "error_missing": "Bu yüzlerin bazıları artık listede değil. Hiçbir şey değiştirilmedi. Hâlâ listede olanlar seçili kalır.",
-    "error_changed": "Bu yüzlerin bazılarının adı artık farklı. Hiçbir şey değiştirilmedi. Adları kontrol edip yeniden deneyin.",
+    "error_changed": "Bu sırada bu yüzlerin bazılarına ad verildi, bazıları yok sayıldı veya geri yüklendi. Hiçbir şey değiştirilmedi. Seçiminizi kontrol edip yeniden deneyin.",
     "error_conflict": "Bu dosyalardan en az biri bu kişi için gizli veya kişinin görünmediği şeklinde işaretli. Hiçbir şey onaylanmadı."
   }
 }

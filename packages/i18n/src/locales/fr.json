@@ -3496,7 +3496,8 @@
     "undo": "Aperçu de l’annulation",
     "unlink": "Aperçu de la dissociation",
     "preview": "Vérifier la modification du compte",
-    "changes": "Modifications",
+    "changes": "Modifications de comptes",
+    "newWebsites": "Nouveaux sites web",
     "previewLink": "Aperçu des associations",
     "previewTransfer": "Aperçu du transfert",
     "previewJoin": "Aperçu de la fusion",
@@ -3724,7 +3725,7 @@
     "reason_engine": "La reconnaissance faciale n’a pas pu démarrer.",
     "reason_unknown": "La vérification a échoué pour une raison inconnue.",
     "error_missing": "Certains de ces visages ne sont plus dans la liste. Rien n’a été modifié. Les visages encore présents restent sélectionnés.",
-    "error_changed": "Certains de ces visages portent maintenant un autre nom. Rien n’a été modifié. Vérifiez les noms, puis réessayez.",
+    "error_changed": "Entre-temps, certains de ces visages ont été nommés, ignorés ou restaurés. Rien n’a été modifié. Vérifiez la sélection, puis réessayez.",
     "error_conflict": "Au moins un de ces fichiers est masqué pour cette personne ou indiqué comme ne la montrant pas. Rien n’a été confirmé."
   }
 }

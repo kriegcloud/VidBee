@@ -3199,7 +3199,8 @@
     "undo": "預覽復原變更",
     "unlink": "預覽解除連結",
     "preview": "檢查帳號變更",
-    "changes": "變更",
+    "changes": "帳號變更",
+    "newWebsites": "新網站",
     "previewLink": "預覽連結",
     "previewTransfer": "預覽移轉結果",
     "previewJoin": "預覽合併結果",
@@ -3642,7 +3643,7 @@
     "reason_engine": "臉孔辨識無法啟動。",
     "reason_unknown": "檢查失敗，原因不明。",
     "error_missing": "其中一些臉孔已不在清單中。未做任何變更。仍在清單中的臉孔保持選取。",
-    "error_changed": "其中一些臉孔現在有了其他名稱。未做任何變更。請核對名稱後再試一次。",
+    "error_changed": "在此期間，其中一些臉孔已被命名、忽略或還原。未做任何變更。請核對選取的臉孔後再試一次。",
     "error_conflict": "其中至少一個檔案已對此人隱藏，或被標記為此人未出現。未確認任何內容。"
   }
 }

@@ -246,7 +246,7 @@ function FacesPanel(props: FacesProps) {
       <div className="party-health-panel party-face-results">
         <div className="party-face-feedback">
           <PartyError code={error?.code} message={error?.message} />
-          <PartyError code={status.error} retry={status.retry} />
+          {!report?.enabled && <PartyError code={status.error} retry={status.retry} />}
           {notice && (
             <div className="party-notice">
               <p data-testid="faces-notice" ref={feedback} role="status" tabIndex={-1}>
@@ -282,6 +282,7 @@ function FacesPanel(props: FacesProps) {
             onChosen={() => setChoosing(false)}
             partyId={partyId}
             scanning={scanning}
+            status={status}
             view={view}
           />
         )}
@@ -386,6 +387,7 @@ function FaceReview({
   latest,
   onChosen,
   scanning,
+  status,
   ...shown
 }: ViewProps & {
   action: FaceAction
@@ -393,6 +395,8 @@ function FaceReview({
   /** The faces became references, so the question is answered. */
   onChosen: () => void
   scanning: boolean
+  /** The read behind the controls. It often fails together with the list, for the same reason. */
+  status: { error?: FailureCode; retry: () => void }
 }) {
   const { t } = useTranslation()
   const { choosing, partyId, view } = shown
@@ -402,11 +406,18 @@ function FaceReview({
   const [edited, setEdited] = useState(HashSet.empty<string>())
   const [naming, setNaming] = useState<Batch>()
   const [conflict, setConflict] = useState<{ batch: Batch; person?: Person }>()
-  const [viewed, setViewed] = useState<{ face: Face; moments: readonly Face[]; title: string }>()
+  // The group instead of its title, so that the open viewer follows a change of the language.
+  const [viewed, setViewed] = useState<{
+    face: Face
+    group: FaceGroup
+    moments: readonly Face[]
+    number: number
+  }>()
   const { data, error, loading, retry } = list
   // Rows that are being replaced can be outdated. They stay readable, but take no decisions.
   const busy = action.busy || loading
   const outdated = data !== undefined && latest > data.revision
+  const failed = [list, status].filter((query) => query.error !== undefined)
   const empty = data?.faces.length === 0
   const rows = data?.faces ?? []
   const groups = groupFaces(rows)
@@ -476,12 +487,16 @@ function FaceReview({
     })
 
   const unnamed = groups.filter((group) => group.kind === 'unnamed')
-  const titleOf = (group: FaceGroup) =>
-    group.partyId === null
-      ? t('partyFaces.unnamed', { number: unnamed.indexOf(group) + 1 })
-      : Option.getOrElse(HashMap.get(data?.names ?? HashMap.empty(), group.partyId), () =>
-          t('partyFaces.unknownPerson')
-        )
+  /** One person can have a suggested and a named group, so the title tells them apart. */
+  const titleOf = ({ kind, partyId: person }: FaceGroup, number: number) => {
+    if (person === null) {
+      return t('partyFaces.unnamed', { number })
+    }
+    const known = Option.getOrElse(HashMap.get(data?.names ?? HashMap.empty(), person), () =>
+      t('partyFaces.unknownPerson')
+    )
+    return kind === 'suggested' ? t('partyFaces.suggestion', { name: known }) : known
+  }
   const ignored = view === 'ignored' && !choosing
   const hide = ignored ? 'restore' : 'ignore'
   // The scan can still add to these views. The others change only with a decision.
@@ -556,14 +571,24 @@ function FaceReview({
           {rows.length > faceLimit && <p className="party-muted">{t('partyFaces.batchLimit')}</p>}
         </div>
       )}
-      <PartyError code={error} retry={retry} />
+      {Arr.dedupe(failed.map((query) => query.error)).map((code) => (
+        <PartyError
+          code={code}
+          key={code}
+          retry={() => {
+            for (const query of failed) {
+              query.retry()
+            }
+          }}
+        />
+      ))}
       {!data && loading && <p role="status">{t('parties.loading')}</p>}
       {empty && <EmptyPartyView>{t(growing ? 'partyFaces.waiting' : nothing)}</EmptyPartyView>}
       {!ignored && groups.some((group) => choosing || group.kind !== 'unnamed') && (
         <p className="party-muted">{t('partyFaces.referenceHelp')}</p>
       )}
       {groups.map((group) => {
-        const title = titleOf(group)
+        const number = unnamed.indexOf(group) + 1
         return (
           <FaceGroupSection
             busy={busy}
@@ -589,7 +614,7 @@ function FaceReview({
                 ...(group.partyId ? { from: group.partyId } : {})
               })
             }
-            onOpen={(face, moments, heading) => setViewed({ face, moments, title: heading })}
+            onOpen={(face, moments) => setViewed({ face, group, moments, number })}
             onSelect={(ids) =>
               select(
                 HashSet.union(
@@ -602,7 +627,7 @@ function FaceReview({
                 group.faces
               )
             }
-            title={title}
+            title={titleOf(group, number)}
           />
         )
       })}
@@ -642,7 +667,14 @@ function FaceReview({
           decide={(decision) => void apply({ ...conflict.batch, decision }, conflict.person)}
         />
       )}
-      {viewed && <FaceViewer {...viewed} close={() => setViewed(undefined)} />}
+      {viewed && (
+        <FaceViewer
+          close={() => setViewed(undefined)}
+          face={viewed.face}
+          moments={viewed.moments}
+          title={titleOf(viewed.group, viewed.number)}
+        />
+      )}
     </>
   )
 }
@@ -818,7 +850,7 @@ function FaceGroupSection({
   onApply: (action: FaceDecision, ids: readonly string[]) => void
   onDeep: (itemId: string) => void
   onName: (action: FaceDecision, ids: readonly string[]) => void
-  onOpen: (face: Face, moments: readonly Face[], title: string) => void
+  onOpen: (face: Face, moments: readonly Face[]) => void
   /** Replace the selection inside this group. */
   onSelect: (ids: readonly string[]) => void
   title: string
@@ -826,7 +858,6 @@ function FaceGroupSection({
   const { t } = useTranslation()
   const { faces, images, kind, total, videos } = group
   const partial = faces.length < total
-  const heading = kind === 'suggested' ? t('partyFaces.suggestion', { name: title }) : title
   const all = partial
     ? t('partyFaces.selectShown', { shown: faces.length })
     : t('partyFaces.selectAll')
@@ -884,7 +915,7 @@ function FaceGroupSection({
               aria-label={t('partyFaces.open', { name: label })}
               className="party-tile"
               data-testid="faces-tile"
-              onClick={() => onOpen(face, face.kind === 'video' ? rows : [], heading)}
+              onClick={() => onOpen(face, face.kind === 'video' ? rows : [])}
               type="button"
             >
               <span className="party-tile-media">
@@ -936,7 +967,7 @@ function FaceGroupSection({
     >
       <div className="party-row party-between">
         <h3 className="party-break">
-          {kind === 'suggested' ? heading : <bdi>{heading}</bdi>}{' '}
+          {kind === 'suggested' ? title : <bdi>{title}</bdi>}{' '}
           {(partial || !naming) && (
             <span className="party-count">
               {partial
@@ -996,7 +1027,7 @@ function FaceGroupSection({
                 </span>
               </h4>
               <Button
-                aria-label={`${t('partyFaces.deep')} · ${file}`}
+                aria-label={`${t('partyFaces.deep')} · ${file} · ${title}`}
                 data-testid="faces-deep"
                 disabled={busy}
                 onClick={() => onDeep(itemId)}

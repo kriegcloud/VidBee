@@ -1,11 +1,13 @@
 import { describe, expect, it } from '@effect/vitest'
+import * as HashMap from 'effect/HashMap'
 import {
   accountDraftUrls,
   accountPreviewToken,
   canPreviewAccountUrls,
   isRefusedProfile,
   savedWebsiteKey,
-  sortPastedAddresses
+  sortPastedAddresses,
+  websiteNames
 } from '../src/renderer/src/pages/parties/PartyAccounts.model.js'
 import {
   historyPartyProfile,
@@ -117,6 +119,36 @@ describe('Parties account controls', () => {
       { input: 'https://www.instagram.com/p/C123/', reason: 'post' },
       { input: 'https://t.co/abc', reason: 'short' },
       { input: 'not-an-address', reason: 'invalid' }
+    ])
+  })
+
+  it('tells apart the websites that would get the same name', () => {
+    const named = (websites: readonly [url: string, label: string | null][]) =>
+      Array.from(
+        HashMap.values(
+          websiteNames(websites.map(([url, label], index) => ({ id: `${index}`, label, url })))
+        )
+      ).toSorted()
+    expect(
+      named([
+        ['https://www.example.org/', null],
+        ['https://studio.example.org/', 'Studio']
+      ])
+    ).toEqual(['Studio', 'example.org'])
+    expect(
+      named([
+        ['https://www.example.org/about', null],
+        ['https://example.org/press', null],
+        ['https://one.example.org/', 'Shop'],
+        ['https://two.example.org/cart', 'Shop'],
+        ['https://other.example.org/kit', null]
+      ])
+    ).toEqual([
+      'Shop · one.example.org',
+      'Shop · two.example.org/cart',
+      'example.org/about',
+      'example.org/press',
+      'other.example.org'
     ])
   })
 

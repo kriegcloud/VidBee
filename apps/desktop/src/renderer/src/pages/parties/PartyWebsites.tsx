@@ -1,5 +1,7 @@
 import { Button } from '@vidbee/ui/components/ui/button'
 import { Input } from '@vidbee/ui/components/ui/input'
+import * as HashMap from 'effect/HashMap'
+import * as Option from 'effect/Option'
 import { ExternalLink } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,8 +12,16 @@ import { textLimits } from '../../../../shared/PartyCuration.model'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import type { partyClient } from '../../runtime/PartyClient.entry'
+import { websiteNames } from './PartyAccounts.model'
 
-const websiteName = ({ label, url }: PartyWebsite) => label ?? websiteHost(url)
+/** Every website with a name that no other website in the list has. */
+const named = (websites: readonly PartyWebsite[]) => {
+  const names = websiteNames(websites)
+  return websites.map((website) => ({
+    name: Option.getOrElse(HashMap.get(names, website.id), () => website.url),
+    website
+  }))
+}
 
 /** Opens a website in the browser of the system. The bridge refuses every address that is not a web page. */
 const useOpenWebsite = () => {
@@ -44,10 +54,10 @@ export function PartyWebsiteLinks({
   const others = websites.total - websites.rows.length
   return (
     <ul aria-label={t('partyAccounts.websites')} className="party-parts party-websites">
-      {websites.rows.map((website) => (
+      {named(websites.rows).map(({ name, website }) => (
         <li key={website.id}>
           <button onClick={() => void openWebsite(website.url)} title={website.url} type="button">
-            <bdi>{websiteName(website)}</bdi>
+            <bdi>{name}</bdi>
             <ExternalLink aria-hidden="true" size={12} />
           </button>
         </li>
@@ -91,11 +101,12 @@ export function PartyWebsiteList({
         <p className="party-muted">{t('partyAccounts.websitesHelp')}</p>
       </div>
       <ul className="party-account-list">
-        {websites.data.rows.map((website) => (
+        {named(websites.data.rows).map(({ name, website }) => (
           <WebsiteRow
             busy={busy}
             change={change}
             key={website.id}
+            name={name}
             onRemoved={() => heading.current?.focus()}
             website={website}
           />
@@ -118,18 +129,21 @@ export function PartyWebsiteList({
 function WebsiteRow({
   busy,
   change,
+  name,
   onRemoved,
   website
 }: {
   busy: boolean
   change: Change
+  /** Tells this website apart from the others in the list. */
+  name: string
   onRemoved: () => void
   website: PartyWebsite
 }) {
   const { t } = useTranslation()
   const openWebsite = useOpenWebsite()
-  const [name, setName] = useState<string>()
-  const editing = name !== undefined
+  const [draft, setDraft] = useState<string>()
+  const editing = draft !== undefined
   const field = useRef<HTMLInputElement>(null)
   const renameButton = useRef<HTMLButtonElement>(null)
   const edited = useRef(false)
@@ -145,11 +159,11 @@ function WebsiteRow({
   const rename = async (event: FormEvent) => {
     event.preventDefault()
     const saved = await change(
-      (client) => client['Parties.RenameWebsite']({ partyId, id, label: name ?? '' }),
+      (client) => client['Parties.RenameWebsite']({ partyId, id, label: draft ?? '' }),
       t('partyAccounts.websiteRenamed')
     )
     if (saved) {
-      setName(undefined)
+      setDraft(undefined)
     }
   }
   const remove = async () => {
@@ -167,29 +181,33 @@ function WebsiteRow({
     <li className="space-y-4">
       <span className="grid min-w-0 gap-1">
         <span className="party-break font-medium text-sm">
-          <bdi>{websiteName(website)}</bdi>
+          <bdi>{name}</bdi>
         </span>
         <span className="party-break party-muted">
           <bdi dir="ltr">{url}</bdi>
         </span>
       </span>
       {editing ? (
-        <form className="party-form" onSubmit={(event) => void rename(event)}>
+        <form
+          aria-label={`${t('partyAccounts.websiteRename')} · ${name}`}
+          className="party-form"
+          onSubmit={(event) => void rename(event)}
+        >
           <label className="font-medium text-sm">
             {t('partyAccounts.websiteName')}
             <Input
               disabled={busy}
               maxLength={textLimits.label}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => setDraft(event.target.value)}
               placeholder={websiteHost(url)}
               ref={field}
-              value={name}
+              value={draft}
             />
           </label>
           <div className="party-actions">
             <Button
               disabled={busy}
-              onClick={() => setName(undefined)}
+              onClick={() => setDraft(undefined)}
               size="sm"
               type="button"
               variant="outline"
@@ -203,19 +221,31 @@ function WebsiteRow({
         </form>
       ) : (
         <div className="party-account-actions">
-          <Button onClick={() => void openWebsite(url)} size="sm" variant="ghost">
+          <Button
+            aria-label={`${t('partyAccounts.websiteOpen')} · ${name}`}
+            onClick={() => void openWebsite(url)}
+            size="sm"
+            variant="ghost"
+          >
             {t('partyAccounts.websiteOpen')}
           </Button>
           <Button
+            aria-label={`${t('partyAccounts.websiteRename')} · ${name}`}
             disabled={busy}
-            onClick={() => setName(website.label ?? '')}
+            onClick={() => setDraft(website.label ?? '')}
             ref={renameButton}
             size="sm"
             variant="ghost"
           >
             {t('partyAccounts.websiteRename')}
           </Button>
-          <Button disabled={busy} onClick={() => void remove()} size="sm" variant="outline">
+          <Button
+            aria-label={`${t('partyAccounts.websiteRemove')} · ${name}`}
+            disabled={busy}
+            onClick={() => void remove()}
+            size="sm"
+            variant="outline"
+          >
             {t('partyAccounts.websiteRemove')}
           </Button>
         </div>

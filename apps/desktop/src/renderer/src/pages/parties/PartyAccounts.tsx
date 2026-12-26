@@ -882,26 +882,36 @@ function AccountDialog({
               <h3 className="font-semibold text-sm" ref={previewTitle} tabIndex={-1}>
                 {previewHeading}
               </h3>
-              {preview.data && (
-                <dl className="party-metrics">
+              <dl className="party-metrics">
+                {preview.data && (
                   <div>
                     <dt>{t('partyAccounts.changes')}</dt>
                     <dd>{preview.data.changes}</dd>
                   </div>
+                )}
+                {!!preview.pasted?.websites.length && (
                   <div>
-                    <dt>{t('parties.localMedia')}</dt>
-                    <dd>{preview.data.files}</dd>
+                    <dt>{t('partyAccounts.newWebsites')}</dt>
+                    <dd>{newWebsites.length}</dd>
                   </div>
-                  <div>
-                    <dt>{t('parties.mapped')}</dt>
-                    <dd>{preview.data.posts}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('partyAccounts.uncertain')}</dt>
-                    <dd>{preview.data.uncertain}</dd>
-                  </div>
-                </dl>
-              )}
+                )}
+                {preview.data && (
+                  <>
+                    <div>
+                      <dt>{t('parties.localMedia')}</dt>
+                      <dd>{preview.data.files}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('parties.mapped')}</dt>
+                      <dd>{preview.data.posts}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('partyAccounts.uncertain')}</dt>
+                      <dd>{preview.data.uncertain}</dd>
+                    </div>
+                  </>
+                )}
+              </dl>
               {!!preview.data?.rows.length && (
                 <ul className="party-account-list">
                   {preview.data.rows.map((profile, index) => (

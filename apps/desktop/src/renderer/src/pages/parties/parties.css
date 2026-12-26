@@ -1546,7 +1546,6 @@ button.party-link-option {
   display: block;
   inline-size: 100%;
   margin-block-start: 0.5rem;
-  accent-color: var(--party-good);
 }
 .party-curation .party-row > select {
   flex: 1 1 16rem;
@@ -1686,21 +1685,26 @@ button.party-link-option {
 .party-health-progress[data-problems] {
   --party-progress: var(--party-meta);
 }
+/* The system draws its own bar in the accent colour of the desktop, so the page draws this one. */
 .party-health-progress progress,
-.party-download-card progress {
-  inline-size: 100%;
-  block-size: 0.5rem;
-  accent-color: var(--party-progress, var(--party-good));
-}
-/* Saved, failed and skipped downloads share the filled part, so a failed batch never looks finished. */
+.party-preflight progress,
 .party-download-card progress {
   appearance: none;
+  inline-size: 100%;
+  block-size: 0.5rem;
   border-radius: 0.25rem;
   overflow: hidden;
 }
+.party-health-progress progress::-webkit-progress-bar,
+.party-preflight progress::-webkit-progress-bar,
 .party-download-card progress::-webkit-progress-bar {
   background: var(--party-raised);
 }
+.party-health-progress progress::-webkit-progress-value,
+.party-preflight progress::-webkit-progress-value {
+  background: var(--party-progress, var(--party-good));
+}
+/* Saved, failed and skipped downloads share the filled part, so a failed batch never looks finished. */
 .party-download-card progress::-webkit-progress-value {
   background: linear-gradient(
     to right,
@@ -2219,6 +2223,8 @@ button.party-link-option {
   }
 }
 @media (forced-colors: active) {
+  .party-health-progress progress,
+  .party-preflight progress,
   .party-download-card progress {
     appearance: auto;
   }

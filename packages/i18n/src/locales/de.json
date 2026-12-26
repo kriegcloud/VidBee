@@ -3426,7 +3426,8 @@
     "undo": "Vorschau der Rücknahme",
     "unlink": "Vorschau der Aufhebung",
     "preview": "Kontoänderung prüfen",
-    "changes": "Änderungen",
+    "changes": "Kontoänderungen",
+    "newWebsites": "Neue Websites",
     "previewLink": "Vorschau der Verknüpfungen",
     "previewTransfer": "Vorschau der Übertragung",
     "previewJoin": "Vorschau der Zusammenführung",
@@ -3642,7 +3643,7 @@
     "reason_engine": "Die Gesichtserkennung konnte nicht starten.",
     "reason_unknown": "Die Prüfung ist fehlgeschlagen. Der Grund ist nicht bekannt.",
     "error_missing": "Einige dieser Gesichter sind nicht mehr in der Liste. Es wurde nichts geändert. Die noch vorhandenen Gesichter bleiben ausgewählt.",
-    "error_changed": "Einige dieser Gesichter haben inzwischen einen anderen Namen. Es wurde nichts geändert. Prüfen Sie die Namen und versuchen Sie es dann erneut.",
+    "error_changed": "Einige dieser Gesichter wurden inzwischen benannt, ignoriert oder wiederhergestellt. Es wurde nichts geändert. Prüfen Sie die Auswahl und versuchen Sie es dann erneut.",
     "error_conflict": "Mindestens eine dieser Dateien ist für diese Person ausgeblendet oder als „nicht zu sehen“ markiert. Es wurde nichts bestätigt."
   }
 }

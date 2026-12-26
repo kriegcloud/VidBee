@@ -1,6 +1,11 @@
 import * as A from 'effect/Array'
-import type { AccountPreview, Profile } from '../../../../shared/Parties.model'
-import { type AddressProblem, classifyPartyAddress } from '../../../../shared/PartyAddresses.model'
+import * as HashMap from 'effect/HashMap'
+import type { AccountPreview, PartyWebsite, Profile } from '../../../../shared/Parties.model'
+import {
+  type AddressProblem,
+  classifyPartyAddress,
+  websiteHost
+} from '../../../../shared/PartyAddresses.model'
 
 export const isLiveProfile = (profile: Pick<Profile, 'standing'>) => profile.standing === 'live'
 
@@ -72,6 +77,21 @@ export const savedWebsiteKey = (url: string): string => {
   const address = classifyPartyAddress(url)
   return address.kind === 'website' ? address.key : url
 }
+
+type NamedWebsite = Pick<PartyWebsite, 'id' | 'label' | 'url'>
+const websiteName = ({ label, url }: NamedWebsite) => label ?? websiteHost(url)
+
+/** One name per website. Websites that would get the same name also show the page they open. */
+export const websiteNames = (websites: readonly NamedWebsite[]): HashMap.HashMap<string, string> =>
+  HashMap.fromIterable(
+    Object.values(A.groupBy(websites, websiteName)).flatMap((same) =>
+      same.map((website) => {
+        const page = savedWebsiteKey(website.url)
+        const full = website.label ? `${website.label} · ${page}` : page
+        return [website.id, same.length > 1 ? full : websiteName(website)] as const
+      })
+    )
+  )
 
 /** A profile that a link never takes: it stands for no account, or another party holds it. */
 export const isRefusedProfile = (row: Pick<Profile, 'owner' | 'state'>, partyId: string): boolean =>

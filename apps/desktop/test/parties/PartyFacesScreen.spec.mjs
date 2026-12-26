@@ -3,7 +3,7 @@ import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as HashMap from 'effect/HashMap'
 import * as Option from 'effect/Option'
-import { createElement, useEffect } from 'react'
+import { createElement, useEffect, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { vi } from 'vitest'
 import { PartyFaces } from '../../src/renderer/src/pages/parties/PartyFaces.js'
@@ -14,7 +14,26 @@ import {
 } from '../../src/renderer/src/pages/parties/PartyFaces.model.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
-const fixture = vi.hoisted(() => ({ client: {}, seek: vi.fn() }))
+const fixture = vi.hoisted(() => {
+  let listeners = []
+  return {
+    client: {},
+    language: '',
+    seek: vi.fn(),
+    speak: (language) => {
+      fixture.language = language
+      for (const listener of listeners) {
+        listener()
+      }
+    },
+    subscribe: (listener) => {
+      listeners.push(listener)
+      return () => {
+        listeners = listeners.filter((other) => other !== listener)
+      }
+    }
+  }
+})
 vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
   ipcServices: { thumbnail: { getLocalPoster: async () => null } },
   ipcEvents: { on: vi.fn(), removeListener: vi.fn() }
@@ -23,9 +42,10 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   partyClient: async () => fixture.client
 }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key, values) => [key, ...Object.values(values ?? {})].join(' ')
-  })
+  useTranslation: () => {
+    const language = useSyncExternalStore(fixture.subscribe, () => fixture.language)
+    return { t: (key, values) => [`${language}${key}`, ...Object.values(values ?? {})].join(' ') }
+  }
 }))
 vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
 vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
@@ -108,6 +128,7 @@ const scenario = (report, props, test) =>
         Effect.sync(() => {
           root.unmount()
           host.remove()
+          fixture.language = ''
           vi.clearAllMocks()
         })
       )
@@ -450,6 +471,68 @@ it.live('opens a video at the chosen moment, jumps between moments and scans it 
     await wait(() => expect(fixture.seek.mock.calls).toEqual([[42]]))
     get('jump').click()
     expect(fixture.seek).toHaveBeenLastCalledWith(7)
+  })
+)
+
+it.live('keeps the title of an open face in the language of the app', () =>
+  scenario({}, {}, async () => {
+    const title = () => get('image')?.closest('[role="dialog"]').querySelector('h2').textContent
+    await wait(() => expect(group('suggested').textContent).toContain('Rei'))
+    for (const [kind, expected] of [
+      ['suggested', 'partyFaces.suggestion Rei'],
+      ['unnamed', 'partyFaces.unnamed 1'],
+      ['named', 'Rei']
+    ]) {
+      get('tile', group(kind)).click()
+      await wait(() => expect(title()).toBe(expected))
+      fixture.speak('de:')
+      await wait(() => expect(title()).toBe(expected.replace('partyFaces', 'de:partyFaces')))
+      fixture.speak('')
+      closeDialog()
+      await wait(() => expect(get('image')).toBeUndefined())
+    }
+  })
+)
+
+it.live('gives every control of a person and of the suggestions for this person its own name', () =>
+  scenario(
+    {
+      rows: [
+        face('s1', { kind: 'video', itemId: 'clip', partyId: 'rei', suggested: true }),
+        face('n1', { kind: 'video', itemId: 'clip', partyId: 'rei', confirmed: true })
+      ].map((row) => ({ ...row, file: 'clip.mp4' }))
+    },
+    {},
+    async () => {
+      await wait(() => expect(group('suggested').textContent).toContain('Rei'))
+      const controls = [...document.querySelectorAll('.party-face-group, .party-face-group *')]
+      const labels = controls.flatMap((node) => node.getAttribute('aria-label') ?? [])
+      expect(all('deep').map((node) => node.getAttribute('aria-label'))).toEqual([
+        'partyFaces.deep · clip.mp4 · partyFaces.suggestion Rei',
+        'partyFaces.deep · clip.mp4 · Rei'
+      ])
+      expect(labels.filter((label, index) => labels.indexOf(label) !== index)).toEqual([])
+    }
+  )
+)
+
+it.live('asks once when the list and the state cannot be read, and repeats both', () =>
+  scenario({}, {}, async ({ answer, faces }) => {
+    const alerts = () => [...document.querySelectorAll('[role="alert"]')]
+    faces.mockRejectedValue(new Error('Offline'))
+    // The failed action reads the state again. Another view then reads the list and forgets the action.
+    await click('scan', page)
+    await wait(() => expect(alerts()).toHaveLength(2))
+    await openQueue('unassigned')
+    await wait(() => expect(faces.mock.lastCall[0].action).toBe('list'))
+    await wait(() => expect(alerts()).toHaveLength(1))
+    const before = faces.mock.calls.length
+    faces.mockImplementation(async (input) => answer(input))
+    alerts()[0].querySelector('button').click()
+    await wait(() => expect(alerts()).toHaveLength(0))
+    const repeated = faces.mock.calls.slice(before).map(([{ action }]) => action)
+    expect(repeated).toContain('list')
+    expect(repeated).toContain('status')
   })
 )
 
