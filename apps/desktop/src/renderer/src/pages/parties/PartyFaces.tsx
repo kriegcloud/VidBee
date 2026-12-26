@@ -414,18 +414,17 @@ function FaceControls({
       <div className="party-row">
         {enabled ? (
           <>
-            {(paused || pending > 0) && (
-              <Button
-                data-testid={`faces-${toggle}`}
-                disabled={busy}
-                onClick={() => onControl(toggle)}
-                size="sm"
-                variant="outline"
-              >
-                <ToggleIcon aria-hidden="true" />
-                {t(`partyHealth.${toggle}`)}
-              </Button>
-            )}
+            {/* Keep the controls stationary when a background job starts. */}
+            <Button
+              data-testid={`faces-${toggle}`}
+              disabled={busy || (!paused && pending === 0)}
+              onClick={() => onControl(toggle)}
+              size="sm"
+              variant="outline"
+            >
+              <ToggleIcon aria-hidden="true" />
+              {t(`partyHealth.${toggle}`)}
+            </Button>
             <Button
               data-testid="faces-scan"
               disabled={busy}

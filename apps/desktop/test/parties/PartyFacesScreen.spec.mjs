@@ -165,6 +165,20 @@ it.live('explains the stored data before turning on, and deletes only after agre
   })
 )
 
+it.live('keeps the idle pause button in place when the first job arrives', () =>
+  scenario({}, {}, async ({ state }) => {
+    const pause = get('pause')
+    const scan = get('scan')
+    expect(pause.disabled).toBe(true)
+    expect(pause.nextElementSibling).toBe(scan)
+    state.pending = 1
+    await click('scan', page)
+    await wait(() => expect(get('pause').disabled).toBe(false))
+    expect(get('pause')).toBe(pause)
+    expect(pause.nextElementSibling).toBe(scan)
+  })
+)
+
 it.live('sends each control with the revision current at that moment', () =>
   scenario({ pending: 3 }, {}, async ({ edits, state }) => {
     expect(document.querySelector('progress').max).toBe(8)
