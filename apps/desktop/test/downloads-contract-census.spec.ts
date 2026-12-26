@@ -1383,7 +1383,7 @@ const shiftReviewSite = shiftSite([
   [mappingDialogSite, 355, 404, -1],
   [mappingDialogSite, 405, 99_999, 2],
   [`${rendererRoot}components/download/DownloadItem.tsx`, 1, 650, 2],
-  [`${rendererRoot}components/download/DownloadItem.tsx`, 651, 99_999, 7],
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 651, 99_999, 6],
   [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 1, 99_999, 2],
   [pageSite, 453, 99_999, 11],
 ]);

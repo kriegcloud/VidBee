@@ -126,6 +126,29 @@ it("a collection whose first file is gone is refreshed with its own settings", a
   assert.equal(calls(trace, "download.startDownload").length, 0, "a new download would lose the settings");
 }, 180_000);
 
+it("a collection whose first file is gone is not added to the playlist", async () => {
+  const collectionSummary = {
+    posts: 1,
+    images: 0,
+    videos: 1,
+    downloaded: 1,
+    existing: 0,
+    failed: 0,
+    reason: "exhausted",
+  };
+  for (const exists of [false, true]) {
+    const trace = await mountRow(
+      item("thread", { collectionSummary }),
+      { results: { "fs.fileExists": exists } },
+      async (document) => {
+        await settle(() => undefined);
+        await settle(() => menuItem(document, "transcript.player.playlist.add").click());
+      }
+    );
+    assert.deepEqual(events(trace, "toast-error"), exists ? [] : [["transcript.mediaMissing"]]);
+  }
+}, 180_000);
+
 it("a file check that is running or fails does not claim that the file is missing", async () => {
   const pending = () => new Promise(() => undefined);
   const refused = () => {

@@ -649,10 +649,9 @@ export function DownloadItem({
     handleOpenTranscript()
   }
 
+  const isMediaMissing = fileMissing && download.status === 'completed' && Boolean(contents.media)
   const isFileMissing =
-    fileMissing &&
-    download.status === 'completed' &&
-    Boolean(contents.media) &&
+    isMediaMissing &&
     // Refresh checks the source of a collection again. A new download would replace its settings.
     !download.collectionSummary
   const playableInput = {
@@ -677,7 +676,7 @@ export function DownloadItem({
    * Put this media first in the playlist and start playing it immediately.
    */
   const handlePlayNow = (): boolean => {
-    if (isFileMissing || !playableInput.filePath) {
+    if (isMediaMissing || !playableInput.filePath) {
       toast.error(t('transcript.mediaMissing'))
       return false
     }
@@ -690,7 +689,7 @@ export function DownloadItem({
    * Add this media to the end of the playlist. What is playing keeps playing, and nothing starts.
    */
   const handleAddToPlaylist = (): void => {
-    if (isFileMissing || !playableInput.filePath) {
+    if (isMediaMissing || !playableInput.filePath) {
       toast.error(t('transcript.mediaMissing'))
       return
     }
