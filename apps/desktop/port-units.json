@@ -4076,6 +4076,12 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/agent-chat-turns.spec.ts",
+      "partition": "legacy",
+      "capability": "9.4-ai",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/agent-skill-files.spec.ts",
       "partition": "legacy",
       "capability": "9.4-ai",

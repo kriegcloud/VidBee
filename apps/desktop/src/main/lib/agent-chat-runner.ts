@@ -1060,7 +1060,13 @@ async function cloudTransport(
 /** Recover the original user text from persisted session entries, then legacy rawMessages. */
 function originalUserText(run: AgentChatRun | undefined, fallback: string): string {
   const entries = run?.sessionEntries as SessionEntry[] | undefined
-  const user = entries?.find((entry) => entry.type === 'message' && entry.message.role === 'user')
+  // The entries start with the inherited conversation; its messages keep their older timestamps.
+  const user = entries?.find(
+    (entry) =>
+      entry.type === 'message' &&
+      entry.message.role === 'user' &&
+      entry.message.timestamp >= (run?.createdAt ?? 0)
+  )
   if (user && user.type === 'message' && user.message.role === 'user') {
     const content = user.message.content
     return typeof content === 'string'
