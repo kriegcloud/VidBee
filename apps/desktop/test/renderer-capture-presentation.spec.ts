@@ -24,6 +24,10 @@ import { MERMAID_EXPORT_CHANNEL } from "../src/shared/types/mermaid-export.js";
 import { SHARE_CAPTURE_READY_CHANNEL, SHARE_CAPTURE_RENDER_CHANNEL } from "../src/shared/types/share-card.js";
 import type { ShareImageLayout } from "../src/shared/types/share-card.js";
 
+// Many cases compile the old and the new source and compare the results. That is plain CPU work, and the
+// 5 s default only measured how busy the host was.
+vi.setConfig({ testTimeout: 30_000 });
+
 const root = process.cwd();
 const base = "f28d553c";
 // I4c selects ShareCapture.tsx onto the RPC capture binding. The legacy-channel witnesses below keep

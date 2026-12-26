@@ -1,5 +1,10 @@
-import { existsSync, statSync, readFileSync, readdirSync } from "node:fs";
+// Checks the two packet roots, explorations/ and goals/, and what a branch did to the packets on main.
+//
+//   bun run packets:check
+import { existsSync, statSync, readdirSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
+import { frozenChange, openWork, parseDocument, planRows, readDocument } from "./packets-format.mjs";
+import { attempt, capture, mainRef } from "./repository.mjs";
 
 const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const dated = /^(\d{4}-\d{2}-\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/;
@@ -20,6 +25,7 @@ let errors = 0;
 let documents = 0;
 const steps = new Map();
 const decisions = new Map();
+const goals = new Map();
 
 function fail(file, message) {
   console.error(file + ": " + message);
@@ -58,53 +64,31 @@ function checkDecision(file, data, body) {
   if ("reversal" in data && !text(data.reversal)) fail(file, "invalid reversal");
   const sections = open ? ["Question"] : ["Question", "Answer", "Rationale", "Reverse|Reversal|How to reverse"];
   for (const section of sections) {
-    const label = new RegExp("^(?:#+ |[-*] )?(?:\\*\\*)?(?:" + section + ")(?:\\*\\*)?:?(?:\\*\\*)?\\s+\\S", "im");
+    // The heading of the next section is not the text of this one.
+    const next = "(?!#+ (?:" + sections.join("|") + ")\\b)";
+    const label = new RegExp("^(?:#+ |[-*] )?(?:\\*\\*)?(?:" + section + ")(?:\\*\\*)?:?(?:\\*\\*)?\\s+" + next + "\\S", "im");
     if (!label.test(body)) fail(file, "missing decision section " + section.split("|")[0]);
   }
 }
 
-function checkPlan(file, body) {
+function checkPlan(file, prose) {
   const ids = new Set();
   steps.set(dirname(file), ids);
-  const lines = body.split("\n");
-  const cells = line => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(s => s.trim());
-  let found = false;
-  for (let i = 0; i < lines.length - 1; i++) {
-    if (!lines[i].includes("|") || !cells(lines[i + 1]).every(s => /^:?-+:?$/.test(s))) continue;
-    const header = cells(lines[i]);
-    const column = header.findIndex(s => /^status$/i.test(s));
-    if (column < 0) continue;
-    const numbered = !found && /^(#|step)$/i.test(header[0]);
-    found ||= numbered;
-    i += 2;
-    for (; i < lines.length && lines[i].includes("|"); i++) {
-      const row = cells(lines[i]);
-      const status = row[column] ?? "";
-      if (!/^(todo|doing|done|dropped)( \[[^\]]+\]\([^\s)]+\))?$/.test(status)) {
-        fail(file + ":" + (i + 1), "invalid Status '" + status + "' (todo, doing, done or dropped, optionally one link)");
-      }
-      if (numbered && /^\d+$/.test(row[0])) {
-        if (ids.has(row[0])) fail(file, "duplicate step " + row[0]);
-        ids.add(row[0]);
-      }
+  for (const { line, step, status } of planRows(prose)) {
+    if (!/^(todo|doing|done|dropped)( \[[^\]]+\]\([^\s)]+\))?$/.test(status)) {
+      fail(file + ":" + line, "invalid Status '" + status + "' (todo, doing, done or dropped, optionally one link)");
     }
-    i--;
+    if (step && ids.has(step)) fail(file, "duplicate step " + step);
+    if (step) ids.add(step);
   }
-  if (!found || !ids.size) fail(file, "expected numbered steps with a Status column");
+  if (!ids.size) fail(file, "expected numbered steps with a Status column");
 }
 
 function checkFile(file, type) {
   if (!existsSync(file) || !statSync(file).isFile()) return fail(file, "missing required file");
   documents++;
-  const source = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
-  const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(source);
-  if (!match) return fail(file, "missing YAML frontmatter");
-  let data;
-  try {
-    data = Bun.YAML.parse(match[1]);
-  } catch (error) {
-    return fail(file, error.message);
-  }
+  const { data, body, prose, error } = readDocument(file);
+  if (error) return fail(file, error);
   if (!data || data.type !== type) return fail(file, "expected type: " + type);
   const required = ["type", "title"];
   if (type !== "Decision") required.push("description");
@@ -115,10 +99,6 @@ function checkFile(file, type) {
     if (!allowed.includes(key)) fail(file, "unexpected field " + key);
     if (["terms", "tags", "governs"].includes(key) && !list(data[key])) fail(file, "invalid " + key);
   }
-  const body = source.slice(match[0].length);
-  // Blank examples and metadata without shifting reported line numbers.
-  const blank = value => value.replace(/[^\n]/g, " ");
-  const prose = blank(match[0]) + body.replace(/^ {0,3}(`{3,}|~{3,}).*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, blank);
   if (!body.trim()) fail(file, "empty document");
   Bun.markdown.render(body, {
     link(label, { href }) {
@@ -134,7 +114,7 @@ function checkFile(file, type) {
       if (!new RegExp("^## " + section + "[ \t]*$", "im").test(prose)) fail(file, "missing " + section);
     }
   }
-  if (type === "Decision") checkDecision(file, data, prose);
+  if (type === "Decision") checkDecision(file, data, body);
   if (type === "Plan") checkPlan(file, prose);
   if (type === "History" && "date" in data && !date(data.date)) fail(file, "invalid date");
   if (type === "Exploration") {
@@ -144,6 +124,7 @@ function checkFile(file, type) {
     if (data.status === "graduated" && !existsSync(dirname(file) + "/BRIEF.md")) fail(file, "missing BRIEF.md");
   }
   if (type === "Goal") {
+    goals.set(dirname(file), data.status);
     if (!["active", "done", "dropped"].includes(data.status)) fail(file, "invalid status");
     if (!packet(data.from, "explorations")) fail(file, "from must name an existing exploration");
     if ("carriedFrom" in data && !packet(data.carriedFrom, "goals")) fail(file, "invalid carriedFrom");
@@ -203,10 +184,55 @@ for (const [id, data] of decisions) {
       const [target, part] = ref.split("#");
       const other = decisions.get(target);
       if (!other || target === id || other.state === "open") fail(file, "invalid " + key + " reference " + ref);
+      const back = { supersedes: "superseded_by", superseded_by: "supersedes" }[key];
+      const marks = other?.[back] ?? [];
+      if (back && other && ![].concat(marks).some(mark => String(mark).split("#")[0] === id)) {
+        fail(file, target + " does not name this decision under " + back + " (bun run packets supersede)");
+      }
+      if (key === "supersedes" && part === undefined && other && other.state !== "superseded") {
+        fail(file, target + " is replaced in full, so its state must be superseded (bun run packets supersede)");
+      }
       if (key === "confirms" && (part !== undefined || data.chose !== "benjamin" || other?.chose !== "orchestrator"
         || data.confirms.indexOf(ref) !== data.confirms.lastIndexOf(ref))) fail(file, "invalid confirmation " + ref);
     }
   }
 }
+
+for (const [dir, status] of goals) {
+  if (status !== "done" || !steps.has(dir)) continue;
+  for (const left of openWork(readDocument(dir + "/SPEC.md"), readDocument(dir + "/PLAN.md"))) {
+    fail(dir, "status is done, but " + left);
+  }
+}
+
+/** Holds what the branch changed against the commit where it left main. */
+function checkAgainstMain() {
+  const ref = mainRef();
+  const base = ref && attempt("git", ["merge-base", "HEAD", ref]);
+  if (!base) {
+    const reason = ref ? "this checkout has no common commit with " + ref + " (a shallow clone?)" : "no main branch was found, or the project's main was never fetched";
+    // Hosted runs check out the full history, so there a missing main is a mistake.
+    if (process.env.CI) return fail("main", reason);
+    return console.log("Settled decisions and step numbers were not compared with main: " + reason);
+  }
+  const changed = capture("git", ["diff", "--name-only", "--no-renames", "--relative", "-z", base, "--", "explorations", "goals"]);
+  for (const file of changed.split("\0").filter(Boolean)) {
+    const before = attempt("git", ["show", base + ":./" + file]);
+    if (before === undefined) continue;
+    if (/^explorations\/[^/]+\/decisions\//.test(file)) {
+      const refused = frozenChange(parseDocument(before), existsSync(file) ? readDocument(file) : undefined);
+      if (refused) fail(file, refused);
+    }
+    if (/^goals\/[^/]+\/PLAN\.md$/.test(file) && existsSync(file)) {
+      for (const { step } of planRows(parseDocument(before).prose ?? "")) {
+        if (step && !steps.get(dirname(file))?.has(step)) {
+          fail(file, "step " + step + " is on main and must keep its number (use dropped for work given up)");
+        }
+      }
+    }
+  }
+}
+checkAgainstMain();
+
 if (errors) process.exitCode = 1;
 else console.log("Packets OK (" + documents + " documents)");
