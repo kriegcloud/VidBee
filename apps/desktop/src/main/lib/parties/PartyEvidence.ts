@@ -1161,7 +1161,8 @@ export const makeEvidence = (db: Store) => {
       Location,
       `${locationQuery} WHERE i.sha IS NULL AND o.available=1 AND o.id>?
     AND (EXISTS(SELECT 1 FROM observation s JOIN claim c ON c.account_id=s.account_id WHERE s.occurrence_id=o.id)
-      OR EXISTS(SELECT 1 FROM party_item WHERE item_id=o.item_id))
+      OR EXISTS(SELECT 1 FROM party_item WHERE item_id=o.item_id)
+      OR (i.kind<>'audio' AND EXISTS(SELECT 1 FROM face_settings WHERE enabled=1 AND paused=0 AND o.saved>=since)))
     ORDER BY o.id LIMIT 1`,
       after
     );

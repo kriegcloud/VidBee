@@ -11,6 +11,7 @@ import * as Client from "effect/sql/SqlClient";
 import { SqlError } from "effect/sql/SqlError";
 import { PartyFailure } from "../../../shared/Parties.model.js";
 import {
+  eighteenthSchema,
   eighthSchema,
   eleventhSchema,
   fifteenthSchema,
@@ -18,6 +19,7 @@ import {
   fourteenthSchema,
   fourthSchema,
   initialSchema,
+  nineteenthSchema,
   ninthSchema,
   rebuildAccounts,
   rebuildDirty,
@@ -280,6 +282,12 @@ export const makeStore = Effect.fnUntraced(function* () {
     if (current > schemaVersion) return yield* fail("newer");
     if (current === 0 && !fresh) return yield* fail("recovery");
     if (current < schemaVersion) {
+      // Preview databases 15–17 predate account gaps. Only preview 17 included historical accounts.
+      const preview =
+        current >= 15 &&
+        current <= 17 &&
+        (yield* number("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='face_settings') n")) ===
+          1;
       const statements = [
         ...(current === 0 ? initialSchema : []),
         ...(current < 2 ? secondSchema : []),
@@ -295,9 +303,11 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 12 ? twelfthSchema : []),
         ...(current < 13 ? thirteenthSchema : []),
         ...(current < 14 ? fourteenthSchema : []),
-        ...(current < 15 ? fifteenthSchema : []),
-        ...(current < 16 ? sixteenthSchema : []),
-        ...seventeenthSchema,
+        ...(current < 15 || (preview && current < 17) ? fifteenthSchema : []),
+        ...(current < 16 || preview ? sixteenthSchema : []),
+        ...(current < 17 || preview ? seventeenthSchema : []),
+        ...(current < 18 && !preview ? eighteenthSchema : []),
+        ...(preview && current >= 16 ? ["PRAGMA user_version=19"] : nineteenthSchema),
       ];
       yield* write(
         Effect.gen(function* () {

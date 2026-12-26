@@ -1,4 +1,5 @@
 import { PartyRpcs } from "../../shared/Parties.rpc.js";
+import { withPartyHost } from "../lib/parties/PartyHost.entry.js";
 import { partyOperations as op } from "../lib/parties/PartyOperations.js";
 
 /**
@@ -22,6 +23,8 @@ export const partyHandlers = PartyRpcs.toLayer(
     "Parties.Status": (input, { client }) => op.Status(input, client.id),
     "Parties.Health": (input, { client }) => op.Health(input, client.id),
     "Parties.ScanHealth": (input, { client }) => op.ScanHealth(input, client.id),
+    "Parties.Faces": (input) => withPartyHost((host) => host.faces(input)),
+    "Parties.FaceMedia": (input) => withPartyHost((host) => host.faceMedia(input.id)),
     "Parties.PreviewRecovery": (input, { client }) => op.PreviewRecovery(input, client.id),
     "Parties.ApplyRecovery": (input, { client }) => op.ApplyRecovery(input, client.id),
     "Parties.PreviewDownloads": (input, { client }) => op.PreviewDownloads(input, client.id),

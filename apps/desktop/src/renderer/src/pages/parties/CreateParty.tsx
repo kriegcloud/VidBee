@@ -16,11 +16,13 @@ export function CreateParty({
   close,
   created,
   initialName = '',
+  personOnly = false,
   link
 }: {
   close: () => void
   created: (party: Party) => void
   initialName?: string
+  personOnly?: boolean
   link?: string
 }) {
   const { t } = useTranslation()
@@ -83,25 +85,27 @@ export function CreateParty({
           />
           <TooLong id={nameError} limit={textLimits.label} value={trimmed} />
         </label>
-        <label>
-          {t('parties.partyKind')}
-          <select
-            disabled={busy}
-            onChange={(event) => {
-              const choice = partyKinds.find((value) => value === event.target.value)
-              if (choice) {
-                setKind(choice)
-              }
-            }}
-            value={kind}
-          >
-            {partyKinds.map((value) => (
-              <option key={value} value={value}>
-                {t(`parties.kind_${value}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!personOnly && (
+          <label>
+            {t('parties.partyKind')}
+            <select
+              disabled={busy}
+              onChange={(event) => {
+                const choice = partyKinds.find((value) => value === event.target.value)
+                if (choice) {
+                  setKind(choice)
+                }
+              }}
+              value={kind}
+            >
+              {partyKinds.map((value) => (
+                <option key={value} value={value}>
+                  {t(`parties.kind_${value}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <PartyError code={error} />
         <div className="party-actions">
           <Button disabled={busy} onClick={close} type="button" variant="outline">

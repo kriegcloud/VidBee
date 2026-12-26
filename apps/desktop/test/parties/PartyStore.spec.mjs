@@ -1860,6 +1860,16 @@ it.effect(
     expect(fifteenthSchema.at(-1)).toBe('PRAGMA user_version=15')
     yield* db.exec('DROP VIEW party_graph')
     yield* db.exec('ALTER TABLE account DROP COLUMN standing')
+    for (const table of [
+      'face_rejection',
+      'face_support',
+      'face_suggestion',
+      'face_sample',
+      'face_job',
+      'face_settings'
+    ]) {
+      yield* db.exec(`DROP TABLE ${table}`)
+    }
     // The two later migrations add these again.
     yield* db.exec('DROP TABLE account_gap')
     yield* db.exec('DROP TABLE forgotten_file')

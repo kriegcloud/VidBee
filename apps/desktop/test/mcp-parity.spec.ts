@@ -119,7 +119,7 @@ describe('the parity check', () => {
     expect(problems[0]).toContain("Add a row 'Jobs.Rename'")
     expect(parityHelp).toContain('apps/desktop/test/mcp-parity/Parity.table.ts')
     expect(parityHelp).toContain(
-      'clipboard, system share menu, navigation, playback surface, sign-in or credentials'
+      'clipboard, system share menu, navigation, playback surface, local face review, sign-in or credentials'
     )
   })
 
@@ -390,6 +390,12 @@ describe('the parity check', () => {
     )
     expect(check({ knownComputed: { 'src/gone.ts send(x)': 'x' } })[0]).toContain('which is gone')
     expect(check(table({ 'jobs:changed': twin('Jobs.Gone') }))[0]).toContain('repeats Jobs.Gone')
+  })
+
+  it('reserves local face review for the desktop recognition command', () => {
+    expect(check(table({ 'Jobs.Start': windowOnly('local face review') }))).toContain(
+      'Jobs.Start cannot use local face review. Only Parties.Faces owns that decision.'
+    )
   })
 
   it('does not let a new action stay open, and drops a closed one from the list', () => {
