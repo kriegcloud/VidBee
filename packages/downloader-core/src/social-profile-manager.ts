@@ -15,6 +15,7 @@ import * as Order from "effect/Order";
 import * as Path from "effect/Path";
 import * as S from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Str from "effect/String";
 import { BoundaryDecodeError, InvalidDownload, ProfileIdentityMismatch } from "./Downloader.errors.js";
 import { DownloadFiles } from "./DownloadFiles.service.js";
@@ -223,16 +224,42 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         let seen = HashMap.empty<string, SocialMappedItem>();
         let savedAt: number | undefined;
         let unsaved = false;
+        let saveWaits = false;
+        const oneSave = yield* Semaphore.make(1);
         const refresh = (): void => {
           mapped.items = A.map(order, (id) => HashMap.getUnsafe(items, id));
         };
-        const saveAll = Effect.fn("SocialProfileManager.saveAll")(function* () {
-          refresh();
-          unsaved = false;
-          yield* save(profile);
-          savedAt = profile.updatedAt;
-        });
+        const saveAll = Effect.fn("SocialProfileManager.saveAll")(
+          function* () {
+            refresh();
+            unsaved = false;
+            yield* save(profile);
+            savedAt = profile.updatedAt;
+          },
+          (saving) => oneSave.withPermit(saving).pipe(Effect.uninterruptible)
+        );
         const saveRest = Effect.suspend(() => (unsaved ? saveAll().pipe(Effect.ignore) : Effect.void));
+        const untilNextSave = (now: number): number =>
+          savedAt === undefined || now < savedAt ? 0 : savedAt + saveInterval - now;
+        /** Saves the posts that came too soon after the last save, also when no further post follows. */
+        const saveLater = Effect.fn("SocialProfileManager.saveLater")(function* () {
+          while (unsaved) {
+            const now = yield* Clock.currentTimeMillis;
+            const wait = untilNextSave(now);
+            if (wait <= 0) {
+              yield* saveAll().pipe(
+                Effect.catch(() =>
+                  Effect.sync(() => {
+                    unsaved = true;
+                  })
+                )
+              );
+              break;
+            }
+            yield* Effect.sleep(wait);
+          }
+          saveWaits = false;
+        });
         const onItem = Effect.fn("SocialProfileManager.onItem")(function* (entry: SocialMappedItem) {
           const current = HashMap.get(seen, entry.id);
           const next =
@@ -250,7 +277,11 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
           const now = yield* Clock.currentTimeMillis;
           profile.updatedAt = now;
           unsaved = true;
-          if (savedAt === undefined || now < savedAt || now - savedAt >= saveInterval) yield* saveAll();
+          if (untilNextSave(now) <= 0) yield* saveAll();
+          else if (!saveWaits) {
+            saveWaits = true;
+            yield* Effect.forkIn(saveLater(), scope, { startImmediately: true });
+          }
         });
         const knownIds = canStopEarly && mapped.items.length > 0 ? A.map(mapped.items, (item) => item.id) : undefined;
         let completed = false;

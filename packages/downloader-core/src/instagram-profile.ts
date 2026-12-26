@@ -67,6 +67,24 @@ const summaryOf = (inspection: InstagramProfileInspection): InspectionSummary =>
 });
 const completedKey = (url: string, category: string, assetCount: number): string =>
   `${category}\n${assetCount}\n${url}`;
+/** Mark the saved posts whose download is finished. True when a post got its mark now. */
+const markItems = (
+  inspection: InstagramProfileInspection,
+  completed: MutableHashSet.MutableHashSet<string>
+): boolean => {
+  let changed = false;
+  for (const category of inspection.categories)
+    for (const item of category.items ?? []) {
+      if (
+        item.downloaded !== true &&
+        MutableHashSet.has(completed, completedKey(item.url, category.category, item.assetCount))
+      ) {
+        item.downloaded = true;
+        changed = true;
+      }
+    }
+  return changed;
+};
 export interface InstagramProfileInspectorOptions {
   readonly admission?: GalleryDlProfileMapRuntime["admission"];
   readonly clock: () => number;
@@ -185,6 +203,8 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
       let cacheOrder: string[] = [];
       /** What the list shows of each saved profile, so listing keeps no full inventory in memory. */
       let summaries = HashMap.empty<string, InspectionSummary>();
+      /** The finished downloads that the last list has marked in the saved profiles. */
+      let marked = MutableHashSet.empty<string>();
       interface RequestJob {
         /** The categories the request maps, in order; every category when none were named. */
         readonly categories: readonly InstagramProfileCategory[];
@@ -224,21 +244,25 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
         cache = HashMap.remove(cache, id);
         cacheOrder = A.filter(cacheOrder, (key) => key !== id);
       };
-      const save = Effect.fn("InstagramInspector.save")(function* (entry: InspectionCacheEntry) {
-        put(entry.inspection.inspectionId, entry);
+      /** Write a profile without keeping its inventory in memory. */
+      const store = Effect.fn("InstagramInspector.store")(function* (inspection: InstagramProfileInspection) {
         const hasStorageDir = Boolean(options.storageDir);
         if (!hasStorageDir || options.storageDir === undefined) return;
         yield* files.makeDirectory(options.storageDir, true, 0o700);
-        const target = path.join(options.storageDir, `${entry.inspection.inspectionId}.json`);
+        const target = path.join(options.storageDir, `${inspection.inspectionId}.json`);
         const temporary = `${target}.${host.uuid()}.tmp`;
-        const text = yield* S.encodeEffect(S.fromJsonString(S.Unknown))(entry.inspection).pipe(
+        const text = yield* S.encodeEffect(S.fromJsonString(S.Unknown))(inspection).pipe(
           Effect.mapError((cause) =>
             BoundaryDecodeError.make({ operation: "instagram.save", legacyMessage: cause.message, cause })
           )
         );
         yield* files.write(temporary, text, 0o600);
         yield* files.rename(temporary, target);
-        summaries = HashMap.set(summaries, entry.inspection.inspectionId, summaryOf(entry.inspection));
+        summaries = HashMap.set(summaries, inspection.inspectionId, summaryOf(inspection));
+      });
+      const save = Effect.fn("InstagramInspector.save")(function* (entry: InspectionCacheEntry) {
+        put(entry.inspection.inspectionId, entry);
+        yield* store(entry.inspection);
       });
       const readSaved = Effect.fn("InstagramInspector.readSaved")(function* (id: string) {
         const hasStorageDir = Boolean(options.storageDir);
@@ -267,24 +291,14 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
         }
         return entry;
       });
+      const completedKeys = (): MutableHashSet.MutableHashSet<string> =>
+        MutableHashSet.fromIterable(
+          A.map(options.completedDownloads?.() ?? [], (task) => completedKey(task.url, task.category, task.assetCount))
+        );
       const markDownloaded = Effect.fn("InstagramInspector.markDownloaded")(function* (
         inspection: InstagramProfileInspection
       ) {
-        const completed = MutableHashSet.fromIterable(
-          A.map(options.completedDownloads?.() ?? [], (task) => completedKey(task.url, task.category, task.assetCount))
-        );
-        let changed = false;
-        for (const category of inspection.categories)
-          for (const item of category.items ?? []) {
-            if (
-              item.downloaded !== true &&
-              MutableHashSet.has(completed, completedKey(item.url, category.category, item.assetCount))
-            ) {
-              item.downloaded = true;
-              changed = true;
-            }
-          }
-        if (changed) {
+        if (markItems(inspection, completedKeys())) {
           const entry = HashMap.get(cache, inspection.inspectionId);
           if (Option.isSome(entry)) yield* save(entry.value);
         }
@@ -298,7 +312,7 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
         }
         return mapping;
       };
-      /** Listing no longer marks finished downloads, so callers that read an inventory get them marked here. */
+      /** A caller that reads an inventory also gets the downloads that finished after the last list. */
       const getMarked = Effect.fn("InstagramInspector.getMarked")(function* (id: string) {
         const entry = yield* get(id);
         if (entry !== null) yield* markDownloaded(entry.inspection);
@@ -329,17 +343,33 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
               if (!A.contains(ids, id)) ids.push(id);
             }
         }
+        // The mark outlives the download history, so a post is not queued again after the history is
+        // cleared. A new finished download is the only reason to read the saved profiles again.
+        const completed = completedKeys();
+        const unmarked = completed.pipe(
+          A.fromIterable,
+          A.filter((key) => !MutableHashSet.has(marked, key)),
+          MutableHashSet.fromIterable
+        );
+        const hasUnmarked = MutableHashSet.size(unmarked) > 0;
         const profiles: InstagramInspectionListEntry[] = [];
         for (const id of ids) {
           const cached = HashMap.has(cache, id) ? yield* get(id) : undefined;
           if (cached === null) continue;
+          if (cached !== undefined && markItems(cached.inspection, unmarked)) yield* save(cached);
           let summary =
             cached === undefined ? Option.getOrUndefined(HashMap.get(summaries, id)) : summaryOf(cached.inspection);
-          if (summary === undefined) {
+          if (summary === undefined || (cached === undefined && hasUnmarked)) {
             const saved = yield* readSaved(id);
             if (saved === undefined) continue;
             summary = summaryOf(saved);
             summaries = HashMap.set(summaries, id, summary);
+            if (markItems(saved, unmarked)) {
+              // A map that started meanwhile holds its own copy and writes that one.
+              const opened = Option.getOrUndefined(HashMap.get(cache, id));
+              if (opened === undefined) yield* store(saved);
+              else if (markItems(opened.inspection, unmarked)) yield* save(opened);
+            }
           }
           const { expiresAt, inspectionId, profile, totalSourceCount, totalAssetCount } = summary;
           if (expiresAt <= options.clock()) continue;
@@ -351,6 +381,7 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
             mapping: mappingOf(profile.profileUrl),
           });
         }
+        marked = completed;
         return A.sort(profiles, (a: InstagramInspectionListEntry, b: InstagramInspectionListEntry) =>
           Str.localeCompare(b.profile.username)(a.profile.username)
         );

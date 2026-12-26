@@ -12,13 +12,16 @@ import { DownloadTimingLive } from "../src/DownloadTiming.service.js";
 import { InstagramProfileInspector, instagramProfileInspectorLayer } from "../src/instagram-profile.js";
 import { InstagramInventoryJson } from "../src/ProfilePersistence.model.js";
 import { memoryFiles } from "./fixtures/memory-files.js";
+import type { InstagramProfileInspectorOptions } from "../src/instagram-profile.js";
 
 const PROFILES = 30;
 const idOf = (index: number) => `instagram_${Str.padStart(64, "0")(index.toString(16))}`;
 const itemUrl = "https://www.instagram.com/p/one/";
-const fixture = (expiresAt: number) => {
+type Finished = ReturnType<NonNullable<InstagramProfileInspectorOptions["completedDownloads"]>>;
+const fixture = (expiresAt: number, finished: Finished = []) => {
   const files = memoryFiles("/inventory");
   let missingChecks = 0;
+  let history = finished;
   const seed = Effect.forEach(
     A.range(1, PROFILES),
     Effect.fnUntraced(function* (index) {
@@ -60,13 +63,16 @@ const fixture = (expiresAt: number) => {
     clock: () => 1000,
     storageDir: "/inventory",
     resolveBinaryPath: () => "fixture",
-    completedDownloads: () => [{ url: itemUrl, category: "posts", assetCount: 1 }],
+    completedDownloads: () => history,
     missingDownload: () => {
       missingChecks += 1;
       return false;
     },
   }).pipe(Layer.provide(Layer.mergeAll(files.layer, host, process, DownloadTimingLive, NodePath.layer)));
-  return { files, layer: inspectorLayer, missingChecks: () => missingChecks, seed };
+  const setHistory = (next: Finished): void => {
+    history = next;
+  };
+  return { files, layer: inspectorLayer, missingChecks: () => missingChecks, seed, setHistory };
 };
 
 {
@@ -89,10 +95,59 @@ const fixture = (expiresAt: number) => {
         expect(again).toEqual(first);
         expect(h.files.count).toEqual({ reads: PROFILES, renames: 0 });
         expect(h.missingChecks()).toBe(0);
-        // Listing kept only the summaries: reading a profile takes its file, and marks finished downloads.
+        // Listing kept only the summaries: reading a profile takes its file.
         const entry = yield* inspector.get(idOf(1));
+        expect(entry?.inspection.categories[0]?.items?.[0]?.downloaded).toBeUndefined();
+        expect(h.files.count).toEqual({ reads: PROFILES + 1, renames: 0 });
+      })
+    );
+  });
+}
+{
+  const done: Finished = [{ url: itemUrl, category: "posts", assetCount: 1 }];
+  const h = fixture(1001);
+  layer(h.layer)((it) => {
+    it.effect("a listed download keeps its mark after the history is cleared, and is written once", () =>
+      Effect.gen(function* () {
+        yield* h.seed;
+        const inspector = yield* InstagramProfileInspector;
+        const opened = yield* inspector.get(idOf(1));
+        expect(opened?.inspection.categories[0]?.items?.[0]?.downloaded).toBeUndefined();
+        yield* inspector.list;
+        expect(h.files.count).toEqual({ reads: PROFILES, renames: 0 });
+
+        h.setHistory(done);
+        const first = yield* inspector.list;
+        expect(first).toHaveLength(PROFILES);
+        // The open profile is marked in memory; the others are read again. Each is written once.
+        expect(h.files.count).toEqual({ reads: 2 * PROFILES - 1, renames: PROFILES });
+        yield* inspector.list;
+        expect(h.files.count).toEqual({ reads: 2 * PROFILES - 1, renames: PROFILES });
+
+        h.setHistory([]);
+        yield* inspector.list;
+        for (const index of [1, 2]) {
+          const entry = yield* inspector.get(idOf(index));
+          expect(entry?.inspection.categories[0]?.items?.[0]?.downloaded).toBe(true);
+        }
+        expect(h.files.count).toEqual({ reads: 2 * PROFILES, renames: PROFILES });
+      })
+    );
+  });
+}
+{
+  const h = fixture(1001, [{ url: itemUrl, category: "posts", assetCount: 1 }]);
+  layer(h.layer)((it) => {
+    it.effect("the first list marks the downloads that are already finished", () =>
+      Effect.gen(function* () {
+        yield* h.seed;
+        const inspector = yield* InstagramProfileInspector;
+        yield* inspector.list;
+        yield* inspector.list;
+        expect(h.files.count).toEqual({ reads: PROFILES, renames: PROFILES });
+        h.setHistory([]);
+        const entry = yield* inspector.get(idOf(3));
         expect(entry?.inspection.categories[0]?.items?.[0]?.downloaded).toBe(true);
-        expect(h.files.count).toEqual({ reads: PROFILES + 1, renames: 1 });
       })
     );
   });

@@ -86,8 +86,28 @@ it.effect("a fast map writes its file once a second and still ends with every po
     const saved = yield* h.saved;
     expect(saved.state).toBe("complete");
     expect(saved.ids).toEqual(A.map(A.range(1, 200), String));
-    // The new file, the start of the map, the first post, one second later, and the end.
-    expect(h.files.count.renames).toBe(5);
+    // The new file, the start of the map, the first post, after one and two seconds, and the end.
+    expect(h.files.count.renames).toBe(6);
+  })
+);
+
+it.effect("posts that come together are saved a second later, also when no further post follows", () =>
+  Effect.gen(function* () {
+    const h = yield* start((onItem) =>
+      Effect.forEach([1, 2, 3], (id) => onItem(post(id)), { concurrency: 1, discard: true }).pipe(
+        Effect.andThen(Effect.never)
+      )
+    );
+    yield* h.manager.map(url, "media");
+    yield* TestClock.adjust(999);
+    const before = yield* h.saved;
+    expect(before.ids).toEqual(["1"]);
+    yield* TestClock.adjust(1);
+    const after = yield* h.saved;
+    expect(after).toEqual({ ids: ["1", "2", "3"], state: "mapping", error: undefined });
+    const { renames } = h.files.count;
+    yield* TestClock.adjust(60_000);
+    expect(h.files.count.renames).toBe(renames);
   })
 );
 
