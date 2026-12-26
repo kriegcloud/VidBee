@@ -1,6 +1,6 @@
 // The theme chosen in VidBee is a class on the document. Every `dark:` utility must follow that
 // class and none may follow the system, so all four combinations of the two give the chosen theme.
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import { compile } from '@tailwindcss/node'
@@ -114,4 +114,22 @@ it('keeps green text readable in both themes and leaves the green fills alone', 
   }
   expect(declared('.bg-primary', 'background-color')).toBe('var(--primary)')
   expect(declared('.text-primary-foreground', 'color')).toBe('var(--primary-foreground)')
+})
+
+it('gives the text color of a page that brings its own main color', () => {
+  const sheets = ['apps/desktop/src/renderer/src', 'packages/ui/src'].flatMap((folder) =>
+    readdirSync(join(root, folder), { recursive: true })
+      .filter((file) => file.endsWith('.css'))
+      .map((file) => join(folder, file))
+  )
+  const scopes = []
+  for (const sheet of sheets) {
+    postcss.parse(readFileSync(join(root, sheet), 'utf8')).walkDecls('--primary', ({ parent }) => {
+      const names = parent.nodes.map((node) => node.prop)
+      scopes.push({ sheet, scope: parent.selector, text: names.includes('--primary-text') })
+    })
+  }
+  // The two themes and the Parties pages
+  expect(scopes.length).toBeGreaterThanOrEqual(3)
+  expect(scopes.filter(({ text }) => !text)).toEqual([])
 })
