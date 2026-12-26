@@ -37,6 +37,11 @@
     worktrees (`~/.t3/worktrees`) to T3, and never touch the worktree of another
     task.
 
+13. Keep every coding agent on the same settings: skills go only in
+    `.agents/skills/`, instructions only in this file, and an MCP server goes in
+    every harness file. See
+    [agent settings](docs/mcp-harness-setup.md#agent-settings-in-this-repository).
+
 ## Planning and decisions
 
 Keep standalone plans in `docs/plans/`. Use [explorations](explorations/README.md)
