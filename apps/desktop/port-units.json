@@ -1172,6 +1172,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/start-again.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/asr-model-executor.ts",
       "partition": "legacy",
       "capability": "9.3-transcription",

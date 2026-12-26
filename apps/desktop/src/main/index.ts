@@ -64,6 +64,7 @@ import { deferAppQuitIfNeeded } from './lib/quit-confirmation-host'
 import { createRendererConsoleLogGate } from './lib/renderer-console-log'
 import { retryOptions } from './lib/retry-options'
 import { destroyShareCaptureWindow, isAppWindow } from './lib/share-capture-window'
+import { startAgainOptions } from './lib/start-again'
 import { initializeOptionalTool } from './lib/startup-dependencies'
 import * as subscriptionHost from './lib/subscriptions-host'
 import { getDesktopTaskQueue, startDesktopTaskQueue } from './lib/task-queue-host'
@@ -1024,6 +1025,11 @@ const gotSingleInstanceLock = allowMultipleInstances || app.requestSingleInstanc
 
 if (gotSingleInstanceLock) {
   app.on('second-instance', (_event, argv) => {
+    if (isAppQuitting()) {
+      // No window can open here any more, and the other launch has already ended.
+      app.relaunch(startAgainOptions(argv, process.env, process.execPath))
+      return
+    }
     const authCallback = argv.find(isDesktopAuthCallback)
     if (authCallback) {
       void handleDesktopAuthCallback(authCallback).catch((error) => {

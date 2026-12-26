@@ -5294,6 +5294,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/start-again.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/asr-model-executor.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -40862,6 +40869,13 @@
     },
     {
       "file": "apps/desktop/test/boot-entry.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/start-again.spec.mjs",
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
