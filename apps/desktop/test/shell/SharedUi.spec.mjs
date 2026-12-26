@@ -30,6 +30,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '../../../../packages/ui/src/components/ui/dropdown-menu.tsx'
+import { FeedbackLinkButtons } from '../../../../packages/ui/src/components/ui/feedback-link-buttons.tsx'
 import {
   Popover,
   PopoverContent,
@@ -120,6 +121,30 @@ for (const [language, words] of [
     ).toEqual([minimize, restore, close])
   })
 }
+
+it('keeps sign-ins out of the public issue and the mail that report an error', async () => {
+  const host = await render(
+    h(FeedbackLinkButtons, {
+      error: 'Unable to connect to http://anna:pa"ss4242@proxy.test:8080',
+      includeAppInfo: true,
+      issueTitle: 'Report',
+      sourceUrl: 'https://anna:ss4242@media.test/clip.mp4?token=ss4242',
+      ytDlpCommand:
+        'yt-dlp --proxy "http://anna:pa\\"ss4242@proxy.test:8080" https://media.test/clip.mp4'
+    })
+  )
+  const links = [...host.querySelectorAll('a')].map((link) =>
+    decodeURIComponent(link.href.replaceAll('+', ' '))
+  )
+  const [issue, mail] = ['https://github.com/', 'mailto:'].map((start) =>
+    links.find((link) => link.startsWith(start))
+  )
+  for (const link of [issue, mail]) {
+    expect(link).toContain('proxy.test:8080')
+    expect(link).toContain('media.test/clip.mp4')
+    expect(link).not.toMatch(/anna|ss4242/)
+  }
+})
 
 it('places overlay parts by the reading direction and contains their scrolling', async () => {
   await render(h('div', null, dialog, sheet))
