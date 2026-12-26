@@ -102,6 +102,29 @@ it("a confirmed missing file is named in the row, cannot be played and can be do
   assert.equal(calls(trace, "download.retryDownload").length, 0, "a finished task cannot be retried in the queue");
 }, 180_000);
 
+it("a collection whose first file is gone is refreshed with its own settings", async () => {
+  const collectionSummary = {
+    posts: 2,
+    images: 3,
+    videos: 0,
+    downloaded: 3,
+    existing: 0,
+    failed: 0,
+    reason: "exhausted",
+  };
+  const trace = await mountRow(
+    item("thread", { collectionSummary }),
+    { results: { "fs.fileExists": false, "download.retryDownload": true } },
+    async (document) => {
+      await settle(() => undefined);
+      assert.doesNotMatch(pageText(document), /download\.fileMissing/);
+      await settle(() => withText(document, "button", "socialMedia.refresh").click());
+    }
+  );
+  assert.deepEqual(calls(trace, "download.retryDownload"), [["thread"]]);
+  assert.equal(calls(trace, "download.startDownload").length, 0, "a new download would lose the settings");
+}, 180_000);
+
 it("a file check that is running or fails does not claim that the file is missing", async () => {
   const pending = () => new Promise(() => undefined);
   const refused = () => {

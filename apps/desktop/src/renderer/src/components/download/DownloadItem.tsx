@@ -647,7 +647,12 @@ export function DownloadItem({
     handleOpenTranscript()
   }
 
-  const isFileMissing = fileMissing && download.status === 'completed' && Boolean(contents.media)
+  const isFileMissing =
+    fileMissing &&
+    download.status === 'completed' &&
+    Boolean(contents.media) &&
+    // Refresh checks the source of a collection again. A new download would replace its settings.
+    !download.collectionSummary
   const playableInput = {
     ...playbackInput,
     filePath:

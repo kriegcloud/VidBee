@@ -1375,9 +1375,14 @@ const shiftRecoverySite = shiftSite([
   [mappingDialogSite, 82, 1701, 1],
   [mappingDialogSite, 1702, 99_999, 2],
 ]);
+// 2026-12-25: a collection whose first file is gone keeps its own Refresh, and the check of a profile claims no
+// result. These ranges use the coordinates after the shifts above. No call changed.
+const shiftReviewSite = shiftSite([[`${rendererRoot}components/download/DownloadItem.tsx`, 651, 99_999, 5]]);
 const shiftFailureNoticeSite = (site: CensusAnchor) =>
-  shiftRecoverySite(
-    shiftEditorPaletteSite(shiftDirectLinkSite(shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site)))))
+  shiftReviewSite(
+    shiftRecoverySite(
+      shiftEditorPaletteSite(shiftDirectLinkSite(shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site)))))
+    )
   );
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
