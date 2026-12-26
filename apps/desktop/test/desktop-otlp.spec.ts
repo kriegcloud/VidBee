@@ -12,6 +12,7 @@ import * as S from "effect/Schema";
 import * as Protobuf from "protobufjs";
 import { vi } from "vitest";
 import { createDesktopLoggingWith } from "../src/main/logging/DesktopLogging.entry.js";
+import { otlpLayerOnDemand } from "../src/main/logging/Otlp.driver.js";
 import { otlpLayer, otlpLayerWithExporter } from "../src/main/logging/Otlp.layer.js";
 import { OtlpConfiguration, otlpEnabled } from "../src/main/logging/Otlp.model.js";
 import type { SpanExporter } from "@opentelemetry/sdk-trace-base";
@@ -67,7 +68,7 @@ const collect = Effect.fnUntraced(function* () {
 const collector = HttpServer.serve(collect());
 const enabled = Layer.unwrap(
   Effect.map(HttpServer.HttpServer, (server) =>
-    otlpLayer(
+    otlpLayerOnDemand(
       OtlpConfiguration.make({
         enabled: true,
         endpoint: `${HttpServer.formatAddress(server.address)}/v1/traces`,

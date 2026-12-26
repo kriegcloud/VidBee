@@ -106,6 +106,7 @@
     "src/main/logging/DesktopLogger.layer.ts",
     "src/main/logging/DesktopLogging.entry.ts",
     "src/main/logging/ElectronLog.driver.ts",
+    "src/main/logging/Otlp.driver.ts",
     "src/main/logging/Otlp.layer.ts",
     "src/main/logging/Otlp.model.ts",
     "src/preload/logging/PreloadLogger.entry.ts",

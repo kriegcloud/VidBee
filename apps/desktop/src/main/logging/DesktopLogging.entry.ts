@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { DesktopMainLoggerLive } from "./DesktopLogger.layer.js";
 import { electronLog } from "./ElectronLog.driver.js";
-import { otlpLayer } from "./Otlp.layer.js";
+import { otlpLayerOnDemand } from "./Otlp.driver.js";
 import type { OtlpConfiguration } from "./Otlp.model.js";
 
 /** Observed application logging owner; failed telemetry falls back to native logging.
@@ -82,4 +82,4 @@ export const createDesktopLoggingWith: {
  * @since 0.0.0
  */
 export const createDesktopLogging = (configuration: OtlpConfiguration): DesktopLogging =>
-  createDesktopLoggingWith(configuration, otlpLayer(configuration));
+  createDesktopLoggingWith(configuration, otlpLayerOnDemand(configuration));
