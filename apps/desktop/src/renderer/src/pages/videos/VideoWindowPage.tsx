@@ -7,6 +7,7 @@ import type { LocalVideoSource } from '@shared/LocalVideos.model'
 import { type VideoWindowRequest, videoWindowRequest } from '@shared/VideoWindow.model'
 import { DirectionProvider } from '@vidbee/ui/components/ui/direction'
 import { ShapeProvider } from '@vidbee/ui/lib/shape-context'
+import * as HashSet from 'effect/HashSet'
 import * as Option from 'effect/Option'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { FolderOpen } from 'lucide-react'
@@ -104,7 +105,10 @@ const WindowBar = ({ playing }: { playing: boolean }) => {
 interface View {
   /** The player can only lead back to a gallery that was there before. */
   readonly gallerySeen: boolean
-  /** All videos that matched in the gallery, in its order, also those without a tile. Null means by name. */
+  /**
+   * All videos that matched in the gallery when it started the player, in its order, also those without a tile.
+   * Those that are gone since stay in here and are left out when it is used. Null means by name.
+   */
   readonly order: readonly string[] | null
   /** The video that plays or, in the gallery, the one that played last. */
   readonly path: string | null
@@ -130,7 +134,10 @@ const Videos = ({ request }: { request: VideoWindowRequest }) => {
   const library = useVideoLibrary(source, source === request.source ? request.play : null)
   const currentOrder = useRef<readonly string[]>([])
   const order = useMemo(() => {
-    const paths = view.order ?? sortVideos(library.videos, 'name').map((video) => video.path)
+    const listed = HashSet.fromIterable(library.videos.map((video) => video.path))
+    const paths =
+      view.order?.filter((path) => HashSet.has(listed, path)) ??
+      sortVideos(library.videos, 'name').map((video) => video.path)
     const before = currentOrder.current
     const was = view.path === null || paths.includes(view.path) ? -1 : before.indexOf(view.path)
     if (view.path === null || was < 0) {
@@ -166,15 +173,14 @@ const Videos = ({ request }: { request: VideoWindowRequest }) => {
     const before = currentOrder.current
     const isLeft = (path: string) => !gone.includes(path)
     setView((current) => {
-      const left = current.order?.filter(isLeft) ?? null
       if (current.path === null || isLeft(current.path)) {
-        return { ...current, order: left }
+        return current
       }
       const place = before.indexOf(current.path)
       const path =
         before.slice(place + 1).find(isLeft) ?? before.slice(0, place).findLast(isLeft) ?? null
       const playing = current.playing && path !== null
-      return { gallerySeen: current.gallerySeen || !playing, order: left, path, playing }
+      return { ...current, gallerySeen: current.gallerySeen || !playing, path, playing }
     })
   }, [])
   const { actions, trashDialog } = useVideoActions({ library, onTrashed: handleTrashed, source })

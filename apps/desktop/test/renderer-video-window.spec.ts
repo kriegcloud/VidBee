@@ -760,6 +760,23 @@ describe("the page of a video window", () => {
     expect(playerNow().order).toEqual([pathOf("a"), pathOf("b"), pathOf("d")]);
   });
 
+  it("leaves out videos that disappear while one plays from the gallery, and keeps the order of the gallery", async () => {
+    disk = [clip("a"), clip("b"), clip("c"), clip("d"), clip("e")];
+    await openPage(null);
+    // The gallery is filtered: "a" does not match.
+    await run(() => galleryNow().onPlay(pathOf("c"), [pathOf("e"), pathOf("d"), pathOf("c"), pathOf("b")]));
+    disk = [clip("a"), clip("b"), clip("c"), clip("e"), clip("new")];
+    await run(() => playerNow().library.refresh());
+    expect(playerNow()).toMatchObject({ order: [pathOf("e"), pathOf("c"), pathOf("b")], path: pathOf("c") });
+
+    // The one that plays keeps its place until something else plays.
+    disk = [clip("a"), clip("b"), clip("e")];
+    await run(() => playerNow().library.refresh());
+    expect(playerNow()).toMatchObject({ order: [pathOf("e"), pathOf("c"), pathOf("b")], path: pathOf("c") });
+    await run(() => playerNow().onPlay(pathOf("b")));
+    expect(playerNow()).toMatchObject({ order: [pathOf("e"), pathOf("b")], path: pathOf("b") });
+  });
+
   it("starts over when the window gets another request", async () => {
     const { host } = await openPage(null);
     await run(() => galleryNow().onRecursive(false));
