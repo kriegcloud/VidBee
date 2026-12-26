@@ -2,6 +2,7 @@ import path from 'node:path'
 import type { CallToolResult, Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import * as S from 'effect/Schema'
 import { z } from 'zod'
+import { agentJson } from '../lib/agent-json'
 
 export interface DesktopMcpTool {
   definition: Tool
@@ -24,19 +25,23 @@ export class McpImageResult {
 }
 
 /** The JSON part of a tool output, for readers that cannot show pictures. */
-export const mcpJson = (output: unknown): unknown =>
+const jsonPart = (output: unknown): unknown =>
   (output instanceof McpImageResult ? output.result : output) ?? null
+
+/** The text of a resource. */
+export const mcpResourceText = (output: unknown): string => agentJson(jsonPart(output))
 
 /** Build the protocol answer of one tool call: the JSON first, then any pictures. */
 export function mcpToolResult(output: unknown): CallToolResult {
-  const structuredContent = { result: mcpJson(output) }
+  const text = agentJson({ result: jsonPart(output) })
   const images = output instanceof McpImageResult ? output.images : []
   return {
     content: [
-      { type: 'text', text: JSON.stringify(structuredContent) },
+      { type: 'text', text },
       ...images.map((image) => ({ type: 'image' as const, ...image }))
     ],
-    structuredContent
+    // The same document as the text, so that both parts of the answer agree.
+    structuredContent: JSON.parse(text)
   }
 }
 

@@ -982,6 +982,7 @@ it('literal transcript module factory flushes partials before skills and full de
         'runAutoSkillsForTranscript',
         'toTranscriptListSnapshot',
         'retainedTranscriptHost',
+        'recordDesktopEvent',
         transformSync(body, { loader: 'ts', format: 'cjs' }).code
       )(
         module,
@@ -992,7 +993,8 @@ it('literal transcript module factory flushes partials before skills and full de
         (...args) => trace.push(['send', ...args]),
         (...args) => trace.push(['skills', ...args]),
         (snapshot) => ({ downloadTaskId: snapshot.downloadTaskId }),
-        undefined
+        undefined,
+        () => undefined
       )
       const first = [{ text: 'first' }]
       const second = [{ text: 'second' }]

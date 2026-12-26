@@ -22,6 +22,7 @@ import { VIDBEE_DEV_EXTENSION_ORIGIN } from '../../shared/extension-identity'
 import { settingsManager } from '../settings.compatibility'
 import { scopedLoggers } from '../utils/logger'
 import { applyExtensionCors, extensionRequestOrigin, replyExtensionJson } from './extension-origin'
+import { recordDesktopEvent } from './legacy/DesktopEventLog.entry'
 
 const PREFIX = '/extension/v1'
 const CONNECT_PATH = `${PREFIX}/connect`
@@ -128,10 +129,11 @@ export function setExtensionCookieSourceOrder(sourceIds: string[]): ExtensionCoo
     const source = byId.get(id)
     return source ? [source] : []
   })
-  settingsManager.set('extensionCookieSources', [
-    ...ordered,
-    ...sources.filter((source) => !sourceIds.includes(source.id))
-  ])
+  const next = [...ordered, ...sources.filter((source) => !sourceIds.includes(source.id))]
+  settingsManager.set('extensionCookieSources', next)
+  if (next.some((source, index) => source.id !== sources[index]?.id)) {
+    recordDesktopEvent({ kind: 'settingsChanged' })
+  }
   return getExtensionCookieConnection()
 }
 
@@ -149,6 +151,7 @@ export function removeExtensionCookieSource(sourceId: string): ExtensionCookieCo
     'extensionCookieSources',
     sources.filter((source) => source.id !== sourceId)
   )
+  recordDesktopEvent({ kind: 'settingsChanged' })
   return getExtensionCookieConnection()
 }
 
@@ -267,7 +270,9 @@ export async function handleExtensionCookies(
       const merged = sources.filter((source) => source.id !== legacyId && source.id !== sourceId)
       merged.splice(index, 0, preference)
       settingsManager.set('extensionCookieSources', merged)
+      recordDesktopEvent({ kind: 'settingsChanged' })
     } else if (existing) {
+      // Browsers reconnect often. A new connection time alone is no news for agents.
       settingsManager.set(
         'extensionCookieSources',
         sources.map((source) => (source.id === sourceId ? { ...source, ...preference } : source))
@@ -282,6 +287,7 @@ export async function handleExtensionCookies(
         }
       }
       settingsManager.set('extensionCookieSources', [...sources, preference])
+      recordDesktopEvent({ kind: 'settingsChanged' })
     }
     if (previous) {
       dropSession(previous.token)

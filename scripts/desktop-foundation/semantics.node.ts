@@ -164,17 +164,18 @@ test('window operations use focused window, toggle, and no-focus no-op/false', (
   assert.deepEqual(calls, ['maximize', 'unmaximize', 'minimize', 'close'])
 })
 
-test('reset reapplies dock/login/queue and does not broadcast', () => {
+test('reset reapplies dock/login/queue, then broadcasts', () => {
   const calls = []
   const load = sourceLoader({ 'electron-ipc-decorator': { IpcService: class {}, IpcMethod: () => () => {} },
-    '../../lib/settings-host': { updateDesktopSettings: () => calls.push('update') },
+    '../../lib/settings-host': { updateDesktopSettings: () => calls.push('update'),
+      broadcastSettingsChanged: () => calls.push('broadcast') },
     '../../lib/task-queue-host': { applyDesktopQueueConcurrency: () => calls.push('queue') },
     '../../settings': { settingsManager: { reset: () => calls.push('reset'), get: (k) => k } },
     '../../utils/auto-launch': { applyAutoLaunchSetting: (v) => calls.push(v) },
     '../../utils/dock': { applyDockVisibility: (v) => calls.push(v) } })
   const { SettingsService } = load('apps/desktop/src/main/ipc/services/settings-service.ts')
   new SettingsService().reset({})
-  assert.deepEqual(calls, ['reset', 'hideDockIcon', 'launchAtLogin', 'queue'])
+  assert.deepEqual(calls, ['reset', 'hideDockIcon', 'launchAtLogin', 'queue', 'broadcast'])
 })
 
 test('boot imports and logger setup precede second-instance rejection and readiness', () => {

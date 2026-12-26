@@ -1,3 +1,5 @@
+import { recordDesktopEvent } from './DesktopEventLog.entry'
+
 interface Engine {
   readonly on: {
     (event: 'download-error', listener: (id: string, error: Error) => void): unknown
@@ -17,6 +19,7 @@ export const watchStarts = (engine: Engine, queued: (id: string) => boolean): vo
   const note = (id: string, message: string) => {
     if (!queued(id)) {
       ended = [...ended.filter((row) => row.id !== id), { id, message }].slice(-LIMIT)
+      recordDesktopEvent({ kind: 'startFailed', taskId: id })
     }
   }
   engine.on('download-error', (id, error) => note(id, error.message))

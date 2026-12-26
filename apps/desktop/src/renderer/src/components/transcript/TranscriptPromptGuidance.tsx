@@ -4,8 +4,8 @@ import type { AiPromptErrorCode } from '@shared/ai-types'
 import { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import {
-  aiPromptErrorNeedsProviderSettings,
-  isIncompleteAiStreamError
+  aiFailureCause,
+  aiPromptErrorNeedsProviderSettings
 } from '../../../../compatibility/shared/ai-run'
 
 const GUIDE_KEY: Record<AiPromptErrorCode, string> = {
@@ -131,14 +131,9 @@ export function TranscriptPromptGuidance({
   usingCloud = false
 }: TranscriptPromptGuidanceProps) {
   const { t } = useTranslation()
-  const cloudServiceError =
-    usingCloud &&
-    /Cloud AI provider (?:rejected|does not support)|configured Cloud AI model is unavailable/i.test(
-      error ?? ''
-    )
-  const interrupted =
-    isIncompleteAiStreamError(error ?? '') ||
-    /connection stopped before the response finished|reached its output limit/i.test(error ?? '')
+  const cause = aiFailureCause({ error, errorCode, usingCloud })
+  const cloudServiceError = cause === 'cloud-service'
+  const interrupted = cause === 'interrupted'
   const steps = interrupted || cloudServiceError ? [] : solutionSteps(t, errorCode, usingCloud)
   let guideKey = promptGuideKey(errorCode, usingCloud)
   if (cloudServiceError) {

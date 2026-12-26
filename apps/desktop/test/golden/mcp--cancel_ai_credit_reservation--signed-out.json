@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Nobody is signed in to a VidBeep account. The user signs in under Settings, Account. No tool can do this. Try again after that."
+      }
+    ],
+    "isError": true
+  }
+}

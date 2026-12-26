@@ -1,7 +1,7 @@
 import type { IpcContext } from 'electron-ipc-decorator'
 import type { LegacyIpcSettings } from '../../shared/types/ipc'
 import { settingsApplication } from '../ipc/services/settings-service'
-import { updateDesktopSettings } from '../lib/settings-host'
+import { broadcastSettingsChanged, updateDesktopSettings } from '../lib/settings-host'
 import { applyDesktopQueueConcurrency } from '../lib/task-queue-host'
 import { applyAutoLaunchSetting } from '../utils/auto-launch'
 import { applyDockVisibility } from '../utils/dock'
@@ -53,7 +53,7 @@ class SettingsService {
             needsFollowup: () => false,
             language: () => {},
             followup: () => {},
-            broadcast: () => {},
+            broadcast: broadcastSettingsChanged,
             dock: (value) => {
               Reflect.apply(applyDockVisibility, undefined, [value])
             },

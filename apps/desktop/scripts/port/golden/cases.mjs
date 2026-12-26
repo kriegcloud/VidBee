@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { APP_READ_TOOLS, runAppToolCases } from './app-tool-cases.mjs'
 import { FIXTURE_IDS as ids } from './build-fixture.mjs'
 import { DOWNLOAD_READ_TOOLS, runDownloadToolCases } from './download-tool-cases.mjs'
 import { PARTY_READ_TOOLS, runPartyCases } from './party-cases.mjs'
@@ -33,6 +34,7 @@ export const MCP_READ_TOOLS = [
   'list_instagram_profiles',
   'list_browser_profiles',
   'inspect_social_media',
+  ...APP_READ_TOOLS,
   ...DOWNLOAD_READ_TOOLS,
   ...SETTINGS_READ_TOOLS,
   ...PARTY_READ_TOOLS
@@ -105,6 +107,7 @@ export async function runCases({ mcp, http, profileDir, record }) {
   }
   await runDownloadToolCases(call, profileDir, mcp)
   await runSettingsToolCases(call)
+  await runAppToolCases(call)
   await call('default', 'list_mapping_jobs')
   await call('missing', 'cancel_mapping_job', { id: 'golden-unknown' })
   await call('default', 'list_social_profiles')
@@ -197,6 +200,7 @@ export async function runCases({ mcp, http, profileDir, record }) {
     offset: 1,
     limit: 1
   })
+  await call('all-subscriptions', 'list_subscription_items', { limit: 2 })
   await call('unknown', 'list_subscription_items', { subscriptionId: unknown })
   await call('invalid', 'list_subscription_items', { subscriptionId: ids.subscription, limit: 0 })
   await call('invalid-url', 'test_subscription', { url: 'file:///feed.xml' })
@@ -321,10 +325,9 @@ export async function runCases({ mcp, http, profileDir, record }) {
     throw new Error('insert_transcript_segment did not return segmentId')
   }
   if (inserted?.segmentId) {
-    await call('delete-inserted', 'delete_transcript_segments', {
-      ...transcript,
-      segmentIds: [inserted.segmentId]
-    })
+    const removal = { ...transcript, segmentIds: [inserted.segmentId] }
+    await call('unconfirmed', 'delete_transcript_segments', removal)
+    await call('delete-inserted', 'delete_transcript_segments', { ...removal, confirm: true })
     await call('after-delete', 'get_transcript', transcript)
   }
   await call('unknown-segment', 'update_transcript_segment', {
@@ -346,7 +349,9 @@ export async function runCases({ mcp, http, profileDir, record }) {
       title: 'Golden new conversation'
     })
     await call('after-rename', 'get_agent_thread', createdThread)
-    await call('delete', 'manage_agent_thread', { ...createdThread, action: 'delete' })
+    const removal = { ...createdThread, action: 'delete' }
+    await call('unconfirmed', 'manage_agent_thread', removal)
+    await call('delete', 'manage_agent_thread', { ...removal, confirm: true })
     await call('after-delete', 'get_agent_thread', createdThread)
   }
   await call('relative-path', 'import_media', { paths: ['relative.wav'] })

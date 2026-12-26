@@ -1,4 +1,7 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { Readable } from 'node:stream'
 import { it } from '@effect/vitest'
+import { VIDBEE_EXTENSION_ORIGIN } from '@vidbee/downloader-core/cookie-setup'
 import { beforeEach, describe, expect, vi } from 'vitest'
 import { browserCookiesSupplierFiles } from '../src/main/ipc/legacy/BrowserCookiesSupplier.entry'
 import { createMcpBrowserCookieTools } from '../src/main/mcp/browser-cookie-tools'
@@ -10,7 +13,23 @@ const extension = vi.hoisted(() => ({
   removeExtensionCookieSource: vi.fn(),
   extensionCookieHealth: vi.fn()
 }))
+const host = vi.hoisted(() => ({
+  recordDesktopEvent: vi.fn(),
+  sources: [] as { id: string; browser: string }[]
+}))
 vi.mock('../src/main/lib/extension-cookies', () => extension)
+vi.mock('../src/main/lib/legacy/DesktopEventLog.entry', () => ({
+  recordDesktopEvent: host.recordDesktopEvent
+}))
+vi.mock('../src/main/settings.compatibility', () => ({
+  settingsManager: {
+    get: () => host.sources,
+    set: (_key: string, value: typeof host.sources) => {
+      host.sources = value
+    }
+  }
+}))
+vi.mock('../src/main/utils/logger', () => ({ scopedLoggers: { system: { info: vi.fn() } } }))
 
 const tools = createMcpBrowserCookieTools()
 const routes = {
@@ -166,5 +185,60 @@ describe('BrowserCookies MCP', () => {
     await expect(invoke(routes.GetExtensionConnection)).rejects.toThrow(
       /^Browser cookie operation failed\. Check the arguments and refresh extension sources\.$/
     )
+  })
+})
+
+describe('the saved extension sources', () => {
+  it('announces new, merged, moved and removed sources, but no reconnect', async () => {
+    const cookies = await vi.importActual<typeof import('../src/main/lib/extension-cookies')>(
+      '../src/main/lib/extension-cookies'
+    )
+    host.sources = []
+    const announced = () => {
+      const { calls } = host.recordDesktopEvent.mock
+      const kinds = calls.map(([change]) => change.kind)
+      host.recordDesktopEvent.mockClear()
+      return kinds
+    }
+    const connect = async (body: object, token = 'start') => {
+      const request = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), {
+        method: 'POST',
+        headers: { origin: VIDBEE_EXTENSION_ORIGIN, authorization: `Bearer ${token}` }
+      })
+      const response = { setHeader: vi.fn(), writeHead: vi.fn(), end: vi.fn() }
+      await cookies.handleExtensionCookies(
+        request as unknown as IncomingMessage,
+        response as unknown as ServerResponse,
+        '/extension/v1/connect',
+        (value) => value === 'start'
+      )
+      return announced()
+    }
+    const clientId = '01234567-89ab-cdef-0123-456789abcdef'
+    const changed = ['settingsChanged']
+    expect(await connect({ browser: 'chrome' }, 'wrong')).toEqual([])
+    expect(await connect({ browser: 'chrome' })).toEqual(changed)
+    expect(await connect({ browser: 'chrome' })).toEqual([])
+    expect(await connect({ browser: 'firefox' })).toEqual(changed)
+    cookies.clearExtensionCookies()
+    // The installation takes the place of its old entry, which was named after the browser only.
+    expect(await connect({ browser: 'chrome', clientId })).toEqual(changed)
+    expect(await connect({ browser: 'chrome', clientId })).toEqual([])
+    cookies.clearExtensionCookies()
+
+    const [chrome, firefox] = host.sources.map(({ id }) => id)
+    if (!(chrome && firefox)) {
+      throw new Error('Missing saved sources')
+    }
+    cookies.setExtensionCookieSourceOrder([firefox])
+    expect(announced()).toEqual(changed)
+    cookies.setExtensionCookieSourceOrder([firefox, chrome])
+    expect(announced()).toEqual([])
+    expect(() => cookies.setExtensionCookieSourceOrder(['unknown'])).toThrow()
+    expect(() => cookies.removeExtensionCookieSource('unknown')).toThrow()
+    expect(announced()).toEqual([])
+    cookies.removeExtensionCookieSource(chrome)
+    expect(announced()).toEqual(changed)
+    expect(host.sources.map(({ id }) => id)).toEqual([firefox])
   })
 })

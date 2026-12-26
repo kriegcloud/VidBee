@@ -11,11 +11,13 @@ import { AsrModelTasks } from '../DesktopTranscript.service'
 import { originalFailure, unwrapOriginal } from '../OriginalFailure.errors'
 import { peekDesktopTaskQueueRef } from '../queue-ref'
 import {
+  announceModels,
   broadcastModelPrep,
   getModelManager,
   probeHostGpu,
   readActiveAsrTier,
-  readUiLanguage
+  readUiLanguage,
+  saveDefaultTier
 } from '../transcript-host'
 
 const carry = (original: unknown) =>
@@ -44,11 +46,8 @@ const nativeTasks = asrModelTasksLayer({
   language: sync(() => readUiLanguage()),
   activeTier: sync(() => readActiveAsrTier()),
   providerIsCloud: sync(() => settingsManager.get('transcriptionProvider') === 'cloud'),
-  selectTier: (tier) =>
-    sync(() => {
-      settingsManager.set('asrTier', tier)
-      settingsManager.set('transcriptionProvider', 'local')
-    }),
+  selectTier: (tier) => sync(() => saveDefaultTier(tier)),
+  announceModels: (status) => sync(() => announceModels(status)),
   broadcastModelPrep: sync(() => broadcastModelPrep())
 })
 

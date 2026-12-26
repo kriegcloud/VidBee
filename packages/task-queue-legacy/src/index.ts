@@ -14,6 +14,7 @@ export {
   defaultMaxAttempts,
   getRuleForCategory,
   parseRetryAfter,
+  removeSignIns,
   sanitizeOutput,
   takeStderrTail,
   virtualError

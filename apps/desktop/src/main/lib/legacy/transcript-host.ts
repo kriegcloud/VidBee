@@ -89,6 +89,7 @@ import {
 import { readTranscriptQueueIndex, type TranscriptQueueChildren } from '../transcript-queue-index'
 import { transcriptStageHistory } from '../transcript-stage-history'
 import { resolveTranscriptionWorkerScript } from '../transcription-worker-path'
+import { recordDesktopEvent } from './DesktopEventLog.entry'
 import { getTranscriptStore } from './TranscriptStore.entry'
 
 export type { TranscriptListSnapshot, TranscriptListState }
@@ -916,6 +917,14 @@ export const readActiveAsrTier = (): AsrTierId => {
  */
 export const readUiLanguage = (): string => String(settingsManager.get('language') ?? 'en')
 
+/** Save the model for new transcripts, and announce the setting to windows and agents. */
+export const saveDefaultTier = (tier: AsrTierId): void => {
+  settingsManager.set('asrTier', tier)
+  settingsManager.set('transcriptionProvider', 'local')
+  // The settings host imports this module, so a static import would be a cycle.
+  void import('../settings-host').then(({ broadcastSettingsChanged }) => broadcastSettingsChanged())
+}
+
 /** Select a model after its queue-owned package download is ready. */
 export const setActiveAsrTier = (tier: AsrTierId): Promise<ModelStatus> =>
   (selectedModelTasks()?.setActiveAsrTier ?? legacySetActiveAsrTier)(tier)
@@ -925,8 +934,7 @@ const legacySetActiveAsrTier = async (tier: AsrTierId): Promise<ModelStatus> => 
   if (status.tiers.find((item) => item.id === tier)?.ready !== true) {
     throw Object.assign(new Error('ASR model download cancelled or paused'), { name: 'AbortError' })
   }
-  settingsManager.set('asrTier', tier)
-  settingsManager.set('transcriptionProvider', 'local')
+  saveDefaultTier(tier)
   broadcastModelPrep()
   return getModelManager().status(undefined, [tier])
 }
@@ -984,7 +992,9 @@ const legacyDeleteAsrTier = async (tier: AsrTierId): Promise<ModelStatus> => {
   }
   getModelManager().removeTier(tier)
   broadcastModelPrep()
-  return getTranscriptionModelStatus()
+  const status = await getTranscriptionModelStatus()
+  announceModels(status)
+  return status
 }
 
 const legacyGetTranscriptPartials = (downloadTaskId: string): PipelineSegment[] => {
@@ -1007,8 +1017,7 @@ const legacyUpgradeAndRetranscribe = async (
   downloadTaskId: string,
   tier: AsrTierId
 ): Promise<TranscriptSnapshot> => {
-  settingsManager.set('asrTier', tier)
-  settingsManager.set('transcriptionProvider', 'local')
+  saveDefaultTier(tier)
   logger.info('transcription: upgrade queued', { downloadTaskId, tier })
   return startTranscriptionForDownload(downloadTaskId, true, tier)
 }
@@ -1095,6 +1104,24 @@ export const installTranscriptPublications = (source: TranscriptPublications): v
   transcriptPublications = source
 }
 
+let announcedModels = ''
+
+/** Tell agents that a model arrived or left or a download began or ended, not every percent of it. */
+export const announceModels = ({
+  tiers,
+  downloads
+}: Pick<ModelStatus, 'tiers' | 'downloads'>): void => {
+  const models = [
+    ...tiers.filter(({ ready }) => ready).map(({ id }) => id),
+    'downloading',
+    ...downloads.map(({ tier, url }) => tier ?? url)
+  ].join(' ')
+  if (models !== announcedModels) {
+    announcedModels = models
+    recordDesktopEvent({ kind: 'modelsChanged' })
+  }
+}
+
 export const broadcastModelPrep = (status = readTranscriptionModelPrep()): void => {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
@@ -1111,7 +1138,8 @@ const subscribeModelProgressBroadcasts = (): void => {
   if (unsubscribeModelProgress) {
     return
   }
-  unsubscribeModelProgress = getModelManager().subscribe(() => {
+  unsubscribeModelProgress = getModelManager().subscribe((status) => {
+    announceModels(status)
     broadcastModelPrep()
   })
   broadcastModelPrep()
@@ -1289,6 +1317,11 @@ export const flushTranscriptPartials = (downloadTaskId: string): void => {
 }
 
 export const sendTranscriptUpdate = (snapshot: TranscriptSnapshot): void => {
+  recordDesktopEvent({
+    kind: 'transcriptChanged',
+    downloadId: snapshot.downloadTaskId,
+    status: snapshot.listState
+  })
   sendToWindows('transcript:updated', {
     ...toTranscriptListSnapshot(snapshot),
     sources: snapshot.sources

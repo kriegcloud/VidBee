@@ -248,7 +248,7 @@ those suspension points is a question for the phases that port the consumers.
 | `ExecutorRouter`, `Executor*` callback types, `IllegalTransitionError`, `SourceAdmission` | thin classes over the kernel's pure functions and services |
 | `./process`: `readPidStartTime`, `setReadPidStartTimeImpl`, `isPidAlive`, `killProcessTree`, `lowerChildPriority`, `backgroundChildSpawnOptions`, `FFMPEG_ENCODE_THREADS` | the existing files, moved unchanged |
 | `./schemas`: `TaskKindSchema`, `TaskStatusSchema`, `ListInputSchema`, `DownloadCookieSourceSchema` | the existing zod schemas, moved; their literal lists come from the ported literal kits. The other fourteen zod schemas, which nothing uses, are deleted |
-| types, constants, predicates, `classify`, `virtualError`, `sanitizeOutput`, `projectTaskToLegacy`, `downloadIdentity`, `isOutputComplete` | re-exports of the ported package where the signature is unchanged; wrappers where the ported form takes the time or returns a `Result` |
+| types, constants, predicates, `classify`, `virtualError`, `sanitizeOutput`, `removeSignIns`, `projectTaskToLegacy`, `downloadIdentity`, `isOutputComplete` | re-exports of the ported package where the signature is unchanged; wrappers where the ported form takes the time or returns a `Result` |
 
 Consumer source changes only its import specifier, from `@vidbee/task-queue…` to
 `@vidbee/task-queue-legacy…`. The wiring around it changes too:

@@ -424,8 +424,8 @@ for (const [name, file, needle, replacement] of [
   [
     'model-tasks/host-tier-overlap',
     'apps/desktop/src/main/lib/legacy/transcript-host.ts',
-    "  settingsManager.set('asrTier', tier)\n  settingsManager.set('transcriptionProvider', 'local')\n  broadcastModelPrep()",
-    "  settingsManager.set('transcriptionProvider', 'local')\n  settingsManager.set('asrTier', tier)\n  broadcastModelPrep()"
+    "  settingsManager.set('asrTier', tier)\n  settingsManager.set('transcriptionProvider', 'local')\n",
+    "  settingsManager.set('transcriptionProvider', 'local')\n  settingsManager.set('asrTier', tier)\n"
   ],
   [
     'selection-lifecycle/activation-before-failure',

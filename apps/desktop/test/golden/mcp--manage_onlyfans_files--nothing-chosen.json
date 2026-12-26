@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Pass either itemIds or all=true, and requestId only with action cancel"
+      }
+    ],
+    "isError": true
+  }
+}

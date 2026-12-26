@@ -1,0 +1,26 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "map": "idle",
+              "remaining": 0,
+              "requests": []
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "map": "idle",
+        "remaining": 0,
+        "requests": []
+      }
+    }
+  }
+}

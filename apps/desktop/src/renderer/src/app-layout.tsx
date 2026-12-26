@@ -41,6 +41,7 @@ import {
 import { foundationClients, foundationEvents } from './lib/foundation'
 import { ipcEvents, ipcServices, publishVisibleIpc, visibleLegacyPorts } from './lib/ipc'
 import { logger } from './lib/logger'
+import { useStartNoticeUpdates } from './lib/map-queue-client'
 import { continueDesktopSignIn, openSettingsTab } from './lib/settings-navigation'
 import { isInProgressTranscript } from './lib/transcript-library'
 import {
@@ -296,6 +297,7 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
   useAgentTaskEvents()
   useAppIconPlaybackMenu()
   useHistorySync()
+  useStartNoticeUpdates()
   const { applyImportResult } = useImportLocalMedia()
 
   // Read the latest path without replacing the deep-link subscription on

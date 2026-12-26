@@ -16,6 +16,7 @@
               "updatedAt": 1735689600000,
               "text": "eam record",
               "totalCharacters": 53,
+              "thinkingCharacters": 31,
               "nextOffset": 15
             }
           }
@@ -33,6 +34,7 @@
         "updatedAt": 1735689600000,
         "text": "eam record",
         "totalCharacters": 53,
+        "thinkingCharacters": 31,
         "nextOffset": 15
       }
     }

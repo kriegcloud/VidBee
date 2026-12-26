@@ -1422,6 +1422,86 @@ it.effect('T11 a withdrawn member stops counting once the listing names its memb
   })
 )
 
+it.effect('renames a party without touching anything else', () =>
+  Effect.gen(function* () {
+    const { app, storage, open, band, rei, igId, posts, observations } = yield* fixture()
+    const { directory, db } = app
+    const revision = Effect.map(db.metadata, (meta) => meta.revision)
+    const everything = Effect.gen(function* () {
+      const { portrait: _portrait, ...party } = yield* directory.get(band)
+      return {
+        party,
+        accounts: (yield* directory.profiles(1, { partyId: band })).rows.map((row) => row.url),
+        items: (yield* app.library.gallery(1, { partyId: band }, 'library')).rows.map(
+          (row) => row.id
+        )
+      }
+    })
+    const found = (search) =>
+      Effect.map(directory.find(1, { search }), (page) => page.rows.map((row) => row.id))
+    const node = Effect.map(
+      db.rows(S.Struct({ node: S.String }), 'SELECT node FROM party_graph'),
+      (rows) => rows.map((row) => JSON.parse(row.node)).find((row) => row.accounts?.length === 2)
+    )
+
+    const before = yield* everything
+    const graph = yield* node
+    expect(graph.name).toBe('Northline')
+    const start = yield* revision
+    const stale = yield* directory.preview(1, {
+      partyId: band,
+      action: 'unlink',
+      accountId: igId
+    })
+    const request = { partyId: band, name: '  Quartz Band ', expectedName: 'Northline' }
+    expect(yield* directory.rename(request)).toMatchObject({ id: band, name: 'Quartz Band' })
+    expect(yield* revision).toBe(start + 1)
+    expect(yield* everything).toEqual({
+      ...before,
+      party: { ...before.party, name: 'Quartz Band' }
+    })
+    expect(yield* node).toEqual({ ...graph, name: 'Quartz Band' })
+    yield* checkFailure(directory.apply(1, stale.token), 'stalePreview')
+
+    // The search knows the new name only. The handle of a linked account still leads to the party.
+    expect(yield* found('quartz')).toEqual([band])
+    expect(yield* found('northline')).toEqual([band])
+
+    // A repeated call finds its own result, and one based on an older name is refused with the present one.
+    expect(yield* directory.rename(request)).toMatchObject({ name: 'Quartz Band' })
+    const refused = yield* Effect.flip(directory.rename({ ...request, name: 'Third' }))
+    expect(refused).toMatchObject({ code: 'conflict', holder: { id: band, name: 'Quartz Band' } })
+    yield* checkFailure(directory.rename({ ...request, partyId: 'none' }), 'missing')
+    yield* checkFailure(directory.rename({ ...request, name: '  ' }), 'invalid')
+    expect(yield* revision).toBe(start + 1)
+
+    // A repeated create or a new scan does not bring the former name back.
+    const again = { name: 'Northline', kind: 'collective', requestId: 'Northline' }
+    expect(yield* Effect.flip(directory.create(again))).toMatchObject({
+      code: 'conflict',
+      holder: { id: band, name: 'Quartz Band' }
+    })
+    yield* app.evidence.importInventory([instagram, x], posts)
+    yield* app.evidence.ingest(observations)
+    expect((yield* directory.get(band)).name).toBe('Quartz Band')
+
+    // Two parties may share a name, capitals count, and the exchanged names undo a rename.
+    yield* directory.rename({ partyId: rei, name: 'Quartz Band', expectedName: 'Rei' })
+    expect((yield* found('quartz band')).sort()).toEqual([band, rei].sort())
+    expect(yield* found('rei')).toEqual([])
+    yield* directory.rename({ partyId: rei, name: 'quartz band', expectedName: 'Quartz Band' })
+    expect((yield* directory.get(rei)).name).toBe('quartz band')
+    yield* directory.rename({ partyId: rei, name: 'Rei', expectedName: 'quartz band' })
+    expect(yield* found('rei')).toEqual([rei])
+
+    // Only a restored backup, which is the whole former library, holds the name it was saved with.
+    yield* storage.backup
+    yield* directory.rename({ partyId: band, name: 'Later', expectedName: 'Quartz Band' })
+    yield* storage.restore()
+    expect((yield* (yield* open()).directory.get(band)).name).toBe('Quartz Band')
+  })
+)
+
 it.effect(
   'upgrades v14 accounts as live and publishes standing in the graph',
   Effect.fnUntraced(function* () {

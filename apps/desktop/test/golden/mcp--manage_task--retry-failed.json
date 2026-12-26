@@ -50,6 +50,7 @@
     "parentId": null,
     "kind": "video",
     "status": "completed",
+    "statusReason": null,
     "attempt": 1,
     "output": {
       "filePath": "<run>/files/recover-raw-.mp4/recover-raw-.mp4.mp4",

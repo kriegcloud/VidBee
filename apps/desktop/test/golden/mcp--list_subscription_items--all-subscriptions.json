@@ -1,0 +1,70 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "items": [
+                {
+                  "id": "golden-item-1",
+                  "url": "https://www.youtube.com/watch?v=golden00001",
+                  "title": "River morning",
+                  "publishedAt": 1735689590000,
+                  "addedToQueue": true,
+                  "thumbnail": "file://<run>/userdata/golden-media/thumbnail.png",
+                  "taskId": "golden-completed",
+                  "subscriptionId": "golden-subscription",
+                  "subscriptionTitle": "Golden Observatory"
+                },
+                {
+                  "id": "golden-item-2",
+                  "url": "https://www.youtube.com/watch?v=golden00002",
+                  "title": "Mountain afternoon",
+                  "publishedAt": 1735689580000,
+                  "addedToQueue": false,
+                  "thumbnail": "file://<run>/userdata/golden-media/thumbnail.png",
+                  "subscriptionId": "golden-subscription",
+                  "subscriptionTitle": "Golden Observatory"
+                }
+              ],
+              "total": 3,
+              "nextOffset": 2
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "items": [
+          {
+            "id": "golden-item-1",
+            "url": "https://www.youtube.com/watch?v=golden00001",
+            "title": "River morning",
+            "publishedAt": 1735689590000,
+            "addedToQueue": true,
+            "thumbnail": "file://<run>/userdata/golden-media/thumbnail.png",
+            "taskId": "golden-completed",
+            "subscriptionId": "golden-subscription",
+            "subscriptionTitle": "Golden Observatory"
+          },
+          {
+            "id": "golden-item-2",
+            "url": "https://www.youtube.com/watch?v=golden00002",
+            "title": "Mountain afternoon",
+            "publishedAt": 1735689580000,
+            "addedToQueue": false,
+            "thumbnail": "file://<run>/userdata/golden-media/thumbnail.png",
+            "subscriptionId": "golden-subscription",
+            "subscriptionTitle": "Golden Observatory"
+          }
+        ],
+        "total": 3,
+        "nextOffset": 2
+      }
+    }
+  }
+}

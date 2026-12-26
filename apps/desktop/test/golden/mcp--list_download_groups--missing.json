@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "No download group has this groupId with these filters"
+      }
+    ],
+    "isError": true
+  }
+}

@@ -306,8 +306,7 @@ const commandPrimitives = {
     capture('TranscriptHost.clearLiveAsrView', () => host.clearLiveAsrView(id)),
   updateDefaultTier: (downloadTaskId, tier) =>
     capture('TranscriptHost.updateDefaultTier', () => {
-      settingsManager.set('asrTier', tier)
-      settingsManager.set('transcriptionProvider', 'local')
+      host.saveDefaultTier(tier)
       scopedLoggers.engine.info('transcription: upgrade queued', { downloadTaskId, tier })
     }),
   announceOverlay: (downloadTaskId) =>
@@ -670,7 +669,13 @@ const makeLifecycle = (scope: Scope.Scope) =>
       Effect.gen(function* () {
         const models = yield* borrowedModels
         const remove = yield* models
-          .subscribe({ emit: () => publish.pipe(Effect.mapError(asHostFailure)) })
+          .subscribe({
+            emit: (status) =>
+              capture('TranscriptHost.announceModels', () => host.announceModels(status)).pipe(
+                Effect.andThen(publish),
+                Effect.mapError(asHostFailure)
+              )
+          })
           .pipe(Effect.catchCause(toMainFailure('TranscriptHost.subscribeModels')))
         yield* Scope.addFinalizer(scope, remove)
         return () => runLegacySync(remove)

@@ -29,6 +29,9 @@ const paging = {
 };
 const optionalParty = { partyId: S.optionalKey(Id) };
 const party = { partyId: Id };
+const PartyName = S.Trim.check(S.isMinLength(1), S.isMaxLength(160)).pipe(
+  $I.annoteSchema("PartyName", { description: "The trimmed name of a party, up to 160 characters." })
+);
 const entity = { ...party, itemId: Id };
 const version = { ...entity, version: Count };
 const kinds = LiteralKit(["image", "video", "audio"]).pipe(
@@ -1766,7 +1769,14 @@ export const requests = {
   Refresh: S.Struct(optionalParty),
   Find: S.Struct({ ...paging, search: S.optionalKey(Search) }),
   Get: S.Struct(party),
-  Create: S.Struct({ name: S.Trim.check(S.isMinLength(1), S.isMaxLength(160)), kind: PartyKind, requestId: Id }),
+  Create: S.Struct({ name: PartyName, kind: PartyKind, requestId: Id }),
+  Rename: S.Struct({
+    ...party,
+    name: PartyName,
+    expectedName: S.String.annotate({
+      description: "The name that the party has now, exactly as you read it.",
+    }).check(S.isMaxLength(256)),
+  }),
   SetPortrait: S.Union([
     S.Struct({ ...version, action: S.Literal("library") }),
     S.Struct({ ...party, action: S.Literal("file") }),
