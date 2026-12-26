@@ -2,7 +2,7 @@
 type: Goal
 title: Parties account review through selected sharing
 description: Deliver the seven agreed stages, verify the Linux package and install the merged build for the next workstation launch.
-status: active
+status: done
 from: explorations/parties-social-footprint
 ---
 
@@ -41,23 +41,26 @@ does not include a release to other machines.
 
 ## Acceptance
 
-- [ ] `bun run test:parties` proves mixed batches, separate former handles,
+The [delivery record](history/2026-12-26-delivery.md) covers the source gate,
+packaged checks, main merge and workstation installation.
+
+- [x] `bun run test:parties` proves mixed batches, separate former handles,
   reject and defer, recovery, stale previews, atomic receipts, correction,
   suppression and migration from libraries through v21.
-- [ ] `bun run test:parties` proves selected contact and Instagram input,
+- [x] `bun run test:parties` proves selected contact and Instagram input,
   explicit Discord and GitHub jobs with fixture responses, bounded local
   parsers, cancellation, coverage, source withdrawal and explainable ranking.
-- [ ] `bun run test:parties` and the owner MCP tests prove the accessible
+- [x] `bun run test:parties` and the owner MCP tests prove the accessible
   Connections view, selected facts, relationships, explanations, previews,
   cross-client isolation and visibility after correction.
-- [ ] `bun run gate` passes the source checks on a clean head containing the
+- [x] `bun run gate` passes the source checks on a clean head containing the
   reviewed base. Include `bun run packets:check` and `bun run deps:check`.
-- [ ] `bun run build:linux`, CLI and extension builds, `bun run test:golden`
+- [x] `bun run build:linux`, CLI and extension builds, `bun run test:golden`
   and the [packaged journeys](../../scripts/desktop-foundation/README.md#parties-desktop-checks)
   verify the built artifact. In particular, `--discovery` must recover four
   decisions, exercise visible Sigma nodes, check one-account Unlink, owner
   receipt replay, isolated input readers and the next friend read.
-- [ ] The implementation PR is on `kriegcloud/VidBee` main. Verify a build of
+- [x] The implementation PR is on `kriegcloud/VidBee` main. Verify a build of
   that revision and both packaged Python readers. Record the installed
   artifact, checksums and next-launch links without restarting the owner.
 
