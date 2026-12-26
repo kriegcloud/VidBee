@@ -101,6 +101,7 @@ const reconcilePending = Effect.fnUntraced(function* (services: PartyServices, q
   }
 });
 
+const ActiveFaces = S.Struct({ since: S.Int });
 const PendingMark = S.Struct({ unreadable: S.Int });
 const PendingFile = S.Struct({ id: S.Int, path: S.String, stamp: S.String });
 // Follow new drive numbers before completed downloads are compared with saved versions.
@@ -361,10 +362,7 @@ const matchCompleted = Effect.fnUntraced(function* (
       yield* pause;
     }
     // Standalone downloads may have no account observations or party links.
-    const active = yield* db.first(
-      S.Struct({ since: S.Int }),
-      "SELECT since FROM face_settings WHERE enabled=1 AND paused=0"
-    );
+    const active = yield* db.first(ActiveFaces, "SELECT since FROM face_settings WHERE enabled=1 AND paused=0");
     if (active !== undefined)
       for (const task of page.tasks) {
         if (task.status !== "completed" || task.enteredStatusAt < active.since) continue;

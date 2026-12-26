@@ -118,6 +118,14 @@ const Location = S.Struct({
  * @since 0.0.0
  */
 export type Location = typeof Location.Type;
+const LiveLocation = S.Struct({ ...Location.fields, probe: S.NullOr(S.String) });
+/**
+ * A file with the answer of its last health check, if the query read that too. Null means that nothing was wrong.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type CheckedLocation = Location & { readonly probe?: string | null };
 /**
  * Read a file version without its drive number. Linux can give a mounted drive another number after a restart,
  * while the file number, size and times stay with the file.
@@ -276,6 +284,7 @@ const Pending = S.Struct({ path: S.String, stamp: S.NullOr(S.String) });
  * @since 0.0.0
  */
 export const LostFiles = Pending.pipe(S.Array, S.fromJsonString);
+const MissingTask = S.Struct({ id: S.String, saved: S.Int, lost: LostFiles });
 /**
  * Join the lost files of a download with the files that its receipt names.
  * An older gallery download names only its first file. Its lost files prove what is missing.
@@ -1082,7 +1091,9 @@ export const makeEvidence = (db: Store) => {
   const promoted = (taskId: string, created: number, completed: number) =>
     db.rows(
       Location,
-      `${locationQuery} JOIN promoted_member m ON m.occurrence_id=o.id
+      // Start from the few receipts of the task. The shared query lets SQLite start from every current file.
+      `SELECT o.id,o.item_id itemId,o.path,o.stamp,o.available,o.saved,i.sha,i.version,i.kind FROM promoted_member m
+      CROSS JOIN occurrence o ON o.id=m.occurrence_id CROSS JOIN content i ON i.id=o.item_id
       WHERE m.task_id=? AND m.created=? AND m.completed=? AND o.current=1 AND o.available=1
       ORDER BY o.id LIMIT 256`,
       taskId,
@@ -1098,11 +1109,7 @@ export const makeEvidence = (db: Store) => {
     );
   const missingTasks = (input: { readonly partyId: string; readonly mappedId: string; readonly accountId?: string }) =>
     db.rows(
-      S.Struct({
-        id: S.String,
-        saved: S.Int,
-        lost: LostFiles,
-      }),
+      MissingTask,
       `SELECT b.task_id id,COALESCE(pm.completed,o.saved) saved,
         json_group_array(DISTINCT json_object('path',o.path,'stamp',o.stamp)) lost FROM mapped_post m
       JOIN observation b ON b.observed_id=m.observed_id AND b.listing=m.listing AND b.post=m.post
@@ -1123,7 +1130,7 @@ export const makeEvidence = (db: Store) => {
     );
   const reconciliationPaths = (taskId: string, created: number, completed: number, primary?: string) =>
     db.rows(
-      S.Struct({ path: S.String, stamp: S.NullOr(S.String) }),
+      Pending,
       `SELECT path,stamp FROM pending_member WHERE task_id=? AND created=? AND completed=?
       UNION SELECT o.path,o.stamp FROM promoted_member m JOIN occurrence o ON o.id=m.occurrence_id
       WHERE m.task_id=? AND m.created=? AND m.completed=? AND o.current=1
@@ -1163,7 +1170,14 @@ export const makeEvidence = (db: Store) => {
       })
     );
   const liveBatch = (after: string, limit = 48) =>
-    db.rows(Location, `${locationQuery} WHERE o.current=1 AND o.id>? ORDER BY o.id LIMIT ?`, after, limit);
+    db.rows(
+      LiveLocation,
+      `SELECT o.id,o.item_id itemId,o.path,o.stamp,o.available,o.saved,i.sha,i.version,i.kind,h.state probe
+      FROM occurrence o JOIN content i ON i.id=o.item_id LEFT JOIN health_probe h ON h.occurrence_id=o.id
+      WHERE o.current=1 AND o.id>? ORDER BY o.id LIMIT ?`,
+      after,
+      limit
+    );
   const toVerify = (after: string) =>
     db.first(
       Location,

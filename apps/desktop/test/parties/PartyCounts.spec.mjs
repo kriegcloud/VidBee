@@ -838,3 +838,113 @@ it.effect('lets an answer change in a version 16 library that is opened again', 
     }
   })
 )
+
+it.effect('starts from the receipts of one download, not from every current file', () =>
+  Effect.gen(function* () {
+    const { app, party, save } = yield* fixture()
+    yield* party('Quartz', x('quartz_demo'))
+    const { id } = yield* save('1.jpg', [{ profile: x('quartz_demo') }])
+    yield* app.db.exec('INSERT INTO promoted_member VALUES(?,?,?,?)', 'task', 1, 10, id)
+    const issued = []
+    const evidence = makeEvidence({
+      ...app.db,
+      rows: (schema, text, ...args) => {
+        issued.push([text, args])
+        return app.db.rows(schema, text, ...args)
+      }
+    })
+    expect(yield* evidence.promoted('task', 1, 10)).toEqual([
+      yield* app.evidence.location(`${(yield* app.evidence.current(id)).path}`)
+    ])
+    const [text, args] = issued.at(-1)
+    const steps = yield* app.db.rows(
+      S.Struct({ detail: S.String }),
+      `EXPLAIN QUERY PLAN ${text}`,
+      ...args
+    )
+    expect(steps[0].detail).toMatch(/SEARCH m USING .*\(task_id=\?/)
+    expect(steps[1].detail).toMatch(/SEARCH o USING .*[( ]id=\?/)
+    expect(steps.map(({ detail }) => detail).join('\n')).not.toContain('SCAN')
+  })
+)
+
+it.effect('finds a party and its portrait through an account that was joined to it', () =>
+  Effect.gen(function* () {
+    const { app, db, party } = yield* fixture()
+    const [present, former] = [x('quartz_demo'), x('older_name')]
+    const id = yield* party('Quartz', present)
+    yield* party('Opal', x('opal_demo'))
+    const target = (yield* app.evidence.ensure(present)).account.id
+    const source = (yield* app.evidence.ensure(former)).account.id
+    yield* db.write(db.exec('UPDATE account SET canonical=? WHERE id=?', target, source))
+    const find = (search) =>
+      app.directory
+        .find(1, { search })
+        .pipe(Effect.map(({ rows }) => rows.map((row) => [row.name, row.portrait])))
+    expect(yield* find('older_name')).toEqual([['Quartz', null]])
+    const picture = (name) => `data:image/jpeg;base64,${Buffer.from(name).toString('base64')}`
+    yield* app.evidence.savePicture(former, picture('former'))
+    expect(yield* find('older_name')).toEqual([['Quartz', picture('former')]])
+    expect((yield* app.directory.get(id)).portrait).toBe(picture('former'))
+    // The claimed account comes first.
+    yield* app.evidence.savePicture(present, picture('present'))
+    expect(yield* find('quartz_demo')).toEqual([['Quartz', picture('present')]])
+    expect(yield* find('opal')).toEqual([['Opal', null]])
+  })
+)
+
+it.live('writes the answer of a file check only when it is a new one', () =>
+  Effect.gen(function* () {
+    const { app, db, storage, files, party, save } = yield* fixture()
+    yield* party('Quartz', x('quartz_demo'))
+    for (const name of ['1.jpg', '2.jpg']) {
+      yield* save(name, [{ profile: x('quartz_demo') }])
+    }
+    let away = false
+    const stamped = (path) => physicalStamp(lstatSync(path, { bigint: true }))
+    const { media } = makePartyServices({
+      db,
+      storage,
+      liveTask: () => false,
+      files: {
+        ...files,
+        probe: (path) =>
+          Effect.sync(() =>
+            away ? { state: 'unavailable' } : { state: 'present', stamp: stamped(path) }
+          )
+      }
+    })
+    const total = db.number('SELECT total_changes() n')
+    const check = Effect.fnUntraced(function* () {
+      const before = yield* total
+      for (const row of yield* app.evidence.liveBatch('')) {
+        yield* Effect.exit(media.reconcile(row))
+      }
+      const states = yield* db.rows(S.Struct({ state: S.String }), 'SELECT state FROM health_probe')
+      return { changes: (yield* total) - before, states: states.map(({ state }) => state) }
+    })
+    expect(yield* check()).toEqual({ changes: 0, states: [] })
+    away = true
+    expect(yield* check()).toEqual({ changes: 2, states: ['unavailable', 'unavailable'] })
+    let saved = 0
+    const counted = makePartyServices({
+      db: {
+        ...db,
+        exec: (...args) =>
+          Effect.suspend(() => {
+            saved += 1
+            return db.exec(...args)
+          })
+      },
+      storage,
+      liveTask: () => false,
+      files: { ...files, probe: () => Effect.succeed({ state: 'unavailable' }) }
+    })
+    for (const row of yield* app.evidence.liveBatch('')) {
+      expect((yield* Effect.exit(counted.media.reconcile(row)))._tag).toBe('Failure')
+    }
+    expect(saved).toBe(0)
+    away = false
+    expect(yield* check()).toEqual({ changes: 2, states: [] })
+  })
+)

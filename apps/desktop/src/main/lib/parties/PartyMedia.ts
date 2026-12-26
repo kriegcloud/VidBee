@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import * as M from "../../../shared/Parties.model.js";
 import { fail } from "./PartyStore.js";
-import type { Evidence, Location } from "./PartyEvidence.js";
+import type { CheckedLocation, Evidence, Location } from "./PartyEvidence.js";
 import type { Library } from "./PartyLibrary.js";
 import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
@@ -45,7 +45,7 @@ export const probePartyLocation = Effect.fnUntraced(function* ({
 }: {
   readonly evidence: Evidence;
   readonly files: PartyFiles;
-  readonly file: Location;
+  readonly file: CheckedLocation;
 }) {
   const found = yield* files.probe?.(file.path, file.stamp) ??
     files
@@ -96,21 +96,24 @@ export const makeMedia = ({
   readonly files: PartyFiles;
   readonly liveTask: (id: string, path: string) => boolean;
 }) => {
+  // Most files answer as they did at the last check. Write only a new answer.
+  const saveProbe = (file: CheckedLocation, state: "unavailable" | "changed" | null) =>
+    file.probe === state ? Effect.void : evidence.probeState(file, state);
   // A manual check never hashes or imports replacement bytes. Background
   // reconciliation owns that work and uses the same volume-aware observation.
-  const checkHealth = Effect.fnUntraced(function* (saved: Location) {
+  const checkHealth = Effect.fnUntraced(function* (saved: CheckedLocation) {
     const current = yield* probePartyLocation({ evidence, files, file: saved });
     const { file } = current;
-    if (current.state === "unavailable") yield* evidence.probeState(file, "unavailable");
+    if (current.state === "unavailable") yield* saveProbe(file, "unavailable");
     else if (current.state === "missing") yield* evidence.replace(file, null);
     else if (current.state === "present") {
-      if (current.stamp !== file.stamp) yield* evidence.probeState(file, "changed");
-      else if (file.available === 1) yield* evidence.probeState(file, null);
+      if (current.stamp !== file.stamp) yield* saveProbe(file, "changed");
+      else if (file.available === 1) yield* saveProbe(file, null);
       else yield* evidence.replace(file, file.stamp);
     }
     return current;
   });
-  const reconcile = Effect.fnUntraced(function* (saved: Location) {
+  const reconcile = Effect.fnUntraced(function* (saved: CheckedLocation) {
     const current = yield* checkHealth(saved);
     if (current.state === "unavailable") return yield* fail("unavailable");
     if (current.state !== "present") return false;
