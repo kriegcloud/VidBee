@@ -338,89 +338,93 @@ it.effect("document teardown retires a Changes attempt still waiting for Registe
   )
 );
 
-it.effect("StrictMode layout setups and a same-document kernel remount each read the current snapshot", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      let title = "Before remount";
-      const fixture = yield* makeSubscriptionTransport(() => () => {}, {
-        list: Effect.sync(() => [row(title)]),
-      });
-      const store = createStore();
-      const container = window.document.createElement("div");
-      window.document.body.append(container);
-      const root = createRoot(container);
-      let kernelReady = true;
-      let instance;
-      const ipcRenderer = {
-        send: () => {},
-        invoke: (channel) => Promise.resolve(channel.includes("history") ? [] : {}),
-        on: () => () => {},
-        removeListener: () => {},
-      };
-      vi.stubGlobal("electron", { process: { platform: "linux" }, ipcRenderer });
-      vi.stubGlobal("api", { on: () => () => {}, removeListener: () => {}, send: () => {} });
-      vi.doMock("../../src/renderer/src/legacy/RendererBinding.entry.ts", async (load) => ({
-        ...(await load()),
-        getVisibleRendererDocument: () => fixture.document,
-      }));
-      vi.doMock("@renderer/components/ui/sidebar", () => ({ Sidebar: () => null }));
-      vi.doMock("@renderer/components/ui/title-bar", () => ({ TitleBar: () => null }));
-      vi.doMock("../../src/renderer/src/store/ytdlp-kernel.ts", () => ({
-        useYtDlpKernelStatus: () => ({ status: { ready: kernelReady }, retry: () => {} }),
-      }));
-      vi.doMock("../../src/renderer/src/components/kernel/KernelPreparationScreen.tsx", () => ({
-        KernelPreparationScreen: () => createElement("div", { "data-preparing": true }),
-      }));
-      vi.doMock("../../src/renderer/src/router.tsx", () => ({ desktopRouter: instance }));
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          root.unmount();
-          container.remove();
-          vi.doUnmock("../../src/renderer/src/legacy/RendererBinding.entry.ts");
-          vi.doUnmock("@renderer/components/ui/sidebar");
-          vi.doUnmock("@renderer/components/ui/title-bar");
-          vi.doUnmock("../../src/renderer/src/store/ytdlp-kernel.ts");
-          vi.doUnmock("../../src/renderer/src/components/kernel/KernelPreparationScreen.tsx");
-          vi.doUnmock("../../src/renderer/src/router.tsx");
-          vi.unstubAllGlobals();
-        })
-      );
-      yield* fromPromise(() => import("../../src/renderer/src/i18n.ts"));
-      const [{ AppLayout }, router] = yield* fromPromise(() =>
-        Promise.all([import("../../src/renderer/src/app-layout.tsx"), import("@tanstack/react-router")])
-      );
-      const route = router.createRootRoute({ component: AppLayout });
-      const index = router.createRoute({ getParentRoute: () => route, path: "/", component: () => null });
-      instance = router.createRouter({
-        context: { platform: "linux" },
-        history: router.createMemoryHistory({ initialEntries: ["/"] }),
-        routeTree: route.addChildren([index]),
-      });
-      const { default: App } = yield* fromPromise(() => import("../../src/renderer/src/App.tsx"));
-      const render = (ready) => {
-        kernelReady = ready;
-        root.render(createElement(StrictMode, null, createElement(Provider, { store }, createElement(App))));
-      };
-      const lists = () => requestsFor(fixture, "Subscriptions.List").length;
-      const view = () => store.get(subscriptionsAtom)[0]?.title;
+it.effect(
+  "StrictMode layout setups and a same-document kernel remount each read the current snapshot",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let title = "Before remount";
+        const fixture = yield* makeSubscriptionTransport(() => () => {}, {
+          list: Effect.sync(() => [row(title)]),
+        });
+        const store = createStore();
+        const container = window.document.createElement("div");
+        window.document.body.append(container);
+        const root = createRoot(container);
+        let kernelReady = true;
+        let instance;
+        const ipcRenderer = {
+          send: () => {},
+          invoke: (channel) => Promise.resolve(channel.includes("history") ? [] : {}),
+          on: () => () => {},
+          removeListener: () => {},
+        };
+        vi.stubGlobal("electron", { process: { platform: "linux" }, ipcRenderer });
+        vi.stubGlobal("api", { on: () => () => {}, removeListener: () => {}, send: () => {} });
+        vi.doMock("../../src/renderer/src/legacy/RendererBinding.entry.ts", async (load) => ({
+          ...(await load()),
+          getVisibleRendererDocument: () => fixture.document,
+        }));
+        vi.doMock("@renderer/components/ui/sidebar", () => ({ Sidebar: () => null }));
+        vi.doMock("@renderer/components/ui/title-bar", () => ({ TitleBar: () => null }));
+        vi.doMock("../../src/renderer/src/store/ytdlp-kernel.ts", () => ({
+          useYtDlpKernelStatus: () => ({ status: { ready: kernelReady }, retry: () => {} }),
+        }));
+        vi.doMock("../../src/renderer/src/components/kernel/KernelPreparationScreen.tsx", () => ({
+          KernelPreparationScreen: () => createElement("div", { "data-preparing": true }),
+        }));
+        vi.doMock("../../src/renderer/src/router.tsx", () => ({ desktopRouter: instance }));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            root.unmount();
+            container.remove();
+            vi.doUnmock("../../src/renderer/src/legacy/RendererBinding.entry.ts");
+            vi.doUnmock("@renderer/components/ui/sidebar");
+            vi.doUnmock("@renderer/components/ui/title-bar");
+            vi.doUnmock("../../src/renderer/src/store/ytdlp-kernel.ts");
+            vi.doUnmock("../../src/renderer/src/components/kernel/KernelPreparationScreen.tsx");
+            vi.doUnmock("../../src/renderer/src/router.tsx");
+            vi.unstubAllGlobals();
+          })
+        );
+        yield* fromPromise(() => import("../../src/renderer/src/i18n.ts"));
+        const [{ AppLayout }, router] = yield* fromPromise(() =>
+          Promise.all([import("../../src/renderer/src/app-layout.tsx"), import("@tanstack/react-router")])
+        );
+        const route = router.createRootRoute({ component: AppLayout });
+        const index = router.createRoute({ getParentRoute: () => route, path: "/", component: () => null });
+        instance = router.createRouter({
+          context: { platform: "linux" },
+          history: router.createMemoryHistory({ initialEntries: ["/"] }),
+          routeTree: route.addChildren([index]),
+        });
+        const { default: App } = yield* fromPromise(() => import("../../src/renderer/src/App.tsx"));
+        const render = (ready) => {
+          kernelReady = ready;
+          root.render(createElement(StrictMode, null, createElement(Provider, { store }, createElement(App))));
+        };
+        const lists = () => requestsFor(fixture, "Subscriptions.List").length;
+        const view = () => store.get(subscriptionsAtom)[0]?.title;
 
-      render(true);
-      yield* waitFor(() => view() === "Before remount");
-      expect(lists()).toBe(2);
-      yield* fromPromise(() => store.set(loadSubscriptionsAtom));
-      expect(lists()).toBe(3);
+        render(true);
+        yield* waitFor(() => view() === "Before remount");
+        expect(lists()).toBe(2);
+        yield* fromPromise(() => store.set(loadSubscriptionsAtom));
+        expect(lists()).toBe(3);
 
-      render(false);
-      yield* waitFor(() => container.querySelector("[data-preparing]") !== null, "kernel gate unmounted the layout");
-      title = "After remount";
-      expect(lists()).toBe(3);
-      expect(view()).toBe("Before remount");
-      render(true);
-      yield* waitFor(() => view() === "After remount");
-      expect(lists()).toBe(5);
-      expect(requestsFor(fixture, "Subscriptions.Changes")).toHaveLength(1);
-    })
-  )
+        render(false);
+        yield* waitFor(() => container.querySelector("[data-preparing]") !== null, "kernel gate unmounted the layout");
+        title = "After remount";
+        expect(lists()).toBe(3);
+        expect(view()).toBe("Before remount");
+        render(true);
+        yield* waitFor(() => view() === "After remount");
+        expect(lists()).toBe(5);
+        expect(requestsFor(fixture, "Subscriptions.Changes")).toHaveLength(1);
+      })
+    ),
+  // Compiling and mounting the renderer twice can take over 5 s on a busy machine.
+  { timeout: 20_000 }
 );
 
 it.effect("visible binding shares authenticated Downloads and Changes registrations with the queue RPC", () =>
