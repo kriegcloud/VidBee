@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as HashMap from "effect/HashMap";
 import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
+import * as MutableHashSet from "effect/MutableHashSet";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as S from "effect/Schema";
@@ -53,6 +54,19 @@ export interface InspectionCacheEntry {
   inspection: InstagramProfileInspection;
 }
 export type InstagramInspectionListEntry = Pick<InstagramProfileInspection, typeof InstagramInspectionKeys.Type>;
+type InspectionSummary = Pick<
+  InstagramProfileInspection,
+  "expiresAt" | "inspectionId" | "profile" | "totalAssetCount" | "totalSourceCount"
+>;
+const summaryOf = (inspection: InstagramProfileInspection): InspectionSummary => ({
+  expiresAt: inspection.expiresAt,
+  inspectionId: inspection.inspectionId,
+  profile: { ...inspection.profile },
+  totalSourceCount: inspection.totalSourceCount,
+  totalAssetCount: inspection.totalAssetCount,
+});
+const completedKey = (url: string, category: string, assetCount: number): string =>
+  `${category}\n${assetCount}\n${url}`;
 export interface InstagramProfileInspectorOptions {
   readonly admission?: GalleryDlProfileMapRuntime["admission"];
   readonly clock: () => number;
@@ -169,6 +183,8 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
       >();
       let cache = HashMap.empty<string, InspectionCacheEntry>();
       let cacheOrder: string[] = [];
+      /** What the list shows of each saved profile, so listing keeps no full inventory in memory. */
+      let summaries = HashMap.empty<string, InspectionSummary>();
       interface RequestJob {
         /** The categories the request maps, in order; every category when none were named. */
         readonly categories: readonly InstagramProfileCategory[];
@@ -222,22 +238,23 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
         );
         yield* files.write(temporary, text, 0o600);
         yield* files.rename(temporary, target);
+        summaries = HashMap.set(summaries, entry.inspection.inspectionId, summaryOf(entry.inspection));
+      });
+      const readSaved = Effect.fn("InstagramInspector.readSaved")(function* (id: string) {
+        const hasStorageDir = Boolean(options.storageDir);
+        if (!hasStorageDir || options.storageDir === undefined || !/^instagram_[a-f0-9]{64}$/.test(id))
+          return undefined;
+        return yield* files.read(path.join(options.storageDir, `${id}.json`)).pipe(
+          Effect.flatMap((text) =>
+            S.decodeEffect(S.fromJsonString(InstagramInventory))(text).pipe(Effect.mapError(() => unavailable()))
+          ),
+          Effect.catch((failure) => (missing(failure) ? Effect.undefined : Effect.fail(unavailable())))
+        );
       });
       const get = Effect.fn("InstagramInspector.get")(function* (id: string) {
         let entry = Option.getOrUndefined(HashMap.get(cache, id));
-        const hasStorageDir = Boolean(options.storageDir);
-        if (
-          entry === undefined &&
-          hasStorageDir &&
-          options.storageDir !== undefined &&
-          /^instagram_[a-f0-9]{64}$/.test(id)
-        ) {
-          const inspection = yield* files.read(path.join(options.storageDir, `${id}.json`)).pipe(
-            Effect.flatMap((text) =>
-              S.decodeEffect(S.fromJsonString(InstagramInventory))(text).pipe(Effect.mapError(() => unavailable()))
-            ),
-            Effect.catch((failure) => (missing(failure) ? Effect.undefined : Effect.fail(unavailable())))
-          );
+        if (entry === undefined) {
+          const inspection = yield* readSaved(id);
           if (inspection !== undefined) {
             entry = { inspection, categoryUrls: categoryUrlsFor(inspection.profile.username) };
             put(id, entry);
@@ -250,18 +267,18 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
         }
         return entry;
       });
-      const withMapping = Effect.fn("InstagramInspector.snapshot")(function* (inspection: InstagramProfileInspection) {
-        const completed = options.completedDownloads?.() ?? [];
+      const markDownloaded = Effect.fn("InstagramInspector.markDownloaded")(function* (
+        inspection: InstagramProfileInspection
+      ) {
+        const completed = MutableHashSet.fromIterable(
+          A.map(options.completedDownloads?.() ?? [], (task) => completedKey(task.url, task.category, task.assetCount))
+        );
         let changed = false;
         for (const category of inspection.categories)
           for (const item of category.items ?? []) {
             if (
               item.downloaded !== true &&
-              A.some(
-                completed,
-                (task): boolean =>
-                  task.url === item.url && task.category === category.category && task.assetCount === item.assetCount
-              )
+              MutableHashSet.has(completed, completedKey(item.url, category.category, item.assetCount))
             ) {
               item.downloaded = true;
               changed = true;
@@ -271,6 +288,24 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
           const entry = HashMap.get(cache, inspection.inspectionId);
           if (Option.isSome(entry)) yield* save(entry.value);
         }
+      });
+      const mappingOf = (profileUrl: string): InstagramProfileInspection["mapping"] => {
+        let mapping: InstagramProfileInspection["mapping"];
+        for (const state of controllers) {
+          if (state.controller.signal.aborted || state.url !== profileUrl) continue;
+          mapping = { ...state.mapping };
+          if (state.mapping.state === "running") break;
+        }
+        return mapping;
+      };
+      /** Listing no longer marks finished downloads, so callers that read an inventory get them marked here. */
+      const getMarked = Effect.fn("InstagramInspector.getMarked")(function* (id: string) {
+        const entry = yield* get(id);
+        if (entry !== null) yield* markDownloaded(entry.inspection);
+        return entry;
+      });
+      const withMapping = Effect.fn("InstagramInspector.snapshot")(function* (inspection: InstagramProfileInspection) {
+        yield* markDownloaded(inspection);
         const snapshot = structuredClone(inspection);
         if (options.missingDownload !== undefined) {
           for (const category of snapshot.categories)
@@ -278,12 +313,7 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
               if (item.downloaded === true && options.missingDownload(item.url, category.category, item.assetCount))
                 item.downloaded = false;
         }
-        snapshot.mapping = undefined;
-        for (const state of controllers) {
-          if (state.controller.signal.aborted || state.url !== inspection.profile.profileUrl) continue;
-          snapshot.mapping = { ...state.mapping };
-          if (state.mapping.state === "running") break;
-        }
+        snapshot.mapping = mappingOf(inspection.profile.profileUrl);
         return snapshot;
       });
       const list = Effect.fn("InstagramInspector.list")(function* () {
@@ -301,16 +331,24 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
         }
         const profiles: InstagramInspectionListEntry[] = [];
         for (const id of ids) {
-          const entry = yield* get(id);
-          if (entry === null) continue;
-          const snapshot = yield* withMapping(entry.inspection);
-          const { inspectionId, profile, totalSourceCount, totalAssetCount } = entry.inspection;
+          const cached = HashMap.has(cache, id) ? yield* get(id) : undefined;
+          if (cached === null) continue;
+          let summary =
+            cached === undefined ? Option.getOrUndefined(HashMap.get(summaries, id)) : summaryOf(cached.inspection);
+          if (summary === undefined) {
+            const saved = yield* readSaved(id);
+            if (saved === undefined) continue;
+            summary = summaryOf(saved);
+            summaries = HashMap.set(summaries, id, summary);
+          }
+          const { expiresAt, inspectionId, profile, totalSourceCount, totalAssetCount } = summary;
+          if (expiresAt <= options.clock()) continue;
           profiles.push({
             inspectionId,
             profile: { ...profile },
             totalSourceCount,
             totalAssetCount,
-            mapping: snapshot.mapping,
+            mapping: mappingOf(profile.profileUrl),
           });
         }
         return A.sort(profiles, (a: InstagramInspectionListEntry, b: InstagramInspectionListEntry) =>
@@ -685,7 +723,16 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
               }))
         )
       );
-      return InstagramProfileInspector.of({ get, list: list(), request, inspect, cancel, cancelJob, jobs, stop });
+      return InstagramProfileInspector.of({
+        get: getMarked,
+        list: list(),
+        request,
+        inspect,
+        cancel,
+        cancelJob,
+        jobs,
+        stop,
+      });
     })
   );
 export { enqueueInstagramProfileDownload, restoreInstagramProfileGroupCaps } from "./InstagramEnqueue.service.js";
