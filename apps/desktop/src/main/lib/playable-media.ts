@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import {
   closeSync,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -21,6 +22,7 @@ import { isNativelyPlayableAudio } from '../../shared/utils/native-playable'
 import {
   canPlayOriginal,
   firstCodecs,
+  holdsWholeSegment,
   isMatroska,
   makePreviewCache,
   namesCues,
@@ -465,7 +467,7 @@ const prepareKey = (filePath: string): string => {
 }
 
 /**
- * True when a Matroska file has the index that makes seeks fast.
+ * True when a Matroska file is whole and has the index that makes seeks fast.
  */
 const hasCues = (filePath: string, facts: PlayableFacts): boolean => {
   if (!isMatroska(facts)) {
@@ -474,8 +476,9 @@ const hasCues = (filePath: string, facts: PlayableFacts): boolean => {
   try {
     const file = openSync(filePath, 'r')
     try {
-      const head = Buffer.alloc(MATROSKA_HEAD_BYTES)
-      return namesCues(head.subarray(0, readSync(file, head, 0, head.length, 0)))
+      const buffer = Buffer.alloc(MATROSKA_HEAD_BYTES)
+      const head = buffer.subarray(0, readSync(file, buffer, 0, buffer.length, 0))
+      return namesCues(head) && holdsWholeSegment({ fileBytes: fstatSync(file).size, head })
     } finally {
       closeSync(file)
     }

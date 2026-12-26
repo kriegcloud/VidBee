@@ -378,7 +378,7 @@ const tempFileApi = (directory: string, platform: string) => {
   })('apps/desktop/src/main/lib/extension-cookies.ts')
 }
 
-test('signed-in cookie files of this run are gone after quit', async () => {
+test('signed-in cookies of this run are gone after quit and their files stay private', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vidbee-cookie-quit-'))
   try {
     const api = tempFileApi(directory, 'linux')
@@ -401,7 +401,10 @@ test('signed-in cookie files of this run are gone after quit', async () => {
     )
     fs.unlinkSync(written[0])
     api.removeLiveCookieFiles()
-    assert.deepEqual(fs.readdirSync(directory), [foreign])
+    assert.deepEqual(fs.readdirSync(directory).sort(), [foreign, path.basename(written[1])].sort())
+    assert.equal(fs.readFileSync(written[1], 'utf8'), '')
+    assert.match(fs.statSync(written[1]).mode.toString(8), /600$/)
+    assert.equal(fs.readFileSync(path.join(directory, foreign), 'utf8'), 'of another run')
     api.removeLiveCookieFiles()
   } finally {
     fs.rmSync(directory, { force: true, recursive: true })

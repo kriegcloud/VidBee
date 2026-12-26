@@ -46,6 +46,7 @@ import { layer as playableLayer } from "../src/main/lib/PlayableMedia.layer.js";
 import {
   canPlayOriginal,
   firstCodecs,
+  holdsWholeSegment,
   makePreviewCache,
   namesCues,
   parsePlayableFacts,
@@ -1224,6 +1225,43 @@ it("play rule 8: audio the player would drop without an error is converted", () 
   expect(plays(`${h264}\nvorbis,audio`, movFormat)).toBe(false);
 });
 
+it("play rule 9: a file that starts late is converted", () => {
+  const rows = (soundStart: string, start_time: string, format = mkvFormat) =>
+    canPlayOriginal({
+      facts: parsePlayableFacts(
+        JSON.stringify({
+          format: { ...format, start_time },
+          streams: [
+            { codec_name: "h264", codec_type: "video", pix_fmt: "yuv420p", start_time: "0.083000" },
+            { codec_name: "aac", codec_type: "audio", start_time: soundStart },
+          ],
+        })
+      ),
+      hasCues: true,
+      platform: "linux",
+    });
+  expect(rows("0.000000", "0.000000")).toBe(true);
+  expect(rows("-0.007000", "-0.007000")).toBe(true);
+  expect(rows("5.000000", "5.000000")).toBe(false);
+  expect(rows("5.000000", "5.000000", movFormat)).toBe(false);
+  expect(rows("1.500000", "0.000000")).toBe(false);
+  expect(rows("1.500000", "0.000000", movFormat)).toBe(true);
+});
+
+it("a Matroska file shorter than its header says is not whole", () => {
+  const segment = [0x1a, 0x18, 0x53, 0x80, 0x67];
+  expect(holdsWholeSegment({ fileBytes: 7, head: Uint8Array.from([...segment, 0x81, 7]) })).toBe(true);
+  expect(holdsWholeSegment({ fileBytes: 7, head: Uint8Array.from([...segment, 0x82, 7]) })).toBe(false);
+  expect(holdsWholeSegment({ fileBytes: 7 + 258, head: Uint8Array.from([...segment, 0x41, 2]) })).toBe(true);
+  expect(holdsWholeSegment({ fileBytes: 7 + 257, head: Uint8Array.from([...segment, 0x41, 2]) })).toBe(false);
+  // A file written live has no length.
+  expect(
+    holdsWholeSegment({ fileBytes: 1e12, head: Uint8Array.from([...segment, 1, 255, 255, 255, 255, 255, 255, 255]) })
+  ).toBe(false);
+  expect(holdsWholeSegment({ fileBytes: 7, head: Uint8Array.from(segment) })).toBe(false);
+  expect(holdsWholeSegment({ fileBytes: 7, head: Uint8Array.from([0x18, 0x53]) })).toBe(false);
+});
+
 it("an unreadable probe answer clears nothing", () => {
   expect(parsePlayableFacts("h264,video,yuv420p\n").streams).toHaveLength(0);
   expect(firstCodecs(parsePlayableFacts("{}"))).toEqual({ audio: null, video: null, videoPixFmt: null });
@@ -1456,6 +1494,12 @@ describe.skipIf(!hasFfmpeg)("real media", () => {
     generate(...picture, ...sound, "-c:v", "libaom-av1", "-cpu-used", "8", "-c:a", "ac3", join(root, "av1.mkv"));
     generate(...picture, ...sound, ...h264Args, "-c:a", "alac", join(root, "flat.mov"));
     generate("-display_rotation", "90", "-i", join(root, "flat.mov"), "-c", "copy", join(root, "phone.mov"));
+    const plain = join(root, "plain.mkv");
+    for (const ending of ["mkv", "mov"])
+      generate("-i", plain, "-c", "copy", "-output_ts_offset", "5", join(root, `late.${ending}`));
+    const quiet = ["-i", plain, "-itsoffset", "0.6", "-i", plain, "-map", "0:v", "-map", "1:a", "-c", "copy"];
+    generate(...quiet, join(root, "quiet.mkv"));
+    writeFileSync(join(root, "cut.mkv"), readFileSync(plain).subarray(0, -2000));
     // An ffmpeg that dies by a signal on each direct copy into MP4, as some builds do.
     mkdirSync(join(root, "crash"));
     writeFileSync(
@@ -1474,6 +1518,19 @@ describe.skipIf(!hasFfmpeg)("real media", () => {
     expect(live.mode).toBe("remux");
     for (const copy of live.paths) expect(streamsOf(copy)).toEqual(["h264", "aac"]);
   }, 60_000);
+
+  it.each(["late.mkv", "late.mov", "quiet.mkv", "cut.mkv"])(
+    "converts %s, whose times the player would show wrong",
+    async (name) => {
+      const made = await prepareBoth(realFfmpeg, root, join(root, name));
+      expect(made.mode).toBe("remux");
+      for (const copy of made.paths) {
+        const start = run(realFfprobe, ["-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", copy]);
+        expect(Number(start)).toBeLessThan(0.05);
+      }
+    },
+    60_000
+  );
 
   it("keeps the AV1 picture and the rotation in a copy", async () => {
     const av1 = await prepareBoth(realFfmpeg, root, join(root, "av1.mkv"));

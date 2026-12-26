@@ -15,6 +15,7 @@ import { carry, tryHost } from "./MediaFiles.driver.js";
 import {
   canPlayOriginal,
   firstCodecs,
+  holdsWholeSegment,
   isMatroska,
   makePreviewCache,
   namesCues,
@@ -499,7 +500,10 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
     const hasCues =
       isMatroska(facts) &&
       Result.getOrElse(
-        Result.try(() => namesCues(io.readHead(filePath, matroskaHeadBytes))),
+        Result.try(() => {
+          const head = io.readHead(filePath, matroskaHeadBytes);
+          return namesCues(head) && holdsWholeSegment({ fileBytes: stats.size, head });
+        }),
         () => false
       );
     if (plan.mode === "original" || canPlayOriginal({ facts, hasCues, platform: io.platform }))

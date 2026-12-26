@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { promises as fs, lstatSync, readdirSync, unlinkSync } from 'node:fs'
+import { promises as fs, lstatSync, readdirSync, truncateSync, unlinkSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -448,10 +448,19 @@ function removeTempFile(filePath: string): void {
   }
 }
 
-/** Delete the signed-in cookie files of this run. Call it only after the downloads have stopped. */
+/**
+ * Empty the signed-in cookie files of this run. Call it only after the downloads have stopped.
+ * A yt-dlp that is still reading a page writes its file again when it ends. It would make a
+ * deleted file anew and readable for every user, while an empty one stays private. The cleanup
+ * of old files deletes it later.
+ */
 export function removeLiveCookieFiles(): void {
   for (const filePath of liveCookieFiles) {
-    removeTempFile(filePath)
+    try {
+      truncateSync(filePath)
+    } catch {
+      // It is already gone.
+    }
   }
   MutableHashSet.clear(liveCookieFiles)
 }

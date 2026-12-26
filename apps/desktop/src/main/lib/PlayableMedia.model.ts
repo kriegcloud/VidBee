@@ -18,16 +18,26 @@ const newCodecPixels = HashSet.fromIterable(["yuv420p", "yuvj420p", "yuv420p10le
 const directAudio = HashSet.fromIterable(["aac", "flac", "mp3", "opus", "pcm_s16le", "pcm_s24le"]);
 const matroska = "matroska,webm";
 const cuesId = [0x1c, 0x53, 0xbb, 0x6b];
+const segmentId = [0x18, 0x53, 0x80, 0x67];
+// Below this, sound and picture still seem to start together.
+const lateStartSeconds = 0.05;
 
 const ProbeStream = S.Struct({
   codec_name: S.optionalKey(S.String),
   codec_type: S.optionalKey(S.String),
   disposition: S.optionalKey(S.Struct({ attached_pic: S.optionalKey(S.Finite), default: S.optionalKey(S.Finite) })),
   pix_fmt: S.optionalKey(S.String),
+  start_time: S.optionalKey(S.String),
 });
 
 const ProbeOutput = S.Struct({
-  format: S.optionalKey(S.Struct({ format_name: S.optionalKey(S.String), duration: S.optionalKey(S.String) })),
+  format: S.optionalKey(
+    S.Struct({
+      format_name: S.optionalKey(S.String),
+      duration: S.optionalKey(S.String),
+      start_time: S.optionalKey(S.String),
+    })
+  ),
   streams: ProbeStream.pipe(S.Array, S.optionalKey),
 }).pipe(
   S.fromJsonString,
@@ -46,6 +56,7 @@ export interface PlayableStream {
   readonly isPicture: boolean;
   readonly kind: string;
   readonly pixFmt: string | null;
+  readonly startsLate: boolean;
 }
 
 /**
@@ -57,6 +68,7 @@ export interface PlayableStream {
 export interface PlayableFacts {
   readonly container: string;
   readonly hasDuration: boolean;
+  readonly startsLate: boolean;
   readonly streams: ReadonlyArray<PlayableStream>;
 }
 
@@ -75,11 +87,14 @@ export const playableProbeArgs = (filePath: string): Array<string> => [
   "-v",
   "error",
   "-show_entries",
-  "format=format_name,duration:stream=codec_type,codec_name,pix_fmt:stream_disposition=default,attached_pic",
+  "format=format_name,duration,start_time:stream=codec_type,codec_name,pix_fmt,start_time:stream_disposition=default,attached_pic",
   "-of",
   "json",
   filePath,
 ];
+
+/** A file without a start time starts at zero. */
+const isLate = (startTime: string | undefined): boolean => Number(startTime) > lateStartSeconds;
 
 /**
  * Read the ffprobe answer. An unreadable answer has no facts, so the file is converted.
@@ -101,12 +116,14 @@ export const parsePlayableFacts = (stdout: string): PlayableFacts => {
   return {
     container: output.format?.format_name ?? "",
     hasDuration: Number.isFinite(duration) && duration > 0,
+    startsLate: isLate(output.format?.start_time),
     streams: A.map(output.streams ?? [], (stream) => ({
       codec: stream.codec_name ?? "",
       isDefault: stream.disposition?.default === 1,
       isPicture: stream.disposition?.attached_pic === 1,
       kind: stream.codec_type ?? "",
       pixFmt: stream.pix_fmt ?? null,
+      startsLate: isLate(stream.start_time),
     })),
   };
 };
@@ -141,12 +158,44 @@ export const firstCodecs = (facts: PlayableFacts) => {
  * **Example** (MOV has its own index)
  * ```ts
  * import { isMatroska } from "./PlayableMedia.model.js";
- * isMatroska({ container: "mov,mp4,m4a,3gp,3g2,mj2", hasDuration: true, streams: [] }) === false;
+ * isMatroska({ container: "mov,mp4,m4a,3gp,3g2,mj2", hasDuration: true, startsLate: false, streams: [] }) === false;
  * ```
  * @category predicates
  * @since 0.0.0
  */
 export const isMatroska = (facts: PlayableFacts): boolean => facts.container === matroska;
+
+const findId = (head: Uint8Array, id: ReadonlyArray<number>): number =>
+  head.findIndex((_, index) => A.every(id, (byte, offset) => head[index + offset] === byte));
+
+/**
+ * True when a Matroska file is as long as its header says. A file that was cut off part way keeps
+ * the duration of the whole, so the player would show time that does not exist.
+ *
+ * **Example** (A start without a segment)
+ * ```ts
+ * import { holdsWholeSegment } from "./PlayableMedia.model.js";
+ * holdsWholeSegment({ fileBytes: 0, head: new Uint8Array() }) === false;
+ * ```
+ * @category predicates
+ * @since 0.0.0
+ */
+export const holdsWholeSegment = ({
+  fileBytes,
+  head,
+}: {
+  readonly fileBytes: number;
+  readonly head: Uint8Array;
+}): boolean => {
+  const start = findId(head, segmentId);
+  const first = head[start + segmentId.length];
+  if (start < 0 || first === undefined || first === 0) return false;
+  // The leading zero bits of the first byte tell how many bytes the length has.
+  const width = Math.clz32(first) - 23;
+  const from = start + segmentId.length;
+  const length = head.subarray(from + 1, from + width).reduce((sum, byte) => sum * 256 + byte, first & (0xff >> width));
+  return from + width + length <= fileBytes;
+};
 
 /**
  * True when the start of a Matroska file names a Cues index. Without one each seek reads the file.
@@ -159,8 +208,7 @@ export const isMatroska = (facts: PlayableFacts): boolean => facts.container ===
  * @category predicates
  * @since 0.0.0
  */
-export const namesCues = (head: Uint8Array): boolean =>
-  head.some((_, index) => A.every(cuesId, (byte, offset) => head[index + offset] === byte));
+export const namesCues = (head: Uint8Array): boolean => findId(head, cuesId) >= 0;
 
 /**
  * True when the player shows the original with picture, sound, duration and fast seeks.
@@ -171,7 +219,7 @@ export const namesCues = (head: Uint8Array): boolean =>
  * ```ts
  * import { canPlayOriginal } from "./PlayableMedia.model.js";
  * canPlayOriginal({
- *   facts: { container: "avi", hasDuration: true, streams: [] },
+ *   facts: { container: "avi", hasDuration: true, startsLate: false, streams: [] },
  *   hasCues: false,
  *   platform: "linux",
  * }) === false;
@@ -197,6 +245,9 @@ export const canPlayOriginal = ({
   if (!(mkv || Str.startsWith("mov,mp4,")(facts.container))) return false;
   if (!facts.hasDuration) return false;
   if (mkv && !hasCues) return false;
+  // The player keeps the time stamps of the file, but transcripts and links count from zero. In
+  // Matroska it also skips a picture that comes before the first sound.
+  if (facts.startsLate || (mkv && audio?.startsLate === true)) return false;
   if (audios.length > 1 && audio?.isDefault !== true) return false;
   if (videos.length > 1 || (video === undefined && audio === undefined)) return false;
   if (video !== undefined) {
