@@ -304,7 +304,15 @@ export const getDesktopOnlyFansProfiles = (): OnlyFansProfiles => {
 
 let instagramProfileInspector: InstagramProfileInspector | null = null
 
+let flushSocialProfiles: (() => void) | undefined
+
+/** The social profile manager imports this module, so it hands over its last save itself. */
+export const flushSocialProfilesOnQuit = (flush: () => void): void => {
+  flushSocialProfiles = flush
+}
+
 export const stopDesktopInstagramProfileMappings = async (): Promise<void> => {
+  flushSocialProfiles?.()
   await instagramProfileInspector?.stop()
   await onlyFansProfiles?.stop()
   await fanslyProfiles?.stop()

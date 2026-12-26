@@ -37,6 +37,8 @@ export interface SocialMapOptions {
 }
 type ManagerError = HostFailure | InvalidDownload | ProfileIdentityMismatch | BoundaryDecodeError;
 export interface SocialProfileManagerOperations {
+  /** Before the app quits: saves the posts of every running map, and from then on each post at once. */
+  readonly flush: Effect.Effect<void>;
   readonly get: (url: string) => Effect.Effect<SocialMappedProfile, ManagerError>;
   /** Queued and running jobs across every profile, oldest first. */
   readonly jobs: Effect.Effect<MappingJob[]>;
@@ -73,6 +75,8 @@ const profileSource = (url: string) => {
 };
 const preAggregated = HashSet.make("facebook", "vsco", "threads", "pinterest", "snapchat", "linkedin", "youtube", "vk");
 const codec = S.fromJsonString(S.Unknown);
+/** A map file is rewritten whole, so a running map saves its new posts at most this often. */
+const SAVE_INTERVAL_MS = 1000;
 
 /** Each layer owns its active scans and their continuation scope. */
 export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) =>
@@ -90,6 +94,14 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         string,
         { readonly controller: AbortController; readonly done: Fiber.Fiber<void, HostFailure | BoundaryDecodeError> }
       >();
+      interface LiveMap {
+        /** Saves the posts that are only in memory. */
+        readonly saveRest: Effect.Effect<void>;
+        /** A copy with every post found so far; the file can be a moment behind. */
+        readonly snapshot: () => SocialMappedProfile;
+      }
+      let live = HashMap.empty<string, LiveMap>();
+      let saveInterval = SAVE_INTERVAL_MS;
       const filename = (platform: string, owner: string) =>
         path.join(options.storageDir, `${sha256(`${platform}:${Str.toLowerCase(owner)}`)}.json`);
       const save = Effect.fn("SocialProfileManager.save")(function* (profile: SocialMappedProfile) {
@@ -111,7 +123,8 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
       const get = Effect.fn("SocialProfileManager.get")(function* (url: string) {
         const source = yield* profileSource(url);
         const target = filename(source.platform, source.owner);
-        if (!(yield* files.exists(target))) {
+        const running = HashMap.get(live, target);
+        if (Option.isNone(running) && !(yield* files.exists(target))) {
           const profile: SocialMappedProfile = {
             profileUrl: source.profileUrl,
             platform: source.platform,
@@ -124,7 +137,7 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
           yield* save(profile);
           return profile;
         }
-        const profile = yield* read(target);
+        const profile = Option.isSome(running) ? running.value.snapshot() : yield* read(target);
         if (profile.platform !== source.platform || Str.toLowerCase(profile.owner) !== Str.toLowerCase(source.owner))
           return yield* ProfileIdentityMismatch.make({
             operation: "social.get",
@@ -142,7 +155,9 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         const results: SocialMappedProfile[] = [];
         for (const name of yield* files.readDirectory(options.storageDir)) {
           if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
-          const profile = yield* read(path.join(options.storageDir, name)).pipe(
+          const target = path.join(options.storageDir, name);
+          const running = HashMap.get(live, target);
+          const profile = yield* (Option.isSome(running) ? Effect.sync(running.value.snapshot) : read(target)).pipe(
             Effect.flatMap((saved) => get(saved.profileUrl)),
             Effect.option
           );
@@ -206,6 +221,18 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         let items = HashMap.fromIterable(A.map(mapped.items, (item) => [item.id, item] as const));
         const order = A.map(mapped.items, (item) => item.id);
         let seen = HashMap.empty<string, SocialMappedItem>();
+        let savedAt: number | undefined;
+        let unsaved = false;
+        const refresh = (): void => {
+          mapped.items = A.map(order, (id) => HashMap.getUnsafe(items, id));
+        };
+        const saveAll = Effect.fn("SocialProfileManager.saveAll")(function* () {
+          refresh();
+          unsaved = false;
+          yield* save(profile);
+          savedAt = profile.updatedAt;
+        });
+        const saveRest = Effect.suspend(() => (unsaved ? saveAll().pipe(Effect.ignore) : Effect.void));
         const onItem = Effect.fn("SocialProfileManager.onItem")(function* (entry: SocialMappedItem) {
           const current = HashMap.get(seen, entry.id);
           const next =
@@ -220,8 +247,10 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
           seen = HashMap.set(seen, entry.id, next);
           if (!HashMap.has(items, entry.id)) order.push(entry.id);
           items = HashMap.set(items, entry.id, next);
-          mapped.items = A.map(order, (id) => HashMap.getUnsafe(items, id));
-          yield* save(profile);
+          const now = yield* Clock.currentTimeMillis;
+          profile.updatedAt = now;
+          unsaved = true;
+          if (savedAt === undefined || now < savedAt || now - savedAt >= saveInterval) yield* saveAll();
         });
         const knownIds = canStopEarly && mapped.items.length > 0 ? A.map(mapped.items, (item) => item.id) : undefined;
         let completed = false;
@@ -252,7 +281,7 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
                     ? "auth-required"
                     : "partial";
                 mapped.error = result.error;
-                yield* save(profile);
+                yield* saveAll();
               })
             ),
             Effect.catch(
@@ -264,18 +293,30 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
                     ? "auth-required"
                     : "error";
                 mapped.error = failure.legacyMessage;
-                yield* save(profile);
+                yield* saveAll();
               })
             ),
             Effect.ensuring(
-              Effect.suspend(() => {
-                completed = true;
-                active = HashMap.remove(active, target);
-                return settle(job);
-              })
+              saveRest.pipe(
+                Effect.andThen(
+                  Effect.suspend(() => {
+                    completed = true;
+                    active = HashMap.remove(active, target);
+                    live = HashMap.remove(live, target);
+                    return settle(job);
+                  })
+                )
+              )
             )
           );
         const snapshot = structuredClone(profile);
+        live = HashMap.set(live, target, {
+          saveRest,
+          snapshot: () => {
+            refresh();
+            return structuredClone(profile);
+          },
+        });
         job.forked = true;
         const done = yield* Effect.forkIn(work, scope, { startImmediately: true });
         if (!completed) active = HashMap.set(active, target, { controller, done });
@@ -412,7 +453,11 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
           A.sort(Order.mapInput(Order.Number, (job: MappingJob) => job.enqueuedAt))
         )
       );
-      return SocialProfileManager.of({ get, list: list(), stop, map, mapAndWait, jobs });
+      const flush = Effect.suspend(() => {
+        saveInterval = 0;
+        return Effect.forEach(HashMap.values(live), (entry) => entry.saveRest, { concurrency: 1, discard: true });
+      });
+      return SocialProfileManager.of({ flush, get, list: list(), stop, map, mapAndWait, jobs });
     })
   );
 
