@@ -29,6 +29,7 @@ it.live('the subscriptions page asks for the list only while it is visible', () 
           refreshSubscriptionAtom: command(),
           removeSubscriptionAtom: command(),
           resolveFeedAtom: command(),
+          subscriptionLoadAtom: atom('ready'),
           subscriptionsAtom: atom([]),
           updateSubscriptionAtom: command()
         }

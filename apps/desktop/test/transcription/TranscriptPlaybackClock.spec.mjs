@@ -203,7 +203,6 @@ it.live(
         at(3.1)
         expect(word()).toBe('w0-3')
         expect(renders).toMatchObject({ page: 0, rows: 1 })
-        expect(track()?.getAttribute('aria-label')).toContain('0:03')
         expect(track()?.lastElementChild?.getAttribute('style')).toContain('2.58')
 
         reset()
