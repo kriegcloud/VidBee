@@ -1339,6 +1339,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/third-party-licenses.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/resources/.gitignore",
       "package": "vidbee",
       "classification": "data",
@@ -40904,6 +40911,13 @@
     },
     {
       "file": "apps/desktop/test/start-again.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/third-party-licenses.spec.mjs",
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",

@@ -542,6 +542,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/third-party-licenses.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/assets.d.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",

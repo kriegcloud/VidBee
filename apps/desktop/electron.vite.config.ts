@@ -9,8 +9,9 @@ import { defineConfig } from 'electron-vite'
 import { build as bundle } from 'esbuild'
 import { FileSystemIconLoader } from 'unplugin-icons/loaders'
 import Icons from 'unplugin-icons/vite'
-import { minifySync, type Plugin, parseSync } from 'vite'
+import { minifySync, type Plugin } from 'vite'
 import { createRendererResolve } from './renderer-react-resolve'
+import { thirdPartyLicenses } from './third-party-licenses'
 
 const require = createRequire(import.meta.url)
 const lobeIconsDir = join(
@@ -108,7 +109,7 @@ const nonLatinModule = /\/opencc-js\//
 
 /**
  * Drops the comments and escapes other than Latin characters. Lines, names and syntax
- * stay, so stacks remain readable. The licence comments move to a text file.
+ * stay, so stacks remain readable. `thirdPartyLicenses` keeps the licence comments.
  */
 const compactScripts = (): Plugin => ({
   name: 'compact-scripts',
@@ -117,18 +118,12 @@ const compactScripts = (): Plugin => ({
     // Rolldown prints a chunk again after renderChunk, without the escapes.
     order: 'post',
     handler(_options, output) {
-      const licenses = new Set<string>()
       for (const item of Object.values(output)) {
         const map = output[`${item.fileName}.map`]
         if (item.type !== 'chunk' || !item.map || map?.type !== 'asset') {
           continue
         }
         const { code, fileName, map: inputMap } = item
-        for (const { type, value } of parseSync(fileName, code).comments) {
-          if (/copyright|licen[sc]e|\(c\)|@preserve/i.test(value)) {
-            licenses.add(type === 'Block' ? `/*${value}*/` : `//${value}`)
-          }
-        }
         const print = (asciiOnly: boolean) => {
           const result = minifySync(fileName, code, {
             codegen: { asciiOnly, legalComments: 'none', removeWhitespace: false },
@@ -151,13 +146,6 @@ const compactScripts = (): Plugin => ({
         }
         item.code = `${result.code}//# sourceMappingURL=${basename(map.fileName)}\n`
         map.source = JSON.stringify(result.map)
-      }
-      if (licenses.size) {
-        this.emitFile({
-          type: 'asset',
-          fileName: 'third-party-licenses.txt',
-          source: `${[...licenses].join('\n\n')}\n`
-        })
       }
     }
   }
@@ -192,7 +180,12 @@ export default defineConfig(({ mode }) => {
     )
   }
   const rendererResolve = createRendererResolve(import.meta.dirname)
-  const compact = () => (mode === 'development' ? [] : [compactScripts(), assertOneByteScripts()])
+  // The party workers are bundled on their own, so no chunk names their modules.
+  const partyWorkerModules: string[] = []
+  const compact = () =>
+    mode === 'development'
+      ? []
+      : [thirdPartyLicenses(partyWorkerModules), compactScripts(), assertOneByteScripts()]
 
   return {
     main: {
@@ -250,7 +243,9 @@ export default defineConfig(({ mode }) => {
                 write: false
               })
               for (const file of Object.keys(result.metafile.inputs)) {
-                this.addWatchFile(resolve(import.meta.dirname, file))
+                const path = resolve(import.meta.dirname, file)
+                partyWorkerModules.push(path)
+                this.addWatchFile(path)
               }
               for (const output of Object.values(result.metafile.outputs)) {
                 if (
@@ -576,6 +571,7 @@ export default defineConfig(({ mode }) => {
           jsx: 'react'
         }),
         tailwindcss(),
+        thirdPartyLicenses(),
         assertOneByteScripts()
       ]
     }
