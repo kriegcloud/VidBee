@@ -123,7 +123,7 @@ async function localInputs(owned, call, partyId, until) {
   const file = path.join(owned.run, 'sample.vcf')
   await fs.writeFile(file, [
     'BEGIN:VCARD','VERSION:4.0','FN:Sample','EMAIL:unselected@example.invalid',
-    'URL:https://github.com/synthetic-user','END:VCARD',''
+    'URL:https://github.com/synthetic-user','URL:https://github.com/repeated-user','END:VCARD',''
   ].join('\r\n'), {flag:'wx'})
   const { token } = await call('preview_party_participant', {partyId,file})
   const {rows} = await call('list_party_participant_rows', {partyId,token,category:'contact'})
@@ -178,6 +178,46 @@ async function localInputs(owned, call, partyId, until) {
   assert.equal(links.rows[0].requests, 0)
   const result = await call('review_party_accounts', {partyId,view:'run',runId:page.id})
   assert.deepEqual(result.rows.map(row=>row.url),[account.url])
+  const repeated = rows.find(row => row.url === 'https://github.com/repeated-user')
+  assert(repeated)
+  await reviewRepeatedImport(call, partyId, token, account.position, repeated.position)
+}
+
+// Select a repeated observation from the second live batch, through the owner
+// endpoint and account worker. Only that batch supplies the accepted reason.
+async function reviewRepeatedImport(call, partyId, token, first, second) {
+  const load = positions => call('import_party_participant', {partyId,token,positions})
+  const rows = async run => (await call('review_party_accounts', {partyId,view:'run',runId:run.id})).rows
+  const original = await load([first,second])
+  const later = await load([second])
+  const [, old] = await rows(original)
+  const [row] = await rows(later)
+  assert.equal(row.id, old.id)
+  assert.equal(old.position, 2)
+  assert.equal(row.position, 1)
+  assert.equal(row.origins, 1)
+  assert.deepEqual(row.candidate, {...old.candidate,runId:later.id})
+  await call('decide_party_account', {partyId,requestId:'repeat-defer',candidate:row.candidate,action:'defer'})
+  const [deferred] = await rows(later)
+  const preview = await call('preview_party_review', {partyId,action:'accept',selection:[deferred.candidate]})
+  await call('apply_party_accounts', {token:preview.token})
+  const candidateId = row.candidate.id
+  const history = await call('get_party_review_history', {partyId,candidateId})
+  assert.deepEqual(history.rows.map(d=>d.reason).sort(), ['accept','defer'])
+  assert(history.rows.every(d=>d.runId===later.id && d.evidenceId===row.id))
+  const reasons = async () => (await call('list_party_connections', {partyId,kind:'evidence'})).rows
+    .filter(item=>item.candidateId===candidateId).map(item=>item.runId)
+  assert.deepEqual(await reasons(), [later.id])
+  await call('withdraw_party_discovery', {partyId,runId:original.id})
+  assert.deepEqual(await reasons(), [later.id])
+  await call('withdraw_party_discovery', {partyId,runId:later.id})
+  assert.deepEqual(await reasons(), [])
+  const [accepted] = await rows(later)
+  assert.equal(accepted.state, 'accepted')
+  const correction = await call('preview_party_review', {partyId,action:'unlink',selection:[accepted.candidate]})
+  await call('apply_party_accounts', {token:correction.token})
+  assert.equal((await rows(later))[0].state, 'withdrawn')
+  console.log('Verified a repeated import, decision history and withdrawal through the owner endpoint')
 }
 
 async function share({call, endpoint}, run, partyId, until, correct) {

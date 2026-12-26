@@ -286,6 +286,33 @@ Restart and receipt replay preserved 100 acceptances. One correction left
 99 links. Two Join and Undo cycles checked ten histories and 1,000 pasted
 positions after each of four restarts.
 
+### Follow-up on saved accounts and overlapping imports
+
+The independent recheck of `3f3cb121` found two additional paths. Five
+focused tests reproduced the failures in disposable libraries.
+
+- A later Defer on an ambiguous address could displace an earlier rejection
+  or withdrawal on a saved account after Undo Split. A saved candidate now
+  takes precedence over its ambiguous address for the same account and
+  Party. The existing order for accepted claims and decisions on distinct
+  joined handles still applies. The tests reopen and change the decision
+  while the handle is unique, split it again and check both histories and
+  queue membership after restart.
+- Accepting an observation in a second active import could record the first
+  import as its source. The [selection schema](../../../apps/desktop/src/shared/PartyDiscovery.model.ts)
+  now carries the reviewed run ID. The worker rechecks the occurrence and
+  records that ID along with the evidence. Both withdrawal orders preserve
+  the decision and remove a friend's explanation only when the reviewed
+  source is withdrawn. Unlink remains available after the last withdrawal.
+  Tests cover missing, unrelated and withdrawn runs, a mismatched retry and
+  withdrawal between preview and apply.
+
+All 300 focused tests across six files passed, including the renderer and
+owner MCP. The large input check read 2,500 selected profiles in 25 pages
+in 1,836 ms. Previewing 100 took 70 ms and applying them took 112 ms.
+After restart, a single correction left 99 linked. Four more restarts
+checked the join and separation of ten independent review histories.
+
 ## Rechecking the integrated main branch
 
 The settings captures on main and the feature had the same difference from

@@ -179,7 +179,7 @@ async function runReviewCases(call, partyId) {
   await call('unknown-candidate', 'preview_party_review', {
     partyId,
     action: 'accept',
-    selection: [{ id: unknown, version: 1, evidenceId: unknown }]
+    selection: [{ id: unknown, version: 1, evidenceId: unknown, runId: unknown }]
   })
   await call('missing-file', 'preview_party_participant', scoped)
   await call('unknown-token', 'list_party_participant_rows', {

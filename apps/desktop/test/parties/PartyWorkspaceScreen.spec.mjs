@@ -3445,7 +3445,7 @@ it.live('reviews a mixed paste offline, opens the evidence and applies only the 
     const d = en.partyDiscovery
     const a = en.partyAccounts
     const url = 'https://x.com/rei'
-    const candidate = { id: 'one', version: 1, evidenceId: 'input' }
+    const candidate = { id: 'one', version: 1, evidenceId: 'input', runId: 'r' }
     const row = {
       id: 'input',
       runId: 'r',
@@ -3538,6 +3538,12 @@ it.live('reviews a mixed paste offline, opens the evidence and applies only the 
     await wait(() => expect(button(`${a.previewLink} · 1`)).toBeTruthy())
     button(d.defer).click()
     await wait(() => expect(find('.party-review-state').textContent).toContain(d.deferred))
+    expect(client['Parties.DecideAccount']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'discover',
+      candidate,
+      action: 'defer',
+      requestId: expect.any(String)
+    })
     expect(find('.party-review-title input').checked).toBe(false)
     expect(button(`${a.previewLink} · 0`).disabled).toBe(true)
     find('.party-review-title input').click()
@@ -3560,7 +3566,7 @@ it.live('reviews a mixed paste offline, opens the evidence and applies only the 
 it.live('keeps the same suggestion review available from the Connections list without WebGL', () =>
   workspace('network', async ({ client, render }) => {
     const d = en.partyDiscovery
-    const candidate = { id: 'one', version: 1, evidenceId: 'input' }
+    const candidate = { id: 'one', version: 1, evidenceId: 'input', runId: 'run' }
     const url = 'https://github.com/rei'
     const profile = {
       id: 'input',

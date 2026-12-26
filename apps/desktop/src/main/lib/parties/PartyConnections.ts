@@ -81,10 +81,12 @@ items(id,kind,relation,direction,label,value,site,url,source,observed,acquired,c
   SELECT 'fact/'||o.id,'fact','attribute','out',o.label,o.value,'','',o.source,o.observed,o.started,o.status,NULL,
     'ready',o.run,NULL,'' FROM observations o WHERE o.tag='fact'
   UNION ALL
-  SELECT 'reason/'||d.id,'evidence','reviewed','out','',d.reason,a.site,'',o.source,o.observed,d.decided,o.status,
-    'account/'||d.account_id,'ready',o.run,c.id,a.handle
-  FROM review_decision d JOIN review_candidate c ON c.id=d.candidate_id
-    JOIN observations o ON o.id=d.evidence_id AND o.run=d.run_id JOIN focus p ON p.id=c.party_id
+  SELECT 'reason/'||d.id,'evidence','reviewed','out','',d.reason,a.site,'',
+    json_extract(e.data,'$.source'),json_extract(e.data,'$.observed'),d.decided,r.status,
+    'account/'||d.account_id,'ready',r.id,c.id,a.handle
+  FROM focus p JOIN review_candidate c ON c.party_id=p.id JOIN review_decision d ON d.candidate_id=c.id
+    JOIN discovery_run r ON r.id=d.run_id AND r.party_id=p.id AND r.withdrawn IS NULL
+    JOIN discovery_resolved e ON e.id=d.evidence_id AND e.duplicate_of IS NULL
     JOIN claim k ON k.account_id=c.linked_id AND k.party_id=p.id
     JOIN account a ON a.id=k.account_id AND a.standing='live' AND a.canonical IS NULL
   WHERE d.state='accepted' AND c.state='accepted' AND d.account_id=k.account_id

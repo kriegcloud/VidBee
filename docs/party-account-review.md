@@ -48,8 +48,11 @@ current account with that name can prevent a later restore. If several saved
 accounts share a handle, inspect the specific saved account separately. Use
 the transfer flow to change an existing owner. A rejection or withdrawal
 stays with the saved account if another account starts or stops using its
-handle. Undo Split also keeps the original account's acceptance and its
-Unlink action when the owner stayed the same.
+handle. Deferring an ambiguous URL leaves that decision intact. If the
+handle becomes unique, review uses the saved account's decision. If it
+splits again, the ambiguous URL keeps its own status. Undo Split also keeps
+the original account's acceptance and its Unlink action when the owner
+stayed the same.
 
 ## Bring in more evidence
 
@@ -77,9 +80,10 @@ follow-up search. **Withdraw source**
 removes its support for suggestions and sharing while preserving history and
 reviewed links. If two imports contain the same observation, the remaining
 import still supports it. History keeps the batch used to make each decision.
-An explanation from the withdrawn batch disappears from a friend's next
-read, even when another import contains the same link. Use **Unlink** to
-change ownership.
+For example, if you accept a link in the second batch, withdrawing the
+first leaves the explanation visible. Withdrawing the second removes the
+explanation from a friend's next read. Use **Unlink** to change ownership,
+even if both batches are gone.
 
 ## Preview what a friend's agent can read
 

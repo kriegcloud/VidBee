@@ -30,7 +30,8 @@ const candidate = { candidateId: 'candidate.id from review_party_accounts.' }
 const review = {
   id: 'candidate.id from review_party_accounts.',
   version: 'candidate.version from the same row of review_party_accounts.',
-  evidenceId: 'candidate.evidenceId from the same row of review_party_accounts.'
+  evidenceId: 'candidate.evidenceId from the same row of review_party_accounts.',
+  runId: 'candidate.runId from the same row of review_party_accounts.'
 }
 const participant = { token: 'File preview token from preview_party_participant.' }
 const friend = {

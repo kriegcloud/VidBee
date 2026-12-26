@@ -4223,12 +4223,18 @@
                   "minLength": 1,
                   "maxLength": 160,
                   "description": "candidate.evidenceId from the same row of review_party_accounts."
+                },
+                "runId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160,
+                  "description": "candidate.runId from the same row of review_party_accounts."
                 }
               },
-              "required": ["id", "version", "evidenceId"],
+              "required": ["id", "version", "evidenceId", "runId"],
               "additionalProperties": false,
               "title": "Selection",
-              "description": "One current candidate bound to its evidence and version."
+              "description": "One current candidate bound to its version, evidence and reviewed run."
             }
           }
         },
@@ -4309,12 +4315,18 @@
                   "minLength": 1,
                   "maxLength": 160,
                   "description": "candidate.evidenceId from the same row of review_party_accounts."
+                },
+                "runId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160,
+                  "description": "candidate.runId from the same row of review_party_accounts."
                 }
               },
-              "required": ["id", "version", "evidenceId"],
+              "required": ["id", "version", "evidenceId", "runId"],
               "additionalProperties": false,
               "title": "Selection",
-              "description": "One current candidate bound to its evidence and version."
+              "description": "One current candidate bound to its version, evidence and reviewed run."
             },
             "vidbee/shared/PartyDiscovery.model/selection": {
               "type": "array",

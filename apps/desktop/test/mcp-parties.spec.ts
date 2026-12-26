@@ -88,12 +88,16 @@ const calls: Record<string, readonly [string, unknown]> = {
       partyId: 'p',
       requestId: 'r',
       action: 'defer',
-      candidate: { id: 'a', version: 1, evidenceId: 'e' }
+      candidate: { id: 'a', version: 1, evidenceId: 'e', runId: 'r' }
     }
   ],
   PreviewReview: [
     'preview_party_review',
-    { partyId: 'p', action: 'accept', selection: [{ id: 'a', version: 1, evidenceId: 'e' }] }
+    {
+      partyId: 'p',
+      action: 'accept',
+      selection: [{ id: 'a', version: 1, evidenceId: 'e', runId: 'r' }]
+    }
   ],
   WithdrawDiscovery: ['withdraw_party_discovery', { partyId: 'p', runId: 'r' }],
   PreviewParticipant: ['preview_party_participant', { partyId: 'p', file: '/sample.vcf' }],
@@ -206,6 +210,21 @@ describe('Party MCP parity', () => {
       await invoke(tool, input)
       expect(mocks.operations[method], `${tool} -> ${method}`).toHaveBeenCalledTimes(1)
       expect(mocks.operations[method].mock.calls[0][1]).toBe(MCP_PARTY_CLIENT)
+    }
+  })
+
+  it('requires and forwards the selected occurrence for Party decisions and previews', async () => {
+    const candidate = { id: 'a', version: 1, evidenceId: 'e' }
+    const decide = { partyId: 'p', requestId: 'different', action: 'defer', candidate }
+    const preview = { partyId: 'p', action: 'accept', selection: [candidate] }
+    await expect(invoke('decide_party_account', decide)).rejects.toThrow()
+    await expect(invoke('preview_party_review', preview)).rejects.toThrow()
+    expect(mocks.operations.DecideAccount).not.toHaveBeenCalled()
+    expect(mocks.operations.PreviewReview).not.toHaveBeenCalled()
+    for (const method of ['DecideAccount', 'PreviewReview']) {
+      const [tool, input] = calls[method]
+      await invoke(tool, input)
+      expect(mocks.operations[method]).toHaveBeenCalledExactlyOnceWith(input, MCP_PARTY_CLIENT)
     }
   })
 
@@ -1181,6 +1200,7 @@ describe('Party MCP parity', () => {
       const schema = JSON.stringify(toolNamed(name).definition.inputSchema)
       expect(schema).toContain('candidate.version from the same row')
       expect(schema).toContain('candidate.evidenceId from the same row')
+      expect(schema).toContain('candidate.runId from the same row')
     }
     expect(field('control_map_queue', 'runId').description).toMatch(/get_map_queue/)
     expect(field('list_party_sources', 'state').description).toMatch(/Default uncertain/)

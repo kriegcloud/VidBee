@@ -72,8 +72,10 @@ const Coverage = LiteralKit([
   "failed",
   "cancelled",
 ]).pipe($I.annoteSchema("Coverage", { description: "The execution state or completeness of one source." }));
-const Selection = S.Struct({ id: Id, version: Count, evidenceId: Id }).pipe(
-  $I.annoteSchema("Selection", { description: "One current candidate bound to its evidence and version." })
+const Selection = S.Struct({ id: Id, version: Count, evidenceId: Id, runId: Id }).pipe(
+  $I.annoteSchema("Selection", {
+    description: "One current candidate bound to its version, evidence and reviewed run.",
+  })
 );
 const action = LiteralKit(["accept", "unlink", "restore", "separate"]).pipe(
   $I.annoteSchema("action", { description: "The ownership action covered by a review preview." })

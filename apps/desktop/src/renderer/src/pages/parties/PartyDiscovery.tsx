@@ -27,7 +27,7 @@ type Selection = NonNullable<ReviewRow['candidate']>
 const onList = (ids: string[], id: string) =>
   ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]
 // A decision, new identity or evidence change invalidates the old checkbox.
-const choice = (row: ReviewRow) => JSON.stringify([row.id, row.candidate?.version])
+const choice = (row: ReviewRow) => JSON.stringify([row.id, row.runId, row.candidate?.version])
 const pending = (row: ReviewRow) => row.state === 'pending' || row.state === 'deferred'
 const eligible = (row: ReviewRow) =>
   pending(row) &&

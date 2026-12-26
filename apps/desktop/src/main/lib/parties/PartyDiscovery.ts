@@ -57,11 +57,6 @@ const seeds = (
   e.candidate_id candidateId,e.duplicate_of duplicateOf,e.data FROM ${batch ? "discovery_batch" : "discovery_current"} e
   JOIN discovery_run r ON e.run_id=r.id`;
 const seedQuery = seeds(false);
-const current = (candidate: Candidate) => ({
-  id: candidate.id,
-  version: candidate.version,
-  evidenceId: candidate.evidence_id,
-});
 const base = {
   kind: "account",
   observed: null,
@@ -83,16 +78,17 @@ const groupIds = "SELECT id FROM review_candidate WHERE coalesce(joined_id,id)=?
 const identifies = `c.locator IN ('saved/'||a.id,a.site||'/'||a.handle)
   AND a.standing='live' AND NOT EXISTS (SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
     AND b.standing='live' AND b.id<>a.id)`;
-// A live joined name may represent just one account. Prefer an accepted claim,
-// then the latest recorded decision, then the current handle. SQLite row order
-// breaks same-millisecond decision ties. Never combine different Parties.
+// Keep a claim first. An ambiguous paste must not displace its own saved
+// account when that name becomes unique. Across different joined handles,
+// prefer the latest decision, breaking same-millisecond ties by row order.
 const regroup = `WITH names AS (
   SELECT c.id,first_value(c.id) OVER (
     PARTITION BY c.party_id,coalesce(a.canonical,a.id)
-    ORDER BY (c.state='accepted') DESC,
+    ORDER BY (c.state='accepted') DESC,(saved.id IS NOT NULL AND saved.id<>c.id),
       (SELECT max(d.rowid) FROM review_decision d WHERE d.candidate_id=c.id) DESC,
-      (a.canonical IS NULL) DESC,(c.locator='saved/'||a.id) DESC,c.id) leader
+      (a.canonical IS NULL) DESC,c.id) leader
   FROM account a JOIN review_candidate c ON ${identifies}
+    LEFT JOIN review_candidate saved ON saved.party_id=c.party_id AND saved.locator='saved/'||a.id
 )
 SELECT c.id,c.joined_id prior,nullif(n.leader,c.id) target FROM review_candidate c
   LEFT JOIN names n ON n.id=c.id WHERE c.joined_id IS NOT nullif(n.leader,c.id)`;
@@ -118,7 +114,7 @@ const priorSuppression = `SELECT d.state FROM review_decision d
   ORDER BY d.version DESC LIMIT 1`;
 const named = (site: string, account: string) => `${site}/${account}`;
 const decision = `INSERT INTO review_decision(id,candidate_id,evidence_id,run_id,version,state,account_id,actor,decided,reason)
-  SELECT ?,c.id,c.evidence_id,e.run_id,c.version,c.state,c.linked_id,?,?,?
+  SELECT ?,c.id,c.evidence_id,coalesce(?,e.run_id),c.version,c.state,c.linked_id,?,?,?
   FROM review_candidate c JOIN discovery_current e ON e.id=c.evidence_id WHERE c.id=?`;
 // Score the entire queue before seeking a page. The same expression supplies the explanation
 // and the preview check. A follow counts once per independently claimed account, never itself.
@@ -257,7 +253,21 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
     db.one(D.DiscoveryRun, `${runQuery} WHERE r.party_id=? AND r.id=?`, partyId, id);
   const byId = (partyId: string, id: string) =>
     db.one(Candidate, "SELECT * FROM review_candidate WHERE party_id=? AND id=?", partyId, id);
-  const selected = Effect.fnUntraced(function* (partyId: string, input: Selection) {
+  // A batch can repeat the same evidence under a different member, position
+  // and timestamp. Keep that occurrence when it is the row being reviewed.
+  const current = Effect.fnUntraced(function* (candidate: Candidate, seed: Seed) {
+    const evidenceId = candidate.evidence_id;
+    const runId =
+      evidenceId === seed.id
+        ? seed.runId
+        : (yield* db.one(TextId, "SELECT run_id id FROM discovery_current WHERE id=?", evidenceId)).id;
+    return { id: candidate.id, version: candidate.version, evidenceId, runId };
+  });
+  const selected = Effect.fnUntraced(function* (
+    partyId: string,
+    input: Selection,
+    action: D.ReviewCommit["action"] | M.Request<"DecideAccount">["action"]
+  ) {
     const candidate = yield* byId(partyId, input.id);
     if (
       candidate.joined_id !== null ||
@@ -265,17 +275,34 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
       candidate.evidence_id !== input.evidenceId
     )
       return yield* fail("stalePreview");
-    return candidate;
+    const seed = yield* db.first(
+      Seed,
+      `${seeds(true)} WHERE e.id=? AND e.candidate_id=? AND e.run_id=? AND r.party_id=?`,
+      input.evidenceId,
+      input.id,
+      input.runId,
+      partyId
+    );
+    // Withdrawing the last source must not prevent correcting a prior claim.
+    if (seed === undefined || (seed.withdrawn && action !== "unlink")) return yield* fail("stalePreview");
+    return { candidate, seed };
   });
-  const record = Effect.fnUntraced(function* (id: string, actor: number, now: number, reason: string) {
-    yield* db.exec(decision, key(), actor, now, reason, id);
+  const record = Effect.fnUntraced(function* (
+    id: string,
+    actor: number,
+    now: number,
+    reason: string,
+    runId: string | null = null
+  ) {
+    yield* db.exec(decision, key(), runId, actor, now, reason, id);
   });
   const setState = Effect.fnUntraced(function* (
     candidate: Candidate,
     actor: number,
     state: Candidate["state"],
     reason: string,
-    accountId: string | null
+    accountId: string | null,
+    runId: string
   ) {
     const now = yield* Clock.currentTimeMillis;
     yield* db.exec(
@@ -285,7 +312,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
       now,
       candidate.id
     );
-    yield* record(candidate.id, actor, now, reason);
+    yield* record(candidate.id, actor, now, reason, runId);
   });
   const locate = Effect.fnUntraced(function* (partyId: string, observation: D.Observation, saved: Account | undefined) {
     if (observation.savedId !== null && (saved === undefined || saved.standing !== "live" || saved.canonical !== null))
@@ -643,7 +670,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
       ...empty,
       evidenceId: seed.id,
       state: candidate?.state ?? "pending",
-      candidate: candidate !== undefined ? current(candidate) : null,
+      candidate: candidate !== undefined ? yield* current(candidate, seed) : null,
       previousNative: candidate?.evidence_id === seed.id ? candidate.previous_native : null,
       site: candidate?.site ?? "",
       account: candidate?.handle ?? "",
@@ -831,7 +858,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
     );
   const decide = Effect.fnUntraced(function* (client: number, input: M.Request<"DecideAccount">) {
     const { partyId, requestId, candidate, action } = input;
-    const digest = yield* fingerprint([action, candidate.id, candidate.version, candidate.evidenceId]);
+    const digest = yield* fingerprint([action, candidate.id, candidate.version, candidate.evidenceId, candidate.runId]);
     return yield* db.write(
       Effect.gen(function* () {
         const previous = yield* db.first(
@@ -844,14 +871,14 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
           if (previous.party_id !== partyId || previous.action !== digest) return yield* fail("conflict");
           return { revision: previous.revision };
         }
-        const row = yield* selected(partyId, candidate);
+        const { candidate: row, seed } = yield* selected(partyId, candidate, action);
         if (
           row.state === "accepted" ||
           (action === "reopen" ? row.state === "pending" : row.state !== "pending" && row.state !== "deferred")
         )
           return yield* fail("conflict");
         const state = action === "reopen" ? "pending" : action === "defer" ? "deferred" : "rejected";
-        yield* setState(row, client, state, action, null);
+        yield* setState(row, client, state, action, null, seed.runId);
         const result = yield* db.advance();
         yield* saveReceipt(partyId, client, requestId, digest, result.revision);
         return result;
@@ -871,7 +898,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
       return yield* fail("invalid");
     const urls: string[] = [];
     for (const item of selection) {
-      const candidate = yield* selected(partyId, item);
+      const { candidate, seed } = yield* selected(partyId, item, action);
       if (action === "unlink") {
         if (
           candidate.state !== "accepted" ||
@@ -886,13 +913,6 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
         return { partyId, action: "unlink", accountId: candidate.linked_id };
       }
       if (candidate.state !== "pending" && candidate.state !== "deferred") return yield* fail("conflict");
-      const seed = yield* db.one(
-        Seed,
-        `${seedQuery} WHERE e.id=? AND e.candidate_id=? AND r.party_id=?`,
-        item.evidenceId,
-        item.id,
-        partyId
-      );
       const row = yield* describe(partyId, seed, "candidate");
       if (row.contradictions > 0 && selection.length !== 1) return yield* fail("conflict");
       if (row.problem === "former" && row.formerId !== null && action === "restore")
@@ -920,8 +940,8 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
     const change = yield* draft({ partyId, action: review.action, selection: review.selection });
     if (review.action === "unlink") {
       for (const item of review.selection) {
-        const candidate = yield* selected(partyId, item);
-        yield* setState(candidate, review.client, "withdrawn", "unlink", candidate.linked_id);
+        const { candidate, seed } = yield* selected(partyId, item, review.action);
+        yield* setState(candidate, review.client, "withdrawn", "unlink", candidate.linked_id, seed.runId);
       }
     }
     return change;
@@ -935,10 +955,10 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
     const { partyId } = change;
     if (review.action !== "unlink") {
       for (const [index, item] of review.selection.entries()) {
-        const candidate = yield* selected(partyId, item);
+        const { candidate, seed } = yield* selected(partyId, item, review.action);
         const accountId = change.accountId ?? linked[index];
         if (accountId === undefined) return yield* fail("conflict");
-        yield* setState(candidate, review.client, "accepted", review.action, accountId);
+        yield* setState(candidate, review.client, "accepted", review.action, accountId, seed.runId);
       }
     }
     yield* saveReceipt(partyId, review.client, review.token, "apply", revision);
