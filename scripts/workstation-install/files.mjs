@@ -52,6 +52,10 @@ export const hashBuild = async (files) => ({
   launcherSha256: await sha256(files.launch)
 })
 
+/** The names of the hashes that differ from the staged record. */
+export const changedHashes = (hashes, staged) =>
+  Object.keys(hashes).filter((key) => staged[key] !== hashes[key])
+
 /**
  * What a build can change in a database: the version, the applied migrations and the schema itself.
  * `vidbee.db` keeps version 0 and counts its migrations in a table, so the version alone is not enough.
@@ -72,6 +76,11 @@ export const readSchema = (path) => {
     database.close()
   }
 }
+
+export const liveSchemas = (paths) =>
+  Object.fromEntries(DATABASES.map((name) => [name, readSchema(join(paths.profile, name))]))
+
+export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Copy a database that may be in use. The source is opened read-only. The copy is private and checked. */
 export const copyDatabase = async (source, target) => {
@@ -96,16 +105,22 @@ export const copyDatabase = async (source, target) => {
 
 let active
 let stopped = false
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-  // The step that runs fails, and its cleanup then runs as after any other failure.
-  process.on(signal, () => {
-    stopped = true
-    active?.kill(signal)
-  })
+let listening = false
+const listenForSignals = () => {
+  if (listening) return
+  listening = true
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    // The step that runs fails, and its cleanup then runs as after any other failure.
+    process.on(signal, () => {
+      stopped = true
+      active?.kill(signal)
+    })
+  }
 }
 
 /** Run a command. Its output goes to `log` when that is given, and is returned otherwise. */
 export const run = async (command, args, { log, ...options } = {}) => {
+  listenForSignals()
   if (stopped) throw new Error("Stopped")
   const file = log === undefined ? undefined : openSync(log, "a", 0o600)
   const child = spawn(command, args, { ...options, stdio: ["ignore", file ?? "pipe", file ?? "inherit"] })
