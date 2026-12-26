@@ -18,6 +18,8 @@ Twelve agents read the app by area and one looked for gaps. Ten others tried to 
 | renderer-startup-04 | Renderer code is not minified | about 10 MB |
 | renderer-startup-03 | All 14 languages are parsed at start | about 8 MB in main with their source text, 3.6 MB in each window |
 | heap-01 | Scripts are kept in memory with comments, and one character outside Latin-1 doubles a whole file | estimate: 15 MB in main, up to 6 MB in the windows |
+| native-02 | `app.asar` lists 31,054 files, and each process that opens it keeps the whole list in memory | estimate: up to 25 MB in main and in each window |
+| native-01 | Two databases keep up to 36 MB of pages after a scan or visit, also at rest | 27 MB measured at rest |
 | main-startup-06 | A second launch loads the whole app before it finds the running one | about 285 MB and 1 s for that moment |
 | parties-db-04 | Every scan decodes all saved maps | the largest short-lived peak of a scan |
 | download-engine-05, download-engine-12, transcription-ai-17 | Profile snapshots, gallery-dl output and job logs stay in memory without need or limit | up to 25 MB, 64 MB and unbounded |
