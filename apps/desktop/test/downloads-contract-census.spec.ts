@@ -1266,9 +1266,22 @@ const shiftEventLogSite = shiftSite([
 // 2026-12-26 (runtime-performance): the main process clears old temporary files late and at quit,
 // and a share picture stays an image until it is written.
 const shiftTempFilesSite = shiftSite([
-  [mainSite, 42, 98, 1],
-  [mainSite, 99, 1249, 2],
-  [mainSite, 1250, 99_999, 10],
+  [mainSite, 42, 66, 1],
+  [mainSite, 67, 98, 2],
+  [mainSite, 99, 246, 3],
+  [mainSite, 248, 266, 4],
+  [mainSite, 267, 268, 5],
+  [mainSite, 269, 556, 6],
+  [mainSite, 557, 558, 35],
+  [mainSite, 562, 680, 33],
+  [mainSite, 682, 698, 37],
+  [mainSite, 702, 762, 35],
+  [mainSite, 763, 763, 36],
+  [mainSite, 765, 1026, 37],
+  [mainSite, 1027, 1081, 42],
+  [mainSite, 1082, 1249, 54],
+  [mainSite, 1250, 1325, 62],
+  [mainSite, 1326, 99_999, 63],
   ["apps/desktop/src/main/lib/share-capture-window.ts", 214, 645, 15],
 ]);
 // 2026-12-25 (download-notices-follow-up): a download by hand clears the notice of the same map, so

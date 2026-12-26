@@ -89,7 +89,8 @@ const encodeState = S.encodeOption(S.fromJsonString(S.Unknown));
  * import { completionState } from "./PartyScan.js"
  * import type { Task } from "@vidbee/task-queue/Task.model"
  * import * as Equal from "effect/Equal"
- * export const same = (first: Task, second: Task) => Equal.equals(completionState(first), completionState(second))
+ * export const same = ([first, second]: readonly [Task, Task]) =>
+ *   Equal.equals(completionState(first), completionState(second))
  * ```
  *
  * @category getters

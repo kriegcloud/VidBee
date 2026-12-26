@@ -503,8 +503,8 @@ let uses = 0;
  *
  * ```ts
  * import { recentPartySourceIndex } from "./PartySources.driver.js"
- * import type { PartyFiles } from "./PartyMedia.js"
- * export const load = (userData: string, { inspect }: PartyFiles) => recentPartySourceIndex({ userData, inspect })
+ * type Input = Parameters<typeof recentPartySourceIndex>[0]
+ * export const load = (input: Input): ReturnType<typeof recentPartySourceIndex> => recentPartySourceIndex(input)
  * ```
  *
  * @category sources
