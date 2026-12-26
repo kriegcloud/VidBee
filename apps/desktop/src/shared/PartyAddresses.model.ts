@@ -84,9 +84,10 @@ const sites: Readonly<Record<ProfileSite, Site>> = {
   linkedin: {
     hosts: /^(?:(?:www|m|[a-z]{2})\.)?linkedin\.com$/,
     www: "www.linkedin.com",
-    subpage: [/^\/in\/([^/]+)\/(?:[a-z]{2}|details\/.+)\/?$/, "/in/$1/"],
-    // The mapper cannot read a handle with a letter outside a-z, but the profile is still worth a bookmark.
-    pages: /^\/(?:company|in|school|showcase)\/[^/]/,
+    subpage: [/^\/in\/([^/]+)\/.+$/, "/in/$1/"],
+    // The mapper cannot read a handle with a letter outside a-z, but the profile is still worth a bookmark. `/in/me` is
+    // the page of whoever opens it.
+    pages: /^\/(?:company|in(?!\/me(?:\/|$))|school|showcase)\/[^/]/,
   },
   vsco: { hosts: /^(?:www\.)?vsco\.co$/, www: "vsco.co" },
   pinterest: {
@@ -158,7 +159,11 @@ const queryParts = (url: URL) => Str.split("&")(Str.slice(1)(url.search));
 
 /** One key for the addresses of one page, whatever their scheme, `www.`, last slash or order of parameters. */
 const websiteKey = (url: URL): string => {
-  const search = A.join(A.sort(queryParts(url), Order.String), "&");
+  const query = new URLSearchParams(url.search);
+  query.sort();
+  const readable = query.toString();
+  // Every value that is not UTF-8 reads as the same replacement character, so such a query keeps its own spelling.
+  const search = Str.includes("%EF%BF%BD")(readable) ? A.join(A.sort(queryParts(url), Order.String), "&") : readable;
   // Other fragments only scroll. These select a page of an app, or a folder of MEGA (`#F!`).
   const route = /^#(?:\/|F?!)/.test(url.hash) ? url.hash : "";
   return `${readableHost(url)}${url.port === "" ? "" : `:${url.port}`}${Str.replace(/\/+$/, "")(url.pathname)}${search === "" ? "" : `?${search}`}${route}`;

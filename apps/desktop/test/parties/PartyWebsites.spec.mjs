@@ -34,7 +34,7 @@ const code = (action) => Effect.map(Effect.flip(action), (failure) => failure.co
 
 it.effect('saves pages with a party once, however the address is written', () =>
   Effect.gen(function* () {
-    const { websites, atlas, revision } = yield* fixture()
+    const { websites, atlas, revision, db } = yield* fixture()
     const before = yield* revision
     const urls = [
       'imdb.com/name/nm0000001/',
@@ -55,9 +55,17 @@ it.effect('saves pages with a party once, however the address is written', () =>
     const again = yield* websites.add({ partyId: atlas, urls })
     expect(again).toEqual({ added: [], existing: first.added, refused: [] })
     expect(yield* revision).toBe(before + 1)
+    // A scan that could not read everything says nothing about the websites.
+    yield* db.exec('UPDATE library SET partial=1')
     const page = yield* websites.list(1, { partyId: atlas })
     expect(S.is(M.page(M.PartyWebsite))(page)).toBe(true)
-    expect(page).toMatchObject({ rows: first.added, total: 2, next: null, revision: before + 1 })
+    expect(page).toMatchObject({
+      rows: first.added,
+      total: 2,
+      next: null,
+      revision: before + 1,
+      partial: false
+    })
   })
 )
 

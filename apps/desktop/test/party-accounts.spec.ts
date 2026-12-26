@@ -57,8 +57,15 @@ describe('Parties account controls', () => {
     expect(accountDraftUrls('\u200f\u2068https://example.org/\u2069')).toEqual([
       'https://example.org/'
     ])
-    // Chats end a line with a space of no width.
+    // Chats end a line with a space of no width, and web pages break a long address with it.
     expect(accountDraftUrls('https://example.org/\u200b')).toEqual(['https://example.org/'])
+    expect(accountDraftUrls('https://exam\u200bple.org/\u200babout')).toEqual([
+      'https://example.org/about'
+    ])
+    expect(accountDraftUrls(`https://example.org/a\u200b${instagram}`)).toEqual([
+      'https://example.org/a',
+      instagram
+    ])
     expect(accountDraftUrls('(https://example.org/a_(film))')).toEqual([
       'https://example.org/a_(film)'
     ])
@@ -71,6 +78,12 @@ describe('Parties account controls', () => {
         instagram
       ])
     }
+    // Empty cells of a table. Reading such a run once for each of its marks would block the window.
+    const cells = ','.repeat(200_000)
+    expect(accountDraftUrls(`https://example.org/a${cells}${instagram}${cells}`)).toEqual([
+      'https://example.org/a',
+      instagram
+    ])
     for (const address of [
       'https://example.org/a,b;c|d',
       'https://web.archive.org/web/2020/https://example.org/'

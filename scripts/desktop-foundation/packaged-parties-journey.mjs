@@ -309,7 +309,7 @@ async function websitesJourney(u, owned, profile) {
   await until('three websites and the count of the others', () => u.count(links, 'li').then((n) => n === 4))
   await u.expectText(links, 'imdb.com')
   await u.screenshot('websites-heading')
-  await u.click(fill(p.gapMore, { count: 1 }), { scope: links })
+  await u.click(fill(p.gapMore_one, { count: 1 }), { scope: links })
   await u.expectText(dialog, a.websitesHelp)
   const row = (index, name) => ({ scope: `${dialog} .party-account-blocks:has(h3[tabindex="-1"]) li:nth-child(${index})`, name })
   const rename = row(2, a.websiteRename)

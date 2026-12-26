@@ -22,14 +22,23 @@ const withoutPunctuation = (word: string) => {
   return address.slice(0, end)
 }
 
+/** The marks without a width that chats, web pages and right-to-left text put around or into an address. */
+const invisible = /[\u200b\u200e\u200f\u2060\u2066-\u2069]/gu
+
 /**
- * Spaces, the invisible marks that chats and right-to-left text put around an address, and a mark
- * that joins two addresses. The same mark inside one address stays.
+ * Spaces, and the marks that join two addresses. The same mark inside one address does not split it.
+ * A run of marks is read from its start only, so a long one takes no time.
  */
-const separators = /[\s\u200b\u200e\u200f\u2060\u2066-\u2069]+|[,;|、]+(?=https?:\/\/)/iu
+const separators =
+  /\s+|(?<![,;|、\u200b\u200e\u200f\u2060\u2066-\u2069])[,;|、\u200b\u200e\u200f\u2060\u2066-\u2069]+(?=https?:\/\/)/iu
 
 export const accountDraftUrls = (input: string): string[] =>
-  A.dedupe(input.split(separators).map(withoutPunctuation).filter(Boolean))
+  A.dedupe(
+    input
+      .split(separators)
+      .map((word) => withoutPunctuation(word.replace(invisible, '')))
+      .filter(Boolean)
+  )
 
 export const canPreviewAccountUrls = (urls: readonly string[]): boolean =>
   urls.length > 0 &&

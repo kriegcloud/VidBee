@@ -25,6 +25,12 @@ it('keeps each supported profile an account under its other addresses', () => {
       'linkedin',
       'https://www.linkedin.com/in/atlas/'
     ],
+    [
+      'https://www.linkedin.com/in/atlas/overlay/contact-info/',
+      'linkedin',
+      'https://www.linkedin.com/in/atlas/'
+    ],
+    ['https://www.linkedin.com/in/atlas/en-us', 'linkedin', 'https://www.linkedin.com/in/atlas/'],
     ['https://vsco.co/atlas', 'vsco', 'https://vsco.co/atlas/gallery'],
     [
       'https://www.pinterest.de/atlas/_saved/',
@@ -67,6 +73,14 @@ it('takes every other web page as a website and gives one page one key', () => {
     ['example.org', 'example.org', 'https://EXAMPLE.org', 'https://example.org/#about'],
     ['example.org/Work', 'http://example.org/Work'],
     ['example.org?a=1&b=2', 'https://example.org/?b=2&a=1&fbclid=x'],
+    ['example.org?id=5', 'https://example.org/?id=5', 'https://example.org/?id=5&utm_source=x&'],
+    [
+      'example.org?q=quartz+demo',
+      'https://example.org/?q=quartz+demo',
+      'https://example.org/?q=quartz%20demo'
+    ],
+    ['example.org?q=%C3%BC', 'https://example.org/?q=ü', 'https://example.org/?q=%c3%bc'],
+    ['example.org?t=b&t=a', 'https://example.org/?t=b&t=a'],
     ['example.org#/work', 'https://example.org/#/work'],
     ['example.org#F!abc', 'https://example.org/#F!abc'],
     ['example.org?q=%fe', 'https://example.org/?q=%fe'],
@@ -86,6 +100,7 @@ it('takes every other web page as a website and gives one page one key', () => {
     ],
     ['linkedin.com/company/atlas', 'linkedin.com/company/atlas/'],
     ['linkedin.com/in/atl%C3%A1s', 'https://www.linkedin.com/in/atlás/'],
+    ['linkedin.com/in/atl%C3%A1s/en', 'https://www.linkedin.com/in/atlás/en/'],
     ['youtube.com/c/atlas', 'https://www.youtube.com/c/atlas'],
     ['facebook.com/groups/123', 'https://www.facebook.com/groups/123/'],
     ['twitch.tv/atlas', 'https://www.twitch.tv/atlas'],
@@ -142,6 +157,8 @@ it('says why an address cannot be saved', () => {
       'https://x.com//atlas',
       'https://www.instagram.com/explore/',
       'https://www.youtube.com/playlist?list=PL1',
+      'https://www.linkedin.com/in/me/',
+      'https://www.linkedin.com/in/me/overlay/contact-info/',
       'https://onlyfans.com/my/chats'
     ],
     [

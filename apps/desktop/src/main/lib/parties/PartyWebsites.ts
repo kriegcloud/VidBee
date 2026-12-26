@@ -45,7 +45,9 @@ export const makeWebsites = ({
         const { partyId } = input;
         yield* directory.requireParty(partyId);
         const total = yield* db.number("SELECT count(*) n FROM party_website WHERE party_id=?", partyId);
-        const meta = yield* db.metadata;
+        const library = yield* db.metadata;
+        // Only the user adds websites, so this list is complete whatever the last scan could not read.
+        const meta = { ...library, partial: 0 };
         const page = yield* session.page(
           client,
           "websites",

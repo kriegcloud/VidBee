@@ -1039,10 +1039,12 @@ function PastedLinks({
   return (
     <>
       {websites.length > 0 && (
-        <div>
-          <h4 className="font-semibold text-sm">{t('partyAccounts.websites')}</h4>
-          <p className="party-muted">{t('partyAccounts.websitesHelp')}</p>
-          <ul className="party-account-list mt-4">
+        <div className="party-account-blocks">
+          <div>
+            <h4 className="font-semibold text-sm">{t('partyAccounts.websites')}</h4>
+            <p className="party-muted">{t('partyAccounts.websitesHelp')}</p>
+          </div>
+          <ul className="party-account-list">
             {websites.map(({ key, url }) => (
               <li className="space-y-1" key={key}>
                 <p className="font-medium text-sm">
@@ -1057,9 +1059,9 @@ function PastedLinks({
         </div>
       )}
       {problems.length > 0 && (
-        <div>
+        <div className="party-account-blocks">
           <h4 className="font-semibold text-sm">{t('partyAccounts.problems')}</h4>
-          <ul className="party-account-list mt-4">
+          <ul className="party-account-list">
             {problems.map(({ input, reason }) => (
               <li className="space-y-1" key={input}>
                 <p className="font-medium text-sm">
