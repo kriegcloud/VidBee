@@ -15,6 +15,7 @@
     "children": [],
     "childrenNextCursor": null,
     "groupKey": "transcription",
+    "statusReason": null,
     "createdAt": "<timestamp>",
     "updatedAt": "<timestamp>",
     "output": {
@@ -26,7 +27,8 @@
         "resultKind": "no-speech",
         "transcriptId": "<id:3>"
       }
-    }
+    },
+    "ytDlpCommandNote": "The yt-dlp command of this task was not recorded."
   },
   "transcript": {
     "asrTier": "minimal",

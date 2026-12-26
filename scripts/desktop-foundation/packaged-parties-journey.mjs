@@ -518,18 +518,22 @@ async function checkAudioPreview(u) {
   }
 }
 
-// A subscription is named by its title and its state.
-const subscription = (u, title) =>
-  u.click(title, { selector: '[data-subscription-id]', prefix: true })
+// A subscription button includes a screen-reader status after its title.
+// These fixtures disable background checks but still allow selecting the feed.
+async function selectSubscription(u, id, title) {
+  const selector = `button[data-subscription-id="${id}"]`
+  await u.click(title + l.subscriptions.fields.disabled, { selector })
+  await until(`selected ${title}`, () => u.count(null, selector + '[aria-pressed=true]'))
+}
 
 async function visitShortcuts(u, owner, linked) {
   const name = fill(linked ? a.openParty : a.linkToParty, { name: owner, site: 'X', account: 'northline' })
   await rail(u, l.menu.rss)
-  await subscription(u, 'Fixture X profile')
+  await selectSubscription(u, 'fixture-x', 'Fixture X profile')
   await until('profile subscription shortcut', () => u.count(null, control, name))
-  await subscription(u, 'Fixture RSS feed')
+  await selectSubscription(u, 'fixture-rss', 'Fixture RSS feed')
   assert.equal(await u.count(null, 'button[aria-label*="northline"]'), 0, 'RSS tab inherited a profile shortcut')
-  await subscription(u, 'Fixture X profile')
+  await selectSubscription(u, 'fixture-x', 'Fixture X profile')
   if (linked) {
     await u.click(name)
     await nameHeading(u, owner)
@@ -986,8 +990,8 @@ async function unavailableJourney(u, observer, owned) {
   assert.equal(await u.count(page, '[role="alert"]'), 1, 'Repeated library error')
   await u.screenshot('store-error')
   await rail(u, l.menu.rss)
-  await subscription(u, 'Fixture X profile')
-  await subscription(u, 'Fixture RSS feed')
+  await selectSubscription(u, 'fixture-x', 'Fixture X profile')
+  await selectSubscription(u, 'fixture-rss', 'Fixture RSS feed')
   await rail(u, l.menu.home)
   await u.first(`[data-download-id="${ids.video}"]`)
   assert.deepEqual(queue(owned), prior)
@@ -1279,7 +1283,12 @@ export async function runJourney(owned, variant, fixture, { soak = false, heaps 
     u = ui(await connect(target), owned.run)
     await u.first('[data-slot="sidebar-nav-group"]')
     const observer = await observe(run, owned)
-    if (variant.startsWith('faces')) {
+    if (variant === 'discovery' || variant === 'discovery-restart') {
+      const { discoveryJourney } = await import('./packaged-parties-discovery.mjs')
+      await discoveryJourney(u, observer, owned, {
+        readDb, until, queue, createParty, refresh, fill, party, dismiss, run, locale: l, variant
+      })
+    } else if (variant.startsWith('faces')) {
       const { faceJourney } = await import('./packaged-parties-faces.mjs')
       await faceJourney(u, observer, owned, { readDb, until, createParty, party, rail, locale: l, variant, long: fixture.faces === 'long' })
     } else if (variant === 'orchestration' || variant === 'orchestration-restart') {

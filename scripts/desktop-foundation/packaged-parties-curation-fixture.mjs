@@ -4,7 +4,6 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { crc32 } from 'node:zlib'
-import { migrate } from './packaged-parties-schema.mjs'
 
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 export const subject = 'Studio Sample'
@@ -69,7 +68,8 @@ export async function createCurationSeed(work, main, encode) {
   const db = new DatabaseSync(path.join(seed, 'parties.db'))
   try {
     db.exec('PRAGMA foreign_keys=ON; BEGIN')
-    migrate(db, schema, 0, schema.schemaVersion)
+    for (const ddl of schema.migrationStatements({ current: 0, preview: false })) db.exec(ddl)
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, schema.schemaVersion)
     const person = db.prepare("INSERT INTO party VALUES(?,?,'person',?)")
     person.run('P', subject, 'P')
     person.run('Q', 'Second Subject', 'Q')

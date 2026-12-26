@@ -7,13 +7,14 @@ description: Review saved profiles and pasted URLs, recover decisions after rest
 # Offline account review for one Party
 
 [Benjamin confirmed this brief on 2026-12-25](decisions/2026-12-25-offline-brief-confirmation.md).
-The [action plan](../../docs/plans/parties-social-footprint.md) stays open.
-No goal or implementation has started.
+The [subsequent delivery request](CAPTURE.md) activated this first slice and
+the remaining [roadmap](../../docs/plans/parties-social-footprint.md).
 
 ## Problem
 
-Accounts can preview a link today. If one URL is invalid or another Party
-owns an account, the current batch cannot proceed. The owner also needs to
+At interview time, one bad address could block a link preview. The
+[Websites change](../../docs/plans/party-library/15-party-websites.md)
+subsequently enabled partial direct saves. The owner still needs to
 leave a review, return to the reasons behind each suggestion, and correct
 one mistake without disturbing the other links.
 
@@ -26,7 +27,7 @@ The next delivery starts with selected participant inputs.
 
 ## Sketch
 
-1. Open **Discover accounts** beside Link. Select saved, unclaimed profiles
+1. Open **Discover accounts** beside **Add links**. Select saved, unclaimed profiles
    and paste profile URLs. Show each row's source, known identity, reasons,
    contradictions and media impact. Keep duplicate, ambiguous, invalid and
    already owned rows visible with an explanation.
@@ -84,8 +85,8 @@ Those later stages and the reasons to defer provider trials remain in the
 
 ## Map
 
-The proposed future goal slug is `parties-offline-review`. Its first slice
-is the journey above. No goal exists for it.
+The first slice of [parties-offline-review](../../goals/parties-offline-review/SPEC.md)
+is the journey above. The table records the original scope at handoff.
 
 | Part | Existing code or test | NET-NEW work for the proposed slice |
 | --- | --- | --- |

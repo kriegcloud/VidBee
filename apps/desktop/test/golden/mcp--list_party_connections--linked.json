@@ -1,0 +1,70 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "rows": [
+                {
+                  "id": "account/<id:1>",
+                  "relation": "owns",
+                  "direction": "out",
+                  "label": "",
+                  "value": "golden.party",
+                  "site": "instagram",
+                  "url": "https://www.instagram.com/golden.party/",
+                  "source": "owner",
+                  "observed": null,
+                  "acquired": null,
+                  "coverage": "",
+                  "related": null,
+                  "kind": "account",
+                  "peerLabel": "",
+                  "choice": "ready",
+                  "runId": null,
+                  "candidateId": null
+                }
+              ],
+              "total": 1,
+              "next": null,
+              "revision": 5,
+              "partial": false
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "rows": [
+          {
+            "id": "account/<id:1>",
+            "relation": "owns",
+            "direction": "out",
+            "label": "",
+            "value": "golden.party",
+            "site": "instagram",
+            "url": "https://www.instagram.com/golden.party/",
+            "source": "owner",
+            "observed": null,
+            "acquired": null,
+            "coverage": "",
+            "related": null,
+            "kind": "account",
+            "peerLabel": "",
+            "choice": "ready",
+            "runId": null,
+            "candidateId": null
+          }
+        ],
+        "total": 1,
+        "next": null,
+        "revision": 5,
+        "partial": false
+      }
+    }
+  }
+}

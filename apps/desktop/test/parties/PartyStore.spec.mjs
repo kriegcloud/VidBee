@@ -21,6 +21,7 @@ import { fifteenthSchema } from '../../src/main/lib/parties/PartySchema.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
 import { failUnexpected } from '../../src/main/lib/parties/PartyStore.js'
 import * as M from '../../src/shared/Parties.model.js'
+import { beforeDiscovery } from './before-discovery.mjs'
 
 const instagram = {
   site: 'instagram',
@@ -1891,6 +1892,7 @@ it.effect(
     yield* db.exec('DROP TABLE correction_post')
     yield* db.exec('ALTER TABLE library DROP COLUMN unattributed')
     yield* db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
+    yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=14')
     yield* db.initialize(false)
     expect(yield* db.number("SELECT count(*) n FROM account WHERE standing='live'")).toBe(2)

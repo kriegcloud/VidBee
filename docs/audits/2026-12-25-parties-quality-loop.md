@@ -101,8 +101,7 @@ Two reds of `test:golden` had other causes:
 
 Then #90 and #92 reached `main`, and the packaged `curation` journey stopped before it started the app.
 Its fixture named the schema versions one by one up to 17, and the app opens version 19. The fixture of
-the measuring run had the same kind of list. Both now take the migrations from the app's own schema
-module, and a test that runs with every change fails if a version has none.
+the measuring run had the same kind of list. Both now run the migrations that the app itself runs.
 
 That fixture had also kept the measuring run from starting. Once it ran again, it failed for a reason
 that is the application's fault and came from this work. A page of the gallery took 2.3 seconds to appear
@@ -128,8 +127,9 @@ that those two had changed on purpose. Each journey now expects exactly the new 
 - `measure` read a picture before it had an address. It gets one after the app has looked for a saved
   copy. The journey waits for it, and a picture in view still has to load within 5.5 seconds.
 
-A last pull request corrects the outdated tests, fixtures and checks. It changes no application code and
-has the receipts of the complete gate.
+#113 met the same outdated journeys and fixtures, and corrected them the same way. Its corrections are the
+ones on `main`. The last pull request of this loop, #114, adds what a slow machine needs, the changes to
+`test:golden` and this record. It changes no application code and has the receipts of the complete gate.
 
 On r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
 player of the viewer. The cause was a focus fix from #86. It is repaired and has its own test.

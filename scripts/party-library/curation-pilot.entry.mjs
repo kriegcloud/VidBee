@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { releaseHandle, runtimeForHandle } from '@vidbee/db/legacy'
 import { LiteralKit } from '@vidbee/schema/LiteralKit'
 import Database from 'better-sqlite3'
+import * as Digest from 'effect/crypto/Digest'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { freeze } from '../../apps/desktop/src/main/lib/legacy/PartyCuration.driver.ts'
@@ -143,7 +144,7 @@ async function inspectPilot(root, sheet) {
     write(copy, read(path))
     handle = new Database(copy, { fileMustExist: true })
     handle.pragma('query_only=ON')
-    const db = runtimeForHandle(handle).runSync(makeStore())
+    const db = runtimeForHandle(handle).runSync(makeStore().pipe(Effect.provide(Digest.layerWebCrypto)))
     const files = {
       inspect: path => Effect.sync(() => {
         requirePilot(path === join(root, 'stills', basename(path)), 'Unexpected occurrence')

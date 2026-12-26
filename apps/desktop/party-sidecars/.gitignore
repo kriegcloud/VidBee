@@ -1,1 +1,3 @@
 .venv/
+.packaged/
+__pycache__/

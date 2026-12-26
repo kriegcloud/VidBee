@@ -2,7 +2,9 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as S from "effect/Schema";
 import * as M from "./Parties.model.js";
+import * as C from "./PartyConnections.model.js";
 import { Dashboard, Preview } from "./PartyCuration.model.js";
+import * as D from "./PartyDiscovery.model.js";
 import { FaceCommand, FaceLookup, FaceMedia, FacePage } from "./PartyFaces.model.js";
 import { FolderResult, PartyFolders } from "./PartyFolders.model.js";
 import { MapQueueReading, MapQueueResult } from "./PartyMapQueue.model.js";
@@ -75,6 +77,33 @@ export const PartyRpcs = RpcGroup.make(
   operation("SetPortrait", S.NullOr(M.Delta)),
   operation("Profiles", M.page(M.Profile)),
   operation("ResolveAccounts", S.Array(M.Profile).check(S.isMaxLength(100))),
+  operation("DiscoverAccounts", D.DiscoveryRun),
+  operation("DiscoveryRuns", M.page(D.DiscoveryRun)),
+  operation("ReviewAccounts", M.page(D.ReviewRow)),
+  operation("ReviewHistory", M.page(D.ReviewDecision)),
+  operation("DecideAccount", M.Delta),
+  operation("PreviewReview", M.AccountPreview),
+  operation("WithdrawDiscovery", M.Delta),
+  operation("PreviewParticipant", D.ParticipantPreview),
+  operation("ParticipantRows", M.page(D.ParticipantRow)),
+  operation("ImportParticipant", D.DiscoveryRun),
+  operation("DiscoveryTools", D.DiscoveryTools),
+  operation("StartDiscoveryJob", D.DiscoveryRun),
+  operation("CancelDiscoveryJob", D.DiscoveryRun),
+  operation(
+    "DiscoveryCoverage",
+    S.Struct({ run: D.DiscoveryRun, rows: S.Array(D.CoverageRow).check(S.isMaxLength(4)) })
+  ),
+  operation("Connections", M.page(C.Connection)),
+  operation("FriendSelections", S.Array(C.FriendSelection).check(S.isMaxLength(32))),
+  operation(
+    "PreviewFriend",
+    S.Struct({ token: S.NonEmptyString, view: C.SharedView, omitted: S.Array(S.String).check(S.isMaxLength(50)) })
+  ),
+  operation("PublishFriend", C.FriendSelection),
+  operation("ConnectFriend", C.FriendSelection),
+  operation("StopFriend", M.Delta),
+  operation("ConnectionPreview", S.Struct({ preview: S.NonEmptyString.check(S.isMaxLength(65536)) })),
   operation("PreviewAccounts", M.AccountPreview),
   operation("ApplyAccounts", M.Delta),
   operation("Websites", M.page(M.PartyWebsite)),

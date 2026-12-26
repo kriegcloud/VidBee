@@ -1,15 +1,15 @@
 ---
 type: Exploration
 title: Parties account discovery and review
-description: Resolve the remaining choices for reviewing accounts offline before any implementation.
-status: active
-stage: shape
-next: "Benjamin confirmed the brief. Keep the plan open and wait for separate direction before opening a goal or implementing it."
+description: Decisions and research for offline review through selected friend sharing.
+status: graduated
+stage: graduated
+next: "Follow goals/parties-offline-review for implementation, verification and workstation delivery."
 ---
 
 # Parties account discovery and review
 
-The [open plan](../../docs/plans/parties-social-footprint.md) holds the
+The [action plan](../../docs/plans/parties-social-footprint.md) holds the
 roadmap, source map and [twelve earlier decisions](../../docs/plans/parties-social-footprint.md#decision-log).
 Start with one Party, saved profiles and pasted URLs. The
 [publisher study](../party-media-discovery/README.md) remains parked.
@@ -17,9 +17,10 @@ Start with one Party, saved profiles and pasted URLs. The
 ## Status
 
 Benjamin [confirmed the brief](decisions/2026-12-25-offline-brief-confirmation.md).
-The [first delivery](BRIEF.md) has no blocking questions. The exploration
-stays in shaping at his request. The [later choices](../../docs/plans/parties-social-footprint.md#still-open)
-can wait for their respective slices.
+The [first delivery](BRIEF.md) has no blocking questions. Benjamin's later
+[delivery request](CAPTURE.md) activated [the implementation](../../goals/parties-offline-review/SPEC.md).
+The [adapter research](research/01-adapter-boundaries.md) records evidence
+limits and the reasons for deferring additional providers.
 
 ## Trail
 
@@ -32,3 +33,4 @@ can wait for their respective slices.
 - 2026-12-25 — Checked newer `main` at `5403c588`. Its v15 migration distinguishes current accounts from former handles. An explicit URL link can block Restore.
 - 2026-12-25 — Benjamin chose [separate review for a matching former handle](decisions/2026-12-25-former-handle-review.md). All other eligible rows can proceed.
 - 2026-12-25 — Benjamin [confirmed the brief](decisions/2026-12-25-offline-brief-confirmation.md) and asked to keep the plan open. No goal or implementation.
+- 2026-12-26 — Benjamin [requested delivery](CAPTURE.md). Graduated to [parties-offline-review](../../goals/parties-offline-review/SPEC.md) with the confirmed first slice and the remaining agreed stages.
