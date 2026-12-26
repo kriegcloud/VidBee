@@ -1,4 +1,5 @@
 import { isDownloadTaskKind } from "@vidbee/task-queue/types";
+import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -35,6 +36,12 @@ import type {
   Request,
   Status,
 } from "../../../shared/Parties.model.js";
+import type {
+  DiscoveryPage,
+  DiscoveryRun,
+  DiscoveryTools,
+  ParticipantData,
+} from "../../../shared/PartyDiscovery.model.js";
 import type { FaceCommand } from "../../../shared/PartyFaces.model.js";
 import type { FolderResult, PartyFolders } from "../../../shared/PartyFolders.model.js";
 import type { MaintenanceKind } from "../../../shared/PartyMaintenance.model.js";
@@ -103,6 +110,11 @@ export interface PartyDesktop {
     >;
     readonly nameImages: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
+  readonly discovery?: {
+    readonly tools: Effect.Effect<DiscoveryTools, PartyFailure>;
+    readonly version: (source: Request<"StartDiscoveryJob">["source"]) => string;
+    readonly read: (input: Request<"StartDiscoveryJob">, site: string) => Effect.Effect<DiscoveryPage, PartyFailure>;
+  };
   /** Home hears from the mapping queue which downloads started, so the desktop has to report these too. */
   readonly downloads?: DownloadSource & Required<Pick<DownloadSource, "started">>;
   readonly faces?: FaceDriver;
@@ -118,6 +130,7 @@ export interface PartyDesktop {
     /** Save which accounts follow a party folder, so that a dispatch needs no open library. */
     readonly refresh: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
+  readonly friend?: Parameters<typeof makePartyServices>[0]["friend"];
   readonly links?: {
     /** Start or find the downloads of post links. Each one is linked before the next address is read. */
     readonly add: (
@@ -137,6 +150,7 @@ export interface PartyDesktop {
   /** Call the listener when any mapper has saved and released a profile, whoever started it. */
   readonly observeMaps?: (listener: () => void) => () => void;
   readonly observeReports: (listener: (report: MemberReport) => void) => () => void;
+  readonly participant?: (file?: string) => Effect.Effect<ParticipantData, PartyFailure>;
   readonly pictures?: {
     readonly observe: (listener: (picture: AccountPicture) => void) => () => void;
     readonly read: (url: string, source: "network" | "cache") => Effect.Effect<Portrait | null, PartyFailure>;
@@ -250,6 +264,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       const db = yield* storage.open;
       const instance = makePartyServices({
         db,
+        ...(desktop.friend === undefined ? {} : { friend: desktop.friend }),
         storage,
         files,
         liveTask: (id, path) => {
@@ -259,6 +274,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       });
       // Opening a store (including a restored backup) must never resume network access.
       yield* instance.collections.interrupted;
+      yield* instance.directory.discovery.interrupted;
       yield* healthScan(instance).pause;
       if (batches !== undefined) yield* batches.interrupt(instance);
       // Draft recovery must not prevent browsing the graph. Resume independently
@@ -349,6 +365,10 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         return yield* run(app);
       })
     );
+  // Only an owner action can start a friend session. Reject unknown credentials on a cold
+  // desktop without opening, migrating or scanning a library.
+  const friendRead = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>) =>
+    gate.withPermit(Effect.suspend(() => (stopped || services === undefined ? fail("missing") : run(services))));
   /** Tell agents of a change that no scan follows. A failed one, or null for a closed dialog, changed nothing. */
   const write = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>) =>
     read(run).pipe(
@@ -358,6 +378,89 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         })
       )
     );
+  const jobs = MutableHashMap.empty<string, Fiber.Fiber<void>>();
+  const stoppingJobs = Effect.fnUntraced(function* () {
+    yield* jobs.pipe(MutableHashMap.values, Fiber.interruptAll);
+    MutableHashMap.clear(jobs);
+    if (services !== undefined) yield* services.directory.discovery.interrupted.pipe(Effect.ignore);
+  });
+  const discoveryTools = (input: Request<"DiscoveryTools">) =>
+    read((app) =>
+      Effect.andThen(app.directory.requireParty(input.partyId), desktop.discovery?.tools ?? fail("unavailable"))
+    );
+  const discoveryStep = Effect.fnUntraced(function* (
+    app: PartyServices,
+    client: number,
+    input: Request<"StartDiscoveryJob">,
+    run: DiscoveryRun,
+    sites: readonly string[],
+    driver: NonNullable<PartyDesktop["discovery"]>
+  ) {
+    const update = <A>(body: Effect.Effect<A, PartyFailure>) =>
+      write((current) => (current === app ? body : fail("stalePreview")));
+    const store = app.directory.discovery;
+    for (const [index, site] of sites.entries()) {
+      const result = yield* driver
+        .read(input, site)
+        .pipe(Effect.timeoutOption(input.source === "discord" ? 180_000 : 20_000), Effect.orElseSucceed(Option.none));
+      const page: DiscoveryPage = Option.getOrElse(result, () => ({
+        status: "failed" as const,
+        requests: 0,
+        bytes: 0,
+        observations: [],
+      }));
+      const last = index === sites.length - 1 || page.status === "cancelled" || page.status === "rateLimited";
+      const checkpoint = yield* update(store.checkpoint(client, run, site, page, last));
+      if (checkpoint.status !== "running") return;
+    }
+  });
+  const startDiscoveryJob = (client: number, input: Request<"StartDiscoveryJob">) =>
+    write((app) =>
+      Effect.gen(function* () {
+        const driver = desktop.discovery;
+        if (driver === undefined) return yield* fail("unavailable");
+        const { source, sites, handle, url, file, clientId } = input;
+        const local = source === "socid" || source === "profile";
+        if (
+          (source === "maigret") !== (sites !== undefined) ||
+          (sites !== undefined &&
+            (sites.length === 0 || sites.length > 4 || A.dedupe(sites).length !== sites.length)) ||
+          (source === "github" || source === "maigret") !== (handle !== undefined) ||
+          (source !== "discord" && clientId !== undefined) ||
+          local !== (url !== undefined) ||
+          (local && isAgent(client)) !== (file !== undefined) ||
+          (url !== undefined &&
+            (source === "socid"
+              ? parsePartyProfile(url) === null
+              : !/^https?:\/\/[^/?#@\s]+(?:\/[^?#\s]*)?$/i.test(url)))
+        )
+          return yield* fail("invalid");
+        const { run, created } = yield* app.directory.discovery.reserve(client, input, driver.version(source));
+        if (created) {
+          const task = discoveryStep(app, client, input, run, sites ?? [source], driver).pipe(
+            Effect.catchCause((cause) =>
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.void
+                : write((current) =>
+                    current === app ? app.directory.discovery.end(input.partyId, run.id, "failed") : fail("changed")
+                  ).pipe(Effect.asVoid, Effect.ignoreCause)
+            )
+          );
+          const fiber = yield* Effect.forkDetach(task, { uninterruptible: false });
+          MutableHashMap.set(jobs, run.id, fiber);
+          fiber.addObserver(() => {
+            MutableHashMap.remove(jobs, run.id);
+          });
+        }
+        return run;
+      }).pipe(Effect.uninterruptible)
+    );
+  const cancelDiscoveryJob = Effect.fnUntraced(function* (input: Request<"CancelDiscoveryJob">) {
+    const result = yield* write((app) => app.directory.discovery.end(input.partyId, input.runId, "cancelled"));
+    const job = Option.getOrUndefined(MutableHashMap.get(jobs, input.runId));
+    if (job !== undefined) yield* Fiber.interrupt(job);
+    return result;
+  });
   const withDownloads = <A>(
     run: (app: PartyServices, manager: ReturnType<typeof makeDownloadBatches>) => Effect.Effect<A, PartyFailure>
   ) => (batches === undefined ? fail("unavailable") : read((app) => run(app, batches)));
@@ -679,6 +782,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       action,
       Effect.gen(function* () {
         if (action === "restore") {
+          yield* stoppingJobs();
           yield* stopReader;
           batches?.clear();
           healthRecovery.clear();
@@ -690,6 +794,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
           );
         } else if (action === "backup") yield* storage.backup;
         else {
+          yield* stoppingJobs();
           yield* stopReader;
           batches?.clear();
           healthRecovery.clear();
@@ -717,6 +822,15 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         )
       )
     );
+  const previewParticipant = Effect.fnUntraced(function* (client: number, input: Request<"PreviewParticipant">) {
+    if (isAgent(client) !== (input.file !== undefined)) return yield* fail("invalid");
+    if (desktop.participant === undefined) return yield* fail("unavailable");
+    const app = yield* read((instance) => Effect.as(instance.directory.requireParty(input.partyId), instance));
+    const result = yield* dialogs.withPermit(desktop.participant(input.file));
+    return yield* read((current) =>
+      current === app ? app.directory.discovery.stage(client, input.partyId, result) : fail("stalePreview")
+    );
+  });
   const previewAccounts = (client: number, input: Request<"PreviewAccounts">) =>
     read((app) => app.directory.preview(client, input, desktop.changes?.prepare));
   const applyAccounts = (client: number, token: string) =>
@@ -908,6 +1022,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     if (reconciliation !== undefined) yield* Fiber.interrupt(reconciliation);
     yield* cancelScan;
     yield* stopFaces;
+    yield* stoppingJobs();
     yield* stopReader;
     yield* pauseHealth.pipe(Effect.ignore);
     yield* files.close;
@@ -922,7 +1037,12 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   });
   return {
     read,
+    friendRead,
     write,
+    discoveryTools,
+    startDiscoveryJob,
+    cancelDiscoveryJob,
+    previewParticipant,
     previewDownloads,
     startDownloads: (input: Request<"StartDownloads">, clientId: number) =>
       withDownloads((app, manager) => manager.start(app, input, clientId)),

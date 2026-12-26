@@ -58,8 +58,8 @@ export const makePartyChanges = (
           reply.kind === 'preview' ? Effect.succeed(reply.summary) : fail('unavailable')
         )
       ),
-    commit: (draft, revision) =>
-      run({ kind: 'commit', userData, draft, revision }).pipe(
+    commit: (draft, revision, review) =>
+      run({ kind: 'commit', userData, draft, revision, ...(review ? { review } : {}) }).pipe(
         Effect.flatMap((reply) =>
           reply.kind === 'committed'
             ? Effect.succeed({ revision: reply.revision })

@@ -11,6 +11,7 @@ import { SocialEvent } from '../../src/main/lib/parties/PartyCollection.model.js
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import { beforeDiscovery } from './before-discovery.mjs'
 
 const client = 1
 const observedAt = 1_700_000_000_000
@@ -356,6 +357,7 @@ for (const order of ['author first', 'author last']) {
           yield* app.db.exec('DROP TABLE correction_post')
           yield* app.db.exec('ALTER TABLE library DROP COLUMN unattributed')
           yield* app.db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
+          yield* beforeDiscovery(app.db)
           yield* app.db.exec('PRAGMA user_version=5')
           yield* app.db.advance()
         })

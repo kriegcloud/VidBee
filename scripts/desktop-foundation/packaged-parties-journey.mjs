@@ -1265,7 +1265,12 @@ export async function runJourney(owned, variant, fixture, { soak = false, heaps 
     u = ui(await connect(target), owned.run)
     await u.first('[data-slot="sidebar-nav-group"]')
     const observer = await observe(run, owned)
-    if (variant.startsWith('faces')) {
+    if (variant === 'discovery' || variant === 'discovery-restart') {
+      const { discoveryJourney } = await import('./packaged-parties-discovery.mjs')
+      await discoveryJourney(u, observer, owned, {
+        readDb, until, queue, createParty, refresh, fill, party, dismiss, run, locale: l, variant
+      })
+    } else if (variant.startsWith('faces')) {
       const { faceJourney } = await import('./packaged-parties-faces.mjs')
       await faceJourney(u, observer, owned, { readDb, until, createParty, party, rail, locale: l, variant, long: fixture.faces === 'long' })
     } else if (variant === 'orchestration' || variant === 'orchestration-restart') {

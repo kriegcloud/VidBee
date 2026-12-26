@@ -1,5 +1,6 @@
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
@@ -35,6 +36,7 @@ import {
   thirteenthSchema,
   twelfthSchema,
   twentiethSchema,
+  twentyFirstSchema,
 } from "./PartySchema.js";
 import type { FailureCode } from "../../../shared/Parties.model.js";
 
@@ -222,6 +224,8 @@ export type Metadata = typeof Metadata.Type;
  */
 export const makeStore = Effect.fnUntraced(function* () {
   const sql = yield* Client.SqlClient;
+  const crypto = yield* Digest.Digest;
+  const digest = (text: string) => crypto.digestHex(Digest.sha256, new TextEncoder().encode(text));
   const exec = (text: string, ...args: ReadonlyArray<unknown>) =>
     sql.unsafe(text, args).pipe(Effect.asVoid, Effect.catch(failUnexpected(statementFailed)));
   const rows = <A extends S.Constraint>(schema: A, text: string, ...args: ReadonlyArray<unknown>) =>
@@ -310,6 +314,7 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 18 && !preview ? eighteenthSchema : []),
         ...(current < 19 && !(preview && current >= 16) ? nineteenthSchema : []),
         ...(current < 20 ? twentiethSchema : []),
+        ...(current < 21 ? twentyFirstSchema : []),
       ];
       yield* write(
         Effect.gen(function* () {
@@ -329,7 +334,7 @@ export const makeStore = Effect.fnUntraced(function* () {
     yield* exec("CREATE INDEX IF NOT EXISTS temp.discovery_account ON discovery(account_id)");
     return yield* metadata;
   });
-  return { exec, rows, first, one, number, metadata, read, write, advance, reindex, initialize, validate };
+  return { digest, exec, rows, first, one, number, metadata, read, write, advance, reindex, initialize, validate };
 });
 /**
  * Typed statements, transactional projections and schema lifecycle for the dedicated SQLite connection.

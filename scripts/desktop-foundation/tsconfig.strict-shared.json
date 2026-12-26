@@ -125,6 +125,8 @@
     "../../apps/desktop/src/shared/PartyCurationRules.model.ts",
     "../../apps/desktop/src/shared/PartyMaintenance.model.ts",
     "../../apps/desktop/src/shared/PartyMapQueue.model.ts",
+    "../../apps/desktop/src/shared/PartyConnections.model.ts",
+    "../../apps/desktop/src/shared/PartyDiscovery.model.ts",
     "../../apps/desktop/src/shared/PartyFaces.model.ts",
     "../../apps/desktop/src/shared/PartyFolders.model.ts",
     "../../apps/desktop/src/shared/PartyAddresses.model.ts",

@@ -64,6 +64,8 @@ interface Site {
   readonly www: string;
 }
 const sites: Readonly<Record<ProfileSite, Site>> = {
+  github: { hosts: /^(?:www\.)?github\.com$/, www: "github.com", pages: /^\/[^/]+\/[^/]/ },
+  discord: { hosts: /^(?:www\.)?discord\.com$/, www: "discord.com", pages: /^\/(?:channels|invite|servers)\/[^/]/ },
   instagram: {
     hosts: /^(?:(?:www|m)\.)?(?:instagram\.com|instagr\.am)$/,
     www: "www.instagram.com",

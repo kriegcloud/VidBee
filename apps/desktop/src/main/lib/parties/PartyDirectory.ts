@@ -8,8 +8,10 @@ import * as Struct from "effect/Struct";
 import * as M from "../../../shared/Parties.model.js";
 import { classifyPartyAddress } from "../../../shared/PartyAddresses.model.js";
 import { parsePartyProfile, profileForAccount } from "../../../shared/PartySourceUrls.model.js";
+import { makeDiscovery } from "./PartyDiscovery.js";
 import { Account, accountQuery, gapQuery, pageMeta, showTile, visible, waitingMatch } from "./PartyEvidence.js";
 import { fail, key, TextId } from "./PartyStore.js";
+import type { ReviewCommit } from "../../../shared/PartyDiscovery.model.js";
 import type { SourceProfile } from "../../../shared/PartySources.model.js";
 import type { Evidence } from "./PartyEvidence.js";
 import type { Session } from "./PartySession.js";
@@ -330,6 +332,7 @@ export const makeDirectory = ({
   const canMap = Effect.fnUntraced(function* (partyId: string | null, url: string) {
     const profile = parsePartyProfile(url);
     if (profile === null) return partyId === null;
+    if (profile.site === "github" || profile.site === "discord") return false;
     return (
       (yield* db.number(
         `SELECT (EXISTS(SELECT 1 FROM account a LEFT JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
@@ -805,26 +808,51 @@ export const makeDirectory = ({
       );
     }
   });
-  const commit = (draft: M.AccountDraft, revision: number) =>
+  const discovery = makeDiscovery({ db, session, resolve, profileFor, impact });
+  const commit = (input: M.AccountDraft, revision: number, review?: ReviewCommit) =>
     db.write(
       Effect.gen(function* () {
+        if (review !== undefined) {
+          const prior = yield* discovery.receipt(review.client, review.token);
+          if (prior !== undefined) return prior;
+        }
         if ((yield* db.metadata).revision !== revision) return yield* fail("stalePreview");
+        const draft = review === undefined ? input : yield* discovery.before(input.partyId, review);
         const summary = yield* impact(draft);
-        if (summary.changes === 0) return yield* fail("stalePreview");
+        if (summary.changes === 0 || (review !== undefined && summary.changes !== review.selection.length))
+          return yield* fail("stalePreview");
         yield* change(draft, summary.rows);
-        return yield* db.advance();
+        const result = yield* db.advance();
+        if (review !== undefined) yield* discovery.after(draft, review, result.revision);
+        return result;
       })
     );
   const apply = Effect.fnUntraced(function* (client: number, token: string, save: typeof commit = commit) {
+    const prior = yield* discovery.receipt(client, token);
+    if (prior !== undefined) return prior;
     const meta = yield* db.metadata;
     const entry = yield* session.selection(client, token, "accounts", meta.revision);
     if (entry.result !== undefined) return entry.result;
     if (entry.change.kind !== "accounts") return yield* fail("invalid");
-    const result = yield* save(entry.change.draft, entry.revision);
+    const result = yield* save(entry.change.draft, entry.revision, entry.change.review);
     entry.result = result;
     return result;
   });
-  return { get, requireParty, create, rename, find, profiles, resolve, canMap, prepare, preview, commit, apply };
+  return {
+    discovery,
+    get,
+    requireParty,
+    create,
+    rename,
+    find,
+    profiles,
+    resolve,
+    canMap,
+    prepare,
+    preview,
+    commit,
+    apply,
+  };
 };
 /**
  * Directory reads, link previews, commits and undo for a single store.

@@ -17,6 +17,10 @@ const lobeIconsDir = join(
 
 const bundledWorkspacePackages = [
   '@modelcontextprotocol/sdk',
+  '@octokit/rest',
+  'cheerio',
+  'microformats-parser',
+  'tldts',
   '@vidbee/db',
   '@vidbee/downloader-core',
   '@vidbee/downloader-core-legacy',
@@ -120,6 +124,7 @@ export default defineConfig(({ mode }) => {
           async generateBundle() {
             for (const [name, entry] of Object.entries({
               'party-files-worker': 'src/main/lib/parties/PartyFilesWorker.entry.ts',
+              'party-participant-worker': 'src/main/lib/legacy/PartyParticipantWorker.entry.ts',
               'party-change-worker': 'src/main/lib/legacy/PartyChangeWorker.entry.ts'
             })) {
               const result = await bundle({

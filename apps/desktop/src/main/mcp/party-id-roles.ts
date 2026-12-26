@@ -22,6 +22,21 @@ const roles: Record<string, string> = {
     'draftVersion from get_party_curation or from the answer to the last save_party_curation.',
   cursor: 'next from the previous page of this tool, with the same filters.'
 }
+const discoveryRequest = {
+  requestId: 'Choose a new request id. Reuse it only to retry the same input for the same Party.'
+}
+const discoveryRun = { runId: 'Run id from list_party_discovery_runs.' }
+const candidate = { candidateId: 'candidate.id from review_party_accounts.' }
+const review = {
+  id: 'candidate.id from review_party_accounts.',
+  version: 'candidate.version from the same row of review_party_accounts.',
+  evidenceId: 'candidate.evidenceId from the same row of review_party_accounts.'
+}
+const participant = { token: 'File preview token from preview_party_participant.' }
+const friend = {
+  id: 'Selection id from list_party_friend_selections or save_party_friend_selection.',
+  version: 'Current version of the same selection from list_party_friend_selections.'
+}
 const forTool: Record<string, Record<string, string>> = {
   preview_party_accounts: {
     partyId:
@@ -33,7 +48,23 @@ const forTool: Record<string, Record<string, string>> = {
       'Only for split: id values from list_party_sources that belong to the new account. That tool lists one state per call.',
     undoId: 'Only for undo: undoId from get_party.'
   },
-  apply_party_accounts: { token: 'token from preview_party_accounts.' },
+  apply_party_accounts: { token: 'token from preview_party_accounts or preview_party_review.' },
+  discover_party_accounts: discoveryRequest,
+  review_party_accounts: { ...discoveryRun, ...candidate },
+  get_party_review_history: candidate,
+  preview_party_review: review,
+  decide_party_account: { ...discoveryRequest, ...review },
+  withdraw_party_discovery: discoveryRun,
+  list_party_participant_rows: participant,
+  import_party_participant: participant,
+  start_party_discovery_job: discoveryRequest,
+  get_party_discovery_coverage: discoveryRun,
+  cancel_party_discovery_job: discoveryRun,
+  get_party_connection_preview: { id: 'Media record id from list_party_connections.' },
+  preview_party_friend_selection: friend,
+  save_party_friend_selection: { token: 'Preview token from preview_party_friend_selection.' },
+  connect_party_friend: friend,
+  stop_party_friend: friend,
   rename_party_website: { id: 'Website id from list_party_websites or add_party_websites.' },
   remove_party_website: { id: 'Website id from list_party_websites or add_party_websites.' },
   apply_party_recovery: { token: 'token from preview_party_recovery.' },

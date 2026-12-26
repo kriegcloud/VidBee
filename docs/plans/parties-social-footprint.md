@@ -1,10 +1,13 @@
 # Parties account discovery and sharing
 
-**Open action plan · 2026-12-25 · 17 decisions recorded · No implementation goal**
+**Action plan · 17 decisions recorded · [Delivery and verification](../../goals/parties-offline-review/PLAN.md)**
 
 Benjamin [confirmed the offline review brief](../../explorations/parties-social-footprint/BRIEF.md)
-and asked to keep the plan open. The [follow-up decisions](../../explorations/parties-social-footprint/README.md#trail)
-record the correction flow and the packaged check.
+on December 25 and [activated delivery](../../explorations/parties-social-footprint/CAPTURE.md)
+on December 26. The [follow-up decisions](../../explorations/parties-social-footprint/README.md#trail)
+record the correction flow and the packaged check. See the
+[adapter limits](../../explorations/parties-social-footprint/research/01-adapter-boundaries.md)
+for supported fields and coverage.
 
 Start with offline review. Follow it with participant imports, Discord and
 GitHub connections, bounded discovery, ranking, the Sigma graph and live
@@ -26,11 +29,12 @@ in [the original linking decision](party-library/00-status.md#d5--link-accounts-
 The earlier [publisher study](../../explorations/party-media-discovery/README.md)
 stays parked.
 
-**Library baseline.** The [store migrates libraries through v17](../../apps/desktop/src/main/lib/parties/PartyStore.ts#L282-L300).
+**Library baseline.** The [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts)
+now migrates through version 21, following Websites in version 20.
 [Version 15](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L823-L828)
 distinguishes former handles from current accounts. [Version 17](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L880-L896)
 records the accounts and posts needed to undo a restored name.
-Use the next available migration after checking the implementation base.
+Version 21 adds review, sharing selections and history for known captions and comments.
 Preserve historical accounts, their files and their existing correction
 actions. Retiring a linked account keeps its ownership. Unlink removes it.
 The one-at-a-time decision in D13 concerns current profile acceptances.
@@ -46,9 +50,9 @@ and recover a decision after a restart.
 
 | Step | Reuse in this checkout | Proposed addition |
 | --- | --- | --- |
-| Select a Party and open Accounts | [PartyAccounts](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.tsx) and [revision-aware reads](../../apps/desktop/src/renderer/src/pages/parties/PartyQueries.ts) | Put **Discover accounts** beside Link. Show unfinished reviews without starting any jobs. |
+| Select a Party and open Accounts | [PartyAccounts](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.tsx) and [revision-aware reads](../../apps/desktop/src/renderer/src/pages/parties/PartyQueries.ts) | Put **Discover accounts** beside **Add links**. Show unfinished reviews without starting any jobs. |
 | Choose inputs | [Offline URL parsing](../../apps/desktop/src/shared/PartySourceUrls.model.ts), [batch rules](../../apps/desktop/src/renderer/src/pages/parties/PartyAccounts.model.ts) and [ResolveAccounts](../../apps/desktop/src/shared/Parties.rpc.ts) | Retain who supplied each input. Use the current limit of 100 URLs, 2,048 characters each. Show invalid, duplicate, ambiguous, already linked and conflicting rows individually. |
-| Save the review | [Parties models](../../apps/desktop/src/shared/Parties.model.ts), [schema v17](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L17) and [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts) | Model run, seeds, evidence versions and origins, candidate support, contradictions and decisions before services. Append the next migration. The existing temporary `discovery` table belongs to file scans. |
+| Save the review | [Parties models](../../apps/desktop/src/shared/Parties.model.ts), [library schema](../../apps/desktop/src/main/lib/parties/PartySchema.ts#L17) and [store](../../apps/desktop/src/main/lib/parties/PartyStore.ts) | Model run, seeds, evidence versions and origins, candidate support, contradictions and decisions before services. Append migration 21. The existing temporary `discovery` table belongs to file scans. |
 | Decide | [Directory](../../apps/desktop/src/main/lib/parties/PartyDirectory.ts), [session](../../apps/desktop/src/main/lib/parties/PartySession.ts) and [account worker](../../apps/desktop/src/main/lib/legacy/PartyChangeWorker.entry.ts) | Show platform, URL, known ID, reason, contrary evidence and media impact. Accept selected eligible rows through preview and apply. Defer keeps a candidate pending. Reject suppresses it across reruns for this Party. |
 | Return to the library | [Host](../../apps/desktop/src/main/lib/parties/PartyHost.entry.ts) and [operations](../../apps/desktop/src/main/lib/parties/PartyOperations.ts) | Refresh accounts, media and folder assignments through the existing path. Preserve correction history, undo and collection cancellation. Leave mapping, downloads and moves as separate actions. |
 
@@ -187,11 +191,13 @@ site rules. On Linux the commands are `maigret` and `socid_extractor` in
 `apps/desktop/party-sidecars/.venv/bin/`. This environment stays outside
 the app resources and the separate yt-dlp environment.
 
-For a future packaged build, follow the [gallery-dl asset pins](../../apps/desktop/scripts/gallerydl-assets.js)
-and [desktop setup](../../apps/desktop/scripts/setup-dev-binaries.js) for
-platform artifacts and digests. Check [packaged resources](../../apps/desktop/electron-builder.yml)
-through the [existing resolver](../../apps/desktop/src/main/lib/BundledResources.service.ts)
-with the development environment absent.
+The Linux build runs the same setup with `--package`. It uses the already
+staged Python runtime and a separate `.packaged` directory. The
+[packaging rules](../../apps/desktop/electron-builder.yml) copy the locked
+libraries, `pins.json` and `worker.py` to `resources/party-sidecars`.
+The [driver](../../apps/desktop/src/main/lib/legacy/PartySidecar.driver.ts)
+uses `resources/face-recognition/runtime/bin/python3.12` in isolated mode.
+Development installs and the user's PATH are unnecessary for the packaged readers.
 
 Maigret 0.6.0 through 0.6.7 require the excluded `curl_cffi`. Release 0.5.0
 requires socid-extractor 0.0.27 and caps `certifi` below the
@@ -269,7 +275,8 @@ Transfers stay in the existing correction flow.
 
 The paste in **Manage accounts** follows this rule since
 [websites were added](party-library/15-party-websites.md#w1--build-websites-and-unblock-mixed-batches-together).
-The persistent offline review is still to be built.
+[Persistent review](../../apps/desktop/src/main/lib/parties/PartyDiscovery.ts)
+adds resumable decisions while Add links retains its direct save path.
 
 ### D4 · Reopening a rejection
 
@@ -395,16 +402,16 @@ correction before adding imports or network sources.
 
 ## Still open
 
-No blocking questions remain for the first delivery. The following details
-can wait.
+No blocking questions remain for the agreed delivery. These extensions
+depend on evidence from later use.
 
 - Choose later platform adapters and any external provider only after measuring
   what imports, Discord, GitHub and the local tools miss. No spend is planned.
-- Set per-site job caps and packaged sidecar support after fixture and resource
-  checks on target systems. Local installation proves neither site coverage
-  nor packaged execution.
+- Evaluate live site coverage separately from parser fixtures. Revisit the
+  site list or the Linux packaging choice only for a demonstrated need.
 - Tune ranking and graph layout against the reviewed examples. Decide whether
   to add portable snapshots only if friends need offline copies.
 
-The first delivery is bounded by D15. This pass ends with dependencies and
-planning. No goal has been opened and no implementation has started.
+D15 bounds the first packaged check. The subsequent
+[delivery request](../../explorations/parties-social-footprint/CAPTURE.md)
+extends through the seven stages, the main branch and the workstation build.

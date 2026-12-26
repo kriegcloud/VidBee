@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 20;
+export const schemaVersion = 21;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -990,4 +990,124 @@ export const twentiethSchema: ReadonlyArray<string> = [
   "DROP VIEW IF EXISTS party_graph",
   ...graphSchema,
   "PRAGMA user_version=20",
+];
+
+/**
+ * Preserve evidence independently of file scan previews. Evidence rows never imply a claim.
+ *
+ * **Example** (Check the review migration version)
+ * ```ts
+ * import { twentyFirstSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentyFirstSchema.at(-1) === "PRAGMA user_version=21"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentyFirstSchema: ReadonlyArray<string> = [
+  `CREATE TABLE connection_origin (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), library TEXT UNIQUE NOT NULL
+  ) STRICT`,
+  "INSERT INTO connection_origin VALUES(1,lower(hex(randomblob(16))))",
+  // A saved selection contains no bearer credentials. A restart or restore ends all live sessions.
+  `CREATE TABLE friend_selection (
+    client INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 80), version INTEGER NOT NULL,
+    records TEXT NOT NULL CHECK(json_valid(records)), UNIQUE(party_id,name COLLATE NOCASE)
+  ) STRICT`,
+  `CREATE TABLE discovery_run (
+    id TEXT PRIMARY KEY, party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    request_id TEXT NOT NULL, actor INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+    started INTEGER NOT NULL, finished INTEGER, source TEXT NOT NULL, parser TEXT NOT NULL,
+    status TEXT NOT NULL, checkpoint INTEGER NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT '',
+    withdrawn INTEGER, revision INTEGER NOT NULL, UNIQUE(party_id,actor,request_id)
+  ) STRICT`,
+  "CREATE INDEX discovery_party ON discovery_run(party_id,started DESC,id DESC)",
+  `CREATE TABLE discovery_coverage (
+    run_id TEXT NOT NULL REFERENCES discovery_run ON DELETE CASCADE,
+    site TEXT NOT NULL, status TEXT NOT NULL, requests INTEGER NOT NULL, bytes INTEGER NOT NULL,
+    observed INTEGER NOT NULL, results INTEGER NOT NULL, PRIMARY KEY(run_id,site)
+  ) STRICT`,
+  `CREATE TABLE review_candidate (
+    id TEXT PRIMARY KEY, party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    locator TEXT NOT NULL, site TEXT NOT NULL, handle TEXT NOT NULL, evidence_id TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1, state TEXT NOT NULL DEFAULT 'pending'
+      CHECK(state IN ('pending','deferred','accepted','rejected','withdrawn')),
+    linked_id TEXT, namespace TEXT, native TEXT, previous_native TEXT, updated INTEGER NOT NULL,
+    UNIQUE(party_id,locator)
+  ) STRICT`,
+  "CREATE INDEX review_by_party ON review_candidate(party_id,state,updated DESC,id)",
+  "CREATE INDEX review_by_account ON review_candidate(linked_id,party_id)",
+  `CREATE TABLE discovery_evidence (
+    id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES discovery_run ON DELETE CASCADE,
+    position INTEGER NOT NULL, candidate_id TEXT REFERENCES review_candidate ON DELETE CASCADE,
+    duplicate_of INTEGER, origin TEXT NOT NULL, fingerprint TEXT, data TEXT NOT NULL CHECK(json_valid(data)),
+    UNIQUE(run_id,position)
+  ) STRICT`,
+  "CREATE INDEX evidence_support ON discovery_evidence(candidate_id,origin,run_id)",
+  "CREATE INDEX evidence_import ON discovery_evidence(fingerprint) WHERE fingerprint IS NOT NULL",
+  // An overlapping import reuses the original observation. Each batch keeps its own positions,
+  // and withdrawing one batch leaves any other supporting batch effective.
+  `CREATE TABLE discovery_repeat (
+    run_id TEXT NOT NULL REFERENCES discovery_run ON DELETE CASCADE, position INTEGER NOT NULL,
+    evidence_id TEXT NOT NULL REFERENCES discovery_evidence ON DELETE CASCADE, PRIMARY KEY(run_id,position)
+  ) STRICT`,
+  "CREATE INDEX repeat_by_evidence ON discovery_repeat(evidence_id)",
+  // An overlapping archive can place the same observation in a different member.
+  `CREATE TABLE discovery_member (
+    run_id TEXT NOT NULL REFERENCES discovery_run ON DELETE CASCADE,
+    evidence_id TEXT NOT NULL REFERENCES discovery_evidence ON DELETE CASCADE,
+    member TEXT NOT NULL, PRIMARY KEY(run_id,evidence_id)
+  ) STRICT`,
+  `CREATE VIEW discovery_batch AS
+    SELECT id,run_id,position,candidate_id,duplicate_of,origin,data FROM discovery_evidence UNION ALL
+    SELECT e.id,d.run_id,d.position,e.candidate_id,e.duplicate_of,e.origin,e.data
+      FROM discovery_repeat d JOIN discovery_evidence e ON e.id=d.evidence_id`,
+  `CREATE VIEW discovery_current AS
+    SELECT e.id,e.rowid sequence,e.position,e.candidate_id,e.duplicate_of,e.origin,e.data,
+      CASE WHEN r.withdrawn IS NULL OR e.fingerprint IS NULL THEN e.run_id ELSE
+        coalesce((SELECT d.run_id FROM discovery_repeat d JOIN discovery_run s ON s.id=d.run_id
+          WHERE d.evidence_id=e.id AND s.withdrawn IS NULL ORDER BY d.rowid LIMIT 1),e.run_id) END run_id
+    FROM discovery_evidence e JOIN discovery_run r ON r.id=e.run_id`,
+  `CREATE TABLE review_decision (
+    id TEXT PRIMARY KEY, candidate_id TEXT NOT NULL REFERENCES review_candidate ON DELETE CASCADE,
+    evidence_id TEXT NOT NULL REFERENCES discovery_evidence ON DELETE CASCADE, version INTEGER NOT NULL,
+    state TEXT NOT NULL, account_id TEXT, actor INTEGER NOT NULL, decided INTEGER NOT NULL,
+    reason TEXT NOT NULL, UNIQUE(candidate_id,version)
+  ) STRICT`,
+  "CREATE INDEX decision_history ON review_decision(decided DESC,id DESC)",
+  `CREATE TABLE review_receipt (
+    token TEXT NOT NULL, actor INTEGER NOT NULL, party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    action TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(token,actor)
+  ) STRICT`,
+  // Also cover ordinary Unlink, transfer, join and undo outside the review panel.
+  `CREATE TRIGGER withdraw_claim AFTER DELETE ON claim BEGIN
+    INSERT INTO review_decision(id,candidate_id,evidence_id,version,state,account_id,actor,decided,reason)
+      SELECT lower(hex(randomblob(16))),id,evidence_id,version+1,'withdrawn',linked_id,0,
+        CAST(unixepoch('subsec')*1000 AS INTEGER),'ownershipChanged' FROM review_candidate
+      WHERE linked_id=OLD.account_id AND party_id=OLD.party_id AND state='accepted';
+    UPDATE review_candidate SET state='withdrawn',version=version+1,updated=CAST(unixepoch('subsec')*1000 AS INTEGER)
+      WHERE linked_id=OLD.account_id AND party_id=OLD.party_id AND state='accepted';
+  END`,
+  // Only the last known text exists at upgrade time. Preserve that limitation on the first observation.
+  ...A.flatMap(["post", "comment"], (kind) => {
+    const column = kind === "post" ? "caption" : "text";
+    return [
+      `CREATE TABLE social_${kind}_history (
+        subject_id TEXT NOT NULL REFERENCES social_${kind} ON DELETE CASCADE,
+        version INTEGER NOT NULL, body TEXT NOT NULL, acquired INTEGER NOT NULL, legacy INTEGER NOT NULL,
+        PRIMARY KEY(subject_id,version)
+      ) STRICT`,
+      `INSERT INTO social_${kind}_history SELECT id,1,${column},CAST(unixepoch('subsec')*1000 AS INTEGER),1 FROM social_${kind}`,
+      `CREATE TRIGGER social_${kind}_initial AFTER INSERT ON social_${kind} BEGIN
+        INSERT INTO social_${kind}_history VALUES(NEW.id,1,NEW.${column},CAST(unixepoch('subsec')*1000 AS INTEGER),0);
+      END`,
+      `CREATE TRIGGER social_${kind}_changed AFTER UPDATE OF ${column} ON social_${kind}
+        WHEN OLD.${column}<>NEW.${column} BEGIN
+        INSERT INTO social_${kind}_history SELECT NEW.id,coalesce(max(version),0)+1,NEW.${column},
+          CAST(unixepoch('subsec')*1000 AS INTEGER),0 FROM social_${kind}_history WHERE subject_id=NEW.id;
+      END`,
+    ];
+  }),
+  "PRAGMA user_version=21",
 ];

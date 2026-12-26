@@ -59,6 +59,45 @@ export const partyOperations = {
   Profiles: (input: Request<"Profiles">, client: number) => library((app) => app.directory.profiles(client, input)),
   ResolveAccounts: (input: Request<"ResolveAccounts">, _client: number) =>
     library((app) => app.db.read(app.directory.resolve(input.urls))),
+  DiscoverAccounts: (input: Request<"DiscoverAccounts">, client: number) =>
+    edit((app) => app.directory.discovery.discover(client, input)),
+  DiscoveryRuns: (input: Request<"DiscoveryRuns">, client: number) =>
+    library((app) => app.directory.discovery.runs(client, input)),
+  ReviewAccounts: (input: Request<"ReviewAccounts">, client: number) =>
+    library((app) => app.directory.discovery.review(client, input)),
+  ReviewHistory: (input: Request<"ReviewHistory">, client: number) =>
+    library((app) => app.directory.discovery.history(client, input)),
+  DecideAccount: (input: Request<"DecideAccount">, client: number) =>
+    edit((app) => app.directory.discovery.decide(client, input)),
+  PreviewReview: (input: Request<"PreviewReview">, client: number) =>
+    library((app) => app.directory.discovery.preview(client, input)),
+  WithdrawDiscovery: (input: Request<"WithdrawDiscovery">, _client: number) =>
+    edit((app) => app.directory.discovery.withdraw(input)),
+  PreviewParticipant: (input: Request<"PreviewParticipant">, client: number) =>
+    withPartyHost((host) => host.previewParticipant(client, input)),
+  ParticipantRows: (input: Request<"ParticipantRows">, client: number) =>
+    library((app) => app.directory.discovery.participantRows(client, input)),
+  ImportParticipant: (input: Request<"ImportParticipant">, client: number) =>
+    edit((app) => app.directory.discovery.importParticipant(client, input)),
+  DiscoveryTools: (input: Request<"DiscoveryTools">, _client: number) =>
+    withPartyHost((host) => host.discoveryTools(input)),
+  StartDiscoveryJob: (input: Request<"StartDiscoveryJob">, client: number) =>
+    withPartyHost((host) => host.startDiscoveryJob(client, input)),
+  CancelDiscoveryJob: (input: Request<"CancelDiscoveryJob">, _client: number) =>
+    withPartyHost((host) => host.cancelDiscoveryJob(input)),
+  DiscoveryCoverage: (input: Request<"DiscoveryCoverage">, _client: number) =>
+    library((app) => app.db.read(app.directory.discovery.coverage(input))),
+  Connections: (input: Request<"Connections">, client: number) => library((app) => app.connections.list(client, input)),
+  FriendSelections: (input: Request<"FriendSelections">, _client: number) =>
+    library((app) => app.connections.selections(input.partyId)),
+  PreviewFriend: (input: Request<"PreviewFriend">, client: number) =>
+    library((app) => app.connections.preview(client, input)),
+  PublishFriend: (input: Request<"PublishFriend">, client: number) =>
+    edit((app) => app.connections.publish(client, input)),
+  ConnectFriend: (input: Request<"ConnectFriend">, _client: number) => edit((app) => app.connections.connect(input)),
+  StopFriend: (input: Request<"StopFriend">, _client: number) => edit((app) => app.connections.stop(input)),
+  ConnectionPreview: (input: Request<"ConnectionPreview">, _client: number) =>
+    library((app) => app.connections.media(input)),
   PreviewAccounts: (input: Request<"PreviewAccounts">, client: number) =>
     withPartyHost((host) => host.previewAccounts(client, input)),
   ApplyAccounts: (input: Request<"ApplyAccounts">, client: number) =>

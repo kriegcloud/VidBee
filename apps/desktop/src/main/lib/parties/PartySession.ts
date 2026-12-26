@@ -6,6 +6,7 @@ import * as S from "effect/Schema";
 import { PartyFailure } from "../../../shared/Parties.model.js";
 import { fail, key } from "./PartyStore.js";
 import type { AccountDraft, Delta, Page, Request } from "../../../shared/Parties.model.js";
+import type { ParticipantData, ReviewCommit } from "../../../shared/PartyDiscovery.model.js";
 import type { Metadata } from "./PartyStore.js";
 
 /**
@@ -21,7 +22,7 @@ type Preview = {
   readonly revision: number;
   readonly expires: number;
   readonly change:
-    | { readonly kind: "accounts"; readonly draft: AccountDraft }
+    | { readonly kind: "accounts"; readonly draft: AccountDraft; readonly review?: ReviewCommit }
     | { readonly kind: "forget"; readonly draft: Request<"PreviewForget"> };
   result?: Delta;
 };
@@ -82,11 +83,22 @@ export const isAgent = (client: number): boolean => client < 0;
 export const makeSession = () => {
   const ignores = cache<{ readonly client: number; readonly sha: string; readonly revision: number }>(2048);
   const previews = cache<Preview>(128);
+  const imports = cache<{
+    readonly data: ParticipantData;
+    readonly client: number;
+    readonly partyId: string;
+    readonly expires: number;
+  }>(3);
   const cursors = cache<Bookmark>(2048);
   const verified = cache<{ readonly version: number; readonly file: Verified }>(2048);
   const forgotten = cache<{ readonly client: number; readonly expires: number; readonly delta: Delta }>(128);
-  const preview = Effect.fnUntraced(function* (client: number, revision: number, change: Preview["change"]) {
-    return previews.put({ client, revision, change, expires: (yield* Clock.currentTimeMillis) + 120_000 });
+  const preview = Effect.fnUntraced(function* (
+    client: number,
+    revision: number,
+    change: Preview["change"],
+    token = key()
+  ) {
+    return previews.put({ client, revision, change, expires: (yield* Clock.currentTimeMillis) + 120_000 }, token);
   });
   const selection = Effect.fnUntraced(function* (
     client: number,
@@ -159,6 +171,12 @@ export const makeSession = () => {
     preview,
     selection,
     page,
+    stage: (data: ParticipantData, client: number, partyId: string, now: number) =>
+      imports.put({ data, client, partyId, expires: now + 900_000 }),
+    staged: (token: string, client: number, partyId: string, now: number) => {
+      const item = imports.get(token);
+      return item?.client === client && item.partyId === partyId && item.expires >= now ? item.data : undefined;
+    },
     rememberIgnore,
     ignoreDigest,
     rememberVerified: (id: string, version: number, file: Verified) => verified.put({ version, file }, id),
@@ -174,6 +192,7 @@ export const makeSession = () => {
     },
     clear: () => {
       previews.clear();
+      imports.clear();
       cursors.clear();
       ignores.clear();
       verified.clear();

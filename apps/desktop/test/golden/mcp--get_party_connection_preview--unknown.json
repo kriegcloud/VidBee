@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Party unavailable: A file, its drive or the party library cannot be read right now. Read get_party_status. If the library is fine, check that the file exists and that its drive is connected, then retry."
+      }
+    ],
+    "isError": true
+  }
+}

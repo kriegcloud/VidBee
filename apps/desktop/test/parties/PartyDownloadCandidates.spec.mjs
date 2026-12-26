@@ -11,6 +11,7 @@ import {
   loadPartySourceIndex,
   partySourceInventory
 } from '../../src/main/lib/parties/PartySources.driver.js'
+import { beforeDiscovery } from './before-discovery.mjs'
 
 const scope = { partyIds: [], accountIds: [], listings: [], policy: 'all', media: 'all' }
 const profile = { site: 'x', account: 'rei', url: 'https://x.com/rei' }
@@ -67,9 +68,10 @@ it.effect(
     ]) {
       yield* db.exec(`DROP TABLE ${table}`)
     }
+    yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=9')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
     expect(
       yield* db.number("SELECT count(*) n FROM mapped_post WHERE id='m' AND media IS NULL")
     ).toBe(1)
@@ -109,10 +111,11 @@ it.effect(
     ]) {
       yield* db.exec(`DROP TABLE ${table}`)
     }
+    yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=10')
     expect(yield* db.number(graph)).toBe(0)
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
     expect(yield* db.number(graph)).toBe(1)
     yield* db.validate()
   })
@@ -146,10 +149,11 @@ it.effect(
     yield* db.exec('DROP TABLE correction_post')
     yield* db.exec('ALTER TABLE library DROP COLUMN unattributed')
     yield* db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
+    yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=13')
     expect(yield* db.number(graph)).toBe(0)
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
     expect(yield* db.number(graph)).toBe(1)
     expect(yield* db.number("SELECT count(*) n FROM party_link WHERE task_id='task'")).toBe(1)
     yield* db.validate()

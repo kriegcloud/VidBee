@@ -75,6 +75,50 @@ const calls: Record<string, readonly [string, unknown]> = {
   Rename: ['rename_party', { partyId: 'p', name: 'Rei Two', expectedName: 'Rei' }],
   Profiles: ['list_party_profiles', { partyId: 'p' }],
   ResolveAccounts: ['resolve_party_accounts', { urls: ['https://www.instagram.com/rei/'] }],
+  DiscoverAccounts: [
+    'discover_party_accounts',
+    { partyId: 'p', requestId: 'r', accountIds: [], urls: ['https://x.com/rei'] }
+  ],
+  DiscoveryRuns: ['list_party_discovery_runs', { partyId: 'p' }],
+  ReviewAccounts: ['review_party_accounts', { partyId: 'p', view: 'queue' }],
+  ReviewHistory: ['get_party_review_history', { partyId: 'p' }],
+  DecideAccount: [
+    'decide_party_account',
+    {
+      partyId: 'p',
+      requestId: 'r',
+      action: 'defer',
+      candidate: { id: 'a', version: 1, evidenceId: 'e' }
+    }
+  ],
+  PreviewReview: [
+    'preview_party_review',
+    { partyId: 'p', action: 'accept', selection: [{ id: 'a', version: 1, evidenceId: 'e' }] }
+  ],
+  WithdrawDiscovery: ['withdraw_party_discovery', { partyId: 'p', runId: 'r' }],
+  PreviewParticipant: ['preview_party_participant', { partyId: 'p', file: '/sample.vcf' }],
+  ParticipantRows: [
+    'list_party_participant_rows',
+    { partyId: 'p', token: 't', category: 'contact' }
+  ],
+  ImportParticipant: ['import_party_participant', { partyId: 'p', token: 't', positions: [1] }],
+  DiscoveryTools: ['get_party_discovery_tools', { partyId: 'p' }],
+  StartDiscoveryJob: [
+    'start_party_discovery_job',
+    { partyId: 'p', requestId: 'r', source: 'github', handle: 'rei' }
+  ],
+  CancelDiscoveryJob: ['cancel_party_discovery_job', { partyId: 'p', runId: 'r' }],
+  DiscoveryCoverage: ['get_party_discovery_coverage', { partyId: 'p', runId: 'r' }],
+  Connections: ['list_party_connections', { partyId: 'p' }],
+  FriendSelections: ['list_party_friend_selections', { partyId: 'p' }],
+  PreviewFriend: [
+    'preview_party_friend_selection',
+    { partyId: 'p', name: 'Friend', records: ['name'] }
+  ],
+  PublishFriend: ['save_party_friend_selection', { partyId: 'p', token: 't' }],
+  ConnectFriend: ['connect_party_friend', { partyId: 'p', id: 's', version: 1 }],
+  StopFriend: ['stop_party_friend', { partyId: 'p', id: 's', version: 1 }],
+  ConnectionPreview: ['get_party_connection_preview', { partyId: 'p', id: 'media/i' }],
   PreviewAccounts: [
     'preview_party_accounts',
     { partyId: 'p', action: 'link', urls: ['https://www.instagram.com/rei/'] }
@@ -1116,6 +1160,22 @@ describe('Party MCP parity', () => {
     })
     expect(field('preview_party_accounts', 'accountId').description).toMatch(/retire, restore/)
     expect(field('preview_party_accounts', 'partyId').description).toMatch(/receives/)
+    expect(field('apply_party_accounts', 'token').description).toMatch(/preview_party_review/)
+    expect(field('review_party_accounts', 'runId').description).toMatch(/list_party_discovery_runs/)
+    expect(field('import_party_participant', 'token').description).toMatch(
+      /preview_party_participant/
+    )
+    expect(field('connect_party_friend', 'version').description).toMatch(
+      /list_party_friend_selections/
+    )
+    expect(field('save_party_friend_selection', 'token').description).toMatch(
+      /preview_party_friend_selection/
+    )
+    for (const name of ['preview_party_review', 'decide_party_account']) {
+      const schema = JSON.stringify(toolNamed(name).definition.inputSchema)
+      expect(schema).toContain('candidate.version from the same row')
+      expect(schema).toContain('candidate.evidenceId from the same row')
+    }
     expect(field('control_map_queue', 'runId').description).toMatch(/get_map_queue/)
     expect(field('list_party_sources', 'state').description).toMatch(/Default uncertain/)
     expect(field('judge_party_appearance', 'expectedVersion').description).toMatch(

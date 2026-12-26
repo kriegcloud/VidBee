@@ -21,7 +21,7 @@ const execute = (command: Command) =>
         const result = yield* directory.prepare(command.draft)
         return { kind: 'preview' as const, summary: result }
       }
-      const delta = yield* directory.commit(command.draft, command.revision)
+      const delta = yield* directory.commit(command.draft, command.revision, command.review)
       return { kind: 'committed' as const, ...delta }
     })
   )

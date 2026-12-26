@@ -3,11 +3,16 @@ import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { electronLog as log } from '../logging/ElectronLog.driver'
 import { authorizeMcp, isMcpAvailable, publishMcpEndpoint, unpublishMcpEndpoint } from './config'
+import { createFriendServer, friendClient, readFriend } from './friend-server'
 import { createDesktopMcpServer, desktopMcpTools } from './server'
 
 const MAX_BODY_BYTES = 1024 * 1024
 const MAX_ACTIVE_REQUESTS = 16
 const activeServers = new Set<Server>()
+// Server instances change as the SDK attaches transports. Keep the count
+// independent of their mutable contents and decrement only once on cleanup.
+let activeFriendRequests = 0
+const MAX_FRIEND_REQUESTS = 4
 
 /** Return a JSON-RPC transport error without credentials or internal exception details. */
 function rejectRequest(response: ServerResponse, status: number, message: string): void {
@@ -55,14 +60,22 @@ function readMcpBody(request: IncomingMessage): Promise<unknown> {
 /** Handle authenticated stateless Streamable HTTP without sharing protocol request IDs between agents. */
 export async function handleMcpRequest(
   request: IncomingMessage,
-  response: ServerResponse
+  response: ServerResponse,
+  friend = false
 ): Promise<void> {
   response.setHeader('Cache-Control', 'no-store')
   if (!isMcpAvailable()) {
     rejectRequest(response, 503, 'Desktop MCP is disabled or unavailable')
     return
   }
-  if (!authorizeMcp(request.headers.authorization)) {
+  const authorization = request.headers.authorization
+  const client = friend ? await friendClient(authorization) : undefined
+  // The peer can leave while the library resolves this credential. Its close
+  // event would then precede our listeners and permanently consume a slot.
+  if (response.destroyed || response.writableEnded) {
+    return
+  }
+  if (friend ? client === undefined : !authorizeMcp(authorization)) {
     response.setHeader('WWW-Authenticate', 'Bearer realm="VidBeep Desktop MCP"')
     rejectRequest(response, 401, 'Unauthorized')
     return
@@ -76,31 +89,50 @@ export async function handleMcpRequest(
     rejectRequest(response, 415, 'Content-Type must be application/json')
     return
   }
-  if (activeServers.size >= MAX_ACTIVE_REQUESTS) {
+  if (
+    activeServers.size >= MAX_ACTIVE_REQUESTS ||
+    (friend && activeFriendRequests >= MAX_FRIEND_REQUESTS)
+  ) {
     response.setHeader('Retry-After', '1')
     rejectRequest(response, 429, 'Too many concurrent MCP requests')
     return
   }
-  const server = createDesktopMcpServer()
+  const server =
+    client === undefined
+      ? createDesktopMcpServer()
+      : createFriendServer((signal) => readFriend(authorization ?? '', client, signal))
   activeServers.add(server)
+  if (friend) {
+    activeFriendRequests += 1
+  }
   /** Close only this request's protocol instance and release its concurrency slot. */
   const close = () => {
-    activeServers.delete(server)
+    if (!activeServers.delete(server)) {
+      return
+    }
+    response.removeListener('close', close)
+    response.removeListener('finish', close)
+    if (friend) {
+      activeFriendRequests -= 1
+    }
     void server.close().catch((error) => log.warn('MCP request cleanup failed:', error))
   }
+  // A keep-alive socket can serve the next read before its connection closes.
+  // Release the slot as soon as this response finishes, including on Bun.
+  response.once('finish', close)
   response.once('close', close)
   try {
     const body = await readMcpBody(request)
     if (response.destroyed) {
       return
     }
-    if (
-      !(
-        activeServers.has(server) &&
-        isMcpAvailable() &&
-        authorizeMcp(request.headers.authorization)
-      )
-    ) {
+    const authorized = friend
+      ? client !== undefined && (await friendClient(authorization)) === client
+      : authorizeMcp(authorization)
+    if (response.destroyed || response.writableEnded) {
+      return
+    }
+    if (!(activeServers.has(server) && isMcpAvailable() && authorized)) {
       rejectRequest(response, 401, 'MCP access changed while reading the request')
       return
     }
@@ -133,6 +165,7 @@ export function startDesktopMcp(host: string, port: number): void {
 export async function closeMcpRequests(): Promise<void> {
   const servers = [...activeServers]
   activeServers.clear()
+  activeFriendRequests = 0
   await Promise.allSettled(servers.map((server) => server.close()))
 }
 

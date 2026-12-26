@@ -18,6 +18,7 @@ import {
 } from '../../src/main/lib/parties/PartyFaces.js'
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import { beforeDiscovery } from './before-discovery.mjs'
 
 const detection = (index, seconds = 0) => ({
   score: 0.96,
@@ -359,9 +360,10 @@ for (const version of [15, 16, 17]) {
         if (version === 15) {
           yield* db.exec('DROP TABLE face_rejection')
         }
+        yield* beforeDiscovery(db)
         yield* db.exec(`PRAGMA user_version=${version}`)
         yield* db.initialize(false)
-        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
+        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
         expect(
           yield* db.number(
             "SELECT count(*) n FROM pragma_table_info('account') WHERE name='standing'"
@@ -390,9 +392,10 @@ it.effect('adds an empty face index to a v15 historical account database', () =>
       yield* db.exec(`DROP TABLE ${table}`)
     }
     yield* beforeAccountGaps(db)
+    yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=15')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
     expect(yield* db.number('SELECT enabled n FROM face_settings')).toBe(0)
     expect(yield* db.number('SELECT count(*) n FROM face_sample')).toBe(0)
     yield* db.validate()

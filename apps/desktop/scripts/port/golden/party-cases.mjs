@@ -9,6 +9,18 @@ export const PARTY_READ_TOOLS = [
   'find_parties',
   'get_party',
   'list_party_profiles',
+  'list_party_discovery_runs',
+  'review_party_accounts',
+  'get_party_review_history',
+  'preview_party_review',
+  'preview_party_participant',
+  'list_party_participant_rows',
+  'get_party_discovery_tools',
+  'get_party_discovery_coverage',
+  'list_party_connections',
+  'list_party_friend_selections',
+  'preview_party_friend_selection',
+  'get_party_connection_preview',
   'list_party_websites',
   'resolve_party_accounts',
   'preview_party_accounts',
@@ -116,6 +128,7 @@ export async function runPartyCases({ mcp, call }) {
   }
 
   const scoped = { partyId }
+  await runReviewCases(call, partyId)
   await call('default', 'list_party_library', scoped)
   await call('images', 'list_party_library', { ...scoped, kind: 'image', accountId })
   await call('default', 'list_party_appearances', scoped)
@@ -154,6 +167,39 @@ export async function runPartyCases({ mcp, call }) {
   await call('after-journey', 'get_party_status')
   await runPartyRenameCases(call, partyId, create)
   await runPartyWebsiteCases(call, partyId)
+}
+
+// The packaged discovery journey covers writes, real selected files and restarts.
+async function runReviewCases(call, partyId) {
+  const unknown = 'golden-unknown'
+  const scoped = { partyId }
+  await call('empty', 'list_party_discovery_runs', scoped)
+  await call('queue', 'review_party_accounts', { partyId, view: 'queue' })
+  await call('empty', 'get_party_review_history', scoped)
+  await call('unknown-candidate', 'preview_party_review', {
+    partyId,
+    action: 'accept',
+    selection: [{ id: unknown, version: 1, evidenceId: unknown }]
+  })
+  await call('missing-file', 'preview_party_participant', scoped)
+  await call('unknown-token', 'list_party_participant_rows', {
+    partyId,
+    token: unknown,
+    category: 'contact'
+  })
+  await call('unknown-party', 'get_party_discovery_tools', { partyId: unknown })
+  await call('unknown-run', 'get_party_discovery_coverage', { partyId, runId: unknown })
+  const connections = await call('linked', 'list_party_connections', { partyId, kind: 'account' })
+  if (connections?.rows?.length !== 1 || connections.rows[0].url !== account) {
+    throw new Error('Expected just the linked profile in the account view')
+  }
+  await call('empty', 'list_party_friend_selections', scoped)
+  await call('duplicate', 'preview_party_friend_selection', {
+    partyId,
+    name: 'Gallery reader',
+    records: ['name', 'name']
+  })
+  await call('unknown', 'get_party_connection_preview', { partyId, id: `media/${unknown}` })
 }
 
 /** Rename the party, repeat and undo the call, and refuse a caller that knows an older name. */

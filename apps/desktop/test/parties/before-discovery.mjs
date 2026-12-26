@@ -1,0 +1,33 @@
+import * as Effect from 'effect/Effect'
+
+// The downgrade fixtures start with a fresh database. Remove the current additions
+// so the old schema goes through the same migration as a real pre-review library.
+export const beforeDiscovery = Effect.fnUntraced(function* (db) {
+  for (const trigger of [
+    'withdraw_claim',
+    'social_post_initial',
+    'social_post_changed',
+    'social_comment_initial',
+    'social_comment_changed'
+  ]) {
+    yield* db.exec(`DROP TRIGGER ${trigger}`)
+  }
+  yield* db.exec('DROP VIEW discovery_current')
+  yield* db.exec('DROP VIEW discovery_batch')
+  for (const table of [
+    'friend_selection',
+    'connection_origin',
+    'social_post_history',
+    'social_comment_history',
+    'review_receipt',
+    'review_decision',
+    'discovery_member',
+    'discovery_repeat',
+    'discovery_evidence',
+    'review_candidate',
+    'discovery_coverage',
+    'discovery_run'
+  ]) {
+    yield* db.exec(`DROP TABLE ${table}`)
+  }
+})

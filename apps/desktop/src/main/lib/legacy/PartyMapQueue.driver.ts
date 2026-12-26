@@ -131,7 +131,12 @@ export const linkedMapAccounts: MapQueuePort['accounts'] = Effect.fn('PartyMapQu
         if (accountId !== undefined && row.accountId !== accountId) {
           continue
         }
-        if (row.standing === 'live' && !MutableHashSet.has(seen, row.url)) {
+        if (
+          row.standing === 'live' &&
+          row.site !== 'discord' &&
+          row.site !== 'github' &&
+          !MutableHashSet.has(seen, row.url)
+        ) {
           MutableHashSet.add(seen, row.url)
           accounts.push({ url: row.url, name: row.account, site: row.site })
         }

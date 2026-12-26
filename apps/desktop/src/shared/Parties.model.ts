@@ -3,7 +3,9 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
 import { AddressProblem } from "./PartyAddresses.model.js";
+import { connectionRequests } from "./PartyConnections.model.js";
 import { CurationRequest, PreviewRequest } from "./PartyCuration.model.js";
+import { discoveryRequests } from "./PartyDiscovery.model.js";
 import { FolderChange } from "./PartyFolders.model.js";
 import { Maintenance, MaintenanceOutcome } from "./PartyMaintenance.model.js";
 import { MapQueueChange } from "./PartyMapQueue.model.js";
@@ -2070,6 +2072,8 @@ export type AddWebsitesResult = typeof AddWebsitesResult.Type;
  * @since 0.0.0
  */
 export const requests = {
+  ...connectionRequests,
+  ...discoveryRequests,
   Status: S.Struct(optionalParty),
   Health: S.Struct({
     ...healthScope,

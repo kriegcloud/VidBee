@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Party invalid: The request does not match the current record; re-read it and retry with fresh values."
+      }
+    ],
+    "isError": true
+  }
+}

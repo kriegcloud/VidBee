@@ -14,6 +14,61 @@ import * as R from "effect/Record";
 import * as Str from "effect/String";
 import type { SourceProfile } from "./PartySources.model.js";
 
+// Account-only providers do not offer media mapping. Reject non-profile routes even
+// when their names would satisfy the provider's username syntax.
+const githubReserved = [
+  "about",
+  "account",
+  "accounts",
+  "apps",
+  "blog",
+  "business",
+  "codespaces",
+  "collections",
+  "contact",
+  "copilot",
+  "customer-stories",
+  "dashboard",
+  "developer",
+  "discussions",
+  "education",
+  "enterprise",
+  "events",
+  "explore",
+  "features",
+  "gist",
+  "git-guides",
+  "home",
+  "integrations",
+  "issues",
+  "join",
+  "login",
+  "logout",
+  "marketplace",
+  "mobile",
+  "new",
+  "notifications",
+  "organizations",
+  "orgs",
+  "password_reset",
+  "pricing",
+  "pulls",
+  "readme",
+  "repositories",
+  "search",
+  "security",
+  "sessions",
+  "settings",
+  "signup",
+  "site",
+  "solutions",
+  "sponsors",
+  "stars",
+  "team",
+  "topics",
+  "trending",
+  "users",
+];
 const instagramHosts = ["instagram.com", "www.instagram.com", "m.instagram.com", "instagr.am", "www.instagr.am"];
 const facebookHosts = ["facebook.com", "www.facebook.com", "m.facebook.com", "mbasic.facebook.com", "web.facebook.com"];
 const onlyFansHosts = ["onlyfans.com", "www.onlyfans.com"];
@@ -53,6 +108,16 @@ export const parsePartyProfile = (value: string): SourceProfile | null => {
   const url = safeUrl(value);
   if (url === null) return null;
   const href = url.href;
+  if (url.hostname === "github.com" || url.hostname === "www.github.com") {
+    const handle = /^\/([a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?)\/?$/i.exec(url.pathname)?.[1];
+    if (handle === undefined || Str.includes("--")(handle)) return null;
+    const account = Str.toLowerCase(handle);
+    return githubReserved.includes(account) ? null : { site: "github", account, url: `https://github.com/${account}` };
+  }
+  if (url.hostname === "discord.com") {
+    const account = /^\/users\/([1-9][0-9]{14,19})\/?$/.exec(url.pathname)?.[1];
+    return account === undefined ? null : { site: "discord", account, url: `https://discord.com/users/${account}` };
+  }
   const instagram = normalizeInstagramProfileUrl(href);
   if (instagram !== null) return { site: "instagram", account: instagram.username, url: instagram.profileUrl };
   const onlyFans = onlyFansProfile(href);
@@ -69,6 +134,8 @@ export const parsePartyProfile = (value: string): SourceProfile | null => {
 };
 
 const templates = {
+  github: "https://github.com/{account}",
+  discord: "https://discord.com/users/{account}",
   instagram: "https://www.instagram.com/{account}/",
   x: "https://x.com/{account}",
   tiktok: "https://www.tiktok.com/@{account}",

@@ -3,9 +3,10 @@ import * as Effect from 'effect/Effect'
 import * as HashSet from 'effect/HashSet'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Option from 'effect/Option'
-import { app, dialog, webContents } from 'electron'
+import { app, clipboard, dialog, shell, webContents } from 'electron'
 import { PartyFailure } from '../../../shared/Parties.model'
 import { DesktopMainLoggerLive } from '../../logging/DesktopLogger.layer'
+import { friendMcpConfiguration, friendMcpGeneration } from '../../mcp/config'
 import { settingsManager } from '../../settings.compatibility'
 import { resolveBundledResourcesPath } from '../bundled-resources-path'
 import { toSharedSettings } from '../command-utils'
@@ -30,6 +31,7 @@ import {
   reconcileSavedDownloads,
   recoverSavedDownload
 } from './DownloadReconciliation.entry'
+import { makeAcquisition } from './PartyAcquisition.driver'
 import { makePartyChanges } from './PartyChanges.driver'
 import { readCollection } from './PartyCollection.driver'
 import { makeCuration } from './PartyCuration.driver'
@@ -45,11 +47,14 @@ import { makePartyDownloads } from './PartyDownloads.driver'
 import { exportPartyGraph } from './PartyExport.driver'
 import { makeFaceDriver } from './PartyFaces.driver'
 import { makePartyFolders } from './PartyFolders.driver'
+import { makeFriendPort } from './PartyFriend.driver'
 import { makePartyLinks } from './PartyLinks.driver'
 import { canMapProfile, linkedMapAccounts, makeMapQueuePort } from './PartyMapQueue.driver'
+import { participantFile } from './PartyParticipantFile.driver'
 import { pathFailure } from './PartyPathFailure'
 import { makeAccountPictures, makePartyPortraits } from './PartyPortrait.driver'
 import { lendLibrary, partyRouteHost, subscriptionProfile } from './PartyRoutes.driver'
+import { makePartySidecar, sidecarPaths } from './PartySidecar.driver'
 import { makePartyStorage } from './PartyStorage.driver'
 import { endedStart, watchStarts } from './StartOutcomes.driver'
 
@@ -239,6 +244,34 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
       )
     },
     changes: makePartyChanges(userData),
+    friend: makeFriendPort(
+      () => ffmpegManager.ensureInitialized(),
+      (token) => clipboard.writeText(friendMcpConfiguration(token)),
+      friendMcpGeneration
+    ),
+    discovery: makeAcquisition({
+      clientId: process.env.VIDBEE_DISCORD_CLIENT_ID,
+      choose: async () => {
+        const result = await dialog.showOpenDialog({
+          properties: ['openFile'],
+          filters: [{ name: 'HTML, JSON, text', extensions: ['html', 'htm', 'json', 'txt'] }]
+        })
+        return result.canceled ? undefined : result.filePaths[0]
+      },
+      open: (url) => shell.openExternal(url),
+      sidecar: makePartySidecar(
+        sidecarPaths(app.isPackaged ? process.resourcesPath : app.getAppPath(), app.isPackaged)
+      )
+    }),
+    participant: participantFile(async () => {
+      const result = await dialog.showOpenDialog({
+        properties: ['openFile'],
+        filters: [
+          { name: 'vCard, jCard, Instagram', extensions: ['vcf', 'vcard', 'jcard', 'json', 'zip'] }
+        ]
+      })
+      return result.canceled ? undefined : result.filePaths[0]
+    }),
     previewDownload: (task, paths) =>
       Effect.tryPromise({
         try: (signal) => previewSavedDownload(task, paths, signal),

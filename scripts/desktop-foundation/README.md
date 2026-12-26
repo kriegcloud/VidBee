@@ -327,6 +327,40 @@ review, recovery, history clearing, playback after restart, incomplete
 evidence and a damaged library. Use `--localized` or `--social` to run one of
 the first two in isolation.
 
+### Account discovery and correction
+
+Run this separately from the six general journeys. Use the same candidate and
+a fresh evidence directory. The Linux build needs its packaged Party parsers.
+
+```bash
+node scripts/test-slot.mjs node "$runner" --discovery "${candidate[@]}"
+```
+
+The first process selects saved and pasted profiles, keeps invalid and owned
+rows visible, accepts a pair, defers one and rejects another. The second opens
+the same disposable library and checks the decision history, the original
+owner MCP receipt and a single Unlink correction. It also checks a real Sigma
+node and its list entry using software WebGL on the private display. A friend
+reads selected records before and after the correction. Synthetic vCard, saved
+JSON and HTML inputs exercise local parsers. The same synthetic GitHub response
+goes to the packaged Maigret rules directly and to socid-extractor through the
+desktop job. Both processes run without
+external connectivity. The runner writes separate evidence under `discovery`
+and `discovery-restart`.
+
+The optional reader tests use the same locked dependencies as the Linux build.
+They cover every supported site with synthetic responses, including redirects,
+private fields, blocked pages and package version mismatches. After
+`bun run build:linux`, run them from the root with the staged interpreter.
+
+```bash
+node scripts/test-slot.mjs apps/desktop/party-sidecars/.packaged/bin/python -I -B apps/desktop/party-sidecars/test_worker.py
+```
+
+For a development build, run `bun run --cwd apps/desktop setup:party-sidecars`
+and substitute `.venv` for `.packaged`. The ordinary source gate does not install
+optional Python tools.
+
 ### LoRA still curation
 
 Run the two-launch journey separately with the same admitted Linux package.

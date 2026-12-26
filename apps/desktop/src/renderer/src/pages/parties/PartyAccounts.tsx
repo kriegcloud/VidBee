@@ -15,7 +15,8 @@ import type {
   AccountDraft,
   AccountPreview,
   CorrectionResult,
-  Profile
+  Profile,
+  Request
 } from '../../../../shared/Parties.model'
 import type { PartyFolders } from '../../../../shared/PartyFolders.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
@@ -31,6 +32,8 @@ import {
   sortPastedAddresses
 } from './PartyAccounts.model'
 import { PartyAccountsSources } from './PartyAccountsSources'
+import { PartyConnections } from './PartyConnections'
+import { PartyDiscovery } from './PartyDiscovery'
 import { PartyFolder } from './PartyFolder'
 import { openPartyProfile } from './PartyLauncher'
 import { PartyMapAccounts } from './PartyMapAccounts'
@@ -55,7 +58,7 @@ interface PartyAccountsProps {
   initialSection?: Section
 }
 
-type Section = 'linked' | 'link' | 'review'
+type Section = 'linked' | 'link' | 'discover' | 'connections' | 'review'
 interface Correction {
   action: 'join' | 'split'
   profile: Profile
@@ -63,6 +66,7 @@ interface Correction {
 }
 interface PreviewRequest {
   draft: AccountDraft
+  review?: Request<'PreviewReview'>
   /** Everything that was in the address box. Only its accounts are part of the draft. */
   pasted?: PastedAddresses
 }
@@ -201,7 +205,9 @@ function AccountDialog({
       await work()
       return true
     } catch (reason) {
-      setError(describeError(reason))
+      if (failureCode(reason) !== 'cancelled') {
+        setError(describeError(reason))
+      }
       return false
     } finally {
       hold(false)
@@ -221,6 +227,21 @@ function AccountDialog({
       setPreview({ ...next, data: await client['Parties.PreviewAccounts'](draft) })
     })
   }
+
+  const askReview = (review: Request<'PreviewReview'>) => {
+    void run(async () => {
+      const action =
+        review.action === 'accept' || review.action === 'separate' ? 'link' : review.action
+      const next: PreviewRequest = { draft: { partyId, action }, review }
+      setRequest(next)
+      setPreview(undefined)
+      const client = await partyClient()
+      setPreview({ ...next, data: await client['Parties.PreviewReview'](review) })
+    })
+  }
+
+  const retryPreview = ({ review, draft, pasted }: PreviewRequest) =>
+    review ? askReview(review) : askPreview(draft, pasted)
 
   const clearPreview = () => {
     setRequest(undefined)
@@ -292,7 +313,9 @@ function AccountDialog({
       }
       setRequest(undefined)
       if (!addresses) {
-        setSection('linked')
+        if (!preview.review) {
+          setSection('linked')
+        }
         setCorrection(undefined)
         setTarget('')
         setNotice(t('partyAccounts.accountChanged'))
@@ -455,6 +478,8 @@ function AccountDialog({
             [
               ['linked', 'partyAccounts.linked'],
               ['link', 'partyAccounts.addLinks'],
+              ['discover', 'partyDiscovery.title'],
+              ['connections', 'partyDiscovery.graph'],
               ['review', 'partyAccounts.review']
             ] as const
           ).map(([id, label]) => (
@@ -490,7 +515,14 @@ function AccountDialog({
             <>
               {readMessage(linked)}
               <PartyMapAccounts
-                disabled={busy || !(linkedRows.some(isLiveProfile) || linked.data?.next)}
+                disabled={
+                  busy ||
+                  !(
+                    linkedRows.some(
+                      (row) => isLiveProfile(row) && row.site !== 'discord' && row.site !== 'github'
+                    ) || linked.data?.next
+                  )
+                }
                 fallback={dialogTitle}
                 partyId={partyId}
               />
@@ -864,6 +896,37 @@ function AccountDialog({
             </section>
           )}
 
+          {section === 'connections' && (
+            <div hidden={Boolean(request)}>
+              <PartyConnections
+                busy={busy}
+                generation={generation}
+                key={partyId}
+                name={name ?? membership.data?.party.name ?? ''}
+                onChanged={updateAfterCommit}
+                onPreview={askReview}
+                partyId={partyId}
+                revision={revision}
+                run={run}
+              />
+            </div>
+          )}
+
+          {section === 'discover' && (
+            <div hidden={Boolean(request)}>
+              <PartyDiscovery
+                busy={busy}
+                generation={generation}
+                key={partyId}
+                onChanged={updateAfterCommit}
+                onPreview={askReview}
+                partyId={partyId}
+                revision={revision}
+                run={run}
+              />
+            </div>
+          )}
+
           {section === 'review' && (membership.data || membership.error) && (
             <PartyAccountsSources
               busy={busy}
@@ -966,11 +1029,7 @@ function AccountDialog({
                   {t('partyAccounts.cancelPreview')}
                 </Button>
                 {isStale && (
-                  <Button
-                    disabled={busy}
-                    onClick={() => askPreview(preview.draft, preview.pasted)}
-                    variant="outline"
-                  >
+                  <Button disabled={busy} onClick={() => retryPreview(preview)} variant="outline">
                     {t('partyAccounts.previewAgain')}
                   </Button>
                 )}
@@ -993,7 +1052,9 @@ function AccountDialog({
                     {t(
                       preview.pasted
                         ? 'partyAccounts.saveLinks'
-                        : actionLabels[preview.draft.action]
+                        : preview.review && preview.draft.action === 'link'
+                          ? 'partyDiscovery.accept'
+                          : actionLabels[preview.draft.action]
                     )}
                   </Button>
                 )}
@@ -1006,11 +1067,7 @@ function AccountDialog({
                 <Button disabled={busy} onClick={clearPreview} variant="outline">
                   {t('partyAccounts.cancelPreview')}
                 </Button>
-                <Button
-                  disabled={busy}
-                  onClick={() => askPreview(request.draft, request.pasted)}
-                  variant="outline"
-                >
+                <Button disabled={busy} onClick={() => retryPreview(request)} variant="outline">
                   {t('partyAccounts.previewAgain')}
                 </Button>
               </div>
