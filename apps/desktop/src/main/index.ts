@@ -1291,7 +1291,7 @@ app.on('before-quit', (event) => {
   if (!isAppQuitPrepared()) {
     event.preventDefault()
     if (!isAppQuitting()) {
-      void prepareAppQuit().then(() => {
+      void prepareAppQuit(rendererFailed ? null : mainWindow).then(() => {
         app.quit()
       })
     }

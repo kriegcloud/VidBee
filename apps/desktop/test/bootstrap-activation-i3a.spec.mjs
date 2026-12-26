@@ -4060,11 +4060,20 @@ for (const teardown of ['direct', 'main-quit']) {
               calls.push('will-quit-returned')
             }
           }
+          const mainWindow = new EventEmitter()
+          mainWindow.isDestroyed = () => false
+          let windowClosed = false
+          mainWindow.close = () => {
+            // The page saves what was typed while it closes, so the services must still run.
+            expect(calls).not.toContain('foundation-close')
+            windowClosed = true
+            mainWindow.emit('closed')
+          }
           const bindings = {
             app,
             ...f.quit,
             isRendererUnresponsive: false,
-            mainWindow: {},
+            mainWindow,
             isRendererUnavailable: () => false,
             deferAppQuitIfNeeded: () => false,
             stopYtDlpKernelService: () => calls.push('kernel-stop'),
@@ -4099,6 +4108,7 @@ for (const teardown of ['direct', 'main-quit']) {
           expect(calls).not.toContain('http-close')
           foundation.resolve()
           await preparation
+          expect(windowClosed).toBe(revision === undefined)
           expect(f.quit.isAppQuitPrepared()).toBe(true)
           expect(calls).toContain('will-quit-returned')
           expect(calls).toContain('mcp-stop')
