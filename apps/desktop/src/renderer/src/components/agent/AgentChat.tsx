@@ -29,7 +29,7 @@ import { useAgentMessageSend } from '@vidbee/ui/components/agent-message-send'
 import { AgentConversationLayout } from '@vidbee/ui/components/agent-workspace'
 import { useAtom, useAtomValue } from 'jotai'
 import { Loader2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { artifactsForMessage } from '../../../../compatibility/shared/agent-markdown'
@@ -180,6 +180,24 @@ export function AgentChat({
   const { t, i18n } = useTranslation()
   const downloads = useAtomValue(downloadsArrayAtom)
   const [aiSnapshot, setAiSnapshot] = useAtom(agentTaskAiSnapshotAtom)
+  const skills = useMemo(
+    () =>
+      aiSnapshot?.prompts
+        .filter((skill) => !skill.skillError)
+        .map((skill) => ({
+          name: skill.name,
+          label: aiPromptLabel(skill, t),
+          description: aiPromptDescription(skill, t)
+        })),
+    [aiSnapshot, t]
+  )
+  const videos = useMemo(
+    () =>
+      downloads
+        .filter((item) => item.type === 'video')
+        .map((item) => ({ id: item.id, title: item.title || item.url })),
+    [downloads]
+  )
   const {
     thread,
     hydrated,
@@ -453,19 +471,11 @@ export function AgentChat({
               running={running}
               sendDisabled={imagesUnsupported}
               sendLabel={t('agentChat.send')}
-              skills={aiSnapshot?.prompts
-                .filter((skill) => !skill.skillError)
-                .map((skill) => ({
-                  name: skill.name,
-                  label: aiPromptLabel(skill, t),
-                  description: aiPromptDescription(skill, t)
-                }))}
+              skills={skills}
               skillsLabel={`${t('settings.promptsTab')} / ${t('download.video')}`}
               stopLabel={t('transcript.promptStop')}
               value={draft}
-              videos={downloads
-                .filter((item) => item.type === 'video')
-                .map((item) => ({ id: item.id, title: item.title || item.url }))}
+              videos={videos}
             />
           }
           identity={thread?.id ?? identity}
