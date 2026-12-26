@@ -13,7 +13,20 @@ import type { Store } from "./PartyStore.js";
 const bit = S.BooleanFromBit;
 const coordinate = S.Finite.check(S.isBetween({ minimum: 0, maximum: 1 }));
 const vector = S.Array(S.Finite).check(S.isMinLength(128), S.isMaxLength(128));
-/** Validated worker output. Feature vectors never cross the desktop RPC. */
+/**
+ * Validated worker output. Feature vectors never cross the desktop RPC.
+ *
+ * **Example** (Reject an incomplete worker record)
+ *
+ * ```ts
+ * import { Detection } from "./PartyFaces.js"
+ * import * as S from "effect/Schema"
+ * export const incomplete = !S.is(Detection)({ seconds: 5, score: 0.95 })
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export const Detection = S.Struct({
   seconds: S.Finite.check(S.isGreaterThanOrEqualTo(0)),
   box: S.Array(coordinate).check(S.isMinLength(4), S.isMaxLength(4)),
@@ -29,7 +42,12 @@ const Job = S.Struct({
   deep: bit,
   kind: LiteralKit(["image", "video"]),
 });
-/** Only the desktop host can supply a worker or turn a verified path into a media URL. */
+/**
+ * Only the desktop host can supply a worker or turn a verified path into a media URL.
+ *
+ * @category services
+ * @since 0.0.0
+ */
 export interface FaceDriver {
   readonly detect: (job: typeof Job.Type) => Stream.Stream<typeof Detection.Type, PartyFailure>;
   readonly url: (path: string) => string;
@@ -227,7 +245,20 @@ const review = Effect.fnUntraced(function* (db: Store, input: FaceCommand) {
   if (input.action === "confirm") yield* db.advance();
 });
 
-/** Apply one review atomically, including any dependent library verdicts. */
+/**
+ * Apply one review atomically, including any dependent library verdicts.
+ *
+ * **Example** (Read the first page without changing any verdicts)
+ *
+ * ```ts
+ * import { faceCommand } from "./PartyFaces.js"
+ * import type { Store } from "./PartyStore.js"
+ * export const firstPage = (db: Store) => faceCommand(db, { action: "list", limit: 48 })
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
 export const faceCommand = Effect.fnUntraced(function* (db: Store, input: FaceCommand) {
   if (input.action === "list") return yield* db.read(page(db, input));
   return yield* db.write(
@@ -235,31 +266,23 @@ export const faceCommand = Effect.fnUntraced(function* (db: Store, input: FaceCo
       const before = yield* settings(db);
       if (input.revision !== before.revision) return yield* fail("changed");
       if (!before.enabled && input.action !== "enable" && input.action !== "delete") return yield* fail("invalid");
-      switch (input.action) {
-        case "enable": {
-          const now = yield* Clock.currentTimeMillis;
-          yield* db.exec("UPDATE face_settings SET enabled=1,paused=0,since=coalesce(since,?)", now);
-          break;
-        }
-        case "disable":
-          yield* db.exec("UPDATE face_settings SET enabled=0");
-          break;
-        case "delete":
-          if (input.confirmed !== true) return yield* fail("invalid");
-          yield* db.exec("DELETE FROM face_job");
-          yield* db.exec("UPDATE face_settings SET enabled=0,paused=0,since=NULL");
-          break;
-        case "pause":
-        case "resume":
-          yield* db.exec("UPDATE face_settings SET paused=?", input.action === "pause" ? 1 : 0);
-          break;
-        case "scan":
-          if (!before.enabled) return yield* fail("invalid");
-          yield* db.exec("UPDATE face_settings SET since=0");
-          yield* db.exec("UPDATE face_job SET state='pending',ticket=hex(randomblob(16)) WHERE state='failed'");
-          break;
-        default:
-          yield* review(db, input);
+      if (input.action === "enable") {
+        const now = yield* Clock.currentTimeMillis;
+        yield* db.exec("UPDATE face_settings SET enabled=1,paused=0,since=coalesce(since,?)", now);
+      } else if (input.action === "disable") {
+        yield* db.exec("UPDATE face_settings SET enabled=0");
+      } else if (input.action === "delete") {
+        if (input.confirmed !== true) return yield* fail("invalid");
+        yield* db.exec("DELETE FROM face_job");
+        yield* db.exec("UPDATE face_settings SET enabled=0,paused=0,since=NULL");
+      } else if (input.action === "pause" || input.action === "resume") {
+        yield* db.exec("UPDATE face_settings SET paused=?", input.action === "pause" ? 1 : 0);
+      } else if (input.action === "scan") {
+        if (!before.enabled) return yield* fail("invalid");
+        yield* db.exec("UPDATE face_settings SET since=0");
+        yield* db.exec("UPDATE face_job SET state='pending',ticket=hex(randomblob(16)) WHERE state='failed'");
+      } else {
+        yield* review(db, input);
       }
       yield* db.exec(changed);
       return yield* page(db, input);
@@ -313,14 +336,42 @@ const insert = Effect.fnUntraced(function* (db: Store, job: typeof Job.Type, fac
   yield* match(db, id, false);
 });
 
-/** Admit only verified, available content. One job per content identity across paths. */
+/**
+ * Admit only verified, available content. One job per content identity across paths.
+ *
+ * **Example** (Admit newly verified local content)
+ *
+ * ```ts
+ * import { queueFaces } from "./PartyFaces.js"
+ * import type { Store } from "./PartyStore.js"
+ * export const admit = (db: Store) => queueFaces(db)
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
 export const queueFaces = (db: Store) =>
   db.exec(`INSERT OR IGNORE INTO face_job(item_id,state,ticket)
   SELECT i.id,'pending',hex(randomblob(16)) FROM face_settings p JOIN content i JOIN occurrence o ON o.item_id=i.id
   WHERE p.enabled=1 AND o.saved>=p.since AND ${current} AND i.kind IN ('image','video') AND i.sha IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM ignored WHERE sha=i.sha)`);
 
-/** Run a single bounded stream. A cancelled job stays pending and replays idempotently. */
+/**
+ * Run a single bounded stream. A cancelled job stays pending and replays idempotently.
+ *
+ * **Example** (Process one job with the current file stamp)
+ *
+ * ```ts
+ * import { processFaceJob } from "./PartyFaces.js"
+ * import type { Store } from "./PartyStore.js"
+ * import type { FaceDriver } from "./PartyFaces.js"
+ * export const next = (db: Store, driver: FaceDriver, inspect: Parameters<typeof processFaceJob>[2]) =>
+ *   processFaceJob(db, driver, inspect)
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
 export const processFaceJob = Effect.fnUntraced(function* (
   db: Store,
   driver: FaceDriver,
@@ -365,7 +416,22 @@ export const processFaceJob = Effect.fnUntraced(function* (
   return true;
 });
 
-/** Resolve by face identity and recheck the recorded version before playback. */
+/**
+ * Resolve by face identity and recheck the recorded version before playback.
+ *
+ * **Example** (Verify an observation before opening the player)
+ *
+ * ```ts
+ * import { faceMedia } from "./PartyFaces.js"
+ * import type { Store } from "./PartyStore.js"
+ * import type { FaceDriver } from "./PartyFaces.js"
+ * export const open = (db: Store, driver: FaceDriver, inspect: Parameters<typeof faceMedia>[3]) =>
+ *   faceMedia(db, "visit-1", driver, inspect)
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
 export const faceMedia = Effect.fnUntraced(function* (
   db: Store,
   id: string,

@@ -16,7 +16,20 @@ const seconds = S.Finite.check(S.isGreaterThanOrEqualTo(0)).pipe(
   $I.annoteSchema("seconds", { description: "A playback position in seconds." })
 );
 
-/** Desktop-only review commands. The renderer cannot submit paths or embeddings. */
+/**
+ * Desktop-only review commands. The renderer cannot submit paths or embeddings.
+ *
+ * **Example** (Request unnamed observations)
+ *
+ * ```ts
+ * import { FaceCommand } from "./PartyFaces.model.js"
+ * import * as S from "effect/Schema"
+ * export const request = S.decodeUnknownSync(FaceCommand)({ action: "list", unnamedOnly: true })
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export const FaceCommand = S.Struct({
   action: LiteralKit([
     "list",
@@ -43,10 +56,28 @@ export const FaceCommand = S.Struct({
   decision: S.optionalKey(LiteralKit(["keep", "review"])),
   confirmed: S.optionalKey(S.Boolean),
 }).pipe($I.annoteSchema("FaceCommand", { description: "A desktop face review, query or scan control." }));
-/** Decoded data for {@link FaceCommand}. */
+/**
+ * Decoded data for {@link FaceCommand}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type FaceCommand = typeof FaceCommand.Type;
 
-/** A single observation for the review screen. */
+/**
+ * A single observation for the review screen.
+ *
+ * **Example** (Check a review row received over RPC)
+ *
+ * ```ts
+ * import { FaceRow } from "./PartyFaces.model.js"
+ * import * as S from "effect/Schema"
+ * export const isObservation = S.is(FaceRow)
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export const FaceRow = S.Struct({
   id,
   itemId: id,
@@ -60,10 +91,28 @@ export const FaceRow = S.Struct({
   confirmed: S.Boolean,
   suggested: S.Boolean,
 }).pipe($I.annoteSchema("FaceRow", { description: "One reviewable observation without its embedding." }));
-/** Decoded data for {@link FaceRow}. */
+/**
+ * Decoded data for {@link FaceRow}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type FaceRow = typeof FaceRow.Type;
 
-/** A page of observations plus durable queue counts. */
+/**
+ * A page of observations plus durable queue counts.
+ *
+ * **Example** (Read progress from a decoded page)
+ *
+ * ```ts
+ * import { FacePage } from "./PartyFaces.model.js"
+ * import * as S from "effect/Schema"
+ * export const backlog = (input: unknown) => S.decodeUnknownSync(FacePage)(input).pending
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export const FacePage = S.Struct({
   enabled: S.Boolean,
   paused: S.Boolean,
@@ -75,19 +124,60 @@ export const FacePage = S.Struct({
   revision: count,
   error: S.NullOr(S.String),
 }).pipe($I.annoteSchema("FacePage", { description: "A page of face observations and index progress." }));
-/** Decoded data for {@link FacePage}. */
+/**
+ * Decoded data for {@link FacePage}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type FacePage = typeof FacePage.Type;
 
-/** Resolve a reviewed crop to a current local file. */
+/**
+ * Resolve a reviewed crop to a current local file.
+ *
+ * **Example** (Request the source for a selected observation)
+ *
+ * ```ts
+ * import { FaceLookup } from "./PartyFaces.model.js"
+ * import * as S from "effect/Schema"
+ * export const request = S.decodeUnknownSync(FaceLookup)({ id: "visit-1" })
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export const FaceLookup = S.Struct({ id }).pipe(
   $I.annoteSchema("FaceLookup", { description: "The observation whose original media should open." })
 );
-/** Decoded data for {@link FaceLookup}. */
+/**
+ * Decoded data for {@link FaceLookup}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type FaceLookup = typeof FaceLookup.Type;
 
-/** The playback position is a detection, not an inferred interval. */
+/**
+ * The playback position is a detection, not an inferred interval.
+ *
+ * **Example** (Resolve the instant to seek)
+ *
+ * ```ts
+ * import { FaceMedia } from "./PartyFaces.model.js"
+ * import * as S from "effect/Schema"
+ * export const seekTime = (input: unknown) => S.decodeUnknownSync(FaceMedia)(input).seconds
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export const FaceMedia = S.Struct({ url: S.String, seconds, kind }).pipe(
   $I.annoteSchema("FaceMedia", { description: "A verified local media URL and matched playback time." })
 );
-/** Decoded data for {@link FaceMedia}. */
+/**
+ * Decoded data for {@link FaceMedia}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type FaceMedia = typeof FaceMedia.Type;

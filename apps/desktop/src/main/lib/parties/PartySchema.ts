@@ -895,7 +895,19 @@ export const seventeenthSchema: ReadonlyArray<string> = [
   "PRAGMA user_version=17",
 ];
 
-/** Local recognition records have their own lifecycle. Forget cascades even while disabled. */
+/**
+ * Local recognition records have their own lifecycle. Forget cascades even while disabled.
+ *
+ * **Example** (Check the face index migration version)
+ *
+ * ```ts
+ * import { eighteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = eighteenthSchema.at(-1) === "PRAGMA user_version=18"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
 export const eighteenthSchema: ReadonlyArray<string> = [
   `CREATE TABLE face_settings (
     singleton INTEGER PRIMARY KEY CHECK(singleton=1), enabled INTEGER NOT NULL DEFAULT 0,
@@ -934,7 +946,19 @@ export const eighteenthSchema: ReadonlyArray<string> = [
   "PRAGMA user_version=18",
 ];
 
-/** Remember rejected identities independently so a face remains available to other parties. */
+/**
+ * Remember rejected identities independently so a face remains available to other parties.
+ *
+ * **Example** (Check the rejection migration version)
+ *
+ * ```ts
+ * import { nineteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = nineteenthSchema.at(-1) === "PRAGMA user_version=19"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
 export const nineteenthSchema: ReadonlyArray<string> = [
   `CREATE TABLE face_rejection (
     face_id TEXT NOT NULL REFERENCES face_sample ON DELETE CASCADE,
