@@ -226,7 +226,8 @@ async function signalObservation(bytes,point,signal,shell=false){
   const command=[node,'--import',join(repo,'scripts/cli/characterization/guard.mjs'),join(runRoot,'bundle/dist/index.mjs'),...args];
   const cli=spawn(shell?'/bin/sh':command[0],shell?['-c','"$@" & child=$!; printf "%s" "$child" > "$CLI_FIXTURE_ROOT/shell-child.pid"; wait "$child"; code=$?; exit "$code"','cli-shell',...command]:command.slice(1),{cwd:join(runRoot,'cwd'),env:environment()});
   let owned;
-  const readiness=until(()=>point==='http'?bodyReady:existsSync(join(runRoot,'owned-child.pid')));
+  // The file exists before its number is written, so only its content shows that the child is ready.
+  const readiness=until(()=>point==='http'?bodyReady:existsSync(join(runRoot,'owned-child.pid'))&&readFileSync(join(runRoot,'owned-child.pid'),'utf8'));
   const collecting=collect(cli,{deadlineMs:90000});
   await readiness;
   if(point!=='http')owned=ownPid(Number(readFileSync(join(runRoot,'owned-child.pid'),'utf8')));

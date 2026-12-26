@@ -24,6 +24,7 @@ import {
 import { exportPartyGraph } from '../../src/main/lib/legacy/PartyExport.driver'
 import { pathFailure } from '../../src/main/lib/legacy/PartyPathFailure'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver'
+import { PartyFailure } from '../../src/shared/Parties.model'
 
 const job = {
   id: 'reader',
@@ -291,6 +292,19 @@ it.effect('runs the packaged Python protocol with a synthetic nonrecursive follo
       expect(readdirSync(join(root, 'instagram'))).toEqual([])
     })
   )
+)
+
+it.effect('says that the folder is missing, and hides every other reason of a failed start', () =>
+  Effect.gen(function* () {
+    const start = (error) =>
+      Stream.runCollect(
+        readCollection(job, () => {
+          throw error
+        })
+      ).pipe(Effect.flip)
+    expect(yield* start(PartyFailure.make({ code: 'folder' }))).toMatchObject({ code: 'folder' })
+    expect(yield* start(new Error('private-trace'))).toMatchObject({ code: 'unavailable' })
+  })
 )
 
 it.effect('rejects mismatched, substituted and external file versions from the controller', () =>

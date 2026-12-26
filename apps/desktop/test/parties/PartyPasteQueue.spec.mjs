@@ -33,7 +33,13 @@ import { fromPromise } from '../LegacyRejectionTest.driver.js'
 const fixture = vi.hoisted(() => ({
   client: {},
   download: {},
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() }
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    loading: vi.fn(() => 'progress'),
+    dismiss: vi.fn()
+  }
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original()),
@@ -91,6 +97,7 @@ const Page = () => {
   usePartyPaste({ id: 'band', name: 'Northline' })
   return null
 }
+
 const paste = (text) => {
   const event = new Event('paste', { bubbles: true, cancelable: true })
   Object.defineProperty(event, 'clipboardData', {
@@ -120,13 +127,17 @@ const run = (check, wire = () => ({})) =>
       })
       queues.push(queue)
       const continued = []
-      const link = vi.fn(async ({ taskIds, linked }) => ({
-        linked: linked ? taskIds.length : 0,
-        waiting: 0,
-        missing: 0,
-        already: [],
-        restored: []
-      }))
+      const link = vi.fn(async ({ taskIds, linked }) => {
+        // As the party library counts them: only a completed task has its file.
+        const finished = taskIds.filter((id) => queue.get(id)?.status === 'completed')
+        return {
+          linked: linked ? finished.length : 0,
+          waiting: linked ? taskIds.length - finished.length : 0,
+          missing: 0,
+          already: [],
+          restored: []
+        }
+      })
       const engine = {
         resolveUrl: async (url) => url,
         downloads: () => rows(queue),
@@ -310,7 +321,7 @@ for (const [first, second] of [
       expect(result).toMatchObject({
         started: [expect.any(String)],
         existing: [],
-        link: { linked: 1 },
+        link: { waiting: 1 },
         skipped: []
       })
       expect(fixture.client['Parties.LinkMedia']).toHaveBeenCalledTimes(1)
@@ -352,6 +363,25 @@ it.live('links a post that is still downloading instead of starting it again', (
     await queue.add({ id: 'running', input: buildDownloadTaskInput('running', request, taskHost) })
     expect(await pasteAndLink(stage)).toEqual(['running'])
     expect(ids(queue)).toEqual(['running'])
+  })
+)
+
+it.live('says which pasted links are new, still queued or already saved', () =>
+  run(async ({ queue }) => {
+    const saved = 'https://x.com/northline/status/1234567890123456789'
+    await save(queue, 'saved', saved)
+    const request = { url: stage, type: 'video', format: 'another-format' }
+    await queue.add({ id: 'running', input: buildDownloadTaskInput('running', request, taskHost) })
+    paste(stage)
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.toast.success.mock.calls[0][0]).toBe(
+      'Already in the download queue. Linked to Northline.'
+    )
+    paste([stage, saved, 'https://www.reddit.com/r/music/comments/abc123/live_set/'].join('\n'))
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(2))
+    const [message, { description }] = fixture.toast.success.mock.calls[1]
+    expect(message).toBe('Downloading for Northline. Downloads: 1.')
+    expect(description).toBe('Already in the download queue: 1. Already downloaded: 1.')
   })
 )
 

@@ -65,7 +65,8 @@ const textKeys = (dictionary: TranslationObject, prefix = ""): string[] =>
 const bareInsertions = (dictionary: TranslationObject): string[] =>
   A.flatMap(R.values(dictionary), (value) => {
     if (typeof value !== "string") return bareInsertions(value);
-    const bare = /(?<!\u2068)\{\{(?:error|message|title|name|owner|file|size|received|ram|gpu)\}\}/;
+    const bare =
+      /(?<!\u2068)\{\{(?:error|message|title|names?|owner|previous|next|account|site|lists|listing|post|url|file|model|value|when|size|received|ram|gpu)\}\}/;
     return bare.test(value) ? [value] : [];
   });
 
@@ -75,7 +76,7 @@ const textValues = (dictionary: TranslationObject): string[] =>
 
 /** The other way to say "you" in languages whose texts use one of two. A text for the assistant may use it. */
 const otherAddress = {
-  de: /^(?!Hilf mir).*\b(?:du|dir|dich|dein\w*|gib|öffne|richte|versuche es|verwende|wähle)\b/isu,
+  de: /^(?!Hilf mir).*\b(?:du|dir|dich|dein\w*|gib|öffne|prüfe|richte|versuche es|verwende|wähle)\b/isu,
   zh: /您/u,
   "zh-TW": /您/u,
 };
@@ -87,10 +88,8 @@ const pluralFamilies = (english: readonly string[]): string[] =>
 /** Keys that must exist but do not, for one locale. */
 const missingKeys = (keys: readonly string[], english: readonly string[], hreflang: string): string[] => {
   const categories = new Intl.PluralRules(hreflang).resolvedOptions().pluralCategories;
-  const forms = A.flatMap(
-    // The Parties work on another branch adds these forms. Drop this filter when it has landed.
-    A.filter(pluralFamilies(english), (family) => !Str.startsWith("parties.")(family)),
-    (family) => A.map(categories, (category) => `${family}_${category}`)
+  const forms = A.flatMap(pluralFamilies(english), (family) =>
+    A.map(categories, (category) => `${family}_${category}`)
   );
   return A.difference(A.dedupe(A.appendAll(english, forms)), keys);
 };
@@ -135,9 +134,7 @@ describe("i18n models", () => {
   it.effect(
     "keeps inserted names, errors and sizes in their own reading order in Arabic",
     Effect.fnUntraced(function* () {
-      const dictionary = yield* decodeDictionary(translationResources.ar?.translation);
-      // Other work owns the Parties texts, so only the rest of the app is checked here.
-      const texts = R.filter(dictionary, (_, section) => !Str.startsWith("part")(section));
+      const texts = yield* decodeDictionary(translationResources.ar?.translation);
       expect(bareInsertions(texts)).toEqual([]);
       expect(bareInsertions({ failed: "فشل: {{error}}" })).toHaveLength(1);
     })
@@ -146,9 +143,7 @@ describe("i18n models", () => {
     "speaks to the user in one way per language",
     Effect.fnUntraced(function* () {
       for (const [code, other] of R.toEntries(otherAddress)) {
-        const dictionary = yield* decodeDictionary(translationResources[code]?.translation);
-        // Other work owns the Parties texts, so only the rest of the app is checked here.
-        const texts = R.filter(dictionary, (_, section) => !/^(?:part|curation)/u.test(section));
+        const texts = yield* decodeDictionary(translationResources[code]?.translation);
         expect({ code, texts: A.filter(textValues(texts), (text) => other.test(text)) }).toEqual({ code, texts: [] });
       }
       expect(otherAddress.de.test("Prüfe deine Eingabe")).toBe(true);

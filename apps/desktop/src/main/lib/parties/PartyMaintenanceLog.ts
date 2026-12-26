@@ -127,6 +127,7 @@ export const makeMaintenanceLog = () => {
         ...(known ?? {
           revision: 0,
           partial: true,
+          unattributed: 0,
           pending: 0,
           verified: 0,
           withheld: false,

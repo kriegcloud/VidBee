@@ -257,3 +257,51 @@ export const rowsWithIssue = ({
     });
   return [];
 };
+
+const issueOrder: ReadonlyArray<CurationIssue> = ["duplicate", "leak", "subject", "caption", "empty", "use"];
+
+/**
+ * List the reasons that block publication. A reason about images is listed exactly when `rowsWithIssue` names one.
+ *
+ * **Example** (Check that a review can be published)
+ *
+ * ```ts
+ * import { blockingIssues } from "./PartyCurationRules.model.js"
+ * export const ready = (review: Parameters<typeof blockingIssues>[0]) => blockingIssues(review).length === 0
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const blockingIssues = ({
+  rows,
+  trigger,
+  use,
+}: Pick<Dashboard, "rows" | "trigger" | "use">): ReadonlyArray<CurationIssue> =>
+  A.filter(issueOrder, (issue) => {
+    if (issue === "empty") return trainingRows(rows).length === 0;
+    if (issue === "use") return Str.trim(use) === "";
+    return rowsWithIssue({ rows, trigger, issue }).length > 0;
+  });
+
+/**
+ * Tell a changed library from one bad file after a `changed` failure of a preview. With the same version, only the
+ * file of that preview is gone, unreadable or different, so a quality check can go on without it.
+ *
+ * **Example** (Decide whether a quality check must read the review again)
+ *
+ * ```ts
+ * import { sameLibraryVersion } from "./PartyCurationRules.model.js"
+ * export const outdated = (versions: Parameters<typeof sameLibraryVersion>[0]) => !sameLibraryVersion(versions)
+ * ```
+ *
+ * @category predicates
+ * @since 0.0.0
+ */
+export const sameLibraryVersion = ({
+  checked,
+  current,
+}: {
+  readonly checked: Pick<Dashboard, "generation" | "revision">;
+  readonly current: Pick<Dashboard, "generation" | "revision">;
+}): boolean => checked.generation === current.generation && checked.revision === current.revision;

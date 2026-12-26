@@ -1,0 +1,209 @@
+// @vitest-environment happy-dom
+import { it } from '@effect/vitest'
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, vi } from 'vitest'
+import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
+import {
+  failureCode,
+  usePartyPages,
+  usePartyPoll,
+  usePartyQuery,
+  usePartyRetained,
+  usePartySearchField
+} from '../../src/renderer/src/pages/parties/PartyQueries.js'
+import { FailureCode } from '../../src/shared/Parties.model.js'
+
+vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({ partyClient: vi.fn() }))
+
+let root
+let host
+let current
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  host = document.createElement('div')
+  root = createRoot(host)
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  vi.useRealTimers()
+  globalThis.IS_REACT_ACT_ENVIRONMENT = false
+})
+/** Render one hook. Its latest answer is in `current`. */
+const show = (useHook) => {
+  const Probe = () => {
+    current = useHook()
+    return null
+  }
+  return (input) => act(async () => root.render(createElement(Probe, input)))
+}
+const page = (rows, next = null, revision = 1) => ({
+  rows,
+  next,
+  revision,
+  total: 9,
+  partial: false
+})
+
+for (const [code, kept] of [
+  ['unavailable', true],
+  ['staleCursor', true],
+  ['cancelled', true],
+  ['space', true],
+  ['missing', false],
+  ['changed', false],
+  ['conflict', false],
+  ['invalid', false],
+  ['recovery', false],
+  ['cleanup', false],
+  ['newer', false],
+  ['unwritten', false],
+  ['nameInUse', false]
+]) {
+  it(`${kept ? 'keeps' : 'drops'} loaded data after ${code}`, async () => {
+    const load = vi.fn().mockResolvedValueOnce('first').mockRejectedValueOnce({ code })
+    let revision = 1
+    let scope = 'a'
+    const render = show(() => usePartyQuery(scope, revision, load))
+    await render()
+    expect(current.data).toBe('first')
+    revision = 2
+    await render()
+    expect(current).toMatchObject({ error: code, loading: false })
+    expect(current.data).toBe(kept ? 'first' : undefined)
+    // Another record never inherits data.
+    load.mockRejectedValueOnce({ code })
+    scope = 'b'
+    await render()
+    expect(current.data).toBeUndefined()
+  })
+}
+
+it('undoes the depth of a failed next page and never reuses its cursor', async () => {
+  const load = vi.fn(async (cursor) => (cursor ? page(['c'], null) : page(['a', 'b'], 'cursor-1')))
+  let revision = 1
+  const render = show(() => usePartyPages('list', revision, load))
+  await render()
+  load.mockRejectedValueOnce({ code: 'unavailable' })
+  await act(async () => current.more())
+  expect(load.mock.calls).toEqual([[], ['cursor-1']])
+  expect(current.data.rows).toEqual(['a', 'b'])
+  expect(current.error).toBe('unavailable')
+
+  // Retry reads the depth that was loaded, not the page that failed.
+  load.mockClear()
+  load.mockResolvedValueOnce(page(['a', 'b'], 'cursor-2'))
+  await act(async () => current.retry())
+  expect(load.mock.calls).toEqual([[]])
+  expect(current.error).toBeUndefined()
+
+  load.mockClear()
+  await act(async () => current.more())
+  expect(load.mock.calls).toEqual([['cursor-2']])
+  expect(current.data.rows).toEqual(['a', 'b', 'c'])
+
+  // A new revision reads both pages again from the start.
+  load.mockClear()
+  load.mockImplementation(async (cursor) =>
+    cursor ? page(['z'], null, 2) : page(['x', 'y'], 'cursor-3', 2)
+  )
+  revision = 2
+  await render()
+  expect(load.mock.calls).toEqual([[], ['cursor-3']])
+  expect(current.data.rows).toEqual(['x', 'y', 'z'])
+})
+
+it('waits longer after each failed poll and returns to the normal pace', async () => {
+  vi.useFakeTimers()
+  const load = vi.fn().mockResolvedValueOnce({ running: true })
+  await show(() => {
+    const query = usePartyQuery('job', 1, load)
+    usePartyPoll(query, query.data?.running, 1000)
+    return query
+  })()
+  const after = async (ms, calls) => {
+    await act(async () => vi.advanceTimersByTimeAsync(ms))
+    expect(load).toHaveBeenCalledTimes(calls)
+  }
+  await after(0, 1)
+  load.mockRejectedValue({ code: 'missing' })
+  await after(999, 1)
+  await after(1, 2)
+  // These failures drop the data, and polling goes on all the same.
+  expect(current.data).toBeUndefined()
+  await after(1999, 2)
+  await after(1, 3)
+  await after(3999, 3)
+  await after(1, 4)
+  for (const calls of [5, 6, 7, 8]) {
+    await after(30_000, calls)
+  }
+  load.mockResolvedValueOnce({ running: true }).mockResolvedValueOnce({ running: false })
+  await after(30_000, 9)
+  await after(1000, 10)
+  await after(120_000, 10)
+})
+
+it('holds rows for the same group only and never holds an empty list', async () => {
+  const answers = { one: page(['a']), empty: page([]) }
+  let scope = 'one'
+  let group = 'party'
+  const load = vi.fn(() =>
+    answers[scope] ? Promise.resolve(answers[scope]) : new Promise(() => {})
+  )
+  const render = show(() => usePartyRetained(usePartyQuery(scope, 1, load), group))
+  await render()
+  expect(current).toMatchObject({ held: false, data: { rows: ['a'] } })
+  scope = 'two'
+  await render()
+  expect(current).toMatchObject({ held: true, loading: true, data: { rows: ['a'] } })
+  scope = 'other-party'
+  group = 'other'
+  await render()
+  expect(current).toMatchObject({ held: false, data: undefined })
+  scope = 'empty'
+  await render()
+  scope = 'three'
+  await render()
+  expect(current).toMatchObject({ held: false, data: undefined })
+})
+
+it('settles on the last typed text, or at once on Enter', async () => {
+  vi.useFakeTimers()
+  let typed = ''
+  const render = show(() => usePartySearchField(typed))
+  const type = async (text, ms) => {
+    typed = text
+    await render()
+    await act(async () => vi.advanceTimersByTimeAsync(ms))
+  }
+  const press = (key, isComposing = false) =>
+    act(async () => current.onKeyDown({ key, nativeEvent: { isComposing } }))
+  await render()
+  await type('a', 100)
+  await type('ab', 249)
+  expect(current.search).toBe('')
+  await act(async () => vi.advanceTimersByTimeAsync(1))
+  expect(current.search).toBe('ab')
+  await type('abc', 10)
+  await press('b')
+  await press('Enter', true)
+  expect(current.search).toBe('ab')
+  await press('Enter')
+  expect(current.search).toBe('abc')
+  // The timer of an older text never replaces a newer one.
+  await type('abcd', 200)
+  await type('abcde', 100)
+  await press('Enter')
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  expect(current.search).toBe('abcde')
+  await type('', 0)
+  expect(current.search).toBe('')
+})
+
+it('shows every failure of the library with a text of its own', () => {
+  for (const code of FailureCode.literals) {
+    expect(failureCode({ code })).toBe(code)
+    expect(en.parties).toHaveProperty(`error_${code}`)
+  }
+})

@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 15;
+export const schemaVersion = 17;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -255,7 +255,8 @@ const countedPages = [
 
 // A file whose member key the listing has since dropped no longer stands for a
 // current member. A file with no key, or with a key no listing has named, may
-// be any member and counts as before. Two files of one listed member count once.
+// be any member. Files with the same key or the same content count once, as in
+// PartyHealth, and a post never has more saved files than its listing names.
 /**
  * Refresh only affected mapped posts. A split can distribute members between accounts while leaving unsupported posts unresolved. Files of a withdrawn member do not count toward coverage.
  *
@@ -277,8 +278,9 @@ export const rebuildMapped = [
   `WITH held AS (
     SELECT c.party_id,CASE WHEN scope.all_accounts THEN '' ELSE r.account_id END AS scope_id,
       d.id,m.expected,o.id occurrence_id,o.available=1 AND q.item_id IS NULL live,
-      o.available=0 AND q.item_id IS NULL offline,max(l.listed) listed,
-      min(CASE WHEN l.listed=1 THEN s.member END) member
+      o.available=0 AND q.item_id IS NULL AND max(l.listed) IS NOT 0 offline,o.item_id,
+      min(CASE WHEN l.listed=1 THEN '0:'||s.member WHEN l.listed=0 THEN NULL
+        WHEN s.member<>'' THEN '1:'||s.member ELSE '2:'||o.item_id END) own
     FROM dirty_map d CROSS JOIN mapped_post m ON m.id=d.id
       CROSS JOIN mapped_account r ON r.mapped_id=d.id
       CROSS JOIN claim c ON c.account_id=r.account_id
@@ -288,12 +290,14 @@ export const rebuildMapped = [
       LEFT JOIN occurrence o ON o.id=s.occurrence_id LEFT JOIN quarantine q ON q.item_id=o.item_id
       LEFT JOIN mapped_member l ON l.mapped_id=d.id AND l.member=s.member
     GROUP BY c.party_id,scope_id,d.id,o.id
+  ), files AS (
+    SELECT *,min(own) OVER (PARTITION BY party_id,scope_id,id,item_id) best FROM held
   ), counts AS (
     SELECT party_id,scope_id,id,expected,
-      count(DISTINCT CASE WHEN live AND listed=1 THEN member END)
-        +count(CASE WHEN live AND listed IS NULL THEN 1 END) saved,
-      max(offline AND listed IS NOT 0) offline
-    FROM held GROUP BY party_id,scope_id,id
+      min(count(DISTINCT CASE WHEN live THEN CASE WHEN substr(best,1,1)<substr(own,1,1) THEN best ELSE own END END),
+        coalesce(nullif(expected,0),9e9)) saved,
+      max(offline) offline
+    FROM files GROUP BY party_id,scope_id,id
   )
   ${pageCoverage}`,
   "DELETE FROM dirty_map",
@@ -821,4 +825,72 @@ export const fifteenthSchema: ReadonlyArray<string> = [
   "ALTER TABLE account ADD COLUMN standing TEXT NOT NULL DEFAULT 'live' CHECK(standing IN ('live','historical'))",
   ...graphSchema,
   "PRAGMA user_version=15",
+];
+
+/**
+ * Keep every cause of incomplete evidence with the account it belongs to, and count the saved records that name no
+ * account. A complete scan replaces both. `unreadable` separates a report whose details could not be read from one
+ * that left files out. Reports kept by earlier versions do not say which of the two applies. `forgotten_file` counts
+ * the ignored files of each download, so that one of them is not missed once it also leaves the disk. It names no path.
+ *
+ * **Example** (Check the terminal version of migration 16)
+ * ```ts
+ * import { sixteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = sixteenthSchema.at(-1) === "PRAGMA user_version=16"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const sixteenthSchema: ReadonlyArray<string> = [
+  `CREATE TABLE account_gap (
+    account_id TEXT NOT NULL REFERENCES account ON DELETE CASCADE,
+    cause TEXT NOT NULL CHECK(cause IN ('map','files')), listing TEXT NOT NULL, reference TEXT NOT NULL,
+    PRIMARY KEY(account_id,cause,listing,reference)
+  ) STRICT`,
+  `CREATE TABLE forgotten_file (
+    task_id TEXT NOT NULL, sha TEXT NOT NULL REFERENCES ignored ON DELETE CASCADE,
+    files INTEGER NOT NULL, PRIMARY KEY(task_id,sha)
+  ) STRICT`,
+  "CREATE INDEX forgotten_content ON forgotten_file(sha)",
+  // Lets a count for one party skip the files on disk without reading each of their rows.
+  "CREATE INDEX occurrence_gone ON occurrence(id,item_id) WHERE available=0",
+  "ALTER TABLE library ADD COLUMN unattributed INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE pending_gap ADD COLUMN unreadable INTEGER NOT NULL DEFAULT 1",
+  // Post details that could not be written into a saved file leave nothing missing in the library.
+  `DELETE FROM pending_gap WHERE EXISTS(SELECT 1 FROM promoted_member k JOIN social_member m USING(occurrence_id)
+    WHERE k.task_id=pending_gap.task_id AND m.embedding='failed')`,
+  "PRAGMA user_version=16",
+];
+
+/**
+ * Let an appearance answer be replaced. An upsert overrides `OR IGNORE` inside its triggers, so the second mark for the
+ * same item failed the whole change. The trigger now marks each item once and names the conflict rule itself. No other
+ * trigger that marks items runs from the update of an upsert. Posts with several saved files are counted again, because
+ * earlier versions counted each copy of a file. A former account that gets its name back also keeps note of the account
+ * and the posts it took over, so that undo returns them.
+ *
+ * **Example** (Check the terminal version of migration 17)
+ * ```ts
+ * import { seventeenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = seventeenthSchema.at(-1) === "PRAGMA user_version=17"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const seventeenthSchema: ReadonlyArray<string> = [
+  "DROP TRIGGER dirty_appearance_UPDATE",
+  `CREATE TRIGGER dirty_appearance_UPDATE UPDATE ON appearance BEGIN
+    INSERT INTO dirty SELECT OLD.item_id UNION SELECT NEW.item_id ON CONFLICT DO NOTHING; END`,
+  "INSERT OR IGNORE INTO dirty_map SELECT mapped_id FROM mapped_page WHERE saved>1",
+  `CREATE TABLE correction_name (
+    correction_id TEXT NOT NULL REFERENCES correction ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES account, version INTEGER NOT NULL,
+    PRIMARY KEY(correction_id,account_id)
+  ) STRICT`,
+  `CREATE TABLE correction_post (
+    correction_id TEXT NOT NULL REFERENCES correction ON DELETE CASCADE,
+    mapped_id TEXT NOT NULL REFERENCES mapped_post ON DELETE CASCADE,
+    before_id TEXT NOT NULL REFERENCES account, PRIMARY KEY(correction_id,mapped_id)
+  ) STRICT`,
+  "PRAGMA user_version=17",
 ];

@@ -25,7 +25,13 @@ import { fromPromise } from '../LegacyRejectionTest.driver.js'
 const fixture = vi.hoisted(() => ({
   client: {},
   download: {},
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() }
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    loading: vi.fn(() => 'progress'),
+    dismiss: vi.fn()
+  }
 }))
 vi.mock('sonner', () => ({ toast: fixture.toast }))
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
@@ -39,14 +45,6 @@ vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
 }))
 vi.mock('../../src/renderer/src/components/download/DownloadDialog.js', () => ({
   DownloadDialog: () => null
-}))
-vi.mock('../../src/renderer/src/lib/batch-profile-mapping.js', () => ({
-  profileMapBusy: () => false,
-  profileMapQueue: {},
-  useProfileMapQueue: () => undefined
-}))
-vi.mock('../../src/renderer/src/lib/map-auto-download.js', () => ({
-  useMapAutoDownload: () => false
 }))
 vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
   ZoomPanImage: () => null
@@ -87,10 +85,13 @@ const app = (check) =>
           kind: 'person',
           accounts: 0,
           items: 0,
+          waiting: 0,
           cover: null,
           unavailable: 0,
+          withheld: 0,
           excluded: 0,
-          uncertain: 0
+          uncertain: 0,
+          gaps: []
         }),
         'Parties.Find': async () => page([]),
         'Parties.Profiles': async () => page([]),
@@ -181,6 +182,23 @@ it.live('opens the account dialog during the same visit', () =>
     paste(`${post}\n${profile}`)
     await wait(() => expect(dialog()).toBeTruthy())
     expect(state(router)).toEqual({ path: '/parties/a', link: profile, dialog: true })
+  })
+)
+
+it.live('carries every pasted profile to the account dialog', () =>
+  app(async ({ router }) => {
+    const second = 'https://www.instagram.com/southline/'
+    fixture.client['Parties.AddLinks'].mockImplementationOnce(async ({ urls }) => ({
+      started: [],
+      existing: [],
+      link: { linked: 0, waiting: 0, missing: 0, already: [], restored: [] },
+      skipped: urls.map((url) => ({ url, reason: 'profile', message: null }))
+    }))
+    paste(`${profile}\n${second}`)
+    await wait(() => expect(dialog()?.querySelector('textarea')).toBeTruthy())
+    expect(dialog().querySelector('textarea').value).toBe(`${profile}\n${second}`)
+    expect(state(router).link).toBe(`${profile}\n${second}`)
+    expect(fixture.toast.dismiss).toHaveBeenCalledExactlyOnceWith('progress')
   })
 )
 

@@ -141,6 +141,7 @@ interface TranscriptVideoJsPlayerProps {
   onAspectRatio?: (ratio: number) => void
   onControlsReady?: (controls: MediaControls) => void
   onEnded?: () => void
+  /** Called with true when the file itself cannot be played, so that a caller can show its own notice, and with false after that. */
   onPlaybackFailed?: (failed: boolean) => void
   onPlaybackRate?: (rate: number) => void
   onPlaying?: (playing: boolean) => void
@@ -524,6 +525,23 @@ function MediaEndedBridge({ onEnded }: { onEnded: () => void }): ReactNode {
 }
 
 /**
+ * End picture-in-picture together with the player that owns it. The browser would keep the last frame on top.
+ */
+function PictureInPictureBridge(): ReactNode {
+  const media = useMedia()
+  useLayoutEffect(
+    () => () => {
+      if (media && document.pictureInPictureElement === (media as HTMLVideoElement)) {
+        // It can end on its own before this call. Then there is nothing left to do.
+        document.exitPictureInPicture().catch(() => undefined)
+      }
+    },
+    [media]
+  )
+  return null
+}
+
+/**
  * Push play/pause onto the transcript host from the audio element.
  */
 function AudioControlsBridge({
@@ -591,7 +609,9 @@ export function TranscriptVideoJsPlayer({
   volumeState = DEFAULT_MEDIA_VOLUME
 }: TranscriptVideoJsPlayerProps): ReactNode {
   const { t } = useTranslation()
-  const [playbackError, setPlaybackError] = useState<string | null>(null)
+  // Both name the file that failed, so the next file never starts with the failure of the one before it.
+  const [playbackFailure, setPlaybackFailure] = useState<string | null>(null)
+  const [sourceFailure, setSourceFailure] = useState<string | null>(null)
   const [playbackAttempt, setPlaybackAttempt] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [videoAspect, setVideoAspect] = useState(DEFAULT_VIDEO_ASPECT_RATIO)
@@ -604,7 +624,8 @@ export function TranscriptVideoJsPlayer({
   )
   const frameVariant = isAudio ? 'audio' : 'video'
   useEffect(() => {
-    setPlaybackError(null)
+    setPlaybackFailure(null)
+    setSourceFailure(null)
     setPlaying(false)
     setVideoAspect(DEFAULT_VIDEO_ASPECT_RATIO)
     setPlaybackAttempt(0)
@@ -612,16 +633,13 @@ export function TranscriptVideoJsPlayer({
       return
     }
   }, [src])
-  useEffect(() => {
-    onPlaybackFailed?.(playbackError !== null)
-  }, [onPlaybackFailed, playbackError])
   const captions = captionsSrc ? (
     <track kind="captions" label={t('transcript.title')} src={captionsSrc} />
   ) : null
   const mimeType = src ? mediaMimeType(src) : undefined
-  // The media element fires no error event when its only source cannot load.
+  // A file that cannot be read fails on its source element. That event does not bubble and leaves no media error.
   const mediaSource = src ? (
-    <source onError={() => setPlaybackError('media-source-error')} src={src} type={mimeType} />
+    <source onError={() => setSourceFailure(src)} src={src} type={mimeType} />
   ) : null
   const failedTitle = isAudio
     ? t('transcript.player.failedAudioTitle')
@@ -633,7 +651,8 @@ export function TranscriptVideoJsPlayer({
         prepareError
           ? onRetryPrepare
           : () => {
-              setPlaybackError(null)
+              setPlaybackFailure(null)
+              setSourceFailure(null)
               setPlaybackAttempt((current) => current + 1)
             }
       }
@@ -650,7 +669,15 @@ export function TranscriptVideoJsPlayer({
     },
     [onPlaying]
   )
-  const showFailure = chrome === 'full' && playbackError
+  const handlePlaybackError = useCallback(
+    (message: string | null) => setPlaybackFailure(message ? src : null),
+    [src]
+  )
+  const failed = Boolean(src) && (sourceFailure === src || playbackFailure === src)
+  useEffect(() => {
+    onPlaybackFailed?.(failed)
+  }, [failed, onPlaybackFailed])
+  const showFailure = chrome === 'full' && failed
   if (!src) {
     return (
       <TranscriptPlayerFrame aspectRatio={videoAspect} chrome={chrome} variant={frameVariant}>
@@ -698,7 +725,7 @@ export function TranscriptVideoJsPlayer({
             }
           </PersistentMedia>
           <AudioClockBridge onSeekReady={onSeekReady} onTime={onTime} />
-          <AudioErrorBridge onError={setPlaybackError} />
+          <AudioErrorBridge onError={handlePlaybackError} />
           <AudioPlayingBridge onPlaying={handlePlaying} />
           {onEnded ? <MediaEndedBridge onEnded={onEnded} /> : null}
           {onControlsReady ? <AudioControlsBridge onControlsReady={onControlsReady} /> : null}
@@ -733,8 +760,9 @@ export function TranscriptVideoJsPlayer({
         </PersistentMedia>
         <VideoAspectBridge onAspectRatio={handleAspectRatio} />
         <VideoClockBridge onSeekReady={onSeekReady} onTime={onTime} />
-        <VideoErrorBridge onError={setPlaybackError} />
+        <VideoErrorBridge onError={handlePlaybackError} />
         <VideoPlayingBridge onPlaying={handlePlaying} />
+        <PictureInPictureBridge />
         {onEnded ? <MediaEndedBridge onEnded={onEnded} /> : null}
         {onControlsReady ? <VideoControlsBridge onControlsReady={onControlsReady} /> : null}
         {onPlaybackRate ? (

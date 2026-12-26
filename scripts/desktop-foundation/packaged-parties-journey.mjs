@@ -356,7 +356,7 @@ function verification(owned, fixture, name) {
 }
 
 const headingCounts = (u, count) =>
-  u.expectText('.party-heading', fill(p[count === 1 ? 'itemCount_one' : 'itemCount_other'], { count }))
+  u.expectText('.party-heading', fill(p[count === 1 ? 'inLibrary_one' : 'inLibrary_other'], { count }))
 
 async function refresh(u) {
   await u.cdp.send('Page.bringToFront')
@@ -610,7 +610,7 @@ async function forgetting(u, other, owned, fixture) {
   const fresh = await fs.readFile(snapshot)
   await fs.writeFile(snapshot, older)
   try {
-    await restore(u, p.error_recovery)
+    await restore(u, p.error_backup)
   } finally {
     await fs.writeFile(snapshot, fresh)
   }
@@ -759,7 +759,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
     [posts.stage, p.coverage_saved, saved(2)],
     [posts.video, p.coverage_saved, saved(1)],
     [posts.recap, p.coverage_saved, saved(1)],
-    [posts.missing, p.coverage_missing, saved(0, 1)]
+    [posts.missing, p.coverage_missing, p.planDownload + saved(0, 1)]
   ])
   await u.screenshot('mapped')
   observer.check(await observer.read())
@@ -903,10 +903,10 @@ async function negativeJourney(u, observer, owned) {
   await headingCounts(u, 1)
   await refresh(u)
   await galleryNames(u, [names.a])
-  await u.expectText(page, p.partial)
-  assert.equal((await u.text(page)).split(p.partial).length - 1, 1, 'Repeated partial library notice')
+  await u.expectText('.party-gaps', l.partyHealth.title)
+  assert.equal(await u.count(null, '.party-gaps'), 1, 'Repeated notice for an unfinished account')
   await tab(u, p.mapped)
-  await mappedRows(u, [['Stage42', p.coverage_partial, l.download.downloadBtn + saved(1, 2)]])
+  await mappedRows(u, [['Stage42', p.coverage_partial, p.planDownload + saved(1, 2)]])
   await u.screenshot('incomplete-map')
   assert.deepEqual(queue(owned), prior)
   observer.check(await observer.read())
@@ -1111,7 +1111,7 @@ async function localizedJourney(u, observer, owned) {
   await checkLayout()
   await link(u, { paste: accounts.x }, locale)
   await u.expectText('.party-heading', fill(copy.accountCount_one, { count: 1 }))
-  await u.expectText('.party-heading', fill(copy.itemCount_other, { count: 3 }))
+  await u.expectText('.party-heading', fill(copy.inLibrary_other, { count: 3 }))
   await galleryNames(u, members)
   await tabTo('.party-tabs button:nth-child(2)')
   await u.key('Enter', 13)

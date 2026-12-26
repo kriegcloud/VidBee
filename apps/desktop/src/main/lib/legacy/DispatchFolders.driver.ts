@@ -1,4 +1,4 @@
-import type { Executor, TaskInput } from '@vidbee/task-queue-legacy'
+import { type Executor, type TaskInput, virtualError } from '@vidbee/task-queue-legacy'
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 
@@ -92,3 +92,32 @@ export const noteDispatch = (context: Context, routed: Context): Context => {
         }
       }
 }
+
+/** Run each task in the folder that it has now. A task whose folder is gone fails before it creates it. */
+export const runInFolder = (
+  executor: Executor,
+  route: (context: Context) => Context,
+  gone: (routed: Context) => string | undefined
+): Executor => ({
+  run: (context, events) => {
+    const routed = route(context)
+    const folder = gone(routed)
+    if (folder === undefined) {
+      return executor.run(noteDispatch(context, routed), events)
+    }
+    const message = `The folder '${folder}' is missing. Connect its drive or create the folder again, then retry.`
+    events.onFinish({
+      taskId: context.taskId,
+      attemptId: context.attemptId,
+      result: {
+        type: 'error',
+        error: virtualError('permission-denied', message),
+        exitCode: null
+      },
+      closedAt: Date.now(),
+      stdoutTail: '',
+      stderrTail: message
+    })
+    return { cancel: async () => undefined, pause: async () => undefined }
+  }
+})

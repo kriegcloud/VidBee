@@ -141,7 +141,8 @@ it.live(
           playback,
           reading,
           sonner,
-          library
+          library,
+          downloads
         ] = yield* fromPromise(() =>
           Promise.all([
             import('../../src/renderer/src/lib/ipc.js'),
@@ -155,6 +156,7 @@ it.live(
             import('../../src/renderer/src/store/transcript-reading.js'),
             import('sonner'),
             import('../../src/renderer/src/store/transcript-map.atom.js'),
+            import('../../src/renderer/src/store/downloads.js'),
             import('../../src/renderer/src/i18n.js')
           ])
         )
@@ -222,6 +224,23 @@ it.live(
           .request('Transcript.GetPartials', 1)
           .reply(completion({ value: partial('Current B partial') }))
         yield* until(() => caption() === 'Current B partial')
+        const linkButton = () => host.querySelector(`[aria-label="${en.partyMedia.link}"]`)
+        const setStatus = (status) =>
+          store.set(downloads.updateDownloadAtom, { id: 'b', changes: { status } })
+        expect(linkButton()).not.toBeNull()
+        store.set(downloads.addDownloadAtom, {
+          id: 'b',
+          url: 'https://example.com/b',
+          title: 'B',
+          type: 'video',
+          status: 'cancelled',
+          createdAt: 1
+        })
+        yield* until(() => linkButton() === null)
+        setStatus('downloading')
+        yield* until(() => linkButton() !== null)
+        setStatus('error')
+        yield* until(() => linkButton() === null)
         // Answers for the download before come late. They must not change the page of this one.
         world
           .request('Transcript.GetPartials')

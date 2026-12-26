@@ -1,8 +1,14 @@
+import * as A from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import { dual } from "effect/Function";
+import * as P from "effect/Predicate";
 import * as Scheduler from "effect/Scheduler";
 import * as S from "effect/Schema";
+import * as Str from "effect/String";
 import * as Client from "effect/sql/SqlClient";
+import { SqlError } from "effect/sql/SqlError";
 import { PartyFailure } from "../../../shared/Parties.model.js";
 import {
   eighthSchema,
@@ -18,7 +24,9 @@ import {
   rebuildMapped,
   schemaVersion,
   secondSchema,
+  seventeenthSchema,
   seventhSchema,
+  sixteenthSchema,
   sixthSchema,
   tenthSchema,
   thirdSchema,
@@ -41,6 +49,112 @@ import type { FailureCode } from "../../../shared/Parties.model.js";
  * @since 0.0.0
  */
 export const fail = (code: FailureCode) => Effect.fail(PartyFailure.make({ code }));
+
+// Failures whose detail is in the log already, so that no later handler of the same failure logs it again.
+const logged = new WeakSet<PartyFailure>();
+// Quoted text can be a value, and a slash can belong to a path.
+const quoted = /["'`\u201c\u2018\n]/;
+const slash = /[/\\]/;
+// What the file system and SQLite answer when a drive or the quota on it is full.
+const fullDisk = ["ENOSPC", "EDQUOT", "SQLITE_FULL"];
+
+/**
+ * What the log may say about an error: its code and, when it cannot hold a name or a path, its own message.
+ * Messages of the operating system name files, and those of a schema or a parser quote the value.
+ *
+ * **Example** (Describe a file that is gone without its path)
+ *
+ * ```ts
+ * import { failureDetail } from "./PartyStore.js"
+ * const gone = Object.assign(new Error("ENOENT: no such file, open '/music/one.flac'"), { code: "ENOENT" })
+ * console.assert(failureDetail(gone).code === "ENOENT" && failureDetail(gone).message === undefined)
+ * ```
+ *
+ * @category errors
+ * @since 0.0.0
+ */
+export const failureDetail = (error: unknown): { readonly code: string; readonly message?: string } => {
+  if (S.is(PartyFailure)(error)) return { code: error.code };
+  const cause = S.is(SqlError)(error) ? error.reason.cause : error;
+  if (!P.isError(cause)) return { code: "UnknownError" };
+  const { message, name } = cause;
+  if (P.hasProperty(cause, "code") && P.isString(cause.code)) {
+    const { code } = cause;
+    // A failed constraint quotes the schema. Other statement errors can quote what was searched for.
+    const safe =
+      Str.startsWith("SQLITE_CONSTRAINT")(code) || (Str.startsWith("SQLITE_")(code) && !quoted.test(message));
+    return safe && !slash.test(message) ? { code, message } : { code };
+  }
+  // The engine quotes program text, such as the name of a missing property.
+  const engine = name === "TypeError" || name === "RangeError" || name === "ReferenceError";
+  return S.isSchemaError(cause) || message === "" || slash.test(message) || (!engine && quoted.test(message))
+    ? { code: name }
+    : { code: name, message };
+};
+
+/**
+ * Turn an error that the library did not expect into its public code, and log the detail that the code leaves out.
+ * An answer that the library gave itself passes unchanged and unlogged.
+ *
+ * **Example** (Keep the reason of a failed file operation in the log)
+ *
+ * ```ts
+ * import { failUnexpected } from "./PartyStore.js"
+ * import type * as Cause from "effect/Cause"
+ * import * as Effect from "effect/Effect"
+ * export const guarded = (cover: Effect.Effect<string, Cause.UnknownError>) =>
+ *   Effect.catch(cover, failUnexpected("A cover could not be read"))
+ * ```
+ *
+ * @category errors
+ * @since 0.0.0
+ */
+export const failUnexpected: {
+  (message: string): (error: unknown) => Effect.Effect<never, PartyFailure>;
+  (error: unknown, message: string): Effect.Effect<never, PartyFailure>;
+} = dual(
+  2,
+  (error: unknown, message: string): Effect.Effect<never, PartyFailure> =>
+    Effect.suspend(() => {
+      if (S.is(PartyFailure)(error)) return Effect.fail(error);
+      const detail = failureDetail(error);
+      const failure = PartyFailure.make({ code: A.contains(fullDisk, detail.code) ? "space" : "unavailable" });
+      logged.add(failure);
+      return Effect.andThen(Effect.logWarning(message, detail), Effect.fail(failure));
+    })
+);
+
+/**
+ * Log the end of work that answers nobody. Interruptions, expected answers of the library and failures that are in the
+ * log already are left out.
+ *
+ * **Example** (Watch a background job)
+ *
+ * ```ts
+ * import { logFailure } from "./PartyStore.js"
+ * import type { PartyFailure } from "../../../shared/Parties.model.js"
+ * import * as Effect from "effect/Effect"
+ * export const watched = (job: Effect.Effect<void, PartyFailure>) =>
+ *   Effect.tapCause(job, logFailure("The cover job stopped"))
+ * ```
+ *
+ * @category errors
+ * @since 0.0.0
+ */
+export const logFailure: {
+  (message: string): (cause: Cause.Cause<unknown>) => Effect.Effect<void>;
+  (cause: Cause.Cause<unknown>, message: string): Effect.Effect<void>;
+} = dual(
+  2,
+  (cause: Cause.Cause<unknown>, message: string): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      if (Cause.hasInterrupts(cause)) return Effect.void;
+      const error = Cause.squash(cause);
+      if (S.is(PartyFailure)(error) && (error.code !== "unavailable" || logged.has(error))) return Effect.void;
+      return Effect.logWarning(message, failureDetail(error));
+    })
+);
+
 /**
  * Generate a non-reusable UUID for a new library identity or opaque selection.
  *
@@ -71,6 +185,7 @@ export const key = () => SecureRandom.uuidV4Unsafe();
  * @since 0.0.0
  */
 export const TextId = S.Struct({ id: S.String });
+const statementFailed = "A library statement failed";
 const NumberRow = S.Struct({ n: S.Int });
 const Check = S.Struct({ quick_check: S.String });
 const Metadata = S.Struct({
@@ -105,15 +220,11 @@ export type Metadata = typeof Metadata.Type;
 export const makeStore = Effect.fnUntraced(function* () {
   const sql = yield* Client.SqlClient;
   const exec = (text: string, ...args: ReadonlyArray<unknown>) =>
-    sql.unsafe(text, args).pipe(
-      Effect.asVoid,
-      Effect.mapError(() => PartyFailure.make({ code: "unavailable" }))
-    );
+    sql.unsafe(text, args).pipe(Effect.asVoid, Effect.catch(failUnexpected(statementFailed)));
   const rows = <A extends S.Constraint>(schema: A, text: string, ...args: ReadonlyArray<unknown>) =>
-    sql.unsafe(text, args).pipe(
-      Effect.flatMap(S.decodeUnknownEffect(S.Array(schema))),
-      Effect.mapError(() => PartyFailure.make({ code: "unavailable" }))
-    );
+    sql
+      .unsafe(text, args)
+      .pipe(Effect.flatMap(S.decodeUnknownEffect(S.Array(schema))), Effect.catch(failUnexpected(statementFailed)));
   const first = <A extends S.Constraint>(schema: A, text: string, ...args: ReadonlyArray<unknown>) =>
     rows(schema, text, ...args).pipe(Effect.map((values) => values[0]));
   const one = <A extends S.Constraint>(schema: A, text: string, ...args: ReadonlyArray<unknown>) =>
@@ -146,11 +257,13 @@ export const makeStore = Effect.fnUntraced(function* () {
     return { revision };
   });
   const transact = <A, E>(mode: "BEGIN" | "BEGIN IMMEDIATE", body: Effect.Effect<A, E>) =>
-    sql.withTransaction(body).pipe(
-      Effect.provideService(Client.BeginTransaction, mode),
-      Effect.provideService(Scheduler.PreventSchedulerYield, true),
-      Effect.mapError((e) => (S.is(PartyFailure)(e) ? e : PartyFailure.make({ code: "unavailable" })))
-    );
+    sql
+      .withTransaction(body)
+      .pipe(
+        Effect.provideService(Client.BeginTransaction, mode),
+        Effect.provideService(Scheduler.PreventSchedulerYield, true),
+        Effect.catch(failUnexpected("A library transaction failed"))
+      );
   const read = <A, E>(body: Effect.Effect<A, E>) => transact("BEGIN", body);
   const write = <A, E>(body: Effect.Effect<A, E>) => transact("BEGIN IMMEDIATE", body);
   const validate = Effect.fnUntraced(function* () {
@@ -182,12 +295,15 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 12 ? twelfthSchema : []),
         ...(current < 13 ? thirteenthSchema : []),
         ...(current < 14 ? fourteenthSchema : []),
-        ...fifteenthSchema,
+        ...(current < 15 ? fifteenthSchema : []),
+        ...(current < 16 ? sixteenthSchema : []),
+        ...seventeenthSchema,
       ];
       yield* write(
         Effect.gen(function* () {
           for (const statement of statements) yield* exec(statement);
-          if ((yield* number("SELECT EXISTS(SELECT 1 FROM dirty) n")) === 1) yield* advance();
+          if ((yield* number("SELECT EXISTS(SELECT 1 FROM dirty UNION ALL SELECT 1 FROM dirty_map) n")) === 1)
+            yield* advance();
         })
       );
     }

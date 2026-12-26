@@ -786,3 +786,148 @@ for (const component of ["TranscriptVideoJsPlayer", "TranscriptPlaybackHost", "T
     same(port, expected);
   });
 }
+
+// An earlier test in this file puts another window and stubs in the globals.
+const browserGlobals = {
+  HTMLElement,
+  cancelAnimationFrame,
+  document,
+  getComputedStyle,
+  requestAnimationFrame,
+  window,
+};
+const mountPlayer = async (isAudio = false, key?: string) => {
+  Object.assign(globalThis, browserGlobals);
+  const { TranscriptVideoJsPlayer } = await import(
+    "../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js"
+  );
+  const host = document.createElement("div");
+  document.body.append(host);
+  const reactRoot = createRoot(host);
+  const failures: string[] = [];
+  const reported = { failed: false };
+  const render = async (src: string | null): Promise<void> =>
+    act(async () =>
+      reactRoot.render(
+        src === null
+          ? null
+          : createElement(TranscriptVideoJsPlayer, {
+              captionsSrc: "/captions.vtt",
+              isAudio,
+              // The viewer gives every file its own player. The transcript page keeps one for all.
+              key: key ?? src,
+              onPlaybackFailed: (failed) => {
+                reported.failed = failed;
+                if (failed) {
+                  failures.push(src);
+                }
+              },
+              onSeekReady: () => undefined,
+              onTime: () => undefined,
+              src,
+              title: "Clip",
+            })
+      )
+    );
+  await render("/first.mp4");
+  const find = (selector: string): Element => {
+    const node = host.querySelector(selector);
+    assert.ok(node, selector);
+    return node;
+  };
+  return { failures, find, host, render, reported, unmount: () => act(async () => reactRoot.unmount()) };
+};
+
+for (const isAudio of [false, true]) {
+  it(
+    `reports a ${isAudio ? "audio" : "video"} file that its source element cannot read`,
+    async () => {
+      const player = await mountPlayer(isAudio);
+      const notice = isAudio ? "transcript.player.failedAudioTitle" : "transcript.player.failedTitle";
+      // Captions that cannot be read do not stop the file.
+      await act(async () => player.find("track").dispatchEvent(new Event("error")));
+      assert.ok(!player.host.textContent?.includes(notice));
+      assert.deepStrictEqual(player.failures, []);
+      const source = player.find("source");
+      // The browser sends this event to the source element and it does not bubble.
+      await act(async () => source.dispatchEvent(new Event("error")));
+      assert.ok(player.host.textContent?.includes(notice));
+      assert.deepStrictEqual(player.failures, ["/first.mp4"]);
+      const retry = [...player.host.querySelectorAll("button")].find(
+        (button) => button.textContent === "transcript.player.retry"
+      );
+      assert.ok(retry);
+      assert.equal(player.reported.failed, true);
+      await act(async () => retry.click());
+      assert.ok(!player.host.textContent?.includes(notice));
+      // The playback bar and the page follow this answer, so it has to be taken back as well.
+      assert.equal(player.reported.failed, false);
+      assert.notEqual(player.find("source"), source);
+      await player.unmount();
+    },
+    COLD_TRANSFORM_TEST_TIMEOUT_MS
+  );
+}
+
+it(
+  "forgets a file that cannot be read when the same player gets a good one",
+  async () => {
+    const player = await mountPlayer(false, "page");
+    const notice = "transcript.player.failedTitle";
+    const first = player.find("source");
+    await act(async () => first.dispatchEvent(new Event("error")));
+    await act(async () =>
+      [...player.host.querySelectorAll("button")]
+        .find((button) => button.textContent === "transcript.player.retry")
+        ?.click()
+    );
+    const second = player.find("source");
+    await act(async () => second.dispatchEvent(new Event("error")));
+    assert.ok(player.host.textContent?.includes(notice));
+    await player.render("/second.mp4");
+    // The browser can report the earlier file late.
+    await act(async () => {
+      first.dispatchEvent(new Event("error"));
+      second.dispatchEvent(new Event("error"));
+    });
+    assert.ok(!player.host.textContent?.includes(notice));
+    assert.ok(!player.failures.includes("/second.mp4"));
+    await player.unmount();
+  },
+  COLD_TRANSFORM_TEST_TIMEOUT_MS
+);
+
+for (const [name, next] of [
+  ["gets another file", "/second.mp4"],
+  ["closes", null],
+] as const) {
+  it(
+    `ends its own picture-in-picture, and no other, when the player ${name}`,
+    async () => {
+      const exit = vi.fn(async () => undefined);
+      const other = document.createElement("video");
+      let owner: Element | null = null;
+      Object.defineProperty(document, "pictureInPictureElement", { configurable: true, get: () => owner });
+      Object.defineProperty(document, "exitPictureInPicture", { configurable: true, value: exit });
+      try {
+        const foreign = await mountPlayer();
+        owner = other;
+        await foreign.render(next);
+        assert.equal(exit.mock.calls.length, 0);
+        await foreign.unmount();
+        const player = await mountPlayer();
+        owner = player.find("video");
+        await player.render("/first.mp4");
+        assert.equal(exit.mock.calls.length, 0);
+        await player.render(next);
+        assert.equal(exit.mock.calls.length, 1);
+        owner = null;
+        await player.unmount();
+      } finally {
+        Reflect.deleteProperty(document, "pictureInPictureElement");
+        Reflect.deleteProperty(document, "exitPictureInPicture");
+      }
+    },
+    COLD_TRANSFORM_TEST_TIMEOUT_MS
+  );
+}

@@ -22,6 +22,7 @@ const openHost = Effect.fnUntraced(function* (ports = {}) {
   let queueStopped = false
   const heard = []
   const host = makePartyHost({
+    logging: Effect,
     ...ports,
     record: (change) => heard.push(change),
     userData: root,

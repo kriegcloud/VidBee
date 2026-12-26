@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import { it } from "@effect/vitest";
+import { it, vi } from "@effect/vitest";
 import { DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE } from "@vidbee/subscriptions-core/types";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -30,6 +30,10 @@ const account = {
   release: () => {},
   nativeCount: () => 0,
 };
+
+// The comparison compiles two versions of the owner and runs both. The 5 s default only measured how
+// busy the host was.
+vi.setConfig({ testTimeout: 30_000 });
 
 it("compares the real git-base legacy owner with the bound desktop owner", async () => {
   const outcomes = [];

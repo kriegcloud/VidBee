@@ -82,9 +82,9 @@ import { ffmpegManager } from './ffmpeg-manager'
 import { galleryDlManager } from './gallery-dl-manager'
 import { DesktopAsrModelExecutor } from './legacy/AsrModelExecutor.entry'
 import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
-import { noteDispatch } from './legacy/DispatchFolders.driver'
+import { runInFolder } from './legacy/DispatchFolders.driver'
 import { prepareVideoPublication } from './legacy/PartyCollection.driver'
-import { routePartyTask } from './legacy/PartyDestinations.driver'
+import { goneTaskFolder, routePartyTask } from './legacy/PartyDestinations.driver'
 import { partyRouteHost } from './legacy/PartyRoutes.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
 import { announceAccountPicture } from './parties/AccountPictures'
@@ -112,19 +112,19 @@ import { ytdlpManager } from './ytdlp-manager'
 
 const LEGACY_TASK_QUEUE_DB_NAME = 'task-queue.db'
 
-const routeToFolder = (context: Parameters<Executor['run']>[0]) =>
-  routePartyTask(app.getPath('userData'), context, partyRouteHost(resolveDesktopDownloadDir))
+type RunContext = Parameters<Executor['run']>[0]
+const routeHost = () => partyRouteHost(resolveDesktopDownloadDir)
+const routeToFolder = (context: RunContext) =>
+  routePartyTask(app.getPath('userData'), context, routeHost())
+const goneFolder = (routed: RunContext) =>
+  goneTaskFolder(app.getPath('userData'), routed, routeHost())
 
 /** The input that a dispatch of this task uses. Its folder can differ from the saved one. */
 export const dispatchInput = (task: Pick<Task, 'id' | 'input'>): Task['input'] =>
   routeToFolder({ taskId: task.id, attemptId: '', attemptNumber: 0, input: task.input }).input
 
-const observeDesktopGallery = (executor: Executor): Executor => {
-  const observed = observeGallery(executor)
-  return {
-    run: (context, events) => observed.run(noteDispatch(context, routeToFolder(context)), events)
-  }
-}
+const observeDesktopGallery = (executor: Executor): Executor =>
+  runInFolder(observeGallery(executor), routeToFolder, goneFolder)
 
 const observeGallery = observeGalleryDispatches({
   queue: () => getDesktopTaskQueue(),
@@ -172,6 +172,10 @@ const resolveFfmpegLocation = (): string | undefined => {
 
 let taskQueueInstance: TaskQueueAPI | null = null
 let started = false
+
+/** Whether the queue has recovered its saved tasks. The queue reference exists before that. */
+export const isDesktopTaskQueueReady = (): boolean =>
+  downloadsActivation ? downloadsActivation.queue.retained.started() : started
 let starting: Promise<void> | undefined
 let selectedStart: Promise<void> | undefined
 let enteringSelectedStart = false

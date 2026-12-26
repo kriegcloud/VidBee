@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as O from "effect/Option";
+import { withLost } from "./PartyEvidence.js";
 import { recoveryCandidates } from "./PartyHealth.js";
 import { fail, key } from "./PartyStore.js";
 import type { HealthScope, Request } from "../../../shared/Parties.model.js";
@@ -38,7 +39,7 @@ export const makeHealthRecovery = (desktop: PartyDesktop) => {
     let queued = 0;
     let unavailable = 0;
     let failed = 0;
-    for (const { id, saved } of yield* recoveryCandidates(app, scope)) {
+    for (const { id, saved, lost } of yield* recoveryCandidates(app, scope)) {
       const task = desktop.queue.get(id);
       if (
         task?.status !== "completed" ||
@@ -51,7 +52,9 @@ export const makeHealthRecovery = (desktop: PartyDesktop) => {
         continue;
       }
       const paths = yield* app.evidence.reconciliationPaths(id, task.createdAt, saved, task.output?.filePath);
-      const state = yield* inspect(task, paths).pipe(Effect.orElseSucceed(() => "unavailable" as const));
+      const state = yield* inspect(task, withLost({ lost, named: paths })).pipe(
+        Effect.orElseSucceed(() => "unavailable" as const)
+      );
       if (state === "queued") queued++;
       else if (state === "unavailable") unavailable++;
       else if (state !== "replaced") {
@@ -81,7 +84,7 @@ export const makeHealthRecovery = (desktop: PartyDesktop) => {
     if (recover === undefined || inspect === undefined) return yield* fail("unavailable");
     let admitted = 0;
     let failed = 0;
-    for (const { id, saved } of yield* recoveryCandidates(app, selection.scope)) {
+    for (const { id, saved, lost } of yield* recoveryCandidates(app, selection.scope)) {
       const receipt = O.getOrUndefined(MutableHashMap.get(selection.receipts, id));
       if (receipt === undefined || receipt.saved !== saved) continue;
       const task = desktop.queue.get(id);
@@ -93,9 +96,11 @@ export const makeHealthRecovery = (desktop: PartyDesktop) => {
       )
         continue;
       const paths = yield* app.evidence.reconciliationPaths(id, task.createdAt, saved, task.output?.filePath);
-      const state = yield* inspect(task, paths).pipe(Effect.orElseSucceed(() => "unavailable" as const));
+      const state = yield* inspect(task, withLost({ lost, named: paths })).pipe(
+        Effect.orElseSucceed(() => "unavailable" as const)
+      );
       if (state !== "eligible" && state !== "failed") continue;
-      const result = yield* Effect.option(recover(task, paths));
+      const result = yield* Effect.option(recover(task, withLost({ lost, named: paths })));
       if (O.isNone(result)) failed++;
       else if (result.value) admitted++;
     }

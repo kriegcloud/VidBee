@@ -2,7 +2,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import * as M from "../../../shared/Parties.model.js";
-import { fail, TextId } from "./PartyStore.js";
+import { fail, logFailure, TextId } from "./PartyStore.js";
 import type { PartyServices } from "./PartyServices.js";
 
 const Scope = S.fromJsonString(M.HealthScan.fields.scope);
@@ -104,6 +104,7 @@ export const healthScan = (app: PartyServices) => {
       if (done) return;
     }
   }).pipe(
+    Effect.tapCause(logFailure("Checking the saved files stopped")),
     Effect.catchDefect(() => fail("unavailable")),
     Effect.catch(() => transition("failed"))
   );

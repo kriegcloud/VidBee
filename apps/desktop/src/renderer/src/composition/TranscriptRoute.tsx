@@ -50,6 +50,7 @@ import {
 } from '../components/download/download-item-utils'
 import { opensImageDetail } from '../lib/MediaKind.model'
 import { partyLinkRequestAtom } from '../pages/parties/PartyLinkItem'
+import { canLinkToParty } from '../pages/parties/PartyShortcuts.model'
 import { TranscriptPage } from '../pages/Transcript'
 import type { TranscriptInfoFields } from '../pages/TranscriptInfo.model'
 import type { TranscriptRouteProps } from '../pages/TranscriptRoute.props'
@@ -230,6 +231,7 @@ const useTranscriptDownload: TranscriptRouteProps['useDownload'] = (downloadId) 
           snapshot
         }),
       isSubtitleOnly: download?.taskKind === 'subtitles',
+      canLinkToParty: download === null || canLinkToParty(download),
       channel: download?.channel || download?.uploader || null,
       duration: download?.duration,
       savedFileName: download?.savedFileName,

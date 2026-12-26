@@ -35,6 +35,7 @@ const PACKAGING_FILE_IGNORES = [
   '!**/*.map',
   '!out/**/*.map',
   '!**/*.tsbuildinfo',
+  '!**/.turbo{,/**}',
   '!electron.vite.config.{js,ts,mjs,cjs}',
   '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}',
   '!electron-builder.yml',

@@ -5,7 +5,7 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
 import { permitsListing } from "./PartyCollection.model.js";
-import { Account, accountQuery, showTile } from "./PartyEvidence.js";
+import { Account, accountQuery, pageMeta, showTile } from "./PartyEvidence.js";
 import { fail, key, TextId } from "./PartyStore.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
 import type { Evidence } from "./PartyEvidence.js";
@@ -113,7 +113,7 @@ export const makeCollections = ({
         }
         const now = yield* Clock.currentTimeMillis;
         if ((yield* db.number(`SELECT count(*) n FROM social_run WHERE ${active}`)) + listings.length > 64)
-          return yield* fail("pending");
+          return yield* fail("queueFull");
         for (const listing of [
           ...A.filter(listings, (s) => s !== "comments"),
           ...A.filter(listings, (s) => s === "comments"),
@@ -125,7 +125,7 @@ export const makeCollections = ({
               listing
             )) === 1
           )
-            return yield* fail("pending");
+            return yield* fail("collecting");
           const reader = listing === "comments" ? "instaloader" : listing === "reels" ? "yt-dlp" : tool;
           yield* db.exec(
             `INSERT INTO social_run(id,request_id,account_id,site,handle,url,listing,tool,version,started,status)
@@ -286,7 +286,7 @@ export const makeCollections = ({
     db.read(
       Effect.gen(function* () {
         const total = yield* db.number(`SELECT count(*) n ${historyFrom}`, input.partyId);
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db, input.partyId);
         return yield* session.page(
           client,
           "collections",
@@ -320,7 +320,7 @@ export const makeCollections = ({
         const from = `FROM (${list ? relations : statements[section]}) e
       WHERE instr(lower(e.text||' '||e.tokens||' @'||coalesce(e.account,'')),?)>0`;
         const total = yield* db.number(`SELECT count(*) n ${from}`, ...args, search);
-        const meta = yield* db.metadata;
+        const meta = yield* pageMeta(db, input.partyId);
         return yield* session.page(
           client,
           "social",

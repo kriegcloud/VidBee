@@ -40,9 +40,10 @@ import { partyClient } from '../runtime/PartyClient.entry'
 import { CreateParty } from './parties/CreateParty'
 import { PartyAccounts } from './parties/PartyAccounts'
 import { PartyCuration } from './parties/PartyCuration'
-import { PartyDownloads } from './parties/PartyDownloads'
-import { PartyFolder, usePartyFolders } from './parties/PartyFolder'
-import { PartyHealth } from './parties/PartyHealth'
+import { type DownloadPlan, PartyDownloads } from './parties/PartyDownloads'
+import { PartyFolder, unmovedFiles, usePartyFolders } from './parties/PartyFolder'
+import { PartyGaps } from './parties/PartyGaps'
+import { type HealthSelection, PartyHealth, PartyHealthDialog } from './parties/PartyHealth'
 import {
   ForgetPartyItem,
   PartyExclusions,
@@ -51,15 +52,28 @@ import {
 } from './parties/PartyMaintenance'
 import { PartyMapProgress } from './parties/PartyMapAccounts'
 import { PartyMapped } from './parties/PartyMapped'
+import { type PartyFiles, PartyParts, requestedFiles } from './parties/PartyParts'
 import { PartyPortrait } from './parties/PartyPortrait'
-import { failureCode, usePartyPages, usePartyQuery, usePartyStatus } from './parties/PartyQueries'
+import {
+  failureCode,
+  fileName,
+  usePartyPages,
+  usePartyQuery,
+  usePartyRetained,
+  usePartySearch,
+  usePartyStatus
+} from './parties/PartyQueries'
+import { partyProfileLinks } from './parties/PartyShortcuts.model'
 import { PartySocial } from './parties/PartySocial'
+import { PartyStartFailures } from './parties/PartyStartFailures'
 import {
   EmptyPartyView,
+  guardFocus,
   PartyCover,
   PartyError,
   PartyGallery,
   PartyPageFooter,
+  partyProfile,
   partySite
 } from './parties/PartyUI'
 import { PartyViewer } from './parties/PartyViewer'
@@ -147,7 +161,9 @@ function IndexControls({
       <div className="party-row party-between">
         <span className="party-muted" role="status">
           {status?.scanning
-            ? t('parties.indexing', { count: status.pending })
+            ? status.pending > 0
+              ? t('parties.indexing', { count: status.pending })
+              : t('parties.refreshing')
             : status && status.pending > 0
               ? t('parties.pendingCount', { count: status.pending })
               : status?.lastRefresh
@@ -177,6 +193,73 @@ function IndexControls({
   )
 }
 
+/**
+ * The total beside a heading. While another search loads, the last total keeps its place but is
+ * dimmed like the rows, and a screen reader hears that the new one is on its way.
+ */
+function HeadingTotal({
+  total,
+  loading,
+  waiting
+}: {
+  total?: number
+  loading: boolean
+  /** The rows on screen answer an earlier search. */
+  waiting: boolean
+}) {
+  const { t } = useTranslation()
+  const last = useRef(total)
+  useEffect(() => {
+    if (total !== undefined) {
+      last.current = total
+    }
+  }, [total])
+  // An empty list is not kept while another search loads, so its total is kept here.
+  const value = total ?? (loading ? last.current : undefined)
+  if (value === undefined) {
+    return null
+  }
+  const pending = waiting || total === undefined
+  return (
+    <>
+      <span
+        aria-hidden={pending || undefined}
+        className={pending ? 'party-count opacity-55' : 'party-count'}
+      >
+        {' '}
+        {value}
+      </span>
+      {pending && loading && <span className="sr-only">{t('parties.loading')}</span>}
+    </>
+  )
+}
+
+/** Whether Escape belongs to the page: nothing above it is open and no typed text would be lost. */
+const isPageEscape = (event: KeyboardEvent) => {
+  if (
+    event.key !== 'Escape' ||
+    // Menus, dialogs and tooltips, also those of the player, claim the key before the window.
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.repeat ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    document.fullscreenElement
+  ) {
+    return false
+  }
+  const { target } = event
+  if (target instanceof HTMLInputElement) {
+    return /^(button|checkbox|radio|range|submit|reset)$/.test(target.type) || target.value === ''
+  }
+  if (target instanceof HTMLTextAreaElement) {
+    return target.value === ''
+  }
+  return !(target instanceof HTMLElement && target.isContentEditable)
+}
+
 function Directory({
   link,
   index,
@@ -188,19 +271,26 @@ function Directory({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const [search, setSearch] = useState('')
+  const [typed, setTyped] = useState('')
+  const search = usePartySearch(typed)
   const searchField = useRef<HTMLInputElement>(null)
   const [creating, setCreating] = useState(false)
-  const rows = usePartyPages(search, index.revision, async (cursor) =>
+  const found = usePartyPages(search, index.revision, async (cursor) =>
     (await partyClient())['Parties.Find']({ search, ...(cursor ? { cursor } : {}), limit: 48 })
   )
+  const rows = usePartyRetained(found, '')
+  const waiting = rows.held || typed !== search
   const create = () => setCreating(true)
   return (
     <>
       <header className="party-row party-between party-directory-heading">
         <h1>
           {t('parties.title')}
-          {rows.data && <span className="party-count"> {rows.data.total}</span>}
+          <HeadingTotal
+            loading={rows.loading || typed !== search}
+            total={rows.data?.total}
+            waiting={waiting}
+          />
         </h1>
         <Button onClick={create}>
           <Plus aria-hidden="true" />
@@ -208,18 +298,22 @@ function Directory({
         </Button>
       </header>
       <PartyMapProgress returnTo={searchField} scope="directory" />
-      {link && <p className="party-notice">{t('parties.chooseForLink', { url: link })}</p>}
+      {link && (
+        <p className="party-notice">
+          {t('parties.chooseForLink', { url: link.replaceAll('\n', ', ') })}
+        </p>
+      )}
       <div className="party-row party-between party-directory-toolbar">
         <label className="party-search">
           <Search aria-hidden="true" size={16} />
           <Input
             aria-label={t('parties.search')}
             maxLength={256}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => setTyped(event.target.value)}
             placeholder={t('parties.search')}
             ref={searchField}
             type="search"
-            value={search}
+            value={typed}
           />
         </label>
         <PartyTools>
@@ -249,7 +343,7 @@ function Directory({
           <span>{t('parties.files')}</span>
         </div>
       )}
-      <ul className="party-directory">
+      <ul aria-busy={waiting && !rows.error} className="party-directory" inert={waiting}>
         {rows.data?.rows.map((party) => (
           <li key={party.id}>
             <Link
@@ -268,21 +362,17 @@ function Directory({
                   <span aria-hidden="true">{party.accounts}</span>
                   <span>{t('parties.accountCount', { count: party.accounts })}</span>
                 </span>
-                <span className="party-entry-count">
-                  <span aria-hidden="true">{party.items}</span>
-                  <span>{t('parties.itemCount', { count: party.items })}</span>
-                </span>
               </span>
               <ChevronRight aria-hidden="true" size={16} />
             </Link>
+            <PartyParts counts={party} link={link} partyId={party.id} />
           </li>
         ))}
       </ul>
       <PartyPageFooter
         loading={rows.loading}
         more={rows.more}
-        page={rows.data}
-        partial={rows.data?.partial || index.status?.partial}
+        page={waiting ? undefined : rows.data}
       />
       <IndexControls index={index} onMaintenance={onMaintenance} reportedError={rows.error} />
       {creating && (
@@ -311,6 +401,8 @@ interface ViewFilters {
   confirmed: boolean
   hideAbsent: boolean
   references: boolean
+  /** Hide fully saved posts in Posts. */
+  missing: boolean
   verdict?: Verdict
 }
 
@@ -328,7 +420,8 @@ const defaultFilters: ViewFilters = {
   accountId: '',
   confirmed: false,
   hideAbsent: false,
-  references: false
+  references: false,
+  missing: false
 }
 const recentFilters = MutableHashMap.empty<string, ViewFilters>()
 
@@ -359,6 +452,8 @@ function PartyDetail({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const entry = useLocation({ select: ({ state }) => state.__TSR_key ?? state.key ?? '' })
+  // A directory count asks for its files once. Back and Forward must not open them again.
+  const [requested] = useState(useLocation({ select: ({ state }) => requestedFiles(state) }))
   const [returning] = useState(() =>
     transcriptReturn?.partyId === partyId && transcriptReturn.entry === entry
       ? transcriptReturn
@@ -368,6 +463,7 @@ function PartyDetail({
   const [filters, setFilters] = useState(
     () =>
       returning?.filters ??
+      (requested === 'library' ? defaultFilters : undefined) ??
       Option.getOrUndefined(MutableHashMap.get(recentFilters, partyId)) ??
       defaultFilters
   )
@@ -381,10 +477,17 @@ function PartyDetail({
   const moveScopeId = useId()
   const accountSelect = useRef<HTMLSelectElement>(null)
   const librarySearch = useRef<HTMLInputElement>(null)
-  const [accountsOpen, setAccountsOpen] = useState(!!link)
+  const [accountsOpen, setAccountsOpen] = useState(!!link || requested === 'waiting')
+  const [accountsSection, setAccountsSection] = useState<'review' | undefined>(
+    requested === 'waiting' ? 'review' : undefined
+  )
+  const [healthCheck, setHealthCheck] = useState<HealthSelection>()
   const [exclusionsOpen, setExclusionsOpen] = useState(false)
-  const [unavailableOpen, setUnavailableOpen] = useState(false)
-  const [forget, setForget] = useState<{ item: Tile; originalId: string }>()
+  const [unavailableOpen, setUnavailableOpen] = useState(requested === 'unavailable')
+  const [plan, setPlan] = useState<DownloadPlan>()
+  // An item opened from Unavailable files goes back to its row there.
+  const [forget, setForget] = useState<{ item: Tile; originalId: string; listed?: boolean }>()
+  const [unavailableItem, setUnavailableItem] = useState<string>()
   const [notice, setNotice] = useState<{ text: string }>()
   const removalFeedback = useRef<HTMLParagraphElement>(null)
   const stageHeading = useRef<HTMLButtonElement>(null)
@@ -394,7 +497,17 @@ function PartyDetail({
     { from: string; rows: readonly Tile[]; focus: Element | null } | undefined
   >(undefined)
   const step = useRef<ViewerFocus | undefined>(undefined)
-  const { view, search, accountId, kind, confirmed, hideAbsent, references, verdict } = filters
+  const {
+    view,
+    search: typed,
+    accountId,
+    kind,
+    confirmed,
+    hideAbsent,
+    references,
+    verdict
+  } = filters
+  const search = usePartySearch(typed)
 
   // Each explicit navigation ends the old session. Verification may replace
   // a file's ID within that session, even while a write is still pending.
@@ -420,6 +533,17 @@ function PartyDetail({
       setAccountsOpen(true)
     }
   }, [link])
+  useEffect(() => {
+    if (requested) {
+      void navigate({
+        to: '/parties/$partyId',
+        params: { partyId },
+        search: link ? { link } : {},
+        state: (previous) => ({ ...previous, partyFiles: undefined }),
+        replace: true
+      })
+    }
+  }, [requested, navigate, partyId, link])
 
   const party = usePartyQuery(partyId, index.revision, async () =>
     (await partyClient())['Parties.Get']({ partyId })
@@ -430,7 +554,41 @@ function PartyDetail({
   const accounts =
     profiles.data?.rows.filter((profile) => profile.owner?.id === partyId && profile.accountId) ??
     []
-  const selectedAccount = accounts.find((profile) => profile.accountId === accountId)
+  const listedAccount = accounts.find((profile) => profile.accountId === accountId)
+  // The chosen account can be past the pages that this list has loaded.
+  const lookup = usePartyQuery(
+    JSON.stringify([partyId, accountId]),
+    index.revision,
+    async (active) => {
+      const api = await partyClient()
+      let cursor: string | null = null
+      do {
+        const page: Awaited<ReturnType<(typeof api)['Parties.Profiles']>> = await api[
+          'Parties.Profiles'
+        ]({ partyId, ...(cursor ? { cursor } : {}), limit: 100 })
+        const match = page.rows.find(
+          (profile) => profile.accountId === accountId && profile.owner?.id === partyId
+        )
+        if (match) {
+          return match
+        }
+        cursor = page.next
+      } while (cursor && active())
+      return null
+    },
+    accountId !== '' && !listedAccount && !!profiles.data?.next
+  )
+  const selectedAccount = listedAccount ?? lookup.data ?? undefined
+  const accountGone = profiles.data?.next === null || lookup.data === null
+  const accountLabel = selectedAccount
+    ? partyProfile(t, selectedAccount)
+    : t(
+        accountGone
+          ? 'parties.accountUnavailable'
+          : profiles.error || lookup.error
+            ? 'parties.accountFilter'
+            : 'parties.loading'
+      )
   const mediaKind = view === 'appearances' && kind === 'audio' ? undefined : kind
   const query: LibraryQuery = {
     partyId,
@@ -442,7 +600,7 @@ function PartyDetail({
     ...(view === 'library' && references ? { references } : {}),
     ...(view === 'appearances' && verdict ? { verdict } : {})
   }
-  const media = usePartyPages(
+  const library = usePartyPages(
     JSON.stringify([view, query]),
     index.revision,
     async (cursor) => {
@@ -455,6 +613,8 @@ function PartyDetail({
     },
     view !== 'mapped'
   )
+  const media = usePartyRetained(library, JSON.stringify([partyId, view]))
+  const waiting = media.held || (view === 'library' && typed !== search)
   const counts = usePartyQuery(
     JSON.stringify([partyId, accountId, mediaKind]),
     index.revision,
@@ -477,13 +637,13 @@ function PartyDetail({
       return {
         unjudged: pages[0]?.total,
         appears: pages[1]?.total,
-        absent: pages[2]?.total,
-        partial: pages.some((page) => page.partial)
+        absent: pages[2]?.total
       }
     },
     view === 'appearances'
   )
-  const tiles = media.data?.rows
+  // Rows of the previous filter stay visible. Only the answer to this filter can be acted on.
+  const tiles = waiting ? undefined : media.data?.rows
   const current =
     selected &&
     (tiles?.find((item) => item.id === selected.id && item.version >= selected.version) ?? selected)
@@ -496,14 +656,16 @@ function PartyDetail({
 
   useLayoutEffect(() => {
     const point = restore.current
-    if (!point || media.loading || !media.data || !galleryTitle.current) {
+    // After a failure the user decides when to read on.
+    if (!point || media.loading || media.error || !media.data || !galleryTitle.current) {
       return
     }
-    const item = media.data.rows.find((row) => row.id === point.itemId)
-    if (!item && media.data.next && media.data.rows.length < point.rows) {
+    // The scroll position only fits when as many files are on the page as before.
+    if (media.data.next && media.data.rows.length < point.rows) {
       media.more()
       return
     }
+    const item = media.data.rows.find((row) => row.id === point.itemId)
     // The party header, gallery and selected viewer can commit separately.
     // Keep the return point until the target control is actually mounted.
     if (item && shown?.id !== item.id) {
@@ -528,7 +690,7 @@ function PartyDetail({
     tileTrigger.current =
       root?.querySelector<HTMLElement>('.party-tile[aria-pressed="true"]') ?? null
     control.focus({ preventScroll: true })
-  }, [media.data, media.loading, media.more, shown?.id, selectViewer])
+  }, [media.data, media.error, media.loading, media.more, shown?.id, selectViewer])
 
   const openTranscript = (taskId: string) => {
     if (!shown) {
@@ -594,6 +756,11 @@ function PartyDetail({
 
   useEffect(() => {
     const pending = advance.current
+    if (pending && media.error && !media.loading) {
+      // The page did not arrive. A later page must not move the viewer on its own.
+      advance.current = undefined
+      return
+    }
     // A render can still expose the original page before loading starts.
     if (!pending || media.loading || pending.rows === tiles) {
       return
@@ -607,7 +774,7 @@ function PartyDetail({
     if (nextItem) {
       selectViewer(nextItem, document.activeElement === pending.focus ? 'next' : undefined)
     }
-  }, [media.loading, tiles, shown?.id, selectViewer])
+  }, [media.error, media.loading, tiles, shown?.id, selectViewer])
 
   // Pin the original reviewed tile across a refreshed verdict filter.
   useEffect(() => {
@@ -620,11 +787,51 @@ function PartyDetail({
     }
   }, [fallback, selected, viewer.session])
 
-  const [toMove, setToMove] = useState<Pick<Tile, 'id' | 'version'>[]>([])
+  const [toMove, setToMove] = useState<Pick<Tile, 'id' | 'version' | 'path'>[]>([])
   const [moving, setMoving] = useState(false)
   const [moveResult, setMoveResult] = useState<
-    { error: FailureCode; account: boolean } | { moved: number; incomplete?: number }
+    | { error: FailureCode; account: boolean; names?: string[] }
+    | { moved: number; incomplete?: number; left?: readonly string[]; account: boolean }
   >()
+  // Verification can rename a selected file or join two of them. The main process follows only
+  // that change, so ask it for the new identity and keep the selection and its count right.
+  useEffect(() => {
+    const renamed = toMove.filter(
+      (row) => !tiles?.some(({ id, version }) => id === row.id && version === row.version)
+    )
+    if (moving || !tiles || renamed.length === 0) {
+      return
+    }
+    let active = true
+    const follow = async () => {
+      const api = await partyClient()
+      const next = MutableHashMap.empty<string, Tile>()
+      for (const { id, version } of renamed) {
+        // An item that cannot be followed stays selected, and the move names it.
+        const tile = await api['Parties.OpenMedia']({ partyId, itemId: id, version }).catch(
+          () => undefined
+        )
+        if (!active) {
+          return
+        }
+        if (tile && (tile.id !== id || tile.version !== version)) {
+          MutableHashMap.set(next, id, tile)
+        }
+      }
+      if (MutableHashMap.size(next) > 0) {
+        setToMove((rows) =>
+          rows
+            .map((row) => Option.getOrElse(MutableHashMap.get(next, row.id), () => row))
+            .map(({ id, version, path }) => ({ id, version, path }))
+            .filter((row, at, all) => all.findIndex(({ id }) => id === row.id) === at)
+        )
+      }
+    }
+    follow().catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [moving, partyId, tiles, toMove])
   const moveFeedback = useRef<HTMLParagraphElement>(null)
   const cancelledMove = useRef<HTMLButtonElement | null>(null)
   useLayoutEffect(() => {
@@ -654,10 +861,24 @@ function PartyDetail({
     setNotice(undefined)
     setFilters((previous) => ({ ...previous, ...delta }))
   }
-  const closeViewer = () => {
+  const closeViewer = useCallback(() => {
     selectViewer(undefined, 'gallery')
     setSkipAutoSelect(true)
-  }
+  }, [selectViewer])
+  const viewerOpen = shown !== undefined
+  useEffect(() => {
+    if (!viewerOpen) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isPageEscape(event)) {
+        event.preventDefault()
+        closeViewer()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [viewerOpen, closeViewer])
   useLayoutEffect(() => {
     // Two consecutive removals can have the same message and no open viewer.
     if (notice && removalFeedback.current) {
@@ -672,7 +893,7 @@ function PartyDetail({
     setMoveResult(undefined)
     setToMove((rows) =>
       checked
-        ? [...rows, { id: item.id, version: item.version }]
+        ? [...rows, { id: item.id, version: item.version, path: item.path }]
         : rows.filter((row) => row.id !== item.id)
     )
   }
@@ -707,6 +928,22 @@ function PartyDetail({
       setSkipAutoSelect(true)
     }
     setNotice({ text })
+  }
+  const openAccounts = (section?: 'review') => {
+    setAccountsSection(section)
+    setAccountsOpen(true)
+  }
+  const openFiles = (files: PartyFiles) => {
+    if (files === 'waiting') {
+      openAccounts('review')
+    } else if (files === 'unavailable') {
+      setUnavailableOpen(true)
+    } else {
+      // Only the unfiltered library shows exactly the counted files.
+      changeFilters({ ...defaultFilters, missing: filters.missing, kind: undefined })
+      tileTrigger.current = null
+      selectViewer(undefined, 'gallery')
+    }
   }
   const handleAccountsOpen = (open: boolean) => {
     setAccountsOpen(open)
@@ -745,14 +982,24 @@ function PartyDetail({
     try {
       const result = await (await partyClient())['Parties.MoveMedia']({
         partyId,
-        scope: account ? { accountId } : { items: toMove }
+        scope: account
+          ? { accountId }
+          : { items: toMove.map(({ id, version }) => ({ id, version })) }
       })
+      const changed = toMove.filter((row) => result.changed?.includes(row.id))
       if (result.cancelled) {
         cancelledMove.current = trigger
+      } else if (changed.length > 0) {
+        setToMove(toMove.filter((row) => !changed.includes(row)))
+        setMoveResult({
+          error: 'changed',
+          account,
+          names: changed.map((row) => fileName(row.path))
+        })
       } else {
         selectViewer()
         setToMove([])
-        setMoveResult(result)
+        setMoveResult({ ...result, account })
       }
     } catch (error) {
       setMoveResult({ error: failureCode(error), account })
@@ -771,32 +1018,30 @@ function PartyDetail({
       tabIndex={-1}
     >
       {'error' in moveResult
-        ? t(`parties.error_${moveResult.error}`)
+        ? moveResult.names
+          ? t('parties.moveChanged', { names: moveResult.names.join(', ') })
+          : t(`parties.error_${moveResult.error}`)
         : [
-            t('parties.moveDone', { count: moveResult.moved }),
-            moveResult.incomplete
-              ? t('parties.moveIncomplete', { count: moveResult.incomplete })
-              : ''
-          ]
-            .join(' ')
-            .trim()}
+            t(moveResult.account ? 'parties.moveDone' : 'parties.filesMoved', {
+              count: moveResult.moved
+            }),
+            ...unmovedFiles(t, moveResult)
+          ].join(' ')}
     </p>
   )
   const data = party.data
   usePartyPaste(data)
-  const reviewHint = data?.uncertain
-    ? t('parties.uncertainSources', { count: data.uncertain })
-    : undefined
+  const hasOtherFiles = !!data && data.waiting + data.unavailable + data.withheld > 0
   const filterCount = [
     accountId,
     mediaKind,
     ...(view === 'library' ? [confirmed, hideAbsent, references] : [verdict])
   ].filter(Boolean).length
-  const hasFilters = filterCount > 0 || (view === 'library' && !!search.trim())
+  const hasFilters = filterCount > 0 || (view === 'library' && !!typed.trim())
   const clearFilters = () => {
     changeFilters(
       view === 'library'
-        ? { ...defaultFilters, kind: undefined }
+        ? { ...defaultFilters, missing: filters.missing, kind: undefined }
         : { accountId: '', kind: undefined, verdict: undefined }
     )
     const control = view === 'library' ? librarySearch.current : accountSelect.current
@@ -807,8 +1052,12 @@ function PartyDetail({
       <label>
         <span className="sr-only">{t('parties.accountFilter')}</span>
         <select
+          className="party-account-filter"
           onChange={(event) => {
-            changeFilters({ accountId: event.target.value })
+            changeFilters({
+              accountId: event.target.value,
+              ...(view === 'mapped' ? { missing: false } : {})
+            })
             if (view === 'mapped') {
               // The post scope remounts to discard any prior recovery result.
               requestAnimationFrame(() => accountSelect.current?.focus({ preventScroll: true }))
@@ -818,12 +1067,10 @@ function PartyDetail({
           value={accountId}
         >
           <option value="">{t('parties.allAccounts')}</option>
-          {accountId && !selectedAccount && (
-            <option value={accountId}>{t('parties.accountUnavailable')}</option>
-          )}
+          {accountId && !listedAccount && <option value={accountId}>{accountLabel}</option>}
           {accounts.map((profile) => (
             <option key={profile.accountId} value={profile.accountId ?? ''}>
-              {partySite(profile.site)} · {profile.account}
+              {partyProfile(t, profile)}
             </option>
           ))}
         </select>
@@ -863,23 +1110,21 @@ function PartyDetail({
               </div>
               <p className="party-muted">
                 {t(`parties.kind_${data.kind}`)} ·{' '}
-                {t('parties.accountCount', { count: data.accounts })} ·{' '}
-                {t('parties.itemCount', { count: data.items })}
+                {t('parties.accountCount', { count: data.accounts })}
               </p>
+              <PartyParts counts={data} onOpen={openFiles} />
             </div>
             <Button
-              aria-description={reviewHint}
               className="party-accounts-trigger"
-              onClick={() => setAccountsOpen(true)}
+              onClick={() => openAccounts()}
               size="sm"
-              title={reviewHint}
               variant="outline"
             >
               <UsersRound aria-hidden="true" />
               {t('parties.accounts')}{' '}
-              {data.uncertain > 0 && (
+              {data.waiting > 0 && (
                 <span className="party-count">
-                  {t('parties.toReview', { count: data.uncertain })}
+                  {t('parties.toReview', { count: data.waiting })}
                 </span>
               )}
             </Button>
@@ -897,7 +1142,12 @@ function PartyDetail({
                   revision={index.revision}
                 />
               )}
-              <PartyDownloads name={data.name} partyId={partyId} />
+              <PartyDownloads
+                name={data.name}
+                onPlanClose={() => setPlan(undefined)}
+                partyId={partyId}
+                plan={plan}
+              />
               <PartyHealth name={data.name} partyId={partyId} revision={index.revision} />
               {data.kind === 'person' && (
                 <PartyCuration name={data.name} partyId={partyId} revision={index.revision} />
@@ -924,7 +1174,20 @@ function PartyDetail({
               </button>
             ))}
           </nav>
-          <PartyError code={profiles.error} retry={profiles.retry} />
+          <PartyStartFailures partyId={partyId} revision={index.revision} />
+          <PartyGaps
+            onCheckFiles={(gap) =>
+              setHealthCheck({
+                scope: { partyId, accountId: gap.accountId },
+                label: `${partySite(gap.site)} · ${gap.account}`
+              })
+            }
+            party={data}
+          />
+          <PartyError
+            code={profiles.error ?? lookup.error}
+            retry={profiles.error ? profiles.retry : lookup.retry}
+          />
           {view !== 'mapped' && (
             <div className="party-row party-toolbar">
               {view === 'library' && (
@@ -939,7 +1202,7 @@ function PartyDetail({
                       ref={librarySearch}
                       title={t('partySocial.librarySearchHelp')}
                       type="search"
-                      value={search}
+                      value={typed}
                     />
                   </label>
                   <Button
@@ -1048,9 +1311,14 @@ function PartyDetail({
               accountFilter={accountFilter}
               accountId={accountId}
               key={JSON.stringify([partyId, accountId])}
-              libraryPartial={index.status?.partial}
+              missing={filters.missing}
+              onMissing={(missing) => setFilters((previous) => ({ ...previous, missing }))}
+              onPlan={setPlan}
               partyId={partyId}
-              profiles={accounts.filter((profile) => profile.standing === 'live')}
+              profiles={(selectedAccount && !listedAccount
+                ? [...accounts, selectedAccount]
+                : accounts
+              ).filter((profile) => profile.standing === 'live')}
               revision={index.revision}
             />
           ) : (
@@ -1146,7 +1414,12 @@ function PartyDetail({
                   tabIndex={-1}
                 >
                   {t(view === 'appearances' ? 'parties.reviewQueue' : 'parties.localMedia')}
-                  {media.data && <span className="party-count"> {media.data.total}</span>}
+                  <HeadingTotal
+                    key={view}
+                    loading={media.loading || (view === 'library' && typed !== search)}
+                    total={media.data?.total}
+                    waiting={waiting}
+                  />
                 </h2>
                 {view === 'library' && accountId && (
                   <div className="party-account-move">
@@ -1162,13 +1435,7 @@ function PartyDetail({
                     </Button>
                     <span className="party-muted" id={moveScopeId}>
                       <strong>
-                        {selectedAccount ? (
-                          <bdi>
-                            {partySite(selectedAccount.site)} · {selectedAccount.account}
-                          </bdi>
-                        ) : (
-                          t('parties.accountUnavailable')
-                        )}
+                        <bdi>{accountLabel}</bdi>
                       </strong>
                       {t('parties.moveAccountHint')}
                     </span>
@@ -1182,7 +1449,7 @@ function PartyDetail({
                     !hasFilters &&
                     view === 'library' &&
                     data.accounts === 0 && (
-                      <Button onClick={() => setAccountsOpen(true)} size="sm" variant="outline">
+                      <Button onClick={() => openAccounts()} size="sm" variant="outline">
                         {t('parties.linkAccounts')}
                       </Button>
                     )
@@ -1193,13 +1460,22 @@ function PartyDetail({
                       ? 'partySocial.noMediaMatches'
                       : view === 'appearances'
                         ? 'parties.noAppearances'
-                        : 'parties.noMedia'
+                        : hasOtherFiles
+                          ? 'parties.libraryEmpty'
+                          : 'parties.noMedia'
+                  )}
+                  {!hasFilters && view === 'library' && hasOtherFiles && (
+                    <>
+                      {' '}
+                      <PartyParts counts={data} library={false} onOpen={openFiles} />
+                    </>
                   )}
                   {!hasFilters && view === 'library' && <> {t('partyMedia.pasteHint')}</>}
                 </EmptyPartyView>
               )}
               <PartyGallery
-                items={tiles}
+                busy={waiting && !media.error}
+                items={media.data?.rows}
                 onOpen={openTile}
                 selection={
                   view === 'library'
@@ -1214,16 +1490,12 @@ function PartyDetail({
                     : undefined
                 }
                 shown={shown?.id}
+                stale={waiting}
               >
                 <PartyPageFooter
                   loading={media.loading}
                   more={media.more}
-                  page={media.data}
-                  partial={
-                    media.data?.partial ||
-                    index.status?.partial ||
-                    (view === 'appearances' && counts.data?.partial)
-                  }
+                  page={waiting ? undefined : media.data}
                 />
                 {view === 'library' && !hasFilters && !!tiles?.length && (
                   <p className="party-muted">{t('partyMedia.pasteHint')}</p>
@@ -1244,6 +1516,7 @@ function PartyDetail({
           </div>
           <PartyAccounts
             folders={folders.data}
+            initialSection={accountsSection}
             initialUrl={link}
             name={data.name}
             onChanged={refreshParty}
@@ -1263,15 +1536,28 @@ function PartyDetail({
       />
       {unavailableOpen && (
         <PartyUnavailable
-          close={() => setUnavailableOpen(false)}
+          close={() => {
+            setUnavailableOpen(false)
+            setUnavailableItem(undefined)
+          }}
+          focusItem={unavailableItem}
           onForget={
             index.status && !index.status.cleanup
               ? (tile) => {
                   setUnavailableOpen(false)
-                  setForget({ item: tile, originalId: tile.id })
+                  setForget({ item: tile, originalId: tile.id, listed: true })
                 }
               : undefined
           }
+          partyId={partyId}
+          revision={index.revision}
+        />
+      )}
+      {healthCheck && (
+        <PartyHealthDialog
+          close={() => setHealthCheck(undefined)}
+          initial={healthCheck}
+          name={data?.name}
           partyId={partyId}
           revision={index.revision}
         />
@@ -1286,7 +1572,13 @@ function PartyDetail({
       )}
       {forget && (
         <ForgetPartyItem
-          close={() => setForget(undefined)}
+          close={() => {
+            setForget(undefined)
+            if (forget.listed) {
+              setUnavailableItem(forget.item.id)
+              setUnavailableOpen(true)
+            }
+          }}
           item={forget.item}
           onForgot={(revision) => {
             setForget(undefined)
@@ -1307,13 +1599,14 @@ function PartyDetail({
 
 export function Parties() {
   const { partyId } = useParams({ strict: false })
-  const { link } = useSearch({ strict: false })
+  const search = useSearch({ strict: false })
+  const link = partyProfileLinks(search.link).join('\n') || undefined
   const index = usePartyStatus()
   const [maintenance, setMaintenance] = useState(false)
   const openMaintenance = () => setMaintenance(true)
   const handleStatus = (status: Status) => index.acceptStatus(status)
   return (
-    <div className="party-page">
+    <div className="party-page" ref={guardFocus}>
       {partyId && <DownloadDialog profilesOnly />}
       {partyId ? (
         <PartyDetail

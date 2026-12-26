@@ -320,6 +320,24 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyGaps.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyStartFailures.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyParts.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyMapAccounts.tsx",
       "partition": "legacy",
       "capability": "parties",
@@ -4085,6 +4103,12 @@
       "file": "apps/desktop/test/TransportRuntime.entry.ts",
       "partition": "strict",
       "capability": "9.0-foundation",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/agent-skill-files.spec.ts",
+      "partition": "legacy",
+      "capability": "9.4-ai",
       "environments": ["test"]
     },
     {

@@ -307,7 +307,12 @@ export class AgentSkillFiles {
         .map((prompt) => prompt.directoryName ?? prompt.name)
     )
     const discovered: AiPrompt[] = []
-    for (const directory of readdirSync(this.root, { withFileTypes: true })) {
+    // The file system lists folders in no useful order. Compare code units, not locales,
+    // so every host assigns the same sort order.
+    const entries = readdirSync(this.root, { withFileTypes: true }).sort((left, right) =>
+      left.name < right.name ? -1 : 1
+    )
+    for (const directory of entries) {
       if (!directory.isDirectory() || folders.has(directory.name)) {
         continue
       }

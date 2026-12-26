@@ -5,13 +5,28 @@ import os from 'node:os'
 import net from 'node:net'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
-import { containedLaunch } from './containment.mjs'
+import { containedLaunch, systemMounts } from './containment.mjs'
 
 const parent=fs.mkdtempSync(path.join(os.tmpdir(),'foundation-boundary-'))
 const work=path.join(parent,'foundation-owned');fs.mkdirSync(work)
 const probe=spawnSync('bwrap',containedLaunch(work,['/usr/bin/true']),{encoding:'utf8',timeout:10_000})
 const unavailable=probe.error?`Bubblewrap cannot start: ${probe.error.message}`:probe.status===0?false:`Bubblewrap cannot contain: ${probe.stderr.trim()}`
 if(process.env.VIDBEE_REQUIRE_CONTAINMENT==='1'&&unavailable!==false)throw new Error(unavailable)
+
+test('system directories follow the layout of the host and never leave /usr', () => {
+  const host=path.join(parent,'layout')
+  const layout=links=>{
+    fs.rmSync(host,{recursive:true,force:true});fs.mkdirSync(host)
+    for(const [name,target] of Object.entries(links)) target?fs.symlinkSync(target,path.join(host,name)):fs.mkdirSync(path.join(host,name))
+    return systemMounts(host)
+  }
+  const links=lib64=>['--symlink','usr/bin','/bin','--symlink','usr/lib','/lib','--symlink',lib64,'/lib64']
+  assert.deepEqual(layout({bin:'usr/bin',lib:'usr/lib',lib64:'usr/lib'}),links('usr/lib'),'Arch')
+  assert.deepEqual(layout({bin:'usr/bin',lib:'usr/lib',lib64:'usr/lib64'}),links('usr/lib64'),'Ubuntu')
+  assert.deepEqual(layout({bin:'usr/bin',lib:'usr/lib'}).slice(3),['--symlink','usr/lib','/lib'],'A missing directory stays missing')
+  assert.deepEqual(layout({bin:null,lib:null}),['--ro-bind',path.join(host,'bin'),'/bin','--ro-bind',path.join(host,'lib'),'/lib'],'Without merged /usr')
+  for(const target of ['home/lib','../outside','usr/../home/lib']) assert.throws(()=>layout({lib64:target}),/must link into \/usr/)
+})
 
 test('containment denies host reads, pathname sockets, processes, writes and symlink escapes', {skip:unavailable}, async () => {
   const outside=path.join(parent,'outside');fs.writeFileSync(outside,'unchanged')

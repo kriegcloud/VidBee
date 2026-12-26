@@ -9,8 +9,8 @@ import * as S from "effect/Schema";
 import { loadPartySourceIndex, matchPartySourceTasks, partySourceInventory } from "./PartySources.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { PartyFailure, Portrait } from "../../../shared/Parties.model.js";
-import type { SourceProfile } from "../../../shared/PartySources.model.js";
-import type { ObservationInput } from "./PartyEvidence.js";
+import type { SourceIssue, SourceProfile } from "../../../shared/PartySources.model.js";
+import type { FoundGap, ObservationInput, Shortage } from "./PartyEvidence.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { PartyServices } from "./PartyServices.js";
 import type { Publication } from "./PartySocial.js";
@@ -100,6 +100,7 @@ const reconcilePending = Effect.fnUntraced(function* (services: PartyServices, q
   }
 });
 
+const PendingMark = S.Struct({ unreadable: S.Int });
 const PendingFile = S.Struct({ id: S.Int, path: S.String, stamp: S.String });
 // Follow new drive numbers before completed downloads are compared with saved versions.
 // Otherwise a restart would make every unchanged file look like different bytes.
@@ -135,29 +136,76 @@ const renumberDrives = Effect.fnUntraced(function* ({ services, files }: ScanInp
   }
 });
 
-const refreshLocations = Effect.fnUntraced(function* ({ services }: ScanInputs) {
+type TaskGap = {
+  readonly accounts: ReadonlyArray<SourceProfile>;
+  readonly taskId: string;
+  readonly shortage?: Shortage | undefined;
+};
+// Gather what one scan finds incomplete. `transient` marks work that the next scan repeats, so it names no account.
+const makeFindings = () => {
+  const gaps: FoundGap[] = [];
+  const attributed = H.empty<string>();
+  const nameless = H.empty<string>();
+  const tasks: TaskGap[] = [];
+  return {
+    transient: false,
+    interrupted: false,
+    gaps,
+    tasks,
+    attributed,
+    nameless,
+    inventory: (issues: ReadonlyArray<SourceIssue>) => {
+      for (const { account, listing, reference } of issues) {
+        if (account === undefined) H.add(nameless, reference);
+        else gaps.push({ account, cause: "map", reference, ...(listing === undefined ? {} : { listing }) });
+      }
+    },
+  };
+};
+type Findings = ReturnType<typeof makeFindings>;
+
+// Files saved by later downloads are known only after every page, so decide on the missing ones at the end.
+const resolveTasks = Effect.fnUntraced(function* ({ services }: ScanInputs, findings: Findings) {
+  const { gaps, tasks, attributed, nameless } = findings;
+  const open: string[] = [];
+  for (const [index, { accounts, taskId, shortage }] of tasks.entries()) {
+    if (index > 0 && index % 48 === 0) yield* pause;
+    if (shortage !== undefined && (yield* services.evidence.accounted(shortage, taskId, accounts[0]))) continue;
+    if (accounts.length === 0) open.push(taskId);
+    for (const account of accounts) {
+      H.add(attributed, taskId);
+      gaps.push({ account, cause: "files", reference: taskId });
+    }
+  }
+  // A download that already names an account needs no second entry.
+  for (const taskId of open) if (!H.has(attributed, taskId)) H.add(nameless, taskId);
+});
+
+const refreshLocations = Effect.fnUntraced(function* ({ services }: ScanInputs, findings: Findings) {
   const { evidence, media } = services;
   let after = "";
-  let partial = false;
   while (true) {
     const rows = yield* evidence.liveBatch(after);
     for (const row of rows) {
       after = row.id;
       const result = yield* Effect.result(media.reconcile(row));
-      if (Result.isFailure(result)) partial = true;
+      if (Result.isFailure(result)) findings.transient = true;
     }
     if (rows.length < 48) break;
     yield* pause;
   }
-  return partial;
 });
 
-const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: PartyQueue, index: PartySourceIndex) {
+const matchCompleted = Effect.fnUntraced(function* (
+  input: ScanInputs,
+  queue: PartyQueue,
+  index: PartySourceIndex,
+  findings: Findings
+) {
   const { services, files } = input;
   const { evidence, db, media } = services;
   const seen = H.empty<string>();
   let cursor: string | null = null;
-  let partial = (yield* db.number("SELECT EXISTS(SELECT 1 FROM pending_gap) n")) === 1;
   do {
     const page: TaskPage = queue.list(cursor);
     const members = M.empty<string, readonly string[]>();
@@ -166,6 +214,8 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
     const priorStamps = M.empty<string, string>();
     const edited = H.empty<string>();
     const tasks = M.empty<string, Task>();
+    const marked = M.empty<string, boolean>();
+    const unproven: string[] = [];
     for (const task of page.tasks) {
       M.set(tasks, task.id, task);
       const pending = yield* evidence.pending(task.id, task.createdAt, task.enteredStatusAt);
@@ -174,7 +224,7 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
         // Keep the observed version through attribution and file I/O. Pre-v3
         // staging has no stamp and cannot attest to today's bytes.
         if (stamp === null) {
-          partial = true;
+          if ((yield* evidence.location(path)) === undefined) unproven.push(task.id);
           continue;
         }
         M.set(priorStamps, `${task.id}\0${path}`, stamp);
@@ -197,6 +247,8 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
         M.set(publications, task.id, receipts);
       }
       if (proven.length > 0) M.set(members, task.id, proven);
+      const mark = yield* db.first(PendingMark, "SELECT unreadable FROM pending_gap WHERE task_id=?", task.id);
+      if (mark !== undefined) M.set(marked, task.id, mark.unreadable === 1);
       // The downloader's own list does not follow a file to another folder or name. The library does.
       if (task.output?.collectionSummary?.manifestPath !== undefined) {
         const found: LocatedFile[] = [];
@@ -234,7 +286,24 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
       located: (id) => O.getOrElse(M.get(located, id), () => []),
       subscription: queue.subscription,
     });
-    partial = partial || batch.partial;
+    for (const { account, reference, shortage } of batch.issues)
+      findings.tasks.push({ accounts: account === undefined ? [] : [account], taskId: reference, shortage });
+    const certain = (taskId: string) =>
+      M.fromIterable(
+        A.filterMap(batch.files, ({ profile, taskId: id, uncertain }) =>
+          id === taskId && !uncertain ? Result.succeed([locator(profile), profile] as const) : Result.fail(null)
+        )
+      ).pipe(M.values, A.fromIterable);
+    for (const taskId of A.dedupe(unproven)) findings.tasks.push({ accounts: certain(taskId), taskId });
+    for (const [taskId, unreadable] of marked) {
+      const reported = O.getOrUndefined(M.get(tasks, taskId))?.output?.fileCount ?? undefined;
+      findings.tasks.push({
+        accounts: unreadable ? [] : certain(taskId),
+        taskId,
+        shortage:
+          unreadable || reported === undefined ? undefined : { expected: reported, forgotten: 0, found: 0, lost: [] },
+      });
+    }
     const linkedProfiles = yield* evidence.linked;
     const linked = H.fromIterable(A.map(linkedProfiles, locator));
     for (const candidates of A.chunksOf(batch.files, 16)) {
@@ -246,8 +315,14 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
         if (H.has(edited, `${source.taskId}\0${source.path}`)) continue;
         const stamp = yield* files.inspect(source.path);
         const prior = O.getOrUndefined(M.get(priorStamps, `${source.taskId}\0${source.path}`));
-        if (stamp === null || (prior !== undefined && prior !== stamp)) {
-          partial = true;
+        if (stamp === null) {
+          findings.transient = true;
+          continue;
+        }
+        if (prior !== undefined && prior !== stamp) {
+          // Changed since the download reported it. A file that the library follows is updated in place.
+          if ((yield* evidence.location(source.path)) === undefined)
+            findings.tasks.push({ accounts: source.uncertain ? [] : [source.profile], taskId: source.taskId });
           continue;
         }
         if (!guarded) {
@@ -262,13 +337,13 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
         if (!H.has(linked, locator(source.profile))) continue;
         const verified = yield* Effect.result(files.verify(source.path, stamp, false));
         if (Result.isFailure(verified) || (yield* files.inspect(source.path)) !== stamp) {
-          partial = true;
+          findings.transient = true;
           continue;
         }
         inputs.push({ source, stamp, digest: verified.success });
       }
       if ((yield* db.metadata).generation !== generation) {
-        partial = true;
+        findings.transient = true;
         continue;
       }
       // The queue is authoritative until promotion commits. Check the exact completion
@@ -280,21 +355,20 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
           isCurrentCompletion({ task: queue.get(task.id), created: task.createdAt, completed: task.enteredStatusAt })
         );
       });
-      if (valid.length !== inputs.length) partial = true;
+      if (valid.length !== inputs.length) findings.transient = true;
       if (valid.length > 0) yield* evidence.ingest(valid);
       yield* pause;
     }
     cursor = page.nextCursor;
     if (cursor !== null) {
       if (H.has(seen, cursor) || page.tasks.length === 0) {
-        partial = true;
+        findings.interrupted = true;
         break;
       }
       H.add(seen, cursor);
       yield* pause;
     }
   } while (cursor !== null);
-  return partial;
 });
 
 // Maps saved before the library kept pictures still name one. Its signed URL has
@@ -344,22 +418,45 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   }
   yield* savePictures(input, index);
   yield* renumberDrives(input);
-  const taskPartial = queue === undefined ? true : yield* matchCompleted(input, queue, index);
-  const locationPartial = yield* refreshLocations(input);
-  let partial = inventory.partial || taskPartial || locationPartial;
+  const findings = makeFindings();
+  findings.inventory(index.issues);
+  if (queue === undefined) findings.interrupted = true;
+  else yield* matchCompleted(input, queue, index, findings);
+  yield* refreshLocations(input, findings);
+  yield* resolveTasks(input, findings);
+  const open = H.fromIterable(
+    A.filterMap(index.issues, ({ account }) =>
+      account === undefined ? Result.fail(null) : Result.succeed(locator(account))
+    )
+  );
   const refreshedAt = yield* Clock.currentTimeMillis;
-  yield* evidence.refresh(refreshedAt, partial);
+  yield* evidence.refresh(
+    refreshedAt,
+    findings.transient || findings.interrupted,
+    findings.interrupted
+      ? undefined
+      : {
+          gaps: findings.gaps,
+          checked: index.mapped.pipe(
+            M.values,
+            A.fromIterable,
+            A.filter((profile) => !H.has(open, locator(profile)))
+          ),
+          unattributed: H.size(findings.nameless),
+        }
+  );
   let after = "";
+  let unverified = false;
   while (true) {
     const next = yield* evidence.toVerify(after);
     if (next === undefined) break;
     after = next.id;
     const result = yield* Effect.result(media.verifyLocation(next, false));
     if (Result.isFailure(result)) {
-      partial = true;
+      unverified = true;
       yield* Effect.result(media.reconcile(next));
     }
     yield* pause;
   }
-  if (partial) yield* evidence.refresh(refreshedAt, true);
+  if (unverified) yield* evidence.refresh(refreshedAt, true);
 });

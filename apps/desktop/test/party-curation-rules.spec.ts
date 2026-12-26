@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { freeze } from '../src/main/lib/legacy/PartyCuration.driver'
 import {
   auditCaptions,
   coverageGaps,
@@ -86,5 +87,45 @@ describe('party curation rules', () => {
     expect(caused('subject')).toEqual(['group', 'unlabelled'])
     expect(caused('caption')).toEqual(['unlabelled'])
     expect(caused('use')).toEqual([])
+  })
+
+  it('names an image for every reason that blocks a review, and for no other', () => {
+    const review = (label: string, edit: Parameters<typeof training>[1]) => {
+      const first = training('first', { session: 'park' })
+      const row = training(label, edit)
+      row.assessment.rendered = measured({ hash: '1'.repeat(64) })
+      return freeze(
+        { partyId: 'p', generation: 1, revision: 2, sources: [first.source, row.source] },
+        {
+          library: 'd'.repeat(64),
+          partyId: 'p',
+          generation: 1,
+          draftVersion: 1,
+          trigger: 'vbx7',
+          use: 'test',
+          reviews: [first.assessment, row.assessment],
+          confirmation: null,
+          receipts: [],
+          stale: 0
+        }
+      ).dashboard
+    }
+    for (const [cause, edit] of [
+      ['nothing', {}],
+      ['session', { session: ' ' }],
+      ['framing', { framing: '' }],
+      ['angle', { angle: '' }],
+      ['outfit', { outfit: '' }],
+      ['h3', { h3: '' }],
+      ['krea', { krea: 'vbx7 vbx7' }],
+      ['leak', { decision: 'evaluate', session: 'park' }]
+    ] as const) {
+      const { issues, rows, trigger } = review(cause, edit)
+      const named = (['duplicate', 'leak', 'subject', 'caption'] as const).filter(
+        (issue) => rowsWithIssue({ rows, trigger, issue }).length > 0
+      )
+      expect(issues, cause).toEqual(named)
+      expect(issues, cause).toHaveLength(cause === 'nothing' ? 0 : 1)
+    }
   })
 })

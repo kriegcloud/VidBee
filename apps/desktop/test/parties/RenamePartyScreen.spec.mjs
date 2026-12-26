@@ -19,6 +19,7 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   partyClient: async () => ({ 'Parties.Rename': mocks.rename })
 }))
 vi.mock('sonner', () => ({ toast: mocks.toast }))
+vi.mock('../../src/renderer/src/hooks/use-local-poster.js', () => ({ useLocalPoster: vi.fn() }))
 vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
 
 const p = en.parties
@@ -173,5 +174,25 @@ it.live('does not overwrite a name that was changed elsewhere without saying so'
     pressEscape()
     await wait(() => expect(find('[role="dialog"]')).toBeNull())
     expect(mocks.toast.success).not.toHaveBeenCalled()
+  })
+)
+
+it.live('keeps a name that is too long and says why it cannot be saved', () =>
+  screen(async () => {
+    const long = 'n'.repeat(161)
+    type(long)
+    const text = p.tooLong.replace('{{limit}}', '160').replace('{{length}}', '161')
+    await wait(() => expect(find('[role="alert"]')?.textContent).toBe(text))
+    const field = find('[role="dialog"] input')
+    expect(field.value).toBe(long)
+    expect(field.hasAttribute('maxlength')).toBe(false)
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(document.getElementById(field.getAttribute('aria-describedby')).textContent).toBe(text)
+    expect(submit().disabled).toBe(true)
+    send()
+    type(long.slice(1))
+    await wait(() => expect(submit().disabled).toBe(false))
+    expect(find('[role="alert"]')).toBeNull()
+    expect(mocks.rename).not.toHaveBeenCalled()
   })
 )

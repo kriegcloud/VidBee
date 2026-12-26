@@ -1,9 +1,11 @@
+import * as Arr from 'effect/Array'
 import type { Profile } from '../../../../shared/Parties.model'
 import {
   parsePartyPost,
   parsePartyProfile,
   profileForAccount
 } from '../../../../shared/PartySourceUrls.model'
+import { partyAccountBatchLimit } from './PartyAccounts.model'
 
 /** Strip incidental URL data before putting a profile in the route or an RPC payload. */
 export const partyProfileLink = (value: unknown): string | undefined =>
@@ -11,9 +13,18 @@ export const partyProfileLink = (value: unknown): string | undefined =>
     ? parsePartyProfile(value.trim())?.url
     : undefined
 
+/** Read the profile addresses of one route value. A batch holds as many as one account draft. */
+export const partyProfileLinks = (value: unknown): string[] =>
+  typeof value === 'string'
+    ? Arr.dedupe(value.split(/\s+/).flatMap((part) => partyProfileLink(part) ?? [])).slice(
+        0,
+        partyAccountBatchLimit
+      )
+    : []
+
 export const validatePartyLinkSearch = (search: Record<string, unknown>): { link?: string } => {
-  const link = partyProfileLink(search.link)
-  return link === undefined ? {} : { link }
+  const links = partyProfileLinks(search.link)
+  return links.length === 0 ? {} : { link: links.join('\n') }
 }
 
 /** Use the actual source URL, including an explicit author on a post when available. */

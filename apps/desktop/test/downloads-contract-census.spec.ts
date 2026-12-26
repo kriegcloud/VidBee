@@ -1332,10 +1332,10 @@ const shiftNoticeSite = shiftSite([
   [mappingHistorySite, 272, 99_999, 1],
   [`${rendererRoot}hooks/use-download-events.ts`, 26, 164, -7],
   [`${rendererRoot}hooks/use-download-events.ts`, 208, 99_999, -38],
-  [`${rendererRoot}lib/map-auto-download.ts`, 97, 97, 7],
+  [`${rendererRoot}lib/map-auto-download.ts`, 99, 99, 7],
   [`${rendererRoot}lib/map-auto-download.ts`, 107, 145, 5],
-  [`${rendererRoot}lib/map-auto-download.ts`, 146, 163, 6],
-  [`${rendererRoot}lib/map-auto-download.ts`, 164, 173, 4],
+  [`${rendererRoot}lib/map-auto-download.ts`, 146, 156, 6],
+  [`${rendererRoot}lib/map-auto-download.ts`, 157, 173, 4],
 ]);
 // 2026-12-25 (feat/mcp-account): the settings page imports the shared file name preview, and the
 // account panel listens for tasks that an agent stopped. The existing calls did not change.
@@ -1448,7 +1448,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 154, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 144, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
@@ -1457,16 +1457,17 @@ const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
 // Mapping one Instagram category now also inspects through the queue callback.
 const mapFollowSite = `${rendererRoot}lib/map-auto-download.ts`;
 const partyPasteSite = `${rendererRoot}pages/parties/usePartyPaste.ts`;
+const partyViewerSite = `${rendererRoot}pages/parties/PartyViewer.tsx`;
 const mappingQueueRendererSites = [
   { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 537, "invoke") },
   // 2026-12-06 (feat/map-autodownload): a finished map queues its downloads through existing
   // procedures; no procedure is added.
-  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 97, "invoke") },
-  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 162, "invoke") },
+  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 99, "invoke") },
+  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 152, "invoke") },
   // It skips posts the download list already holds.
-  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 114, "invoke") },
-  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 115, "invoke") },
-  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 167, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
+  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 115, "invoke") },
+  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 116, "invoke") },
+  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 157, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
   // file procedures; no procedure is added.
   // 2026-12-06 (feat/image-editor): the editor import, icon and state move these down.
   { procedure: "Files.CopyFileToClipboard", site: anchor(imageDetailSite, 87, "invoke") },
@@ -1490,7 +1491,9 @@ const mappingQueueRendererSites = [
   },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.
-  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 39, "invoke") },
+  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 89, "invoke") },
+  // 2026-12-25 (fix/parties-quality): a party file that cannot be played offers its folder.
+  { procedure: "Files.OpenFileLocation", site: anchor(partyViewerSite, 498, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,

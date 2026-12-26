@@ -8,10 +8,10 @@ import { UsersRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Profile } from '../../../../shared/Parties.model'
+import { partySite } from '../../lib/party-site'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { usePartyQuery } from './PartyQueries'
 import { isPartyShortcut } from './PartyShortcuts.model'
-import { partySite } from './PartyUI'
 
 /** A history-only user has no separate library to preserve. */
 export function PartyHistoryNotice() {

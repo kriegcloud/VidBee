@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as S from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { SourcePosition, SourceRange } from "../src/Standards.model.js";
 import { CoverageProbeReport, ProbeReport } from "./Probe.model.js";
@@ -17,21 +18,34 @@ import { CoverageProbeReport, ProbeReport } from "./Probe.model.js";
 // take longer than Vitest's 5 s default on a two-core runner.
 const COMPILER_PROBE_TIMEOUT_MS = 60_000;
 
+/**
+ * Runs a probe to its end and returns the report it printed.
+ *
+ * The probe interrupts a session on purpose, and the compiler may then write "context canceled" to stderr.
+ * Only stdout holds the report, and only the exit code says whether the probe failed after printing it.
+ */
+const runProbe = Effect.fn("runProbe")(function* (entry: string) {
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const fs = yield* FileSystem.FileSystem;
+  const home = yield* Config.String("HOME");
+  const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
+  const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
+  const probe = yield* spawner.spawn(
+    ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, entry)], { stderr: "inherit" })
+  );
+  const text = yield* probe.stdout.pipe(Stream.decodeText, Stream.mkString);
+  const exitCode = yield* probe.exitCode;
+  expect(exitCode).toBe(0);
+  return text;
+}, Effect.scoped);
+
 it.layer(NodeServices.layer)("Node compiler runtime", (it) => {
   it.effect(
     "checks real wrapped semantics, closure, failure cleanup and reacquisition",
     () =>
       Effect.gen(function* () {
-        const path = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const fs = yield* FileSystem.FileSystem;
-        const home = yield* Config.String("HOME");
-        const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
-        const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
-        const text = yield* spawner.string(
-          ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, "CompilerProbe.entry.ts")]),
-          { includeStderr: true }
-        );
+        const text = yield* runProbe("CompilerProbe.entry.ts");
         expect(text).toContain("files");
         const report = yield* S.decodeEffect(S.fromJsonString(ProbeReport))(text);
         expect(report).toEqual({
@@ -85,16 +99,7 @@ it.layer(NodeServices.layer)("compiler coverage", (it) => {
     "executes supplemental JavaScript and declaration projects without directory-name exclusions",
     () =>
       Effect.gen(function* () {
-        const path = yield* Path.Path;
-        const fs = yield* FileSystem.FileSystem;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const home = yield* Config.String("HOME");
-        const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
-        const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
-        const text = yield* spawner.string(
-          ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, "CoverageProbe.entry.ts")]),
-          { includeStderr: true }
-        );
+        const text = yield* runProbe("CoverageProbe.entry.ts");
         expect(text).toContain("complete");
         const report = yield* S.decodeEffect(S.fromJsonString(CoverageProbeReport))(text);
         expect(report).toEqual({

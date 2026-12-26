@@ -187,6 +187,10 @@ export const profileMapQueue = {
 export const mapAllPartyAccounts = (partyId: string): Promise<void> =>
   control({ action: 'start', partyId })
 
+/** Check every category of one linked account again. */
+export const mapPartyAccount = (partyId: string, accountId: string): Promise<void> =>
+  control({ action: 'start', partyId, accountId })
+
 export const mapAllProfileSources = (url: string, destination?: string): Promise<void> =>
   control({ action: 'start', url, ...(destination ? { destination } : {}) })
 

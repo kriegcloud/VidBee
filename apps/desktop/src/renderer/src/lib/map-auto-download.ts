@@ -2,9 +2,11 @@ import type { InstagramProfileCategory, InstagramProfileInspection } from '@vidb
 import type { OnlyFansCommand, OnlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-service'
 import {
+  afterBrowserRelease,
   browserAutoDownloadIds,
   downloadBatches,
   instagramAutoDownload,
+  knownDownloadUrls,
   socialAutoDownloadIds
 } from '@vidbee/ui/lib/map-auto-download'
 import { clearStartFailures, reportStartFailure } from '../store/download-notices'
@@ -114,24 +116,12 @@ export const downloadInstagramWhenMapped = (
   })()
 }
 
-/** Post URLs the download list already holds as saved, waiting or running. */
-export const knownDownloadUrls = async (): Promise<Set<string>> => {
+const readKnownDownloads = async () => {
   const [history, active] = await Promise.all([
     ipcServices.history.getHistory(),
     ipcServices.download.getActiveDownloads()
   ])
-  const known = new Set<string>()
-  for (const item of history) {
-    if (item.status === 'completed') {
-      known.add(item.url)
-    }
-  }
-  for (const item of active) {
-    if (item.status !== 'error' && item.status !== 'cancelled') {
-      known.add(item.url)
-    }
-  }
-  return known
+  return knownDownloadUrls(history, active)
 }
 
 /**
@@ -167,7 +157,7 @@ export const downloadSocialWhenMapped = (
         return false
       }
       const profile = await ipcServices.download.getSocialProfile(url)
-      const ids = socialAutoDownloadIds(profile, category, await knownDownloadUrls())
+      const ids = socialAutoDownloadIds(profile, category, await readKnownDownloads())
       if (ids.length > 0) {
         await ipcServices.download.downloadSocialProfileItems(url, category, ids, destination)
       }
@@ -175,10 +165,6 @@ export const downloadSocialWhenMapped = (
     }
   )
 }
-
-/** A map marks itself complete a moment before it lets go of the profile. */
-const RELEASE_TRIES = 20
-const STILL_MAPPING = /mapping before downloading/
 
 /** The creator of a browser profile. The link of a saved chat does not hold the name. */
 const browserProfileOwner = (url: string, profile: OnlyFansProfile | undefined): string => {
@@ -199,20 +185,6 @@ export const downloadBrowserProfileWhenMapped = (
   }) => Promise<{ count: number }>
 ): void => {
   let latest: OnlyFansProfile | undefined
-  const send = async (itemIds: string[]): Promise<void> => {
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        await download({ url, itemIds, customDownloadPath, newOnly: true })
-        return
-      } catch (error) {
-        const releasing = error instanceof Error && STILL_MAPPING.test(error.message)
-        if (!releasing || attempt >= RELEASE_TRIES) {
-          throw error
-        }
-        await wait(POLL_MS)
-      }
-    }
-  }
   follow(
     browserStartName(url),
     () => browserProfileOwner(url, latest),
@@ -222,7 +194,11 @@ export const downloadBrowserProfileWhenMapped = (
     },
     async () => {
       for (const itemIds of downloadBatches(latest ? browserAutoDownloadIds(latest) : [])) {
-        await send(itemIds)
+        await afterBrowserRelease(
+          'download',
+          () => download({ url, itemIds, customDownloadPath, newOnly: true }),
+          () => wait(POLL_MS)
+        )
       }
       return latest?.state === 'complete'
     }

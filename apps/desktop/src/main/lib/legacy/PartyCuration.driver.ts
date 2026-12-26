@@ -16,6 +16,7 @@ import * as O from 'effect/Option'
 import * as S from 'effect/Schema'
 import { PartyFailure } from '../../../shared/Parties.model'
 import * as M from '../../../shared/PartyCuration.model'
+import { blockingIssues } from '../../../shared/PartyCurationRules.model'
 import {
   CurationDraft,
   CurationReview,
@@ -31,7 +32,6 @@ import { makePublisher } from './PartyTrainingExport.driver'
 type Draft = M.Draft
 type Assessment = M.Assessment
 type Source = M.Source
-type Issue = M.Dashboard['issues'][number]
 // Leave out the drive number. It can change with a restart and would discard every decision.
 const sourceKey = (s: Source) =>
   fingerprint([
@@ -229,12 +229,6 @@ export function freeze(snapshot: Snapshot, draft: Draft): Selection {
     parents[Math.max(x, y)] = Math.min(x, y)
   }
   const tags = MutableHashMap.empty<string, number>()
-  const issues: Issue[] = []
-  function block(issue: Issue) {
-    if (!issues.includes(issue)) {
-      issues.push(issue)
-    }
-  }
   const measured: number[] = []
   entries.forEach((a, i) => {
     const session = a.assessment?.edit.session.trim().toLowerCase()
@@ -261,15 +255,6 @@ export function freeze(snapshot: Snapshot, draft: Draft): Selection {
       joinGroup(i, j)
       a.duplicate ??= b.source.itemId
       b.duplicate ??= a.source.itemId
-      if (
-        a.assessment?.edit.decision === 'train' &&
-        b.assessment?.edit.decision === 'train' &&
-        a.assessment.rendered &&
-        b.assessment.rendered &&
-        M.similarStills(a.assessment.rendered, b.assessment.rendered)
-      ) {
-        block('duplicate')
-      }
     }
     measured.push(i)
   })
@@ -284,28 +269,6 @@ export function freeze(snapshot: Snapshot, draft: Draft): Selection {
       reserved.push(source.itemId)
     }
     if (assessment?.edit.decision === 'train') {
-      const e = assessment.edit
-      if (reservedGroup) {
-        block('leak')
-      }
-      if (
-        !(
-          assessment.rendered &&
-          e.session.trim() &&
-          e.framing.trim() &&
-          e.angle.trim() &&
-          e.outfit.trim()
-        ) ||
-        (source.groupShot && fingerprint(e.crop) === fingerprint(M.wholeImage))
-      ) {
-        block('subject')
-      }
-      if (
-        M.inspectCaption({ profile: 'h3', text: e.h3, trigger }).issue ||
-        M.inspectCaption({ profile: 'krea', text: e.krea, trigger }).issue
-      ) {
-        block('caption')
-      }
       selected.push(assessment)
     }
     return {
@@ -316,12 +279,6 @@ export function freeze(snapshot: Snapshot, draft: Draft): Selection {
       reserved: reservedGroup
     }
   })
-  if (!selected.length) {
-    block('empty')
-  }
-  if (!use.trim()) {
-    block('use')
-  }
   const digest = fingerprint([
     'minimax_h3_image',
     'krea2_raw',
@@ -347,7 +304,7 @@ export function freeze(snapshot: Snapshot, draft: Draft): Selection {
       use,
       stale,
       rows,
-      issues,
+      issues: blockingIssues({ rows, trigger, use }),
       digest,
       confirmed: draft.confirmation?.digest === digest,
       warning: !evaluation.length,
