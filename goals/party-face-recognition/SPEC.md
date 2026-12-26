@@ -2,7 +2,7 @@
 type: Goal
 title: Recognize people across VidBee Desktop media
 description: Deliver locally reviewed party recognition for images and videos with full-library and packaged Linux acceptance.
-status: active
+status: done
 from: explorations/party-face-recognition
 ---
 
@@ -26,7 +26,7 @@ No Omoide dependency or identity import, remote recognition, automatic verdicts,
 
 ## Acceptance
 
-All checks apply to the first milestone. See the [local and packaged results](history/2026-12-25-validation.md).
+All checks apply to the first milestone. See the [local and packaged results](history/2026-12-25-validation.md) and [merged implementation](https://github.com/kriegcloud/VidBee/pull/92).
 
 - [x] **A1 · Parties → person.** With actual local inference, approve selected reference faces together. Find the person in another unlinked image. Show suggestions before confirmation. Reject a lookalike without changing membership, file verdicts or curation eligibility. Confirm selected files in bulk and verify only those files change.
 - [x] **A2 · Unnamed faces.** Group repeated sightings across files. Link one group to an existing person and create a person from another. Verify no group action silently confirms files or approves examples. Confirming a group photo must leave face reference choices independent.
@@ -36,7 +36,7 @@ All checks apply to the first milestone. See the [local and packaged results](hi
 - [x] **A6 · Desktop under load.** Compare scan work before, during and after playback and transcription. Verify low-priority operation, observable throttling and responsive pause controls. Record hardware, model, fixture counts, durations, elapsed time, throughput, peak memory, disk growth and UI responsiveness. Document limitations and justify defaults from measurements.
 - [x] **A7 · Settings and Forget.** Disable during active work. Verify detection and matching stop, retained data is disclosed and re-enabling preserves approved examples. Forget an item while disabled and verify its face data stays gone after restart. Cancel deletion once, then confirm it. Verify face crops, embeddings, assignments, references and suggestions are removed while media, parties and confirmed file appearances survive.
 - [x] **A8 · Packaged Linux desktop.** Identify the build and model, run offline with real inference, and repeat both entry points, correction, full-library scanning, long-video seeks, load checks and cleanup. Quit and restart the owned package against the same disposable profile. Verify reviewed choices persist and deleted data stays deleted. Record evidence independently of unit tests.
-- [ ] **A9 · Repository verification.** Pass `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check`. Link evidence and confirm all implementation PRs have merged before closing.
+- [x] **A9 · Repository verification.** Pass `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check`. Link evidence and confirm all implementation PRs have merged before closing.
 
 ## Decisions
 
