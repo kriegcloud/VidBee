@@ -3005,6 +3005,7 @@
     "problem_post": "这是单个帖子。请将它粘贴到对象页面进行下载。",
     "problem_short": "此短链接隐藏了目标地址。请打开它，然后粘贴完整网址。",
     "problem_profile": "此页面属于受支持的网站，但未指向任何主页。",
+    "problem_long": "此网址过长，无法保存。",
     "problem_invalid": "这不是公开网页的网址。",
     "applyLink": "关联主页",
     "applyTransfer": "转移账号",

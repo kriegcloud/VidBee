@@ -14,8 +14,8 @@ const $I = $DesktopId.create("shared/PartyAddresses.model");
 
 /**
  * Why an address can be saved neither as an account nor as a website. A `post` belongs in the party's media links, a
- * `short` link hides its target, `profile` is a page of a supported site that names no profile, and `invalid` is not the
- * address of a public web page.
+ * `short` link hides its target, `profile` is a page of a supported site that names no profile, a `long` address has more
+ * characters than the library stores, and `invalid` is not the address of a public web page.
  *
  * **Example** (Send a post to the media links instead)
  *
@@ -27,10 +27,10 @@ const $I = $DesktopId.create("shared/PartyAddresses.model");
  * @category schemas
  * @since 0.0.0
  */
-export const AddressProblem = LiteralKit(["post", "short", "profile", "invalid"]).pipe(
+export const AddressProblem = LiteralKit(["post", "short", "profile", "long", "invalid"]).pipe(
   $I.annoteSchema("AddressProblem", {
     description:
-      "post: one post or media page. short: a short link that hides its target. profile: a page of a supported site that names no profile. invalid: not the address of a public web page.",
+      "post: one post or media page. short: a short link that hides its target. profile: a page of a supported site that names no profile. long: more than 2,048 characters. invalid: not the address of a public web page.",
   })
 );
 /**
@@ -143,7 +143,7 @@ const publicHost = /\.(?!(?:arpa|corp|home|internal|lan|local|localhost)\.?$)[a-
 
 /** The address of a public web page without a name or password in it, or null. */
 const publicPage = (address: string): URL | null => {
-  if (address.length > longestAddress || !URL.canParse(address)) return null;
+  if (!URL.canParse(address)) return null;
   const url = new URL(address);
   const open = /^https?:$/.test(url.protocol) && url.username === "" && url.password === "";
   return open && publicHost.test(url.hostname) ? url : null;
@@ -158,6 +158,8 @@ const readableHost = (url: URL): string => {
 
 /** The parts of a query in their own spelling. `URLSearchParams` would damage every value that is not UTF-8. */
 const queryParts = (url: URL) => Str.split("&")(Str.slice(1)(url.search));
+/** Sorts parts by name only, as `URLSearchParams` does, so a repeated parameter keeps the order of its values. */
+const byName = Order.mapInput(Order.String, (part: string) => Str.split("=")(part)[0]);
 
 /** One key for the addresses of one page, whatever their scheme, `www.`, last slash or order of parameters. */
 const websiteKey = (url: URL): string => {
@@ -165,7 +167,7 @@ const websiteKey = (url: URL): string => {
   query.sort();
   const readable = query.toString();
   // Every value that is not UTF-8 reads as the same replacement character, so such a query keeps its own spelling.
-  const search = Str.includes("%EF%BF%BD")(readable) ? A.join(A.sort(queryParts(url), Order.String), "&") : readable;
+  const search = Str.includes("%EF%BF%BD")(readable) ? A.join(A.sort(queryParts(url), byName), "&") : readable;
   // Other fragments only scroll. These select a page of an app, or a folder of MEGA (`#F!`).
   const route = /^#(?:\/|F?!)/.test(url.hash) ? url.hash : "";
   return `${readableHost(url)}${url.port === "" ? "" : `:${url.port}`}${Str.replace(/\/+$/, "")(url.pathname)}${search === "" ? "" : `?${search}`}${route}`;
@@ -187,7 +189,7 @@ const website = (address: URL): PartyAddress => {
   );
   const url = new URL(encodedIri(kept.href));
   return url.href.length > longestAddress
-    ? { kind: "problem", reason: "invalid" }
+    ? { kind: "problem", reason: "long" }
     : { kind: "website", url: url.href, key: websiteKey(url) };
 };
 
@@ -215,6 +217,7 @@ const supported = (address: string): PartyAddress | null => {
  */
 export const classifyPartyAddress = (input: string): PartyAddress => {
   const text = Str.trim(input);
+  if (text.length > longestAddress) return { kind: "problem", reason: "long" };
   const url = publicPage(bareAddress.test(text) ? `https://${text}` : text);
   if (url === null) return { kind: "problem", reason: "invalid" };
   const host = Str.replace(/\.$/, "")(url.hostname);

@@ -3232,6 +3232,7 @@
     "problem_post": "This is a single post. Paste it on the party page to download it.",
     "problem_short": "This short link hides its target. Open it and paste the full address.",
     "problem_profile": "This page is on a supported site but names no profile.",
+    "problem_long": "This address is too long to save.",
     "problem_invalid": "This is not the address of a public web page.",
     "applyLink": "Link profiles",
     "applyTransfer": "Transfer account",

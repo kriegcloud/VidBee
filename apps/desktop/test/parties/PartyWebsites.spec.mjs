@@ -93,7 +93,8 @@ it.effect('refuses profiles, posts and broken addresses, and still saves the res
       ['https://www.instagram.com/p/Demo123/', 'post'],
       ['bad paste', 'invalid'],
       ['https://atlas:secret@example.org/', 'invalid'],
-      ['javascript:alert(1)', 'invalid']
+      ['javascript:alert(1)', 'invalid'],
+      [`https://example.org/${'ü'.repeat(500)}`, 'long']
     ].map(([url, reason]) => ({ url, reason }))
     const result = yield* websites.add({
       partyId: atlas,

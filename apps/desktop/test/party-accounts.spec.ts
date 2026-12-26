@@ -127,7 +127,7 @@ describe('Parties account controls', () => {
     expect(sortPastedAddresses(drafts)).toEqual({
       accounts: [{ input: instagram, url: instagram }],
       websites: [],
-      problems: [{ input: long, reason: 'invalid' }]
+      problems: [{ input: long, reason: 'long' }]
     })
   })
 
