@@ -30,7 +30,7 @@ import { useVideoLibrary } from '../../hooks/use-video-library'
 import { foundationEvents } from '../../lib/foundation'
 import { fileName } from '../../lib/LocalFiles.model'
 import { cn } from '../../lib/utils'
-import { sortVideos } from '../../lib/VideoGallery.model'
+import { type GalleryVideo, sortVideos } from '../../lib/VideoGallery.model'
 import { loadSettingsAtom, settingsAtom, settingsLoadedAtom } from '../../store/settings'
 import { VideoGallery } from './VideoGallery'
 import { VideoPlayerView } from './VideoPlayerView'
@@ -133,20 +133,20 @@ const Videos = ({ request }: { request: VideoWindowRequest }) => {
   })
   const library = useVideoLibrary(source, source === request.source ? request.play : null)
   const currentOrder = useRef<readonly string[]>([])
+  /** The video at `view.path` as it was listed last. */
+  const lastListed = useRef<GalleryVideo | null>(null)
+  // A video that disappears while it plays keeps its place, so there still is a next one.
   const order = useMemo(() => {
     const listed = HashSet.fromIterable(library.videos.map((video) => video.path))
-    const paths =
-      view.order?.filter((path) => HashSet.has(listed, path)) ??
-      sortVideos(library.videos, 'name').map((video) => video.path)
-    const before = currentOrder.current
-    const was = view.path === null || paths.includes(view.path) ? -1 : before.indexOf(view.path)
-    if (view.path === null || was < 0) {
-      return paths
+    if (view.order) {
+      return view.order.filter((path) => path === view.path || HashSet.has(listed, path))
     }
-    // A video that disappears while it plays stays in front of the one after it, so there still is a next one.
-    const following = before.slice(was + 1).find((path) => paths.includes(path))
-    const place = following === undefined ? paths.length : paths.indexOf(following)
-    return [...paths.slice(0, place), view.path, ...paths.slice(place)]
+    const found = library.videos.find((video) => video.path === view.path)
+    lastListed.current = found ?? lastListed.current
+    const gone = !found && lastListed.current?.path === view.path ? lastListed.current : null
+    return sortVideos(gone ? [...library.videos, gone] : library.videos, 'name').map(
+      (video) => video.path
+    )
   }, [library.videos, view.order, view.path])
   currentOrder.current = order
 

@@ -1094,6 +1094,25 @@ describe("a video that VidBeep cannot play", () => {
     expect(calls).toEqual(["folder b.mp4 paused"]);
   });
 
+  it.each([
+    ["was empty", [clip("b", { size: 0 })]],
+    ["could not be read", [clip("b", { facts: { _tag: "Denied", path: pathOf("b") } })]],
+    ["was gone", [clip("a")]],
+  ])("starts a file that %s as soon as nothing is in the way", async (_name, videos) => {
+    const { host, update } = await mount({ library: libraryOf(videos) });
+    await failFile(videoOf(host));
+    expect(noticeOf(host).textContent).not.toContain(UNSUPPORTED);
+    await update({ library: libraryOf(abc) });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(videoOf(host).paused).toBe(false);
+    expect(started).toEqual([pathOf("b"), pathOf("b")]);
+    // It has only one more try.
+    await failFile(videoOf(host));
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+    await update({ library: libraryOf([...abc]) });
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+  });
+
   it("says so, offers another player and still steps", async () => {
     const refresh = vi.fn();
     const { calls, host, played, update } = await mount({ library: libraryOf(abc, { refresh }) });

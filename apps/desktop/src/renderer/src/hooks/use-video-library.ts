@@ -217,12 +217,24 @@ const openSource = (
     }
   }
 
-  const fail = (error: unknown) => {
+  const fail = async (error: unknown, signal: AbortSignal) => {
     // The reason is in English only. The gallery tells about the failure in the language of the window.
     logger.warn('Failed to read the videos:', error)
     // A list on screen is worth more than an error, for example while a disk wakes up. The read stopped its measuring.
     if (listing.status === 'ready') {
-      void accept(listing, run.signal)
+      // The player says that a video is gone when it is not in the list.
+      const isGone =
+        doubted !== undefined &&
+        (await localVideosClient.list({ _tag: 'Files', paths: [doubted] }).then(
+          ({ videos }) => videos.length === 0,
+          () => true
+        ))
+      if (!signal.aborted) {
+        const videos = isGone
+          ? listing.videos.filter(({ path }) => path !== doubted)
+          : listing.videos
+        await accept({ ...listing, videos }, signal)
+      }
     } else {
       nextFocusRead = Date.now() + focusPauseMs
       publish({ ...loading, status: 'failed' })
@@ -252,7 +264,7 @@ const openSource = (
     nextFocusRead = Number.POSITIVE_INFINITY
     listVideos(signal).then(
       (list) => (signal.aborted ? undefined : accept(list, signal)),
-      (error: unknown) => (signal.aborted ? undefined : fail(error))
+      (error: unknown) => (signal.aborted ? undefined : fail(error, signal))
     )
   }
 

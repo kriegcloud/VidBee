@@ -100,9 +100,10 @@ const storeSettings = (settings: GallerySettings) => {
 
 interface TileMenu {
   readonly open: boolean
-  readonly path: string
   /** Counts how often the menu opened. */
   readonly turn: number
+  /** As it was when the menu opened. It may have disappeared from the list since. */
+  readonly video: GalleryVideo
 }
 
 /** What a press of the pointer began on, because the click that follows does not tell. */
@@ -531,11 +532,12 @@ export const VideoGallery = ({
 
   const handleContextMenu = (event: MouseEvent<HTMLDivElement>) => {
     const path = videoPathAt(event.target)
-    if (path === null) {
+    const video = path === null ? null : Option.getOrNull(MutableHashMap.get(videoOf, path))
+    if (!video) {
       event.preventDefault()
       return
     }
-    setMenu((current) => ({ open: true, path, turn: (current?.turn ?? 0) + 1 }))
+    setMenu((current) => ({ open: true, turn: (current?.turn ?? 0) + 1, video }))
   }
 
   /** Keys of the tile that has the focus. Without one they go to the window. */
@@ -682,7 +684,8 @@ export const VideoGallery = ({
   const matches = query.trim()
     ? t('videos.countShown', { shown: matching.length, total: library.videos.length })
     : ''
-  const menuVideo = menu ? Option.getOrNull(MutableHashMap.get(videoOf, menu.path)) : null
+  const menuVideo =
+    menu && Option.getOrElse(MutableHashMap.get(videoOf, menu.video.path), () => menu.video)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -748,7 +751,7 @@ export const VideoGallery = ({
                   press.current = {
                     button: closest(event.target, 'button'),
                     dismisses: isSorting || menu?.open === true,
-                    menuOf: menu?.open ? menu.path : null
+                    menuOf: menu?.open ? menu.video.path : null
                   }
                 }}
                 onPointerLeave={playback.onPointerLeave}

@@ -358,6 +358,16 @@ const VideoStage = ({
   const [failed, setFailed] = useState(false)
   const [pictureless, setPictureless] = useState(false)
   const [noteClosed, setNoteClosed] = useState(false)
+  /** Reasons for a failure that can end while the notice about them is on screen. */
+  const blocked = missing || video?.size === 0 || video?.facts?._tag === 'Denied'
+  const [wasBlocked, setWasBlocked] = useState(blocked)
+  if (blocked !== wasBlocked) {
+    setWasBlocked(blocked)
+    if (failed && !blocked) {
+      setFailed(false)
+      setPictureless(false)
+    }
+  }
   const handleNoPicture = useCallback(() => setPictureless(true), [])
   const facts = video?.facts?._tag === 'Known' ? video.facts : null
   const unplayable = failed || (pictureless && facts !== null)

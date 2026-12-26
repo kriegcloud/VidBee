@@ -1437,6 +1437,18 @@ describe("the menu of a video", () => {
     expect(played.map(({ path }) => path)).toEqual([pathOf("b")]);
   });
 
+  it("keeps its entries when the video disappears from the folder", async () => {
+    const { calls, update } = await mount(named("abc"));
+    await openMenu("b");
+    const labels = menuLabels();
+    await update({ library: libraryOf(named("ac")) });
+    expect(names()).toEqual(["a", "c"]);
+    expect(menuLabels()).toEqual(labels);
+    await pick("Copy path");
+    expect(calls).toEqual(["copy b.mp4"]);
+    expect(menu()).toBeNull();
+  });
+
   it("does not open on the background", async () => {
     await mount(named("abc"));
     await act(async () => grid().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));

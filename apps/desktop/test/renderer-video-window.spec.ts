@@ -583,6 +583,33 @@ describe("the list of a video window", () => {
     expect(library).toMatchObject({ ...left, status: "ready" });
   });
 
+  it("leaves out a video that did not play when neither it nor its folder is there", async () => {
+    await read(folderSource());
+    const refresh = (unplayed?: string) =>
+      act(async () => {
+        library.refresh(unplayed);
+        await everythingDone();
+      });
+    // The folder can not be read, but the video is still there.
+    client.list = vi.fn(async (source) => {
+      if (source._tag === "Folder") throw new Error("no access");
+      return listOf(disk.filter(({ path }) => source.paths.includes(path)));
+    });
+    await refresh(pathOf("c"));
+    expect(names()).toBe("b c a");
+    // Now the whole folder has another name.
+    disk = [];
+    client.list = vi.fn(async () => {
+      throw new Error("no such folder");
+    });
+    await refresh();
+    expect(names()).toBe("b c a");
+    await refresh(pathOf("c"));
+    expect(library.status).toBe("ready");
+    expect(names()).toBe("b a");
+    expect(client.list).toHaveBeenLastCalledWith({ _tag: "Files", paths: [pathOf("c")] });
+  });
+
   it("takes videos out at once and ignores an older answer that still has them", async () => {
     await read(folderSource());
     const lists = hold<LocalVideoList>();
@@ -758,6 +785,10 @@ describe("the page of a video window", () => {
     disk = [clip("a"), clip("b")];
     await run(() => playerNow().library.refresh());
     expect(playerNow().order).toEqual([pathOf("a"), pathOf("b"), pathOf("d")]);
+    // The one after it comes back, for example from the trash.
+    disk = [clip("a"), clip("b"), clip("e")];
+    await run(() => playerNow().library.refresh());
+    expect(playerNow().order).toEqual([pathOf("a"), pathOf("b"), pathOf("d"), pathOf("e")]);
   });
 
   it("leaves out videos that disappear while one plays from the gallery, and keeps the order of the gallery", async () => {
@@ -773,6 +804,12 @@ describe("the page of a video window", () => {
     disk = [clip("a"), clip("b"), clip("e")];
     await run(() => playerNow().library.refresh());
     expect(playerNow()).toMatchObject({ order: [pathOf("e"), pathOf("c"), pathOf("b")], path: pathOf("c") });
+    disk = [clip("a"), clip("e")];
+    await run(() => playerNow().library.refresh());
+    expect(playerNow().order).toEqual([pathOf("e"), pathOf("c")]);
+    disk = [clip("a"), clip("b"), clip("e")];
+    await run(() => playerNow().library.refresh());
+    expect(playerNow().order).toEqual([pathOf("e"), pathOf("c"), pathOf("b")]);
     await run(() => playerNow().onPlay(pathOf("b")));
     expect(playerNow()).toMatchObject({ order: [pathOf("e"), pathOf("b")], path: pathOf("b") });
   });

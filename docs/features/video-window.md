@@ -70,8 +70,9 @@ not show, such as FLV, VOB, M2TS or a camera’s MTS.
 is. “Transcribe” is a separate action and leaves out files that cannot be read.
 A video that cannot be played says so and offers the default player of the
 computer. If VidBeep itself is the default player, use “Show in folder” and choose
-another player there. An empty file and a file without read permission say that
-instead. When only the sound cannot be played, the picture plays and a note offers
+another player there. An empty file, a file without read permission and a file that
+is gone say that instead. Such a file plays once that has changed and you return to
+the window. When only the sound cannot be played, the picture plays and a note offers
 the default player too.
 
 The player plays what Chromium can decode. HEVC needs support from the graphics
