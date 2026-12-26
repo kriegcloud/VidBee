@@ -1551,7 +1551,7 @@ const mappingQueueRendererSites = [
   // 2026-12-25 (party-external-website-links): a saved website of a party opens in the browser.
   {
     procedure: "Files.OpenExternal",
-    site: anchor(`${rendererRoot}pages/parties/PartyWebsites.tsx`, 21, "invoke"),
+    site: anchor(`${rendererRoot}pages/parties/PartyWebsites.tsx`, 31, "invoke"),
   },
 ];
 const withMappingQueueTags = <Entry>(

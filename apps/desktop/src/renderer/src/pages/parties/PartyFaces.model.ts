@@ -1,9 +1,11 @@
 import * as Arr from 'effect/Array'
+import * as HashMap from 'effect/HashMap'
 import * as HashSet from 'effect/HashSet'
 
 import type {
   FaceCommand,
   FacePage,
+  FaceQueue,
   FaceRow,
   FaceMedia as Media
 } from '../../../../shared/PartyFaces.model'
@@ -13,16 +15,17 @@ export type FaceReport = typeof FacePage.Type
 export type FaceRequest = typeof FaceCommand.Type
 export type FaceMedia = typeof Media.Type
 
-export type FaceControl = 'enable' | 'disable' | 'pause' | 'resume' | 'scan' | 'deep' | 'delete'
-export type FaceQueue = NonNullable<FaceRequest['queue']> | 'history'
+export type FaceControl = 'enable' | 'disable' | 'pause' | 'resume' | 'scan' | 'delete'
 export type FaceDecision =
-  | 'ignore'
-  | 'restore'
   | 'assign'
   | 'approve'
   | 'confirm'
   | 'reject'
   | 'correct'
+  | 'ignore'
+  | 'restore'
+/** A review queue of the host, or every face that is not ignored. */
+export type FaceView = FaceQueue | 'history'
 
 export interface FaceMethods {
   readonly 'Parties.Faces': (request: FaceRequest) => Promise<FaceReport>
@@ -37,36 +40,17 @@ export interface FaceGroup {
   readonly key: string
   readonly kind: 'suggested' | 'unnamed' | 'named'
   readonly partyId: string | null
+  /** The loaded moments. A very large group continues on the next page. */
   readonly faces: readonly Face[]
-  readonly detections: readonly Face[]
+  readonly total: number
   readonly images: readonly Face[]
   /** One entry per video, with its moments in playback order. */
   readonly videos: readonly {
     readonly itemId: string
-    /** Names the video to the host, which accepts face IDs only. */
-    readonly faceId: string
-    readonly extra: readonly Face[]
+    readonly file: string
     readonly moments: readonly Face[]
   }[]
 }
-
-// Choose one matched frame for each run of nearby observations. A gap splits visits.
-const representativeMoments = (rows: readonly Face[]) => {
-  const moments: Face[] = []
-  let previous = Number.NEGATIVE_INFINITY
-  for (const face of [...rows].sort((a, b) => a.seconds - b.seconds)) {
-    const last = moments.at(-1)
-    if (!last || face.seconds - previous > 3.5) {
-      moments.push(face)
-    } else if (face.score > last.score) {
-      moments[moments.length - 1] = face
-    }
-    previous = face.seconds
-  }
-  return moments
-}
-
-const kinds = ['suggested', 'unnamed', 'named'] as const
 
 const faceKind = (face: Face): FaceGroup['kind'] => {
   if (face.partyId === null) {
@@ -75,40 +59,42 @@ const faceKind = (face: Face): FaceGroup['kind'] => {
   return face.suggested ? 'suggested' : 'named'
 }
 
-/** Suggestions come first, then unnamed people, then the faces that already have a name. */
-export const groupFaces = (rows: readonly Face[]): readonly FaceGroup[] => {
-  const groups = Object.entries(
+/** Put the rows of one person together. The host decides the order of groups, files and moments. */
+export const groupFaces = (rows: readonly Face[]): readonly FaceGroup[] =>
+  Object.entries(
     Arr.groupBy(rows, (face) => `${faceKind(face)}:${face.partyId ?? face.groupId}`)
-  ).map(([key, faces]): FaceGroup => {
-    const videos = Arr.groupBy(
+  ).map(([key, faces]) => {
+    const visits = Arr.groupBy(
       faces.filter((face) => face.kind === 'video'),
       (face) => `video:${face.itemId}`
     )
-    const images = faces.filter((face) => face.kind === 'image')
-    const visits = Object.values(videos).map((frames) => {
-      const moments = representativeMoments(frames)
-      const shown = HashSet.fromIterable(moments.map((row) => row.id))
-      return {
-        itemId: frames[0].itemId,
-        faceId: frames[0].id,
-        moments,
-        extra: frames.filter((row) => !HashSet.has(shown, row.id))
-      }
-    })
     return {
       key,
       kind: faceKind(faces[0]),
       partyId: faces[0].partyId,
-      faces: [...images, ...visits.flatMap((video) => video.moments)],
-      detections: [...images, ...visits.flatMap(({ moments, extra }) => [...moments, ...extra])],
-      images,
-      videos: visits
+      faces,
+      total: Math.max(faces[0].groupTotal, faces.length),
+      images: faces.filter((face) => face.kind === 'image'),
+      videos: Object.values(visits).map((moments) => ({
+        itemId: moments[0].itemId,
+        file: moments[0].file,
+        moments
+      }))
     }
   })
-  return kinds.flatMap((kind) => groups.filter((group) => group.kind === kind))
-}
 
+/** Faces and the distinct files behind them. One file can hold several faces. */
 export const faceCounts = (rows: readonly Face[]) => ({
   faces: rows.length,
-  files: HashSet.size(HashSet.fromIterable(rows.map((row) => row.itemId)))
+  files: HashSet.size(HashSet.fromIterable(rows.map((face) => face.itemId)))
 })
+
+/** One spoken name per face. Faces that would sound the same also get a number. */
+export const faceLabels = (faces: readonly Face[], label: (face: Face) => string) =>
+  HashMap.fromIterable(
+    Object.entries(Arr.groupBy(faces, label)).flatMap(([text, same]) =>
+      same.map(
+        (face, index) => [face.id, same.length > 1 ? `${text} · ${index + 1}` : text] as const
+      )
+    )
+  )

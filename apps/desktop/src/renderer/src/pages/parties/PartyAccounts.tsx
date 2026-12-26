@@ -15,6 +15,8 @@ import type {
   AccountDraft,
   AccountPreview,
   CorrectionResult,
+  Page,
+  PartyWebsite,
   Profile,
   Request
 } from '../../../../shared/Parties.model'
@@ -73,6 +75,8 @@ interface PreviewRequest {
 interface Preview extends PreviewRequest {
   /** Absent when only websites were pasted. They need no preview of the library. */
   data?: AccountPreview
+  /** The keys of all websites that the party had, when websites were pasted. */
+  saved?: HashSet.HashSet<string>
 }
 
 const actionLabels = {
@@ -93,6 +97,27 @@ const profileStates = {
   invalid: 'partyAccounts.invalid',
   duplicate: 'partyAccounts.duplicate'
 } as const
+
+/** Every saved website of a party, also those that the list on screen has not loaded yet. */
+const savedWebsiteKeys = async (partyId: string): Promise<HashSet.HashSet<string>> => {
+  const client = await partyClient()
+  let keys = HashSet.empty<string>()
+  let cursor: string | null = null
+  do {
+    // A library that changes in between refuses the cursor.
+    const page: Page<PartyWebsite> = await client['Parties.Websites']({
+      partyId,
+      limit: 100,
+      ...(cursor ? { cursor } : {})
+    })
+    keys = HashSet.union(
+      keys,
+      HashSet.fromIterable(page.rows.map(({ url }) => savedWebsiteKey(url)))
+    )
+    cursor = page.next
+  } while (cursor !== null)
+  return keys
+}
 
 /** Controlled account dialog. A new opening starts a new local draft. */
 export function PartyAccounts(props: PartyAccountsProps) {
@@ -175,6 +200,7 @@ function AccountDialog({
       case 'collecting':
         return 'partyDiscovery.sourceBusy'
       case 'claimed':
+      case 'staleCursor':
       case 'stalePreview':
       case 'conflict':
       case 'changed':
@@ -221,12 +247,13 @@ function AccountDialog({
       const next = { draft, pasted: addresses }
       setRequest(next)
       setPreview(undefined)
+      const saved = addresses?.websites.length ? await savedWebsiteKeys(partyId) : undefined
       if (addresses?.accounts.length === 0) {
-        setPreview(next)
+        setPreview({ ...next, saved })
         return
       }
       const client = await partyClient()
-      setPreview({ ...next, data: await client['Parties.PreviewAccounts'](draft) })
+      setPreview({ ...next, data: await client['Parties.PreviewAccounts'](draft), saved })
     })
   }
 
@@ -285,9 +312,7 @@ function AccountDialog({
   const isStale = !!preview?.data && preview.data.revision < revision
   const isLink = preview?.draft.action === 'link'
   const isRefused = (row?: Profile) => isLink && !!row && isRefusedProfile(row, partyId)
-  const savedWebsites = HashSet.fromIterable(
-    preview?.pasted ? (websites.data?.rows ?? []).map(({ url }) => savedWebsiteKey(url)) : []
-  )
+  const savedWebsites = preview?.saved ?? HashSet.empty<string>()
   const newWebsites = (preview?.pasted?.websites ?? []).filter(
     ({ key }) => !HashSet.has(savedWebsites, key)
   )
@@ -335,7 +360,7 @@ function AccountDialog({
         if (token) {
           setNotice(t('partyAccounts.accountChanged'))
         }
-        // The library knows websites that this list has not loaded yet, so it does the counting.
+        // Another window can have saved one since the preview, so the library does the counting.
         const { added } = await client['Parties.AddWebsites']({
           partyId,
           urls: newWebsites.map(({ url }) => url)
@@ -947,26 +972,36 @@ function AccountDialog({
               <h3 className="font-semibold text-sm" ref={previewTitle} tabIndex={-1}>
                 {previewHeading}
               </h3>
-              {preview.data && (
-                <dl className="party-metrics">
+              <dl className="party-metrics">
+                {preview.data && (
                   <div>
                     <dt>{t('partyAccounts.changes')}</dt>
                     <dd>{preview.data.changes}</dd>
                   </div>
+                )}
+                {!!preview.pasted?.websites.length && (
                   <div>
-                    <dt>{t('parties.localMedia')}</dt>
-                    <dd>{preview.data.files}</dd>
+                    <dt>{t('partyAccounts.newWebsites')}</dt>
+                    <dd>{newWebsites.length}</dd>
                   </div>
-                  <div>
-                    <dt>{t('parties.mapped')}</dt>
-                    <dd>{preview.data.posts}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('partyAccounts.uncertain')}</dt>
-                    <dd>{preview.data.uncertain}</dd>
-                  </div>
-                </dl>
-              )}
+                )}
+                {preview.data && (
+                  <>
+                    <div>
+                      <dt>{t('parties.localMedia')}</dt>
+                      <dd>{preview.data.files}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('parties.mapped')}</dt>
+                      <dd>{preview.data.posts}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('partyAccounts.uncertain')}</dt>
+                      <dd>{preview.data.uncertain}</dd>
+                    </div>
+                  </>
+                )}
+              </dl>
               {!!preview.data?.rows.length && (
                 <ul className="party-account-list">
                   {preview.data.rows.map((profile, index) => (

@@ -1,6 +1,11 @@
 import * as A from 'effect/Array'
-import type { AccountPreview, Profile } from '../../../../shared/Parties.model'
-import { type AddressProblem, classifyPartyAddress } from '../../../../shared/PartyAddresses.model'
+import * as HashMap from 'effect/HashMap'
+import type { AccountPreview, PartyWebsite, Profile } from '../../../../shared/Parties.model'
+import {
+  type AddressProblem,
+  classifyPartyAddress,
+  websiteHost
+} from '../../../../shared/PartyAddresses.model'
 
 export const isLiveProfile = (profile: Pick<Profile, 'standing'>) => profile.standing === 'live'
 
@@ -71,6 +76,33 @@ export const sortPastedAddresses = (inputs: readonly string[]): PastedAddresses 
 export const savedWebsiteKey = (url: string): string => {
   const address = classifyPartyAddress(url)
   return address.kind === 'website' ? address.key : url
+}
+
+type NamedWebsite = Pick<PartyWebsite, 'id' | 'label' | 'url'>
+const websiteName = ({ label, url }: NamedWebsite) => label ?? websiteHost(url)
+const fullWebsiteName = ({ label, url }: NamedWebsite) => {
+  const page = savedWebsiteKey(url)
+  return label ? `${label} · ${page}` : page
+}
+
+/** One name per website. Websites that would get the same name also show the page they open. */
+export const websiteNames = (
+  websites: readonly NamedWebsite[]
+): HashMap.HashMap<string, string> => {
+  let named = websites.map((website) => ({ website, name: websiteName(website) }))
+  // The page of one website can be the label of another, which then needs its full name too. A party has
+  // each page only once, so full names differ and this ends.
+  while (true) {
+    const same = A.groupBy(named, ({ name }) => name)
+    const next = named.map(({ name, website }) => ({
+      website,
+      name: (same[name]?.length ?? 0) > 1 ? fullWebsiteName(website) : name
+    }))
+    if (next.every(({ name }, index) => name === named[index]?.name)) {
+      return HashMap.fromIterable(next.map(({ name, website }) => [website.id, name] as const))
+    }
+    named = next
+  }
 }
 
 /** A profile that a link never takes: it stands for no account, or another party holds it. */

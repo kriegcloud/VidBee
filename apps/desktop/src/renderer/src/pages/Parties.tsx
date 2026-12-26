@@ -334,7 +334,7 @@ function Directory({
         <PartyTools>
           <PartyDownloads />
           <PartyHealth revision={index.revision} />
-          <PartyFaces revision={index.revision} />
+          <PartyFaces />
         </PartyTools>
       </div>
       <PartyError code={rows.error} retry={rows.retry} />
@@ -1187,7 +1187,7 @@ function PartyDetail({
               <PartyHealth name={data.name} partyId={partyId} revision={index.revision} />
               {data.kind === 'person' && (
                 <>
-                  <PartyFaces name={data.name} partyId={partyId} revision={index.revision} />
+                  <PartyFaces name={data.name} partyId={partyId} />
                   <PartyCuration name={data.name} partyId={partyId} revision={index.revision} />
                 </>
               )}

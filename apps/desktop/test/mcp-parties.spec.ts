@@ -69,7 +69,7 @@ const item = { partyId: 'p', itemId: 'i', version: 3 }
 const calls: Record<string, readonly [string, unknown]> = {
   Status: ['get_party_status', {}],
   Refresh: ['refresh_parties', {}],
-  Find: ['find_parties', { search: 'Rei', limit: 10 }],
+  Find: ['find_parties', { search: 'Rei', kind: 'person', limit: 10 }],
   Get: ['get_party', { partyId: 'p' }],
   Create: ['create_party', { name: 'Rei', kind: 'person' }],
   Rename: ['rename_party', { partyId: 'p', name: 'Rei Two', expectedName: 'Rei' }],
