@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -8,13 +9,16 @@ import {
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
+  truncateSync,
   unlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -42,6 +46,7 @@ import { layer as playableLayer } from "../src/main/lib/PlayableMedia.layer.js";
 import {
   canPlayOriginal,
   firstCodecs,
+  makePreviewCache,
   namesCues,
   parsePlayableFacts,
   playableProbeArgs,
@@ -49,7 +54,7 @@ import {
 import { PlayableMedia } from "../src/main/lib/PlayableMedia.service.js";
 import { layer as playerLayer } from "../src/main/lib/Player.layer.js";
 import { Player } from "../src/main/lib/Player.service.js";
-import { preparePlayableMedia } from "../src/main/lib/playable-media.js";
+import { preparePlayableMedia, trimPreviewCache } from "../src/main/lib/playable-media.js";
 import { layer as cacheLayer } from "../src/main/lib/ThumbnailCache.layer.js";
 import { ThumbnailCache } from "../src/main/lib/ThumbnailCache.service.js";
 import { makeThumbnailHttp } from "../src/main/lib/ThumbnailHttp.driver.js";
@@ -977,6 +982,18 @@ const probeAnswer = (rows: string, format: Readonly<Record<string, string>> = {}
       }),
   });
 
+// The folder of converted copies on the real disk.
+const diskPreviews = {
+  basename: (filePath: string) => basename(filePath),
+  isAbsolute: (filePath: string) => isAbsolute(filePath),
+  join: (directory: string, name: string) => join(directory, name),
+  lstat: (filePath: string) => lstatSync(filePath),
+  now: () => Date.now(),
+  readDirectory: (directory: string) => readdirSync(directory),
+  unlink: (filePath: string) => unlinkSync(filePath),
+  utimes: (filePath: string, atime: number, mtime: number) => utimesSync(filePath, atime, mtime),
+};
+
 const playableIo = (
   stdout: string,
   closes: Array<{ readonly code: number | null; readonly signal: string | null; readonly stderr?: Uint8Array }>,
@@ -987,6 +1004,7 @@ const playableIo = (
     platform,
     exists: () => false,
     mkdir: () => undefined,
+    previews: diskPreviews,
     readHead: () => new Uint8Array(),
     rename: () => undefined,
     unlink: () => undefined,
@@ -1245,6 +1263,7 @@ const realPort = (ffmpeg: string, filePath: string, cacheDir: string) =>
           mkdir: (directory, options) => {
             mkdirSync(directory, options);
           },
+          previews: diskPreviews,
           readHead: (target, bytes) => readFileSync(target).subarray(0, bytes),
           rename: renameSync,
           unlink: unlinkSync,
@@ -1276,6 +1295,157 @@ const prepareBoth = async (ffmpeg: string, root: string, filePath: string) => {
   expect(basename(port.playablePath)).toBe(basename(legacy.playablePath));
   return { mode: legacy.mode, paths: [legacy.playablePath, port.playablePath] };
 };
+
+const hour = 60 * 60 * 1000;
+const copyOf = (digit: string, ending = "mp4") => `${digit.repeat(40)}.${ending}`;
+
+describe("the limit for converted copies", () => {
+  let root = "";
+  let folder = "";
+  // Sparse files, so two gigabytes take no space.
+  const put = (name: string, hoursOld: number, bytes = 2_000_000_000, directory = folder) => {
+    const target = join(directory, name);
+    writeFileSync(target, "");
+    truncateSync(target, bytes);
+    const at = (Date.now() - hoursOld * hour) / 1000;
+    utimesSync(target, at, at);
+    return target;
+  };
+  const names = () => readdirSync(folder).sort();
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "vidbee-previews-"));
+    folder = join(root, "html5-preview");
+    mkdirSync(folder);
+  });
+  afterEach(() => rmSync(root, { force: true, recursive: true }));
+
+  it("removes the copies unplayed for the longest time and stops at five gigabytes", () => {
+    put(copyOf("a"), 50);
+    const played = put(copyOf("b", "webm"), 90);
+    put(copyOf("c"), 40);
+    put(copyOf("d"), 30);
+    makePreviewCache(diskPreviews).played(played);
+    // A new keeper knows the play only from the file, as after a restart.
+    trimPreviewCache(folder);
+    expect(names()).toEqual([copyOf("b", "webm"), copyOf("d")]);
+    trimPreviewCache(folder);
+    expect(names()).toEqual([copyOf("b", "webm"), copyOf("d")]);
+  });
+
+  it("keeps every copy while the folder is at its limit", () => {
+    put(copyOf("a"), 900, 2_500_000_000);
+    put(copyOf("b"), 800, 2_500_000_000);
+    makePreviewCache(diskPreviews).trim(folder);
+    expect(names()).toEqual([copyOf("a"), copyOf("b")]);
+  });
+
+  it("keeps a copy that is attached, just returned or being made", () => {
+    let now = Date.now();
+    const cache = makePreviewCache({ ...diskPreviews, now: () => now });
+    const attached = put(copyOf("a"), 90, 6_000_000_000);
+    const making = put(copyOf("b"), 80);
+    const returned = put(copyOf("c"), 70);
+    put(copyOf("d"), 60);
+    put(copyOf("b", "part.mp4"), 80, 10);
+    const older = cache.request();
+    cache.attached(cache.request(), attached);
+    // An older request that ends late does not take the place of the newest one.
+    cache.attached(older, returned);
+    cache.making(making);
+    cache.played(returned);
+    cache.trim(folder);
+    expect(names()).toEqual([copyOf("a"), copyOf("b"), copyOf("b", "part.mp4"), copyOf("c")]);
+    cache.finished(making);
+    now += 2 * hour;
+    cache.trim(folder);
+    expect(names()).toEqual([copyOf("a")]);
+    cache.attached(cache.request(), "/library/original.mp4");
+    cache.trim(folder);
+    expect(names()).toEqual([]);
+  });
+
+  it("removes only its own leftovers, and only after a day", () => {
+    put(copyOf("a", "part.mp4"), 25, 10);
+    put(copyOf("a", "part.mp4.bridge.ts"), 25, 10);
+    put(copyOf("b", "part.webm"), 23, 10);
+    put(copyOf("b", "part.mp4.bridge.ts"), 23, 10);
+    makePreviewCache(diskPreviews).trim(folder);
+    expect(names()).toEqual([copyOf("b", "part.mp4.bridge.ts"), copyOf("b", "part.webm")]);
+  });
+
+  it("leaves foreign files, subfolders and symlinks alone", () => {
+    const outside = put("outside.mp4", 900, 6_000_000_000, root);
+    const foreign = [
+      "holiday.mp4",
+      `${"a".repeat(39)}.mp4`,
+      `${"a".repeat(41)}.mp4`,
+      `${"A".repeat(40)}.mp4`,
+      `${"g".repeat(40)}.mp4`,
+      copyOf("a", "mkv"),
+      copyOf("a", "mp4.bak"),
+      copyOf("a", "mp4\n"),
+      copyOf("a", "bridge.ts"),
+      copyOf("a", "part.mkv"),
+      `x${copyOf("a")}`,
+    ];
+    for (const name of foreign) put(name, 900, 6_000_000_000);
+    mkdirSync(join(folder, copyOf("b")));
+    put(copyOf("c"), 900, 6_000_000_000, join(folder, copyOf("b")));
+    symlinkSync(outside, join(folder, copyOf("d")));
+    symlinkSync(outside, join(folder, copyOf("d", "part.mp4")));
+    const before = names();
+    put(copyOf("e"), 900, 6_000_000_000);
+    makePreviewCache(diskPreviews).trim(folder);
+    expect(names()).toEqual(before);
+    expect(readdirSync(join(folder, copyOf("b")))).toEqual([copyOf("c")]);
+    expect(existsSync(outside)).toBe(true);
+  });
+
+  it("does not run on an empty, relative, unexpected, linked or missing folder", () => {
+    const touched: Array<string> = [];
+    const cache = makePreviewCache({
+      ...diskPreviews,
+      readDirectory: (directory) => {
+        touched.push(directory);
+        return readdirSync(directory);
+      },
+    });
+    const other = join(root, "downloads");
+    mkdirSync(other);
+    put(copyOf("a"), 900, 6_000_000_000, other);
+    mkdirSync(join(root, "linked"));
+    symlinkSync(other, join(root, "linked", "html5-preview"));
+    writeFileSync(join(other, "html5-preview"), "a file");
+    for (const directory of [
+      "",
+      ".",
+      "/",
+      "html5-preview",
+      other,
+      root,
+      join(root, "linked", "html5-preview"),
+      join(other, "html5-preview"),
+      join(root, "missing", "html5-preview"),
+    ])
+      cache.trim(directory);
+    expect(touched).toEqual([]);
+    expect(existsSync(join(other, copyOf("a")))).toBe(true);
+  });
+
+  it("goes on with the next copy when one cannot be removed", () => {
+    put(copyOf("a"), 90, 3_000_000_000);
+    put(copyOf("b"), 80, 3_000_000_000);
+    put(copyOf("c"), 70, 3_000_000_000);
+    makePreviewCache({
+      ...diskPreviews,
+      unlink: (filePath) => {
+        if (basename(filePath) === copyOf("a")) throw new Error("EBUSY");
+        unlinkSync(filePath);
+      },
+    }).trim(folder);
+    expect(names()).toEqual([copyOf("a")]);
+  });
+});
 
 describe.skipIf(!hasFfmpeg)("real media", () => {
   let root = "";
@@ -1313,6 +1483,33 @@ describe.skipIf(!hasFfmpeg)("real media", () => {
     expect(phone.mode).toBe("remux");
     expect(rotationOf(join(root, "phone.mov"))).not.toBe("");
     for (const copy of phone.paths) expect(rotationOf(copy)).toBe(rotationOf(join(root, "phone.mov")));
+  }, 60_000);
+
+  it("records a play in the copy and trims the folder after a conversion", async () => {
+    const source = join(root, "live.mkv");
+    const before = statSync(source).mtimeMs;
+    const prepares = [
+      (folder: string) => preparePlayableMedia(realFfmpeg, source, { cacheDir: folder }),
+      (folder: string) => realPort(realFfmpeg, source, folder),
+    ];
+    for (const [index, prepare] of prepares.entries()) {
+      const folder = join(root, `limit-${index}`, "html5-preview");
+      mkdirSync(folder, { recursive: true });
+      for (const [digit, seconds] of [
+        ["a", 1000],
+        ["b", 2000],
+      ] as const) {
+        writeFileSync(join(folder, copyOf(digit)), "");
+        truncateSync(join(folder, copyOf(digit)), 3_000_000_000);
+        utimesSync(join(folder, copyOf(digit)), seconds, seconds);
+      }
+      const { playablePath } = await prepare(folder);
+      expect(readdirSync(folder).sort()).toEqual([basename(playablePath), copyOf("b")].sort());
+      utimesSync(playablePath, 1000, 1000);
+      expect((await prepare(folder)).playablePath).toBe(playablePath);
+      expect(Date.now() - statSync(playablePath).mtimeMs).toBeLessThan(hour);
+    }
+    expect(statSync(source).mtimeMs).toBe(before);
   }, 60_000);
 
   it.skipIf(process.platform === "win32")(

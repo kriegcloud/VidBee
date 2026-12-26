@@ -32,6 +32,18 @@ import { layer as cacheLayer } from '../src/main/lib/ThumbnailCache.layer'
 import { ThumbnailCache } from '../src/main/lib/ThumbnailCache.service'
 import { APP_PROTOCOL_SCHEME } from '../src/shared/constants'
 
+// These fixtures have no folder of converted copies.
+const idlePreviews = {
+  basename: (filePath: string) => path.basename(filePath),
+  isAbsolute: () => false,
+  join: (directory: string, name: string) => path.join(directory, name),
+  lstat: () => ({ isDirectory: () => false, isFile: () => false, mtimeMs: 1, size: 0 }),
+  now: () => 1,
+  readDirectory: () => [],
+  unlink: () => undefined,
+  utimes: () => undefined
+}
+
 // Extracted services must keep their Layer scope alive through all requests.
 const posterScopes = new Set<Scope.Closeable>()
 const livePoster = async (disk) => {
@@ -1089,6 +1101,7 @@ const runPlayable = async (filePath, platform, rows, closes, host = {}) => {
           playableLayer({
             platform,
             exists,
+            previews: idlePreviews,
             readHead: (target) => {
               portTrace.push(['head', target])
               return host.head ?? new Uint8Array()
@@ -1319,6 +1332,7 @@ test('playable inflight key includes mtime and size', async () => {
         playableLayer({
           platform: 'linux',
           exists: () => false,
+          previews: idlePreviews,
           readHead: () => new Uint8Array(),
           mkdir: () => undefined,
           rename: () => undefined,
@@ -1378,6 +1392,7 @@ test('playable probe with no codecs is transcode', async () => {
         playableLayer({
           platform: 'linux',
           exists: () => false,
+          previews: idlePreviews,
           readHead: () => new Uint8Array(),
           mkdir: () => undefined,
           rename: () => undefined,

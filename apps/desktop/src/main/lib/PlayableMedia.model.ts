@@ -1,7 +1,11 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as A from "effect/Array";
 import * as HashSet from "effect/HashSet";
+import * as MutableHashMap from "effect/MutableHashMap";
+import * as MutableHashSet from "effect/MutableHashSet";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
+import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 
@@ -204,4 +208,140 @@ export const canPlayOriginal = ({
     if (!plays) return false;
   }
   return audio === undefined || HashSet.has(directAudio, audio.codec) || (mkv && audio.codec === "vorbis");
+};
+
+/**
+ * Files and clock behind the folder of converted copies. `lstat` must not follow links.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface PreviewCacheHost {
+  readonly basename: (filePath: string) => string;
+  readonly isAbsolute: (filePath: string) => boolean;
+  readonly join: (directory: string, name: string) => string;
+  readonly lstat: (filePath: string) => {
+    readonly isDirectory: () => boolean;
+    readonly isFile: () => boolean;
+    readonly mtimeMs: number;
+    readonly size: number;
+  };
+  readonly now: () => number;
+  readonly readDirectory: (directory: string) => ReadonlyArray<string>;
+  readonly unlink: (filePath: string) => void;
+  readonly utimes: (filePath: string, atimeSeconds: number, mtimeSeconds: number) => void;
+}
+
+/**
+ * Keeps the folder of converted copies under its limit.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface PreviewCache {
+  /** Remember the copy of the newest request, which is the one the player holds. */
+  readonly attached: (request: number, playablePath: string) => void;
+  readonly finished: (outputPath: string) => void;
+  /** Protect a conversion that starts, until `finished`. */
+  readonly making: (outputPath: string) => void;
+  /** Record a play in the times of the copy itself. */
+  readonly played: (copyPath: string) => void;
+  readonly request: () => number;
+  /** Delete the copies unplayed for the longest time until the folder is under the limit. */
+  readonly trim: (directory: string) => void;
+}
+
+const previewFolder = "html5-preview";
+const previewLimitBytes = 5_000_000_000;
+const copyName = /^[0-9a-f]{40}\.(mp4|webm)$/;
+const leftoverName = /^[0-9a-f]{40}\.part\.(mp4|webm)(\.bridge\.ts)?$/;
+const leftoverAgeMs = 24 * 60 * 60 * 1000;
+// A copy given to a window can be opened later, and each seek opens it again.
+const returnedAgeMs = 60 * 60 * 1000;
+
+/**
+ * Make the keeper of one folder of converted copies.
+ *
+ * **Example** (An unexpected folder is left alone)
+ * ```ts
+ * import { makePreviewCache, type PreviewCacheHost } from "./PlayableMedia.model.js";
+ * declare const host: PreviewCacheHost;
+ * makePreviewCache(host).trim("");
+ * ```
+ * @category constructors
+ * @since 0.0.0
+ */
+export const makePreviewCache = (host: PreviewCacheHost): PreviewCache => {
+  // The 40 hex digits at the start of a name are shared by a copy and its unfinished files.
+  const stemOf = (filePath: string): string => Str.slice(0, 40)(host.basename(filePath));
+  const active = MutableHashSet.empty<string>();
+  const returned = MutableHashMap.empty<string, number>();
+  let requests = 0;
+  let newest = 0;
+  let current = "";
+  const isProtected = (name: string): boolean => {
+    const stem = Str.slice(0, 40)(name);
+    if (stem === current || MutableHashSet.has(active, stem)) return true;
+    const at = Option.getOrUndefined(MutableHashMap.get(returned, stem));
+    if (at === undefined) return false;
+    if (host.now() - at < returnedAgeMs) return true;
+    MutableHashMap.remove(returned, stem);
+    return false;
+  };
+  const isOurFolder = (directory: string): boolean =>
+    host.isAbsolute(directory) &&
+    host.basename(directory) === previewFolder &&
+    Result.getOrElse(
+      Result.try(() => host.lstat(directory).isDirectory()),
+      () => false
+    );
+  // An open file cannot be deleted on Windows. The next trim tries again.
+  const removed = (filePath: string): boolean => Result.isSuccess(Result.try(() => host.unlink(filePath)));
+  return {
+    attached: (request, playablePath) => {
+      if (request < newest) return;
+      newest = request;
+      current = stemOf(playablePath);
+    },
+    finished: (outputPath) => {
+      MutableHashSet.remove(active, stemOf(outputPath));
+    },
+    making: (outputPath) => {
+      MutableHashSet.add(active, stemOf(outputPath));
+    },
+    played: (copyPath) => {
+      const now = host.now();
+      MutableHashMap.set(returned, stemOf(copyPath), now);
+      Result.try(() => host.utimes(copyPath, now / 1000, now / 1000));
+    },
+    request: () => {
+      requests += 1;
+      return requests;
+    },
+    trim: (directory) => {
+      if (!isOurFolder(directory)) return;
+      const names = Result.getOrElse(
+        Result.try(() => host.readDirectory(directory)),
+        () => A.empty<string>()
+      );
+      const files = A.flatMap(names, (name) => {
+        if (!(copyName.test(name) || leftoverName.test(name))) return [];
+        const filePath = host.join(directory, name);
+        const stats = Result.getOrUndefined(Result.try(() => host.lstat(filePath)));
+        return stats?.isFile() === true ? [{ filePath, name, mtimeMs: stats.mtimeMs, size: stats.size }] : [];
+      });
+      const oldest = host.now() - leftoverAgeMs;
+      A.forEach(files, ({ filePath, mtimeMs, name }) => {
+        if (leftoverName.test(name) && mtimeMs < oldest && !isProtected(name)) removed(filePath);
+      });
+      const copies = A.sort(
+        A.filter(files, ({ name }) => copyName.test(name)),
+        Order.mapInput(Order.Number, (copy: { readonly mtimeMs: number }) => copy.mtimeMs)
+      );
+      let total = A.reduce(copies, 0, (sum, { size }) => sum + size);
+      A.forEach(copies, ({ filePath, name, size }) => {
+        if (total > previewLimitBytes && !isProtected(name) && removed(filePath)) total -= size;
+      });
+    },
+  };
 };

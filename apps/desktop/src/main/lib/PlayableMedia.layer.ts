@@ -16,12 +16,14 @@ import {
   canPlayOriginal,
   firstCodecs,
   isMatroska,
+  makePreviewCache,
   namesCues,
   parsePlayableFacts,
   playableProbeArgs,
 } from "./PlayableMedia.model.js";
 import { PlayableMedia, PreparedMedia } from "./PlayableMedia.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
+import type { PreviewCacheHost } from "./PlayableMedia.model.js";
 
 const previewCacheVersion = "preview-v5";
 const mp4VideoCodecs = HashSet.fromIterable(["av1", "h264", "hevc", "h265"]);
@@ -84,6 +86,7 @@ export interface PlayableIo {
   readonly lowerChildPriority: (pid: number | undefined) => void;
   readonly mkdir: (directory: string, options: { readonly recursive: true }) => void;
   readonly platform: NodeJS.Platform;
+  readonly previews: PreviewCacheHost;
   readonly readHead: (filePath: string, bytes: number) => Uint8Array;
   readonly rename: (from: string, to: string) => void;
   readonly spawn: (command: string, args: ReadonlyArray<string>, options: PlayableSpawnOptions) => PlayableChild;
@@ -307,6 +310,16 @@ const stagingPath = (paths: Path.Path, outputPath: string): string => {
  *   platform: "linux" as const,
  *   exists: () => false,
  *   mkdir: () => undefined,
+ *   previews: {
+ *     basename: (filePath: string) => filePath,
+ *     isAbsolute: () => false,
+ *     join: (directory: string, name: string) => `${directory}/${name}`,
+ *     lstat: () => ({ isDirectory: () => false, isFile: () => false, mtimeMs: 1, size: 2 }),
+ *     now: () => 1,
+ *     readDirectory: () => [],
+ *     unlink: () => undefined,
+ *     utimes: () => undefined,
+ *   },
  *   readHead: () => new Uint8Array(),
  *   rename: () => undefined,
  *   unlink: () => undefined,
@@ -341,6 +354,7 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
     );
     return paths.join(cacheDir, `${hashed}.${extension}`);
   });
+  const previews = makePreviewCache(io.previews);
   const inflight = MutableHashMap.empty<string, Deferred.Deferred<PreparedMedia, MainFailure>>();
   const usable = (filePath: string): boolean => {
     if (!io.exists(filePath)) return false;
@@ -455,8 +469,12 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
         }
       }
       io.rename(partPath, plan.outputPath);
+      previews.played(plan.outputPath);
+      previews.trim(paths.dirname(plan.outputPath));
     });
+    previews.making(plan.outputPath);
     const exit = yield* Effect.exit(attempt());
+    previews.finished(plan.outputPath);
     if (Exit.isFailure(exit)) {
       remove(partPath);
       return yield* Effect.failCause(exit.cause);
@@ -486,7 +504,10 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
       );
     if (plan.mode === "original" || canPlayOriginal({ facts, hasCues, platform: io.platform }))
       return yield* decodePrepared({ mode: "original", playablePath: filePath });
-    if (usable(plan.outputPath)) return yield* decodePrepared({ mode: plan.mode, playablePath: plan.outputPath });
+    if (usable(plan.outputPath)) {
+      previews.played(plan.outputPath);
+      return yield* decodePrepared({ mode: plan.mode, playablePath: plan.outputPath });
+    }
     io.mkdir(paths.dirname(plan.outputPath), { recursive: true });
     const converted = yield* Effect.exit(convert(ffmpegPath, filePath, plan, source));
     if (Exit.isSuccess(converted)) {
@@ -504,8 +525,10 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
       outputPath: fallbackOutput,
       video: "libx264",
     };
-    if (usable(fallback.outputPath))
+    if (usable(fallback.outputPath)) {
+      previews.played(fallback.outputPath);
       return yield* decodePrepared({ mode: "transcode", playablePath: fallback.outputPath });
+    }
     io.mkdir(paths.dirname(fallback.outputPath), { recursive: true });
     const fallbackExit = yield* Effect.exit(convert(ffmpegPath, filePath, fallback, source));
     if (Exit.isSuccess(fallbackExit)) {
@@ -524,13 +547,19 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
   ): Effect.fn.Return<PreparedMedia, MainFailure> {
     const stats = io.stat(filePath);
     const key = `${filePath}:${stats.mtimeMs}:${stats.size}`;
+    const request = previews.request();
     const existing = MutableHashMap.get(inflight, key);
-    if (Option.isSome(existing)) return yield* Deferred.await(existing.value);
+    if (Option.isSome(existing)) {
+      const prepared = yield* Deferred.await(existing.value);
+      previews.attached(request, prepared.playablePath);
+      return prepared;
+    }
     const deferred = yield* Deferred.make<PreparedMedia, MainFailure>();
     MutableHashMap.set(inflight, key, deferred);
     const exit = yield* Effect.exit(prepareOnce(ffmpegPath, filePath, cacheDir));
     MutableHashMap.remove(inflight, key);
     if (Exit.isSuccess(exit)) {
+      previews.attached(request, exit.value.playablePath);
       yield* Deferred.succeed(deferred, exit.value);
       return exit.value;
     }

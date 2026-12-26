@@ -39,6 +39,7 @@ import {
 import { fanoutDownloadDeeplink } from './lib/DesktopDeepLinkFanout'
 import { downloadEngine } from './lib/download-facade'
 import { announceGroupPause } from './lib/download-pause-alert'
+import { removeLiveCookieFiles, removeOldTempFiles } from './lib/extension-cookies'
 import { ffmpegManager } from './lib/ffmpeg-manager'
 import { localMediaKind } from './lib/import-local-media'
 import {
@@ -54,7 +55,7 @@ import { makePartyDesktop } from './lib/legacy/PartyDesktop.driver'
 import * as subscriptionApp from './lib/legacy/SubscriptionOwner.entry'
 import * as transcriptApp from './lib/legacy/TranscriptOwner.entry'
 import { partyQueueReady, startPartyHost, stopPartyHost } from './lib/parties/PartyHost.entry'
-import { stopPlayerHost } from './lib/player-host'
+import { stopPlayerHost, trimPlayerPreviews } from './lib/player-host'
 import {
   installPrivilegedSchemeCollector,
   TRUSTWORTHY_CUSTOM_ORIGINS
@@ -97,6 +98,7 @@ const isBackgroundLaunch = (argv: string[]): boolean =>
   argv.some((arg) => arg === '--background' || arg === '--from-cli')
 
 const BACKGROUND_MODE = isBackgroundLaunch(process.argv)
+const LATE_CLEANUP_MS = 60_000
 const KERNEL_PREPARATION_PREVIEW =
   !app.isPackaged && process.argv.includes('--kernel-preparation-preview')
 
@@ -1265,6 +1267,14 @@ app.whenReady().then(async () => {
   handleMediaArgv(process.argv)
   void flushPendingMediaImports()
 
+  // Late, so it never competes with the first paint or the restored playlist.
+  setTimeout(() => {
+    if (!isAppQuitting()) {
+      trimPlayerPreviews()
+      removeOldTempFiles()
+    }
+  }, LATE_CLEANUP_MS).unref()
+
   app.on('activate', () => {
     const existingWindow = BrowserWindow.getAllWindows().find(isAppWindow)
     if (existingWindow) {
@@ -1341,6 +1351,7 @@ app.on('will-quit', () => {
   destroyShareCaptureWindow()
   destroyTray()
   void stopExtensionApiServer()
+  removeLiveCookieFiles()
   void stopDesktopSubscriptions().catch((err) =>
     log.warn('Failed to stop desktop subscriptions on quit:', err)
   )

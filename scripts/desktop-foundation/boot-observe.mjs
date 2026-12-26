@@ -59,7 +59,8 @@ export async function bootObservations(onlyMode) {
       './lib/share-capture-window':{destroyShareCaptureWindow:record('capture:destroy'),isAppWindow:()=>true},
       './lib/quit-confirmation-host':{deferAppQuitIfNeeded:()=>{trace.push(['confirm',confirm]);return confirm}},
       './lib/app-quit':quitHost,
-      './lib/player-host':{stopPlayerHost:record('player:stop')},
+      './lib/player-host':{stopPlayerHost:record('player:stop'),trimPlayerPreviews:noop},
+      './lib/extension-cookies':{removeLiveCookieFiles:noop,removeOldTempFiles:noop},
       './lib/legacy/DesktopEventLog.entry':{recordDesktopEvent:()=>{},startDesktopEventLog:()=>{}},
       $require:id=>{if(id.startsWith('node:')||id.startsWith('@shared/')||id==='./lib/startup-dependencies'||id==='./lib/start-again')return undefined;return{} }
     }

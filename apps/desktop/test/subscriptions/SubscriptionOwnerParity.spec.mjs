@@ -312,6 +312,7 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
       "round5-fixtures": {
         app: { on: (name, listener) => events.set(name, listener) },
         destroyShareCaptureWindow: () => undefined,
+        removeLiveCookieFiles: () => undefined,
         destroyTray: () => undefined,
         stopExtensionApiServer: () => Promise.resolve(),
         getDesktopSubscriptions: shell.getDesktopSubscriptions,
@@ -359,7 +360,7 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
               source.slice(source.indexOf("const stopDesktopSubscriptions ="), source.indexOf("app.on('before-quit'")),
               source.slice(source.indexOf("app.on('will-quit'"), source.indexOf("// In this file you can include")),
             ].join("\n");
-        return `import { app, destroyShareCaptureWindow, destroyTray, stopExtensionApiServer, getActiveMainWindow, mainWindow, log, recordDesktopEvent, setTimeout, subscriptionApp, subscriptionHost${oldImports} } from "round5-fixtures";
+        return `import { app, destroyShareCaptureWindow, removeLiveCookieFiles, destroyTray, stopExtensionApiServer, getActiveMainWindow, mainWindow, log, recordDesktopEvent, setTimeout, subscriptionApp, subscriptionHost${oldImports} } from "round5-fixtures";
         let isRendererUnresponsive = false;
         ${send}
         ${startup}

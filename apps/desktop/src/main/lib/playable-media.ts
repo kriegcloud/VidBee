@@ -3,12 +3,15 @@ import { createHash } from 'node:crypto'
 import {
   closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readSync,
   renameSync,
   statSync,
-  unlinkSync
+  unlinkSync,
+  utimesSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -19,6 +22,7 @@ import {
   canPlayOriginal,
   firstCodecs,
   isMatroska,
+  makePreviewCache,
   namesCues,
   type PlayableFacts,
   parsePlayableFacts,
@@ -65,6 +69,20 @@ const inflightPrepares = new Map<
   string,
   Promise<{ mode: PlayablePrepareMode; playablePath: string }>
 >()
+
+const previewCache = makePreviewCache({
+  basename: (filePath) => path.basename(filePath),
+  isAbsolute: (filePath) => path.isAbsolute(filePath),
+  join: (directory, name) => path.join(directory, name),
+  lstat: (filePath) => lstatSync(filePath),
+  now: () => Date.now(),
+  readDirectory: (directory) => readdirSync(directory),
+  unlink: (filePath) => unlinkSync(filePath),
+  utimes: (filePath, atime, mtime) => utimesSync(filePath, atime, mtime)
+})
+
+/** Delete the converted copies unplayed for the longest time once the folder is over its limit. */
+export const trimPreviewCache = (cacheDir: string): void => previewCache.trim(cacheDir)
 
 export interface PlayablePreparePlan {
   audio?: PlayableAudioCodec
@@ -396,6 +414,7 @@ const convertWithPlan = async (
   const partPath = stagingOutputPath(plan.outputPath)
   const partPlan = { ...plan, outputPath: partPath }
   removeCache(partPath)
+  previewCache.making(plan.outputPath)
   try {
     if (plan.mode === 'transcode') {
       await runFfmpeg(ffmpegPath, argsForPlan(inputPath, partPlan))
@@ -416,9 +435,13 @@ const convertWithPlan = async (
       }
     }
     renameSync(partPath, plan.outputPath)
+    previewCache.played(plan.outputPath)
+    previewCache.trim(path.dirname(plan.outputPath))
   } catch (error) {
     removeCache(partPath)
     throw error
+  } finally {
+    previewCache.finished(plan.outputPath)
   }
 }
 
@@ -489,6 +512,7 @@ const preparePlayableMediaOnce = async (
     return { mode: 'original', playablePath: filePath }
   }
   if (isUsableCache(plan.outputPath)) {
+    previewCache.played(plan.outputPath)
     return { mode: plan.mode, playablePath: plan.outputPath }
   }
   mkdirSync(path.dirname(plan.outputPath), { recursive: true })
@@ -505,6 +529,7 @@ const preparePlayableMediaOnce = async (
     }
     const fallback = transcodeFallbackPlan(playableCachePath(filePath, 'mp4', options?.cacheDir))
     if (isUsableCache(fallback.outputPath)) {
+      previewCache.played(fallback.outputPath)
       return { mode: 'transcode', playablePath: fallback.outputPath }
     }
     mkdirSync(path.dirname(fallback.outputPath), { recursive: true })
@@ -530,14 +555,19 @@ export const preparePlayableMedia = async (
   options?: PreparePlayableMediaOptions
 ): Promise<{ mode: PlayablePrepareMode; playablePath: string }> => {
   const key = prepareKey(filePath)
+  const request = previewCache.request()
   const existing = inflightPrepares.get(key)
   if (existing) {
-    return existing
+    const prepared = await existing
+    previewCache.attached(request, prepared.playablePath)
+    return prepared
   }
   const work = preparePlayableMediaOnce(ffmpegPath, filePath, options)
   inflightPrepares.set(key, work)
   try {
-    return await work
+    const prepared = await work
+    previewCache.attached(request, prepared.playablePath)
+    return prepared
   } finally {
     if (inflightPrepares.get(key) === work) {
       inflightPrepares.delete(key)

@@ -1263,6 +1263,14 @@ const shiftEventLogSite = shiftSite([
   [mainSite, 884, 1189, 20],
   [mainSite, 1190, 99_999, 25],
 ]);
+// 2026-12-26 (runtime-performance): the main process clears old temporary files late and at quit,
+// and a share picture stays an image until it is written.
+const shiftTempFilesSite = shiftSite([
+  [mainSite, 42, 98, 1],
+  [mainSite, 99, 1249, 2],
+  [mainSite, 1250, 99_999, 10],
+  ["apps/desktop/src/main/lib/share-capture-window.ts", 214, 645, 15],
+]);
 // 2026-12-25 (download-notices-follow-up): a download by hand clears the notice of the same map, so
 // the dialog and the follow-up of a map share its name. The existing calls did not change.
 const shiftNoticeFollowUpSite = shiftSite([
@@ -1730,7 +1738,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(
                 A.map(expectedRow.producer, (site) =>
-                  shiftEventLogSite(shiftDownloadSite(shiftPartySite(shiftMappingQueueSite(site))))
+                  shiftTempFilesSite(shiftEventLogSite(shiftDownloadSite(shiftPartySite(shiftMappingQueueSite(site)))))
                 )
               ),
               renderer: uniqueSorted(
