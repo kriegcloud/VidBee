@@ -49,3 +49,29 @@ The third launch verified deletion again, started from a new person and confirme
 ## Repository checks
 
 On the integrated source through `c7c67943`, the desktop screen tests passed 14/14 and face service tests passed 12/12. All nine Python tests passed. The fixed-camera test repeated successfully with the final package. `bun run check` passed with existing warnings, including extra plural keys. Dependency and port checks passed.
+
+## Final integrated rerun
+
+The transport suite required titled examples and strict routing in the new modules. Both failing checks passed after the correction, and the shared compiler checked all 1,949 examples. A directory test now waits for refresh completion before asserting its empty footer. An intermediate package exposed a moving control when automatic intake inserted Pause ahead of Scan. Keeping Pause visible and disabled while idle fixed this. The regression checks both controls across the transition.
+
+The German strings now use formal address throughout the review screen and Arabic names have bidirectional isolation. All 20 locale tests passed. The desktop agent coverage table reserves the local face review reason for `Parties.Faces` and treats `Parties.FaceMedia` as a player operation. The viewer folder command moved ten lines. All 96 focused coverage, RPC and file-location checks passed.
+
+The final Linux build at runtime source `96d45b08` has app.asar SHA-256 `c8dc37248c2fcb5ba77384224a14222d460812e799afc6061c74932a2987988e`. Both three-launch review journeys passed, including deletion, restart, active interruption and another deep scan. Pause took 150 ms. The 15 final long-video samples still fell inside the same three labeled visits. The fixed-shot results repeated exactly.
+
+Backfill completed all 64 historical images in 40.32 seconds (1.59 images/s), again with 66 jobs completed, zero failures and 110,592 bytes of logical growth. The deep worker ran at nice +2 and its largest sampled high-water mark was 166,872 KiB.
+
+| Phase | CPU ticks | Samples stopped out of 20 | Longest renderer round trip |
+| --- | ---: | ---: | ---: |
+| Before playback | 376 | 0 | 42 ms |
+| Muted playback | 63 | 16 | 55 ms |
+| After playback | 348 | 0 | 110 ms |
+| Local transcription | 75 | 16 | 5 ms |
+| After transcription | 307 | 0 | 30 ms |
+
+The integrated check passed, and all 993 Parties tests passed across 57 files. All 15 face screen tests also passed separately. The isolated profiles, private image set and staged speech assets were removed after validation.
+
+## Repository verification at 9d11af7f
+
+All five required commands exited successfully. The full `bun run test` used `TMPDIR=/tmp` and `BUN_TMPDIR=/tmp` for disposable databases after timeouts on the inherited disk-backed directory. No timeout or assertion was relaxed. The run passed 993 Parties tests, 181 startup tests, 4,335 transport tests, 55 services tests, 91 foundation Vitest cases, all 31 workspace tasks and the 1,352-test desktop integration stage. The final subscription report was complete with 47 probes and zero killed. Some suites report skips, including eight reader cases, client-specific database and subscriptions cases and three browser-capture cases.
+
+`bun run check` passed with warnings, including extra plural keys. `bun run deps:check`, `bun run port:check` and `bun run packets:check` passed. No deployed profile was opened. The Linux build covers this branch before the fork later added separate discovery dependencies in PR #91.
