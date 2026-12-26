@@ -441,7 +441,6 @@ export const parityTable: Record<string, Route> = {
   'auth:continue': windowOnly('sign-in or credentials'),
   'window-maximized': windowOnly('window chrome'),
   'window-unmaximized': windowOnly('window chrome'),
-  'ai:prompt-run': internal('no page listens; get_ai_prompt_run reads the same state'),
   'app:renderer-ready': internal('start of the window'),
   'error:renderer': internal('error report of the window'),
   'vidbee:log': internal('log of the window'),
