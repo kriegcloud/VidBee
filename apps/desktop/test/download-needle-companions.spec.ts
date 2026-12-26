@@ -360,163 +360,165 @@ const pack = (store: ReturnType<typeof createStore>) => ({
   prompted: store.get(cookieSetupAutoPromptedAtom)
 })
 
-it.effect('download events match under StrictMode', () =>
-  Effect.promise(async () => {
-    const legacyMod = await import('../src/renderer/src/hooks/use-download-events')
-    const errors: string[] = []
-    const run = async (kind: 'legacy' | 'strict') => {
-      const calls: string[] = []
-      const listeners: Array<{ channel: string; callback: (payload: unknown) => void }> = []
-      const store = createStore()
-      const { settingsAtom } = await import('../src/renderer/src/store/settings')
-      const currentSettings = store.get(settingsAtom)
-      store.set(settingsAtom, { ...currentSettings, enableDownloadNotifications: false })
-      const invoke = async (channel: string, ...args: readonly unknown[]) => {
-        calls.push(`${channel}:${args.map((arg) => JSON.stringify(arg)).join(',')}`)
-        if (channel === 'download.getActiveDownloads') {
-          return []
-        }
-        if (channel === 'history.getHistoryById') {
-          return {
-            id: 'row',
-            status: 'completed',
-            title: 'Row',
-            downloadPath: '/tmp/row.mp4',
-            type: 'video',
-            savedFileName: 'row.mp4'
+it.effect(
+  'download events match under StrictMode',
+  () =>
+    Effect.promise(async () => {
+      const legacyMod = await import('../src/renderer/src/hooks/use-download-events')
+      const errors: string[] = []
+      const run = async (kind: 'legacy' | 'strict') => {
+        const calls: string[] = []
+        const listeners: Array<{ channel: string; callback: (payload: unknown) => void }> = []
+        const store = createStore()
+        const { settingsAtom } = await import('../src/renderer/src/store/settings')
+        const currentSettings = store.get(settingsAtom)
+        store.set(settingsAtom, { ...currentSettings, enableDownloadNotifications: false })
+        const invoke = async (channel: string, ...args: readonly unknown[]) => {
+          calls.push(`${channel}:${args.map((arg) => JSON.stringify(arg)).join(',')}`)
+          if (channel === 'download.getActiveDownloads') {
+            return []
           }
-        }
-        return undefined
-      }
-      const on = (channel: string, callback: (payload: unknown) => void) => {
-        calls.push(`on:${channel}`)
-        listeners.push({ channel, callback })
-        return callback
-      }
-      const off = (channel: string, subscription: unknown) => {
-        calls.push(`off:${channel}`)
-        const index = listeners.findIndex((listener) => listener.callback === subscription)
-        if (index >= 0) {
-          listeners.splice(index, 1)
-        }
-      }
-      ipcRenderer.invoke = invoke
-      api.on = on
-      api.removeListener = off
-      const ports: DownloadEventPorts = {
-        notificationsEnabled: false,
-        translate: (key) => key,
-        logError: (message) => {
-          errors.push(message)
-        },
-        appendLog: (current, chunk) => appendCappedLog(current, chunk),
-        filePaths: (downloadPath, title, extension, savedFileName, filePath) =>
-          buildFilePathCandidates(downloadPath, title, extension, savedFileName, filePath),
-        invoke,
-        on,
-        off,
-        updateDownload: (update) => {
-          store.set(updateDownloadAtom, update)
-        },
-        addDownload: (item) => {
-          store.set(addDownloadAtom, item)
-        },
-        addHistory: (item) => {
-          store.set(addHistoryRecordAtom, item)
-        },
-        removeDownload: (id) => {
-          store.set(removeDownloadAtom, id)
-        },
-        removeHistory: (id) => {
-          store.set(removeHistoryRecordAtom, id)
-        },
-        liveLog: (id) => store.get(downloadLivePatchesAtom).get(id)?.ytDlpLog ?? '',
-        hasActive: (id) => store.get(downloadRecordsAtom).has(`active:${id}`),
-        now: () => Date.now()
-      }
-      const host = document.createElement('div')
-      document.body.append(host)
-      const root = createRoot(host)
-      const LegacyProbe = () => {
-        legacyMod.useDownloadEvents()
-        return null
-      }
-      const StrictProbe = () => {
-        useStrictEvents(ports)
-        return null
-      }
-      await act(async () => {
-        root.render(
-          createElement(
-            Provider,
-            { store },
-            createElement(
-              StrictMode,
-              null,
-              createElement(kind === 'strict' ? StrictProbe : LegacyProbe)
-            )
-          )
-        )
-      })
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0))
-      })
-      const emit = async (channel: string, payload: unknown) => {
-        await act(async () => {
-          for (const listener of [...listeners]) {
-            if (listener.channel === channel) {
-              listener.callback(payload)
+          if (channel === 'history.getHistoryById') {
+            return {
+              id: 'row',
+              status: 'completed',
+              title: 'Row',
+              downloadPath: '/tmp/row.mp4',
+              type: 'video',
+              savedFileName: 'row.mp4'
             }
           }
+          return undefined
+        }
+        const on = (channel: string, callback: (payload: unknown) => void) => {
+          calls.push(`on:${channel}`)
+          listeners.push({ channel, callback })
+          return callback
+        }
+        const off = (channel: string, subscription: unknown) => {
+          calls.push(`off:${channel}`)
+          const index = listeners.findIndex((listener) => listener.callback === subscription)
+          if (index >= 0) {
+            listeners.splice(index, 1)
+          }
+        }
+        ipcRenderer.invoke = invoke
+        api.on = on
+        api.removeListener = off
+        const ports: DownloadEventPorts = {
+          notificationsEnabled: false,
+          translate: (key) => key,
+          logError: (message) => {
+            errors.push(message)
+          },
+          appendLog: (current, chunk) => appendCappedLog(current, chunk),
+          filePaths: (downloadPath, title, extension, savedFileName, filePath) =>
+            buildFilePathCandidates(downloadPath, title, extension, savedFileName, filePath),
+          invoke,
+          on,
+          off,
+          updateDownload: (update) => {
+            store.set(updateDownloadAtom, update)
+          },
+          addDownload: (item) => {
+            store.set(addDownloadAtom, item)
+          },
+          addHistory: (item) => {
+            store.set(addHistoryRecordAtom, item)
+          },
+          removeDownload: (id) => {
+            store.set(removeDownloadAtom, id)
+          },
+          removeHistory: (id) => {
+            store.set(removeHistoryRecordAtom, id)
+          },
+          liveLog: (id) => store.get(downloadLivePatchesAtom).get(id)?.ytDlpLog ?? '',
+          hasActive: (id) => store.get(downloadRecordsAtom).has(`active:${id}`),
+          now: () => Date.now()
+        }
+        const host = document.createElement('div')
+        document.body.append(host)
+        const root = createRoot(host)
+        const LegacyProbe = () => {
+          legacyMod.useDownloadEvents()
+          return null
+        }
+        const StrictProbe = () => {
+          useStrictEvents(ports)
+          return null
+        }
+        await act(async () => {
+          root.render(
+            createElement(
+              Provider,
+              { store },
+              createElement(
+                StrictMode,
+                null,
+                createElement(kind === 'strict' ? StrictProbe : LegacyProbe)
+              )
+            )
+          )
         })
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        const emit = async (channel: string, payload: unknown) => {
+          await act(async () => {
+            for (const listener of [...listeners]) {
+              if (listener.channel === channel) {
+                listener.callback(payload)
+              }
+            }
+          })
+        }
+        await emit('download:queued', {
+          id: 'row',
+          url: 'https://example.test/row',
+          title: 'Row',
+          type: 'video',
+          status: 'pending',
+          createdAt: 1
+        })
+        await emit('download:progress', { id: 'row', progress: { percent: 10, currentSpeed: 5 } })
+        await emit('download:log', { id: 'row', chunk: 'line' })
+        await emit('download:error', { id: 'row', error: 'login required' })
+        await emit('download:completed', 'row')
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20))
+        })
+        const completedToasts = calls.filter((call) =>
+          call.includes('showDownloadCompletedNotification')
+        ).length
+        const state = pack(store)
+        const subscribed = calls.filter((call) => call.startsWith('on:')).length
+        await act(async () => {
+          root.unmount()
+        })
+        host.remove()
+        return {
+          state,
+          subscribed,
+          removed: calls.filter((call) => call.startsWith('off:')).length,
+          calls,
+          completedToasts
+        }
       }
-      await emit('download:queued', {
-        id: 'row',
-        url: 'https://example.test/row',
-        title: 'Row',
-        type: 'video',
-        status: 'pending',
-        createdAt: 1
-      })
-      await emit('download:progress', { id: 'row', progress: { percent: 10, currentSpeed: 5 } })
-      await emit('download:log', { id: 'row', chunk: 'line' })
-      await emit('download:error', { id: 'row', error: 'login required' })
-      await emit('download:completed', 'row')
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      })
-      const completedToasts = calls.filter((call) =>
-        call.includes('showDownloadCompletedNotification')
-      ).length
-      const state = pack(store)
-      const subscribed = calls.filter((call) => call.startsWith('on:')).length
-      await act(async () => {
-        root.unmount()
-      })
-      host.remove()
-      return {
-        state,
-        subscribed,
-        removed: calls.filter((call) => call.startsWith('off:')).length,
-        calls,
-        completedToasts
+      const now = Date.now
+      Date.now = () => 100
+      try {
+        const legacy = await run('legacy')
+        const strict = await run('strict')
+        assert.deepEqual(strict.state, legacy.state)
+        assert.equal(strict.subscribed, legacy.subscribed)
+        assert.equal(strict.removed, legacy.removed)
+        assert.equal(strict.removed, strict.subscribed)
+        assert.equal(strict.completedToasts, 0)
+        assert.equal(legacy.completedToasts, 0)
+      } finally {
+        Date.now = now
       }
-    }
-    const now = Date.now
-    Date.now = () => 100
-    try {
-      const legacy = await run('legacy')
-      const strict = await run('strict')
-      assert.deepEqual(strict.state, legacy.state)
-      assert.equal(strict.subscribed, legacy.subscribed)
-      assert.equal(strict.removed, legacy.removed)
-      assert.equal(strict.removed, strict.subscribed)
-      assert.equal(strict.completedToasts, 0)
-      assert.equal(legacy.completedToasts, 0)
-    } finally {
-      Date.now = now
-    }
-  }),
+    }),
   // The first import compiles the renderer, which can take over 5 s on a busy machine.
   { timeout: 20_000 }
 )
