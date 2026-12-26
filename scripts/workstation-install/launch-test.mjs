@@ -23,6 +23,15 @@ const change = (path, sql) => {
   }
 }
 
+const hasParties = (path) => {
+  const database = new DatabaseSync(path, { readOnly: true })
+  try {
+    return database.prepare("SELECT 1 FROM party LIMIT 1").get() !== undefined
+  } finally {
+    database.close()
+  }
+}
+
 const integrity = (path) => {
   // The app was ended without a clean quit, so this also replays what is left of its journal.
   const database = new DatabaseSync(path)
@@ -106,8 +115,12 @@ export const launchTest = async (paths, files, folder, log) => {
     const result = integrity(path)
     if (result !== "ok") throw new Error(`The launch test damaged its copy of ${name}: ${result}`)
   }
+  const result = JSON.parse(readFileSync(join(folder, "result.json"), "utf8"))
+  if (hasParties(join(profile, "parties.db")) && result.partiesListed === 0) {
+    throw new Error("The database has parties, but the Parties page lists none")
+  }
   return {
-    ...JSON.parse(readFileSync(join(folder, "result.json"), "utf8")),
+    ...result,
     integrity: "ok",
     schemas: Object.fromEntries(
       databases.map(({ name, path }, index) => [name, { before: before[index], after: readSchema(path) }])
