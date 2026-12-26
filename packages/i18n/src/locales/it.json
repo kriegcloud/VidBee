@@ -3248,6 +3248,7 @@
     "problem_post": "Questo è un singolo post. Incollalo nella pagina del soggetto per scaricarlo.",
     "problem_short": "Questo link breve nasconde la destinazione. Aprilo e incolla l’indirizzo completo.",
     "problem_profile": "Questa pagina è su un sito supportato, ma non indica alcun profilo.",
+    "problem_long": "Questo indirizzo è troppo lungo per essere salvato.",
     "problem_invalid": "Questo non è l’indirizzo di una pagina web pubblica.",
     "applyLink": "Collega profili",
     "applyTransfer": "Trasferisci account",

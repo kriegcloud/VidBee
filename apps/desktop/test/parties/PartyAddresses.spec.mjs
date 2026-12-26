@@ -92,6 +92,13 @@ it('takes every other web page as a website and gives one page one key', () => {
     ['example.org#F!abc', 'https://example.org/#F!abc'],
     ['example.org?q=%fe', 'https://example.org/?q=%fe'],
     ['example.org?q=%ff', 'https://example.org/?q=%ff&utm_source=share'],
+    // A repeated parameter keeps the order of its values, also beside a value that is not UTF-8.
+    [
+      'example.org?a=1&q=%ff&t=b&t=a',
+      'https://example.org/?q=%ff&t=b&t=a&a=1',
+      'https://example.org/?t=b&a=1&t=a&q=%ff'
+    ],
+    ['example.org?q=%ff&t=a&t=b', 'https://example.org/?q=%ff&t=a&t=b'],
     [
       'example.org/links',
       'https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.org%2Flinks%3Ffbclid%3Dabc&h=AT1'
@@ -185,7 +192,12 @@ it('says why an address cannot be saved', () => {
       'https://printer.home.arpa/',
       'https://l.instagram.com/?u=http%3A%2F%2F192.168.1.4%2F',
       'http://atlas.localhost/',
-      'https://name:secret@x.com/atlas',
+      'https://name:secret@x.com/atlas'
+    ],
+    [
+      'long',
+      `https://example.org/${'a'.repeat(2048)}`,
+      // This one grows past the limit when its letters are encoded.
       `https://example.org/${'ü'.repeat(500)}`
     ]
   ]) {

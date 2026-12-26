@@ -3232,6 +3232,7 @@
     "problem_post": "Ini satu postingan. Tempel di halaman entitas untuk mengunduhnya.",
     "problem_short": "Tautan pendek ini menyembunyikan tujuannya. Buka tautan itu, lalu tempel alamat lengkapnya.",
     "problem_profile": "Halaman ini ada di situs yang didukung, tetapi tidak merujuk ke profil.",
+    "problem_long": "Alamat ini terlalu panjang untuk disimpan.",
     "problem_invalid": "Ini bukan alamat halaman web publik.",
     "applyLink": "Tautkan profil",
     "applyTransfer": "Pindahkan akun",

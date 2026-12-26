@@ -67,6 +67,7 @@ address offline. The window, the library and the agent tools all use it.
 | A link that Instagram, Facebook or Threads wrapped, such as `l.instagram.com/?u=…` | Whatever the address in it is |
 | A short link such as `t.co` | Problem `short`: it hides its target |
 | A page of a supported site that names no profile | Problem `profile` |
+| More than 2,048 characters | Problem `long` |
 | Anything else, also an IP address, `localhost`, a name without a dot or a common home network ending such as `.local` or `.lan` | Problem `invalid` |
 
 An address may omit `https://`. Two addresses are the same website when
