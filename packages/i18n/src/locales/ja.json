@@ -1178,7 +1178,7 @@
       "cancel": "キャンセル",
       "saveError": "AI設定を保存できませんでした。",
       "loadError": "AI設定を読み込めませんでした。",
-      "providerDialogDescription": "APIキーはこのパソコンにのみ保存されます。プリセットのプロバイダーは Base URL 済みです",
+      "providerDialogDescription": "APIキーはこのパソコンにのみ保存されます。プリセットのプロバイダーは Base URL 済みです。",
       "testConnection": "接続をテスト",
       "testingConnection": "テスト中…",
       "testSuccess": "接続できました。応答: {{reply}}",

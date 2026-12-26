@@ -1178,7 +1178,7 @@
       "cancel": "Batal",
       "saveError": "Tidak dapat menyimpan pengaturan AI.",
       "loadError": "Tidak dapat memuat pengaturan AI.",
-      "providerDialogDescription": "Kunci API tetap di komputer ini. Penyedia bawaan sudah punya base URL",
+      "providerDialogDescription": "Kunci API tetap di komputer ini. Penyedia bawaan sudah punya base URL.",
       "testConnection": "Uji koneksi",
       "testingConnection": "Menguji…",
       "testSuccess": "Terhubung. Balasan: {{reply}}",

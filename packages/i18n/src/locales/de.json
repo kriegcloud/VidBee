@@ -1178,7 +1178,7 @@
       "cancel": "Abbrechen",
       "saveError": "KI-Einstellungen konnten nicht gespeichert werden.",
       "loadError": "KI-Einstellungen konnten nicht geladen werden.",
-      "providerDialogDescription": "API-Schlüssel bleiben auf diesem Computer. Voreingestellte Anbieter haben bereits eine Base URL",
+      "providerDialogDescription": "API-Schlüssel bleiben auf diesem Computer. Voreingestellte Anbieter haben bereits eine Base URL.",
       "testConnection": "Verbindung testen",
       "testingConnection": "Teste…",
       "testSuccess": "Verbunden. Antwort: {{reply}}",
@@ -1192,7 +1192,7 @@
       "skillUpdatedAt": "Aktualisiert am {{date}}",
       "trySkill": "Ausprobieren",
       "skillShowInTranscript": "In der Transkript-Seitenleiste anzeigen",
-      "skillShowInTranscriptDescription": "Diese Fähigkeit als Schnellzugriff in der Transkript-Seitenleiste anzeigen. Chat-Nutzung und automatische Ausführung werden separat gesteuert.",
+      "skillShowInTranscriptDescription": "Diesen Skill als Schnellzugriff in der Transkript-Seitenleiste anzeigen. Chat-Nutzung und automatische Ausführung werden separat gesteuert.",
       "skillAutoRun": "Automatisch ausführen",
       "skillAutoRunDescription": "Nach Abschluss eines Downloads mit fertigem Transkript automatisch ausführen. Dieser Skill ist im Chat jederzeit manuell nutzbar.",
       "suggestedUsage": "Anwendungsbeispiele",
@@ -2250,7 +2250,7 @@
       },
       "emptyOutput": {
         "s1": "Prüfen Sie in Einstellungen → Anbieter, ob die Modell-ID für diesen Dienst stimmt.",
-        "s2": "Bei einem eigenen Endpunkt: Base URL, API-Schlüssel und ob das Modell deployed ist.",
+        "s2": "Bei einem eigenen Endpunkt: Base URL, API-Schlüssel und ob das Modell bereitgestellt ist.",
         "s3": "Lesen Sie die Fehlerdetails unten, dann erneut versuchen oder den Anbieter wechseln."
       },
       "emptyOutputCloud": {

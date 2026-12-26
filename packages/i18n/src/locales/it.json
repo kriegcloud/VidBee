@@ -1221,7 +1221,7 @@
       "cancel": "Annulla",
       "saveError": "Impossibile salvare le impostazioni IA.",
       "loadError": "Impossibile caricare le impostazioni IA.",
-      "providerDialogDescription": "Le chiavi API restano su questo computer. I provider preimpostati hanno già una base URL",
+      "providerDialogDescription": "Le chiavi API restano su questo computer. I provider preimpostati hanno già una base URL.",
       "testConnection": "Prova connessione",
       "testingConnection": "Test in corso…",
       "testSuccess": "Connesso. Risposta: {{reply}}",

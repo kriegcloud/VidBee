@@ -1221,7 +1221,7 @@
       "cancel": "Annuler",
       "saveError": "Impossible d’enregistrer les paramètres IA.",
       "loadError": "Impossible de charger les paramètres IA.",
-      "providerDialogDescription": "Les clés API restent sur cet ordinateur. Les fournisseurs prédéfinis ont déjà une base URL",
+      "providerDialogDescription": "Les clés API restent sur cet ordinateur. Les fournisseurs prédéfinis ont déjà une base URL.",
       "testConnection": "Tester la connexion",
       "testingConnection": "Test…",
       "testSuccess": "Connecté. Réponse : {{reply}}",

@@ -1178,7 +1178,7 @@
       "cancel": "取消",
       "saveError": "無法儲存 AI 設定。",
       "loadError": "無法載入 AI 設定。",
-      "providerDialogDescription": "API 金鑰只會保存在這台電腦上。預設服務商已包含 Base URL",
+      "providerDialogDescription": "API 金鑰只會保存在這台電腦上。預設服務商已包含 Base URL。",
       "testConnection": "測試連通性",
       "testingConnection": "測試中…",
       "testSuccess": "已連通。回覆：{{reply}}",

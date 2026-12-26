@@ -1221,7 +1221,7 @@
       "cancel": "Cancelar",
       "saveError": "No se pudieron guardar los ajustes de IA.",
       "loadError": "No se pudieron cargar los ajustes de IA.",
-      "providerDialogDescription": "Las claves API se quedan en este equipo. Los proveedores predefinidos ya tienen una base URL",
+      "providerDialogDescription": "Las claves API se quedan en este equipo. Los proveedores predefinidos ya tienen una base URL.",
       "testConnection": "Probar conexión",
       "testingConnection": "Probando…",
       "testSuccess": "Conectado. Respuesta: {{reply}}",

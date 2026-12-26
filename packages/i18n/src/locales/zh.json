@@ -1266,7 +1266,7 @@
       "cancel": "取消",
       "saveError": "无法保存 AI 设置。",
       "loadError": "无法加载 AI 设置。",
-      "providerDialogDescription": "API 密钥只保存在这台电脑上。预设服务商已包含 Base URL",
+      "providerDialogDescription": "API 密钥只保存在这台电脑上。预设服务商已包含 Base URL。",
       "testConnection": "测试连通性",
       "testingConnection": "测试中…",
       "testSuccess": "已连通。回复：{{reply}}",

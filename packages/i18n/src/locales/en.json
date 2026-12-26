@@ -1159,7 +1159,7 @@
       "cancel": "Cancel",
       "saveError": "Could not save AI settings.",
       "loadError": "AI settings could not be loaded.",
-      "providerDialogDescription": "API keys stay on this computer. Preset providers already have a base URL",
+      "providerDialogDescription": "API keys stay on this computer. Preset providers already have a base URL.",
       "testConnection": "Test connection",
       "testingConnection": "Testing…",
       "testSuccess": "Connected. Reply: {{reply}}",
