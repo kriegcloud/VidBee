@@ -655,3 +655,11 @@ Asked for by the owner: no toasts for downloads that fail in the background. Des
 | The queue starts every waiting task of a group, however many of them failed | After five failures in a row with one cause, the waiting tasks of that group are paused with the reason `repeated-failure:<cause>`, and one desktop notification follows the download notification setting. Failures about one post do not count. Tasks of other groups go on. `FailurePause` in `@vidbee/downloader-core` holds the rule. The count starts again with the app. The paused tasks keep their status and reason, so a paused group stays paused after a restart. `TaskQueue.resume` accepts replacement options, as `retryManual` does, so a resumed task uses the present cookie and proxy settings. The stored task keeps its shape. |
 | Downloads are resumed one by one (`download.resumeDownload`) | One procedure is added to the outer desktop mount: `DownloadGroups.Resume`, which resumes the tasks that wait for a cause and retries those that failed for it. The frozen legacy IPC surface is unchanged. Resuming one waiting task works as before. |
 | An automatic download after a map shows a toast when it starts or fails | The new group in the list shows the start. A download that cannot start leaves a notice on Home. |
+
+## Amendments (2026-12-25, answers for agents)
+
+Asked for by the owner: agents can do what a person does in the window. Decision: `explorations/mcp-agent-parity/decisions/2026-12-25-downloads-recordings.md`.
+
+| Plan | Changed to |
+| --- | --- |
+| The 81 Downloads goldens are frozen as the phase-start package recorded them | 16 of them admit 53 changed values, edited by hand: added fields in the answers for tasks, settings, the app status and failed skill runs, two error texts that name the next call, and the window's file name for exported videos. No field was removed. The [list](../../goals/mcp-agent-parity/history/2026-12-25-app-goldens.md#downloads-recordings) names each case. The recorder still accepts only the phase-start package. |

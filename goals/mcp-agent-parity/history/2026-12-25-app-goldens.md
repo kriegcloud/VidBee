@@ -12,8 +12,8 @@ Recorded and compared on 2026-12-25 on packages built from `feat/mcp-app-parity`
 
 - `mcp--tools-list.json` grows from 169 to 186 tools: `attach_agent_images`, `cancel_ai_credit_reservation`, `dislike_agent_reply`, `get_account`, `get_agent_options`, `get_ai_credits`, `get_desktop_events`, `get_download_picture`, `get_invitations`, `get_onlyfans_files`, `get_subtitled_video_export`, `list_ai_credit_history`, `list_download_groups`, `manage_ai_skills`, `manage_onlyfans_files`, `rename_party` and `save_agent_file`. None was removed.
 - `create_agent_thread`, `start_transcription` and `manage_transcription` now say with `openWorldHint` that they can reach the network.
-- [`app-tool-cases.mjs`](../../../apps/desktop/scripts/port/golden/app-tool-cases.mjs) calls the new tools. The fixture is signed out and offline, so the account cases record the refusal an agent gets.
-- `get_task` and `list_tasks` return `statusReason` and `ytDlpCommandNote`. Lists return `nextOffset`. `get_map_queue` returns `startFailures` and their count.
+- [`app-tool-cases.mjs`](../../../apps/desktop/scripts/port/golden/app-tool-cases.mjs) calls the new tools, except `rename_party`, whose cases are in [`party-cases.mjs`](../../../apps/desktop/scripts/port/golden/party-cases.mjs). The fixture is signed out and offline, so the account cases record the refusal an agent gets.
+- `get_task` and `list_tasks` return `statusReason`, and `get_task` adds `ytDlpCommandNote` where the command is missing. Lists return `nextOffset`. `get_map_queue` returns `startFailures` and their count.
 - `get_app_status` shows the versions of the machine it runs on. The recordings now hold placeholders for them.
 - A run with `--subscriptions-only` sets the TikTok sign-in first, as the full run does.
 
@@ -31,7 +31,7 @@ The DNS audit read the start and the Downloads part and found no unexpected name
 
 ## Downloads recordings
 
-The 81 Downloads cases describe the app before the port. Their recorder accepts only the package of that time, so this branch did not record them again. 16 of them now differ, each because of an intended change:
+The 81 Downloads cases describe the app before the port, and their recorder accepts only the package of that time. The first full compare found that 16 of them differ, each because of an intended change:
 
 | Change | Cases |
 | --- | --- |
@@ -42,7 +42,7 @@ The 81 Downloads cases describe the app before the port. Their recorder accepts 
 | Two errors name the next call | `create_agent_thread/unknown-download`, `start_ai_prompt/missing-transcript` |
 | An exported video has the file name that the window gives it | `export_subtitled_video/{burn-fixture,soft-fixture}` |
 
-No field is missing from an answer. Whether these recordings may change is a decision of the owner and still open.
+No field is missing from an answer. By [decision](../../../explorations/mcp-agent-parity/decisions/2026-12-25-downloads-recordings.md) of the owner, the 53 values that changed were edited in these recordings. The check of the recorder stays.
 
 ## Packaged Party journeys
 
