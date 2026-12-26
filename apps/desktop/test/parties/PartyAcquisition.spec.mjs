@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Deferred from 'effect/Deferred'
 import * as Effect from 'effect/Effect'
+import * as TestClock from 'effect/testing/TestClock'
 import { makeAcquisition } from '../../src/main/lib/legacy/PartyAcquisition.driver.js'
 import { declaredProfiles } from '../../src/main/lib/legacy/PartyDeclarations.driver.js'
 import { discordCode } from '../../src/main/lib/legacy/PartyDiscord.driver.js'
@@ -400,56 +401,210 @@ it.live(
 
 const started = job('maigret', { sites: ['github', 'tiktok'], handle: 'rei' })
 const page = { status: 'empty', requests: 1, bytes: 23, observations: [] }
+const jobHost = Effect.fnUntraced(function* (discovery) {
+  const root = mkdtempSync(join(tmpdir(), 'party-job-'))
+  const host = makePartyHost({
+    userData: root,
+    storage: makePartyStorage(root),
+    logging: Effect,
+    observeReports: () => () => undefined,
+    queue: {
+      get: () => undefined,
+      starting: () => false,
+      list: () => ({ tasks: [], nextCursor: null }),
+      subscription: () => null,
+      observe: () => () => undefined
+    },
+    files: {
+      inspect: () => Effect.succeed(null),
+      verify: () => Effect.never,
+      close: Effect.void
+    },
+    discovery
+  })
+  yield* Effect.addFinalizer(() =>
+    host.stop.pipe(
+      Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true })))
+    )
+  )
+  yield* host.write((app) => app.db.exec("INSERT INTO party VALUES('p','Alex','person','1')"))
+  return host
+})
+
+const coverage = (host, run) =>
+  host.read((app) => app.directory.discovery.coverage({ partyId: 'p', runId: run.id }))
+
+const finished = Effect.fnUntraced(
+  function* (host, run) {
+    for (;;) {
+      const current = yield* coverage(host, run)
+      if (current.run.status !== 'running') {
+        return current
+      }
+      yield* Effect.sleep(5)
+    }
+  },
+  Effect.timeout(4000),
+  TestClock.withLive
+)
+
+for (const source of ['profile', 'socid']) {
+  it.effect(
+    `waits for the desktop ${source} picker before starting the processing deadline`,
+    Effect.fnUntraced(function* () {
+      const dir = mkdtempSync(join(tmpdir(), 'party-picker-'))
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => rmSync(dir, { recursive: true, force: true }))
+      )
+      const file = join(dir, 'profile.html')
+      const url = 'https://github.com/rei'
+      writeFileSync(file, '<a rel="me" href="https://x.com/rei">Rei</a>')
+      const opened = Promise.withResolvers()
+      const selection = Promise.withResolvers()
+      const { driver, calls } = setup([], {
+        choose: () => {
+          opened.resolve()
+          return selection.promise
+        },
+        sidecar: {
+          ready: () => true,
+          parse: async () => ({ status: 'complete', handle: 'rei', native: '951' })
+        }
+      })
+      const host = yield* jobHost(driver)
+      const run = yield* host.startDiscoveryJob(2, job(source, { url }))
+      yield* Effect.promise(() => opened.promise)
+      yield* TestClock.adjust('1 minute')
+      expect(yield* coverage(host, run)).toMatchObject({
+        run: { status: 'running', checkpoint: 0 },
+        rows: []
+      })
+      expect((yield* host.startDiscoveryJob(2, job(source, { url }))).id).toBe(run.id)
+      selection.resolve(file)
+      expect(yield* finished(host, run)).toMatchObject({
+        run: { status: 'complete', checkpoint: 1 },
+        rows: [{ site: source, requests: 0, results: 1 }]
+      })
+      expect(calls).toEqual([])
+    })
+  )
+}
+
+it.effect(
+  'keeps the 20-second processing deadline for both picked and agent-supplied files',
+  Effect.fnUntraced(function* () {
+    const dir = mkdtempSync(join(tmpdir(), 'party-read-timeout-'))
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => rmSync(dir, { recursive: true, force: true }))
+    )
+    const file = join(dir, 'profile.html')
+    const url = 'https://example.org/'
+    writeFileSync(file, '<html></html>')
+    let picks = 0
+    let parsing
+    const { driver } = setup([], {
+      choose: async () => {
+        picks++
+        return file
+      },
+      declarations: (_, __, signal) => {
+        parsing.resolve(signal)
+        return new Promise((resolve) =>
+          signal.addEventListener('abort', () => resolve([]), { once: true })
+        )
+      }
+    })
+    const host = yield* jobHost(driver)
+    yield* failWith(host.startDiscoveryJob(-1, job('profile', { url })), 'invalid')
+    for (const client of [2, -1]) {
+      parsing = Promise.withResolvers()
+      const input = job('profile', client < 0 ? { url, file } : { url })
+      const run = yield* host.startDiscoveryJob(client, input)
+      const signal = yield* Effect.promise(() => parsing.promise)
+      yield* TestClock.adjust('19 seconds')
+      expect(signal.aborted).toBe(false)
+      yield* TestClock.adjust('1 second')
+      expect(yield* finished(host, run)).toMatchObject({
+        run: { status: 'failed' },
+        rows: [{ status: 'failed', requests: 0, results: 0 }]
+      })
+      expect(signal.aborted).toBe(true)
+    }
+    expect(picks).toBe(1)
+  })
+)
+
+it.effect(
+  'checks saved response support before the picker and never parses a dismissed or cancelled job',
+  Effect.fnUntraced(function* () {
+    const opened = Promise.withResolvers()
+    const choice = Promise.withResolvers()
+    let picks = 0
+    let reads = 0
+    const { driver } = setup([], {
+      choose: async () => {
+        picks++
+        if (picks === 1) {
+          return
+        }
+        opened.resolve()
+        return choice.promise
+      },
+      sidecar: { ready: () => true, parse: never }
+    })
+    const host = yield* jobHost({
+      ...driver,
+      read: () => {
+        reads++
+        return Effect.succeed(page)
+      }
+    })
+    const startJob = (requestId, url) => host.startDiscoveryJob(2, job('socid', { requestId, url }))
+    const unsupported = yield* startJob('unsupported', 'https://vsco.co/rei/gallery')
+    expect((yield* finished(host, unsupported)).run.status).toBe('unsupported')
+    expect(picks).toBe(0)
+    const url = 'https://github.com/rei'
+    const dismissed = yield* startJob('dismissed', url)
+    expect((yield* finished(host, dismissed)).rows).toMatchObject([
+      { status: 'cancelled', requests: 0, bytes: 0 }
+    ])
+    const pending = yield* startJob('pending', url)
+    yield* Effect.promise(() => opened.promise)
+    yield* host.cancelDiscoveryJob({ partyId: 'p', runId: pending.id })
+    choice.resolve('/late-response.json')
+    yield* Effect.yieldNow
+    expect(yield* coverage(host, pending)).toMatchObject({ run: { status: 'cancelled' }, rows: [] })
+    expect(picks).toBe(2)
+    expect(reads).toBe(0)
+  })
+)
+
 it.live(
   'reserves once before I/O, saves each result, allows simultaneous reads and cancels the active request',
   Effect.fnUntraced(function* () {
-    const root = mkdtempSync(join(tmpdir(), 'party-job-'))
     const second = yield* Deferred.make()
     const sites = []
     let cancelled = false
-    const host = makePartyHost({
-      userData: root,
-      storage: makePartyStorage(root),
-      logging: Effect,
-      observeReports: () => () => undefined,
-      queue: {
-        get: () => undefined,
-        starting: () => false,
-        list: () => ({ tasks: [], nextCursor: null }),
-        subscription: () => null,
-        observe: () => () => undefined
-      },
-      files: {
-        inspect: () => Effect.succeed(null),
-        verify: () => Effect.never,
-        close: Effect.void
-      },
-      discovery: {
-        tools: Effect.succeed({ discord: false, sidecars: true, sites: ['github', 'tiktok'] }),
-        version: () => 'test/1',
-        read: (_, site) =>
-          Effect.gen(function* () {
-            sites.push(site)
-            if (site === 'github') {
-              return page
-            }
-            yield* Deferred.succeed(second, undefined)
-            return yield* Effect.never.pipe(
-              Effect.onInterrupt(() =>
-                Effect.sync(() => {
-                  cancelled = true
-                })
-              )
+    const host = yield* jobHost({
+      tools: Effect.succeed({ discord: false, sidecars: true, sites: ['github', 'tiktok'] }),
+      version: () => 'test/1',
+      choose: never,
+      read: (_, site) =>
+        Effect.gen(function* () {
+          sites.push(site)
+          if (site === 'github') {
+            return page
+          }
+          yield* Deferred.succeed(second, undefined)
+          return yield* Effect.never.pipe(
+            Effect.onInterrupt(() =>
+              Effect.sync(() => {
+                cancelled = true
+              })
             )
-          })
-      }
+          )
+        })
     })
-    yield* Effect.addFinalizer(() =>
-      host.stop.pipe(
-        Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true })))
-      )
-    )
-    yield* host.write((app) => app.db.exec("INSERT INTO party VALUES('p','Alex','person','1')"))
     yield* failWith(
       host.startDiscoveryJob(-1, { ...started, sites: ['github', 'github'] }),
       'invalid'

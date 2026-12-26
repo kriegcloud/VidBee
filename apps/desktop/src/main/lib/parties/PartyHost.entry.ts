@@ -118,6 +118,9 @@ export interface PartyDesktop {
   readonly discovery?: {
     readonly tools: Effect.Effect<DiscoveryTools, PartyFailure>;
     readonly version: (source: Request<"StartDiscoveryJob">["source"]) => string;
+    readonly choose: (
+      input: Request<"StartDiscoveryJob">
+    ) => Effect.Effect<{ readonly file: string } | { readonly status: "unsupported" | "cancelled" }, PartyFailure>;
     readonly read: (input: Request<"StartDiscoveryJob">, site: string) => Effect.Effect<DiscoveryPage, PartyFailure>;
   };
   /** Home hears from the mapping queue which downloads started, so the desktop has to report these too. */
@@ -459,19 +462,26 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     const update = <A>(body: Effect.Effect<A, PartyFailure>) =>
       write((current) => (current === app ? body : fail("stalePreview")));
     const store = app.directory.discovery;
+    const emptyPage = (status: "cancelled" | "unsupported" | "failed"): DiscoveryPage => ({
+      status,
+      requests: 0,
+      bytes: 0,
+      observations: [],
+    });
+    const readPage = Effect.fnUntraced(function* (site: string) {
+      let request = input;
+      // A reserved desktop job can wait for its file without using up the reader's time.
+      // Agent requests already have a path. Neither mode stores the selected path in a checkpoint.
+      if ((input.source === "profile" || input.source === "socid") && input.file === undefined) {
+        const selection = yield* dialogs.withPermit(driver.choose(input));
+        if ("status" in selection) return emptyPage(selection.status);
+        request = { ...input, file: selection.file };
+      }
+      const limit = input.source === "discord" ? Duration.minutes(3) : Duration.seconds(20);
+      return yield* driver.read(request, site).pipe(Effect.timeout(limit));
+    });
     for (const [index, site] of sites.entries()) {
-      const result = yield* driver
-        .read(input, site)
-        .pipe(
-          Effect.timeoutOption(input.source === "discord" ? Duration.minutes(3) : Duration.seconds(20)),
-          Effect.orElseSucceed(Option.none)
-        );
-      const page: DiscoveryPage = Option.getOrElse(result, () => ({
-        status: "failed" as const,
-        requests: 0,
-        bytes: 0,
-        observations: [],
-      }));
+      const page = yield* readPage(site).pipe(Effect.orElseSucceed(() => emptyPage("failed")));
       const last = index === sites.length - 1 || page.status === "cancelled" || page.status === "rateLimited";
       const checkpoint = yield* update(store.checkpoint(client, run, site, page, last));
       if (checkpoint.status !== "running") return;

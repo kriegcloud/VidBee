@@ -34,7 +34,11 @@ unsafe paths, links and excessive expansion. It reads members in memory.
 
 The [host](../../../apps/desktop/src/main/lib/parties/PartyHost.entry.ts)
 admits one job per source. Each step has 20 seconds, or 180 seconds for the
-Discord sign-in. [Main](../../../apps/desktop/src/main/lib/legacy/PartyAcquisition.driver.ts)
+Discord sign-in. For a saved page or response, the desktop reserves the job
+before opening the picker. Its 20 seconds start when the owner chooses a
+file. Owner MCP supplies a path directly, so its timer starts immediately.
+Cancelling the job discards a late selection.
+[Main](../../../apps/desktop/src/main/lib/legacy/PartyAcquisition.driver.ts)
 bounds each response to 512 KiB and each request to eight seconds. A step
 returns at most 100 observations. A Discord job can make three requests,
 GitHub two and Maigret one per chosen site. Maigret supports GitHub, Pinterest,

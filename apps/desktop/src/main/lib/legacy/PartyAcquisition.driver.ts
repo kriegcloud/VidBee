@@ -32,7 +32,7 @@ interface Options {
 }
 
 // Match the saved-response schemes in party-sidecars/worker.py before asking for a file.
-const socidSites = ['github', 'pinterest', 'tiktok', 'instagram'] as const
+const socidSites: readonly string[] = ['github', 'pinterest', 'tiktok', 'instagram']
 const versions = {
   github: 'github-rest/1',
   discord: 'discord-v10/1',
@@ -316,7 +316,7 @@ async function acquire(
       }
       let body = ''
       if (!remote) {
-        const file = input.file ?? (await options.choose())
+        const file = input.file
         if (!file) {
           return result('cancelled')
         }
@@ -388,6 +388,20 @@ export function makeAcquisition(options: Options): NonNullable<PartyDesktop['dis
       sites: maigretSites
     })),
     version: (source) => versions[source],
+    choose: (input) =>
+      Effect.tryPromise({
+        try: async () => {
+          if (input.source === 'socid') {
+            const account = parsePartyProfile(input.url ?? '')
+            if (!(account && socidSites.includes(account.site) && options.sidecar.ready())) {
+              return { status: 'unsupported' as const }
+            }
+          }
+          const file = await options.choose()
+          return file ? { file } : { status: 'cancelled' as const }
+        },
+        catch: () => PartyFailure.make({ code: 'unavailable' })
+      }),
     read: (input, site) =>
       Effect.tryPromise({
         try: async (signal) => {

@@ -400,6 +400,18 @@ exposed timing problems.
   250,000 observations. The 95th percentile for paint was 55.8 ms against
   the unchanged 250 ms limit.
 
+## File selection and processing time
+
+[PR 113 review](https://github.com/kriegcloud/VidBee/pull/113#discussion_r5061093781)
+identified that the 20-second processing timeout included time in the
+native file picker. Two [acquisition tests](../../../apps/desktop/test/parties/PartyAcquisition.spec.mjs)
+reproduced a failed checkpoint before selection on `761fe366`. With the
+picker outside the deadline, both saved page and socid-extractor jobs
+remained open through a simulated minute and processed the selected file
+once. A stalled read still aborted at 20 seconds for both desktop and
+owner MCP. Unsupported sites never opened a picker. Dismissing the picker
+or cancelling a job with a selection pending started no read.
+
 ## Proof boundary
 
 Use the package's own parser files with the developer environment absent.
