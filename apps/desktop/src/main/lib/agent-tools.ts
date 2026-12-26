@@ -15,6 +15,7 @@ import type { AgentUiSpec } from '../../shared/agent-ui'
 import { OVERHEAD } from './agent-budget'
 import { documentPageBudget, MIN_DOCUMENT_RESULT_BYTES, readAgentDocument } from './agent-document'
 import type { AgentEvidence } from './agent-evidence'
+import { agentJson } from './agent-json'
 import { createAgentManagementTools } from './agent-management-tools'
 import {
   AGENT_NOTES_BYTES,
@@ -137,7 +138,7 @@ function textResult(
   details: Record<string, unknown>,
   display: Record<string, unknown> = details
 ): AgentToolResult<Record<string, unknown>> {
-  return { content: [{ type: 'text', text: JSON.stringify(display) }], details }
+  return { content: [{ type: 'text', text: agentJson(display) }], details }
 }
 
 /** Encode every transcript field once per column, with a shared speaker identity table. */

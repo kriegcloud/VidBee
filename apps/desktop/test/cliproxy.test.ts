@@ -71,6 +71,25 @@ test('never includes YAML source or credentials in configuration errors', () => 
   }
 })
 
+test('refuses a token that a header cannot carry, without repeating it', () => {
+  const { home, root, cleanup } = fixture()
+  const refused = {
+    message: 'The CLIProxyAPI client token contains whitespace or control characters'
+  }
+  try {
+    for (const token of ['first-line\nsecond-line', 'two words', 'null\0byte', 'del\u007fete']) {
+      writeFileSync(join(root, 'client-token'), token)
+      assert.throws(() => readCliProxyToken({}, home), refused)
+      assert.throws(() => readCliProxyToken({ VIDBEE_PROXY_API_KEY: token }, home), refused)
+    }
+    rmSync(join(root, 'client-token'))
+    writeFileSync(join(root, 'config.yaml'), 'api-keys: ["two words"]')
+    assert.throws(() => readCliProxyToken({}, home), refused)
+  } finally {
+    cleanup()
+  }
+})
+
 test('CLIProxyAPI never offers or accepts Claude models', () => {
   for (const modelId of [
     'claude-opus-5-5',

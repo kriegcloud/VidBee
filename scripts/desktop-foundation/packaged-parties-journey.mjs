@@ -229,6 +229,31 @@ async function createParty(u, name, kind) {
   return u.view('location.hash')
 }
 
+async function rename(u, name) {
+  await u.click(p.rename, { scope: '.party-heading' })
+  await u.field(`${dialog} input`, name)
+  await u.click(p.renameSave, { scope: dialog })
+  await until('closed rename dialog', async () => !await u.count(null, dialog))
+  await nameHeading(u, name)
+}
+
+/** A long name must stay inside the heading. Undo brings the former name back, and the files stay. */
+async function renameJourney(u, file) {
+  const former = 'Studio Audio'
+  const long = `Tonstudio ${'Klangwerkstatt '.repeat(9).trim()}`
+  await rename(u, long)
+  assert(await u.view(`(() => {
+    const heading = document.querySelector('.party-heading')
+    return heading.scrollWidth <= heading.clientWidth
+  })()`), 'A long party name overflows its heading')
+  await u.screenshot('party-long-name')
+  await u.click(l.partyMedia.undo, { scope: '[data-sonner-toaster]' })
+  await nameHeading(u, former)
+  await rename(u, 'Tonstudio')
+  await galleryNames(u, [file])
+  await rename(u, former)
+}
+
 async function link(u, { saved, paste }, { parties: p, partyAccounts: a } = l) {
   await u.click(p.accounts, { scope: '.party-heading', prefix: true })
   await u.click(a.link, { scope: dialog, selector: 'nav button' })
@@ -331,7 +356,7 @@ function verification(owned, fixture, name) {
 }
 
 const headingCounts = (u, count) =>
-  u.expectText('.party-heading', fill(p[count === 1 ? 'itemCount_one' : 'itemCount_other'], { count }))
+  u.expectText('.party-heading', fill(p[count === 1 ? 'inLibrary_one' : 'inLibrary_other'], { count }))
 
 async function refresh(u) {
   await u.cdp.send('Page.bringToFront')
@@ -585,7 +610,7 @@ async function forgetting(u, other, owned, fixture) {
   const fresh = await fs.readFile(snapshot)
   await fs.writeFile(snapshot, older)
   try {
-    await restore(u, p.error_recovery)
+    await restore(u, p.error_backup)
   } finally {
     await fs.writeFile(snapshot, fresh)
   }
@@ -734,7 +759,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
     [posts.stage, p.coverage_saved, saved(2)],
     [posts.video, p.coverage_saved, saved(1)],
     [posts.recap, p.coverage_saved, saved(1)],
-    [posts.missing, p.coverage_missing, saved(0, 1)]
+    [posts.missing, p.coverage_missing, p.planDownload + saved(0, 1)]
   ])
   await u.screenshot('mapped')
   observer.check(await observer.read())
@@ -797,6 +822,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await createParty(u, 'Studio Audio', 'organization')
   await link(u, { paste: 'https://x.com/audio_fixture' })
   await galleryNames(u, [names.audio])
+  await renameJourney(u, names.audio)
   await open(u, names.audio)
   await viewerFile(u, names.audio)
   assert.equal(await u.count(inspector, control, p.reviewAppearances), 0)
@@ -877,10 +903,10 @@ async function negativeJourney(u, observer, owned) {
   await headingCounts(u, 1)
   await refresh(u)
   await galleryNames(u, [names.a])
-  await u.expectText(page, p.partial)
-  assert.equal((await u.text(page)).split(p.partial).length - 1, 1, 'Repeated partial library notice')
+  await u.expectText('.party-gaps', l.partyHealth.title)
+  assert.equal(await u.count(null, '.party-gaps'), 1, 'Repeated notice for an unfinished account')
   await tab(u, p.mapped)
-  await mappedRows(u, [['Stage42', p.coverage_partial, l.download.downloadBtn + saved(1, 2)]])
+  await mappedRows(u, [['Stage42', p.coverage_partial, p.planDownload + saved(1, 2)]])
   await u.screenshot('incomplete-map')
   assert.deepEqual(queue(owned), prior)
   observer.check(await observer.read())
@@ -1085,7 +1111,7 @@ async function localizedJourney(u, observer, owned) {
   await checkLayout()
   await link(u, { paste: accounts.x }, locale)
   await u.expectText('.party-heading', fill(copy.accountCount_one, { count: 1 }))
-  await u.expectText('.party-heading', fill(copy.itemCount_other, { count: 3 }))
+  await u.expectText('.party-heading', fill(copy.inLibrary_other, { count: 3 }))
   await galleryNames(u, members)
   await tabTo('.party-tabs button:nth-child(2)')
   await u.key('Enter', 13)

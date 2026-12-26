@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "No such request. The app keeps the latest ones of each url until it quits; read them with get_onlyfans_files."
+      }
+    ],
+    "isError": true
+  }
+}

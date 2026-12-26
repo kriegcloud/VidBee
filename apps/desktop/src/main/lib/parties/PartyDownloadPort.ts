@@ -1,14 +1,22 @@
 import type { FailureCause } from "@vidbee/downloader-core/DownloadFailure.model";
 import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
-import type { PartyFailure } from "../../../shared/Parties.model.js";
+import type { DownloadBatch, PartyFailure } from "../../../shared/Parties.model.js";
 import type { PartyServices } from "./PartyServices.js";
+/**
+ * A category of a mapped profile.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadPart = { readonly listing: string; readonly profile: string; readonly site: string };
 /**
  * One mapped post or recovery receipt with local coverage evidence.
  * @category models
  * @since 0.0.0
  */
 export type Candidate = {
+  /** The other selected categories that hold this post. The batch downloads it once. */
+  readonly also?: ReadonlyArray<DownloadPart>;
   readonly member?: string;
   readonly partial: boolean;
   readonly key: string;
@@ -24,7 +32,7 @@ export type Candidate = {
   readonly bytes: number | null;
   readonly receipt: string | null;
   readonly saved: number | null;
-  readonly kind: "new" | "missing" | "partial" | "excluded" | "unavailable";
+  readonly kind: "new" | "missing" | "partial" | "excluded" | "unavailable" | "unknown";
 };
 /**
  * Destination and observed volume at confirmation.
@@ -67,6 +75,8 @@ export type Prepared = {
  */
 export type DownloadPort = {
   readonly begin?: () => void;
+  /** Hear that a batch entered another phase. It must not throw. */
+  readonly changed?: (batchId: string, phase: DownloadBatch["phase"]) => void;
   readonly prepare: (app: PartyServices, row: Candidate) => Effect.Effect<Prepared, PartyFailure>;
   readonly admit: (
     app: PartyServices,
@@ -80,4 +90,6 @@ export type DownloadPort = {
   readonly cause: (taskId: string) => Option.Option<FailureCause>;
   /** The user goes on with these downloads, so what the queue counted for their groups no longer holds. */
   readonly startOver?: (taskIds: ReadonlyArray<string>) => Effect.Effect<void>;
+  /** The queue took a download of this part, so what Home says about earlier ones that did not start is solved. */
+  readonly started?: (part: DownloadPart) => Effect.Effect<void>;
 };

@@ -3,7 +3,10 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
-import { resumeDownloadGroups } from '../../src/renderer/src/runtime/DownloadGroupsClient.entry.js'
+import {
+  onlyFansRecovery,
+  resumeDownloadGroups
+} from '../../src/renderer/src/runtime/DownloadGroupsClient.entry.js'
 import {
   bindPartyDocument,
   isPartyClientAvailable,
@@ -44,7 +47,13 @@ const outerTags = [...OuterRpcs.requests.keys()]
 
 it('mounts the W1 procedures only in the outer production group', () => {
   expect(partyTags).toEqual(
-    expect.arrayContaining(['Parties.Status', 'Parties.Create', 'Parties.Find', 'Parties.Get'])
+    expect.arrayContaining([
+      'Parties.Status',
+      'Parties.Create',
+      'Parties.Rename',
+      'Parties.Find',
+      'Parties.Get'
+    ])
   )
   expect([...DesktopPartiesRpcs.requests.keys()].sort()).toEqual(
     [...DesktopTranscriptRpcs.requests.keys(), ...outerTags].sort()
@@ -186,6 +195,22 @@ it.effect('resumes groups of downloads through the bound document', () =>
       const fixture = yield* makeMergedTransport('visible', undefined, {
         ...transcriptMounts,
         parties: handlers(OuterRpcs, {
+          'DownloadGroups.OnlyFansRecovery': ({ itemIds, action }) =>
+            Effect.succeed({
+              checking: false,
+              files: [{ id: '1', state: 'missing' }],
+              requests: [
+                {
+                  id: 'pending',
+                  action,
+                  itemIds,
+                  phase: 'waiting',
+                  queued: 0,
+                  skipped: [],
+                  failed: []
+                }
+              ]
+            }),
           'DownloadGroups.Resume': (payload) =>
             Effect.sync(() => {
               received.push(payload)
@@ -200,6 +225,11 @@ it.effect('resumes groups of downloads through the bound document', () =>
       yield* Effect.addFinalizer(() => Effect.sync(release))
       expect(yield* fromPromise(() => resumeDownloadGroups(request))).toEqual({ resumed: 3 })
       expect(received).toEqual([request])
+      const selection = { url: 'https://onlyfans.com/example', action: 'restore', itemIds: ['1'] }
+      expect(yield* fromPromise(() => onlyFansRecovery(selection))).toMatchObject({
+        files: [{ id: '1', state: 'missing' }],
+        requests: [{ action: 'restore', itemIds: ['1'], phase: 'waiting' }]
+      })
     })
   )
 )
@@ -216,6 +246,65 @@ it.effect('sends no resume when the mount has no commands for groups of download
         ).rejects.toMatchObject({ reason: 'UnknownProcedure' })
       )
       expect(fixture.inputs.some(({ message }) => outerTags.includes(message.tag))).toBe(false)
+    })
+  )
+)
+
+it.effect('carries the questions of a source review and the rows that take an answer back', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const question = {
+        key: 'question',
+        version: '1-1-1',
+        cause: 'account',
+        site: 'x',
+        account: 'quartz_demo',
+        listing: 'media',
+        owner: 'quartz_demo',
+        evidence: 'subscription',
+        files: 1,
+        matches: 1,
+        samples: [{ id: 'item', kind: 'image', path: '/fixture/a.jpg' }]
+      }
+      const asked = {
+        rows: [],
+        total: 1,
+        next: null,
+        revision: 1,
+        partial: false,
+        questions: [question]
+      }
+      const result = {
+        revision: 2,
+        changed: ['match'],
+        skipped: [],
+        conflicted: [],
+        undo: [{ id: 'match', version: 2 }]
+      }
+      const answer = {
+        partyId: 'p',
+        action: 'attach',
+        question: { key: 'question', version: '1-1-1', except: ['other'] }
+      }
+      const received = []
+      const fixture = yield* makeMergedTransport('visible', undefined, {
+        ...transcriptMounts,
+        parties: handlers(OuterRpcs, {
+          'Parties.Sources': () => Effect.succeed(asked),
+          'Parties.ResolveSources': (input) => {
+            received.push(input)
+            return Effect.succeed(result)
+          }
+        })
+      })
+      const release = bindPartyDocument(fixture.document)
+      yield* Effect.addFinalizer(() => Effect.sync(release))
+      const client = yield* fromPromise(partyClient)
+      expect(
+        yield* fromPromise(() => client['Parties.Sources']({ partyId: 'p', questions: true }))
+      ).toEqual(asked)
+      expect(yield* fromPromise(() => client['Parties.ResolveSources'](answer))).toEqual(result)
+      expect(received).toEqual([answer])
     })
   )
 )

@@ -4,7 +4,7 @@
     "content": [
       {
         "type": "text",
-        "text": "A non-empty transcript is required"
+        "text": "A non-empty transcript is required. Poll get_transcript until it has text."
       }
     ],
     "isError": true

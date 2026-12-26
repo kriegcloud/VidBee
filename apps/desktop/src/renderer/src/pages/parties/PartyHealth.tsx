@@ -19,8 +19,8 @@ import {
 } from '../../components/ui/dialog'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyDialog } from './PartyMaintenance'
-import { failureCode, usePartyQuery } from './PartyQueries'
-import { PartyDialogContent, PartyError, partyListing, partySite } from './PartyUI'
+import { failureCode, usePartyPoll, usePartyQuery, usePartyRetained } from './PartyQueries'
+import { PartyDialogContent, PartyError, partyListing, partyProfile } from './PartyUI'
 
 const states = [
   'missing',
@@ -36,10 +36,16 @@ const countPosts = (counts: HealthCounts) => states.reduce((sum, key) => sum + c
 const scopeKey = (scope: HealthScope) =>
   JSON.stringify([scope.partyId, scope.accountId, scope.listing, scope.mappedId, scope.itemId])
 
+export interface HealthSelection {
+  scope: HealthScope
+  label: string
+}
 interface HealthProps {
   partyId?: string
   name?: string
   revision: number
+  /** Start at a part of the party, such as one account. */
+  initial?: HealthSelection
 }
 
 export function PartyHealth(props: HealthProps) {
@@ -63,10 +69,33 @@ export function PartyHealth(props: HealthProps) {
   )
 }
 
-function HealthPanel({ partyId, name, revision }: HealthProps) {
+/** The same check, opened by another control for a part of the party. */
+export function PartyHealthDialog({ close, ...props }: HealthProps & { close: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) {
+          close()
+        }
+      }}
+      open
+    >
+      <PartyDialogContent className="party-health">
+        <DialogHeader>
+          <DialogTitle>{t('partyHealth.title')}</DialogTitle>
+          <DialogDescription>{t('partyHealth.description')}</DialogDescription>
+        </DialogHeader>
+        <HealthPanel {...props} />
+      </PartyDialogContent>
+    </Dialog>
+  )
+}
+
+function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
   const { t } = useTranslation()
   const base: HealthScope = partyId ? { partyId } : {}
-  const [selection, setSelection] = useState<{ scope: HealthScope; label: string }>()
+  const [selection, setSelection] = useState<HealthSelection | undefined>(initial)
   const scope = selection?.scope ?? base
   const label = selection?.label ?? name ?? t('partyHealth.global')
   const [state, setState] = useState<HealthState>()
@@ -76,29 +105,26 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
   const [preview, setPreview] = useState<HealthPreview>()
   const [result, setResult] = useState<HealthResult>()
   const heading = useRef<HTMLHeadingElement>(null)
-  const query = usePartyQuery(JSON.stringify([scope, state, offset]), revision, async () =>
-    (await partyClient())['Parties.Health']({
+  const query = usePartyQuery(JSON.stringify([scope, state, offset]), revision, async () => {
+    const page = await (await partyClient())['Parties.Health']({
       ...scope,
       ...(state ? { state } : {}),
       offset,
       limit: pageSize
     })
-  )
-  const report = query.data
+    // The report stays on screen while the next page loads, so it carries its own offset.
+    return { ...page, offset }
+  })
+  const { data: report, held } = usePartyRetained(query, scopeKey(scope), true)
+  const lastPage = report !== undefined && report.offset + pageSize >= report.total
   const scan = report?.scan
   const action = scan?.phase === 'running' ? 'pause' : scan?.phase === 'paused' ? 'resume' : 'start'
   const ScanIcon = action === 'pause' ? Pause : action === 'resume' ? Play : ScanSearch
 
-  useEffect(() => {
-    if (scan?.phase !== 'running' || query.loading) {
-      return
-    }
-    const timer = window.setTimeout(query.retry, 1000)
-    return () => window.clearTimeout(timer)
-  }, [scan, query.loading, query.retry])
+  usePartyPoll(query, scan && scan.phase === 'running', 1000)
 
   useEffect(() => {
-    if (report && offset > 0 && offset >= report.total) {
+    if (report?.offset === offset && offset > 0 && offset >= report.total) {
       setOffset(0)
     }
   }, [report, offset])
@@ -106,12 +132,13 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
   const showPage = (next: number, filter?: HealthState) => {
     setState(filter)
     setOffset(next)
-    heading.current?.focus()
   }
 
   const change = (next?: typeof selection) => {
     setSelection(next)
     showPage(0)
+    // Another scope starts a new report, which removes the button that was pressed.
+    heading.current?.focus()
     setError(undefined)
     setResult(undefined)
   }
@@ -235,8 +262,8 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
               </summary>
               <ul className="party-health-sources">
                 {report.sources.map((source) => {
-                  const { partyId, accountId, listing, party, account, site, counts } = source
-                  const profile = [party, partySite(site), account].join(' · ')
+                  const { partyId, accountId, listing, party, counts } = source
+                  const profile = `${party} · ${partyProfile(t, source)}`
                   const category = partyListing(t, listing)
                   return (
                     <li
@@ -315,15 +342,19 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
             <div className="party-row party-between">
               <span role="status">
                 {t('partyHealth.range', {
-                  first: offset + 1,
-                  last: offset + report.rows.length,
+                  first: report.offset + 1,
+                  last: report.offset + report.rows.length,
                   total: report.total
                 })}
               </span>
               <div className="party-row">
                 <Button
-                  disabled={busy || !offset}
-                  onClick={() => showPage(offset - pageSize, state)}
+                  aria-disabled={busy || held || report.offset === 0}
+                  onClick={() => {
+                    if (!(busy || held) && report.offset > 0) {
+                      showPage(report.offset - pageSize, state)
+                    }
+                  }}
                   size="sm"
                   variant="outline"
                 >
@@ -331,8 +362,12 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
                   {t('partyHealth.previous')}
                 </Button>
                 <Button
-                  disabled={busy || offset + pageSize >= report.total}
-                  onClick={() => showPage(offset + pageSize, state)}
+                  aria-disabled={busy || held || lastPage}
+                  onClick={() => {
+                    if (!(busy || held || lastPage)) {
+                      showPage(report.offset + pageSize, state)
+                    }
+                  }}
                   size="sm"
                   variant="outline"
                 >
@@ -342,16 +377,11 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
               </div>
             </div>
           )}
-          <ul>
+          <ul aria-busy={held && query.loading} inert={held}>
             {report.rows.map((row) => {
               const { partyId, accountId, listing, mappedId } = row
               const postScope = { partyId, accountId, listing, mappedId }
-              const profile = [
-                row.party,
-                partySite(row.site),
-                row.account,
-                partyListing(t, listing)
-              ]
+              const profile = [row.party, partyProfile(t, row), partyListing(t, listing)]
                 .filter(Boolean)
                 .join(' · ')
               const post = `${profile} · ${row.post}`
@@ -368,7 +398,7 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
                     <span className="party-muted">
                       {' '}
                       ·{' '}
-                      {row.expected === null
+                      {row.expected === null || row.saved > row.expected
                         ? t('parties.savedFiles', { count: row.saved })
                         : t('partyHealth.saved', { saved: row.saved, expected: row.expected })}
                       {(row.expected !== null || row.missing > 0) && (

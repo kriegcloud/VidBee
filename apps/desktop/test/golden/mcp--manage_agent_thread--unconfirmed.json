@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "delete removes the messages and the files of this conversation for good. Pass confirm=true."
+      }
+    ],
+    "isError": true
+  }
+}

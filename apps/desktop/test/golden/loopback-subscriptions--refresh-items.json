@@ -109,10 +109,12 @@
         "thumbnail": "http://127.0.0.1:<port>/subscriptions-core/cover.png"
       }
     ],
-    "total": 2
+    "total": 2,
+    "nextOffset": null
   },
   "pastEnd": {
     "items": [],
-    "total": 2
+    "total": 2,
+    "nextOffset": null
   }
 }

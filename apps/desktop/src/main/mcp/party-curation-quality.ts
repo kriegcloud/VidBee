@@ -6,7 +6,11 @@ import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
 import { type Measurements, similarStills, wholeImage } from '../../shared/PartyCuration.model'
-import { type QualityWarning, qualityWarnings } from '../../shared/PartyCurationRules.model'
+import {
+  type QualityWarning,
+  qualityWarnings,
+  sameLibraryVersion
+} from '../../shared/PartyCurationRules.model'
 import { call, PartyToolError, read } from './party-tool-runtime'
 import { type DesktopMcpTool, defineMcpSchemaTool } from './tool'
 
@@ -168,7 +172,7 @@ async function checkQuality(input: typeof qualityQuery.Type, signal: AbortSignal
       // The same code reports an unreadable file and a changed library. The versions tell them apart.
       if (error.code === 'changed') {
         const next = await currentState(partyId, signal, state)
-        if (next.generation !== generation || next.revision !== revision) {
+        if (!sameLibraryVersion({ checked: state, current: next })) {
           state = next
           changes += 1
           if (changes >= maxChanges) {

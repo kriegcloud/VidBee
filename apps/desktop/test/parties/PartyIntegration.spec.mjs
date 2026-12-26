@@ -19,11 +19,14 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
+import * as Logger from 'effect/Logger'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Stream from 'effect/Stream'
 import { build } from 'esbuild'
 import { vi } from 'vitest'
 import { downloadGroupHandlers } from '../../src/main/ipc/DownloadGroupsRpc.layer.js'
 import { partyHandlers } from '../../src/main/ipc/PartyRpc.layer.js'
+import { makeDownloadReconciliation } from '../../src/main/lib/legacy/DownloadReconciliation.driver.js'
 import {
   makeFileMover,
   makeMediaDestinations
@@ -34,10 +37,13 @@ import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.
 import { makePartyFilesWithWorker } from '../../src/main/lib/parties/PartyFiles.driver.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
 import {
+  makePartyHost,
   partyQueueReady,
   startPartyHost,
-  stopPartyHost
+  stopPartyHost,
+  withPartyHost
 } from '../../src/main/lib/parties/PartyHost.entry.js'
+import { createMcpPartyTools } from '../../src/main/mcp/party-tools.js'
 import { toLocalFileSrc } from '../../src/renderer/src/lib/local-file-src.js'
 import {
   hasNewLinks,
@@ -55,12 +61,16 @@ import {
   TranscriptCapabilityRpcs
 } from '../../src/shared/Desktop.rpc.js'
 import { DownloadGroupsRpcs } from '../../src/shared/DownloadGroups.rpc.js'
+import { DesktopLogSink } from '../../src/shared/logging/DesktopLog.service.js'
+import { DesktopLoggerLive } from '../../src/shared/logging/DesktopLogger.layer.js'
 import { PartyFailure } from '../../src/shared/Parties.model.js'
 import { PartyRpcs } from '../../src/shared/Parties.rpc.js'
 import { parsePartyProfile } from '../../src/shared/PartySourceUrls.model.js'
 import { SubscriptionRpcs } from '../../src/shared/subscriptions/Subscription.rpc.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 import { makeMergedTransport } from '../RendererI4MergedTransportTest.entry.js'
+
+vi.mock('../../src/main/lib/download-facade', () => ({ downloadEngine: {} }))
 
 const instagram = 'https://www.instagram.com/northline/'
 const stage = 'https://www.instagram.com/p/StageSet/'
@@ -94,7 +104,10 @@ const cloudModels = { defaultModelId: 'fixture', models: [] }
 const mounts = {
   parties: Layer.merge(
     partyHandlers,
-    downloadGroupHandlers(() => Effect.succeed(0))
+    downloadGroupHandlers({
+      resume: () => Effect.succeed(0),
+      recovery: () => Effect.succeed({ checking: false, files: [], requests: [] })
+    })
   ),
   subscriptions: () =>
     strictHandlers(SubscriptionRpcs, {
@@ -150,6 +163,7 @@ const fixture = Effect.fnUntraced(
     const boot = (ports = {}) => {
       const files = makePartyFilesWithWorker(() => new Worker(workerSource, { eval: true }))
       startPartyHost({
+        logging: Effect,
         ...ports,
         userData: root,
         storage: makePartyStorage(root),
@@ -950,7 +964,13 @@ const movingPorts = (f) => {
     }
   }
   const ports = {
-    destinations: makeMediaDestinations(f.root, async () => undefined, task, relocate),
+    destinations: makeMediaDestinations(
+      f.root,
+      async () => undefined,
+      task,
+      relocate,
+      () => f.root
+    ),
     folders: makePartyFolders({
       root: f.root,
       route: { general: () => f.root },
@@ -966,6 +986,14 @@ const complete = async (call, partyId, saved, eligible = 1) => {
   expect(paths(await call('Library', { partyId }))).toEqual([...saved].sort())
   const scope = { partyIds: [partyId], accountIds: [], listings: [], policy: 'new', media: 'all' }
   expect(await call('PreviewDownloads', scope)).toMatchObject({ eligible })
+}
+// The library knows which file is gone, so it counts that file and the download stays complete.
+const gone = async (call, partyId, path) => {
+  expect(await refresh(call)).toMatchObject({ partial: false })
+  const missing = await call('Unavailable', { partyId })
+  expect(paths(missing)).toContain(path)
+  const party = await call('Get', { partyId })
+  expect(party).toMatchObject({ unavailable: missing.total, gaps: [] })
 }
 const forget = async (call, partyId, path) => {
   const page = await call('Library', { partyId })
@@ -1002,9 +1030,68 @@ it.effect('keeps new posts available after a party moved its files to its own fo
         await stopPartyHost()
         f.boot(ports)
         await complete(call, partyId, moved)
-        // A file that is really gone still leaves the library incomplete.
+        // A file that is really gone is counted as missing, and as nothing else.
         rmSync(moved[1])
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        await gone(call, partyId, moved[1])
+      })
+    })
+  )
+)
+
+it.effect('tells an agent to restore a retired account and queues nothing for it', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture(() => Stream.never)
+      const { directory, ports } = movingPorts(f)
+      const control = vi.fn(() => Effect.succeed({ accepted: true, queue: null }))
+      const mapQueue = { status: Effect.succeed(null), control, stop: Effect.void }
+      f.boot({ ...ports, mapQueue })
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const tools = createMcpPartyTools()
+        const invoke = (name, input) =>
+          tools
+            .find(({ definition }) => definition.name === name)
+            .execute(input, new AbortController().signal)
+        const start = (url) => invoke('control_map_queue', { action: 'start', url })
+        const { id: partyId } = await create(call)
+        await link(call, partyId, [x])
+        const [{ accountId }] = (await call('Profiles', { partyId })).rows
+        const change = async (action) => {
+          await settled(call)
+          const draft = { action, partyId, accountId }
+          const { token } = await invoke('preview_party_accounts', draft)
+          await invoke('apply_party_accounts', { token })
+          await settled(call)
+        }
+        await start(x)
+        expect(control).toHaveBeenCalledTimes(1)
+
+        await change('retire')
+        const restore = /standing=historical.*preview_party_accounts action=restore/
+        await expect(start(x)).rejects.toThrow(restore)
+        await expect(start(x)).rejects.toThrow(/^Party historical: .*Nothing was queued/)
+        expect(control).toHaveBeenCalledTimes(1)
+        for (const [name, input] of [
+          ['collect_party_account', { accountId, listings: ['posts'] }],
+          ['set_party_folder', { accountId, action: 'set', directory }],
+          ['move_party_media', { scope: { accountId }, directory }]
+        ]) {
+          await expect(invoke(name, { partyId, ...input }), name).rejects.toThrow(restore)
+        }
+        expect(await call('Collections', { partyId })).toMatchObject({ rows: [] })
+        expect(await call('Folders', { partyId })).toMatchObject({ accounts: [] })
+
+        // An address that no account has still starts, as does the account after its restore.
+        await start('https://x.com/southline')
+        await change('restore')
+        await start(x)
+        expect(control.mock.calls.map(([input]) => input.url)).toEqual([
+          x,
+          'https://x.com/southline',
+          x
+        ])
       })
     })
   )
@@ -1072,10 +1159,10 @@ it.live(
         await stopPartyHost()
         f.boot(ports)
         await saved()
-        // A file that is really gone still leaves the library incomplete.
+        // A file that is really gone is counted as missing, and as nothing else.
         rmSync(task.output.filePath)
-        expect(await refresh(call)).toMatchObject({ partial: true })
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        await gone(call, partyId, task.output.filePath)
+        await gone(call, partyId, task.output.filePath)
       })
     }),
   60_000
@@ -1105,9 +1192,9 @@ it.live(
         await complete(call, partyId, [kept, other])
         expect(await call('ListIgnores')).toMatchObject({ total: 1 })
         expect(readFileSync(forgotten, 'utf8')).toBe('second.jpg')
-        // A forgotten image that is really gone is a missing file again.
+        // The owner removed this image, so nothing is missing when its file is deleted too.
         rmSync(forgotten)
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        await complete(call, partyId, [kept, other])
       })
     }),
   60_000
@@ -1199,7 +1286,7 @@ it.live(
           for (const path of f.tasks.get('recap').output.memberPaths) {
             for (const bytes of [readFileSync(path, 'utf8'), `edited ${path}`]) {
               rmSync(path)
-              expect(await refresh(call)).toMatchObject({ partial: true })
+              await gone(call, partyId, path)
               writeFileSync(path, bytes)
               await complete(call, partyId, saved)
               expect(paths(await call('Library', { partyId: guest }))).toEqual([...saved].sort())
@@ -1327,7 +1414,7 @@ for (const [name, gallery] of Object.entries({
           for (const path of files) {
             const bytes = readFileSync(path)
             rmSync(path)
-            expect(await refresh(call)).toMatchObject({ partial: true })
+            await gone(call, partyId, path)
             for (const content of [bytes, `edited ${path}`]) {
               writeFileSync(path, content)
               await refresh(call)
@@ -1343,9 +1430,9 @@ for (const [name, gallery] of Object.entries({
           await complete(call, partyId, kept, offered)
           await complete(call, partyId, kept, offered)
           expect(await call('ListIgnores')).toMatchObject({ total: 1 })
-          // A forgotten image that is really gone is a missing file again.
+          // The owner removed this image, so nothing is missing when its file is deleted too.
           rmSync(forgotten)
-          expect(await refresh(call)).toMatchObject({ partial: true })
+          await complete(call, partyId, kept, offered)
         })
       }),
     60_000
@@ -1578,8 +1665,8 @@ it.live(
         }
         // The other file never stands in for an image that is really gone.
         rmSync(moved[1])
-        expect(await refresh(call)).toMatchObject({ partial: true })
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        await gone(call, partyId, moved[1])
+        await gone(call, partyId, moved[1])
       })
     }),
   60_000
@@ -1836,7 +1923,8 @@ it.effect(
       Effect.gen(function* () {
         const f = yield* fixture()
         const { a, b, task } = instagramFixture(f)
-        f.boot()
+        const heard = []
+        f.boot({ record: (change) => heard.push(change) })
         yield* mount()
         yield* fromPromise(async () => {
           const call = await client()
@@ -1936,12 +2024,16 @@ it.effect(
             [...expected, ...uncertain].map(([path]) => path).sort()
           )
           const rows = review.rows.map(({ id, version }) => ({ id, version }))
+          await settled(call)
+          heard.length = 0
           const attached = await call('ResolveSources', {
             partyId: party.id,
             action: 'attach',
             rows
           })
           expect(attached.changed.sort()).toEqual(rows.map(({ id }) => id).sort())
+          // No scan follows an answer, so agents hear of it from the answer itself.
+          expect(heard).toEqual([{ kind: 'partyLibraryChanged', complete: true }])
           await refresh(call)
           expect((await call('Library', { partyId: party.id })).total).toBe(8)
           expect((await call('Sources', { partyId: party.id, state: 'uncertain' })).total).toBe(0)
@@ -1999,7 +2091,8 @@ it.effect('P1 keeps one observation per member when replaying a promoted gallery
         expect(await sourcePaths()).toEqual([a, b])
         expect(pendingPaths(f)).toEqual([])
         f.complete({ ...task, enteredStatusAt: task.enteredStatusAt + 1 })
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        // The new completion has no report, but the library follows both of its files.
+        expect(await refresh(call)).toMatchObject({ partial: false })
         expect(await sourcePaths()).toEqual([a, b])
         f.checkBytes()
       })
@@ -2166,7 +2259,11 @@ it.effect(
             )
           )
         })
-        f.boot()
+        const collected = []
+        f.boot({
+          record: ({ kind, collectionId }) =>
+            kind === 'partyCollectionChanged' && collected.push(collectionId)
+        })
         yield* mount()
         yield* fromPromise(async () => {
           const call = await client()
@@ -2202,6 +2299,8 @@ it.effect(
             })
           })
           expect(finalized).toBe(1)
+          const observed = rows.find((row) => row.listing === 'followers')
+          await eventually(() => expect(collected).toEqual([pending.id, observed.id]))
           expect(started).toEqual(['posts', 'followers'])
           const page = await call('SocialEvidence', {
             partyId,
@@ -2301,6 +2400,119 @@ it.effect('recovers a deleted saved post only for its owning party without mappi
         expect(await call('RecoverPost', { partyId, mappedId })).toBe(1)
         expect(recover).toHaveBeenCalledTimes(1)
         expect(recover).toHaveBeenCalledWith(task, receipts)
+      })
+    })
+  )
+)
+
+it.effect('says for every incomplete post how its files can come back', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { inspect } = makeDownloadReconciliation()
+      const recover = vi.fn((task, paths) =>
+        Effect.promise(async () => (await inspect(task, '/', undefined, paths)) === 'missing')
+      )
+      const f = yield* fixture(undefined, undefined, recover)
+      const manifestPath = join(f.root, 'gallery.sqlite')
+      const gallery = (post) => [1, 2].map((n) => f.media(`${post}-${n}.jpg`))
+      const whole = gallery('15')
+      const posts = {
+        lost: gallery('11'),
+        gone: gallery('12'),
+        never: [f.media('13-1.jpg')],
+        copied: [f.media('14-1.jpg'), f.media('14-2.jpg', '15-1.jpg')],
+        whole
+      }
+      const ids = { lost: '11', gone: '12', never: '13', copied: '14', whole: '15' }
+      const db = new Database(manifestPath)
+      try {
+        db.exec('CREATE TABLE assets (id TEXT PRIMARY KEY, path TEXT)')
+        const insert = db.prepare('INSERT INTO assets VALUES (?, ?)')
+        for (const [name, files] of Object.entries(posts)) {
+          for (const [index, path] of files.entries()) {
+            insert.run(`twitter:${ids[name]}:${index + 1}:image`, path)
+          }
+        }
+      } finally {
+        db.close()
+      }
+      const url = (name) => `${x}/status/${ids[name]}`
+      f.json('social-profiles', {
+        platform: 'x',
+        profileUrl: x,
+        owner: 'northline',
+        updatedAt: 1,
+        categories: {
+          media: {
+            state: 'complete',
+            items: Object.keys(posts).map((name) => ({
+              id: ids[name],
+              url: url(name),
+              author: 'northline',
+              images: 2,
+              videos: 0
+            }))
+          }
+        }
+      })
+      // An older download names its first file and a file count, but no list of its files.
+      const tasks = Object.fromEntries(
+        Object.entries(posts).map(([name, [first]]) => [
+          name,
+          completed(name, url(name), first, {
+            output: {
+              fileCount: 2,
+              collectionSummary: {
+                posts: 1,
+                images: 2,
+                videos: 0,
+                downloaded: 2,
+                existing: 0,
+                failed: 0,
+                totalSize: 1,
+                reason: 'exhausted',
+                manifestPath,
+                startedAt: 1
+              }
+            }
+          })
+        ])
+      )
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        for (const task of Object.values(tasks)) {
+          f.complete(task)
+        }
+        await refresh(call)
+        await link(call, partyId, [x])
+        const mapped = async (name) =>
+          (await call('Mapped', { partyId })).rows.find(({ post }) => post === ids[name])
+        for (const name of ['lost', 'gone', 'copied', 'whole']) {
+          expect(await mapped(name), name).toMatchObject({ saved: 2, coverage: 'saved' })
+          expect(await mapped(name), name).not.toHaveProperty('repair')
+        }
+        // The two copies become one item once both are read.
+        await eventually(async () => expect((await call('Status', {})).pending).toBe(0))
+        rmSync(posts.lost[1])
+        rmSync(posts.gone[1])
+        rmSync(posts.copied[1])
+        await refresh(call)
+        const lost = await mapped('lost')
+        const gone = await mapped('gone')
+        const never = await mapped('never')
+        expect(lost).toMatchObject({ saved: 1, coverage: 'partial', repair: 'repeat' })
+        expect(gone).toMatchObject({ saved: 1, coverage: 'partial', repair: 'repeat' })
+        // This member was never saved, so there is no download to repeat.
+        expect(never).toMatchObject({ saved: 1, coverage: 'partial', repair: 'partial' })
+        expect(await mapped('copied')).toMatchObject({ coverage: 'partial', repair: 'copied' })
+        expect(await call('RecoverPost', { partyId, mappedId: lost.id })).toBe(1)
+        expect(recover.mock.lastCall[1].map(({ path }) => path).sort()).toEqual(posts.lost)
+        f.tasks.delete('gone')
+        expect(await call('RecoverPost', { partyId, mappedId: gone.id })).toBe(0)
+        expect(await call('RecoverPost', { partyId, mappedId: never.id })).toBe(0)
       })
     })
   )
@@ -2492,6 +2704,77 @@ it.live('tells an open window about a folder that someone else changed', () =>
   })
 )
 
+it.live('reports each direct change of the library once, and none that failed', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture(undefined, {
+      pick: Effect.sync(() => null),
+      read: () => Effect.die('No picture was chosen')
+    })
+    const photo = f.media('post-1.jpg')
+    f.tasks.set('post', completed('post', stage, photo))
+    const heard = []
+    const folders = { partyId: 'one', general: '/general', directory: null, accounts: [] }
+    f.boot({
+      record: (change) => heard.push(change),
+      folders: {
+        read: () => Effect.succeed(folders),
+        refresh: () => Effect.void,
+        check: () => Effect.void,
+        choose: Effect.sync(() => '/chosen'),
+        change: () => Effect.succeed({ folders, moved: 0, cancelled: false })
+      }
+    })
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: partyId } = await create(call)
+      await linkMedia(call, [partyId], ['post'])
+      await eventually(async () => {
+        expect(paths(await libraryOf(call, partyId))).toEqual([photo])
+      })
+      await settled(call)
+      const changed = { kind: 'partyLibraryChanged', complete: true }
+      const reports = async (name, input) => {
+        heard.length = 0
+        await call(name, input)
+        expect(heard, name).toEqual([changed])
+      }
+      const row = async () => request(partyId, (await libraryOf(call, partyId)).rows[0])
+
+      await reports('Create', { name: 'Southline', kind: 'person', requestId: 'southline' })
+      await reports('Rename', { partyId, name: 'Westline', expectedName: 'Northline' })
+      await reports('Verify', await row())
+      await reports('Judge', {
+        ...(await row()),
+        targetId: partyId,
+        verdict: 'appears',
+        expected: 'unjudged',
+        expectedVersion: 0
+      })
+      await reports('SetReference', { ...(await row()), action: 'add' })
+      await reports('SetPortrait', { partyId, action: 'remove' })
+      await reports('SetFolder', { partyId, action: 'clear' })
+      await reports('SetFolder', { partyId, action: 'choose', moveExisting: false })
+      await reports('SetExcluded', { ...(await row()), excluded: true })
+      await call('SetExcluded', {
+        ...request(partyId, (await call('Exclusions', { partyId })).rows[0]),
+        excluded: false
+      })
+      await reports('UnlinkMedia', await row())
+
+      heard.length = 0
+      await expect(
+        call('Rename', { partyId, name: 'Eastline', expectedName: 'Northline' })
+      ).rejects.toMatchObject(failure('conflict'))
+      // Closing the file dialog changes nothing.
+      expect(await call('SetPortrait', { partyId, action: 'file' })).toBeNull()
+      expect(heard).toEqual([])
+      await refresh(call)
+      expect(heard).toEqual([changed])
+    })
+  })
+)
+
 it.live('links downloads to parties by hand without claiming accounts or appearances', () =>
   Effect.gen(function* () {
     const f = yield* fixture()
@@ -2576,6 +2859,55 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
       const media = byPath(await libraryOf(call, label), video)
       expect((await call('OpenMedia', request(label, media))).path).toBe(video)
       f.checkBytes()
+    })
+  })
+)
+
+it.live('links only downloads that have a file or can still get one', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const gone = f.media('gone.jpg')
+    const half = [f.media('half-1.jpg'), f.media('half-2.jpg')]
+    const moved = f.media('moved.jpg', 'moved bytes')
+    const copy = f.media('copy.jpg', 'moved bytes')
+    f.tasks.set('gone', completed('gone', stage, gone))
+    f.tasks.set('half', completed('half', recap, half[0], { output: { memberPaths: half } }))
+    f.tasks.set('moved', completed('moved', instagram, moved))
+    f.tasks.set('copy', completed('copy', soundcheck, copy))
+    for (const status of ['failed', 'cancelled', 'running']) {
+      f.tasks.set(status, { ...completed(status, youtube, ''), status, output: null })
+    }
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: first } = await create(call)
+      const { id: second } = await create(call, 'Southline')
+      await linkMedia(call, [first], ['moved', 'copy'])
+      // Hashing both files tells the library that they hold the same picture.
+      await eventually(async () => {
+        expect((await libraryOf(call, first)).rows).toHaveLength(1)
+      })
+      await settled(call)
+      for (const path of [gone, half[0], moved]) {
+        rmSync(path)
+      }
+      const ids = ['gone', 'half', 'moved', 'failed', 'cancelled', 'running']
+      expect(await linkMedia(call, [second], ids)).toEqual({
+        linked: 2,
+        waiting: 1,
+        missing: 3,
+        already: [],
+        restored: []
+      })
+      const links = f.inspectStore(
+        `SELECT l.task_id task FROM party_link l JOIN party p ON p.id=l.party_id
+        WHERE p.name='Southline' ORDER BY l.task_id`
+      )
+      expect(links.map(({ task }) => task)).toEqual(['half', 'moved', 'running'])
+      await eventually(async () => {
+        expect(paths(await libraryOf(call, second))).toEqual([copy, half[1]].sort())
+      })
     })
   })
 )
@@ -2987,4 +3319,143 @@ it.live('Undo refuses a restored copy that was edited after it was read', () =>
       expect((await libraryOf(call, id)).rows.map((row) => row.id)).toEqual(before)
     })
   })
+)
+
+/** A host without a window. Its log is captured, and its queue events come from the test. */
+const quietHost = Effect.fnUntraced(function* (ports = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'vidbee-party-log-'))
+  const entries = []
+  const logger = Logger.make(({ logLevel, message }) => entries.push([logLevel, ...message]))
+  const queue = {}
+  const host = makePartyHost({
+    userData: root,
+    storage: { ...makePartyStorage(root), initialized: () => true, ...ports.storage },
+    files: { close: Effect.void },
+    logging: ManagedRuntime.make(ports.logging ?? Logger.layer([logger])),
+    observeReports: () => () => undefined,
+    downloads: ports.downloads,
+    queue: {
+      get: () => undefined,
+      starting: () => false,
+      list: () => ({ tasks: [], nextCursor: null }),
+      subscription: () => null,
+      observe: (complete, removed) => {
+        Object.assign(queue, { complete, removed })
+        return () => undefined
+      }
+    }
+  })
+  yield* Effect.addFinalizer(() =>
+    host.stop.pipe(
+      Effect.andThen(Effect.sync(() => rmSync(root, { recursive: true, force: true })))
+    )
+  )
+  return { root, host, entries, queue }
+})
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const lost = () =>
+  Object.assign(new Error("ENOENT: no such file, open '/library/Northline/one.jpg'"), {
+    code: 'ENOENT'
+  })
+
+it.live('logs a scan and a queue event that ended unexpectedly, without the path', () =>
+  Effect.gen(function* () {
+    const { host, entries, queue } = yield* quietHost({
+      storage: { open: Effect.suspend(() => Effect.die(lost())) }
+    })
+    host.ready()
+    yield* fromPromise(() => eventually(() => expect(entries).toHaveLength(1)))
+    expect(entries).toEqual([['Warn', 'The library scan stopped', { code: 'ENOENT' }]])
+    queue.removed('task')
+    yield* fromPromise(() => eventually(() => expect(entries).toHaveLength(2)))
+    yield* fromPromise(() => pause(100))
+    expect(entries.slice(1)).toEqual([['Warn', 'A library event was lost', { code: 'ENOENT' }]])
+  })
+)
+
+it.live('sends an entry of background work to the sink of the application', () =>
+  Effect.gen(function* () {
+    const sent = []
+    const sink = Layer.succeed(DesktopLogSink, { emit: (entry) => sent.push(entry) })
+    const { host } = yield* quietHost({
+      logging: DesktopLoggerLive.pipe(Layer.provide(sink)),
+      storage: { open: Effect.suspend(() => Effect.die(lost())) }
+    })
+    host.ready()
+    yield* fromPromise(() => eventually(() => expect(sent).toHaveLength(1)))
+    expect(sent).toMatchObject([
+      { level: 'warn', args: ['The library scan stopped', { code: 'ENOENT' }] }
+    ])
+  })
+)
+
+it.live('logs no expected answer of a scan and no interrupted scan', () =>
+  Effect.gen(function* () {
+    let answer = Effect.fail(PartyFailure.make({ code: 'recovery' }))
+    const { host, entries } = yield* quietHost({ storage: { open: Effect.suspend(() => answer) } })
+    host.schedule()
+    yield* fromPromise(() => pause(150))
+    answer = Effect.never
+    host.schedule()
+    yield* fromPromise(() => pause(100))
+    yield* host.stop.pipe(Effect.timeoutOption('50 millis'))
+    expect(entries).toEqual([])
+  })
+)
+
+it.live('logs an unexpected error of a request and still answers with its public code', () =>
+  Effect.gen(function* () {
+    const entries = []
+    const logger = Logger.make(({ logLevel, message }) => entries.push([logLevel, ...message]))
+    const f = yield* fixture()
+    f.boot()
+    const answer = (run) =>
+      withPartyHost(run).pipe(Effect.flip, Effect.provide(Logger.layer([logger])))
+    expect(yield* answer(() => Effect.die(new TypeError('rows is not iterable')))).toMatchObject(
+      failure('unavailable')
+    )
+    expect(yield* answer(() => Effect.fail(PartyFailure.make({ code: 'conflict' })))).toMatchObject(
+      failure('conflict')
+    )
+    expect(entries).toEqual([
+      [
+        'Warn',
+        'A library request ended unexpectedly',
+        { code: 'TypeError', message: 'rows is not iterable' }
+      ]
+    ])
+  })
+)
+
+it.live(
+  'logs the first failure of the download worker and its recovery, not each repeat',
+  () =>
+    Effect.gen(function* () {
+      const { root, host, entries } = yield* quietHost({ downloads: previewOnly })
+      host.ready()
+      yield* host.read(host.status)
+      const alter = (sql) => {
+        const db = new Database(join(root, 'parties.db'))
+        db.exec(sql)
+        db.close()
+      }
+      const worker = () => entries.filter(([, message]) => message.startsWith('Party downloads'))
+      alter('ALTER TABLE download_item RENAME TO hidden')
+      yield* fromPromise(() => eventually(() => expect(worker()).toHaveLength(1)))
+      yield* fromPromise(() => pause(2500))
+      expect(entries).toEqual([
+        [
+          'Warn',
+          'A library statement failed',
+          { code: 'SQLITE_ERROR', message: expect.stringContaining('no such table') }
+        ],
+        ['Warn', 'Party downloads are waiting', { code: 'unavailable' }]
+      ])
+      alter('ALTER TABLE hidden RENAME TO download_item')
+      yield* fromPromise(() => eventually(() => expect(worker()).toHaveLength(2)))
+      yield* fromPromise(() => pause(1500))
+      expect(entries.slice(2)).toEqual([['Info', 'Party downloads continue']])
+    }),
+  // The worker looks once a second, and this waits for several of its turns.
+  20_000
 )

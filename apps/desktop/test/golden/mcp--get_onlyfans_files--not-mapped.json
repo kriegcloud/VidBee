@@ -1,0 +1,50 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "url": "https://onlyfans.com/synthetic_unmapped",
+              "map": "idle",
+              "checking": false,
+              "requests": [],
+              "counts": {
+                "present": 0,
+                "missing": 0,
+                "never": 0,
+                "active": 0,
+                "unverified": 0,
+                "unavailable": 0
+              },
+              "items": [],
+              "total": 0,
+              "nextOffset": null
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "url": "https://onlyfans.com/synthetic_unmapped",
+        "map": "idle",
+        "checking": false,
+        "requests": [],
+        "counts": {
+          "present": 0,
+          "missing": 0,
+          "never": 0,
+          "active": 0,
+          "unverified": 0,
+          "unavailable": 0
+        },
+        "items": [],
+        "total": 0,
+        "nextOffset": null
+      }
+    }
+  }
+}

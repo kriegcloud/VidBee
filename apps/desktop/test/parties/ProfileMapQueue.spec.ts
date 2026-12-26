@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import type { OnlyFansCommand } from '@vidbee/downloader-core/onlyfans-profile'
 import * as Effect from 'effect/Effect'
+import * as HashSet from 'effect/HashSet'
+import * as Logger from 'effect/Logger'
 import * as Stream from 'effect/Stream'
 import { vi } from 'vitest'
 import {
@@ -20,8 +22,14 @@ import {
 import {
   CheckpointProblem,
   type MapAccount,
+  type MapOutcome,
   MapProblem
 } from '../../src/main/lib/parties/PartyMapQueue.model'
+import {
+  browserStartName,
+  startName,
+  withDownloads
+} from '../../src/renderer/src/lib/StartFailures.model'
 import type { MapQueueChange } from '../../src/shared/PartyMapQueue.model'
 
 const party = vi.hoisted(() => ({ profiles: vi.fn(), requireParty: vi.fn() }))
@@ -39,8 +47,14 @@ const accounts: MapAccount[] = Array.from({ length: 250 }, (_, index) => ({
 const failed = (message: string) => MapProblem.make({ code: 'failed', state: null, message })
 
 type Step = (account: MapAccount, wanted: () => Promise<boolean>) => Promise<unknown>
-/** A category of every account. A step returning true asks for a download after all maps. */
+/** A category of every account. A step returning true asks for a download after all maps, any other is done. */
 const step = (key: string, run: Step) => ({ key, run })
+const outcome = (answer: unknown): MapOutcome => {
+  if (answer === true) {
+    return 'later'
+  }
+  return answer === 'skipped' ? 'skipped' : 'started'
+}
 
 const memory = (value: string | null = null) => {
   const file = {
@@ -84,7 +98,7 @@ const open = (
     accounts: () => Effect.succeed(options.linked ?? accounts.slice(0, 1)),
     closing: () => false,
     describe: (_url, key) => ({ category: key, labelKey: `label.${key}` }),
-    download: () => Effect.void,
+    download: () => Effect.succeed(true),
     sources: (account) =>
       Stream.fromIterable(
         steps.map(
@@ -95,7 +109,7 @@ const open = (
             map: (wanted) =>
               Effect.callback((resume) => {
                 const settled = run(account, () => Effect.runPromise(wanted)).then(
-                  (later) => resume(Effect.succeed(later === true)),
+                  (answer) => resume(Effect.succeed(outcome(answer))),
                   (error: unknown) =>
                     resume(Effect.fail(error instanceof MapProblem ? error : failed(String(error))))
                 )
@@ -109,7 +123,26 @@ const open = (
   })
 const send = (queue: PartyMapQueue, input: MapQueueChange) =>
   Effect.runPromise(queue.control(input))
-const view = async (queue: PartyMapQueue) => (await Effect.runPromise(queue.status)).queue
+/** Collects what the queue logs while it answers a request and during the run that follows. */
+const logging = () => {
+  const entries: unknown[][] = []
+  const logger = Logger.make(({ logLevel, message }) => {
+    entries.push([logLevel, ...(Array.isArray(message) ? message : [message])])
+  })
+  const answer = <A, E>(request: Effect.Effect<A, E>) =>
+    Effect.runPromise(Effect.provide(request, Logger.layer([logger])))
+  return { answer, entries }
+}
+const read = (queue: PartyMapQueue, after?: number) =>
+  Effect.runPromise(queue.status(after === undefined ? {} : { after }))
+const view = async (queue: PartyMapQueue) => (await read(queue)).queue
+/** What the queue tells about downloads since then: the account, its category, and why they did not start. */
+const downloadsOf = async (queue: PartyMapQueue, after = 0) =>
+  ((await read(queue, after)).downloads ?? []).map(({ label, message, url }) => [
+    url,
+    label.category,
+    message
+  ])
 const reaches = (queue: PartyMapQueue, phase: string) =>
   vi.waitFor(async () => expect((await view(queue))?.phase).toBe(phase), {
     interval: 5,
@@ -122,7 +155,7 @@ describe('one shared mapping queue', () => {
     let live = true
     const answers: boolean[] = []
     const later = vi.fn(async () => true)
-    const download = vi.fn(() => Effect.void)
+    const download = vi.fn(() => Effect.succeed(true))
     const queue = open(
       [
         step('posts', async (_account, wanted) => {
@@ -191,6 +224,48 @@ describe('one shared mapping queue', () => {
     expect(map).toHaveBeenCalledTimes(500)
   })
 
+  it('logs which step failed and why, without the account, its address or the site text', async () => {
+    const { answer, entries } = logging()
+    const text = 'user 0 is private: https://www.instagram.com/user.0/'
+    const queue = open(
+      [
+        step('posts', () =>
+          Promise.reject(MapProblem.make({ code: 'incomplete', state: 'network', message: text }))
+        ),
+        step('stories', async () => true)
+      ],
+      {
+        download: () => Effect.die(new TypeError(text)),
+        accounts: (partyId) =>
+          partyId === 'party-1'
+            ? Effect.succeed(accounts.slice(0, 1))
+            : Effect.fail(MapProblem.make({ code: 'failed', state: 'missing', message: null }))
+      }
+    )
+    await answer(queue.control(startParty))
+    await reaches(queue, 'finished')
+    expect(entries).toEqual([
+      [
+        'Warn',
+        'A mapping step failed',
+        { category: 'posts', code: 'incomplete', state: 'network' }
+      ],
+      ['Warn', 'A mapping step ended unexpectedly', { code: 'TypeError' }],
+      [
+        'Warn',
+        'A mapping step failed',
+        { category: 'stories', code: 'downloadFailed', state: null }
+      ]
+    ])
+    await answer(queue.control({ action: 'start', partyId: 'party-404' }))
+    await reaches(queue, 'paused')
+    await vi.waitFor(() => expect(entries).toHaveLength(5))
+    expect(entries.slice(3)).toEqual([
+      ['Warn', 'A mapping step failed', { category: null, code: 'failed', state: 'missing' }],
+      ['Warn', 'The mapping queue is waiting', { code: 'failed' }]
+    ])
+  })
+
   it('accepts one of two starts that arrive together and refuses others while it runs', async () => {
     const release = Promise.withResolvers<void>()
     const map = vi.fn(() => release.promise)
@@ -219,6 +294,26 @@ describe('one shared mapping queue', () => {
     expect((await send(queue, { action: 'cancel' })).queue).toBeNull()
     expect((await send(queue, { action: 'start', url })).queue).toMatchObject({ url })
     await reaches(queue, 'finished')
+  })
+
+  it('tells a listener how every run starts and ends', async () => {
+    const release = Promise.withResolvers<void>()
+    const heard: string[] = []
+    const queue = open([step('posts', () => release.promise)], {
+      changed: ({ phase }) => heard.push(phase)
+    })
+    await send(queue, startParty)
+    expect(heard).toEqual(['loading'])
+    await send(queue, { action: 'pause' })
+    release.resolve()
+    await reaches(queue, 'paused')
+    await send(queue, { action: 'cancel' })
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect(heard).toEqual(['loading', 'paused', 'cancelled', 'loading', 'finished'])
+    // Discarding a run that has ended is no news.
+    await send(queue, { action: 'cancel' })
+    expect(heard).toHaveLength(5)
   })
 
   it('changes only the run that a request names', async () => {
@@ -345,7 +440,7 @@ describe('one shared mapping queue', () => {
 
   it('reads the shared download choice while a run is active', async () => {
     const release = Promise.withResolvers<void>()
-    const download = vi.fn(() => Effect.void)
+    const download = vi.fn(() => Effect.succeed(true))
     const map = vi.fn(async () => {
       await release.promise
       return true
@@ -362,7 +457,7 @@ describe('one shared mapping queue', () => {
     await reaches(queue, 'finished')
     expect(download).not.toHaveBeenCalled()
     expect(saved(file)).toMatchObject({ autoDownload: false, batch: null })
-    expect((await Effect.runPromise(open([], { store }).status)).autoDownload).toBe(false)
+    expect((await read(open([], { store }))).autoDownload).toBe(false)
   })
 
   it('names the reason when the accounts of a party cannot be read, and forgets it once they can', async () => {
@@ -426,13 +521,230 @@ describe('one shared mapping queue', () => {
     await expect(send(queue, { action: 'autoDownload', enabled: false })).rejects.toMatchObject({
       code: 'unavailable'
     })
-    expect((await Effect.runPromise(queue.status)).autoDownload).toBe(false)
+    expect((await read(queue)).autoDownload).toBe(false)
     file.broken = false
     expect(await send(queue, { action: 'autoDownload', enabled: false })).toMatchObject({
       accepted: true,
       autoDownload: false
     })
     expect(saved(file).autoDownload).toBe(false)
+  })
+})
+
+describe('the downloads after a map', () => {
+  const { url } = accounts[0]
+  const noStart = (message: string | null) =>
+    MapProblem.make({ code: 'downloadFailed', state: null, message })
+
+  it('tells a reader which parts started or failed since it last asked', async () => {
+    const answers: unknown[] = [undefined, noStart('The folder is gone'), 'skipped', failed('Late')]
+    const posts = vi.fn(async () => {
+      const answer = answers.shift()
+      if (answer instanceof MapProblem) {
+        throw answer
+      }
+      return answer
+    })
+    const queue = open([step('posts', posts), step('reels', async () => undefined)])
+    const run = async () => {
+      expect((await send(queue, startParty)).accepted).toBe(true)
+      await reaches(queue, 'finished')
+    }
+    expect(await read(queue)).toEqual({ autoDownload: true, queue: null })
+    expect(await read(queue, 0)).toMatchObject({ downloads: [] })
+    await run()
+    const first = (await read(queue, 0)).downloads ?? []
+    expect(first).toMatchObject([
+      {
+        label: { account: 'user 0', category: 'posts', labelKey: 'label.posts', site: 'instagram' },
+        message: null,
+        url
+      },
+      { label: { category: 'reels' }, message: null, url }
+    ])
+    expect(first[1].at).toBeGreaterThan(first[0].at)
+    expect(await downloadsOf(queue, first[0].at)).toEqual([[url, 'reels', null]])
+    await run()
+    // Each part is there once, with what happened last.
+    expect(await downloadsOf(queue)).toEqual([
+      [url, 'posts', 'The folder is gone'],
+      [url, 'reels', null]
+    ])
+    // A map that left its media, or did not get that far, says nothing about downloads.
+    await run()
+    await run()
+    expect(await downloadsOf(queue)).toEqual([
+      [url, 'posts', 'The folder is gone'],
+      [url, 'reels', null]
+    ])
+    expect(posts).toHaveBeenCalledTimes(4)
+  })
+
+  it('still knows them after the run was cancelled, discarded and followed by another', async () => {
+    const release = Promise.withResolvers<void>()
+    const held = vi.fn(() => release.promise)
+    const queue = open([step('posts', () => Promise.reject(noStart(null))), step('reels', held)])
+    await send(queue, startParty)
+    await vi.waitFor(() => expect(held).toHaveBeenCalledOnce())
+    await send(queue, { action: 'cancel' })
+    release.resolve()
+    await reaches(queue, 'cancelled')
+    expect((await send(queue, { action: 'cancel' })).queue).toBeNull()
+    expect(await downloadsOf(queue)).toContainEqual([url, 'posts', ''])
+  })
+
+  it('names a failure that the list of errors has no room for', async () => {
+    const queue = open(
+      [
+        step('posts', ({ name }) =>
+          Promise.reject(name === 'user 249' ? noStart('The folder is gone') : failed('Offline'))
+        )
+      ],
+      { linked: accounts }
+    )
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect(await view(queue)).toMatchObject({ errorCount: 250 })
+    expect((await view(queue))?.errors.every(({ code }) => code === 'failed')).toBe(true)
+    expect(await downloadsOf(queue)).toEqual([[accounts[249].url, 'posts', 'The folder is gone']])
+  })
+
+  it('answers with at most 500 at once and gives the others next', async () => {
+    const keys = ['highlights', 'posts', 'reels']
+    const queue = open(
+      keys.map((key) => step(key, async () => undefined)),
+      { linked: accounts }
+    )
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    const { downloads = [] } = await read(queue, 0)
+    expect(downloads).toHaveLength(500)
+    expect(await downloadsOf(queue, downloads[499].at)).toHaveLength(250)
+  })
+
+  it('waits for downloads that come after all maps, and passes on what was not wanted', async () => {
+    const chat = 'https://onlyfans.com/my/chats/chat/7'
+    const answers = [
+      Effect.succeed(false),
+      Effect.fail(failed('busy')),
+      Effect.succeed(false),
+      Effect.succeed(true)
+    ]
+    const download = vi.fn(() => answers.shift() ?? Effect.succeed(true))
+    const queue = open([step(chat, async () => true)], { download })
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    // Its map asked for the downloads, which is not yet a start.
+    expect(await downloadsOf(queue)).toEqual([])
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    // This part has a page of its own, so its address is not the one of the account.
+    expect(await downloadsOf(queue)).toEqual([[chat, chat, 'busy']])
+    await send(queue, { action: 'retry' })
+    await vi.waitFor(async () => expect((await view(queue))?.errorCount).toBe(0))
+    await reaches(queue, 'finished')
+    expect(await downloadsOf(queue)).toEqual([[chat, chat, 'busy']])
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect(await downloadsOf(queue)).toEqual([[chat, chat, null]])
+    expect(download).toHaveBeenCalledTimes(4)
+  })
+
+  it('tells what a party page started under the names of the maps that failed', async () => {
+    const creator = 'https://onlyfans.com/rei'
+    const chat = 'https://onlyfans.com/my/chats/chat/7'
+    const purchases = 'https://onlyfans.com/my/collections/user-lists/purchased/posts/7'
+    const fansly = 'https://fansly.com/rei'
+    const vsco = { site: 'vsco', profile: 'https://vsco.co/rei/gallery', listing: 'media' }
+    const page = (site: string, profile: string, listing: string, ...names: string[]) => ({
+      part: { site, profile, listing },
+      names
+    })
+    const parts = [
+      {
+        part: vsco,
+        names: [startName({ site: 'vsco', account: 'Rei', category: 'media' })]
+      },
+      page('onlyfans', creator, 'photos', browserStartName(creator)),
+      page('onlyfans', creator, 'chat:7:messages:photos', browserStartName(chat)),
+      page('onlyfans', creator, 'chat:7:gallery:videos', browserStartName(`${chat}/gallery`)),
+      page('onlyfans', creator, 'purchased:7:all:photos', browserStartName(purchases)),
+      page(
+        'onlyfans',
+        creator,
+        'purchased:7:photos:photos',
+        browserStartName(`${purchases}?postType=photos`)
+      ),
+      page(
+        'fansly',
+        fansly,
+        'videos',
+        browserStartName(`${fansly}/posts`),
+        browserStartName(`${fansly}/media`)
+      )
+    ]
+    const all = parts.flatMap(({ names }) => names)
+    expect(HashSet.size(HashSet.fromIterable(all))).toBe(8)
+    const failures = all.map((name) => ({ at: 1, message: 'The folder is gone', name, owner: '' }))
+    for (const { names, part } of parts) {
+      const queue = open([])
+      await Effect.runPromise(queue.started(part))
+      const { downloads = [], queue: run } = await read(queue, 0)
+      expect(run).toBeNull()
+      const left = withDownloads({ downloads, notices: { failures, seen: 0 } }).failures
+      expect(all.filter((name) => !left.some((failure) => failure.name === name))).toEqual(names)
+    }
+    // The same part again is there once, and a reader that knew the first start sees the second.
+    const queue = open([])
+    await Effect.runPromise(queue.started(vsco))
+    const [first] = (await read(queue, 0)).downloads ?? []
+    expect(first.label).toEqual({ account: 'rei', category: 'media', labelKey: null, site: 'vsco' })
+    await Effect.runPromise(queue.started(vsco))
+    expect(await downloadsOf(queue, first.at)).toEqual([[vsco.profile, 'media', null]])
+    expect(await downloadsOf(queue)).toHaveLength(1)
+  })
+
+  it('forgets why a browser page did not start, whatever its category is called', async () => {
+    const chat = 'https://onlyfans.com/my/chats/chat/7'
+    const fansly = 'https://fansly.com/rei'
+    const gone = () => Promise.reject(noStart('The folder is gone'))
+    const queue = open([step(chat, gone), step(`${fansly}/posts`, gone), step('posts', gone)])
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect(await downloadsOf(queue)).toHaveLength(3)
+    // An agent that downloads from such a page names the whole of it.
+    for (const [site, profile] of [
+      ['onlyfans', chat],
+      ['fansly', fansly]
+    ]) {
+      await Effect.runPromise(queue.started({ site, profile, listing: 'profile' }))
+    }
+    expect(await downloadsOf(queue)).toEqual([
+      [url, 'posts', 'The folder is gone'],
+      [chat, 'profile', null],
+      [`${fansly}/posts`, 'profile', null],
+      [`${fansly}/media`, 'profile', null]
+    ])
+  })
+
+  it('tells a window what is new when its time comes from a clock that was ahead', async () => {
+    const queue = open([])
+    const part = (listing: string) => ({ site: 'vsco', profile: 'https://vsco.co/rei', listing })
+    const categories = async (after: number) =>
+      ((await read(queue, after)).downloads ?? []).map(({ label }) => label.category)
+    const ahead = Date.now() + 3_600_000
+    // Nothing has started since the application did.
+    expect(await categories(ahead)).toEqual([])
+    await Effect.runPromise(queue.started(part('media')))
+    await Effect.runPromise(queue.started(part('journal')))
+    expect(await categories(ahead)).toEqual(['media', 'journal'])
+    // An answer that was lost is given again.
+    const { downloads = [] } = await read(queue, ahead)
+    expect(downloads.map(({ label }) => label.category)).toEqual(['media', 'journal'])
+    const { seen } = withDownloads({ downloads, notices: { failures: [], seen: ahead } })
+    expect(await categories(seen)).toEqual([])
+    await Effect.runPromise(queue.started(part('media')))
+    expect(await categories(seen)).toEqual(['media'])
   })
 })
 
@@ -598,10 +910,10 @@ describe('the checkpoint of a run', () => {
       Effect.callback((resume) => {
         attempts.push([account, key])
         if (attempts.length === 1) {
-          const settled = release.promise.then(() => resume(Effect.void))
+          const settled = release.promise.then(() => resume(Effect.succeed(true)))
           return Effect.promise(() => settled)
         }
-        resume(attempts.length === 2 ? Effect.fail(failed('busy')) : Effect.void)
+        resume(attempts.length === 2 ? Effect.fail(failed('busy')) : Effect.succeed(true))
         return undefined
       })
     const make = () => open([step('chat', map)], { download, store })
@@ -631,11 +943,27 @@ describe('the checkpoint of a run', () => {
     expect(saved(file).batch).toBeNull()
   })
 
+  it('keeps the reason of a map that is not whole when its download cannot start', async () => {
+    const problems = [
+      MapProblem.make({ code: 'incomplete', state: 'failed', message: null }),
+      MapProblem.make({ code: 'failed', state: null, message: 'busy' })
+    ]
+    const queue = open([step('posts', async () => true), step('media', async () => true)], {
+      download: () => Effect.suspend(() => Effect.fail(problems.shift() ?? failed('late')))
+    })
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect((await view(queue))?.errors).toMatchObject([
+      { code: 'incomplete', state: 'failed', message: null, label: { category: 'posts' } },
+      { code: 'downloadFailed', state: null, message: 'busy', label: { category: 'media' } }
+    ])
+  })
+
   it('sets a corrupt checkpoint aside and maps nothing until it is discarded', async () => {
     const { file, store } = memory('{broken')
     const map = vi.fn(async () => undefined)
     const queue = open([step('posts', map)], { store })
-    expect(await Effect.runPromise(queue.status)).toMatchObject({
+    expect(await read(queue)).toMatchObject({
       autoDownload: true,
       queue: { partyId: null, url: null, phase: 'paused', problem: 'invalid' }
     })
@@ -650,10 +978,10 @@ describe('the checkpoint of a run', () => {
 
   it('keeps the download choice of a checkpoint whose run is unreadable', async () => {
     const { store } = memory('{"version":1,"autoDownload":false,"batch":{"entries":7}}')
-    const status = await Effect.runPromise(open([], { store }).status)
+    const status = await read(open([], { store }))
     expect(status).toMatchObject({ autoDownload: false, queue: { problem: 'invalid' } })
     // The unreadable file is out of the way now, so the choice must be in the new one.
-    expect(await Effect.runPromise(open([], { store }).status)).toEqual({
+    expect(await read(open([], { store }))).toEqual({
       autoDownload: false,
       queue: null
     })
@@ -674,11 +1002,11 @@ describe('the checkpoint of a run', () => {
     const { file, store } = memory(value)
     file.unreadable = true
     const queue = open([], { store })
-    await expect(Effect.runPromise(queue.status)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(read(queue)).rejects.toMatchObject({ code: 'unavailable' })
     await expect(send(queue, startParty)).rejects.toMatchObject({ code: 'unavailable' })
     expect(file).toMatchObject({ value, aside: null })
     file.unreadable = false
-    expect(await Effect.runPromise(queue.status)).toMatchObject({
+    expect(await read(queue)).toMatchObject({
       autoDownload: false,
       queue: { partyId: 'party-1', phase: 'paused', problem: null }
     })
@@ -750,7 +1078,7 @@ describe('the hand-over from the window', () => {
   it('takes the download choice also when an agent has already started a run', async () => {
     const { file, store } = memory()
     const release = Promise.withResolvers<void>()
-    const download = vi.fn(() => Effect.void)
+    const download = vi.fn(() => Effect.succeed(true))
     const map = vi.fn(async () => {
       await release.promise
       return true
@@ -762,7 +1090,7 @@ describe('the hand-over from the window', () => {
     await expect(
       send(queue, { action: 'import', batch, autoDownload: false })
     ).rejects.toMatchObject({ code: 'unavailable' })
-    expect(await Effect.runPromise(queue.status)).toMatchObject({
+    expect(await read(queue)).toMatchObject({
       autoDownload: true,
       queue: { partyId: 'party-2', phase: 'mapping' }
     })
@@ -898,9 +1226,40 @@ describe('the sites of the queue', () => {
         label: { category: 'stories', labelKey: 'instagramProfile.categories.stories' }
       }
     ])
+    expect(await downloadsOf(queue)).toEqual(
+      ['highlights', 'posts', 'reels', 'tagged'].map((category) => [url, category, null])
+    )
     // The failed category stays in the checkpoint file, and no temporary file is left.
     expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ version: 1, batch: { url } })
     expect(await readdir(folder)).toEqual(['map-queue.json'])
+  })
+
+  it('names what Instagram answered by its code and never as a message', async () => {
+    const codes: Record<string, string | undefined> = {
+      highlights: 'network',
+      posts: 'binary-missing',
+      reels: 'not-found',
+      tagged: undefined
+    }
+    engine.inspectInstagramProfile.mockImplementation(async (_url, [category]) => ({
+      // The answer holds no stories at all.
+      categories: Object.entries(codes)
+        .filter(([name]) => name === category)
+        .map(([, errorCode]) => ({ category, state: 'unavailable', errorCode })),
+      inspectionId: category
+    }))
+    const { queue } = await openDesktop()
+    await send(queue, { action: 'start', url: 'https://www.instagram.com/sample/' })
+    await reaches(queue, 'finished')
+    expect(
+      (await view(queue))?.errors.map(({ code, state, message }) => [code, state, message])
+    ).toEqual([
+      ['incomplete', 'network', null],
+      ['incomplete', 'binary-missing', null],
+      ['incomplete', 'not-found', null],
+      ['incomplete', 'unavailable', null],
+      ['incomplete', null, null]
+    ])
   })
 
   it('queues nothing after an Instagram map while automatic downloads are off', async () => {
@@ -914,6 +1273,29 @@ describe('the sites of the queue', () => {
     await reaches(queue, 'finished')
     expect(engine.inspectInstagramProfile).toHaveBeenCalledTimes(5)
     expect(engine.startInstagramProfileDownload).not.toHaveBeenCalled()
+    expect(await downloadsOf(queue)).toEqual([])
+  })
+
+  it('counts an Instagram map without new posts as done, but not one from before the run', async () => {
+    const url = 'https://www.instagram.com/sample/'
+    engine.inspectInstagramProfile.mockImplementation(async (_url, [category]) => ({
+      categories: [
+        {
+          category,
+          state: 'ready',
+          mappedAt: category === 'posts' ? 1 : Date.now(),
+          items: [{ id: '1', downloaded: category !== 'posts' }]
+        }
+      ],
+      inspectionId: category
+    }))
+    const { queue } = await openDesktop()
+    await send(queue, { action: 'start', url })
+    await reaches(queue, 'finished')
+    expect(engine.startInstagramProfileDownload).not.toHaveBeenCalled()
+    expect(await downloadsOf(queue)).toEqual(
+      ['highlights', 'reels', 'tagged', 'stories'].map((category) => [url, category, null])
+    )
   })
 
   it('cancels an admitted Instagram job by ID and dispatches no further categories', async () => {
@@ -985,6 +1367,18 @@ describe('the sites of the queue', () => {
       ['2', '4'],
       '/sample'
     )
+    const done = await downloadsOf(queue)
+    expect(done).toContainEqual([url, 'media', null])
+    expect(done.length).toBeGreaterThan(1)
+
+    await send(queue, { action: 'autoDownload', enabled: false })
+    const { downloads = [] } = await read(queue, 0)
+    await send(queue, { action: 'start', url })
+    await reaches(queue, 'finished')
+    // Only the parts without anything to download are done while downloads are off.
+    const later = await downloadsOf(queue, downloads.at(-1)?.at)
+    expect(later).toHaveLength(done.length - 1)
+    expect(later).not.toContainEqual([url, 'media', null])
   })
 
   it('tells a download that did not start apart from a map that failed', async () => {
@@ -1008,6 +1402,7 @@ describe('the sites of the queue', () => {
     const others = errors.filter((error) => !media.includes(error))
     expect(others.length).toBeGreaterThan(0)
     expect(others.every(({ code }) => code === 'incomplete')).toBe(true)
+    expect(await downloadsOf(queue)).toEqual([[url, 'media', 'The folder is gone']])
   })
 
   it('maps OnlyFans posts and six linked chat routes before admitting browser downloads', async () => {
@@ -1041,7 +1436,51 @@ describe('the sites of the queue', () => {
     expect(events[7]).toBe(`download:${url}`)
     expect(engine.downloadOnlyFansProfile).toHaveBeenCalledTimes(7)
     expect((await view(queue))?.errors).toEqual([])
+    // The window gives each page the same name when it is mapped by hand.
+    const { downloads = [] } = await read(queue, 0)
+    expect(downloads.map((download) => download.url)).toEqual(
+      events.slice(7).map((event) => event.replace('download:', ''))
+    )
+    for (const download of downloads) {
+      const notices = withDownloads({
+        downloads: [{ ...download, message: 'The folder is gone' }],
+        notices: { failures: [], seen: 0 }
+      })
+      expect(notices.failures[0]?.name).toBe(browserStartName(download.url))
+    }
   })
+
+  it.each([8 * 60_000, 2 * 60 * 60_000])(
+    'retains a partial OnlyFans map after %i ms until retry',
+    async (limit) => {
+      const url = 'https://onlyfans.com/sample'
+      let now = 0
+      let retry = false
+      engine.onlyFansProfileCommand.mockImplementation(async (input: OnlyFansCommand) => {
+        if (input.action === 'map' && !retry) {
+          now += limit
+          return { state: 'mapping', items: [] }
+        }
+        const partial = now >= limit && !retry
+        return {
+          state: partial ? 'partial' : 'complete',
+          pages: limit === 480_000 ? 0 : 1,
+          items: [{ id: '1', state: 'available' }]
+        }
+      })
+      engine.downloadOnlyFansProfile.mockResolvedValue({ count: 1 })
+      const { queue } = await openDesktop()
+      await send(queue, { action: 'start', url })
+      await reaches(queue, 'finished')
+      expect((await view(queue))?.errors).toContainEqual(
+        expect.objectContaining({ code: 'incomplete', state: 'partial' })
+      )
+      expect(engine.downloadOnlyFansProfile).not.toHaveBeenCalled()
+      retry = true
+      await send(queue, { action: 'retry' })
+      await vi.waitFor(() => expect(engine.downloadOnlyFansProfile).toHaveBeenCalled())
+    }
+  )
 
   it('waits for the browser session to be released before it maps or downloads', async () => {
     const url = 'https://onlyfans.com/sample'
@@ -1088,7 +1527,7 @@ describe('the sites of the queue', () => {
     await reaches(queue, 'finished')
     expect((await view(queue))?.errors).toMatchObject([
       { code: 'incomplete', state: 'failed', message: 'Media unavailable' },
-      { code: 'downloadFailed', state: 'failed', message: 'Media unavailable' }
+      { code: 'incomplete', state: 'failed', message: 'Media unavailable' }
     ])
     expect(engine.downloadFanslyProfile).not.toHaveBeenCalled()
 
@@ -1158,6 +1597,31 @@ describe('the sites of the queue', () => {
     await rmdir(file)
     expect(await view(queue)).toBeNull()
   })
+
+  it('logs why its saved file cannot be read, written or set aside, but never where it is', async () => {
+    const { answer, entries } = logging()
+    const { file, folder, queue } = await openDesktop()
+    const refused = (action: string, code: string) => [
+      'Warn',
+      'The mapping checkpoint failed',
+      { action, code }
+    ]
+    await mkdir(file)
+    // The window asks every few seconds. The same reason is logged once until a read succeeds.
+    await answer(Effect.flip(queue.status({})))
+    await answer(Effect.flip(queue.status({})))
+    expect(entries).toEqual([refused('read', 'EISDIR')])
+    await rmdir(file)
+    await writeFile(file, '{broken')
+    // A folder that is not empty cannot be replaced by a file.
+    await mkdir(join(folder, 'map-queue.invalid.json', 'full'), { recursive: true })
+    await answer(queue.status({}))
+    expect(entries.slice(1)).toEqual([refused('read', 'invalid'), refused('set aside', 'EISDIR')])
+    await rm(folder, { recursive: true, force: true })
+    await answer(Effect.flip(queue.control({ action: 'autoDownload', enabled: false })))
+    expect(entries.slice(3)).toEqual([refused('write', 'ENOENT')])
+    expect(JSON.stringify(entries)).not.toContain(folder)
+  })
 })
 
 describe('the accounts of a party', () => {
@@ -1212,6 +1676,45 @@ describe('the accounts of a party', () => {
       { partyId: 'party-1', limit: 100, cursor: '100' },
       { partyId: 'party-1', limit: 100, cursor: '200' }
     ])
+  })
+
+  it('checks one account of the party, also after a restart', async () => {
+    party.profiles.mockImplementation((_client, { cursor, limit }) => {
+      const { rows, next } = page(cursor, limit)
+      return Effect.succeed({
+        rows: rows.map((row) => ({ ...row, accountId: `id of ${row.account}` })),
+        next
+      })
+    })
+    const wanted = accounts[150]
+    const map = vi.fn(async () => undefined)
+    const steps = [step('posts', map)]
+    const { file, store } = memory()
+    let atStart: string | null = null
+    const first = open(steps, {
+      accounts: (...asked) => {
+        atStart = file.value
+        return linkedMapAccounts(...asked)
+      },
+      store
+    })
+    await send(first, {
+      action: 'start',
+      partyId: 'party-1',
+      accountId: `id of ${wanted.name}`
+    })
+    await reaches(first, 'finished')
+    expect(map).toHaveBeenCalledOnce()
+    expect(map.mock.calls[0]?.[0]).toMatchObject(wanted)
+
+    // The application ended before the account list was read.
+    const restored = open(steps, { accounts: linkedMapAccounts, store: memory(atStart).store })
+    await reaches(restored, 'paused')
+    await send(restored, { action: 'resume' })
+    await reaches(restored, 'finished')
+    expect(await view(restored)).toMatchObject({ partyId: 'party-1', processed: 1, total: 1 })
+    expect(map).toHaveBeenCalledTimes(2)
+    expect(map.mock.calls[1]?.[0]).toMatchObject(wanted)
   })
 
   it('passes on why the library cannot be read', async () => {

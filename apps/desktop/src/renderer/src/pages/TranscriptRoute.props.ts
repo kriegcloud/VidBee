@@ -157,6 +157,7 @@ export interface TranscriptRouteProps {
     readonly thumbnail: string | null | undefined;
     readonly url: string | null | undefined;
     readonly isSubtitleOnly: boolean;
+    readonly canLinkToParty: boolean;
     readonly channel: string | null;
     readonly duration: number | null | undefined;
     readonly savedFileName: string | null | undefined;

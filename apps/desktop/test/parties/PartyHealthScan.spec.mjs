@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
+import * as Logger from 'effect/Logger'
 import * as TestClock from 'effect/testing/TestClock'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { probePhysicalFile } from '../../src/main/lib/parties/PartyFilesNode.js'
@@ -118,7 +119,9 @@ it.live(
       ).toBe(1)
       yield* check({ state: 'missing' })
       expect(yield* count).toBe(0)
-      expect(yield* app.evidence.missingTasks(scope)).toEqual([{ id: 'task', saved: 123 }])
+      expect(yield* app.evidence.missingTasks(scope)).toEqual([
+        { id: 'task', saved: 123, lost: [{ path: expect.any(String), stamp: 'original' }] }
+      ])
       state.result = { state: 'unavailable' }
       yield* Effect.flip(app.media.reconcile(yield* app.evidence.current('10')))
       expect(yield* app.evidence.missingTasks(scope)).toEqual([])
@@ -132,6 +135,22 @@ it.live(
     })
 )
 
+it.live('logs why a check of the files stopped, without the path', () =>
+  Effect.gen(function* () {
+    const { job, files } = yield* fixture()
+    const entries = []
+    const logger = Logger.make(({ logLevel, message }) => entries.push([logLevel, ...message]))
+    files.probe = () =>
+      Effect.die(
+        Object.assign(new Error("EIO: i/o error, open '/library/one.jpg'"), { code: 'EIO' })
+      )
+    yield* job.command({ ...scope, action: 'start' })
+    yield* job.run.pipe(Effect.provide(Logger.layer([logger])))
+    expect((yield* job.status).phase).toBe('failed')
+    expect(entries).toEqual([['Warn', 'Checking the saved files stopped', { code: 'EIO' }]])
+  })
+)
+
 it.live(
   'reopens interrupted work paused, resumes explicitly and invalidates recovery previews on restore',
   () =>
@@ -139,7 +158,10 @@ it.live(
       const { job, root, storage, files } = yield* fixture()
       yield* job.command({ ...scope, action: 'start' })
       storage.close()
+      const heard = []
       const host = makePartyHost({
+        logging: Effect,
+        record: ({ kind }) => heard.push(kind),
         userData: root,
         storage,
         files,
@@ -165,6 +187,8 @@ it.live(
         yield* Effect.sleep(10)
       }
       expect((yield* host.health({})).scan).toMatchObject({ phase: 'complete', checked: 18 })
+      // Once for the pause and once for the end.
+      expect(heard.filter((kind) => kind === 'partyHealthChanged')).toHaveLength(2)
       const { token } = yield* host.previewRecovery(scope, 1)
       yield* host.recovery('backup')
       yield* host.recovery('restore')
@@ -188,6 +212,13 @@ it.effect(
       yield* app.db.exec('DROP TABLE health_scan')
       yield* app.db.exec('DROP TABLE account_picture')
       yield* app.db.exec('DROP TABLE party_portrait_removed')
+      yield* app.db.exec('DROP TABLE account_gap')
+      yield* app.db.exec('DROP TABLE forgotten_file')
+      yield* app.db.exec('DROP INDEX occurrence_gone')
+      yield* app.db.exec('DROP TABLE correction_name')
+      yield* app.db.exec('DROP TABLE correction_post')
+      yield* app.db.exec('ALTER TABLE library DROP COLUMN unattributed')
+      yield* app.db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
       yield* app.db.exec('DROP TABLE party_item')
       yield* app.db.exec('DROP TABLE party_link')
       for (const table of [
@@ -203,7 +234,7 @@ it.effect(
       yield* app.db.exec('PRAGMA user_version=8')
       storage.close()
       const db = yield* storage.open
-      expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(17)
+      expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(19)
       expect(yield* db.number('SELECT count(*) n FROM observation')).toBe(19)
       expect(yield* db.number('SELECT count(*) n FROM health_probe')).toBe(0)
       expect(yield* db.number('SELECT count(*) n FROM health_scan')).toBe(0)
@@ -233,6 +264,8 @@ it.live('finds a removed folder while retaining its judgments, owner and one gal
         "SELECT count(*) n FROM appearance WHERE party_id='p' AND item_id='10' AND verdict='appears'"
       )
     ).toBe(1)
-    expect(yield* recoveryCandidates(app, scope)).toEqual([{ id: 'task', saved: 123 }])
+    expect(yield* recoveryCandidates(app, scope)).toEqual([
+      { id: 'task', saved: 123, lost: expect.toSatisfy((files) => files.length === 18) }
+    ])
   })
 )

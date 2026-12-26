@@ -4,7 +4,12 @@ import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import { afterEach, beforeEach, describe, vi } from 'vitest'
 import { downloadEngine, generalFolder } from '../../src/main/lib/download-facade.js'
-import { noteDispatch, startedFor } from '../../src/main/lib/legacy/DispatchFolders.driver.js'
+import {
+  formerFolders,
+  noteDispatch,
+  runInFolder,
+  startedFor
+} from '../../src/main/lib/legacy/DispatchFolders.driver.js'
 import {
   memberKey,
   partyKey,
@@ -231,4 +236,43 @@ it('removes the partial files of a cancelled download from the folder that it ra
   mocks.routes = { ...mocks.routes, [partyKey('band')]: after }
   await downloadEngine.removeCancelledPartialFiles({ id: 'moved', kind: 'video', input })
   expect(existsSync(`${file}.part`)).toBe(false)
+})
+
+it('fails a task whose folder is gone before anything runs or creates it', () => {
+  const [band, other] = ['band', 'other'].map((name) => join(mocks.root, name))
+  const run = vi.fn(() => ({ cancel: vi.fn(), pause: vi.fn() }))
+  const onFinish = vi.fn()
+  const to = (folder) => (context) => ({
+    ...context,
+    input: { ...context.input, options: { customDownloadPath: folder } }
+  })
+  const gone = ({ input }) =>
+    existsSync(input.options.customDownloadPath) ? undefined : input.options.customDownloadPath
+  const context = { taskId: 'unplugged', attemptId: 'first', attemptNumber: 1, input: request }
+  const events = { onFinish }
+  runInFolder({ run }, to(band), gone).run(context, events)
+  expect(run).not.toHaveBeenCalled()
+  expect(existsSync(band)).toBe(false)
+  expect(onFinish).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      taskId: 'unplugged',
+      attemptId: 'first',
+      result: {
+        type: 'error',
+        exitCode: null,
+        // The queue does not repeat this kind on its own, and the library counts it as a full or missing disk.
+        error: expect.objectContaining({
+          category: 'permission-denied',
+          rawMessage: expect.stringContaining(`The folder '${band}' is missing.`)
+        })
+      }
+    })
+  )
+  // Nothing was saved there, so a later cleanup must not look there.
+  expect(formerFolders({ id: 'unplugged' }, other)).toEqual([])
+  mkdirSync(band)
+  runInFolder({ run }, to(band), gone).run(context, events)
+  expect(run).toHaveBeenCalledExactlyOnceWith(to(band)(context), events)
+  expect(onFinish).toHaveBeenCalledTimes(1)
+  expect(formerFolders({ id: 'unplugged' }, other)).toEqual([band])
 })

@@ -73,6 +73,7 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
     "Parties.Find": invoke(client["Parties.Find"]),
     "Parties.Get": invoke(client["Parties.Get"]),
     "Parties.Create": invoke(client["Parties.Create"]),
+    "Parties.Rename": invoke(client["Parties.Rename"]),
     "Parties.SetPortrait": invoke(client["Parties.SetPortrait"]),
     "Parties.Profiles": invoke(client["Parties.Profiles"]),
     "Parties.ResolveAccounts": invoke(client["Parties.ResolveAccounts"]),

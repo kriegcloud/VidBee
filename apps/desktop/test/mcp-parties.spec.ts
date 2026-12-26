@@ -72,6 +72,7 @@ const calls: Record<string, readonly [string, unknown]> = {
   Find: ['find_parties', { search: 'Rei', limit: 10 }],
   Get: ['get_party', { partyId: 'p' }],
   Create: ['create_party', { name: 'Rei', kind: 'person' }],
+  Rename: ['rename_party', { partyId: 'p', name: 'Rei Two', expectedName: 'Rei' }],
   Profiles: ['list_party_profiles', { partyId: 'p' }],
   ResolveAccounts: ['resolve_party_accounts', { urls: ['https://www.instagram.com/rei/'] }],
   PreviewAccounts: [
@@ -439,6 +440,38 @@ describe('Party MCP parity', () => {
     expect(supplied.requestId).toBe('fixed')
   })
 
+  it('renames a party only from the name the agent knows, and names the present one', async () => {
+    const input = { partyId: 'p', name: '  Rei Two ', expectedName: 'Rei' }
+    mocks.operations.Rename.mockReturnValueOnce(
+      Effect.fail(
+        PartyFailure.make({
+          code: 'conflict',
+          holder: { id: 'p', name: 'Rei Three', kind: 'person' }
+        })
+      )
+    )
+    await expect(invoke('rename_party', input)).rejects.toThrow(
+      /^Party conflict: .*expectedName.* Present name: Rei Three \(p\)\.$/
+    )
+    expect(mocks.operations.Rename).toHaveBeenCalledWith(
+      { ...input, name: 'Rei Two' },
+      MCP_PARTY_CLIENT
+    )
+    for (const bad of [
+      { partyId: 'p', name: 'Rei Two' },
+      { ...input, name: '   ' },
+      { ...input, name: 'a'.repeat(161) }
+    ]) {
+      await expect(invoke('rename_party', bad)).rejects.toThrow()
+    }
+    expect(mocks.operations.Rename).toHaveBeenCalledTimes(1)
+    const { inputSchema, annotations } = toolNamed('rename_party').definition
+    expect(annotations).toMatchObject({ destructiveHint: false, idempotentHint: true })
+    expect(inputSchema.properties).toMatchObject({
+      expectedName: { description: expect.stringMatching(/has now/) }
+    })
+  })
+
   it('routes curation actions and replaces save dialogs with the destination', async () => {
     const chosen = Effect.map(PartyChosenPath, (path) => ({
       ...emptyDashboard,
@@ -616,6 +649,53 @@ describe('Party MCP parity', () => {
     })
   })
 
+  it('shows which mapped downloads did not start, newest first, over every page of the queue', async () => {
+    const part = (at: number, message: string | null, id = at) => ({
+      at,
+      label: { account: `Rei ${id}`, category: 'posts', labelKey: null },
+      message,
+      url: `https://vsco.co/rei${id}`
+    })
+    const status = { autoDownload: true, queue: null }
+    const pages = [
+      Array.from({ length: 500 }, (_, id) => part(id + 1, id < 120 ? 'No space' : null)),
+      // The first part started while the pages were read, and one more failed.
+      [part(501, null, 1), part(502, '')]
+    ]
+    // A page in the browser is one part, also when a later answer calls its category something else.
+    const chat = { ...part(500, 'No space'), url: 'https://onlyfans.com/my/chats/chat/7' }
+    pages[0][499] = chat
+    pages[1].push({
+      ...chat,
+      at: 503,
+      label: { ...chat.label, category: 'profile' },
+      message: null
+    })
+    for (const downloads of pages) {
+      mocks.operations.MapQueue.mockReturnValueOnce(Effect.succeed({ ...status, downloads }))
+    }
+    mocks.operations.MapQueue.mockClear()
+    const shown = await answer('get_map_queue', {})
+    expect(mocks.operations.MapQueue.mock.calls.map(([input]) => input)).toEqual([
+      { after: 0 },
+      { after: 500 }
+    ])
+    expect(shown).toMatchObject({ ...status, startFailureCount: 120 })
+    expect(shown).not.toHaveProperty('downloads')
+    const failures = shown.startFailures as { at: number }[]
+    expect(failures).toHaveLength(100)
+    expect(failures[0]).toEqual(part(502, ''))
+    expect(failures.slice(1).map(({ at }) => at)).toEqual(
+      Array.from({ length: 99 }, (_, index) => 120 - index)
+    )
+    mocks.operations.MapQueue.mockReturnValueOnce(Effect.succeed({ ...status, downloads: [] }))
+    expect(await answer('get_map_queue', {})).toEqual({
+      ...status,
+      startFailureCount: 0,
+      startFailures: []
+    })
+  })
+
   it('reports PartyFailure codes with a recovery hint', async () => {
     mocks.operations.Find.mockImplementationOnce(() =>
       Effect.fail(PartyFailure.make({ code: 'staleCursor' }))
@@ -632,6 +712,7 @@ describe('Party MCP parity', () => {
       Effect.succeed({ rows: [party, { ...party, id: 'q', portrait: null }], next: null })
     )
     mocks.operations.Create.mockReturnValueOnce(Effect.succeed(party))
+    mocks.operations.Rename.mockReturnValueOnce(Effect.succeed(party))
     expect(await answer('find_parties', {})).toMatchObject({
       rows: [
         { id: 'p', hasPortrait: true },
@@ -640,7 +721,8 @@ describe('Party MCP parity', () => {
     })
     for (const [name, input] of [
       ['get_party', { partyId: 'p' }],
-      ['create_party', { name: 'Rei', kind: 'person' }]
+      ['create_party', { name: 'Rei', kind: 'person' }],
+      ['rename_party', { partyId: 'p', name: 'Rei', expectedName: 'Rai' }]
     ] as const) {
       const result = await answer(name, input)
       expect(result).toMatchObject({ id: 'p', hasPortrait: true })
@@ -990,6 +1072,26 @@ describe('Party MCP parity', () => {
     await expect(invoke(...calls.CancelCollection)).rejects.toThrow(/list_party_collections/)
     fails('Find', 'cleanup')
     await expect(invoke('find_parties', {})).rejects.toThrow(/run_party_recovery with action=retry/)
+    // Each of these also answers for an account of the party that was retired.
+    fails('Collect', 'claimed')
+    await expect(invoke(...calls.Collect)).rejects.toThrow(
+      /^Party claimed: .*not a current account.*standing=historical.*action=restore/
+    )
+    fails('SetFolder', 'missing')
+    await expect(
+      invoke('set_party_folder', { partyId: 'p', accountId: 'a', action: 'clear' })
+    ).rejects.toThrow(/^Party missing: .*standing=historical.*action=restore.*Nothing was changed/)
+    fails('MoveMedia', 'missing')
+    await expect(
+      invoke('move_party_media', {
+        partyId: 'p',
+        scope: { accountId: 'a' },
+        directory: '/tmp/northline'
+      })
+    ).rejects.toThrow(/^Party missing: .*standing=historical.*action=restore.*scope\.items/)
+    for (const name of ['collect_party_account', 'set_party_folder', 'move_party_media']) {
+      expect(toolNamed(name).definition.description).toMatch(/live linked account/)
+    }
     fails('ExportGraph', 'folder')
     await expect(invoke(...calls.ExportGraph)).rejects.toThrow(/existing folder/)
   })

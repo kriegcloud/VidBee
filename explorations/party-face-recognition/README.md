@@ -4,7 +4,7 @@ title: Recognizing people in ingested media
 description: How should VidBee connect visible faces to person parties?
 status: graduated
 stage: graduated
-next: Follow the active party-face-recognition goal.
+next: Verify conservative matching and complete the active party-face-recognition goal.
 ---
 
 # Recognizing people in ingested media
@@ -18,6 +18,8 @@ Omoide at `0a2b8a0` in `~/YeeBois/workstation-apps/Omoide` stores unassigned fac
 VidBee at `5957101c` already [separates links from appearances](../party-media-links/decisions/2026-12-24-link-meaning.md). [PartySchema](../../apps/desktop/src/main/lib/parties/PartySchema.ts) records one appears or absent verdict per party and item. A positive verdict can bring an item into the party library. [Curation tests](../../apps/desktop/test/parties/PartyCuration.spec.mjs) cover multiple parties in one item. [PartyCuration](../../apps/desktop/src/main/lib/parties/PartyCuration.ts) uses confirmed still images and checks for co-appearances. Suggestions must stay separate from these verdicts until review.
 
 ## Settled
+
+[Prefer fewer false matches](decisions/2026-12-25-suggestion-precision.md) while keeping uncertain faces available for manual identification.
 
 Benjamin chose [both directions](decisions/2026-12-25-workflow.md). Search from a person party or link a recurring unnamed face to a new or existing person party. Parties remain the home for named people.
 
@@ -49,6 +51,7 @@ Benjamin [confirmed the full brief](decisions/2026-12-25-brief-confirmation.md) 
 
 ## Trail
 
+- 2026-12-25 — Benjamin chose conservative suggestions during implementation. No product question remains open.
 - 2026-12-25 — Benjamin separately launched implementation. Track work in the goal.
 - 2026-12-25 — Graduated after Benjamin’s explicit confirmation. Implementation remains unstarted.
 - 2026-12-25 — Benjamin chose complete desktop delivery over the recommended pilot. Revised the brief for confirmation.

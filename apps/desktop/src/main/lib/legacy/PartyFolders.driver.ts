@@ -39,6 +39,7 @@ import {
   routeTask,
   saveRoutes,
   sharedKey,
+  unmoved,
   without,
   withPartyFolder
 } from './PartyDestinations.driver'
@@ -187,7 +188,7 @@ export function makePartyFolders(host: {
     // The folder of a common name is also lent to the joined names of the other account.
     yield* refreshMembers(root, db, yield* leaveFolder(root, db, mover, partyId, keys, directory))
     if (!(directory && moveExisting)) {
-      return { moved: 0, incomplete: 0 }
+      return { moved: 0, incomplete: 0, left: [] }
     }
     const result = yield* mover.moveFiles(
       db,
@@ -393,13 +394,19 @@ export function makePartyFolders(host: {
         if (!chosen) {
           return { folders: before, moved: 0, cancelled: true }
         }
-        yield* prepareFolder(chosen)
+        yield* prepareFolder(root, chosen, route.general())
         directory = resolve(chosen)
       }
       const moveExisting = input.action === 'choose' && input.moveExisting
-      let result: { moved: number; incomplete: number; kept?: number } = {
+      let result: {
+        moved: number
+        incomplete: number
+        left: readonly string[]
+        kept?: number
+      } = {
         moved: 0,
-        incomplete: 0
+        incomplete: 0,
+        left: []
       }
       if (accountId === undefined) {
         const folder = directory
@@ -412,12 +419,12 @@ export function makePartyFolders(host: {
       } else {
         result = yield* changeAccount(db, partyId, accountId, directory, moveExisting)
       }
-      const { moved, incomplete, kept } = result
+      const { moved, incomplete, left, kept } = result
       return {
         folders: yield* read(db, partyId),
         moved,
         cancelled: false,
-        ...(incomplete ? { incomplete } : {}),
+        ...unmoved({ incomplete, left }),
         ...(kept ? { kept } : {})
       }
     })

@@ -9,6 +9,7 @@
   "files": {
     "includes": [
       "apps/desktop/src/main/ipc/PartyRpc.layer.ts",
+      "apps/desktop/src/main/lib/SavedKeyOrigin.model.ts",
       "apps/desktop/src/main/lib/parties/GalleryReports.ts",
       "apps/desktop/src/main/lib/parties/PartyDirectory.ts",
       "apps/desktop/src/main/lib/parties/PartyEvidence.ts",
@@ -17,6 +18,9 @@
       "apps/desktop/src/main/lib/parties/PartyHealthScan.ts",
       "apps/desktop/src/main/lib/parties/PartyDownloadPort.ts",
       "apps/desktop/src/main/lib/parties/PartyDownloadCandidates.ts",
+      "apps/desktop/src/main/lib/events/DesktopEventLog.layer.ts",
+      "apps/desktop/src/main/lib/events/DesktopEventLog.service.ts",
+      "apps/desktop/src/shared/DesktopEvents.model.ts",
       "apps/desktop/src/main/lib/parties/PartyDownloadBatches.ts",
       "apps/desktop/src/main/lib/parties/PartyDownloadSchema.ts",
       "apps/desktop/src/main/lib/parties/PartyHealthRecovery.ts",
@@ -45,7 +49,9 @@
       "apps/desktop/test/renderer-download-notices.spec.ts",
       "apps/desktop/src/renderer/src/components/download/DownloadNoticePresentation.model.ts",
       "apps/desktop/test/download-notices.spec.ts",
+      "apps/desktop/test/start-failures.spec.ts",
       "apps/desktop/src/renderer/src/lib/DownloadNotices.model.ts",
+      "apps/desktop/src/renderer/src/lib/StartFailures.model.ts",
       "apps/desktop/src/renderer/src/runtime/DownloadGroupsClient.entry.ts",
       "apps/desktop/src/main/ipc/DownloadGroupsRpc.layer.ts",
       "apps/desktop/src/shared/DownloadGroups.rpc.ts",

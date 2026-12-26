@@ -8,18 +8,19 @@
       "url": "http://127.0.0.1:<port>/video.mp4",
       "title": "video",
       "status": "completed",
+      "statusReason": null,
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": {
+        "cookieSources": [],
         "filePath": "<run>/downloads/loopback-video/loopback-video.mp4",
         "size": 35476,
         "durationMs": null,
         "sha256": null,
-        "formatId": "mp4",
-        "cookieSources": []
+        "formatId": "mp4"
       },
       "error": null,
       "progressFields": [
@@ -39,18 +40,19 @@
       "url": "http://127.0.0.1:<port>/remux",
       "title": "remux",
       "status": "completed",
+      "statusReason": null,
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": {
+        "cookieSources": [],
         "filePath": "<run>/downloads/loopback-remux/loopback-remux.mkv",
         "size": "<ffmpeg-muxed-size>",
         "durationMs": null,
         "sha256": null,
-        "formatId": "mp4",
-        "cookieSources": []
+        "formatId": "mp4"
       },
       "error": null,
       "progressFields": [
@@ -70,18 +72,19 @@
       "url": "http://127.0.0.1:<port>/audio.wav",
       "title": "audio",
       "status": "completed",
+      "statusReason": null,
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": {
+        "cookieSources": [],
         "filePath": "<run>/downloads/loopback-audio.wav",
         "size": 64078,
         "durationMs": null,
         "sha256": null,
-        "formatId": "wav",
-        "cookieSources": []
+        "formatId": "wav"
       },
       "error": null,
       "progressFields": [
@@ -101,18 +104,19 @@
       "url": "http://127.0.0.1:<port>/image.png",
       "title": "image",
       "status": "completed",
+      "statusReason": null,
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": {
+        "cookieSources": [],
         "filePath": "<run>/downloads/loopback-image/loopback-image.png",
         "size": 68,
         "durationMs": null,
         "sha256": null,
-        "formatId": "0",
-        "cookieSources": []
+        "formatId": "0"
       },
       "error": null,
       "progressFields": [
@@ -131,6 +135,7 @@
       "groupKey": "127.0.0.1:<port>",
       "url": "http://127.0.0.1:<port>/404.mp4",
       "status": "failed",
+      "statusReason": "not-found",
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
@@ -162,6 +167,7 @@
       "groupKey": "127.0.0.1:<port>",
       "url": "http://127.0.0.1:<port>/500.mp4",
       "status": "cancelled",
+      "statusReason": "user",
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": "<timestamp>",
@@ -193,18 +199,19 @@
       "groupKey": "127.0.0.1:<port>",
       "url": "http://127.0.0.1:<port>/recover.mp4",
       "status": "completed",
+      "statusReason": null,
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": {
+        "cookieSources": [],
         "filePath": "<run>/downloads/loopback-retry/loopback-retry.mp4",
         "size": 35476,
         "durationMs": null,
         "sha256": null,
-        "formatId": "mp4",
-        "cookieSources": []
+        "formatId": "mp4"
       },
       "error": null,
       "progressFields": [
@@ -224,6 +231,7 @@
       "url": "http://127.0.0.1:<port>/slow-cancel.mp4",
       "title": "slow-cancel",
       "status": "cancelled",
+      "statusReason": "user",
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
@@ -248,18 +256,19 @@
       "url": "http://127.0.0.1:<port>/slow-pause.mp4",
       "title": "slow-pause",
       "status": "completed",
+      "statusReason": null,
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": {
+        "cookieSources": [],
         "filePath": "<run>/downloads/loopback-pause/loopback-pause.mp4",
         "size": 35476,
         "durationMs": null,
         "sha256": null,
-        "formatId": "mp4",
-        "cookieSources": []
+        "formatId": "mp4"
       },
       "error": null,
       "progressFields": [
@@ -279,18 +288,19 @@
       "url": "http://127.0.0.1:<port>/create.mp4",
       "title": "create",
       "status": "completed",
+      "statusReason": null,
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": {
+        "cookieSources": [],
         "filePath": "<run>/downloads/create - NA (NAp, NA, generic)/create - NA (NAp, NA, generic).mp4",
         "size": 35476,
         "durationMs": null,
         "sha256": null,
-        "formatId": "mp4",
-        "cookieSources": []
+        "formatId": "mp4"
       },
       "error": null,
       "progressFields": [
@@ -310,18 +320,19 @@
       "url": "http://127.0.0.1:<port>/batch.mp4",
       "title": "batch",
       "status": "completed",
+      "statusReason": null,
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": {
+        "cookieSources": [],
         "filePath": "<run>/downloads/loopback-batch/loopback-batch.mp4",
         "size": 35476,
         "durationMs": null,
         "sha256": null,
-        "formatId": "mp4",
-        "cookieSources": []
+        "formatId": "mp4"
       },
       "error": null,
       "progressFields": [
@@ -341,24 +352,25 @@
       "url": "http://127.0.0.1:<port>/automation.mp4",
       "title": "loopback-automation",
       "status": "completed",
+      "statusReason": null,
       "attempt": 1,
       "maxAttempts": 5,
       "nextRetryAt": null,
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": {
+        "cookieSources": [],
+        "subtitleAcquisition": {
+          "id": "<id:13>",
+          "acquiredAt": "<timestamp>",
+          "credentialsUsed": false
+        },
         "filePath": "<run>/downloads/loopback-automation/loopback-automation.mp4",
         "size": 35603,
         "durationMs": null,
         "sha256": null,
         "formatId": "mp4",
-        "cookieSources": [],
-        "subtitleStatus": "unavailable",
-        "subtitleAcquisition": {
-          "id": "<id:13>",
-          "acquiredAt": "<timestamp>",
-          "credentialsUsed": false
-        }
+        "subtitleStatus": "unavailable"
       },
       "error": null,
       "progressFields": [

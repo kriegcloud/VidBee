@@ -1,13 +1,16 @@
+import type { TFunction } from 'i18next'
 import { Scissors, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { FailureCode } from '../../../../shared/Parties.model'
+import { type FailureCode, PartyFailure } from '../../../../shared/Parties.model'
 import {
   type Crop,
   type CurationRequest,
   type Dashboard,
   type Edit,
   inspectCaption,
+  textLimits,
   wholeImage
 } from '../../../../shared/PartyCuration.model'
 import {
@@ -29,8 +32,8 @@ import {
 import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyQualityPreflight } from './PartyQualityPreflight'
-import { failureCode, fileName, usePartyQuery } from './PartyQueries'
-import { PartyDialogContent, PartyError } from './PartyUI'
+import { failureCode, fileName, libraryChanged, usePartyQuery } from './PartyQueries'
+import { PartyDialogContent, PartyError, TooLong } from './PartyUI'
 
 type Row = Dashboard['rows'][number]
 const version = ({ partyId, generation, revision, draftVersion }: Dashboard) => ({
@@ -41,8 +44,66 @@ const version = ({ partyId, generation, revision, draftVersion }: Dashboard) => 
 })
 const name = (row: Row) =>
   fileName(row.source.copies.find((c) => c.available)?.path ?? row.source.itemId)
+const cropEdges = ['left', 'top', 'right', 'bottom'] as const
+const blankEdit = (itemId: string): Edit => ({
+  itemId,
+  crop: wholeImage,
+  decision: 'review',
+  session: '',
+  framing: '',
+  angle: '',
+  outfit: '',
+  notes: '',
+  h3: '',
+  krea: ''
+})
+const savedText = (data: Dashboard, row: Row) => ({
+  draftVersion: data.draftVersion,
+  trigger: data.trigger,
+  use: data.use,
+  edit: row.assessment?.edit ?? blankEdit(row.source.itemId)
+})
+const sameCrop = (a: Crop, b: Crop) =>
+  a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom
+/** Keep each field that was edited here. Take the others from the newer draft. */
+const mergeEdit = (typed: Edit, before: Edit, now: Edit): Edit => {
+  const pick = <T,>(mine: T, old: T, next: T) => (mine === old ? next : mine)
+  return {
+    itemId: now.itemId,
+    decision: now.decision,
+    crop: sameCrop(typed.crop, before.crop) ? now.crop : typed.crop,
+    session: pick(typed.session, before.session, now.session),
+    framing: pick(typed.framing, before.framing, now.framing),
+    angle: pick(typed.angle, before.angle, now.angle),
+    outfit: pick(typed.outfit, before.outfit, now.outfit),
+    notes: pick(typed.notes, before.notes, now.notes),
+    h3: pick(typed.h3, before.h3, now.h3),
+    krea: pick(typed.krea, before.krea, now.krea)
+  }
+}
+const cropLabel = (t: TFunction, crop: Crop) =>
+  cropEdges.map((edge) => `${t(`curation.${edge}`)} ${crop[edge]}%`).join(' · ')
 const decisionLabel = (decision?: Edit['decision']) =>
   decision ? `curation.decision.${decision}` : 'curation.pending'
+
+const resume = async (partyId: string) =>
+  (await partyClient())['Parties.Curate']({ action: 'resume', partyId })
+/** Here `staleCursor` stands for a changed library, and `changed` for a changed file. */
+const curationFailure = async (reason: unknown, data: Dashboard): Promise<FailureCode> => {
+  const code = failureCode(reason)
+  return code === 'changed' && (await libraryChanged(data)) ? 'staleCursor' : code
+}
+
+function CurationError({ code, retry }: { code?: FailureCode; retry?: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <PartyError
+      code={code}
+      message={code === 'staleCursor' ? t('curation.libraryChanged') : undefined}
+      retry={retry}
+    />
+  )
+}
 
 function usePreview(data: Dashboard, itemId: string, crop: Crop, enabled = true) {
   const request = {
@@ -52,12 +113,20 @@ function usePreview(data: Dashboard, itemId: string, crop: Crop, enabled = true)
     itemId,
     crop
   }
-  return usePartyQuery(
+  const preview = usePartyQuery(
     JSON.stringify(request),
     data.revision,
-    async () => (await partyClient())['Parties.PreviewCrop'](request),
+    async () => {
+      try {
+        return await (await partyClient())['Parties.PreviewCrop'](request)
+      } catch (reason) {
+        throw PartyFailure.make({ code: await curationFailure(reason, data) })
+      }
+    },
     enabled
   )
+  // A decision stores the digest of this image, so a failed read shows and saves none.
+  return { ...preview, data: preview.error ? undefined : preview.data }
 }
 
 const referenceLimit = 3
@@ -82,14 +151,20 @@ function Reference({ data, row, remove }: { data: Dashboard; row: Row; remove: (
       {preview.data && (
         <img alt={name(row)} className="party-review-reference" src={preview.data.image} />
       )}
-      <PartyError code={preview.error} retry={preview.retry} />
+      <CurationError
+        code={preview.error}
+        retry={preview.error === 'staleCursor' ? undefined : preview.retry}
+      />
     </figure>
   )
 }
 
 interface SaveFailure {
   code: FailureCode
-  decision: Edit['decision']
+  /** Set when a save failed. Without it, loading the changed library again failed. */
+  decision?: Edit['decision']
+  /** The current draft without the edited image. It replaces the old one when the edit is dropped. */
+  latest?: Dashboard
 }
 
 function Editor({
@@ -98,6 +173,7 @@ function Editor({
   data,
   row,
   submit,
+  reload,
   dirty,
   onDirty
 }: {
@@ -106,32 +182,59 @@ function Editor({
   data: Dashboard
   row: Row
   submit: (request: CurationRequest) => void
+  reload: () => void
   dirty: boolean
   onDirty: (value: boolean) => void
 }) {
   const { t } = useTranslation()
   const notice = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (failure || changed) {
-      notice.current?.scrollIntoView({ block: 'nearest' })
-    }
-  }, [failure, changed])
-  const [edit, setEdit] = useState<Edit>(
-    row.assessment?.edit ?? {
-      itemId: row.source.itemId,
-      crop: wholeImage,
-      decision: 'review',
-      session: '',
-      framing: '',
-      angle: '',
-      outfit: '',
-      notes: '',
-      h3: '',
-      krea: ''
-    }
+  const comparisons = useRef<HTMLDivElement>(null)
+  const referencePicker = useRef<HTMLSelectElement>(null)
+  const saved = savedText(data, row)
+  const [base, setBase] = useState({ ...saved, conflict: false })
+  const [edit, setEdit] = useState<Edit>(saved.edit)
+  const [trigger, setTrigger] = useState(saved.trigger)
+  const [use, setUse] = useState(saved.use)
+  // After a conflict the newer draft arrives while this edit is still open.
+  if (base.draftVersion !== saved.draftVersion) {
+    setBase({ ...saved, conflict: dirty })
+    setEdit(mergeEdit(edit, base.edit, saved.edit))
+    setTrigger(trigger === base.trigger ? saved.trigger : trigger)
+    setUse(use === base.use ? saved.use : use)
+  }
+  const limits = useId()
+  const tooLong =
+    trigger.length > textLimits.trigger ||
+    [use, edit.session, edit.framing, edit.outfit, edit.notes].some(
+      (text) => text.length > textLimits.label
+    ) ||
+    profiles.some((key) => edit[key].length > textLimits.caption)
+  const savedNow = (value: string, id: string) => (
+    <small className="block break-words" id={id}>
+      {t('curation.savedNow', { value: value || '—' })}
+    </small>
   )
-  const [trigger, setTrigger] = useState(data.trigger)
-  const [use, setUse] = useState(data.use)
+  const { angle } = saved.edit
+  const angleDiffers = base.conflict && edit.angle !== angle
+  /** The text stays in the field. Name its limit and the other saved text there, also for assistive tools. */
+  const limited = (key: string, value: string, limit: number, current: string) => {
+    const id = `${limits}-${key}`
+    const over = value.length > limit
+    const differs = base.conflict && value !== current
+    const notes = [...(over ? [id] : []), ...(differs ? [`${id}-saved`] : [])]
+    return {
+      field: { 'aria-describedby': notes.join(' ') || undefined, 'aria-invalid': over },
+      error: (
+        <>
+          <TooLong id={id} limit={limit} value={value} />
+          {differs && savedNow(current, `${id}-saved`)}
+        </>
+      )
+    }
+  }
+  const triggerLimit = limited('trigger', trigger, textLimits.trigger, saved.trigger)
+  const useLimit = limited('use', use, textLimits.label, saved.use)
+  const notesLimit = limited('notes', edit.notes, textLimits.label, saved.edit.notes)
   const [referenceIds, setReferenceIds] = useState<string[]>([])
   const references = changed
     ? []
@@ -143,6 +246,19 @@ function Editor({
   const full = comparison.length >= referenceLimit
   const valid = edit.crop.left < edit.crop.right && edit.crop.top < edit.crop.bottom
   const preview = usePreview(data, edit.itemId, edit.crop, valid)
+  // Nothing can be saved over a changed library, and only a reload helps.
+  const reloadFailed = failure !== undefined && failure.decision === undefined
+  const outdated =
+    changed ||
+    reloadFailed ||
+    failure?.code === 'staleCursor' ||
+    (valid && preview.error === 'staleCursor')
+  const libraryNotice = outdated && (!reloadFailed || failure.code === 'staleCursor')
+  useEffect(() => {
+    if (failure || outdated) {
+      notice.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [failure, outdated])
   const measures = preview.data?.rendered
   const warnings = measures ? qualityWarnings(measures) : []
   const update = (partial: Partial<Edit>) => {
@@ -161,19 +277,30 @@ function Editor({
   return (
     <div className="party-review-grid">
       <section className="party-social-panel">
-        <div className={comparison.length ? 'party-comparison' : undefined}>
+        <div className={comparison.length ? 'party-comparison' : undefined} ref={comparisons}>
           <div className="party-review-image">
             {comparison.length > 0 && <strong>{t('curation.currentCrop')}</strong>}
             {preview.data && <img alt={name(row)} src={preview.data.image} />}
             {preview.loading && <span role="status">{t('parties.loading')}</span>}
             {!valid && <span role="alert">{t('parties.error_invalid')}</span>}
-            <PartyError code={preview.error} retry={preview.retry} />
+            {preview.error !== 'staleCursor' && (
+              <PartyError code={preview.error} retry={preview.retry} />
+            )}
           </div>
-          {comparison.map((r) => (
+          {comparison.map((r, index) => (
             <Reference
               data={data}
               key={r.source.itemId}
-              remove={() => setReferenceIds((ids) => ids.filter((id) => id !== r.source.itemId))}
+              remove={() => {
+                // The list of references can be disabled until this one has left.
+                flushSync(() =>
+                  setReferenceIds((ids) => ids.filter((id) => id !== r.source.itemId))
+                )
+                const removals =
+                  comparisons.current?.querySelectorAll<HTMLButtonElement>('figcaption button')
+                const next = removals?.[index] ?? referencePicker.current
+                next?.focus()
+              }}
               row={r}
             />
           ))}
@@ -191,7 +318,7 @@ function Editor({
         )}
         <h3>{t('curation.crop')}</h3>
         <div className="party-review-fields party-crop-fields">
-          {(['left', 'top', 'right', 'bottom'] as const).map((edge) => (
+          {cropEdges.map((edge) => (
             <label key={edge}>
               {t(`curation.${edge}`)} %
               <Input
@@ -211,6 +338,9 @@ function Editor({
             </label>
           ))}
         </div>
+        {base.conflict &&
+          !sameCrop(edit.crop, saved.edit.crop) &&
+          savedNow(cropLabel(t, saved.edit.crop), `${limits}-crop`)}
         <div className="party-row">
           <Button onClick={() => update({ crop: wholeImage })} size="sm" variant="outline">
             {t('curation.reset')}
@@ -225,6 +355,7 @@ function Editor({
                   setReferenceIds([...comparison.map((r) => r.source.itemId), id])
                 }
               }}
+              ref={referencePicker}
               value=""
             >
               <option value="">
@@ -255,40 +386,50 @@ function Editor({
           <label>
             {t('curation.trigger')}
             <Input
-              maxLength={64}
+              {...triggerLimit.field}
               onChange={(e) => {
                 onDirty(true)
                 setTrigger(e.target.value)
               }}
               value={trigger}
             />
+            {triggerLimit.error}
           </label>
           <label>
             {t('curation.intended')}
             <Input
-              maxLength={160}
+              {...useLimit.field}
               onChange={(e) => {
                 onDirty(true)
                 setUse(e.target.value)
               }}
               value={use}
             />
+            {useLimit.error}
           </label>
         </fieldset>
         <fieldset aria-label={t('curation.imageDetails')} className="party-review-fields">
-          {(['session', 'framing', 'outfit'] as const).map((key) => (
-            <label key={key}>
-              {t(`curation.${key}`)}
-              <Input
-                maxLength={160}
-                onChange={(e) => update({ [key]: e.target.value })}
-                value={edit[key]}
-              />
-            </label>
-          ))}
+          {(['session', 'framing', 'outfit'] as const).map((key) => {
+            const { field, error } = limited(key, edit[key], textLimits.label, saved.edit[key])
+            return (
+              <label key={key}>
+                {t(`curation.${key}`)}
+                <Input
+                  {...field}
+                  onChange={(e) => update({ [key]: e.target.value })}
+                  value={edit[key]}
+                />
+                {error}
+              </label>
+            )
+          })}
           <label>
             {t('curation.angle')}
-            <select onChange={(e) => update({ angle: e.target.value })} value={edit.angle}>
+            <select
+              aria-describedby={angleDiffers ? `${limits}-angle` : undefined}
+              onChange={(e) => update({ angle: e.target.value })}
+              value={edit.angle}
+            >
               <option value="">—</option>
               {angles.map((key) => (
                 <option key={key} value={key}>
@@ -296,10 +437,16 @@ function Editor({
                 </option>
               ))}
             </select>
+            {angleDiffers &&
+              savedNow(
+                angles.some((key) => key === angle) ? t(`curation.${angle}`) : angle,
+                `${limits}-angle`
+              )}
           </label>
         </fieldset>
         {profiles.map((key) => {
           const { bytes, limit, issue } = inspectCaption({ profile: key, text: edit[key], trigger })
+          const { field, error } = limited(key, edit[key], textLimits.caption, saved.edit[key])
           return (
             <label key={key}>
               <span>
@@ -308,11 +455,12 @@ function Editor({
                 })}
               </span>
               <textarea
-                maxLength={4096}
+                {...field}
                 onChange={(e) => update({ [key]: e.target.value })}
                 rows={3}
                 value={edit[key]}
               />
+              {error}
               <small>
                 {bytes} / {limit} B
                 {issue && (edit[key] || edit.decision === 'train') && (
@@ -325,16 +473,23 @@ function Editor({
         <label>
           {t('curation.notes')}
           <Input
-            maxLength={160}
+            {...notesLimit.field}
             onChange={(e) => update({ notes: e.target.value })}
             value={edit.notes}
           />
+          {notesLimit.error}
         </label>
         <p className="party-muted">{t('curation.check')}</p>
-        {(failure || changed) && (
+        {(failure || outdated) && (
           <div className="party-notice" ref={notice} role="alert">
-            <span>{t(`parties.error_${changed ? 'changed' : failure?.code}`)}</span>
-            {failure && (
+            <span>
+              {t(
+                libraryNotice
+                  ? `curation.${dirty ? 'libraryChangedEdit' : 'libraryChanged'}`
+                  : `parties.error_${failure?.code}`
+              )}
+            </span>
+            {failure?.decision && (
               <strong>
                 {t('curation.saveFailed', {
                   saved: t(decisionLabel(row.assessment?.edit.decision)),
@@ -342,22 +497,35 @@ function Editor({
                 })}
               </strong>
             )}
-            {failure && !changed && (
-              <Button
-                disabled={failure.decision !== 'skip' && !measures}
-                onClick={() => approve(failure.decision)}
-                size="sm"
-                variant="outline"
-              >
-                {t('parties.retry')}
-              </Button>
-            )}
+            {outdated
+              ? // A reload cannot bring back an image that left the review.
+                !(reloadFailed && failure.code === 'missing') && (
+                  <Button onClick={reload} size="sm" variant="outline">
+                    {t('parties.retry')}
+                  </Button>
+                )
+              : failure?.decision && (
+                  <Button
+                    disabled={tooLong || (failure.decision !== 'skip' && !measures)}
+                    onClick={() => failure.decision && approve(failure.decision)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    {t('parties.retry')}
+                  </Button>
+                )}
           </div>
+        )}
+        {tooLong && (
+          <p className="party-field-error" id={`${limits}-save`}>
+            {t('curation.shorten')}
+          </p>
         )}
         <div className="party-row party-decisions">
           {(['review', 'skip', 'evaluate', 'train'] as const).map((key) => (
             <Button
-              disabled={changed || (key !== 'skip' && !measures)}
+              aria-describedby={tooLong ? `${limits}-save` : undefined}
+              disabled={outdated || tooLong || (key !== 'skip' && !measures)}
               key={key}
               onClick={() => approve(key)}
               size="sm"
@@ -481,6 +649,7 @@ function Workspace({
   setBusy,
   partyId,
   revision,
+  onControl,
   onDirty,
   dirty
 }: {
@@ -489,12 +658,11 @@ function Workspace({
   partyId: string
   revision: number
   dirty: boolean
+  onControl: (control: HTMLElement) => void
   onDirty: (value: boolean) => void
 }) {
-  const { t } = useTranslation()
-  const initial = usePartyQuery(partyId, 0, async () =>
-    (await partyClient())['Parties.Curate']({ partyId, action: 'resume' })
-  )
+  const { t, i18n } = useTranslation()
+  const initial = usePartyQuery(partyId, 0, () => resume(partyId))
   const [saved, setSaved] = useState<Dashboard>()
   const [failure, setFailure] = useState<SaveFailure>()
   const [error, setError] = useState<FailureCode>()
@@ -506,7 +674,11 @@ function Workspace({
   if (!data) {
     return (
       <>
-        <PartyError code={initial.error} retry={initial.retry} />
+        {/* Reading the review compares library versions only, never the bytes of a file. */}
+        <CurationError
+          code={initial.error === 'changed' ? 'staleCursor' : initial.error}
+          retry={initial.retry}
+        />
         {initial.loading && <p>{t('parties.loading')}</p>}
       </>
     )
@@ -528,6 +700,29 @@ function Workspace({
       .join(' · ')
   }
   const changed = revision > data.revision
+  const latest = () => resume(partyId).catch(() => undefined)
+  /** Load the changed library around the edit in progress. */
+  const reload = async () => {
+    if (busy || !row) {
+      return
+    }
+    setBusy(true)
+    try {
+      const next = await resume(partyId)
+      if (!dirty || next.rows.some((r) => r.source.itemId === row.source.itemId)) {
+        setCurrent(row.source.itemId)
+        setSaved(next)
+        setFailure(undefined)
+      } else {
+        setFailure({ code: 'missing', latest: next })
+      }
+    } catch (reason) {
+      const code = failureCode(reason)
+      setFailure({ code: code === 'changed' ? 'staleCursor' : code })
+    } finally {
+      setBusy(false)
+    }
+  }
   const submit = async (request: CurationRequest) => {
     if (busy || (dirty && request.action !== 'save')) {
       return
@@ -547,15 +742,24 @@ function Workspace({
       setConfirm(false)
     } catch (reason) {
       if (request.action === 'save' && request.edit !== null) {
-        setFailure({ code: failureCode(reason), decision: request.edit.decision })
+        const { itemId, decision } = request.edit
+        const code = await curationFailure(reason, data)
+        // Only a new choice saves over the other edit. Load that edit now, so the person can compare.
+        const next = code === 'conflict' ? await latest() : undefined
+        const present = next?.rows.some((r) => r.source.itemId === itemId)
+        if (next && present) {
+          setCurrent(itemId)
+          setSaved(next)
+        }
+        setFailure({ code, decision, latest: present ? undefined : next })
         return
       }
-      setError(failureCode(reason))
+      const code = await curationFailure(reason, data)
+      setError(code)
       if (request.action === 'publish') {
         setConfirm(false)
-        const next = await partyClient()
-          .then((api) => api['Parties.Curate']({ action: 'resume', partyId }))
-          .catch(() => undefined)
+        // A changed library keeps its message and closes the review until the person reloads it.
+        const next = code === 'staleCursor' ? undefined : await latest()
         if (next) {
           setSaved(next)
         }
@@ -565,9 +769,13 @@ function Workspace({
     }
   }
   return (
-    <fieldset className="party-social-panel" disabled={busy}>
-      <PartyError
-        code={dirty ? undefined : (error ?? (changed ? 'changed' : undefined))}
+    <fieldset
+      className="party-social-panel"
+      disabled={busy}
+      onFocus={(event) => onControl(event.target)}
+    >
+      <CurationError
+        code={dirty ? undefined : (error ?? (changed ? 'staleCursor' : undefined))}
         retry={() => void submit({ action: 'resume', partyId })}
       />
       {busy && <span role="status">{t('parties.loading')}</span>}
@@ -615,10 +823,14 @@ function Workspace({
               onDirty(v)
               setConfirm(false)
               if (!v) {
+                if (failure?.latest) {
+                  setSaved(failure.latest)
+                }
                 setFailure(undefined)
                 setReset((n) => n + 1)
               }
             }}
+            reload={() => void reload()}
             row={row}
             submit={(request) => void submit(request)}
           />
@@ -655,14 +867,7 @@ function Workspace({
               </Button>
               <small>
                 {r.assessment?.rendered?.width} × {r.assessment?.rendered?.height} ·{' '}
-                {r.assessment && (
-                  <>
-                    {t('curation.left')} {r.assessment.edit.crop.left}% · {t('curation.top')}{' '}
-                    {r.assessment.edit.crop.top}% · {t('curation.right')}{' '}
-                    {r.assessment.edit.crop.right}% · {t('curation.bottom')}{' '}
-                    {r.assessment.edit.crop.bottom}%
-                  </>
-                )}
+                {r.assessment && cropLabel(t, r.assessment.edit.crop)}
               </small>
             </div>
           ))}
@@ -704,7 +909,7 @@ function Workspace({
       {data.history.length > 0 && <h3>{t('curation.history')}</h3>}
       {data.history.map((h) => (
         <small key={h.at} role="status">
-          {new Date(h.at).toLocaleString()} · {h.count} · {h.location}{' '}
+          {new Date(h.at).toLocaleString(i18n.language)} · {h.count} · {h.location}{' '}
           {h.warning && t('curation.warning')}
         </small>
       ))}
@@ -726,6 +931,8 @@ export function PartyCuration({
   const [open, setOpen] = useState(false)
   const [discard, setDiscard] = useState(false)
   const [dirty, setDirty] = useState(false)
+  // Text fields keep their caret while another control has the focus.
+  const edited = useRef<HTMLElement | null>(null)
   return (
     <Dialog
       onOpenChange={(value) => {
@@ -768,7 +975,13 @@ export function PartyCuration({
             >
               {t('curation.discard')}
             </Button>
-            <Button onClick={() => setDiscard(false)} variant="outline">
+            <Button
+              onClick={() => {
+                setDiscard(false)
+                edited.current?.focus()
+              }}
+              variant="outline"
+            >
               {t('curation.keepEditing')}
             </Button>
           </div>
@@ -778,6 +991,9 @@ export function PartyCuration({
             busy={busy}
             dirty={dirty}
             key={partyId}
+            onControl={(control) => {
+              edited.current = control
+            }}
             onDirty={(value) => {
               setDiscard(false)
               setDirty(value)

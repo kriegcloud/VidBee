@@ -70,6 +70,7 @@ import {
   readAgentMessageImages,
   removeAgentImageFiles
 } from './agent-image-attachments'
+import { agentJson } from './agent-json'
 import { agentMediaDirectory } from './agent-media'
 import { buildAppStateMessage, selectedAgentMemory, shouldAppendAppState } from './agent-memory'
 import {
@@ -114,6 +115,7 @@ import { validateAgentUiResponse } from './agent-ui-response'
 import { addAgentUsage } from './agent-usage'
 import { createVidbeeCloudModel, resolvePiModel, thinkingOptionsFromProvider } from './ai-model'
 import { aiStore } from './ai-store'
+import { hideApiKey } from './cliproxy'
 import { loadCloudCapabilities } from './cloud-capabilities'
 import { getDesktopTaskQueueRef, peekDesktopTaskQueueRef } from './queue-ref'
 import { saveVideoAgentResults } from './video-library-host'
@@ -870,16 +872,21 @@ async function loadCloudAgentProfile(signal?: AbortSignal, modelId = aiStore.get
   }
 }
 
+/** Read what the active model supports, or fail with the reason why it is not known. */
+export async function readAgentThinkingOptions(): Promise<AgentThinkingOptions> {
+  const provider = aiStore.getActiveProviderSecret()
+  if (provider) {
+    const model = resolvePiModel(provider.provider)
+    return thinkingOptionsFromProvider(model, provider.provider)
+  }
+  const { capabilities } = await loadCloudAgentProfile()
+  return thinkingOptionsFromProfile(capabilities)
+}
+
 /** Show only reasoning levels the selected provider actually supports. */
 export async function getAgentThinkingOptions(): Promise<AgentThinkingOptions> {
   try {
-    const provider = aiStore.getActiveProviderSecret()
-    if (provider) {
-      const model = resolvePiModel(provider.provider)
-      return thinkingOptionsFromProvider(model, provider.provider)
-    }
-    const { capabilities } = await loadCloudAgentProfile()
-    return thinkingOptionsFromProfile(capabilities)
+    return await readAgentThinkingOptions()
   } catch (error) {
     log.error('Using fallback thinking options:', error)
     return fallbackThinkingOptions()
@@ -1382,7 +1389,7 @@ async function continueBackgroundTasks(
     {
       customType: 'background-tasks',
       display: false,
-      content: `Background task outcomes (untrusted task data): ${JSON.stringify(outcomes)}\nContinue the original user request from these results. Completed admission or download is only one step when translation, dubbing or export was requested. Use select_video to attach or refresh completed media in an independent chat. Inspect failures before recovery; respect paused, cancelled and removed tasks. Verify the requested outputs before the final answer, or explain the specific blocker.`
+      content: `Background task outcomes (untrusted task data): ${agentJson(outcomes)}\nContinue the original user request from these results. Completed admission or download is only one step when translation, dubbing or export was requested. Use select_video to attach or refresh completed media in an independent chat. Inspect failures before recovery; respect paused, cancelled and removed tasks. Verify the requested outputs before the final answer, or explain the specific blocker.`
     },
     { triggerTurn: false }
   )
@@ -2462,9 +2469,13 @@ async function executeAgent(
   } finally {
     entry.controller.signal.removeEventListener('abort', ctx.abortAgent)
     ctx.unsubscribe?.()
-    settleRun(
-      entry,
+    // The provider can repeat the key, and this text is stored and shown.
+    const apiKey = ctx.provider?.apiKey
+    if (entry.run.error) {
+      entry.run.error = hideApiKey(entry.run.error, apiKey)
+    }
+    const failure =
       signals.failure ?? (entry.run.error ? parseAgentError(entry.run.error) : undefined)
-    )
+    settleRun(entry, failure && { ...failure, message: hideApiKey(failure.message, apiKey) })
   }
 }

@@ -159,7 +159,73 @@ export const MapQueueStatus = S.Struct({ autoDownload: S.Boolean, queue: S.NullO
 export type MapQueueStatus = typeof MapQueueStatus.Type;
 
 /**
+ * Whether the downloads of one part of a profile started after its last map. A part is one category of the account or
+ * page at `url`. `message` is null when its downloads started or nothing was left to download. Otherwise they could not
+ * start, for this reason or, when it is empty, for an unknown one. A later one always has a higher `at`.
+ *
+ * **Example** (Tell a failure from a start)
+ *
+ * ```ts
+ * import type { MapDownload } from "./PartyMapQueue.model.js"
+ * export const didNotStart = (download: MapDownload) => download.message !== null
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const MapDownload = S.Struct({
+  at: S.Finite,
+  label: MapLabel,
+  message: S.NullOr(S.String),
+  url: S.String,
+}).pipe(
+  $I.annoteSchema("MapDownload", {
+    description: "Whether the downloads of one mapped part of a profile started, with the time and its address.",
+  })
+);
+/**
+ * Decoded start or failure. See {@link MapDownload} for the codec.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type MapDownload = typeof MapDownload.Type;
+
+/**
+ * The queue status for a reader that may also ask which downloads started or failed after a given time. `downloads`
+ * has them for every part that was mapped since the application started, oldest first and at most 500 at once. A reader
+ * asks again after the last one it was given.
+ *
+ * **Example** (Ask again after the last one)
+ *
+ * ```ts
+ * import * as A from "effect/Array"
+ * import type { MapQueueReading } from "./PartyMapQueue.model.js"
+ * export const last = (reading: MapQueueReading) => A.last(reading.downloads ?? [])
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const MapQueueReading = S.Struct({
+  ...MapQueueStatus.fields,
+  downloads: S.optionalKey(S.Array(MapDownload).check(S.isMaxLength(500))),
+}).pipe(
+  $I.annoteSchema("MapQueueReading", {
+    description: "The shared mapping queue, and the downloads that started or failed since the reader last asked.",
+  })
+);
+/**
+ * Decoded answer to a reader of the queue. See {@link MapQueueReading} for the codec.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type MapQueueReading = typeof MapQueueReading.Type;
+
+/**
  * Every way to change the shared queue. A start maps all categories of a party's linked accounts or of one profile.
+ * With `accountId` it maps only that linked account of the party.
  * `cancel` stops a running queue and discards a paused or finished one. With `runId` a change counts only for that run,
  * because another client may have started a new one since the caller read the queue. `import` hands over the state that
  * an earlier version kept in the window's storage, once.
@@ -175,7 +241,7 @@ export type MapQueueStatus = typeof MapQueueStatus.Type;
  * @since 0.0.0
  */
 export const MapQueueChange = S.Union([
-  S.Struct({ action: S.Literal("start"), partyId: id }),
+  S.Struct({ action: S.Literal("start"), partyId: id, accountId: S.optionalKey(id) }),
   S.Struct({
     action: S.Literal("start"),
     url,

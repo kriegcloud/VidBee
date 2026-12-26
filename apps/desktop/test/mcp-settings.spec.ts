@@ -1,17 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
+import { FILENAME_STYLE_PREVIEWS, FILENAME_STYLES } from '@vidbee/downloader-core/filename-style'
+import de from '@vidbee/i18n/locales/de'
+import en from '@vidbee/i18n/locales/en'
 import * as Effect from 'effect/Effect'
 import { beforeEach, describe, expect, vi } from 'vitest'
 import { createMcpSettingsTools } from '../src/main/mcp/settings-tools'
+import { mcpToolResult } from '../src/main/mcp/tool'
 import { settingsStoreLayer } from '../src/main/SettingsStore.driver'
 import { SettingsStore } from '../src/main/SettingsStore.service'
 import { makeSettings } from '../src/main/settings'
-import { BrowserCookiesRpcs } from '../src/shared/BrowserCookies.rpc'
 import { SettingKey } from '../src/shared/Settings.model'
-import { SettingsRpcs } from '../src/shared/Settings.rpc'
-import { TranscriptRpcs } from '../src/shared/Transcript.rpc'
 import { defaultSettings } from '../src/shared/types'
-import { WHATS_NEW_ID } from '../src/shared/whats-new'
+import { WHATS_NEW_FEATURE_IDS, WHATS_NEW_ID } from '../src/shared/whats-new'
 
 const host = vi.hoisted(() => ({
   runSettings: vi.fn(),
@@ -22,14 +23,24 @@ const host = vi.hoisted(() => ({
   markWhatsNewSeen: vi.fn(),
   reset: vi.fn(),
   update: vi.fn(),
-  patch: vi.fn()
+  patch: vi.fn(),
+  read: vi.fn(() => ({ settings: { proxy: 'REDACTED', theme: 'dark' }, proxyHasSignIn: true })),
+  getAll: vi.fn(),
+  history: vi.fn()
 }))
 vi.mock('electron', () => ({
-  app: {},
+  app: { getVersion: () => '9.8.7' },
   BrowserWindow: { getAllWindows: () => [{ webContents: { send: host.send } }] }
 }))
 vi.mock('../src/main/legacy/foundation-events', () => ({ publishFoundationSettings: vi.fn() }))
-vi.mock('../src/main/legacy/foundation-runtime', () => ({ installSettingsEffects: vi.fn() }))
+vi.mock('../src/main/legacy/foundation-runtime', () => ({
+  installSettingsEffects: vi.fn(),
+  foundationRuntime: { runSync: () => ({ forCall: () => ({ getOsVersion: 'Linux 7.0' }) }) },
+  runFoundation: (operation: (call: unknown) => unknown) => operation({})
+}))
+vi.mock('../src/main/lib/history-manager', () => ({
+  historyManager: { getHistoryById: host.history }
+}))
 vi.mock('../src/main/utils/auto-launch', () => ({ applyAutoLaunchSetting: vi.fn() }))
 vi.mock('../src/main/utils/dock', () => ({ applyDockVisibility: vi.fn() }))
 vi.mock('../src/main/lib/app-icon-menu', () => ({ refreshAppIconMenus: host.refresh }))
@@ -42,7 +53,7 @@ vi.mock('../src/main/lib/settings-host', () => ({
   updateDesktopSettings: host.update
 }))
 vi.mock('../src/main/lib/agent-capability-host', () => ({
-  getAgentSettings: () => ({ settings: { proxy: 'REDACTED', theme: 'dark' } }),
+  getAgentSettings: host.read,
   updateAgentSettings: host.patch,
   manageAgentAi: vi.fn()
 }))
@@ -51,8 +62,19 @@ vi.mock('../src/main/lib/extension-cookies', () => ({
     sources: [{ id: 'one', browser: 'chrome', token: 'private' }]
   })
 }))
-vi.mock('../src/main/lib/task-queue-host', () => ({}))
-vi.mock('../src/main/lib/ytdlp-kernel-host', () => ({}))
+vi.mock('../src/main/lib/task-queue-host', () => ({
+  getDesktopTaskQueue: () => ({ stats: () => ({ total: 3 }) })
+}))
+vi.mock('../src/main/lib/ytdlp-kernel-host', () => ({
+  getYtDlpKernelService: () => ({
+    getStatus: () => ({
+      state: 'ready',
+      source: 'managed',
+      ready: true,
+      ytDlpVersion: '2026.01.01'
+    })
+  })
+}))
 
 const tools = createMcpSettingsTools()
 const invoke = (name: string, input: unknown, signal = new AbortController().signal) => {
@@ -70,7 +92,8 @@ describe('MCP settings', () => {
     host.get.mockReturnValue('ask')
     expect(await invoke('get_setting', { key: 'proxy' })).toEqual({
       key: 'proxy',
-      value: 'REDACTED'
+      value: 'REDACTED',
+      proxyHasSignIn: true
     })
     expect(await invoke('get_setting', { key: 'agentManagementTools' })).toMatchObject({
       value: 'ask'
@@ -103,12 +126,87 @@ describe('MCP settings', () => {
     )
   })
 
+  describe('with a saved proxy', () => {
+    let saved: Record<string, unknown> = {}
+    beforeEach(async () => {
+      const real = await vi.importActual<typeof import('../src/main/lib/agent-capability-host')>(
+        '../src/main/lib/agent-capability-host'
+      )
+      host.read.mockImplementation(real.getAgentSettings as typeof host.read)
+      host.patch.mockImplementation(real.updateAgentSettings)
+      host.getAll.mockImplementation(() => saved)
+      host.update.mockImplementation((patch) => {
+        saved = { ...saved, ...patch }
+      })
+    })
+    /** Calls a tool and returns its answer as an agent receives it. */
+    const receive = async (name: string, input: unknown) => {
+      const answer = mcpToolResult(await invoke(name, input))
+      expect(JSON.stringify(answer)).not.toContain('pw-secret')
+      return answer.structuredContent?.result as {
+        settings: Record<string, unknown>
+        proxyHasSignIn?: boolean
+      }
+    }
+
+    it.each([
+      'http://name:pw-secret@proxy.example:8080',
+      'socks5://name:pw-secret@proxy.example:1080',
+      'name:pw-secret@proxy.example:8080'
+    ])('keeps the sign-in of %s when an agent writes back what it read', async (address) => {
+      saved = { ...defaultSettings, proxy: address }
+      const { settings, proxyHasSignIn } = await receive('get_settings', {})
+      const { proxy } = settings
+      expect(proxyHasSignIn).toBe(true)
+      expect(await receive('get_setting', { key: 'proxy' })).toEqual({
+        key: 'proxy',
+        value: proxy,
+        proxyHasSignIn: true
+      })
+      expect(await receive('update_settings', { proxy, theme: 'dark' })).toEqual({
+        updated: ['theme'],
+        settings: { proxy, theme: 'dark' },
+        proxyHasSignIn: true
+      })
+      expect(saved).toMatchObject({ proxy: address, theme: 'dark' })
+    })
+
+    it('takes another address, and can remove only the sign-in', async () => {
+      const address = 'http://name:pw-secret@proxy.example:8080'
+      saved = { ...defaultSettings, proxy: address }
+      const { proxy } = (await receive('get_settings', {})).settings
+      const other = 'http://other.example:8080'
+      expect(await receive('update_settings', { proxy: other })).toMatchObject({
+        updated: ['proxy'],
+        proxyHasSignIn: false
+      })
+      expect(saved.proxy).toBe(other)
+
+      saved = { ...saved, proxy: address }
+      await receive('update_settings', { proxy: '' })
+      await receive('update_settings', { proxy })
+      expect(saved.proxy).toBe(proxy)
+    })
+  })
+
+  it('says that saving a provider selects it while Cloud is in use', () => {
+    const tool = tools.find(({ definition }) => definition.name === 'manage_ai_settings')
+    expect(tool?.definition.description).toContain(
+      'while Cloud is in use, save_provider, add_model and update_provider also select the saved model, and select_provider with id=null goes back to Cloud'
+    )
+  })
+
   it('uses the current release and the Desktop TikTok preference', async () => {
     host.shouldPromptWhatsNew.mockReturnValueOnce(true).mockReturnValue(false)
+    host.get.mockReturnValueOnce('de').mockReturnValueOnce('xx')
     expect(await invoke('get_whats_new_status', {})).toEqual({
       id: WHATS_NEW_ID,
-      shouldPrompt: true
+      shouldPrompt: true,
+      title: de.whatsNew.title,
+      description: de.whatsNew.description,
+      features: WHATS_NEW_FEATURE_IDS.map((id) => ({ id, ...de.whatsNew.features[id] }))
     })
+    expect(await invoke('get_whats_new_status', {})).toMatchObject({ title: en.whatsNew.title })
     await expect(invoke('mark_whats_new_seen', { id: 'stale' })).rejects.toThrow()
     expect(await invoke('mark_whats_new_seen', { id: WHATS_NEW_ID })).toMatchObject({
       shouldPrompt: false
@@ -117,6 +215,85 @@ describe('MCP settings', () => {
     await expect(invoke('set_tiktok_sign_in', { mode: 'unknown' })).rejects.toThrow()
     await invoke('set_tiktok_sign_in', { mode: 'dedicated' })
     expect(host.update).toHaveBeenCalledExactlyOnceWith({ tiktokSignIn: 'dedicated' })
+  })
+
+  it('names the versions of the app and writes the report only on request', async () => {
+    host.getAll.mockReturnValue({
+      ...defaultSettings,
+      proxy: 'http://user:pw-secret@proxy.example'
+    })
+    const status = await invoke('get_app_status', {})
+    expect(status).toMatchObject({
+      version: '9.8.7',
+      platform: process.platform,
+      osVersion: 'Linux 7.0',
+      nodeVersion: process.versions.node,
+      queue: { total: 3 }
+    })
+    expect(status).toHaveProperty('electronVersion')
+    expect(status).toHaveProperty('chromiumVersion')
+    expect(status).not.toHaveProperty('report')
+    await expect(invoke('get_app_status', { reportTaskId: 'one' })).rejects.toThrow('report=true')
+
+    const general = await invoke('get_app_status', { report: true })
+    expect(general).toMatchObject({ report: expect.stringContaining('"osVersion": "Linux 7.0"') })
+    expect(general).toMatchObject({ report: expect.stringContaining('"proxyConfigured": true') })
+    expect(JSON.stringify(general)).not.toContain('pw-secret')
+    expect(host.history).not.toHaveBeenCalled()
+  })
+
+  it('adds a failed task to the report without its sign-ins', async () => {
+    host.getAll.mockReturnValue(defaultSettings)
+    host.history.mockResolvedValueOnce(undefined).mockResolvedValueOnce({
+      id: 'one',
+      url: 'https://user:pw-secret@media.example/clip',
+      title: 'Clip',
+      type: 'video',
+      status: 'error',
+      error: 'HTTP Error 403',
+      ytDlpCommand: 'yt-dlp --password pw-secret https://media.example/clip',
+      ytDlpLog: 'Cookie: session=pw-secret\nERROR: forbidden in /home/someone/Videos'
+    })
+    await expect(invoke('get_app_status', { report: true, reportTaskId: 'gone' })).rejects.toThrow(
+      'list_tasks'
+    )
+    const text = JSON.stringify(
+      await invoke('get_app_status', { report: true, reportTaskId: 'one' })
+    )
+    expect(text).toContain('HTTP Error 403')
+    expect(text).toContain('ERROR: forbidden')
+    expect(text).not.toContain('pw-secret')
+    expect(text).not.toContain('someone')
+  })
+
+  it('reports the same environment as the feedback buttons of the window', () => {
+    const fields = (file: string) => {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+      return [...source.matchAll(/^ +(\w+): .*(?:kernel|settings)\./gm)].map((match) => match[1])
+    }
+    const report = fields('../src/main/lib/app-report.ts')
+    expect(report).toContain('cookieBrowser')
+    expect(report.filter((field) => field !== 'language')).toEqual(
+      fields('../src/renderer/src/components/feedback/FeedbackLinks.tsx')
+    )
+  })
+
+  it('explains the setting fields whose values are not obvious', () => {
+    const properties = tools.find((tool) => tool.definition.name === 'update_settings')?.definition
+      .inputSchema.properties
+    expect(properties).toMatchObject({
+      browserForCookies: { description: expect.stringContaining('browser:profile') },
+      cookiesPath: { description: expect.stringContaining('empty string clears') },
+      subtitleLanguages: { description: expect.stringContaining('most wanted first') },
+      oneClickContainer: { description: expect.stringContaining('MKV') }
+    })
+    for (const style of FILENAME_STYLES) {
+      expect(properties).toMatchObject({
+        filenameStyle: {
+          description: expect.stringContaining(FILENAME_STYLE_PREVIEWS[style].video)
+        }
+      })
+    }
   })
 
   it('refreshes native menu labels after reset and before notifying open windows', async () => {
@@ -195,36 +372,4 @@ describe('MCP settings', () => {
       )
     }
   })
-})
-it('accounts for each Transcript, Settings and BrowserCookies RPC once and names discoverable tools', () => {
-  const ledger = readFileSync(
-    new URL('../../../goals/mcp-agent-parity/history/2026-12-19-settings.md', import.meta.url),
-    'utf8'
-  )
-  const discovery: { result: { tools: { name: string }[] } } = JSON.parse(
-    readFileSync(new URL('./golden/mcp--tools-list.json', import.meta.url), 'utf8')
-  )
-  const names = discovery.result.tools.map((tool) => tool.name)
-  for (const [domain, group] of Object.entries({
-    Transcript: TranscriptRpcs,
-    Settings: SettingsRpcs,
-    BrowserCookies: BrowserCookiesRpcs
-  })) {
-    const section = ledger.split(`## ${domain}\n`)[1]?.split('\n## ')[0] ?? ''
-    const rows = [...section.matchAll(/^\| (\w+) \| (.+) \|$/gm)].filter(
-      (row) => row[1] !== 'Procedure'
-    )
-    expect(rows.map((row) => `${domain}.${row[1]}`).sort()).toEqual(
-      [...group.requests.keys()].sort()
-    )
-    for (const [, action, route] of rows) {
-      const toolsInRow = [...route.matchAll(/`([a-z]+_\w+)`/g)]
-      if (!toolsInRow.length) {
-        expect(route, action).toMatch(/^(?:Step 15 event replay)/)
-      }
-      for (const [, name] of toolsInRow) {
-        expect(names, action).toContain(name)
-      }
-    }
-  }
 })

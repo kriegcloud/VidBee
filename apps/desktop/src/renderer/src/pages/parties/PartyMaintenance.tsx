@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Detail, FailureCode, Request, Status, Tile } from '../../../../shared/Parties.model'
 import { PartyFailure } from '../../../../shared/Parties.model'
@@ -66,9 +66,11 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
   const [error, setError] = useState<FailureCode>()
   const identity = { partyId, itemId: item.id, version: item.version }
   // The owner validates the impact at commit. Freeze the reviewed token until an explicit re-preview.
-  const preview = usePartyQuery(item.id, 0, async () =>
+  const read = usePartyQuery(item.id, 0, async () =>
     (await partyClient())['Parties.PreviewForget']({ ...identity, section: 'copies', limit: 24 })
   )
+  // An older impact must never support this confirmation, so a failed read keeps nothing.
+  const preview = { ...read, data: read.error ? undefined : read.data }
   const impact = usePartyPages(
     JSON.stringify([section, preview.data?.token]),
     0,
@@ -132,7 +134,7 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
       {preview.data && !stale && (
         <>
           {(preview.data.partial || impact.data?.partial) && (
-            <p role="status">{t('parties.partial')}</p>
+            <p role="status">{t('parties.forgetGaps')}</p>
           )}
           <dl className="party-metrics">
             {(['copies', 'sources', 'parties', 'judgments', 'references'] as const).map((key) => (
@@ -163,12 +165,7 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
               <DetailRow key={row.id} row={row} />
             ))}
           </ul>
-          <PartyPageFooter
-            loading={impact.loading}
-            more={impact.more}
-            page={impact.data}
-            partial={false}
-          />
+          <PartyPageFooter loading={impact.loading} more={impact.more} page={impact.data} />
           {!(preview.loading || preview.error || impact.loading || impact.error || error) && (
             <div className="party-impact">
               <section>
@@ -218,8 +215,14 @@ export function PartyUnavailable({
   partyId,
   revision,
   close,
+  focusItem,
   onForget
-}: Omit<MaintenanceProps, 'onRevision'> & { partyId: string; onForget?: (tile: Tile) => void }) {
+}: Omit<MaintenanceProps, 'onRevision'> & {
+  partyId: string
+  /** The row that a cancelled Forget came from. */
+  focusItem?: string
+  onForget?: (tile: Tile) => void
+}) {
   const { t } = useTranslation()
   const rows = usePartyPages(partyId, revision, async (cursor) =>
     (await partyClient())['Parties.Unavailable']({
@@ -228,6 +231,20 @@ export function PartyUnavailable({
       limit: 24
     })
   )
+  const list = useRef<HTMLUListElement>(null)
+  const pending = useRef(focusItem)
+  useEffect(() => {
+    if (!pending.current || rows.loading || !rows.data) {
+      return
+    }
+    const at = rows.data.rows.findIndex((item) => item.id === pending.current)
+    if (at < 0 && rows.data.next && !rows.error) {
+      rows.more()
+      return
+    }
+    pending.current = undefined
+    list.current?.children[at]?.querySelector('button')?.focus()
+  }, [rows.data, rows.error, rows.loading, rows.more])
   return (
     <PartyDialog
       close={close}
@@ -238,7 +255,7 @@ export function PartyUnavailable({
       {rows.data?.rows.length === 0 && (
         <EmptyPartyView>{t('parties.noUnavailable')}</EmptyPartyView>
       )}
-      <ul className="party-settings-list">
+      <ul className="party-settings-list" ref={list}>
         {rows.data?.rows.map((item) => (
           <li key={item.id}>
             <TileLabel item={item} />
@@ -301,7 +318,8 @@ export function PartyExclusions({
       description={t('parties.exclusionHelp')}
       title={t('parties.exclusions')}
     >
-      <PartyError code={error ?? rows.error} retry={rows.retry} />
+      <PartyError code={error} />
+      <PartyError code={rows.error} retry={rows.retry} />
       {rows.data?.rows.length === 0 && <EmptyPartyView>{t('parties.noExclusions')}</EmptyPartyView>}
       <ul className="party-settings-list">
         {rows.data?.rows.map((item) => (
@@ -367,6 +385,18 @@ export function PartyMaintenance({
       setBusy(false)
     }
   }
+  const refresh = async () => {
+    setBusy(true)
+    setError(undefined)
+    setNotice('')
+    try {
+      onStatus(await (await partyClient())['Parties.Refresh']({}))
+    } catch (reason) {
+      setError(failureCode(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
   const clear = async () => {
     if (!ignore) {
       return
@@ -387,6 +417,9 @@ export function PartyMaintenance({
       setBusy(false)
     }
   }
+  // One cause can stop both the status and the list. Say it once, at the top.
+  const problem = error ?? statusError
+  const listFailsAlike = problem !== undefined && rows.error === problem
   return (
     <PartyDialog
       close={() => {
@@ -397,11 +430,24 @@ export function PartyMaintenance({
       description={t('parties.maintenanceHelp')}
       title={t('parties.maintenance')}
     >
-      <PartyError code={error ?? statusError} />
+      <PartyError code={problem} retry={listFailsAlike ? rows.retry : undefined} />
       {notice && (
         <p className="party-notice" role="status">
           {notice}
         </p>
+      )}
+      {status !== undefined && status.unattributed > 0 && (
+        <div className="party-notice">
+          <p className="party-grow">{t('parties.unattributed', { count: status.unattributed })}</p>
+          <Button
+            disabled={busy || status.scanning}
+            onClick={() => void refresh()}
+            size="sm"
+            variant="outline"
+          >
+            {t('parties.refresh')}
+          </Button>
+        </div>
       )}
       <section className="party-section">
         <h3>{t('parties.recovery')}</h3>
@@ -470,7 +516,7 @@ export function PartyMaintenance({
       <section className="party-section">
         <h3>{t('parties.ignores')}</h3>
         <p className="party-muted">{t('parties.ignoreHelp')}</p>
-        <PartyError code={rows.error} retry={rows.retry} />
+        <PartyError code={listFailsAlike ? undefined : rows.error} retry={rows.retry} />
         {rows.data?.rows.length === 0 && <p className="party-muted">{t('parties.noIgnores')}</p>}
         <ul className="party-settings-list">
           {rows.data?.rows.map((row) => (

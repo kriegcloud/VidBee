@@ -24,7 +24,7 @@ import {
   type PromptAgentLike
 } from './ai-prompt-runner'
 import { aiStore } from './ai-store'
-import { readCliProxyToken } from './cliproxy'
+import { hideApiKey, readCliProxyToken } from './cliproxy'
 
 const log = scopedLoggers.ai
 const TEST_SYSTEM_PROMPT = 'Reply with one short word only. Do not add punctuation or explanation.'
@@ -116,17 +116,24 @@ export const testProviderConnection = async (
   try {
     const result = await waitForTestReply(agent, timeoutMs)
     if (result.error || !result.text.trim()) {
-      const error = formatAiPromptError(result.error || 'The model returned no text')
+      const error = formatAiPromptError(
+        hideApiKey(result.error || 'The model returned no text', apiKey)
+      )
       const errorCode = classifyAiPromptError(result.error, !result.text.trim())
       log.warn('ai provider test failed', { presetId: input.presetId, modelId, error, errorCode })
-      return { ok: false, text: result.text, error, errorCode }
+      return { ok: false, text: hideApiKey(result.text, apiKey), error, errorCode }
     }
     log.info('ai provider test completed', { presetId: input.presetId, modelId })
-    return { ok: true, text: result.text.trim(), error: null, errorCode: null }
+    return {
+      ok: true,
+      text: hideApiKey(result.text.trim(), apiKey),
+      error: null,
+      errorCode: null
+    }
   } catch (error: unknown) {
     const message = flattenErrorMessage(error) || 'Prompt failed'
     const errorCode = classifyAiPromptError(message)
-    const errorText = formatAiPromptError(message)
+    const errorText = formatAiPromptError(hideApiKey(message, apiKey))
     log.warn('ai provider test failed', {
       presetId: input.presetId,
       modelId,

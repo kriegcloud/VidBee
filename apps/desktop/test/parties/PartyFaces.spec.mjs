@@ -296,21 +296,33 @@ it.live(
     })
 )
 
-for (const version of [15, 16]) {
+const beforeAccountGaps = Effect.fnUntraced(function* (db) {
+  for (const table of ['account_gap', 'forgotten_file', 'correction_name', 'correction_post']) {
+    yield* db.exec(`DROP TABLE ${table}`)
+  }
+  yield* db.exec('DROP INDEX occurrence_gone')
+  yield* db.exec('ALTER TABLE library DROP COLUMN unattributed')
+  yield* db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
+})
+
+for (const version of [15, 16, 17]) {
   it.effect(
     `preserves reviewed faces from the v${version} preview during the account migration`,
     () =>
       Effect.gen(function* () {
         const { db, command, photo } = yield* fixture()
         yield* command('approve', { ids: [photo.id], partyId: 'p' })
-        yield* db.exec('DROP VIEW party_graph')
-        yield* db.exec('ALTER TABLE account DROP COLUMN standing')
+        yield* beforeAccountGaps(db)
+        if (version < 17) {
+          yield* db.exec('DROP VIEW party_graph')
+          yield* db.exec('ALTER TABLE account DROP COLUMN standing')
+        }
         if (version === 15) {
           yield* db.exec('DROP TABLE face_rejection')
         }
         yield* db.exec(`PRAGMA user_version=${version}`)
         yield* db.initialize(false)
-        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(17)
+        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(19)
         expect(
           yield* db.number(
             "SELECT count(*) n FROM pragma_table_info('account') WHERE name='standing'"
@@ -338,9 +350,10 @@ it.effect('adds an empty face index to a v15 historical account database', () =>
     ]) {
       yield* db.exec(`DROP TABLE ${table}`)
     }
+    yield* beforeAccountGaps(db)
     yield* db.exec('PRAGMA user_version=15')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(17)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(19)
     expect(yield* db.number('SELECT enabled n FROM face_settings')).toBe(0)
     expect(yield* db.number('SELECT count(*) n FROM face_sample')).toBe(0)
     yield* db.validate()

@@ -1239,23 +1239,54 @@ const shiftNoticeSite = shiftSite([
   [mappingHistorySite, 269, 99_999, 1],
   [`${rendererRoot}hooks/use-download-events.ts`, 26, 164, -7],
   [`${rendererRoot}hooks/use-download-events.ts`, 208, 99_999, -38],
-  [`${rendererRoot}lib/map-auto-download.ts`, 97, 97, 7],
+  [`${rendererRoot}lib/map-auto-download.ts`, 99, 99, 7],
   [`${rendererRoot}lib/map-auto-download.ts`, 107, 145, 5],
-  [`${rendererRoot}lib/map-auto-download.ts`, 146, 163, 6],
-  [`${rendererRoot}lib/map-auto-download.ts`, 164, 173, 4],
+  [`${rendererRoot}lib/map-auto-download.ts`, 146, 156, 6],
+  [`${rendererRoot}lib/map-auto-download.ts`, 157, 173, 4],
+]);
+// 2026-12-25 (feat/mcp-account): the settings page imports the shared file name preview, and the
+// account panel listens for tasks that an agent stopped. The existing calls did not change.
+const shiftAccountToolsSite = shiftSite([
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 39, 1053, 1],
+  [`${rendererRoot}components/settings/AccountPanel.tsx`, 535, 99_999, 2],
+]);
+// 2026-12-25 (feat/mcp-events): the main process records changes for agents. The sends did not change.
+const shiftEventLogSite = shiftSite([
+  [mainSite, 29, 46, 2],
+  [mainSite, 47, 58, 3],
+  [mainSite, 59, 445, 4],
+  [mainSite, 446, 463, 5],
+  [mainSite, 465, 523, 7],
+  [mainSite, 524, 544, 13],
+  [mainSite, 545, 879, 14],
+  [mainSite, 880, 883, 16],
+  [mainSite, 884, 1189, 20],
+  [mainSite, 1190, 99_999, 25],
 ]);
 // 2026-12-25 (download-notices-follow-up): a download by hand clears the notice of the same map, so
 // the dialog and the follow-up of a map share its name. The existing calls did not change.
 const shiftNoticeFollowUpSite = shiftSite([
   [mappingDialogSite, 75, 847, 2],
-  [mappingDialogSite, 848, 1702, 6],
-  [mappingDialogSite, 1703, 1775, 10],
-  [mappingDialogSite, 1776, 99_999, 20],
-  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 3],
-  [`${rendererRoot}lib/map-auto-download.ts`, 104, 104, 13],
-  [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 14],
+  [mappingDialogSite, 848, 1702, 8],
+  [mappingDialogSite, 1703, 1775, 12],
+  [mappingDialogSite, 1776, 99_999, 22],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 7],
+  [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 1],
 ]);
-const shiftFailureNoticeSite = (site: CensusAnchor) => shiftNoticeFollowUpSite(shiftNoticeSite(site));
+// The OnlyFans recovery imports, handler wiring and dialog prop move existing download calls.
+const shiftRecoverySite = shiftSite([
+  [mainSite, 49, 1126, 1],
+  [mainSite, 1127, 99_999, 4],
+  [mappingDialogSite, 77, 1724, 1],
+  [mappingDialogSite, 1725, 99_999, 2],
+]);
+const shiftDownloadSite = (site: CensusAnchor) => shiftRecoverySite(shiftNoticeFollowUpSite(shiftNoticeSite(site)));
+// 2026-12-25 (feat/mcp-app-parity): the layout follows open start notices on every page. The existing
+// calls did not change.
+const shiftNoticeUpdatesSite = shiftSite([
+  [layoutSite, 44, 298, 1],
+  [layoutSite, 299, 99_999, 2],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1285,7 +1316,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 167, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 144, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
@@ -1294,16 +1325,17 @@ const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
 // Mapping one Instagram category now also inspects through the queue callback.
 const mapFollowSite = `${rendererRoot}lib/map-auto-download.ts`;
 const partyPasteSite = `${rendererRoot}pages/parties/usePartyPaste.ts`;
+const partyViewerSite = `${rendererRoot}pages/parties/PartyViewer.tsx`;
 const mappingQueueRendererSites = [
   { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 537, "invoke") },
   // 2026-12-06 (feat/map-autodownload): a finished map queues its downloads through existing
   // procedures; no procedure is added.
-  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 97, "invoke") },
-  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 162, "invoke") },
+  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 99, "invoke") },
+  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 152, "invoke") },
   // It skips posts the download list already holds.
-  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 114, "invoke") },
-  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 115, "invoke") },
-  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 167, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
+  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 115, "invoke") },
+  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 116, "invoke") },
+  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 157, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
   // file procedures; no procedure is added.
   // 2026-12-06 (feat/image-editor): the editor import, icon and state move these down.
   { procedure: "Files.CopyFileToClipboard", site: anchor(imageDetailSite, 87, "invoke") },
@@ -1323,11 +1355,13 @@ const mappingQueueRendererSites = [
   // 2026-12-25 (download-failure-notices): the notice opens the site for its browser check.
   {
     procedure: "Files.OpenExternal",
-    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 79, "invoke"),
+    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 80, "invoke"),
   },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.
-  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 39, "invoke") },
+  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 89, "invoke") },
+  // 2026-12-25 (fix/parties-quality): a party file that cannot be played offers its folder.
+  { procedure: "Files.OpenFileLocation", site: anchor(partyViewerSite, 498, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,
@@ -1685,17 +1719,21 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(
                 A.map(expectedRow.producer, (site) =>
-                  shiftFailureNoticeSite(shiftPartySite(shiftMappingQueueSite(site)))
+                  shiftEventLogSite(shiftDownloadSite(shiftPartySite(shiftMappingQueueSite(site))))
                 )
               ),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftFailureNoticeSite(
-                    shiftSharedQueueSite(
-                      shiftPartyLinkSite(
-                        shiftGroupSelectionSite(
-                          shiftThumbnailSite(
-                            shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                  shiftNoticeUpdatesSite(
+                    shiftAccountToolsSite(
+                      shiftDownloadSite(
+                        shiftSharedQueueSite(
+                          shiftPartyLinkSite(
+                            shiftGroupSelectionSite(
+                              shiftThumbnailSite(
+                                shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                              )
+                            )
                           )
                         )
                       )

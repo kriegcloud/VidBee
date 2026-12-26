@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Expected a value with a length of at least 1\n  at [\"name\"]"
+      }
+    ],
+    "isError": true
+  }
+}

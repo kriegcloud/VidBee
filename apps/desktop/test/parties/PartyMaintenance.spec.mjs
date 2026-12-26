@@ -30,7 +30,7 @@ const fixture = Effect.fnUntraced(function* (ports = () => ({})) {
   const root = mkdtempSync(join(tmpdir(), 'vidbee-party-maintenance-'))
   const moves = []
   const destinations = {
-    check: () => Effect.void,
+    check: () => Effect.succeed([]),
     choose: Effect.succeed('/chosen'),
     move: Effect.fnUntraced(function* () {
       const move = { answer: yield* Deferred.make() }
@@ -40,6 +40,7 @@ const fixture = Effect.fnUntraced(function* (ports = () => ({})) {
     nameImages: () => Effect.void
   }
   const host = makePartyHost({
+    logging: Effect,
     userData: root,
     storage: makePartyStorage(root),
     files: { inspect: () => Effect.succeed(null), verify: () => Effect.never, close: Effect.void },
@@ -187,6 +188,8 @@ it.live(
           { timeout: 15_000 }
         )
       )
+    // Only a scan that has read the queue counts as finished.
+    host.ready()
     const { revision } = yield* settled()
     const move = Effect.fnUntraced(function* (cancelled, scope = input.scope) {
       const count = moves.length + 1
@@ -223,7 +226,9 @@ const dialogs = Effect.fnUntraced(function* () {
   const relocate = async () => {}
   const task = () => undefined
   const { root, host } = yield* fixture((directory) => ({
-    destinations: makeMediaDestinations(directory, choose, task, relocate),
+    destinations: makeMediaDestinations(directory, choose, task, relocate, () =>
+      join(directory, 'general')
+    ),
     folders: makePartyFolders({
       root: directory,
       route: { general: () => join(directory, 'general') },
@@ -369,11 +374,11 @@ it.live(
   Effect.fnUntraced(function* () {
     const { root, host } = yield* fixture()
     writeFileSync(join(root, 'parties.db'), 'not a database')
-    expect(yield* Effect.flip(host.recovery('restore'))).toMatchObject({ code: 'recovery' })
+    expect(yield* Effect.flip(host.recovery('restore'))).toMatchObject({ code: 'backup' })
     expect(yield* host.currentStatus(agent)).toMatchObject({
       error: 'unavailable',
       partial: true,
-      recentMaintenance: [{ kind: 'restore', result: 'failed', error: 'recovery' }]
+      recentMaintenance: [{ kind: 'restore', result: 'failed', error: 'backup' }]
     })
     expect(yield* Effect.flip(host.currentStatus(window))).toMatchObject({ code: 'unavailable' })
     // No scan can finish here, so an agent that waits for one must not wait for ever.
@@ -468,6 +473,33 @@ it.live(
     expect(yield* Fiber.join(busy)).toMatchObject({ moved: 1 })
     expect(asked).toEqual([])
     expect(yield* host.moveMedia(input).pipe(Effect.timeout('5 seconds'))).toMatchObject({
+      cancelled: true
+    })
+    expect(asked).toEqual(['dialog'])
+  }, Effect.scoped),
+  30_000
+)
+
+it.live(
+  'reports changed files without a dialog and leaves the next one free',
+  Effect.fnUntraced(function* () {
+    const asked = []
+    let changed = ['item']
+    const { host } = yield* fixture((_, destinations) => ({
+      destinations: {
+        ...destinations,
+        check: () => Effect.succeed(changed),
+        choose: Effect.sync(() => {
+          asked.push('dialog')
+        })
+      }
+    }))
+    const selection = { partyId: input.partyId, scope: { items: [{ id: 'item', version: 1 }] } }
+    expect(yield* host.moveMedia(selection)).toEqual({ moved: 0, cancelled: false, changed })
+    expect(asked).toEqual([])
+    changed = []
+    expect(yield* host.moveMedia(selection).pipe(Effect.timeout('5 seconds'))).toEqual({
+      moved: 0,
       cancelled: true
     })
     expect(asked).toEqual(['dialog'])

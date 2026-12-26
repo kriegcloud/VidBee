@@ -31,7 +31,7 @@ Benjamin confirmed these with the whole design.
 - Dismiss hides a notice until its reason causes another failure. A paused group stays paused, and its header keeps a Resume button.
 - Each group counts its own five failures, also when two groups use one site.
 - A paused group and its notice survive a restart.
-- An automatic download after mapping shows as its new group. If it cannot start, Home shows a notice, one per profile and reason.
+- An automatic download after mapping shows as its new group. If it cannot start, Home shows a notice, one per profile, site and reason.
 - Downloads recognize the VSCO browser check, as profile mapping already does.
 
 ## Rules that follow
@@ -42,7 +42,12 @@ Benjamin confirmed these with the whole design.
 - When a saved profile joins several batches under one header, one notice per reason covers them all. Each batch still counts its own five failures and remembers its own dismissal.
 - A group header offers its retry button only for failures that no open notice covers, and counts only those.
 - New videos of a feed subscription count as single downloads. They do not pause each other and have no notice.
-- Home learns of a mapping run that an agent started once Home or a party page is open.
+- Home learns of a mapping run that an agent started once Home or a party page is open. While a notice about downloads that did not start is open, the window asks on every page, so the red dot goes away once they start.
+- A post header inside a group follows the notices of the group header above it.
+- A download that did not start has one name per profile and category, whichever way the profile was mapped. The next download that starts for it, by hand, after a map, in a mapping run, in a batch from a party page or by an agent, solves its notice. Getting a lost file back does not, because the notice is about posts that were never saved. A post that several of the chosen categories hold is downloaded once and counts for each of them. A run that is cancelled, discarded, retried without success or that only maps leaves the notice. The notice can then be dismissed.
+- The notice names the profile with its site, because one name can be in use on several sites.
+- The mapping queue keeps for each part whether its last downloads started. Home asks for what is new since it last asked, so it does not miss a run that ended while no page showed it.
+- Notices about downloads that did not start survive a restart. A dismissed one stays away until the download fails to start again.
 
 ## Findings
 
@@ -55,4 +60,4 @@ Benjamin confirmed these with the whole design.
 
 - 2026-12-25 — Benjamin settled the notice, the pause rule and the scope of toasts.
 - 2026-12-25 — Benjamin settled the pause causes, Resume, the red dot and the cookie window, then confirmed the whole design.
-- 2026-12-25 — Built. The rules are tested in [failure-pause.test.ts](../../packages/downloader-core/test/failure-pause.test.ts), [failure-pause-driver.test.ts](../../apps/desktop/test/failure-pause-driver.test.ts), [download-notices.spec.ts](../../apps/desktop/test/download-notices.spec.ts), [start-failure-notices.spec.mjs](../../apps/desktop/test/start-failure-notices.spec.mjs) and, with the real list, [renderer-download-notices.spec.ts](../../apps/desktop/test/renderer-download-notices.spec.ts).
+- 2026-12-25 — Built. The rules are tested in [failure-pause.test.ts](../../packages/downloader-core/test/failure-pause.test.ts), [failure-pause-driver.test.ts](../../apps/desktop/test/failure-pause-driver.test.ts), [download-notices.spec.ts](../../apps/desktop/test/download-notices.spec.ts), [start-failures.spec.ts](../../apps/desktop/test/start-failures.spec.ts), [start-failure-notices.spec.mjs](../../apps/desktop/test/start-failure-notices.spec.mjs) and, with the real list, [renderer-download-notices.spec.ts](../../apps/desktop/test/renderer-download-notices.spec.ts).

@@ -34,8 +34,13 @@
     "error": "424 \"Could not reach VidBee Cloud: fetch failed\\nconnect ECONNREFUSED 127.0.0.1:443\"",
     "errorCode": "network",
     "updatedAt": "<timestamp>",
+    "failure": {
+      "cause": "network",
+      "nextStep": "VidBee Cloud was not reached. Run it again in a moment. The user must check the VidBee Cloud sign-in on the Account page of the Desktop settings."
+    },
     "text": "",
     "totalCharacters": 0,
+    "thinkingCharacters": 0,
     "nextOffset": null
   }
 }

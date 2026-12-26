@@ -29,6 +29,8 @@ const POST_STRIP_LIMIT = 6
 interface PostDownloadGroupProps {
   partyShortcut?: React.ReactNode
   expanded: boolean
+  /** Every download under the header above, whose notices stand there. */
+  headerRecords: DownloadRecord[]
   onRetryFailed?: (records: DownloadRecord[]) => void
   onToggle: (event: MouseEvent) => void
   records: DownloadRecord[]
@@ -73,6 +75,7 @@ function PostThumbnail({ record }: { record: DownloadRecord }) {
 export function PostDownloadGroup({
   partyShortcut,
   expanded,
+  headerRecords,
   onRetryFailed,
   onToggle,
   records,
@@ -87,7 +90,8 @@ export function PostDownloadGroup({
   const title = post.postId ? t('playlist.postTitle', { id: post.postId }) : url
   const toggleLabel = expanded ? t('playlist.groupCollapse') : t('playlist.groupExpand')
   // The notices under the header above already retry the rest.
-  const { uncovered } = useGroupNotices(records)
+  const notices = useGroupNotices(summary.failed > 0 ? headerRecords : records)
+  const uncovered = records.filter((record) => notices.uncovered.includes(record))
   const retryLabel = t('playlist.groupRetryFailed', { count: uncovered.length })
   const canOpen = isBrowserOpenableUrl(url)
   const counts: { key: string; label: string; failed?: boolean }[] = [
@@ -177,7 +181,7 @@ export function PostDownloadGroup({
               className="h-6 gap-1 rounded-full px-2 text-xs"
               onClick={(event) => {
                 event.stopPropagation()
-                onRetryFailed([...uncovered])
+                onRetryFailed(uncovered)
               }}
               size="sm"
               title={retryLabel}

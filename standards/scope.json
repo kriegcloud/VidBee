@@ -9690,6 +9690,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/agent-skill-files.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/agent-skill-permissions.spec.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -29977,6 +29984,13 @@
     },
     {
       "file": "scripts/desktop-foundation/scratch-io.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/scratch-io.node.ts",
       "package": "vidbee-workspace",
       "classification": "active",
       "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",

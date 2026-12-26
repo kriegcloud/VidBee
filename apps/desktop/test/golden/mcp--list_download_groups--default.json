@@ -1,0 +1,42 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "items": [],
+              "total": 0,
+              "nextOffset": null,
+              "sites": [
+                {
+                  "key": "example.invalid",
+                  "label": "Example",
+                  "domain": "example.invalid",
+                  "count": 9
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "items": [],
+        "total": 0,
+        "nextOffset": null,
+        "sites": [
+          {
+            "key": "example.invalid",
+            "label": "Example",
+            "domain": "example.invalid",
+            "count": 9
+          }
+        ]
+      }
+    }
+  }
+}

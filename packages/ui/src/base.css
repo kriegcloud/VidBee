@@ -195,6 +195,14 @@
   border: none !important;
 }
 
+/* Sonner's own light text colors stay below the 4.5:1 contrast that small text needs. */
+.toaster[data-sonner-toaster][data-sonner-theme="light"] {
+  --success-text: hsl(140, 100%, 24%);
+  --info-text: hsl(210, 92%, 41%);
+  --warning-text: hsl(31, 92%, 34%);
+  --error-text: hsl(360, 100%, 41%);
+}
+
 /* Fluid Functionalism scroll-fade + overlay scrollbar (fluidfunctionalism.com/docs/scrollbars). */
 @property --sf-start {
   syntax: "<number>";

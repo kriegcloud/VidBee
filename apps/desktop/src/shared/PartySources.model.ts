@@ -147,7 +147,8 @@ export const SourceFile = S.Struct({
 export type SourceFile = typeof SourceFile.Type;
 
 /**
- * Identifies the part of the inventory that failed and supplies a diagnostic reference for that gap.
+ * Identifies the part of the inventory that failed and supplies a diagnostic reference for that gap. An issue that
+ * names an account is a gap of that account. The listing names the saved list that stopped before its end.
  *
  * **Example** (Report a capture manifest that could not be read)
  *
@@ -158,7 +159,7 @@ export type SourceFile = typeof SourceFile.Type;
  *
  * export const warning = Effect.gen(function* () {
  *   const issue = yield* S.decodeEffect(SourceIssue)({ kind: "manifest", reference: "task-17" })
- *   return "Could not read the " + issue.kind + " for " + issue.reference
+ *   return "Could not read the " + issue.kind + " for " + (issue.account?.account ?? issue.reference)
  * })
  * ```
  *
@@ -168,8 +169,13 @@ export type SourceFile = typeof SourceFile.Type;
 export const SourceIssue = S.Struct({
   kind: S.Literals(["inventory", "manifest", "output", "callback", "coverage"]),
   reference: Key,
+  account: S.optionalKey(SourceProfile),
+  listing: S.optionalKey(Key),
 }).pipe(
-  $I.annoteSchema("SourceIssue", { description: "The failed part of a local inventory and its diagnostic reference." })
+  $I.annoteSchema("SourceIssue", {
+    description:
+      "The failed part of a local inventory, its diagnostic reference and the account it belongs to, if known.",
+  })
 );
 /**
  * Decoded diagnostic identifying an inventory gap. See {@link SourceIssue} for the codec and example.

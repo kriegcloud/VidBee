@@ -230,6 +230,7 @@ div:has(> .party-page) {
   min-block-size: var(--party-hit);
   padding: 0.375rem 0.75rem;
   border-radius: 0.5rem;
+  border: 1px solid transparent;
   color: var(--party-dim);
   font-size: 0.8125rem;
   font-weight: 500;
@@ -241,7 +242,10 @@ div:has(> .party-page) {
   color: var(--party-ink);
   background: var(--party-raised);
 }
-.party-segments button[aria-pressed="true"] {
+/* Hovering fills a button too. The line marks the one that is selected. */
+.party-segments button[aria-pressed="true"],
+.party-dialog .party-segments button.inline-flex[aria-pressed="true"] {
+  border-color: currentcolor;
   font-weight: 600;
 }
 .party-segments button:disabled {
@@ -256,6 +260,52 @@ div:has(> .party-page) {
   padding: 0;
   margin: 0;
   list-style: none;
+}
+
+/* Named file counts and unfinished accounts */
+.party-parts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.375rem;
+  min-inline-size: 0;
+  color: var(--party-dim);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.party-parts :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.5rem;
+  color: var(--party-ink);
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--party-control);
+  text-underline-offset: 0.2em;
+}
+.party-parts :is(a, button):hover,
+.party-parts :is(a, button):focus-visible {
+  text-decoration-color: currentcolor;
+}
+.party-gaps,
+.party-start-failures {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-end: 0.875rem;
+}
+.party-gaps ul:not([hidden]) {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.party-gap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  color: var(--party-dim);
 }
 
 /* Directory */
@@ -275,13 +325,16 @@ div:has(> .party-page) {
 .party-directory-toolbar {
   margin-block: 1.25rem 1rem;
 }
+.party-notice:has(+ .party-directory-toolbar) {
+  margin-block: 1.25rem;
+}
 .party-columns,
-.party-entry {
+.party-directory > li {
   display: grid;
-  grid-template-columns: 2.75rem minmax(0, 2fr) minmax(0, 1fr) repeat(
-      2,
-      minmax(5rem, 0.5fr)
-    ) 1rem;
+  grid-template-columns: 2.75rem minmax(0, 2fr) minmax(0, 0.75fr) minmax(
+      5rem,
+      0.5fr
+    ) minmax(11rem, 2fr) 1rem;
   align-items: center;
   padding-inline: 0.75rem;
   gap: 0.75rem;
@@ -296,11 +349,26 @@ div:has(> .party-page) {
 .party-columns > :first-child {
   grid-column: span 2;
 }
+/* The row opens the party. The counts lie over its files column as separate links. */
 .party-entry {
+  display: grid;
+  grid-area: 1 / 1 / 2 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  align-self: stretch;
   padding-block: 0.625rem;
 }
-.party-entry:hover,
-.party-entry:focus-visible {
+.party-entry > svg {
+  grid-column: 6;
+}
+.party-directory .party-parts {
+  z-index: 1;
+  grid-area: 1 / 5;
+  justify-content: flex-end;
+  justify-self: end;
+}
+.party-directory > li:hover,
+.party-directory > li:has(> .party-entry:focus-visible) {
   background: var(--party-step);
 }
 .party-entry-meta {
@@ -391,6 +459,10 @@ div:has(> .party-page) {
   font-size: 1.25rem;
   line-height: 1.3;
 }
+.party-title {
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+}
 .party-heading p {
   margin-block-start: 0.25rem;
 }
@@ -470,7 +542,11 @@ div:has(> .party-page) {
 .party-filters {
   gap: 0.5rem 0.75rem;
 }
+/* Account names have any length. The other choices are a few known words, which stay readable. */
 .party-filters select {
+  max-inline-size: 100%;
+}
+select.party-account-filter {
   max-inline-size: min(100%, 13rem);
 }
 .party-filters > label:not(.party-check) {
@@ -545,6 +621,23 @@ div:has(> .party-page) {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
+}
+.party-tile-poster {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+}
+.party-tile-play {
+  position: absolute;
+  inset-inline-end: 0.375rem;
+  inset-block-end: 0.375rem;
+  padding: 0.25rem;
+  box-sizing: content-box;
+  border-radius: 50%;
+  color: white;
+  background: rgb(0 0 0 / 65%);
+  fill: currentColor;
 }
 .party-tile:hover .party-tile-media,
 .party-tile[aria-pressed="true"] .party-tile-media,
@@ -855,6 +948,10 @@ div:has(> .party-page) {
 .party-notice[role="alert"] {
   border-inline-start: 3px solid var(--party-dim);
 }
+/* Rows of the previous search, filter or page. They stay readable until the new ones arrive. */
+:is(.party-page, .party-dialog) ul[inert] {
+  opacity: 0.55;
+}
 .party-page-footer {
   display: flex;
   justify-content: flex-end;
@@ -867,6 +964,14 @@ div:has(> .party-page) {
 }
 .party-page-footer:empty {
   display: none;
+}
+.party-page-footer + .party-muted {
+  margin-block-start: 0.75rem;
+}
+.party-field-error {
+  color: var(--party-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 .party-index {
   margin-block-start: 1rem;
@@ -923,7 +1028,8 @@ div:has(> .party-page) {
   max-inline-size: min(36rem, calc(100% - 1.5rem));
   padding: var(--party-pad);
   overflow-y: auto;
-  scroll-padding-block: 0.5rem;
+  /* Keep the focused control clear of the title, which can take two lines. */
+  scroll-padding-block: 5rem 0.5rem;
   overscroll-behavior: contain;
   text-align: start;
   border: 1px solid var(--party-line);
@@ -963,17 +1069,29 @@ div:has(> .party-page) {
 .party-dialog[data-nested] {
   border-color: var(--party-control);
 }
+/* The title and the close button stay in view over long content. Without a box of its own the header
+   leaves the title to the dialog, so only the description scrolls away. */
 .party-dialog [data-slot="dialog-header"] {
-  gap: 0.375rem;
-  text-align: start;
-  padding-inline-end: 2.5rem;
+  display: contents;
 }
 .party-dialog [data-slot="dialog-title"] {
+  position: sticky;
+  z-index: 2;
+  grid-area: 1 / 1;
+  inset-block-start: calc(-1 * var(--party-pad));
+  margin: calc(-1 * var(--party-pad)) calc(-1 * var(--party-pad)) -0.5rem;
+  padding-block: var(--party-pad) 0.5rem;
+  padding-inline: var(--party-pad) calc(var(--party-pad) + 2.5rem);
+  max-inline-size: none;
+  background: var(--party-step);
+  text-align: start;
   font-size: 1.125rem;
   line-height: 1.35;
   font-weight: 600;
 }
 .party-dialog [data-slot="dialog-description"] {
+  margin-block-start: -0.625rem;
+  text-align: start;
   color: var(--party-dim);
   font-size: 0.875rem;
   line-height: 1.5;
@@ -981,10 +1099,15 @@ div:has(> .party-page) {
 .party-dialog [data-slot="dialog-close"] {
   display: grid;
   place-items: center;
-  position: absolute;
+  position: sticky;
+  z-index: 2;
+  grid-area: 1 / 1;
+  justify-self: end;
+  align-self: start;
   inset: auto;
-  inset-inline-end: 0.5rem;
-  inset-block-start: 0.5rem;
+  inset-block-start: calc(0.5rem - var(--party-pad));
+  margin-block-start: calc(0.5rem - var(--party-pad));
+  margin-inline-end: calc(0.5rem - var(--party-pad));
   inline-size: var(--party-hit);
   padding: 0;
   opacity: 1;
@@ -1071,8 +1194,7 @@ button.party-link-option {
 .party-settings-list .party-tile-label {
   flex: 1 1 10rem;
 }
-.party-settings-list .party-tile-media,
-.party-evidence-image {
+.party-settings-list .party-tile-media {
   inline-size: 4.25rem;
   block-size: 3rem;
   object-fit: cover;
@@ -1131,20 +1253,74 @@ button.party-link-option {
   border-block-start: 1px solid var(--party-line);
 }
 .party-dialog.party-accounts-dialog {
+  gap: 1.25rem;
   max-inline-size: min(48rem, calc(100% - 1.5rem));
 }
-.party-accounts-dialog [role="checkbox"] {
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+.party-account-blocks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
 }
-.party-accounts-dialog [role="checkbox"] ~ label {
-  min-block-size: var(--party-hit);
+.party-account-blocks > button {
+  justify-self: start;
 }
 .party-accounts-dialog .party-account-list > li {
   min-inline-size: 0;
   padding-block: 1rem;
   border-block-start: 1px solid var(--party-line);
   overflow-wrap: anywhere;
+}
+/* The label fills the row, so a click anywhere in it selects the profile. */
+.party-accounts-dialog .party-account-list > li:has(> .party-account-choice) {
+  padding-block: 0;
+}
+.party-account-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding-block: 1rem;
+}
+.party-account-choice:has(> input:enabled) {
+  cursor: pointer;
+}
+.party-account-choice + button {
+  margin-block: -0.5rem 1rem;
+  margin-inline: 1.75rem 0;
+}
+.party-question,
+.party-question-files:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.party-question {
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--party-line);
+}
+.party-question h4 {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.party-question > button,
+.party-question-files > button {
+  justify-self: start;
+}
+.party-question-pictures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 9rem));
+  gap: 0.5rem;
+}
+.party-question-file {
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+.party-question-file > fieldset {
+  grid-column: 2 / -1;
+}
+.party-question-file > fieldset label {
+  margin-inline-end: 1rem;
 }
 .party-accounts-dialog .party-account-actions {
   display: grid;
@@ -1156,7 +1332,7 @@ button.party-link-option {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: 1rem;
-  padding-block: 1rem;
+  padding-block-start: 1rem;
   border-block-start: 1px solid var(--party-line);
   font-variant-numeric: tabular-nums;
 }
@@ -1172,7 +1348,7 @@ button.party-link-option {
   inline-size: min(44rem, calc(100% - 1.5rem));
   max-inline-size: none;
 }
-.party-social-dialog button[aria-disabled="true"] {
+.party-dialog button[aria-disabled="true"] {
   opacity: 0.52;
   cursor: default;
 }
@@ -1312,7 +1488,7 @@ button.party-link-option {
 .party-dialog.party-curation {
   inline-size: min(76rem, calc(100% - 1.5rem));
   /* Chromium scrolls to the caret. Leave room for the caption and its counter. */
-  scroll-padding-block: 2.75rem 6.5rem;
+  scroll-padding-block: 5rem 6.5rem;
 }
 .party-preflight .party-muted {
   flex: 1 1 14rem;
@@ -1407,7 +1583,8 @@ button.party-link-option {
 }
 .party-discard {
   position: sticky;
-  inset-block-start: 0;
+  /* Below the title, which stays in view too. */
+  inset-block-start: 2rem;
   z-index: 1;
 }
 @media (max-width: 850px) {
@@ -1462,10 +1639,41 @@ button.party-link-option {
   block-size: 0.5rem;
   accent-color: var(--party-good);
 }
+/* Saved, failed and skipped downloads share the filled part, so a failed batch never looks finished. */
+.party-download-card progress {
+  appearance: none;
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+.party-download-card progress::-webkit-progress-bar {
+  background: var(--party-raised);
+}
+.party-download-card progress::-webkit-progress-value {
+  background: linear-gradient(
+    to right,
+    var(--party-good) var(--party-saved),
+    var(--destructive) var(--party-saved) var(--party-failed),
+    var(--party-control) var(--party-failed)
+  );
+}
+.party-download-card progress:dir(rtl)::-webkit-progress-value {
+  background: linear-gradient(
+    to left,
+    var(--party-good) var(--party-saved),
+    var(--destructive) var(--party-saved) var(--party-failed),
+    var(--party-control) var(--party-failed)
+  );
+}
 .party-health-filters {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.5rem;
+  /* Eight columns or a narrow row cut long labels, such as the German ones, inside a word. */
+  overflow-wrap: break-word;
+}
+/* Korean otherwise wraps between any two syllables. */
+.party-health-filters:lang(ko) {
+  word-break: keep-all;
 }
 .party-health-filters button {
   display: grid;
@@ -1545,6 +1753,9 @@ button.party-link-option {
   padding-inline-start: 0.5rem;
   font-weight: 400;
 }
+.party-download-options fieldset > p {
+  margin-block-start: 0.5rem;
+}
 .party-download-options fieldset > div {
   margin-block-start: 0.5rem;
   max-block-size: 11rem;
@@ -1614,12 +1825,10 @@ button.party-link-option {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
-@media (max-width: 66rem) {
-  .party-health-filters {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
 @media (max-width: 48rem) {
+  .party-health-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .party-health-row {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
@@ -1629,9 +1838,6 @@ button.party-link-option {
   }
 }
 @media (max-width: 36rem) {
-  .party-health-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .party-health-filters button {
     display: flex;
     align-items: center;
@@ -1647,6 +1853,12 @@ button.party-link-option {
   }
   .party-download-card [role="status"] .party-download-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 24rem) {
+  .party-health-filters {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1690,10 +1902,19 @@ button.party-link-option {
   .party-columns {
     display: none;
   }
-  .party-entry {
+  .party-directory > li {
     grid-template-columns: 2.75rem minmax(0, 1fr) 1rem;
-    gap: 0.125rem 0.75rem;
+    gap: 0 0.75rem;
     padding-inline: 0;
+  }
+  .party-entry {
+    row-gap: 0.125rem;
+  }
+  .party-directory .party-parts {
+    grid-area: 2 / 2;
+    justify-content: flex-start;
+    justify-self: start;
+    margin-block: -0.375rem 0.625rem;
   }
   .party-entry > .party-cover,
   .party-entry > svg {
@@ -1945,6 +2166,9 @@ button.party-link-option {
   }
 }
 @media (forced-colors: active) {
+  .party-download-card progress {
+    appearance: auto;
+  }
   .party-gallery input.party-file-select {
     appearance: auto;
   }

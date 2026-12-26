@@ -18,7 +18,7 @@ import { scopedLoggers } from '../../utils/logger'
 import { generalFolder } from '../download-facade'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { startedFor } from './DispatchFolders.driver'
-import { partyKey, routes } from './PartyDestinations.driver'
+import { partyFolderIsGone, partyKey, routes } from './PartyDestinations.driver'
 
 export interface PastedLink {
   readonly kind: 'profile' | 'media' | 'collection'
@@ -177,7 +177,7 @@ export const makePartyLinks = (
     partyId: string,
     downloads: () => readonly DownloadRow[],
     added: readonly Added[]
-  ): Promise<Started> => {
+  ): Promise<Started | Skipped> => {
     const current = settings()
     const type = current.oneClickDownloadType
     const folder = routes(root)[partyKey(partyId)]
@@ -192,8 +192,15 @@ export const makePartyLinks = (
       ...(folder ? { [generalFolder]: folder } : {}),
       [startedFor]: partyId
     }
+    // A start would create the folder again, and an unplugged drive would leave the files on another disk.
+    const refused: Skipped | undefined = partyFolderIsGone(root, partyId, current.downloadPath)
+      ? { url, reason: 'folder', message: null }
+      : undefined
     // A post on some sites expands to several downloads.
     if (isPlaylistLikeUrl(url)) {
+      if (refused) {
+        return refused
+      }
       const { groupId, entries } = await engine.startPlaylistDownload(request)
       const ids = entries.map(({ downloadId }) => downloadId)
       // An entry that was already saved or under way keeps its group. Undo must not cancel it.
@@ -209,6 +216,9 @@ export const makePartyLinks = (
     const saved = findSavedPost(downloads(), url, type)
     if (saved) {
       return { started: [], existing: [saved.id] }
+    }
+    if (refused) {
+      return refused
     }
     const id = `download_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
     if (engine.startDownload(id, request)) {

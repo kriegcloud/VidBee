@@ -19,9 +19,11 @@
       "children": [],
       "childrenNextCursor": null,
       "groupKey": "<id:2>",
+      "statusReason": "user",
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": null,
+      "ytDlpCommandNote": "The yt-dlp command of this task was not recorded.",
       "progressFields": [
         "percent",
         "bytesDownloaded",
@@ -47,9 +49,11 @@
       "children": [],
       "childrenNextCursor": null,
       "groupKey": "<id:2>",
+      "statusReason": "user",
       "createdAt": "<timestamp>",
       "updatedAt": "<timestamp>",
       "output": null,
+      "ytDlpCommandNote": "The yt-dlp command of this task was not recorded.",
       "progressFields": [
         "percent",
         "bytesDownloaded",

@@ -22,10 +22,18 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   })
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }))
+// Posters need the desktop bridge, which this screen does not.
+vi.mock('../../src/renderer/src/hooks/use-local-poster.js', () => ({ useLocalPoster: vi.fn() }))
 vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
 
 const scope = { partyId: 'P', accountId: 'A', listing: 'posts' }
-const profile = { ...scope, site: 'instagram', party: 'Taylor', account: 'taylor' }
+const profile = {
+  ...scope,
+  site: 'instagram',
+  party: 'Taylor',
+  account: 'taylor',
+  standing: 'live'
+}
 const counts = {
   present: 20,
   missing: 1,
@@ -153,6 +161,23 @@ it.live('shows the saved count without implying a complete total when coverage i
   })
 )
 
+it.live('never shows more saved files than the total beside them', () =>
+  scenario({}, async () => {
+    calls.health.mockResolvedValueOnce({
+      scan: { phase: 'idle', checked: 0, total: 0, updatedAt: 0, scope: {} },
+      counts,
+      sources: [{ ...profile, counts }],
+      rows: [{ ...row, state: 'present', expected: 0, saved: 1, missing: 0, members: [] }],
+      total: 1
+    })
+    await click('filter-present')
+    await vi.waitFor(() =>
+      expect(get('post').closest('.party-health-row').textContent).toContain('parties.savedFiles')
+    )
+    expect(get('post').closest('.party-health-row').textContent).not.toContain('partyHealth.saved')
+  })
+)
+
 it.live('keeps pagination, state filtering and scan controls scoped to the Party', () =>
   scenario({ partyId: 'P', name: 'Taylor' }, async () => {
     expect(get('party')).toBeNull()
@@ -222,5 +247,47 @@ it.live('discards stale approvals and returns from an account to global health',
     await click('reset')
     await vi.waitFor(() => expect(calls.health).toHaveBeenLastCalledWith({ limit: 25, offset: 0 }))
     expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
+)
+
+it.live('keeps the last report, its range and the focus while another page loads', () =>
+  scenario({ partyId: 'P', name: 'Taylor' }, async () => {
+    const pending = Promise.withResolvers()
+    const answer = calls.health.getMockImplementation()
+    const list = () => get('post')?.closest('ul')
+    const next = button('partyHealth.next')
+    calls.health.mockImplementationOnce(async (input) => {
+      await pending.promise
+      return answer(input)
+    })
+    next.focus()
+    next.click()
+    await vi.waitFor(() => expect(list()?.getAttribute('aria-busy')).toBe('true'))
+    expect(list().inert).toBe(true)
+    expect(document.activeElement).toBe(next)
+    // Old rows never take the new offset, and a second click cannot skip a page.
+    expect(next.getAttribute('aria-disabled')).toBe('true')
+    const reads = calls.health.mock.calls.length
+    next.click()
+    pending.resolve()
+    await vi.waitFor(() => expect(list().inert).toBe(false))
+    expect(calls.health.mock.calls.length).toBe(reads)
+    expect(calls.health).toHaveBeenLastCalledWith({ partyId: 'P', offset: 25, limit: 25 })
+    expect(document.activeElement).toBe(next)
+  })
+)
+
+it.live('reads a running scan again after a failed read', () =>
+  scenario({}, async () => {
+    await click('start')
+    await vi.waitFor(() => expect(get('pause')).toBeTruthy())
+    calls.health.mockRejectedValueOnce({ code: 'unavailable' })
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')).toBeTruthy(), {
+      timeout: 4000
+    })
+    expect(get('post')).toBeTruthy()
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')).toBeNull(), {
+      timeout: 6000
+    })
   })
 )

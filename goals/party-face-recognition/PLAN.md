@@ -16,7 +16,7 @@ The [source map](../../explorations/party-face-recognition/BRIEF.md#map) identif
 
 | # | Work and evidence | Status |
 | --- | --- | --- |
-| 1 | Verify runtime and model rights, local packaging and offline execution. Prepare permitted, labeled reference and evaluation sets, including a lookalike and an unlinked photo. Record the model identity and fixture inventory. | doing [evidence](history/2026-12-25-implementation.md) |
+| 1 | Verify runtime and model rights, local packaging and offline execution. Prepare permitted, labeled reference and evaluation sets, including a lookalike and an unlinked photo. Measure false suggestions and misses, favoring [fewer false matches](../../explorations/party-face-recognition/decisions/2026-12-25-suggestion-precision.md). Record the model identity and fixture inventory. | doing [evidence](history/2026-12-25-implementation.md) |
 | 2 | Define schemas and local service boundaries. Separate face observations, approved examples, suggestions and human verdicts. Connect ingestion to local inference and verify stable item identity across duplicate copies. | doing [evidence](history/2026-12-25-implementation.md) |
 | 3 | Exercise the first slice from a person party. Approve a face in an unlinked photo, find it in a second file, reject a distractor and confirm only the second file. Check library and curation effects against A1. | doing [evidence](history/2026-12-25-implementation.md) |
 | 4 | Add unnamed group review, person creation and linking, batch reference selection, bulk confirmation and correction. Test several people in one file and both last-match outcomes for A2–A3. | doing [evidence](history/2026-12-25-implementation.md) |

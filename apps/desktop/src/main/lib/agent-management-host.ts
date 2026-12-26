@@ -4,8 +4,10 @@ import path from 'node:path'
 import type { SubscriptionUpdateInput } from '@vidbee/subscriptions-core'
 import { normalizeFeedItems, RssParserFeedFetcher } from '@vidbee/subscriptions-core-legacy'
 import {
+  isLibraryTaskKind,
   isMediaTaskKind,
   ListInputSchema,
+  removeSignIns,
   sanitizeOutput,
   type Task,
   type TaskCreationMetadata
@@ -232,6 +234,34 @@ async function renameTaskFile(id: string, name: string): Promise<void> {
   }
 }
 
+/**
+ * Retry like the window. Downloads run with the sign-in, cookies and proxy of the present settings,
+ * and a finished collection gets a new task that fetches what its profile or album has added.
+ */
+async function retryAgentTask(task: Readonly<Task>): Promise<Record<string, unknown>> {
+  const update = task.kind === 'social-media' && task.status === 'completed'
+  if (!(update || ['failed', 'cancelled'].includes(task.status))) {
+    throw new Error(
+      'Only failed or cancelled tasks can be retried, and finished collections updated; scheduled retries already run automatically'
+    )
+  }
+  if (!isLibraryTaskKind(task.kind)) {
+    await getDesktopTaskQueue().retryManual(task.id)
+    return { task: taskSummary(requireTask(task.id)) }
+  }
+  const before = downloadEngine.getActiveDownloads().map((item) => item.id)
+  if (!(await downloadEngine.retryDownload(task.id))) {
+    throw new Error('The task was not retried because its state has changed. Read get_task first.')
+  }
+  if (!update) {
+    return { task: taskSummary(requireTask(task.id)) }
+  }
+  const started = downloadEngine
+    .getActiveDownloads()
+    .find((item) => item.url === task.input.url && !before.includes(item.id))
+  return { task: taskSummary(requireTask(started?.id ?? task.id)), updateOf: task.id }
+}
+
 /** Route common lifecycle actions through the shared queue rather than download-only APIs. */
 export async function manageAgentTask(input: {
   id: string
@@ -257,13 +287,7 @@ export async function manageAgentTask(input: {
       await queue.cancel(input.id)
       break
     case 'retry':
-      if (!['failed', 'cancelled'].includes(task.status)) {
-        throw new Error(
-          'Only failed or cancelled tasks can be retried; scheduled retries already run automatically'
-        )
-      }
-      await queue.retryManual(input.id)
-      break
+      return retryAgentTask(task)
     case 'remove':
       await queue.cancel(input.id)
       await historyManager.removeHistoryItem(input.id)
@@ -401,6 +425,15 @@ async function followedCategories(
   return categories
 }
 
+/**
+ * Whether a subscription already has this address, with a sign-in. Agents read the address without
+ * it, so one that they write back like that is no change and must not remove the sign-in.
+ */
+async function isSavedWithSignIn(id: string, url: string): Promise<boolean> {
+  const { sourceUrl, feedUrl } = await getDesktopSubscriptions().get({ id })
+  return [sourceUrl, feedUrl].some((saved) => saved !== url && removeSignIns(saved) === url)
+}
+
 /** Manage saved feeds only after validating URL changes; preserve omitted configuration fields. */
 export async function manageAgentSubscription(
   input: {
@@ -486,7 +519,10 @@ export async function manageAgentSubscription(
       Object.assign(patch, { [key]: input[key] })
     }
   }
-  const probe = input.url ? await probeSubscription(input.url, signal) : null
+  const probe =
+    input.url && !(id && (await isSavedWithSignIn(id, input.url)))
+      ? await probeSubscription(input.url, signal)
+      : null
   signal?.throwIfAborted()
   const categories = await followedCategories(patch.categories, probe?.resolved, id)
   if (categories) {

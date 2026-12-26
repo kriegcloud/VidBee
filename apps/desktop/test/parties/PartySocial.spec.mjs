@@ -174,6 +174,28 @@ const provenance = (file, post) =>
     post
   )
 
+it.live('tells a second start of the same list from a full queue', () =>
+  Effect.gen(function* () {
+    const { app, publisher } = yield* fixture()
+    const ask = (requestId, listing) =>
+      app.collections.enqueue({ ...publisher, requestId, listings: [listing] })
+    yield* start(app, publisher, 'posts', 'first')
+    expect(yield* Effect.flip(ask('second', 'posts'))).toMatchObject({ code: 'collecting' })
+    for (let row = 1; row < 64; row++) {
+      yield* app.db.exec(
+        `INSERT INTO social_run(id,request_id,account_id,site,handle,url,listing,tool,version,started,status)
+        SELECT id||?,request_id||?,account_id,site,handle,url,'filler'||?,tool,version,started,'queued'
+        FROM social_run WHERE request_id='first'`,
+        row,
+        row,
+        row
+      )
+    }
+    expect(yield* Effect.flip(ask('third', 'followers'))).toMatchObject({ code: 'queueFull' })
+    expect(yield* app.db.number('SELECT count(*) n FROM social_run')).toBe(64)
+  })
+)
+
 it.effect(
   'associates file and post tags in both directions without moving publisher ownership',
   () =>
@@ -326,6 +348,13 @@ for (const order of ['author first', 'author last']) {
           ]) {
             yield* app.db.exec(`DROP TABLE ${table}`)
           }
+          yield* app.db.exec('DROP TABLE account_gap')
+          yield* app.db.exec('DROP TABLE forgotten_file')
+          yield* app.db.exec('DROP INDEX occurrence_gone')
+          yield* app.db.exec('DROP TABLE correction_name')
+          yield* app.db.exec('DROP TABLE correction_post')
+          yield* app.db.exec('ALTER TABLE library DROP COLUMN unattributed')
+          yield* app.db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
           yield* app.db.exec('PRAGMA user_version=5')
           yield* app.db.advance()
         })

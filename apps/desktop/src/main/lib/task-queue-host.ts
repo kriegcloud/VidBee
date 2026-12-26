@@ -1,7 +1,14 @@
+import type { OnlyFansDownload } from '@vidbee/downloader-core/onlyfans-profile'
 import { browserDownloadKey, instagramDownloadKey } from './legacy/DownloadReconciliation.driver'
-import { recoverSavedDownload, savedDownloadIsMissing } from './legacy/DownloadReconciliation.entry'
+import {
+  recoverSavedDownload,
+  restoreOnlyFansFile,
+  savedDownloadIsMissing,
+  verifyOnlyFansFiles
+} from './legacy/DownloadReconciliation.entry'
 import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
 import { announceBrowserMaps, announceInstagramMaps } from './legacy/MappingEnds.driver'
+import { makeOnlyFansRecovery } from './legacy/OnlyFansRecovery.driver'
 import { stopRemoteCaptionLifetime } from './legacy/RemoteCaptionLifetime.entry'
 /**
  * Desktop host for @vidbee/task-queue-legacy (NEX-131, A1 artifact).
@@ -75,9 +82,9 @@ import { ffmpegManager } from './ffmpeg-manager'
 import { galleryDlManager } from './gallery-dl-manager'
 import { DesktopAsrModelExecutor } from './legacy/AsrModelExecutor.entry'
 import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
-import { noteDispatch } from './legacy/DispatchFolders.driver'
+import { runInFolder } from './legacy/DispatchFolders.driver'
 import { prepareVideoPublication } from './legacy/PartyCollection.driver'
-import { routePartyTask } from './legacy/PartyDestinations.driver'
+import { goneTaskFolder, routePartyTask } from './legacy/PartyDestinations.driver'
 import { partyRouteHost } from './legacy/PartyRoutes.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
 import { announceAccountPicture } from './parties/AccountPictures'
@@ -87,6 +94,7 @@ import {
   offerGalleryMembers
 } from './parties/GalleryReports'
 import { validateGalleryPaths } from './parties/PartyFilesNode'
+import { withPartyHost } from './parties/PartyHost.entry'
 import { setDesktopTaskQueueRef } from './queue-ref'
 import { resumeOptions } from './retry-options'
 import { SubtitleDownloadExecutor } from './subtitle-download-executor'
@@ -104,19 +112,19 @@ import { ytdlpManager } from './ytdlp-manager'
 
 const LEGACY_TASK_QUEUE_DB_NAME = 'task-queue.db'
 
-const routeToFolder = (context: Parameters<Executor['run']>[0]) =>
-  routePartyTask(app.getPath('userData'), context, partyRouteHost(resolveDesktopDownloadDir))
+type RunContext = Parameters<Executor['run']>[0]
+const routeHost = () => partyRouteHost(resolveDesktopDownloadDir)
+const routeToFolder = (context: RunContext) =>
+  routePartyTask(app.getPath('userData'), context, routeHost())
+const goneFolder = (routed: RunContext) =>
+  goneTaskFolder(app.getPath('userData'), routed, routeHost())
 
 /** The input that a dispatch of this task uses. Its folder can differ from the saved one. */
 export const dispatchInput = (task: Pick<Task, 'id' | 'input'>): Task['input'] =>
   routeToFolder({ taskId: task.id, attemptId: '', attemptNumber: 0, input: task.input }).input
 
-const observeDesktopGallery = (executor: Executor): Executor => {
-  const observed = observeGallery(executor)
-  return {
-    run: (context, events) => observed.run(noteDispatch(context, routeToFolder(context)), events)
-  }
-}
+const observeDesktopGallery = (executor: Executor): Executor =>
+  runInFolder(observeGallery(executor), routeToFolder, goneFolder)
 
 const observeGallery = observeGalleryDispatches({
   queue: () => getDesktopTaskQueue(),
@@ -164,6 +172,10 @@ const resolveFfmpegLocation = (): string | undefined => {
 
 let taskQueueInstance: TaskQueueAPI | null = null
 let started = false
+
+/** Whether the queue has recovered its saved tasks. The queue reference exists before that. */
+export const isDesktopTaskQueueReady = (): boolean =>
+  downloadsActivation ? downloadsActivation.queue.retained.started() : started
 let starting: Promise<void> | undefined
 let selectedStart: Promise<void> | undefined
 let enteringSelectedStart = false
@@ -241,13 +253,50 @@ export const getDesktopFanslyProfiles = (): FanslyProfiles => {
 }
 
 let onlyFansProfiles: OnlyFansProfiles | null = null
+let recovery: ReturnType<typeof makeOnlyFansRecovery> | undefined
+
+/** The single-source checker and Map all share the admissions of explicit selections. */
+export const getDesktopOnlyFansRecovery = () => {
+  recovery ??= makeOnlyFansRecovery({
+    closing: () => queueQuitting,
+    items: (url) => getDesktopOnlyFansProfiles().historicalProfile(url).items,
+    lastResponseAt: (url) => getDesktopOnlyFansProfiles().lastResponseAt(url),
+    mapping: () => getDesktopOnlyFansProfiles().isMapping(),
+    directory: resolveDesktopDownloadDir,
+    verify: verifyOnlyFansFiles,
+    restore: (url, id, directory) =>
+      restoreOnlyFansFile(
+        url,
+        id,
+        directory,
+        () =>
+          !(queueQuitting || getDesktopOnlyFansProfiles().isMapping()) &&
+          getDesktopOnlyFansProfiles()
+            .historicalProfile(url)
+            .items.some((item) => item.id === id && item.state === 'available')
+      ),
+    enqueue: (input) => getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input),
+    // Home drops its notice that the downloads of this map did not start.
+    started: (url) =>
+      Effect.runFork(
+        withPartyHost((host) =>
+          host.downloadsStarted([{ site: 'onlyfans', profile: url, listing: 'profile' }])
+        ).pipe(Effect.ignore)
+      )
+  })
+  return recovery
+}
+
 export const getDesktopOnlyFansProfiles = (): OnlyFansProfiles => {
   onlyFansProfiles ??= announceBrowserMaps(
     new OnlyFansProfiles(
       path.join(app.getPath('userData'), 'onlyfans-profiles'),
       resolveDesktopDownloadDir,
       undefined,
-      browserRecovery
+      {
+        ...browserRecovery,
+        enqueueNew: (input: OnlyFansDownload) => getDesktopOnlyFansRecovery().automatic(input)
+      }
     )
   )
   return onlyFansProfiles

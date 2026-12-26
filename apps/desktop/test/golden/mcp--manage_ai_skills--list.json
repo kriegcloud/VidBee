@@ -1,0 +1,192 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "skills": [
+                {
+                  "name": "overview",
+                  "description": "Create a transcript overview with timestamped chapters and key quotes. Use to understand a recording or find a topic to revisit.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": true
+                },
+                {
+                  "name": "bullet-points",
+                  "description": "Summarize a transcript as concise bullet points grouped by topic. Use for a quick recap of a video, podcast or meeting.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": false
+                },
+                {
+                  "name": "create-mindmap",
+                  "description": "Organize transcript topics and their relationships into a Mermaid mind map. Use to visualize the structure of a recording.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": true
+                },
+                {
+                  "name": "extract-statistics",
+                  "description": "Extract numbers, dates, percentages and amounts with their context. Use to review quantitative claims in a transcript.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": false
+                },
+                {
+                  "name": "generate-faq",
+                  "description": "Turn a transcript into a structured FAQ with concise, source-grounded answers. Use to create a reusable reference from a recording.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": true
+                },
+                {
+                  "name": "improve-grammar",
+                  "description": "Correct transcript grammar, spelling and punctuation while preserving speakers and meaning. Use to prepare readable transcripts.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": false
+                },
+                {
+                  "name": "paraphrase-content",
+                  "description": "Rephrase a transcript in clear, natural language without adding claims. Use to improve wording while preserving the source meaning.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": false
+                },
+                {
+                  "name": "translate",
+                  "description": "Translate video subtitles with topic context, terminology, faithful review and language-aware subtitle length constraints, then save a complete timed language track. Use for subtitle translation.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": false
+                },
+                {
+                  "name": "article-rewrite",
+                  "description": "Rewrite source material as a complete article, adding relevant video stills when available. Use to turn a recording into publishable prose.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": false
+                },
+                {
+                  "name": "faq",
+                  "description": "Build a FAQ from the current video, reading relevant transcript passages as needed. Use to create source-grounded Q&A about the active video.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": false
+                },
+                {
+                  "name": "diagnose-task",
+                  "description": "Investigate failed or stalled tasks using their status, errors and logs. Use to recommend recovery steps or prepare feedback for a suspected VidBee defect.",
+                  "builtIn": true,
+                  "autoRun": false,
+                  "showInSidebar": false
+                },
+                {
+                  "name": "golden-summary",
+                  "description": "Summarize synthetic field notes.",
+                  "builtIn": false,
+                  "autoRun": false,
+                  "showInSidebar": true
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "skills": [
+          {
+            "name": "overview",
+            "description": "Create a transcript overview with timestamped chapters and key quotes. Use to understand a recording or find a topic to revisit.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": true
+          },
+          {
+            "name": "bullet-points",
+            "description": "Summarize a transcript as concise bullet points grouped by topic. Use for a quick recap of a video, podcast or meeting.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": false
+          },
+          {
+            "name": "create-mindmap",
+            "description": "Organize transcript topics and their relationships into a Mermaid mind map. Use to visualize the structure of a recording.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": true
+          },
+          {
+            "name": "extract-statistics",
+            "description": "Extract numbers, dates, percentages and amounts with their context. Use to review quantitative claims in a transcript.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": false
+          },
+          {
+            "name": "generate-faq",
+            "description": "Turn a transcript into a structured FAQ with concise, source-grounded answers. Use to create a reusable reference from a recording.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": true
+          },
+          {
+            "name": "improve-grammar",
+            "description": "Correct transcript grammar, spelling and punctuation while preserving speakers and meaning. Use to prepare readable transcripts.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": false
+          },
+          {
+            "name": "paraphrase-content",
+            "description": "Rephrase a transcript in clear, natural language without adding claims. Use to improve wording while preserving the source meaning.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": false
+          },
+          {
+            "name": "translate",
+            "description": "Translate video subtitles with topic context, terminology, faithful review and language-aware subtitle length constraints, then save a complete timed language track. Use for subtitle translation.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": false
+          },
+          {
+            "name": "article-rewrite",
+            "description": "Rewrite source material as a complete article, adding relevant video stills when available. Use to turn a recording into publishable prose.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": false
+          },
+          {
+            "name": "faq",
+            "description": "Build a FAQ from the current video, reading relevant transcript passages as needed. Use to create source-grounded Q&A about the active video.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": false
+          },
+          {
+            "name": "diagnose-task",
+            "description": "Investigate failed or stalled tasks using their status, errors and logs. Use to recommend recovery steps or prepare feedback for a suspected VidBee defect.",
+            "builtIn": true,
+            "autoRun": false,
+            "showInSidebar": false
+          },
+          {
+            "name": "golden-summary",
+            "description": "Summarize synthetic field notes.",
+            "builtIn": false,
+            "autoRun": false,
+            "showInSidebar": true
+          }
+        ]
+      }
+    }
+  }
+}

@@ -11,13 +11,16 @@ const { partyId } = requests.Folders.fields
 /** Why the folder of one account can be refused. A folder is kept per site and name, not per account. */
 export const sharedName =
   'An account of another party has the same name on this site, so the folder would apply to both.'
+/** Only the name an account has now decides where files go, so a retired account counts as missing here. */
+export const formerName =
+  'An id is out of date, or accountId is not linked to this party, or it is a former name (standing=historical in list_party_profiles). Restore a former name first with preview_party_accounts action=restore and apply_party_accounts.'
 /** SetFolder is a union; MCP needs an object root, so both actions share one struct. */
 const folderInput = S.Struct({
   partyId,
   accountId: S.optionalKey(
     partyId.annotate({
       description:
-        'A linked account of the party, from list_party_profiles. Changes the folder of this account instead of the folder of the party.'
+        'A live linked account of the party, from list_party_profiles. Changes the folder of this account instead of the folder of the party.'
     })
   ),
   action: S.Literals(['set', 'clear']),
@@ -75,11 +78,11 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
     defineMcpSchemaTool(
       'set_party_folder',
       [
-        'Set or clear the folder for new downloads of a party (partyId from find_parties), or of one linked account with accountId (from list_party_profiles).',
-        'A party folder takes the place of the general download folder and keeps the usual subfolders of each site. An account folder always wins and receives the files directly; its change is refused while another party has an account with the same name on that site. A missing folder is created. The window asks with a folder dialog; here directory replaces it.',
+        'Set or clear the folder for new downloads of a party (partyId from find_parties), or of one live linked account with accountId (from list_party_profiles; a former name with standing=historical is refused until it is restored).',
+        'A party folder takes the place of the general download folder and keeps the usual subfolders of each site. An account folder always wins and receives the files directly; its change is refused while another party has an account with the same name on that site. A missing folder is created, except one that the library already used, because its drive may be disconnected. The window asks with a folder dialog; here directory replaces it.',
         "The folder applies to every download of the party's linked accounts that starts from now on, queued ones and retries included. A download that was given a folder of its own keeps it only outside the general folder; a folder inside the general folder moves below the party folder.",
         'A single post link counts only if its address names a linked account, or if a finished mapping of that account lists the post and the party library was opened since VidBeep started, which this call does. For any other link use add_party_links.',
-        'moveExisting=true also moves the saved files and can take a while. The result counts moved files, incomplete ones that failed and are still where they were, and kept ones that stay on purpose: those in a folder that someone chose outside the general folder, or in the care of an account or another party with a folder of its own. If the call times out, read recentMaintenance in get_party_status before you repeat it.',
+        'moveExisting=true also moves the saved files and can take a while. The result counts moved files, incomplete ones that failed and are still where they were (left names up to five of them), and kept ones that stay on purpose: those in a folder that someone chose outside the general folder, or in the care of an account or another party with a folder of its own. If the call times out, read recentMaintenance in get_party_status before you repeat it.',
         'clear returns to the folder that applied before and moves nothing. Check the result with get_party_folders.'
       ].join(' '),
       folderInput,
@@ -95,7 +98,8 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
             .pipe(Effect.provideService(PartyChosenPath, Option.fromUndefinedOr(directory))),
           signal,
           {
-            claimed: `${sharedName} Nothing was changed. The folder of the whole party does not replace it: while both parties hold the name, a download that names this account follows neither party's folder. Only downloads started from the party follow its folder, unless the account has one already. To free the name, join the two accounts or unlink one of them with preview_party_accounts.`
+            claimed: `${sharedName} Nothing was changed. The folder of the whole party does not replace it: while both parties hold the name, a download that names this account follows neither party's folder. Only downloads started from the party follow its folder, unless the account has one already. To free the name, join the two accounts or unlink one of them with preview_party_accounts.`,
+            missing: `${formerName} Nothing was changed.`
           }
         )
     ),
@@ -106,7 +110,7 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
         'started lists the ids of new downloads and existing the ones that were already saved or under way. Follow them with get_task: status=starting means that the page is still being read, and the id appears in list_tasks after that; status=failed says why it never got that far. "Task not found" means that the download was removed, or that VidBeep restarted before it began; add the link again.',
         'link counts the downloads that are linked now (linked), that are linked when they finish (waiting) and that no longer exist (missing). link.already lists the ones that this party had before, and link.restored the files that were unlinked before and are back.',
         'unlinked appears only when the library refused a link: its code says why and its taskIds are downloads that the party does not have, although started or existing names them. Nothing after them was started. Link them with link_party_media, or stop the started ones with cancel_download.',
-        'A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post. reason=failed could not be started; message says why when the app knows.',
+        'A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post. reason=folder means that the folder of the party is missing, for example because its drive is not connected: nothing was started for this link. Ask the user to connect the drive, or set another folder with set_party_folder, then add the link again. reason=failed could not be started; message says why when the app knows.',
         'To undo, stop the started ids with cancel_download and unlink started and existing ids with link_party_media linked=false, except those in link.already, then call unlink_party_item for each row of link.restored. If the call is interrupted, downloads that had begun stay linked; the same links then return them as existing.'
       ].join(' '),
       linksInput,

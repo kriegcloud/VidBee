@@ -9,7 +9,7 @@ import {
 import { type QualityWarning, qualityWarnings } from '../../../../shared/PartyCurationRules.model'
 import { Button } from '../../components/ui/button'
 import { partyClient } from '../../runtime/PartyClient.entry'
-import { failureCode } from './PartyQueries'
+import { failureCode, libraryChanged } from './PartyQueries'
 import { PartyError } from './PartyUI'
 
 type Row = Dashboard['rows'][number]
@@ -81,7 +81,11 @@ export function PartyQualityPreflight({
         if (controller.signal.aborted) {
           return
         }
-        if (failureCode(reason) === 'changed') {
+        const stop = failureCode(reason) === 'changed' && (await libraryChanged(data))
+        if (controller.signal.aborted) {
+          return
+        }
+        if (stop) {
           active.current = null
           setProgress(undefined)
           setChanged(true)
@@ -124,7 +128,7 @@ export function PartyQualityPreflight({
         )}
         <span className="party-muted">{t('curation.preflightHint')}</span>
       </div>
-      {changed && <PartyError code="changed" />}
+      {changed && <PartyError code="changed" message={t('curation.libraryChanged')} />}
       {progress !== undefined && (
         <div role="status">
           {t('curation.preflightProgress', { done: progress, total: data.rows.length })}

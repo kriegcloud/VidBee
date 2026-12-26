@@ -1,8 +1,10 @@
 import { join } from 'node:path'
 import * as Effect from 'effect/Effect'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Option from 'effect/Option'
 import { app, dialog, webContents } from 'electron'
 import { PartyFailure } from '../../../shared/Parties.model'
+import { DesktopMainLoggerLive } from '../../logging/DesktopLogger.layer'
 import { settingsManager } from '../../settings.compatibility'
 import { resolveBundledResourcesPath } from '../bundled-resources-path'
 import { toSharedSettings } from '../command-utils'
@@ -21,6 +23,7 @@ import { getDesktopTaskQueueRef } from '../queue-ref'
 import { resolveDesktopDownloadDir } from '../task-queue-host'
 import { thumbnailCache } from '../thumbnail-cache'
 import { ytdlpManager } from '../ytdlp-manager'
+import { recordDesktopEvent } from './DesktopEventLog.entry'
 import {
   previewSavedDownload,
   reconcileSavedDownloads,
@@ -30,6 +33,7 @@ import { makePartyChanges } from './PartyChanges.driver'
 import { readCollection } from './PartyCollection.driver'
 import { makeCuration } from './PartyCuration.driver'
 import {
+  goneAccountFolder,
   makeFileMover,
   makeMediaDestinations,
   partyDestination,
@@ -83,6 +87,18 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
     choose: chooseFolder,
     mover: makeFileMover(task, relocate)
   })
+  const mapQueue = makePartyMapQueue({
+    ...makeMapQueuePort({
+      accounts: linkedMapAccounts,
+      canMap: canMapProfile,
+      closing,
+      engine: downloadEngine,
+      file: join(userData, 'map-queue.json'),
+      history: () => historyManager.getHistory()
+    }),
+    changed: ({ runId, partyId, phase, problem, errorCount }) =>
+      recordDesktopEvent({ kind: 'mapRunChanged', runId, partyId, phase, problem, errorCount })
+  })
   return {
     userData,
     faces: makeFaceDriver(
@@ -97,7 +113,8 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
           .list({ status: 'running', limit: 100, cursor: null })
           .tasks.some((row) => row.kind === 'transcription')
     ),
-    downloads: makePartyDownloads(userData),
+    logging: ManagedRuntime.make(DesktopMainLoggerLive),
+    downloads: { ...makePartyDownloads(userData), started: mapQueue.started },
     portraits,
     pictures: makeAccountPictures(portraits, thumbnailCache),
     curation: makeCuration(
@@ -108,7 +125,13 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
         return choice.canceled ? undefined : choice.filePath
       }
     ),
-    destinations: makeMediaDestinations(userData, chooseFolder, task, relocate),
+    destinations: makeMediaDestinations(
+      userData,
+      chooseFolder,
+      task,
+      relocate,
+      resolveDesktopDownloadDir
+    ),
     folders: {
       ...folders,
       refresh: (db) => {
@@ -126,17 +149,14 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
       group: (id) => task(id)?.input.playlistId
     }),
     storage,
-    mapQueue: makePartyMapQueue(
-      makeMapQueuePort({
-        accounts: linkedMapAccounts,
-        canMap: canMapProfile,
-        closing,
-        engine: downloadEngine,
-        file: join(userData, 'map-queue.json'),
-        history: () => historyManager.getHistory()
-      })
-    ),
-    observeMaps: observeMappingEnds,
+    record: recordDesktopEvent,
+    mapQueue,
+    // The mappers know one listener only, so agents hear of a saved map together with the library.
+    observeMaps: (listener) =>
+      observeMappingEnds(() => {
+        recordDesktopEvent({ kind: 'mapsChanged' })
+        listener()
+      }),
     collection: {
       read: (job) =>
         readCollection(job, () => {
@@ -150,6 +170,10 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
           if (job.listing === 'reels' && !browser && cookies) {
             throw PartyFailure.make({ code: 'unavailable' })
           }
+          const general = settings.downloadPath?.trim() || app.getPath('downloads')
+          if (goneAccountFolder(userData, job.url, general) !== undefined) {
+            throw PartyFailure.make({ code: 'folder' })
+          }
           return {
             program:
               process.env.VIDBEE_COLLECTION_PYTHON?.trim() ||
@@ -161,11 +185,7 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
             ),
             destination:
               profileDestination(userData, job.url) ??
-              join(
-                partyDestination(userData, job.url) ??
-                  (settings.downloadPath?.trim() || app.getPath('downloads')),
-                'VidBeep Parties'
-              ),
+              join(partyDestination(userData, job.url) ?? general, 'VidBeep Parties'),
             ...(job.listing === 'reels'
               ? { video: ytdlpManager.getPath() }
               : job.listing === 'comments'

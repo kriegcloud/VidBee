@@ -7,7 +7,7 @@
         "text": {
           "$jsonText": {
             "result": {
-              "path": "<run>/files/Exports/subtitled-<id:1>.mp4",
+              "path": "<run>/files/Exports/Golden completed field notes burned via VidBeep-<id:1>.mp4",
               "status": "saved"
             }
           }
@@ -16,7 +16,7 @@
     ],
     "structuredContent": {
       "result": {
-        "path": "<run>/files/Exports/subtitled-<id:1>.mp4",
+        "path": "<run>/files/Exports/Golden completed field notes burned via VidBeep-<id:1>.mp4",
         "status": "saved"
       }
     }

@@ -11,7 +11,7 @@
               "total": 0,
               "next": null,
               "revision": 3,
-              "partial": true
+              "partial": false
             }
           }
         }
@@ -23,7 +23,7 @@
         "total": 0,
         "next": null,
         "revision": 3,
-        "partial": true
+        "partial": false
       }
     }
   }

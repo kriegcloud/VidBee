@@ -7,7 +7,7 @@ import type { AiProviderPresetId } from '../../shared/ai-types'
 import { scopedLoggers } from '../utils/logger'
 import type { CatalogModelOption } from './ai-model'
 import { aiStore } from './ai-store'
-import { readCliProxyToken } from './cliproxy'
+import { hideApiKey, readCliProxyToken } from './cliproxy'
 
 const log = scopedLoggers.ai
 const REMOTE_MODELS_TIMEOUT_MS = 15_000
@@ -40,28 +40,37 @@ const defaultResolveApiKey = (input: AiRemoteModelsInput): string => {
   return input.id ? aiStore.getProviderSecret(input.id) : ''
 }
 
+/** The models of a provider, or the reason why its list could not be read. */
+export interface RemoteModelList {
+  error: string | null
+  models: CatalogModelOption[]
+}
+
 /**
  * Ask the provider for the models this key can use.
  *
  * OpenAI-compatible endpoints expose GET /models. Anthropic uses the same path
- * on /v1 with x-api-key. Failures return an empty list so the catalog remains.
+ * on /v1 with x-api-key.
  *
  * @param input Dialog credentials.
  * @param deps Optional fetch and key resolver for tests.
  */
-export async function listRemoteProviderModels(
+export async function fetchRemoteProviderModels(
   input: AiRemoteModelsInput,
   deps: Partial<ListRemoteModelsDeps> = {}
-): Promise<CatalogModelOption[]> {
+): Promise<RemoteModelList> {
   const fetchImpl = deps.fetch ?? fetch
   const resolveApiKey = deps.resolveApiKey ?? defaultResolveApiKey
   const baseUrl = resolveAiProviderBaseUrl(input.presetId, input.baseUrl)
   if (!baseUrl) {
-    return []
+    return { error: 'Base URL is required', models: [] }
   }
   const apiKey = resolveApiKey(input)
   if (aiProviderNeedsApiKey(input.presetId) && !apiKey) {
-    return []
+    return {
+      error: 'No key is saved for this provider. The user must enter it in Desktop Settings.',
+      models: []
+    }
   }
   const url = modelsUrl(input.presetId, baseUrl)
   try {
@@ -71,20 +80,31 @@ export async function listRemoteProviderModels(
     })
     if (!response.ok) {
       log.warn('ai remote models failed', { presetId: input.presetId, status: response.status })
-      return []
+      return { error: `The provider answered with status ${response.status}`, models: [] }
     }
-    const options = parseRemoteModelOptions(await response.json()).filter(
+    const models = parseRemoteModelOptions(await response.json()).filter(
       (option) => !isAiProviderModelBlocked(input.presetId, option.value)
     )
-    log.info('ai remote models loaded', { presetId: input.presetId, count: options.length })
-    return options
+    log.info('ai remote models loaded', { presetId: input.presetId, count: models.length })
+    return { error: null, models }
   } catch (error) {
-    log.warn('ai remote models failed', {
-      presetId: input.presetId,
-      error: error instanceof Error ? error.message : 'unknown'
-    })
-    return []
+    const message = hideApiKey(error instanceof Error ? error.message : 'unknown', apiKey)
+    log.warn('ai remote models failed', { presetId: input.presetId, error: message })
+    return { error: message, models: [] }
   }
+}
+
+/**
+ * The model list for the dialog. Failures return an empty list so the catalog remains.
+ *
+ * @param input Dialog credentials.
+ * @param deps Optional fetch and key resolver for tests.
+ */
+export async function listRemoteProviderModels(
+  input: AiRemoteModelsInput,
+  deps: Partial<ListRemoteModelsDeps> = {}
+): Promise<CatalogModelOption[]> {
+  return (await fetchRemoteProviderModels(input, deps)).models
 }
 
 /**

@@ -15,10 +15,17 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
     'Parties.PreviewCrop': calls.preview
   })
 }))
+// Posters need the desktop bridge, which this screen does not.
+vi.mock('../../src/renderer/src/hooks/use-local-poster.js', () => ({ useLocalPoster: vi.fn() }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, values) =>
-      key === 'curation.saveFailed' ? `${values.saved} → ${values.attempted}` : key
+    i18n: { language: 'de' },
+    t: (key, values) => {
+      if (key === 'curation.saveFailed') {
+        return `${values.saved} → ${values.attempted}`
+      }
+      return key === 'curation.savedNow' ? `${key} ${values.value}` : key
+    }
   })
 }))
 
@@ -128,6 +135,7 @@ it.live(
         yield* until(() => expect(button('export').disabled).toBe(false))
         button('export').click()
         yield* until(() => expect(document.body.textContent).toContain('/fixture/pair'))
+        expect(document.body.textContent).toContain(new Date(1).toLocaleString('de'))
         expect(calls.curate).toHaveBeenLastCalledWith({
           action: 'publish',
           partyId: 'P',
@@ -266,6 +274,158 @@ it.live(
         expect(picker().disabled).toBe(false)
         expect(retry()).toBeUndefined()
         expect(calls.curate).toHaveBeenCalledTimes(5)
+
+        // A long text stays in the field. Saving waits until it fits.
+        const field = session()
+        change(field, 'x'.repeat(161))
+        yield* until(() => expect(field.getAttribute('aria-invalid')).toBe('true'))
+        expect(field.value).toHaveLength(161)
+        const problem = document.getElementById(field.getAttribute('aria-describedby'))
+        expect(problem.textContent).toBe('parties.tooLong')
+        for (const key of ['review', 'skip', 'evaluate', 'train']) {
+          expect(button(key).disabled).toBe(true)
+        }
+        expect(
+          document.getElementById(button('train').getAttribute('aria-describedby')).textContent
+        ).toBe('curation.shorten')
+        change(field, 'x'.repeat(160))
+        yield* until(() => expect(button('train').disabled).toBe(false))
+        expect(field.getAttribute('aria-invalid')).toBe('false')
+        change(captions()[0], 'x'.repeat(4097))
+        yield* until(() => expect(button('train').disabled).toBe(true))
+        expect(captions()[0].value).toHaveLength(4097)
+      })
+    ),
+  20_000
+)
+
+it.live(
+  'recovers from a save conflict without losing typed text or hiding the other edit',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const host = document.createElement('div')
+        document.body.append(host)
+        const root = createRoot(host)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            root.unmount()
+            host.remove()
+          })
+        )
+        const rendered = {
+          width: 1024,
+          height: 1024,
+          sha256: '1'.repeat(64),
+          detail: 8,
+          light: 120
+        }
+        const edit = {
+          itemId: 'A',
+          crop: wholeImage,
+          decision: 'review',
+          session: 'initial',
+          angle: 'front',
+          outfit: 'blue',
+          framing: 'portrait',
+          notes: '',
+          h3: 'abc photo',
+          krea: 'abc, photo'
+        }
+        const image = { ...row('A', false, false), assessment: { edit, rendered } }
+        let server = {
+          partyId: 'P',
+          draftVersion: 1,
+          revision: 1,
+          generation: 0,
+          rows: [image, row('B', false, false)],
+          issues: ['empty'],
+          trigger: 'abc',
+          use: 'test',
+          history: [],
+          confirmed: false
+        }
+        const write = (values) => {
+          const [first, ...others] = server.rows
+          const assessment = { rendered, edit: { ...first.assessment.edit, ...values } }
+          server = {
+            ...server,
+            draftVersion: server.draftVersion + 1,
+            rows: [{ ...first, assessment }, ...others]
+          }
+        }
+        calls.preview
+          .mockReset()
+          .mockResolvedValue({ image: 'data:image/png;base64,AA==', rendered })
+        calls.curate.mockReset().mockImplementation(async (request) => {
+          if (request.action === 'save') {
+            if (request.draftVersion !== server.draftVersion) {
+              throw Object.assign(new Error('conflict'), { code: 'conflict' })
+            }
+            write(request.edit)
+          }
+          return server
+        })
+        const saves = () =>
+          calls.curate.mock.calls.flatMap(([r]) => (r.action === 'save' ? [r] : []))
+        const retry = () =>
+          [...document.querySelectorAll('button')].find((b) => b.textContent === 'parties.retry')
+        const caption = () => document.querySelector('textarea')
+        const session = () => document.querySelector('input[value="park"]')
+        root.render(createElement(PartyCuration, { partyId: 'P', name: 'Fixture', revision: 1 }))
+        yield* until(() => expect(button('title')).toBeDefined())
+        button('title').click()
+        yield* until(() => expect(button('train')?.disabled).toBe(false))
+
+        // An agent saves this image while a person types.
+        write({ decision: 'evaluate', session: 'park', h3: 'abc agent' })
+        change(caption(), 'abc typed')
+        button('train').click()
+        yield* until(() => expect(document.body.textContent).toContain('parties.error_conflict'))
+        yield* until(() => expect(document.querySelector('fieldset').disabled).toBe(false))
+        expect(caption().value).toBe('abc typed')
+        expect(
+          document.getElementById(caption().getAttribute('aria-describedby')).textContent
+        ).toBe('curation.savedNow abc agent')
+        expect(session()).toBeTruthy()
+        expect(retry().closest('[role="alert"]').textContent).toContain(
+          'curation.decision.evaluate → curation.decision.train'
+        )
+        expect(saves()).toHaveLength(1)
+        retry().click()
+        yield* until(() => expect(retry()).toBeUndefined())
+        expect(saves()).toHaveLength(2)
+        expect(saves()[1]).toMatchObject({
+          draftVersion: 2,
+          edit: { decision: 'train', session: 'park', h3: 'abc typed' }
+        })
+        expect(document.body.textContent).not.toContain('curation.savedNow')
+
+        write({ h3: 'abc agent again' })
+        yield* until(() => expect(button('review').disabled).toBe(false))
+        change(caption(), 'abc dropped')
+        button('review').click()
+        yield* until(() => expect(retry()).toBeDefined())
+        yield* until(() => expect(document.querySelector('fieldset').disabled).toBe(false))
+        button('discard').click()
+        yield* until(() => expect(caption().value).toBe('abc agent again'))
+        yield* until(() => expect(button('review').disabled).toBe(false))
+        button('review').click()
+        yield* until(() => expect(server.draftVersion).toBe(5))
+        yield* until(() => expect(button('discard')).toBeUndefined())
+        expect(retry()).toBeUndefined()
+
+        // The image left the review. The text stays until the person drops it.
+        yield* until(() => expect(button('review').disabled).toBe(false))
+        change(caption(), 'abc orphan')
+        server = { ...server, draftVersion: 6, rows: [row('B', false, false)] }
+        button('review').click()
+        yield* until(() => expect(retry()).toBeDefined())
+        yield* until(() => expect(document.querySelector('fieldset').disabled).toBe(false))
+        expect(caption().value).toBe('abc orphan')
+        button('discard').click()
+        yield* until(() => expect(document.querySelector('img[alt="B.png"]')).toBeTruthy())
+        expect(caption().value).toBe('')
       })
     ),
   20_000
@@ -323,7 +483,7 @@ it.live(
         const panel = document.querySelector('section[aria-label="curation.preflight"]')
         calls.preview.mockClear().mockImplementation(async (request) => {
           if (request.itemId === 'D') {
-            throw new Error('offline')
+            throw Object.assign(new Error('gone'), { code: 'changed' })
           }
           return preview(request)
         })
@@ -360,11 +520,12 @@ it.live(
         yield* until(() => expect(button('preflight')).toBeDefined())
         pending.resolve(preview({ itemId: 'A' }))
         calls.preview.mockRejectedValueOnce({ code: 'changed' })
+        calls.curate.mockResolvedValueOnce({ ...state, revision: 2 })
         button('preflight').click()
-        yield* until(() => expect(panel.textContent).toContain('parties.error_changed'))
+        yield* until(() => expect(panel.textContent).toContain('curation.libraryChanged'))
         expect(calls.preview).toHaveBeenCalledTimes(2)
         expect(panel.querySelector('li')).toBeNull()
-        expect(calls.curate.mock.calls).toEqual([[{ partyId: 'P', action: 'resume' }]])
+        expect(calls.curate.mock.calls.every(([{ action }]) => action === 'resume')).toBe(true)
       })
     ),
   20_000
@@ -662,4 +823,200 @@ it.live(
       })
     ),
   20_000
+)
+
+/** Open Training images on two or more plain stills. `render` passes a newer library revision. */
+const training = (ids, check) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const root = createRoot(host)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          root.unmount()
+          host.remove()
+        })
+      )
+      const rendered = {
+        width: 1024,
+        height: 1024,
+        sha256: '1'.repeat(64),
+        detail: 8,
+        light: 120
+      }
+      const server = {
+        partyId: 'P',
+        draftVersion: 1,
+        revision: 1,
+        generation: 0,
+        rows: ids.map((id) => row(id, true, false)),
+        issues: ['empty'],
+        trigger: 'abc',
+        use: 'test',
+        history: [],
+        confirmed: false
+      }
+      calls.preview.mockReset().mockImplementation(async ({ revision }) => {
+        if (revision !== server.revision) {
+          throw Object.assign(new Error('changed'), { code: 'changed' })
+        }
+        return { image: 'data:image/png;base64,AA==', rendered }
+      })
+      calls.curate.mockReset().mockImplementation(async (request) => {
+        if (request.action !== 'resume' && request.revision !== server.revision) {
+          throw Object.assign(new Error('changed'), { code: 'changed' })
+        }
+        return { ...server }
+      })
+      const render = (revision = 1) =>
+        root.render(createElement(PartyCuration, { partyId: 'P', name: 'Fixture', revision }))
+      render()
+      yield* until(() => expect(button('title')).toBeDefined())
+      button('title').click()
+      yield* until(() => expect(button('review')?.disabled).toBe(false))
+      yield* check({ render, server })
+    })
+  )
+const retryButton = () =>
+  [...document.querySelectorAll('button')].find((b) => b.textContent === 'parties.retry')
+
+it.live('returns to the caption and its selection after Keep editing', () =>
+  training(['A', 'B'], () =>
+    Effect.gen(function* () {
+      const caption = document.querySelector('textarea')
+      const close = document.querySelector('button[aria-label="parties.close"]')
+      // Escape leaves the caption focused. The close button takes the focus first.
+      for (const leave of [
+        () =>
+          caption.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+          ),
+        () => {
+          close.focus()
+          close.click()
+        }
+      ]) {
+        caption.focus()
+        change(caption, 'abc typed text')
+        caption.setSelectionRange(4, 9)
+        leave()
+        yield* until(() => expect(button('keepEditing')).toBeDefined())
+        button('keepEditing').focus()
+        button('keepEditing').click()
+        yield* until(() => expect(button('keepEditing')).toBeUndefined())
+        expect(document.activeElement === caption).toBe(true)
+        expect([caption.value, caption.selectionStart, caption.selectionEnd]).toEqual([
+          'abc typed text',
+          4,
+          9
+        ])
+      }
+    })
+  )
+)
+
+it.live('moves to the next comparison after a removal, else to References', () =>
+  training(['A', 'B', 'C', 'D'], () =>
+    Effect.gen(function* () {
+      const references = document.querySelector('select[aria-label="parties.impact_references"]')
+      const removals = () => [
+        ...document.querySelectorAll('.party-comparison-tile figcaption button')
+      ]
+      for (const id of ['B', 'C', 'D']) {
+        references.value = id
+        references.dispatchEvent(new Event('change', { bubbles: true }))
+        yield* until(() => expect(references.value).toBe(''))
+      }
+      yield* until(() => expect(removals()).toHaveLength(3))
+      // All three places are taken, so References is still disabled when the last one goes.
+      expect(references.disabled).toBe(true)
+      const [first, second, last] = removals()
+      last.focus()
+      last.click()
+      yield* until(() => expect(removals()).toHaveLength(2))
+      expect(document.activeElement === references).toBe(true)
+      first.focus()
+      first.click()
+      yield* until(() => expect(removals()).toHaveLength(1))
+      expect(document.activeElement === second).toBe(true)
+    })
+  )
+)
+
+it.live('names a changed library, reloads it and keeps the edit in progress', () =>
+  training(['A', 'B', 'C'], ({ render, server }) =>
+    Effect.gen(function* () {
+      const caption = () => document.querySelector('textarea')
+      const alerts = () =>
+        [...document.querySelectorAll('[role="alert"]')].map((node) => node.textContent).join()
+      const libraryChange = (rows) => {
+        server.revision += 1
+        server.rows = rows
+      }
+
+      // Another file is hidden while a person types. The save finds out before the next status.
+      const [a, b, c] = server.rows
+      change(caption(), 'abc typed')
+      libraryChange([a, c])
+      button('review').click()
+      yield* until(() => expect(alerts()).toContain('curation.libraryChangedEdit'))
+      expect(document.body.textContent).not.toContain('parties.error_changed')
+      expect(button('review').disabled).toBe(true)
+      render(2)
+      yield* until(() => expect(document.querySelector('fieldset').disabled).toBe(false))
+      retryButton().click()
+      yield* until(() => expect(button('review').disabled).toBe(false))
+      expect(caption().value).toBe('abc typed')
+      expect(alerts()).toBe('')
+      expect(
+        document.querySelectorAll('select[aria-label="parties.appearances"] option')
+      ).toHaveLength(2)
+
+      // The edited image itself is hidden. Its text stays until the person drops it.
+      libraryChange([b])
+      render(3)
+      yield* until(() => expect(alerts()).toContain('curation.libraryChangedEdit'))
+      retryButton().click()
+      yield* until(() => expect(alerts()).toBe('parties.error_missing'))
+      expect(retryButton()).toBeUndefined()
+      expect(caption().value).toBe('abc typed')
+      button('discard').click()
+      yield* until(() => expect(document.querySelector('img[alt="B.png"]')).toBeTruthy())
+      expect(alerts()).toBe('')
+
+      // Without an edit the review closes until it is loaded again.
+      libraryChange([a, b])
+      render(4)
+      yield* until(() => expect(alerts()).toBe('curation.libraryChangedparties.retry'))
+      retryButton().click()
+      yield* until(() => expect(button('review')?.disabled).toBe(false))
+      expect(alerts()).toBe('')
+
+      // The next image can be gone before the status says so.
+      libraryChange([a])
+      const picker = document.querySelector('select[aria-label="parties.appearances"]')
+      picker.value = 'B'
+      picker.dispatchEvent(new Event('change', { bubbles: true }))
+      yield* until(() => expect(alerts()).toBe('curation.libraryChangedparties.retry'))
+      retryButton().click()
+      yield* until(() => expect(document.querySelector('img[alt="A.png"]')).toBeTruthy())
+      expect(alerts()).toBe('')
+    })
+  )
+)
+
+it.live('keeps the warning for a saved file that really changed', () =>
+  training(['A', 'B'], () =>
+    Effect.gen(function* () {
+      calls.preview.mockRejectedValue({ code: 'changed' })
+      change(document.querySelectorAll('input[type="number"]')[2], '50')
+      yield* until(() =>
+        expect(document.querySelector('.party-review-image').textContent).toContain(
+          'parties.error_changed'
+        )
+      )
+      expect(document.body.textContent).not.toContain('curation.libraryChanged')
+    })
+  )
 )

@@ -26,6 +26,8 @@ files:
   - '!dist/*'
   - '!out/**/*.map'
   - '!**/*.tsbuildinfo'
+  # Task logs of workspace packages. One that grows while it is packed shifts every later file in app.asar.
+  - '!**/.turbo{,/**}'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
   - '!{.eslintcache,eslint.config.mjs}'
   - '!changelogs{,/**}'

@@ -1,6 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/shared/TroubleshootMessage.model.ts",
+    "src/main/lib/SavedKeyOrigin.model.ts",
+    "src/main/lib/events/DesktopEventLog.layer.ts",
+    "src/main/lib/events/DesktopEventLog.service.ts",
+    "src/shared/DesktopEvents.model.ts",
     "src/shared/PartyCuration.model.ts",
     "src/main/lib/parties/PartyCuration.ts",
     "src/main/lib/parties/PartyCuration.service.ts",
@@ -453,6 +458,7 @@
     "src/shared/Parties.rpc.ts",
     "src/renderer/src/components/download/DownloadNoticePresentation.model.ts",
     "src/renderer/src/lib/DownloadNotices.model.ts",
+    "src/renderer/src/lib/StartFailures.model.ts",
     "src/main/ipc/DownloadGroupsRpc.layer.ts",
     "src/shared/DownloadGroups.rpc.ts",
     "src/shared/DownloadGroups.model.ts",

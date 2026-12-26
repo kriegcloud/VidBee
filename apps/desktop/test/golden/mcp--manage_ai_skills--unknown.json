@@ -1,0 +1,30 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": [
+            {
+              "code": "invalid_value",
+              "values": [
+                "list",
+                "install_file",
+                "find_github",
+                "install_github",
+                "customize",
+                "set_auto_run",
+                "set_sidebar",
+                "folder"
+              ],
+              "path": ["action"],
+              "message": "Invalid option: expected one of \"list\"|\"install_file\"|\"find_github\"|\"install_github\"|\"customize\"|\"set_auto_run\"|\"set_sidebar\"|\"folder\""
+            }
+          ]
+        }
+      }
+    ],
+    "isError": true
+  }
+}

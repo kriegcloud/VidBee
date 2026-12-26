@@ -32,6 +32,7 @@ import type {
   SourceProfile,
   SourceScan,
 } from "../../../shared/PartySources.model.js";
+import type { Shortage } from "./PartyEvidence.js";
 import type { Publication } from "./PartySocial.js";
 
 export { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
@@ -109,6 +110,8 @@ const observationKey = (post: SourcePost): string => `${profileKey(post.profile)
 
 const createIndex = () => ({
   profiles: M.empty<string, SourceProfile>(),
+  // Profiles with a saved map, whether or not each of its lists reached the end.
+  mapped: M.empty<string, SourceProfile>(),
   pictures: M.empty<string, { readonly profile: SourceProfile; readonly url: string }>(),
   observations: M.empty<string, IndexedPost>(),
   byPost: M.empty<string, string[]>(),
@@ -165,6 +168,18 @@ const rememberPost = (index: PartySourceIndex, entry: IndexedPost, native?: stri
   }
 };
 
+// Every list that a saved map left unfinished is a gap of the mapped account.
+const rememberMap = (
+  index: PartySourceIndex,
+  profile: SourceProfile,
+  reference: string,
+  open: ReadonlyArray<string>
+) => {
+  M.set(index.mapped, profileKey(profile), profile);
+  for (const listing of open)
+    index.issues.push({ kind: "coverage", reference, account: profile, ...(listing === "" ? {} : { listing }) });
+};
+
 const settle = <X>(operation: () => X) => Effect.try({ try: operation, catch: () => "source-read-failed" as const });
 
 const readText = Effect.fnUntraced(function* (files: FileSystem, file: string, cap: number) {
@@ -190,9 +205,15 @@ const readInstagram = Effect.fnUntraced(function* (index: PartySourceIndex, text
   rememberProfile(index, profile);
   const url = inventory.profile.avatarUrl;
   if (url !== undefined) M.set(index.pictures, profileKey(profile), { profile, url });
-  if (!inventory.complete) index.issues.push({ kind: "coverage", reference });
+  const open = A.filter(inventory.categories, ({ state }) => state !== "ready" && state !== "empty");
+  rememberMap(
+    index,
+    profile,
+    reference,
+    A.map(open, ({ category }) => category)
+  );
+  if (!inventory.complete && open.length === 0) index.issues.push({ kind: "coverage", reference, account: profile });
   for (const category of inventory.categories) {
-    if (category.state !== "ready" && category.state !== "empty") index.issues.push({ kind: "coverage", reference });
     for (const item of category.items ?? []) {
       const source = parsePartyPost(item.url);
       if (source?.site !== profile.site) {
@@ -225,8 +246,15 @@ const readSocial = Effect.fnUntraced(function* (index: PartySourceIndex, text: s
   const profile = parsePartyProfile(inventory.profileUrl);
   if (profile?.site !== inventory.platform || profile.account !== Str.toLowerCase(inventory.owner)) return false;
   rememberProfile(index, profile);
+  rememberMap(
+    index,
+    profile,
+    reference,
+    A.filterMap(R.toEntries(inventory.categories), ([listing, { state }]) =>
+      state === "complete" ? Result.fail(null) : Result.succeed(listing)
+    )
+  );
   for (const [listing, category] of R.toEntries(inventory.categories)) {
-    if (category.state !== "complete") index.issues.push({ kind: "coverage", reference });
     for (const item of category.items) {
       const source = parsePartyPost(item.url);
       if (source?.site !== profile.site || listing === "" || Str.includes("\0")(listing)) {
@@ -263,6 +291,7 @@ const readSocial = Effect.fnUntraced(function* (index: PartySourceIndex, text: s
 type BrowserRoute = NonNullable<ReturnType<typeof browserRoute>>;
 type BrowserItem = Pick<(typeof OnlyFansProfileSchema.Type.items)[number], "id" | "postId" | "category">;
 interface PurchasedInventory {
+  readonly complete: boolean;
   readonly items: readonly BrowserItem[];
   readonly reference: string;
   readonly route: BrowserRoute;
@@ -327,7 +356,7 @@ const readBrowser = Effect.fnUntraced(function* (
   const inventory = yield* S.decodeEffect(browserJson)(text);
   const route = browserRoute(inventory.profileUrl);
   if (route?.site !== site || route.username !== inventory.username) return false;
-  if (inventory.state !== "complete") index.issues.push({ kind: "coverage", reference });
+  const complete = inventory.state === "complete";
   if (route.purchasedUserId !== undefined) {
     if (
       (inventory.purchasedUserId !== undefined && inventory.purchasedUserId !== route.purchasedUserId) ||
@@ -338,6 +367,7 @@ const readBrowser = Effect.fnUntraced(function* (
     purchases.push({
       route,
       reference,
+      complete,
       userId: route.purchasedUserId,
       items: A.map(inventory.items, ({ id, postId, category }) => ({ id, postId, category })),
     });
@@ -352,6 +382,7 @@ const readBrowser = Effect.fnUntraced(function* (
   if (site === "onlyfans" && route.chatId === undefined && inventory.linkedChatId !== undefined) {
     add(creators, inventory.linkedChatId, profile);
   }
+  rememberMap(index, profile, reference, complete ? [] : [""]);
   rememberBrowserPosts(index, route, profile, inventory.items);
   return true;
 });
@@ -418,6 +449,7 @@ export const loadPartySourceIndex = Effect.fnUntraced(function* (input: ProfileI
     );
     const [profile] = M.values(bindings);
     if (M.size(bindings) === 1 && profile !== undefined) {
+      rememberMap(index, profile, purchase.reference, purchase.complete ? [] : [""]);
       rememberBrowserPosts(index, purchase.route, profile, purchase.items);
     } else {
       index.issues.push({ kind: "coverage", reference: purchase.reference });
@@ -478,10 +510,12 @@ export const partySourceInventory = ({
   };
 };
 
+// A report can also name a file that is not media, such as saved post details. That file is not missing.
 const pathProbe = Effect.fnUntraced(function* (files: FileSystem, paths: Path, path: string) {
-  if (!paths.isAbsolute(path) || !extension.test(path)) return false;
+  if (!paths.isAbsolute(path) || !extension.test(path)) return "other";
   const current = yield* Effect.result(files.stat(path));
-  return Result.isSuccess(current) && current.success.type === "File";
+  if (Result.isFailure(current)) return "gone";
+  return current.success.type === "File" ? "present" : "other";
 });
 
 /** Count the files on the disk that the queue names for a task and that the scan has not matched. */
@@ -491,7 +525,7 @@ const namedFiles = Effect.fnUntraced(function* (named: readonly string[], matche
   const seen = H.fromIterable(A.map(matched, ({ path }) => path));
   let count = 0;
   for (const path of A.dedupe(named)) {
-    if (!H.has(seen, path) && (yield* pathProbe(files, paths, path))) count += 1;
+    if (!H.has(seen, path) && (yield* pathProbe(files, paths, path)) === "present") count += 1;
   }
   return count;
 });
@@ -535,6 +569,8 @@ const manifestPrefix = (site: string, post: string): string | null => {
 };
 
 interface CandidatePath {
+  /** The download reported this file, but it is no longer at its path. */
+  readonly gone?: boolean;
   readonly member?: string;
   readonly path: string;
   readonly post?: string;
@@ -552,8 +588,8 @@ const followMoved = (
 ) => {
   const left = H.fromIterable(A.map(known, ({ path }) => path));
   const found: CandidatePath[] = [];
+  const missing: string[] = [];
   let unmatched = 0;
-  let missing = 0;
   for (const [listed, ids] of gone) {
     const file = A.findFirst(
       known,
@@ -561,22 +597,23 @@ const followMoved = (
     );
     if (O.isNone(file)) {
       unmatched += 1;
-      if (!H.has(reused, listed)) missing += 1;
+      if (!H.has(reused, listed)) missing.push(listed);
       continue;
     }
     H.remove(left, file.value.path);
     found.push({ ...file.value, reason: "post-manifest" });
   }
-  const complete = missing <= H.size(left);
+  // Each file that is left explains one path. Nothing explains the rest.
+  const lost = A.drop(missing, H.size(left));
   if (unmatched > 0) {
     for (const file of known) if (H.has(left, file.path)) found.push({ ...file, reason: "post-manifest" });
   }
-  return { complete, found };
+  return { found, lost };
 };
 
 interface CompletedOutput {
   readonly browser: boolean;
-  readonly issues: SourceIssue[];
+  readonly issues: TaskIssue[];
   readonly located: readonly LocatedFile[];
   readonly multiPost: boolean;
   readonly output: NonNullable<Task["output"]>;
@@ -585,6 +622,7 @@ interface CompletedOutput {
   readonly publications: Lookup<Publication>;
   readonly reports: readonly string[];
   readonly task: Task;
+  readonly unread: PartyTaskBatch["unread"];
 }
 
 const completedPaths = Effect.fnUntraced(function* ({
@@ -598,15 +636,22 @@ const completedPaths = Effect.fnUntraced(function* ({
   publications,
   reports,
   task,
+  unread,
 }: CompletedOutput) {
   const files = yield* FileSystem;
   const paths = yield* Path;
   const candidates = M.empty<string, CandidatePath>();
   const register = Effect.fnUntraced(function* (candidate: CandidatePath) {
     if (candidate.path === output.collectionSummary?.manifestPath) return;
-    if (yield* pathProbe(files, paths, candidate.path)) M.set(candidates, candidate.path, candidate);
-    else issues.push({ kind: "output", reference: task.id });
+    const state = yield* pathProbe(files, paths, candidate.path);
+    if (state === "other") return;
+    M.set(candidates, candidate.path, state === "gone" ? { ...candidate, gone: true } : candidate);
   });
+  // Files of the post that the download listed without ever saving them.
+  let unsaved = 0;
+  // True when the files are compared here, because nothing tells their posts.
+  let compared = false;
+  const result = () => ({ paths: candidates.pipe(M.values, A.fromIterable), unsaved, compared });
   const manifest = output.collectionSummary?.manifestPath;
   const reported = A.filter(A.dedupe([output.filePath, ...reports]), (path) => path !== "" && path !== manifest);
   for (const path of reported) {
@@ -615,17 +660,43 @@ const completedPaths = Effect.fnUntraced(function* ({
     }
   }
   const resolved = reported.length > 0 && A.every(reported, (path) => M.has(publications, path));
+  // Nothing tells which post these files belong to. That matters only while the library does not know one of them.
+  // Files of an earlier download are named too, and that download answers for them.
+  const unresolved = Effect.fnUntraced(function* () {
+    compared = true;
+    if (output.collectionSummary?.downloaded === 0) return;
+    const members = output.memberPaths ?? [];
+    const named: string[] = [];
+    const lost: string[] = [];
+    for (const path of A.dedupe([...reported, ...members])) {
+      if (path === manifest) continue;
+      const state = yield* pathProbe(files, paths, path);
+      if (state === "other") continue;
+      named.push(path);
+      // The library holds this file, or its owner removed it from there.
+      const settled = state === "present" && A.contains(members, path) && unread?.(path) === false;
+      if (!settled && !M.has(publications, path)) lost.push(path);
+    }
+    // An older download has no list of its files, so only its own numbers tell how many there are.
+    const total = output.memberPaths === undefined ? (output.fileCount ?? 0) : 0;
+    const expected = Math.max(named.length, total, 1);
+    issues.push({
+      kind: "manifest",
+      reference: task.id,
+      shortage: { expected, forgotten: 0, found: named.length - lost.length, lost },
+    });
+  });
   if (manifest === undefined) {
-    if (multiPost && !resolved) issues.push({ kind: "manifest", reference: task.id });
-    return candidates.pipe(M.values, A.fromIterable);
+    if (multiPost && !resolved) yield* unresolved();
+    return result();
   }
   if (prefix !== null && paths.isAbsolute(manifest)) {
     const raw = yield* Effect.result(manifestRows(manifest, prefix));
     if (Result.isFailure(raw) || !A.isArray(raw.success)) {
       issues.push({ kind: "manifest", reference: task.id });
-      return candidates.pipe(M.values, A.fromIterable);
+      return result();
     }
-    if ((!multiPost && raw.success.length === 0) || raw.success.length > maxManifestMembers) {
+    if (raw.success.length > maxManifestMembers) {
       issues.push({ kind: "manifest", reference: task.id });
     }
     const gone = M.empty<string, string[]>();
@@ -638,33 +709,33 @@ const completedPaths = Effect.fnUntraced(function* ({
     const foreign = (path: string) => queued !== undefined && !H.has(queued, path);
     for (const item of A.take(raw.success, maxManifestMembers)) {
       const row = yield* Effect.result(S.decodeUnknownEffect(ManifestRow)(item));
-      if (
-        Result.isFailure(row) ||
-        row.success.path === null ||
-        !Str.startsWith(prefix)(row.success.id) ||
-        assetPost(row.success.id) === undefined
-      ) {
+      if (Result.isFailure(row) || !Str.startsWith(prefix)(row.success.id) || assetPost(row.success.id) === undefined) {
         issues.push({ kind: "manifest", reference: task.id });
         continue;
       }
-      const present = yield* pathProbe(files, paths, row.success.path);
-      if (present && !foreign(row.success.path)) {
+      if (row.success.path === null) {
+        unsaved++;
+        continue;
+      }
+      const state = yield* pathProbe(files, paths, row.success.path);
+      if (state === "other") continue;
+      if (state === "present" && !foreign(row.success.path)) {
         H.add(named, row.success.path);
         yield* register({ path: row.success.path, member: row.success.id, reason: "post-manifest" });
         continue;
       }
-      if (present) H.add(reused, row.success.path);
+      if (state === "present") H.add(reused, row.success.path);
       add(gone, row.success.path, row.success.id);
     }
     if (M.size(gone) > 0) {
       const known: LocatedFile[] = [];
       const own = (path: string) => !multiPost || at(publications, path)?.post === ownPost;
-      for (const path of M.keys(candidates)) {
-        if (own(path)) known.push({ path, post: ownPost });
+      for (const [path, candidate] of candidates) {
+        if (candidate.gone !== true && own(path)) known.push({ path, post: ownPost });
       }
       for (const file of located) {
         if (file.post !== ownPost || foreign(file.path)) continue;
-        if (yield* pathProbe(files, paths, file.path)) known.push(file);
+        if ((yield* pathProbe(files, paths, file.path)) === "present") known.push(file);
       }
       // Forget removes a file from the library, but not from the disk. The queue still follows it.
       const checked = H.fromIterable([
@@ -675,14 +746,22 @@ const completedPaths = Effect.fnUntraced(function* ({
       ]);
       for (const path of A.dedupe(members)) {
         if (H.has(checked, path) || !own(path)) continue;
-        if (yield* pathProbe(files, paths, path)) known.push({ path, post: ownPost });
+        if ((yield* pathProbe(files, paths, path)) === "present") known.push({ path, post: ownPost });
       }
       const moved = followMoved(
         gone,
         reused,
         A.filter(known, ({ path }) => !H.has(named, path))
       );
-      if (!moved.complete) issues.push({ kind: "output", reference: task.id });
+      // A former path of a file that was found elsewhere is not a missing file.
+      for (const path of M.keys(gone)) if (at(candidates, path)?.gone === true) M.remove(candidates, path);
+      // The list names a file that is gone from its new place by its former path. That is one missing file, not two.
+      let reportedGone = 0;
+      for (const [path, candidate] of candidates) if (candidate.gone === true && own(path)) reportedGone++;
+      for (const path of A.drop(moved.lost, reportedGone)) {
+        const member = at(gone, path)?.[0];
+        yield* register({ path, ...(member === undefined ? {} : { member }), reason: "post-manifest" });
+      }
       for (const candidate of moved.found) yield* register(candidate);
     }
     if (multiPost && Str.startsWith("twitter:")(prefix) && reported.length > 0) {
@@ -727,25 +806,28 @@ const completedPaths = Effect.fnUntraced(function* ({
       }
     }
   } else if (browser && paths.isAbsolute(manifest)) {
-    const result = yield* Effect.result(
+    const saved = yield* Effect.result(
       Effect.flatMap(readText(files, manifest, 64 * 1024), S.decodeUnknownEffect(BrowserManifestJson))
     );
-    const first = Result.isSuccess(result) ? result.success.files[0] : null;
+    const first = Result.isSuccess(saved) ? saved.success.files[0] : null;
+    const own = first !== null && manifest === `${first}.manifest.json`;
+    const file = at(candidates, output.filePath);
     // A move or another name updates the task, but not the manifest. Another download can take the
     // first name later. Then only the library can tell that the file is still the same one.
     const same =
-      first !== null &&
-      manifest === `${first}.manifest.json` &&
+      own &&
       (first === output.filePath ||
-        (M.has(candidates, output.filePath) &&
+        (file !== undefined &&
+          file.gone !== true &&
           (A.some(located, ({ path }) => path === output.filePath) ||
             !(yield* files.exists(first).pipe(Effect.orElseSucceed(() => true))))));
     if (same) yield* register({ path: output.filePath, reason: "browser-manifest" });
-    else issues.push({ kind: "manifest", reference: task.id });
+    // A missing file is counted for its account. The manifest itself is fine.
+    else if (!own || file?.gone !== true) issues.push({ kind: "manifest", reference: task.id });
   } else if (!resolved) {
-    issues.push({ kind: "manifest", reference: task.id });
+    yield* unresolved();
   }
-  return candidates.pipe(M.values, A.fromIterable);
+  return result();
 });
 
 interface Match {
@@ -915,6 +997,101 @@ const instagramCategoryMatches = (
 };
 
 /**
+ * A task issue. A shortage lets the scan drop the issue when the library already knows every file.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type TaskIssue = SourceIssue & { readonly shortage?: Shortage };
+
+type PostTally = {
+  readonly holders: M.MutableHashMap<string, { readonly profile: SourceProfile; readonly post: string }>;
+  readonly lost: string[];
+  expected: number;
+  found: number;
+  /** Files that the download listed without ever saving them. */
+  unsaved: number;
+};
+// Compare the files of each post with what the download reported and the map lists. Only a certain match names the
+// account that a shortage belongs to.
+const makeTally = () => {
+  const posts = M.empty<string, PostTally>();
+  const entry = (post: string): PostTally => {
+    const prior = at(posts, post);
+    if (prior !== undefined) return prior;
+    const next: PostTally = { holders: M.empty(), lost: [], expected: 0, found: 0, unsaved: 0 };
+    M.set(posts, post, next);
+    return next;
+  };
+  return {
+    posts,
+    count: (post: string, path: CandidatePath) => {
+      if (path.gone === true) entry(post).lost.push(path.path);
+      else entry(post).found++;
+    },
+    expect: (post: string, expected: number) => {
+      const row = entry(post);
+      row.expected = Math.max(row.expected, expected);
+    },
+    miss: (post: string, files: number) => {
+      entry(post).unsaved += files;
+    },
+    hold: (post: string, { observation, uncertain }: Match) => {
+      if (!uncertain)
+        M.set(entry(post).holders, profileKey(observation.profile), {
+          profile: observation.profile,
+          post: observation.post,
+        });
+    },
+  };
+};
+// Forgotten files are still on the disk, but not in the library. They can fill a count. They never stand for a file
+// that is lost or was not saved.
+const shortages = ({
+  acquired,
+  forgotten,
+  reported,
+  tally,
+  task,
+}: {
+  readonly acquired: SourceProfile | undefined;
+  readonly forgotten: number;
+  readonly reported: number;
+  readonly tally: ReturnType<typeof makeTally>;
+  readonly task: Task;
+}): TaskIssue[] => {
+  const issues: TaskIssue[] = [];
+  const report = (shortage: Shortage, account: SourceProfile | undefined) =>
+    issues.push({
+      kind: shortage.lost.length > 0 ? "output" : "coverage",
+      reference: task.id,
+      ...(account === undefined ? {} : { account }),
+      shortage,
+    });
+  let found = 0;
+  const lost: string[] = [];
+  const holders = M.empty<string, SourceProfile>();
+  for (const row of M.values(tally.posts)) {
+    found += row.found;
+    lost.push(...row.lost);
+    for (const [id, { profile }] of row.holders) M.set(holders, id, profile);
+    const present = row.found + forgotten;
+    const expected = Math.max(row.expected, present + row.lost.length + row.unsaved);
+    if (present >= expected) continue;
+    const shortage = { expected, forgotten, found: present, lost: row.lost };
+    if (M.size(row.holders) === 0) report(shortage, acquired);
+    for (const { profile, post } of M.values(row.holders)) report({ ...shortage, post }, profile);
+  }
+  if (issues.length === 0 && found + forgotten + lost.length < reported) {
+    const accounts = acquired === undefined ? holders.pipe(M.values, A.fromIterable) : [acquired];
+    const shortage = { expected: reported, forgotten, found: found + forgotten, lost };
+    if (accounts.length === 0) report(shortage, undefined);
+    for (const account of accounts) report(shortage, account);
+  }
+  return issues;
+};
+
+/**
  * Match completed tasks against a reusable snapshot. Only observations touched by the batch are returned. Use partySourceInventory for independent listings.
  *
  * **Example** (Match a page with no additional completion reports)
@@ -941,7 +1118,9 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
   }
   const posts = M.empty<string, SourcePost>();
   const files = M.empty<string, SourceFile>();
-  const issues: SourceIssue[] = [];
+  const issues: TaskIssue[] = [];
+  // The account that each download was started for.
+  const acquirers = M.empty<string, SourceProfile>();
   for (const task of input.tasks) {
     const output = task.output;
     if (task.status !== "completed" || output === null) continue;
@@ -956,6 +1135,8 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
       ? null
       : (context?.profile ?? (subscription?.site === subscriptionSite ? subscription : null));
     const acquisition = context !== null ? "source-context" : "subscription";
+    const acquired = context === null ? undefined : (owner ?? undefined);
+    if (acquired !== undefined && include(acquired)) M.set(acquirers, task.id, acquired);
     const native =
       parsed === null && context?.post !== undefined && context.listing !== undefined
         ? observed(index, index.byNativePost, `${profileKey(context.profile)}\0${context.listing}\0${context.post}`)
@@ -1044,7 +1225,7 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
     const reported = yield* Effect.result(settle(() => (isBrowser ? [] : input.members(task.id))));
     if (Result.isFailure(reported)) issues.push({ kind: "callback", reference: task.id });
     const located = input.located?.(task.id) ?? [];
-    const paths = yield* completedPaths({
+    const { paths, unsaved, compared } = yield* completedPaths({
       browser: isBrowser,
       issues,
       located,
@@ -1055,18 +1236,17 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
       publications,
       reports: Result.isSuccess(reported) ? reported.success : [],
       task,
+      unread: input.unread,
     });
-    // Forget leaves the file on the disk and the queue still names it. It is not missing, so the
-    // counts below include it. It never becomes a match, because that would bring it back.
+    // Forget leaves the file on the disk and the queue still names it. It is not missing, so it
+    // fills the counts below. It never becomes a match, because that would bring it back.
     const forgotten = yield* namedFiles(
       A.filter(output.memberPaths ?? [], (path) => input.unread?.(path) !== true),
       paths
     );
-    const pathsByPost = M.empty<string, number>();
+    const tally = makeTally();
     const matchesByPost = M.empty<string, readonly Match[]>();
     M.set(matchesByPost, key ?? "", eligible);
-    if (eligible.length === 0 && paths.length === 0) issues.push({ kind: "coverage", reference: task.id });
-    const categoryCounts = M.empty<string, { readonly expected: number; readonly found: number }>();
     for (const path of paths) {
       const publication = at(publications, path.path);
       const pathPost = publication?.post ?? path.post ?? key ?? "";
@@ -1081,7 +1261,6 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
         );
         M.set(matchesByPost, pathPost, pathMatches);
       }
-      M.set(pathsByPost, pathPost, (at(pathsByPost, pathPost) ?? 0) + 1);
       const observations =
         publication === undefined
           ? [...pathMatches]
@@ -1095,28 +1274,34 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
           A.filter(pathMatches, (prior) => !prior.uncertain || observations.includes(prior))
         );
         if (observations.length === 0) issues.push({ kind: "coverage", reference: task.id });
-        if (publication.expected !== null)
-          M.set(categoryCounts, pathPost, {
-            expected: publication.expected,
-            found: (at(categoryCounts, pathPost)?.found ?? 0) + 1,
-          });
       } else if (owner !== null && key === undefined && include(owner)) {
         const media = instagramCategoryMatches(index, pathsService, task, owner, listing, path);
         if (media.length > 0) {
-          for (const match of media) {
-            observations.push(match);
-            const id = observationKey(match.observation);
-            M.set(categoryCounts, id, {
-              expected: match.observation.expected ?? 1,
-              found: (at(categoryCounts, id)?.found ?? 0) + 1,
-            });
-          }
+          for (const match of media) observations.push(match);
         } else
           observations.push(fallback(task, owner, listing ?? "task", `task:${task.id}`, owner.url, acquisition, true));
       }
+      // One link names one post, also when the site reports that post under its other key.
+      const counted =
+        !multiPost && key !== undefined
+          ? [key]
+          : publication === undefined && key === undefined
+            ? A.dedupe(A.map(observations, ({ observation }) => observation.post))
+            : [pathPost];
+      for (const post of counted) {
+        tally.count(post, path);
+        if (publication !== undefined) tally.expect(post, publication.expected ?? 0);
+      }
+      for (const match of observations) {
+        const post = counted.length === 1 ? counted[0] : match.observation.post;
+        if (post === undefined) continue;
+        tally.hold(post, match);
+        if (!isBrowser && key === undefined && publication === undefined && !match.uncertain)
+          tally.expect(post, match.observation.expected ?? 1);
+      }
+      if (path.gone === true) continue;
       for (const match of observations) {
         const observation = match.observation;
-        if (match.uncertain) issues.push({ kind: "coverage", reference: task.id });
         M.set(profiles, profileKey(observation.profile), observation.profile);
         M.set(posts, observationKey(observation), observation);
         const igId = instagramMember(pathsService, task, path.path);
@@ -1150,40 +1335,49 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
     }
     const summaryCount = summary?.posts === 1 ? summary.images + summary.videos : 0;
     const taskExpected = Math.max(output.fileCount ?? 0, summaryCount, 1);
-    const completedCount = (summary?.downloaded ?? 0) + (summary?.existing ?? 0);
-    if (
-      multiPost &&
-      ((key === undefined && M.size(publications) === 0) ||
-        paths.length + forgotten < Math.max(taskExpected, completedCount) ||
-        M.size(pathsByPost) + forgotten < Math.min(summary?.posts ?? 0, completedCount))
-    ) {
-      issues.push({ kind: "coverage", reference: task.id });
-    }
     for (const [post, postMatches] of matchesByPost) {
-      const found = (at(pathsByPost, post) ?? 0) + forgotten;
       for (const match of postMatches) {
         const observation = match.observation;
         M.set(profiles, profileKey(observation.profile), observation.profile);
         M.set(posts, observationKey(observation), observation);
-        const expected = Math.max(observation.expected ?? 0, multiPost ? 1 : taskExpected);
-        if (match.uncertain || found === 0 || (!isBrowser && found < expected)) {
-          issues.push({ kind: "coverage", reference: task.id });
-        }
+        tally.hold(post, match);
+        if (!isBrowser && !match.uncertain) tally.expect(post, observation.expected ?? 0);
       }
     }
-    // A listed file of the post counts even when its report is gone from the library.
-    if (
-      A.some(
-        A.fromIterable(categoryCounts),
-        ([post, { expected, found }]) => Math.max(found, at(pathsByPost, post) ?? 0) + forgotten < expected
-      )
-    ) {
-      issues.push({ kind: "coverage", reference: task.id });
-    }
+    if (!multiPost && key !== undefined) tally.expect(key, isBrowser ? 1 : taskExpected);
+    if (key !== undefined) tally.miss(key, unsaved);
+    // A collection also names the files that an earlier download saved. That download answers for them, so only the
+    // new files count here.
+    const collected = multiPost ? Math.max(summary?.downloaded ?? output.fileCount ?? 0, 1) : 1;
+    const reportedCount = compared ? 0 : collected;
+    issues.push(...shortages({ acquired, forgotten, reported: reportedCount, tally, task }));
     yield* Effect.yieldNow;
   }
-  const uniqueIssues = M.fromIterable(A.map(issues, (issue) => [`${issue.kind}\0${issue.reference}`, issue] as const));
-  const scan: SourceScan = {
+  const attributed = A.map(issues, (issue): TaskIssue => {
+    const account = issue.account ?? (issue.kind === "callback" ? undefined : at(acquirers, issue.reference));
+    return account === undefined ? issue : { ...issue, account };
+  });
+  const uniqueIssues = M.fromIterable(
+    A.map(
+      attributed,
+      (issue) =>
+        [
+          A.join(
+            [
+              issue.kind,
+              issue.reference,
+              issue.account?.site ?? "",
+              issue.account?.account ?? "",
+              // The library can settle a shortage. It must not hide an issue without one.
+              issue.shortage === undefined ? "" : `shortage:${issue.shortage.post ?? ""}`,
+            ],
+            "\0"
+          ),
+          issue,
+        ] as const
+    )
+  );
+  const scan: SourceScan & { readonly issues: readonly TaskIssue[] } = {
     profiles: profiles.pipe(M.values, A.fromIterable),
     posts: posts.pipe(M.values, A.fromIterable),
     files: files.pipe(M.values, A.fromIterable),

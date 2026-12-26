@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import { it } from "@effect/vitest";
+import { it, vi } from "@effect/vitest";
 import { DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE } from "@vidbee/subscriptions-core/types";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -30,6 +30,10 @@ const account = {
   release: () => {},
   nativeCount: () => 0,
 };
+
+// The comparison compiles two versions of the owner and runs both. The 5 s default only measured how
+// busy the host was.
+vi.setConfig({ testTimeout: 30_000 });
 
 it("compares the real git-base legacy owner with the bound desktop owner", async () => {
   const outcomes = [];
@@ -319,6 +323,7 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
           },
         },
         mainWindow: window,
+        recordDesktopEvent: () => undefined,
         setTimeout: () => undefined,
         subscriptionApp: {
           makeDesktopSubscriptionBinding: (db) => {
@@ -354,7 +359,7 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
               source.slice(source.indexOf("const stopDesktopSubscriptions ="), source.indexOf("app.on('before-quit'")),
               source.slice(source.indexOf("app.on('will-quit'"), source.indexOf("// In this file you can include")),
             ].join("\n");
-        return `import { app, destroyShareCaptureWindow, destroyTray, stopExtensionApiServer, getActiveMainWindow, mainWindow, log, setTimeout, subscriptionApp, subscriptionHost${oldImports} } from "round5-fixtures";
+        return `import { app, destroyShareCaptureWindow, destroyTray, stopExtensionApiServer, getActiveMainWindow, mainWindow, log, recordDesktopEvent, setTimeout, subscriptionApp, subscriptionHost${oldImports} } from "round5-fixtures";
         let isRendererUnresponsive = false;
         ${send}
         ${startup}

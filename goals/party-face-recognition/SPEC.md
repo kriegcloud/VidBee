@@ -40,4 +40,6 @@ All checks apply to the first milestone. Record local and packaged results separ
 
 ## Decisions
 
+[Prioritize fewer false matches](../../explorations/party-face-recognition/decisions/2026-12-25-suggestion-precision.md) and keep uncertain faces reviewable.
+
 The [exploration evidence](../../explorations/party-face-recognition/README.md#evidence), [twelve rulings](../../explorations/party-face-recognition/README.md#settled) and [confirmed brief](../../explorations/party-face-recognition/BRIEF.md) govern this goal. Keep later rulings in the owning exploration and link them here.

@@ -9,9 +9,19 @@ import {
   printDismissals
 } from '../lib/DownloadNotices.model'
 import { type SavedProfiles, savedProfileGroupOf } from '../lib/download-list-rows'
+import {
+  groupStartFailures,
+  parseStartNotices,
+  printStartNotices,
+  type StartFailure,
+  type StartNotices,
+  withoutStartFailures,
+  withStartFailure
+} from '../lib/StartFailures.model'
 import { downloadsArrayAtom } from './downloads'
 
 const DISMISSED_STORAGE_KEY = 'vidbee.downloadNotices.dismissed'
+const STARTS_STORAGE_KEY = 'vidbee.downloadNotices.starts'
 
 const readDismissals = (): NoticeDismissals => {
   try {
@@ -56,52 +66,45 @@ export const dismissNoticeAtom = atom(null, (get, set, notice: DownloadNotice) =
   saveDismissals(next)
 })
 
-/** Downloads that could not start by themselves after a map. `id` is the map, `owner` its profile. */
-export interface StartFailure {
-  id: string
-  message: string
-  owner: string
+const readStarts = (): StartNotices => {
+  try {
+    return parseStartNotices(globalThis.localStorage?.getItem(STARTS_STORAGE_KEY) ?? null)
+  } catch {
+    return parseStartNotices(null)
+  }
 }
 
-/** Several kinds of media of one profile that did not start for the same reason. */
-export interface StartFailureGroup {
-  ids: readonly string[]
-  message: string
-  owner: string
+const saveStarts = (notices: StartNotices): void => {
+  try {
+    globalThis.localStorage?.setItem(STARTS_STORAGE_KEY, printStartNotices(notices))
+  } catch {
+    // Without storage the notices still hold until VidBeep closes.
+  }
 }
 
-const startFailuresAtom = atom<readonly StartFailure[]>([])
+const startNoticesAtom = atom(readStarts())
+const startFailuresAtom = atom((get) => get(startNoticesAtom).failures)
 
 /** One notice for all failures that would read the same. */
-export const startFailureGroupsAtom = atom((get) => {
-  const groups: StartFailureGroup[] = []
-  for (const { id, message, owner } of get(startFailuresAtom)) {
-    const index = groups.findIndex((group) => group.owner === owner && group.message === message)
-    if (index < 0) {
-      groups.push({ ids: [id], message, owner })
-    } else {
-      groups[index] = { ids: [...groups[index].ids, id], message, owner }
-    }
-  }
-  return groups
-})
+export const startFailureGroupsAtom = atom((get) => groupStartFailures(get(startFailuresAtom)))
 
-/** Show on Home that the downloads of a map did not start. */
-export const reportStartFailure = (failure: StartFailure): void => {
-  getDefaultStore().set(startFailuresAtom, (current) => [
-    ...current.filter((entry) => entry.id !== failure.id),
-    failure
-  ])
+export const knownStartNotices = (): StartNotices => getDefaultStore().get(startNoticesAtom)
+
+export const changeStartNotices = (change: (notices: StartNotices) => StartNotices): void => {
+  const next = change(knownStartNotices())
+  getDefaultStore().set(startNoticesAtom, next)
+  saveStarts(next)
 }
 
-/** Remove the notice of these maps, because it was dismissed or their downloads started. */
-export const clearStartFailures = (ids: readonly string[]): void => {
-  getDefaultStore().set(startFailuresAtom, (current) =>
-    current.some((entry) => ids.includes(entry.id))
-      ? current.filter((entry) => !ids.includes(entry.id))
-      : current
+/** Show on Home that the downloads of a map by hand did not start. */
+export const reportStartFailure = (failure: Omit<StartFailure, 'at'>): void =>
+  changeStartNotices((notices) =>
+    withStartFailure({ failure: { ...failure, at: Date.now() }, notices })
   )
-}
+
+/** Remove the notices with these names, because they were dismissed or their downloads started. */
+export const clearStartFailures = (names: readonly string[]): void =>
+  changeStartNotices((notices) => withoutStartFailures({ names, notices }))
 
 // Failures from before this start were already in the list, so they are not news.
 const seenUntilAtom = atom(Date.now())

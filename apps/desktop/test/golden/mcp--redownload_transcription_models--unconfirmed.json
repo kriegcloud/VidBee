@@ -4,7 +4,7 @@
     "content": [
       {
         "type": "text",
-        "text": "redownload_transcription_models failed. Check arguments and Desktop state."
+        "text": "redownload_transcription_models failed: Missing key\n  at [\"confirm\"]"
       }
     ],
     "isError": true
