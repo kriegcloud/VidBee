@@ -3,6 +3,7 @@ import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
 import type * as React from 'react'
 import { cn } from '../../lib/cn'
 import { useMenuFocus } from '../../lib/menu-focus'
+import { useOpeningPress } from '../../lib/menu-opening-press'
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
@@ -79,6 +80,7 @@ function ContextMenuContent({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
   const menuFocus = useMenuFocus(ref, onCloseAutoFocus)
+  const openingPress = useOpeningPress<HTMLDivElement>()
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
@@ -88,6 +90,8 @@ function ContextMenuContent({
         )}
         data-slot="context-menu-content"
         onCloseAutoFocus={menuFocus.onCloseAutoFocus}
+        onPointerMoveCapture={openingPress.onPointerMoveCapture}
+        onPointerUpCapture={openingPress.onPointerUpCapture}
         ref={menuFocus.menuRef}
         {...props}
       />
