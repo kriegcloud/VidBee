@@ -8366,6 +8366,12 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/database-cache.spec.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/test/party-gallery-reports.spec.ts",
       "partition": "legacy",
       "capability": "parties",
