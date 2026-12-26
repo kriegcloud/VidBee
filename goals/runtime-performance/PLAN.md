@@ -10,7 +10,7 @@ Each lane owns its files, works on its own branch and is merged into `t3/runtime
 
 | # | Step | Status |
 | --- | --- | --- |
-| 1 | Figures of the build before the work | doing |
+| 1 | Figures of the build before the work | done |
 | 2 | Build: schema names, bundling, minified renderer, package contents | doing |
 | 3 | Start: second launch, listeners, yt-dlp wait, share page, languages, layout renders | doing |
 | 4 | Library scan and its queries | doing |

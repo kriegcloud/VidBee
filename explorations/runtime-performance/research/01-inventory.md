@@ -16,7 +16,8 @@ Twelve agents read the app by area and one looked for gaps. Ten others tried to 
 | boot-main-missed-01, main-startup-04 | `drizzle-orm` and OpenTelemetry stay outside the bundle and load a second copy of Effect | main heap 69 to 53 MB, resident share about 248 to 216 MB |
 | renderer-startup-02 | Every window loads the share-image page with KaTeX and Shiki | renderer heap 26 to 22 MB |
 | renderer-startup-04 | Renderer code is not minified | about 10 MB |
-| renderer-startup-03 | All 14 languages are parsed at start | about 3.6 MB per process |
+| renderer-startup-03 | All 14 languages are parsed at start | about 8 MB in main with their source text, 3.6 MB in each window |
+| heap-01 | Scripts are kept in memory with comments, and one character outside Latin-1 doubles a whole file | estimate: 15 MB in main, up to 6 MB in the windows |
 | main-startup-06 | A second launch loads the whole app before it finds the running one | about 285 MB and 1 s for that moment |
 | parties-db-04 | Every scan decodes all saved maps | the largest short-lived peak of a scan |
 | download-engine-05, download-engine-12, transcription-ai-17 | Profile snapshots, gallery-dl output and job logs stay in memory without need or limit | up to 25 MB, 64 MB and unbounded |
