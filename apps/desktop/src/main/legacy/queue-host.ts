@@ -384,6 +384,9 @@ export const legacyPersistence = (persistence: Layer.Layer<TaskPersistence>) => 
         closeAttempt: (attempt) => delayed(p.closeAttempt(attempt)),
         appendJournal: (entry) => delayed(p.appendJournal(entry)),
         findOpenSpawns: delayed(p.findOpenSpawns),
+        // New in this port, so there is no old turn to keep: the start settles when it always did.
+        latestJournalSeq: p.latestJournalSeq,
+        markJournalReconciled: p.markJournalReconciled,
         loadAllTasks: delayed(p.loadAllTasks),
         loadLatestAttempt: (id) => delayed(p.loadLatestAttempt(id)),
         maintenance: delayed(p.maintenance),
