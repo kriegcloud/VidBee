@@ -129,6 +129,19 @@ describe('model settings', () => {
       vision: false
     })
   })
+
+  it('takes from the catalog what an older version did not save', () => {
+    const saved = { id: 'one', modelId: 'm', contextWindow: 32_000, vision: true }
+    const draft = applyCatalog(startModelDraft(saved), catalog)
+    expect(draft.fields).toMatchObject({
+      contextWindow: '32000',
+      maxTokens: '64000',
+      thinkingLevels: ['low', 'high'],
+      vision: true
+    })
+    // An untouched model is still written back as it was.
+    expect(modelSettings(draft, saved).maxTokens).toBeUndefined()
+  })
 })
 
 it('gives the switch itself the name, description and id of the setting', async () => {

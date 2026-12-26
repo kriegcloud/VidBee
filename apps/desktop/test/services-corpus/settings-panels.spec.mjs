@@ -2,6 +2,7 @@
 
 /** The AI, MCP and account panels while the main process answers late, wrongly or not at all. */
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
+import { MotionGlobalConfig } from 'framer-motion'
 import { createInstance } from 'i18next'
 import { createStore, Provider } from 'jotai'
 import { createElement } from 'react'
@@ -44,11 +45,24 @@ await i18n.init({
   resources: { en: { translation: en } }
 })
 vi.setConfig({ testTimeout: 40_000 })
+// The simulated page cancels a running animation with an error when the panel closes.
+MotionGlobalConfig.skipAnimations = true
 const until = (assertion) => vi.waitFor(assertion, { interval: 10, timeout: 10_000 })
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
 const text = () => document.body.textContent
 const button = (label) =>
   [...document.querySelectorAll('button')].find((node) => node.textContent === label)
+const byTestId = (id) => document.querySelector(`[data-testid="${id}"]`)
+const field = (label) =>
+  document.getElementById(
+    [...document.querySelectorAll('label')].find((node) => node.textContent === label).htmlFor
+  )
+const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+const type = (input, value) => {
+  setValue.call(input, value)
+  // The model list opens for typed text, not for a value without a kind of input.
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+}
 const alert = () => document.querySelector('[role="alert"]')?.textContent
 
 const listeners = new Map()
@@ -546,6 +560,82 @@ describe('actions that ask first', () => {
       })
     })
   }
+
+  it('names a provider without a name of its own in the question about it', async () => {
+    const nameless = { ...provider('one'), groupId: undefined, name: 'model-one' }
+    main.ipc.ai.getSnapshot = async () => ({ ...snapshot, providers: [nameless] })
+    show(AiProvidersPanel)
+    await until(() => expect(labelled(en.settings.ai.deleteProvider)).not.toBeNull())
+    labelled(en.settings.ai.deleteProvider).click()
+    await until(() => expect(dialogs()).toHaveLength(1))
+    expect(question().textContent).toContain(en.settings.ai.presets.custom)
+  })
+
+  it('does not ask about the next skill when the skill of the question is gone', async () => {
+    const other = { ...skill, name: 'other-skill' }
+    main.ipc.ai.getSnapshot = async () => ({ ...snapshot, prompts: [skill, other] })
+    show(AiPromptsPanel)
+    const openSkill = async (name) => {
+      await until(() => expect(document.querySelector(`[title="${name}"]`)).not.toBeNull())
+      document.querySelector(`[title="${name}"]`).click()
+      await until(() => expect(labelled(en.settings.ai.deletePrompt)).not.toBeNull())
+    }
+    await openSkill('fixture-skill')
+    labelled(en.settings.ai.deletePrompt).click()
+    await until(() => expect(dialogs()).toHaveLength(2))
+    main.ipc.ai.getSnapshot = async () => ({ ...snapshot, prompts: [other] })
+    send('ai:settings-changed')
+    await until(() => expect(dialogs()).toHaveLength(0))
+    await openSkill('other-skill')
+    await settle()
+    expect(dialogs()).toHaveLength(1)
+  })
+
+  it('creates no model twice when a partly failed save is tried again', async () => {
+    const saved = []
+    const upsert = vi.fn(async (input) => {
+      if (input.modelId === 'model-two' && upsert.mock.calls.length === 2) {
+        throw new Error('Disk full')
+      }
+      const id = input.id ?? `id-${saved.length}`
+      saved.splice(0, saved.length, ...saved.filter((entry) => entry.id !== id), { ...input, id })
+      return { ...snapshot, providers: [...saved] }
+    })
+    main.ipc.ai = {
+      ...main.ipc.ai,
+      listCatalogModels: async () => [],
+      listRemoteModels: async () => [],
+      lookupCatalogModel: async ({ modelId }) => ({
+        name: modelId,
+        contextWindow: 32_000,
+        maxTokens: 8000,
+        reasoning: false,
+        tools: true,
+        vision: false
+      }),
+      upsertProvider: upsert
+    }
+    main.ipc.ai.getSnapshot = async () => ({ ...snapshot, providers: [...saved] })
+    show(AiProvidersPanel)
+    await until(() => expect(byTestId('ai-provider-preset-cliproxy')).not.toBeNull())
+    byTestId('ai-provider-preset-cliproxy').click()
+    await until(() => expect(button(en.settings.ai.save)).toBeDefined())
+    const models = field(en.settings.ai.modelId)
+    const offered = () => document.querySelector('[role="option"]')
+    models.focus()
+    type(models, 'model-two')
+    await until(() => expect(offered()?.textContent ?? '').toContain('model-two'))
+    offered().click()
+    await until(() => expect(document.querySelector('[aria-label="model-two"]')).not.toBeNull())
+    await until(() => expect(button(en.settings.ai.save).disabled).toBe(false))
+    button(en.settings.ai.save).click()
+    await until(() => expect(main.toast.error).toHaveBeenCalledTimes(1))
+    await until(() => expect(button(en.settings.ai.save).disabled).toBe(false))
+    button(en.settings.ai.save).click()
+    await until(() => expect(dialogs()).toHaveLength(0))
+    expect(saved.map((entry) => entry.modelId)).toEqual(['gpt-6.2-sol', 'model-two'])
+    expect(new Set(saved.map((entry) => entry.groupId)).size).toBe(1)
+  })
 
   it('says after a rotation that connected clients need the new configuration', async () => {
     main.ipc.mcp.rotateToken = async () => status

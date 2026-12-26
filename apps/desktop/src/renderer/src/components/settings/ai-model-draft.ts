@@ -57,9 +57,6 @@ export const startModelDraft = (saved?: AiProviderConfig | null): ModelDraft => 
   if (!saved) {
     return { ...base, fields: EMPTY_FIELDS, locked: [] }
   }
-  const configured =
-    saved.defaultThinkingLevel !== undefined ||
-    FIELD_NAMES.some((field) => saved[field] !== undefined)
   return {
     ...base,
     fields: {
@@ -72,10 +69,10 @@ export const startModelDraft = (saved?: AiProviderConfig | null): ModelDraft => 
       tools: saved.tools ?? true,
       vision: saved.vision ?? true
     },
-    // A saved model without a context window cannot be saved again, so the catalog may add it.
-    locked: configured
-      ? FIELD_NAMES.filter((field) => field !== 'contextWindow' || saved.contextWindow)
-      : []
+    // The catalog may add what an older version did not save, but never replaces a saved setting.
+    locked: FIELD_NAMES.filter((field) =>
+      field === 'contextWindow' ? saved.contextWindow : saved[field] !== undefined
+    )
   }
 }
 

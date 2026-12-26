@@ -165,29 +165,38 @@ export function AiProvidersPanel() {
    */
   const handleSave = async (inputs: AiProviderWriteInput[]): Promise<void> => {
     setSaving(true)
+    const known =
+      snapshot?.providers.filter(
+        (provider) =>
+          provider.groupId === inputs[0]?.groupId ||
+          editing?.providers.some((model) => model.id === provider.id)
+      ) ?? []
+    // An earlier attempt can have saved some models before it failed. They are not created again.
+    const models = inputs.map((input) => ({
+      ...input,
+      id: input.id ?? known.find((provider) => provider.modelId === input.modelId)?.id
+    }))
     try {
-      let snapshot: AiSettingsSnapshot | null = null
-      for (const input of inputs) {
-        snapshot = await ipcServices.ai.upsertProvider(input)
+      let latest: AiSettingsSnapshot | null = null
+      for (const model of models) {
+        latest = await ipcServices.ai.upsertProvider(model)
+        setSnapshot(latest)
       }
-      const removed =
-        editing?.providers.filter(
-          (provider) => !inputs.some((input) => input.id === provider.id)
-        ) ?? []
+      const removed = known.filter((provider) => !models.some((model) => model.id === provider.id))
       const activeModelRemoved = removed.some(
-        (provider) => provider.id === snapshot?.activeProviderId
+        (provider) => provider.id === latest?.activeProviderId
       )
       for (const provider of removed) {
-        snapshot = await ipcServices.ai.deleteProvider(provider.id)
+        latest = await ipcServices.ai.deleteProvider(provider.id)
       }
-      if (snapshot && activeModelRemoved) {
-        const remaining = snapshot.providers.find(
+      if (latest && activeModelRemoved) {
+        const remaining = latest.providers.find(
           (provider) => provider.groupId === inputs[0]?.groupId
         )
-        snapshot = await ipcServices.ai.setActiveProvider(remaining?.id ?? null)
+        latest = await ipcServices.ai.setActiveProvider(remaining?.id ?? null)
       }
-      if (snapshot) {
-        setSnapshot(snapshot)
+      if (latest) {
+        setSnapshot(latest)
       }
       setDialogOpen(false)
     } catch (error) {
@@ -256,6 +265,10 @@ export function AiProvidersPanel() {
       setSnapshot(await ipcServices.ai.deleteProvider(provider.id))
     }
   }
+
+  /** Name a provider as the list does, also in questions about it. */
+  const groupName = (group: AiProviderGroup): string =>
+    group.name || t(`settings.ai.presets.${group.providers[0].presetId}`)
 
   const providers = groupAiProviders(snapshot?.providers ?? [])
   const activeProviderId = snapshot?.activeProviderId ?? null
@@ -351,7 +364,7 @@ export function AiProvidersPanel() {
                       </ItemMedia>
                       <ItemContent>
                         <ItemTitle>
-                          {group.name || t(`settings.ai.presets.${provider.presetId}`)}
+                          {groupName(group)}
                           {inUse ? (
                             <Badge variant="secondary">
                               <Check aria-hidden className="size-3" />
@@ -465,12 +478,12 @@ export function AiProvidersPanel() {
             removing.providers.some((provider) => provider.hasApiKey)
               ? 'settings.ai.removeProviderWithKey'
               : 'settings.ai.removeProvider',
-            { count: removing.providers.length, name: removing.name }
+            { count: removing.providers.length, name: groupName(removing) }
           )}
           onConfirm={() => handleDelete(removing)}
           onOpenChange={setRemoveOpen}
           open={removeOpen}
-          title={t('settings.ai.removeProviderTitle', { name: removing.name })}
+          title={t('settings.ai.removeProviderTitle', { name: groupName(removing) })}
         />
       ) : null}
     </div>

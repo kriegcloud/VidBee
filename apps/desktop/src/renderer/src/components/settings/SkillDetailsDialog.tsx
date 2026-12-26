@@ -21,7 +21,7 @@ import { aiPromptLabel } from '@renderer/lib/ai-prompt-label'
 import { skillUsageSuggestions } from '@renderer/lib/skill-usage-suggestions'
 import type { AiPrompt } from '@shared/ai-types'
 import { CopyPlus, Download, FolderOpen, MessageCircle, Trash2 } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   aiPromptDescription,
@@ -62,6 +62,12 @@ export function SkillDetailsDialog({
   const { t } = useTranslation()
   const usageId = useId()
   const [deleteOpen, setDeleteOpen] = useState(false)
+  useEffect(() => {
+    // The skill can disappear while the question is open. The next skill starts without it.
+    if (!open) {
+      setDeleteOpen(false)
+    }
+  }, [open])
   const suggestions = prompt ? skillUsageSuggestions(prompt, t) : []
   const canTry = Boolean(prompt && !prompt.skillError)
   const showInTranscript = prompt ? isTranscriptSkillSidebarEnabled(prompt) : false

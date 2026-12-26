@@ -146,6 +146,9 @@ export function AiProviderDialog({
   const session = useRef(0)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<AiProviderTestResult | null>(null)
+  const [testedModel, setTestedModel] = useState('')
+  // A new provider keeps its group when a partly failed save is tried again.
+  const newGroupId = useRef('')
 
   /** Ask the catalog about each newly added model. */
   const lookUpModels = useCallback(
@@ -199,6 +202,7 @@ export function AiProviderDialog({
     setRemoteStatus('idle')
     setTesting(false)
     setTestResult(null)
+    newGroupId.current = crypto.randomUUID()
     return () => {
       session.current++
     }
@@ -280,6 +284,8 @@ export function AiProviderDialog({
 
   const editedModel = models.includes(chosenModel) ? chosenModel : (models.at(-1) ?? '')
   const draft = drafts[editedModel] ?? null
+  // The answer of a test belongs to the model that was asked.
+  const shownTest = testedModel === editedModel && (testing || testResult !== null)
   const justFilled = filledModel === editedModel && draft?.edited === false
   // Live GET /models is this provider's list; the local catalog is only a fallback.
   const modelItems = useMemo(
@@ -355,7 +361,7 @@ export function AiProviderDialog({
 
   /** Build one saved entry per model. Name, address and key are shared, capabilities are not. */
   const writeInputs = (): AiProviderWriteInput[] => {
-    const groupId = provider?.groupId ?? providers?.[0]?.id ?? provider?.id ?? crypto.randomUUID()
+    const groupId = provider?.groupId ?? providers?.[0]?.id ?? provider?.id ?? newGroupId.current
     return models.map((model, index) => {
       const existing = providers
         ? providers.find((entry) => entry.modelId === model)
@@ -436,6 +442,7 @@ export function AiProviderDialog({
       return
     }
     setTesting(true)
+    setTestedModel(editedModel)
     setTestResult(null)
     try {
       const input = writeInputs().find((entry) => entry.modelId === editedModel)
@@ -586,7 +593,7 @@ export function AiProviderDialog({
                 {t('agentChat.catalogLooking')}
               </p>
             ) : null}
-            {testing || testResult ? (
+            {shownTest ? (
               <div aria-live="polite" data-testid="ai-provider-test-result">
                 {testing ? (
                   <p className="flex items-center gap-2 text-muted-foreground text-sm">

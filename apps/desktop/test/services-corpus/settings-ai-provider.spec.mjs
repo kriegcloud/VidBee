@@ -207,3 +207,17 @@ it('asks for a model and a key when both are missing', async () => {
   await open({ providers: [{ ...pair[0], modelId: '' }] })
   expect(byTestId('ai-provider-save-problem').textContent).toBe(en.settings.ai.rules.models)
 })
+
+it('shows the answer of a test only for the model that was asked', async () => {
+  const answer = Promise.withResolvers()
+  await open({ onTest: () => answer.promise, providers: pair })
+  button(en.settings.ai.testConnection).click()
+  await until(() => expect(byTestId('ai-provider-test-result')).not.toBeNull())
+  await show('model-a')
+  await until(() => expect(byTestId('ai-provider-test-result')).toBeNull())
+  answer.resolve({ ok: true, text: 'Hello from b' })
+  await settle()
+  expect(document.body.textContent).not.toContain('Hello from b')
+  await show('model-b')
+  await settle()
+})
