@@ -22,7 +22,7 @@ Each lane owns its files, works on its own branch and is merged into `t3/runtime
 | 10 | Transcripts, chats and AI settings | doing |
 | 11 | Transcript, chat and subscription screens | doing |
 | 12 | Converted videos, posters and temporary files | todo |
-| 13 | Findings of the second sweep | todo |
+| 13 | Findings of the second sweep | doing |
 | 14 | Independent review and fixes | todo |
 | 15 | Full checks, packaged proof and figures after the work | todo |
 | 16 | Pull request merged, checkout updated, build installed | todo |
