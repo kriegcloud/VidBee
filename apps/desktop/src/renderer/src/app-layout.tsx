@@ -9,6 +9,7 @@ import { PartyLinkHost } from '@renderer/pages/parties/PartyLinkHost'
 import { AGENT_WORKSPACE_ID } from '@shared/agent-chat'
 import { AGENT_NOTIFICATION_OPEN_CHANNEL } from '@shared/agent-notifications'
 import { APP_ICON_SHOW_HOME_CHANNEL } from '@shared/app-icon-menu'
+import { showTranscriptChannel } from '@shared/VideoWindow.model'
 import { Outlet, useNavigate, useRouteContext, useRouterState } from '@tanstack/react-router'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useTheme } from 'next-themes'
@@ -354,6 +355,19 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
     handleNotification()
     return () => {
       ipcEvents.removeListener(AGENT_NOTIFICATION_OPEN_CHANNEL, unsubscribe)
+    }
+  }, [navigate])
+
+  useEffect(() => {
+    /** Show the transcript that a person opened from a video window. */
+    const handleShowTranscript = (downloadId: unknown): void => {
+      if (typeof downloadId === 'string') {
+        void navigate({ to: '/downloads/$downloadId/transcript', params: { downloadId } })
+      }
+    }
+    const subscription = ipcEvents.on(showTranscriptChannel, handleShowTranscript)
+    return () => {
+      ipcEvents.removeListener(showTranscriptChannel, subscription)
     }
   }, [navigate])
 

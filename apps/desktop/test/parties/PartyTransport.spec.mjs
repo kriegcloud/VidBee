@@ -3,10 +3,12 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
+import { localVideosHandlers } from '../../src/main/ipc/LocalVideosRpc.layer.js'
 import {
   onlyFansRecovery,
   resumeDownloadGroups
 } from '../../src/renderer/src/runtime/DownloadGroupsClient.entry.js'
+import { localVideosClient } from '../../src/renderer/src/runtime/LocalVideosClient.entry.js'
 import {
   bindPartyDocument,
   isPartyClientAvailable,
@@ -17,7 +19,9 @@ import {
   DesktopTranscriptRpcs,
   TranscriptCapabilityRpcs
 } from '../../src/shared/Desktop.rpc.js'
+import { DesktopOperationError } from '../../src/shared/DesktopOperation.errors.js'
 import { DownloadGroupsRpcs } from '../../src/shared/DownloadGroups.rpc.js'
+import { LocalVideosRpcs } from '../../src/shared/LocalVideos.rpc.js'
 import { PartyFailure } from '../../src/shared/Parties.model.js'
 import { PartyRpcs } from '../../src/shared/Parties.rpc.js'
 import { SubscriptionRpcs } from '../../src/shared/subscriptions/Subscription.rpc.js'
@@ -41,8 +45,8 @@ const transcriptMounts = {
   transcript: () => handlers(TranscriptCapabilityRpcs)
 }
 const partyTags = [...PartyRpcs.requests.keys()]
-// The outer production mount also carries the commands for groups of downloads.
-const OuterRpcs = PartyRpcs.merge(DownloadGroupsRpcs)
+// The outer production mount also carries the commands for groups of downloads and the video files.
+const OuterRpcs = PartyRpcs.merge(DownloadGroupsRpcs, LocalVideosRpcs)
 const outerTags = [...OuterRpcs.requests.keys()]
 
 it('mounts the W1 procedures only in the outer production group', () => {
@@ -246,6 +250,111 @@ it.effect('sends no resume when the mount has no commands for groups of download
         ).rejects.toMatchObject({ reason: 'UnknownProcedure' })
       )
       expect(fixture.inputs.some(({ message }) => outerTags.includes(message.tag))).toBe(false)
+    })
+  )
+)
+
+const folder = { _tag: 'Folder', path: '/videos', recursive: false }
+const revision = { path: '/videos/a #1.mp4', size: 20, mtimeMs: 1_766_730_000_123.25 }
+// For each operation the argument that the window gives and the answer that it gets back.
+const localVideoCalls = {
+  addToLibrary: ['/videos/a.mp4', { downloadId: 'imported', created: true }],
+  list: [
+    folder,
+    {
+      name: 'videos',
+      videos: [
+        {
+          ...revision,
+          name: 'a #1.mp4',
+          folder: '',
+          library: { downloadId: 'known', transcript: true }
+        }
+      ],
+      folders: 1,
+      unreadable: 0,
+      truncated: false
+    }
+  ],
+  open: [{ source: folder, play: revision.path, newWindow: true }, undefined],
+  poster: ['/videos/b.mp4', null],
+  probe: [
+    [revision, { ...revision, path: '/videos/broken.mp4' }],
+    [
+      {
+        _tag: 'Known',
+        path: revision.path,
+        width: 1920,
+        height: 1080,
+        durationMs: 4000,
+        videoCodec: 'h264',
+        audioCodec: null
+      },
+      { _tag: 'Unreadable', path: '/videos/broken.mp4' }
+    ]
+  ],
+  showTranscript: ['known', undefined],
+  transcribe: [['/videos/a.mp4', '/videos/b.mp4'], undefined],
+  trash: [
+    [revision, { ...revision, path: '/videos/gone.mp4' }],
+    { trashed: [revision.path], failed: [{ path: '/videos/gone.mp4', reason: 'missing' }] }
+  ]
+}
+const localVideosTransport = Effect.fnUntraced(function* (answer) {
+  const fixture = yield* makeMergedTransport('visible', undefined, {
+    ...transcriptMounts,
+    parties: Layer.mergeAll(
+      handlers(PartyRpcs),
+      handlers(DownloadGroupsRpcs),
+      localVideosHandlers(
+        Object.fromEntries(
+          Object.keys(localVideoCalls).map((name) => [name, (argument) => answer(name, argument)])
+        )
+      )
+    )
+  })
+  const release = bindPartyDocument(fixture.document)
+  yield* Effect.addFinalizer(() => Effect.sync(release))
+})
+
+it.effect('brings each request about video files to its operation and the answer back', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const received = []
+      yield* localVideosTransport((name, argument) =>
+        Effect.sync(() => {
+          received.push([name, argument])
+          return localVideoCalls[name][1]
+        })
+      )
+      expect(Object.keys(localVideosClient).sort()).toEqual(Object.keys(localVideoCalls))
+      expect(Object.keys(localVideoCalls)).toHaveLength(LocalVideosRpcs.requests.size)
+      for (const [name, [argument, answer]] of Object.entries(localVideoCalls)) {
+        expect(yield* fromPromise(() => localVideosClient[name](argument))).toEqual(answer)
+        expect(received.splice(0)).toEqual([[name, argument]])
+      }
+    })
+  )
+)
+
+it.effect('gives the window the reason why an operation on video files failed', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      yield* localVideosTransport((name) =>
+        Effect.fail(
+          DesktopOperationError.make({ operation: name, message: `${name}: the drive is gone` })
+        )
+      )
+      for (const [name, [argument]] of Object.entries(localVideoCalls)) {
+        const error = yield* fromPromise(() =>
+          localVideosClient[name](argument).then(
+            () => undefined,
+            (reason) => reason
+          )
+        )
+        expect(error).toBeInstanceOf(DesktopOperationError)
+        expect(error).toMatchObject({ operation: name, message: `${name}: the drive is gone` })
+      }
     })
   )
 )

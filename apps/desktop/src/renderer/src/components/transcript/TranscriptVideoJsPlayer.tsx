@@ -49,6 +49,7 @@ interface TranscriptPlayerFrameProps {
   aspectRatio?: number
   children: ReactNode
   chrome?: TranscriptPlayerChrome
+  fill?: boolean
   relative?: boolean
   variant?: 'audio' | 'video'
 }
@@ -99,16 +100,18 @@ function TranscriptPlayerFrame({
   aspectRatio = DEFAULT_VIDEO_ASPECT_RATIO,
   children,
   chrome = 'full',
+  fill = false,
   relative = false,
   variant = 'video'
 }: TranscriptPlayerFrameProps): ReactNode {
   const isAudio = variant === 'audio'
   const isMini = chrome === 'mini'
+  const fits = !(isMini || isAudio || fill)
   return (
     <div
       className={cn(
         PLAYER_HOST_CLASS,
-        isMini
+        isMini || fill
           ? 'h-full min-h-0 overflow-hidden'
           : isAudio
             ? 'h-full min-h-0'
@@ -120,10 +123,11 @@ function TranscriptPlayerFrame({
           'transcript-player',
           isMini && 'transcript-player--mini h-full min-h-0 w-full overflow-hidden bg-black',
           !isMini && isAudio && 'transcript-player--audio flex h-full min-h-0 w-full flex-col',
-          !(isMini || isAudio) && 'transcript-player--fit min-h-0 bg-black',
+          fits && 'transcript-player--fit min-h-0 bg-black',
+          fill && 'transcript-player--fill h-full min-h-0 w-full bg-black',
           relative && 'relative'
         )}
-        style={isMini || isAudio ? undefined : transcriptPlayerAspectStyle(aspectRatio)}
+        style={fits ? transcriptPlayerAspectStyle(aspectRatio) : undefined}
       >
         {/* The names of the player controls follow the language of the document. */}
         <I18nProvider>{children}</I18nProvider>
@@ -133,10 +137,14 @@ function TranscriptPlayerFrame({
 }
 
 interface TranscriptVideoJsPlayerProps {
+  /** Parts of the caller that use the Video.js hooks of a video. They come first, so their keys and gestures win. */
+  bridge?: ReactNode
   captionsSrc: string | null
   chrome?: TranscriptPlayerChrome
   currentSpeakerName?: string | null
   currentSpeakerSortIndex?: number | null
+  /** Take the whole space of the caller. The picture keeps its shape inside, so nothing moves when it is known. */
+  fill?: boolean
   isAudio: boolean
   onAspectRatio?: (ratio: number) => void
   onControlsReady?: (controls: MediaControls) => void
@@ -181,10 +189,28 @@ function TranscriptClock({
   duration: number
 }): ReactNode {
   return (
-    <span className="sr-only">
-      {formatPlayerClock(currentTime)} / {formatPlayerClock(duration)}
+    <span className="transcript-clock sr-only">
+      {formatPlayerClock(currentTime)}
+      {Number.isFinite(duration) ? ` / ${formatPlayerClock(duration)}` : null}
     </span>
   )
+}
+
+/**
+ * Load a file again that failed before React had put the player on the page. Nothing heard that
+ * failure, and it leaves no error on the media element.
+ */
+const repeatUnheardFailure = (media: unknown): (() => void) | undefined => {
+  if (!(media instanceof HTMLMediaElement)) {
+    return
+  }
+  // A good file is in this state too, but only until the current task ends.
+  const timer = window.setTimeout(() => {
+    if (media.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+      media.load()
+    }
+  })
+  return () => window.clearTimeout(timer)
 }
 
 /**
@@ -193,6 +219,7 @@ function TranscriptClock({
 function VideoErrorBridge({ onError }: { onError: (message: string | null) => void }): ReactNode {
   const message = useVideoPlayer(readPlayerError)
   const media = useMedia()
+  useEffect(() => repeatUnheardFailure(media), [media])
   useEffect(() => {
     const report = (): void => {
       onError(message ?? readMediaElementError(media))
@@ -216,6 +243,7 @@ function VideoErrorBridge({ onError }: { onError: (message: string | null) => vo
 function AudioErrorBridge({ onError }: { onError: (message: string | null) => void }): ReactNode {
   const message = useAudioPlayer(readPlayerError)
   const media = useMedia()
+  useEffect(() => repeatUnheardFailure(media), [media])
   useEffect(() => {
     const report = (): void => {
       onError(message ?? readMediaElementError(media))
@@ -584,10 +612,12 @@ function VideoControlsBridge({
  * @since 0.0.0
  */
 export function TranscriptVideoJsPlayer({
+  bridge,
   captionsSrc,
   chrome = 'full',
   currentSpeakerName = null,
   currentSpeakerSortIndex = null,
+  fill = false,
   isAudio,
   onAspectRatio,
   onControlsReady,
@@ -740,8 +770,9 @@ export function TranscriptVideoJsPlayer({
   }
 
   return (
-    <TranscriptPlayerFrame aspectRatio={videoAspect} chrome={chrome} relative>
+    <TranscriptPlayerFrame aspectRatio={videoAspect} chrome={chrome} fill={fill} relative>
       <VideoPlayer key={`${src}:${playbackAttempt}`}>
+        {bridge}
         <PersistentMedia
           media={
             <Video aria-label={title} playsInline preload="metadata">

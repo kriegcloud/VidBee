@@ -7,6 +7,7 @@ import { DownloadGroupsRpcs } from "./DownloadGroups.rpc.js";
 import { DownloadsRpcs } from "./Downloads.rpc.js";
 import { FilesRpcs } from "./Files.rpc.js";
 import { HistoryRpcs } from "./History.rpc.js";
+import { LocalVideosRpcs } from "./LocalVideos.rpc.js";
 import { PartyRpcs } from "./Parties.rpc.js";
 import { PlayerRpcs } from "./Player.rpc.js";
 import { SettingsRpcs } from "./Settings.rpc.js";
@@ -72,7 +73,7 @@ export const TranscriptCapabilityRpcs = TranscriptRpcs.merge(RpcGroup.make(Agent
  */
 export const DesktopTranscriptRpcs = DesktopSubscriptionsRpcs.merge(TranscriptCapabilityRpcs);
 
-/** Complete production RPC group including the Parties library and the commands for groups of downloads.
+/** Complete production RPC group including the Parties library and the commands for download groups and video windows.
  *
  * **Example** (Inspect the mounted Parties status procedure)
  * ```ts
@@ -82,4 +83,4 @@ export const DesktopTranscriptRpcs = DesktopSubscriptionsRpcs.merge(TranscriptCa
  * @category rpc
  * @since 0.0.0
  */
-export const DesktopPartiesRpcs = DesktopTranscriptRpcs.merge(PartyRpcs, DownloadGroupsRpcs);
+export const DesktopPartiesRpcs = DesktopTranscriptRpcs.merge(PartyRpcs, DownloadGroupsRpcs, LocalVideosRpcs);

@@ -8710,7 +8710,7 @@
       },
       {
         "name": "import_media",
-        "description": "Import existing local audio/video files into the library for transcription. Paths must be absolute. Returns accepted items and explicit rejections; no file dialog is opened.",
+        "description": "Import existing local audio/video files into the library for transcription. Paths must be absolute. The files stay where they are. transcribe=false only adds them to the library, as the video window does: nothing is transcribed, and start_transcription can do it later. Returns imported items and explicit rejections; no file dialog is opened.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -8724,6 +8724,11 @@
                 "minLength": 1,
                 "maxLength": 4096
               }
+            },
+            "transcribe": {
+              "default": true,
+              "description": "false adds the files to the library without transcribing them",
+              "type": "boolean"
             }
           },
           "required": ["paths"],
@@ -10526,6 +10531,147 @@
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_folder_videos",
+        "description": "List the video files of a folder on this computer, newest first, without changing anything. The folder can be any absolute path; it does not have to belong to the library. recursive=true (the default) also reads the folders below it. Each video has its size in bytes, the time of its last change in milliseconds since 1970 (mtimeMs) and folder, the place below the listed folder. library names the library entry of the file and tells whether a transcript exists; it is null for a file that VidBeep does not know, and import_media adds such a file. details=true also opens each file of this page and adds width and height as shown, durationMs and the codecs; details is null for a file that cannot be read as a video. That is slower, so ask for it only when you need it. total counts all videos found, folders the folders that hold them. unreadable counts folders that could not be read, linkedFolders the links to folders that a recursive search passes over (list such a folder by its own path) and otherVideos the video files of a kind that VidBeep does not show, such as .flv and .m2ts. truncated=true means that the folder holds more than VidBeep reads at once: list a folder below it instead. Pass nextCursor as cursor, with the same path and recursive, until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "recursive": {
+              "type": "boolean"
+            },
+            "details": {
+              "type": "boolean"
+            },
+            "cursor": {
+              "type": "string",
+              "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?:[\\s\\S]*?$"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": ["path"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "preview_trash_videos",
+        "description": "Show which video files trash_videos would move to the trash, without changing anything. Take the paths from list_folder_videos. videos names each file with its size and time as they are now; show the user what will go, then pass this list unchanged to trash_videos. totalBytes is their sum. missing lists paths without a file. library lists the files that belong to a library entry: the entry and its transcript stay after the file is gone. To remove a download with its record, use preview_delete_download_file with that downloadId instead.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          },
+          "required": ["paths"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "trash_videos",
+        "description": "Move video files to the trash of this computer, where the user can restore them. Supply videos from preview_trash_videos unchanged, and confirm=true after the user agreed. A file whose size or time differs from the preview stays where it is. trashed lists the files that are gone, failed the others with a reason: changed (preview it again), missing (there is no such file) or refused (the system did not take it, for example on a drive without a trash). One failure does not stop the others. Library entries and transcripts of these files stay; remove_download_history_item removes an entry.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "videos": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "size": {
+                    "$ref": "#/$defs/vidbee~1shared~1LocalVideos.model~1Count"
+                  },
+                  "mtimeMs": {
+                    "type": "number"
+                  }
+                },
+                "required": ["path", "size", "mtimeMs"],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 100
+            },
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["videos", "confirm"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/LocalVideos.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A whole number that is not negative."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }

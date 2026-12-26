@@ -21,6 +21,7 @@ import { createMcpEventTools } from './event-tools'
 import { createMcpExportTools } from './export-tools'
 import { createMcpFileTools } from './file-tools'
 import { createMcpHistoryTools } from './history-tools'
+import { createMcpLocalVideoTools } from './local-video-tools'
 import { createMcpOnlyFansTools } from './onlyfans-tools'
 import { createMcpPartyTools } from './party-tools'
 import { createMcpSettingsTools } from './settings-tools'
@@ -49,7 +50,10 @@ const toolGroups = [
   { id: 'subscriptions', tools: createMcpSubscriptionTools() },
   { id: 'transcripts', tools: createMcpTranscriptTools() },
   { id: 'ai', tools: createMcpAiTools() },
-  { id: 'exports', tools: [...createMcpExportTools(), ...createMcpFileTools()] }
+  {
+    id: 'exports',
+    tools: [...createMcpExportTools(), ...createMcpFileTools(), ...createMcpLocalVideoTools()]
+  }
 ]
 export const desktopMcpTools = toolGroups.flatMap((group) => group.tools)
 const toolsByName = new Map(desktopMcpTools.map((tool) => [tool.definition.name, tool]))

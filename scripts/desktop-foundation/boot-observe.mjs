@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import * as Effect from 'effect/Effect'
 import { sourceLoader, root } from './source-harness.mjs'
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no});return{promise,resolve,reject}}
 const turns=async()=>{for(let i=0;i<40;i++)await Promise.resolve()}
-export async function bootObservations(onlyMode) {
+// A `start` replaces the arguments and the folder of a start, and looks at the app itself instead of its trace.
+export async function bootObservations(onlyMode, start) {
   const out=[]
   for(const mode of onlyMode ? [onlyMode] : ['normal','background','from-cli','windows-login','nonfatal','queue-failure','ffmpeg-failure','renderer-failure','kernel-first','renderer-first','fallback','macos','auth-pending']) {
     const trace=[],windows=[],app=new EventEmitter(),ipcMain=new EventEmitter(),readiness=deferred(),ffmpeg=deferred(),kernel=deferred()
@@ -29,9 +31,9 @@ export async function bootObservations(onlyMode) {
     }
     Window.getAllWindows=()=>windows.filter(window=>!window.destroyed)
     const log=Object.fromEntries(['info','warn','error','initialize'].map(k=>[k,record(`log:${k}`)]));log.scope=()=>log
-    const noop=()=>{}
+    const noop=()=>{},videos={opened:0}
     const overrides={
-      $process:{argv:['fixture',...(mode==='background'?['--background']:mode==='from-cli'?['--from-cli']:[])],env:{},platform:mode==='windows-login'?'win32':mode==='macos'?'darwin':'linux',on:record('process:on')},
+      $process:{argv:['fixture',...(start?.argv??(mode==='background'?['--background']:mode==='from-cli'?['--from-cli']:[]))],cwd:()=>start?.folder??'/synthetic/start',env:{},platform:mode==='windows-login'?'win32':mode==='macos'?'darwin':'linux',on:record('process:on')},
       $setTimeout:(fn,ms)=>{timers.push({fn,ms});return{unref(){}}},
       electron:{app,BrowserWindow:Window,ipcMain,protocol:{registerSchemesAsPrivileged:record('schemes'),registerFileProtocol:record('fileProtocol')}},
       'electron-log/main':log,'./logging/ElectronLog.driver':{electronLog:log},'@electron-toolkit/utils':{electronApp:{setAppUserModelId:record('modelId')},optimizer:{}},
@@ -54,8 +56,12 @@ export async function bootObservations(onlyMode) {
       './lib/task-queue-host':{getDesktopTaskQueue:()=>({}),startDesktopTaskQueue:async()=>{trace.push(['queue:start']);if(mode==='queue-failure')throw Error('queue')}},
       // It only listens to the queue, so the start has nothing to record for it.
       './lib/legacy/FailurePause.driver':{startFailurePause:noop},
+      '../shared/VideoWindow.model':sourceLoader()('apps/desktop/src/shared/VideoWindow.model.ts'),
+      // Without a file in the arguments, the real rules must find nothing to open.
+      './lib/LaunchTargets.model':sourceLoader()('apps/desktop/src/main/lib/LaunchTargets.model.ts'),
+      './lib/legacy/VideoWindows.driver':{startVideoWindows:host=>Object.assign(videos,{host,count:()=>videos.opened,windows:()=>[],open:request=>Effect.sync(()=>{videos.opened++;trace.push(['videoWindow:open',request])})})},
       './lib/video-library-host':{startVideoLibraryFiles:async()=>{trace.push(['library:start']);if(mode==='quit-during-library')await library.promise;if(mode==='nonfatal')throw Error('library')}},
-      './lib/transcript-host':{startIdleMinimalModelFill:record('idle'),startAutoTranscription:record('transcription'),subscribeTranscriptBroadcasts:record('transcript:broadcast')},
+      './lib/transcript-host':{importLocalMediaForTranscription:async paths=>{trace.push(['import',paths]);return{imported:[],rejected:[]}},startIdleMinimalModelFill:record('idle'),startAutoTranscription:record('transcription'),subscribeTranscriptBroadcasts:record('transcript:broadcast')},
       './local-api':{startExtensionApiServer:async()=>record('api:start')(),stopExtensionApiServer:async()=>record('api:stop')()},
       './tray':{createTray:record('tray'),destroyTray:record('tray:destroy')},
       './utils/auto-launch':{applyAutoLaunchSetting:record('login')},'./utils/dock':{applyDockVisibility:record('dock')},
@@ -65,10 +71,19 @@ export async function bootObservations(onlyMode) {
       './lib/player-host':{stopPlayerHost:record('player:stop'),trimPlayerPreviews:noop},
       './lib/extension-cookies':{removeLiveCookieFiles:noop,removeOldTempFiles:noop},
       './lib/legacy/DesktopEventLog.entry':{recordDesktopEvent:()=>{},startDesktopEventLog:()=>{}},
-      $require:id=>{if(id.startsWith('node:')||id.startsWith('@shared/')||id==='./lib/startup-dependencies'||id==='./lib/start-again')return undefined;return{} }
+      $require:id=>{if(id.startsWith('node:')||id.startsWith('@shared/')||id==='effect/Effect'||id==='./lib/startup-dependencies'||id==='./lib/start-again')return undefined;return{} }
     }
+    if(start?.expose)overrides.$transform=(source,file)=>file==='apps/desktop/src/main/index.ts'?`${source}\nexport { ${start.expose.join(', ')} }`:source
     const main=sourceLoader(overrides)('apps/desktop/src/main/index.ts')
+    await start?.launch?.(app)
     readiness.resolve();await turns()
+    if(start){
+      const finishTools=async()=>{ffmpeg.resolve();kernel.resolve();await turns()}
+      const loadPage=()=>{windows[0].emit('ready-to-show');ipcMain.emit('app:renderer-ready',{sender:windows[0].webContents})}
+      const kernelReady=()=>kernelCallback({ready:true,state:'up-to-date',source:'bundled',progress:null,preparationStep:null,error:null,nodeVersion:'fixture-node',ytDlpVersion:'fixture-ytdlp'})
+      await start.observe({app,finishTools,kernelReady,loadPage,main,setCloseToTray:value=>{closeToTray=value},take:()=>trace.splice(0),turns,videos,windows})
+      return
+    }
     assert.equal(windows.length,1, JSON.stringify(trace))
     const beforeTools=trace.map(x=>x[0]);assert(!beforeTools.includes('migration'));assert(beforeTools.includes('idle'))
     if(mode==='kernel-first'){kernel.resolve();await turns();assert(!trace.some(x=>x[0]==='migration'));trace.push(['kernelDoneFfmpegPending']);ffmpeg.resolve()}
@@ -86,7 +101,7 @@ export async function bootObservations(onlyMode) {
       continue
     }
     if(mode==='second-launch'){
-      const launch=()=>{const start=trace.length;app.emit('second-instance',{},['vidbee','--from-second','vidbee://open']);return trace.slice(start).filter(([event])=>['relaunch','focus','moveTop','show'].includes(event))}
+      const launch=()=>{const start=trace.length;app.emit('second-instance',{},['vidbee','--from-second','vidbee://open'],'/');return trace.slice(start).filter(([event])=>['relaunch','focus','moveTop','show'].includes(event))}
       const running=launch()
       const quit=quitHost.prepareAppQuit()
       const quitting=launch()

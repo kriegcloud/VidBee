@@ -7,6 +7,7 @@ import type { ModelStatus } from '@vidbee/transcription'
 import { ASR_TIER_IDS } from '@vidbee/transcription/asr'
 import { AsrTierId } from '@vidbee/transcription/Literal.model'
 import * as Arr from 'effect/Array'
+import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { z } from 'zod'
 import {
@@ -30,6 +31,7 @@ import {
   getVideoSubtitleExportProgress
 } from '../lib/export-video-subtitles'
 import { historyManager } from '../lib/history-manager'
+import { addVideoToLibrary } from '../lib/legacy/LocalVideos.driver'
 import { libraryExportPath } from '../lib/library-export'
 import { withVideoSourceLink } from '../lib/markdown-pdf'
 import {
@@ -107,6 +109,22 @@ function requireTranscript(downloadId: string) {
   }
   return snapshot.record
 }
+
+/**
+ * Add files without a transcript, as the video window does. The answer has the two lists of an
+ * import, but a rejection gives its reason as a sentence. The files wait for the start of the app
+ * together, and are then added one at a time.
+ */
+const addToLibrary = (paths: readonly string[]) =>
+  Effect.partition(
+    Arr.dedupe(paths),
+    (file) =>
+      addVideoToLibrary(file).pipe(
+        Effect.map((added) => ({ path: file, ...added })),
+        Effect.mapError(({ message }) => ({ path: file, reason: message }))
+      ),
+    { concurrency: 'unbounded' }
+  ).pipe(Effect.map(([imported, rejected]) => ({ imported, rejected })))
 
 /** The words of the export dialog in the language of the app. */
 function exportWords() {
@@ -413,13 +431,21 @@ export function createMcpTranscriptTools() {
     ),
     defineMcpTool(
       'import_media',
-      'Import existing local audio/video files into the library for transcription. Paths must be absolute. Returns accepted items and explicit rejections; no file dialog is opened.',
-      z.object({ paths: z.array(z.string().min(1).max(4096)).min(1).max(50) }),
-      ({ paths }) => {
+      'Import existing local audio/video files into the library for transcription. Paths must be absolute. The files stay where they are. transcribe=false only adds them to the library, as the video window does: nothing is transcribed, and start_transcription can do it later. Returns imported items and explicit rejections; no file dialog is opened.',
+      z.object({
+        paths: z.array(z.string().min(1).max(4096)).min(1).max(50),
+        transcribe: z
+          .boolean()
+          .default(true)
+          .describe('false adds the files to the library without transcribing them')
+      }),
+      ({ paths, transcribe }) => {
         if (paths.some((file) => !path.isAbsolute(file))) {
           throw new Error('All media paths must be absolute')
         }
-        return importLocalMediaForTranscription(paths)
+        return transcribe
+          ? importLocalMediaForTranscription(paths)
+          : Effect.runPromise(addToLibrary(paths))
       }
     ),
     defineMcpTool(

@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import {
   APP_PROTOCOL,
@@ -9,12 +10,14 @@ import {
 } from '@shared/constants'
 import type { YtDlpKernelStatus } from '@shared/types'
 import { isPlaylistLikeUrl } from '@vidbee/ui/lib/url-kind'
+import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import {
   app,
   BrowserWindow,
   type BrowserWindowConstructorOptions,
   ipcMain,
+  nativeTheme,
   protocol
 } from 'electron'
 import appIcon from '../../build/icon.png?asset'
@@ -22,9 +25,11 @@ import {
   buildAudioFormatPreference,
   buildVideoFormatPreference
 } from '../shared/utils/format-preferences'
+import { showTranscriptChannel, type VideoWindowOpen } from '../shared/VideoWindow.model'
 import { configureLogger } from './config/logger-config'
 import { services } from './ipc'
 import { downloadGroupHandlers } from './ipc/DownloadGroupsRpc.layer'
+import { localVideosHandlers } from './ipc/LocalVideosRpc.layer'
 import { partyHandlers } from './ipc/PartyRpc.layer'
 import { startFoundationTransport } from './legacy/foundation-boot'
 import { publishFoundationKernel } from './legacy/foundation-events'
@@ -45,19 +50,27 @@ import { downloadEngine } from './lib/download-facade'
 import { announceGroupPause } from './lib/download-pause-alert'
 import { removeLiveCookieFiles, removeOldTempFiles } from './lib/extension-cookies'
 import { ffmpegManager } from './lib/ffmpeg-manager'
-import { localMediaKind } from './lib/import-local-media'
 import {
   createKeyedCoalescer,
   LOG_IPC_INTERVAL_MS,
   PROGRESS_IPC_INTERVAL_MS
 } from './lib/ipc-coalescer'
+import {
+  type LaunchPathKind,
+  type LaunchTargets,
+  launchTargets,
+  launchWindows,
+  quitsWithLastVideoWindow
+} from './lib/LaunchTargets.model'
 import { recordDesktopEvent, startDesktopEventLog } from './lib/legacy/DesktopEventLog.entry'
 import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
 import { resumeFailedGroups, startFailurePause } from './lib/legacy/FailurePause.driver'
+import { addVideoToLibrary, importableFiles, localVideos } from './lib/legacy/LocalVideos.driver'
 import { onlyFansRecovery } from './lib/legacy/OnlyFansRecovery.entry'
 import { makePartyDesktop } from './lib/legacy/PartyDesktop.driver'
 import * as subscriptionApp from './lib/legacy/SubscriptionOwner.entry'
 import * as transcriptApp from './lib/legacy/TranscriptOwner.entry'
+import { startVideoWindows } from './lib/legacy/VideoWindows.driver'
 import { partyQueueReady, startPartyHost, stopPartyHost } from './lib/parties/PartyHost.entry'
 import { stopPlayerHost, trimPlayerPreviews } from './lib/player-host'
 import {
@@ -69,7 +82,7 @@ import { deferAppQuitIfNeeded } from './lib/quit-confirmation-host'
 import { createRendererConsoleLogGate } from './lib/renderer-console-log'
 import { retryOptions } from './lib/retry-options'
 import { destroyShareCaptureWindow, isAppWindow } from './lib/share-capture-window'
-import { startAgainOptions } from './lib/start-again'
+import { startAgainOptions, withFullPaths } from './lib/start-again'
 import { initializeOptionalTool } from './lib/startup-dependencies'
 import * as subscriptionHost from './lib/subscriptions-host'
 import { getDesktopTaskQueue, startDesktopTaskQueue } from './lib/task-queue-host'
@@ -183,13 +196,18 @@ interface DeepLinkData {
 const pendingDeepLinkUrls: DeepLinkData[] = []
 const pendingOneClickDownloads: DeepLinkData[] = []
 const pendingMediaPaths: string[] = []
+const pendingVideoWindows: VideoWindowOpen[] = []
+let pendingTranscriptId: string | null = null
 let pendingAuthContinue = false
 let pendingCreditRefresh = false
+let isTransportReady = false
 let isTaskQueueReady = false
 let isRendererReady = false
 let isRendererUnresponsive = false
 let isMainWindowReadyToShow = false
 let shouldKeepMainWindowHiddenAtStartup = false
+/** Started without a window on purpose, and nobody has asked for one since. */
+let runsInBackground = false
 let rendererRecoveryPromise: Promise<void> | null = null
 
 /**
@@ -296,12 +314,8 @@ const showMainWindowWhenReady = (): void => {
   }
 }
 
-/** Restore and focus the main window after an operating-system activation. */
-const activateMainWindow = (): void => {
-  const window = mainWindow
-  if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
-    return
-  }
+/** Bring a hidden, minimized or covered window to the front. */
+const raiseWindow = (window: BrowserWindow): void => {
   if (window.isMinimized()) {
     window.restore()
   }
@@ -310,6 +324,15 @@ const activateMainWindow = (): void => {
     app.focus({ steal: true })
   }
   window.focus()
+}
+
+/** Restore and focus the main window after an operating-system activation. */
+const activateMainWindow = (): void => {
+  const window = mainWindow
+  if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
+    return
+  }
+  raiseWindow(window)
   if (window.webContents.isCrashed()) {
     recoverRendererToHome(window, 'operating-system activation')
   } else if (isRendererUnresponsive) {
@@ -317,6 +340,105 @@ const activateMainWindow = (): void => {
     window.webContents.forcefullyCrashRenderer()
   }
 }
+
+/** Show the main window for something a video window asks for. On macOS it may have to be created again. */
+const openMainWindow = (): void => {
+  if (!mainWindow) {
+    createWindow()
+  }
+  activateMainWindow()
+}
+
+/** A page that has just loaded does not listen yet, but its router starts at the current address. */
+const flushPendingTranscript = (): void => {
+  const window = getActiveMainWindow()
+  if (!(pendingTranscriptId && window && isRendererReady)) {
+    return
+  }
+  const route = `#/downloads/${encodeURIComponent(pendingTranscriptId)}/transcript`
+  pendingTranscriptId = null
+  void window.loadURL(`${rendererEntryUrl()}${route}`).catch((error: unknown) => {
+    log.warn('Failed to show the transcript:', error)
+  })
+}
+
+const showTranscript = (downloadId: string): void => {
+  openMainWindow()
+  if (getActiveMainWindow() && isRendererReady && isYtdlpReady) {
+    sendToRenderer(showTranscriptChannel, downloadId)
+    return
+  }
+  pendingTranscriptId = downloadId
+  flushPendingTranscript()
+}
+
+/** A minimized window counts, and so does one that appears by itself as soon as it has loaded. */
+const isMainWindowShown = (): boolean =>
+  mainWindow !== null &&
+  (mainWindow.isVisible() ||
+    mainWindow.isMinimized() ||
+    !(shouldKeepMainWindowHiddenAtStartup || (isMainWindowReadyToShow && isRendererReady)))
+
+const quitsAfterVideos = (): boolean =>
+  quitsWithLastVideoWindow({
+    closeToTray: settingsManager.get('closeToTray'),
+    inBackground: runsInBackground,
+    mainShown: isMainWindowShown(),
+    platform: process.platform
+  })
+
+/** The look and the web preferences that the windows of the app share. */
+const appWindowOptions = (): BrowserWindowConstructorOptions => {
+  const windowOptions: BrowserWindowConstructorOptions = {
+    show: false,
+    autoHideMenuBar: true,
+    icon: appIcon, // Set application icon
+    frame: false,
+    webPreferences: {
+      preload: join(import.meta.dirname, '../preload/index.js'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: false // Allow drag regions to work
+    }
+  }
+
+  if (process.platform === 'darwin') {
+    windowOptions.titleBarStyle = 'hidden'
+    windowOptions.trafficLightPosition = { x: 12.5, y: 10 }
+    windowOptions.vibrancy = 'fullscreen-ui'
+  }
+
+  if (process.platform === 'win32') {
+    windowOptions.backgroundMaterial = 'acrylic'
+  }
+  return windowOptions
+}
+
+/** The background of the page, so a video window never flashes white before its first picture. */
+const pageBackground = (): string => {
+  const theme = settingsManager.get('theme')
+  const dark = theme === 'system' ? nativeTheme.shouldUseDarkColors : theme === 'dark'
+  return dark ? '#09090b' : '#ffffff'
+}
+
+const videoWindows = startVideoWindows({
+  changed: () => applyDockVisibility(settingsManager.get('hideDockIcon')),
+  entryUrl: rendererEntryUrl,
+  isQuitting: isAppQuitting,
+  keepsLast: () => quitsAfterVideos() && deferAppQuitIfNeeded(),
+  lastClosed: () => {
+    if (quitsAfterVideos()) {
+      app.quit()
+    }
+  },
+  // An opaque background would switch off the see-through material of macOS and Windows.
+  options: () => ({
+    ...appWindowOptions(),
+    ...(process.platform === 'linux' && { backgroundColor: pageBackground() })
+  }),
+  raise: raiseWindow
+})
 
 ipcMain.on('app:renderer-ready', (event) => {
   const window = getActiveMainWindow()
@@ -329,6 +451,7 @@ ipcMain.on('app:renderer-ready', (event) => {
   flushPendingDeepLinks()
   flushPendingAuthContinue()
   flushPendingCreditRefresh()
+  flushPendingTranscript()
   void flushPendingMediaImports()
 })
 
@@ -494,28 +617,58 @@ const handleDeepLinkArgv = (argv: string[]): void => {
   }
 }
 
-/**
- * Return whether an argv token looks like a local media file we can import.
- */
-const isLaunchMediaArg = (arg: string): boolean => {
-  if (!arg || arg.startsWith('-')) {
-    return false
+const launchPathKind = (path: string): LaunchPathKind => {
+  try {
+    const stats = statSync(path)
+    if (stats.isDirectory()) {
+      return 'folder'
+    }
+    return stats.isFile() ? 'file' : 'missing'
+  } catch {
+    return 'missing'
   }
-  if (arg.startsWith(`${APP_PROTOCOL}://`)) {
-    return false
-  }
-  return localMediaKind(arg) !== null && existsSync(arg)
 }
 
-/**
- * Queue local media paths dropped on the app icon or passed as launch args.
- */
-const queueMediaImport = (filePath: string): void => {
-  if (!isLaunchMediaArg(filePath) && localMediaKind(filePath) === null) {
+/** Relative paths count from the folder the start came from, not from the folder of the running app. */
+const readLaunchTargets = (argv: string[], workingDirectory: string): LaunchTargets =>
+  launchTargets({
+    appPath: app.isPackaged ? null : app.getAppPath(),
+    argv,
+    fromFileUrl: fileURLToPath,
+    kind: launchPathKind,
+    resolve: (path) => resolve(workingDirectory, path)
+  })
+
+/** Show videos in windows of their own, once those windows can reach the app. */
+const openVideoWindows = (requests: readonly VideoWindowOpen[]): void => {
+  pendingVideoWindows.push(...requests)
+  if (!isTransportReady) {
     return
   }
-  pendingMediaPaths.push(filePath)
+  Effect.runFork(
+    Effect.forEach(
+      pendingVideoWindows.splice(0, pendingVideoWindows.length),
+      (request) =>
+        Effect.catch(videoWindows.open(request), (error) =>
+          Effect.sync(() => log.error('Failed to open a video window:', error))
+        ),
+      { discard: true }
+    )
+  )
+}
+
+/** Queue local media paths for the library. */
+const queueMediaImport = (paths: readonly string[]): void => {
+  pendingMediaPaths.push(...paths)
   void flushPendingMediaImports()
+}
+
+/** Import the sound files of a start and show its videos and folders. True when it shows something. */
+const openLaunchTargets = (targets: LaunchTargets): boolean => {
+  const requests = launchWindows(targets)
+  openVideoWindows(requests)
+  queueMediaImport(targets.audio)
+  return requests.length > 0
 }
 
 /**
@@ -548,17 +701,6 @@ const flushPendingMediaImports = async (): Promise<void> => {
     sendToRenderer('media:imported', result)
   } catch (error) {
     log.warn('Failed to import dropped local media:', error)
-  }
-}
-
-/**
- * Collect media file paths from process arguments.
- */
-const handleMediaArgv = (argv: string[]): void => {
-  for (const arg of argv) {
-    if (isLaunchMediaArg(arg)) {
-      queueMediaImport(arg)
-    }
   }
 }
 
@@ -600,49 +742,24 @@ getDesktopSubscriptions().on('changed', () => {
 })
 
 /**
- * Create and load the main desktop window.
+ * Create and load the main desktop window. A start that shows videos keeps it hidden behind them.
  */
-export function createWindow(): void {
+export function createWindow(startHidden = false): void {
   // The window closes before the services end, so a click on the tray or Dock icon can find none.
   if (isAppQuitting()) {
     return
   }
 
-  const isMac = process.platform === 'darwin'
-  const isWindows = process.platform === 'win32'
-  shouldKeepMainWindowHiddenAtStartup =
-    BACKGROUND_MODE || (isWindows && app.getLoginItemSettings().wasOpenedAtLogin)
+  runsInBackground =
+    BACKGROUND_MODE || (process.platform === 'win32' && app.getLoginItemSettings().wasOpenedAtLogin)
+  shouldKeepMainWindowHiddenAtStartup = runsInBackground || startHidden
   isMainWindowReadyToShow = false
   isRendererReady = false
 
   const { maximized, ...windowSize } = getMainWindowState()
-  const windowOptions: BrowserWindowConstructorOptions = {
-    ...windowSize,
-    show: false,
-    autoHideMenuBar: true,
-    icon: appIcon, // Set application icon
-    frame: false,
-    webPreferences: {
-      preload: join(import.meta.dirname, '../preload/index.js'),
-      sandbox: false,
-      contextIsolation: true,
-      nodeIntegration: false,
-      webSecurity: false // Allow drag regions to work
-    }
-  }
-
-  if (isMac) {
-    windowOptions.titleBarStyle = 'hidden'
-    windowOptions.trafficLightPosition = { x: 12.5, y: 10 }
-    windowOptions.vibrancy = 'fullscreen-ui'
-  }
-
-  if (isWindows) {
-    windowOptions.backgroundMaterial = 'acrylic'
-  }
 
   // Create the browser window
-  mainWindow = new BrowserWindow(windowOptions)
+  mainWindow = new BrowserWindow({ ...windowSize, ...appWindowOptions() })
   registerFoundationWindow(mainWindow.webContents, 'visible')
   rememberMainWindowState(mainWindow, maximized)
   mainWindow.on('maximize', () => sendToRenderer(WINDOW_MAXIMIZED_CHANNEL))
@@ -650,6 +767,13 @@ export function createWindow(): void {
 
   mainWindow.on('close', (event) => {
     if (isAppQuitting()) {
+      return
+    }
+
+    // The videos play on, and the window is there again when one of them needs it.
+    if (videoWindows.count() > 0) {
+      event.preventDefault()
+      mainWindow?.hide()
       return
     }
 
@@ -693,6 +817,7 @@ export function createWindow(): void {
   })
 
   mainWindow.on('show', () => {
+    runsInBackground = false
     applyDockVisibility(settingsManager.get('hideDockIcon'))
   })
 
@@ -740,6 +865,7 @@ export function createWindow(): void {
       showMainWindowWhenReady()
       flushPendingDeepLinks()
       flushPendingAuthContinue()
+      flushPendingTranscript()
     }, 5000)
   })
 
@@ -1072,10 +1198,11 @@ const allowMultipleInstances = process.env.VIDBEE_ALLOW_MULTIPLE_INSTANCES === '
 const gotSingleInstanceLock = allowMultipleInstances || app.requestSingleInstanceLock()
 
 if (gotSingleInstanceLock) {
-  app.on('second-instance', (_event, argv) => {
+  app.on('second-instance', (_event, argv, workingDirectory) => {
     if (isAppQuitting()) {
       // No window can open here any more, and the other launch has already ended.
-      app.relaunch(startAgainOptions(argv, process.env, process.execPath))
+      const args = withFullPaths(argv, workingDirectory)
+      app.relaunch(startAgainOptions(args, process.env, process.execPath))
       return
     }
     const authCallback = argv.find(isDesktopAuthCallback)
@@ -1086,8 +1213,9 @@ if (gotSingleInstanceLock) {
     } else {
       handleDeepLinkArgv(argv)
     }
-    handleMediaArgv(argv)
-    activateMainWindow()
+    if (!openLaunchTargets(readLaunchTargets(argv, workingDirectory))) {
+      activateMainWindow()
+    }
   })
 } else {
   // The running instance already received this argv through 'second-instance'.
@@ -1129,9 +1257,16 @@ app.on('open-url', (event, url) => {
   }
 })
 
+const openedFiles: string[] = []
 app.on('open-file', (event, filePath) => {
   event.preventDefault()
-  queueMediaImport(filePath)
+  // macOS reports a selection file by file, and the videos of one selection belong in one window.
+  if (openedFiles.push(filePath) === 1) {
+    setImmediate(() => {
+      const paths = openedFiles.splice(0, openedFiles.length)
+      openLaunchTargets(readLaunchTargets([process.execPath, ...paths], '/'))
+    })
+  }
 })
 
 let appListenersConnected = false
@@ -1211,13 +1346,27 @@ app.whenReady().then(async () => {
     desktopSubscriptions === undefined
       ? undefined
       : {
-          handlers: Layer.merge(
+          handlers: Layer.mergeAll(
             partyHandlers,
-            downloadGroupHandlers({ resume: resumeFailedGroups, recovery: onlyFansRecovery })
+            downloadGroupHandlers({ resume: resumeFailedGroups, recovery: onlyFansRecovery }),
+            localVideosHandlers({
+              ...localVideos,
+              addToLibrary: addVideoToLibrary,
+              open: videoWindows.open,
+              showTranscript: (downloadId) => Effect.sync(() => showTranscript(downloadId)),
+              transcribe: Effect.fnUntraced(function* (paths) {
+                const files = yield* importableFiles(paths)
+                openMainWindow()
+                queueMediaImport(files)
+              })
+            })
           ),
           stop: stopPartyHost
         }
   )
+  isTransportReady = true
+  // Someone who opens a video waits for it, so it comes before everything else.
+  openLaunchTargets(readLaunchTargets(process.argv, process.cwd()))
   if (desktopSubscriptions !== undefined) {
     startPartyHost(makePartyDesktop(app.getPath('userData'), isAppQuitting))
   }
@@ -1238,7 +1387,7 @@ app.whenReady().then(async () => {
   }
 
   // Create the renderer immediately so first-time preparation has visible feedback.
-  createWindow()
+  createWindow(videoWindows.count() > 0)
   // Transcription models download in the background so yt-dlp can finish first.
   startIdleMinimalModelFill()
 
@@ -1283,7 +1432,6 @@ app.whenReady().then(async () => {
     if (desktopSubscriptions !== undefined) {
       partyQueueReady()
     }
-    handleMediaArgv(process.argv)
     void flushPendingMediaImports()
   } catch (err) {
     log.warn('Desktop task-queue / transcription failed to start:', err)
@@ -1310,8 +1458,6 @@ app.whenReady().then(async () => {
   }
 
   handleDeepLinkArgv(process.argv)
-  handleMediaArgv(process.argv)
-  void flushPendingMediaImports()
 
   // Late, so it never competes with the first paint or the restored playlist.
   setTimeout(() => {
@@ -1358,7 +1504,8 @@ app.on('before-quit', (event) => {
   if (!isAppQuitPrepared()) {
     event.preventDefault()
     if (!isAppQuitting()) {
-      void prepareAppQuit(rendererFailed ? null : mainWindow).then(() => {
+      const main = rendererFailed || !mainWindow ? [] : [mainWindow]
+      void prepareAppQuit([...main, ...videoWindows.windows()]).then(() => {
         app.quit()
       })
     }

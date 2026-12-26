@@ -1458,6 +1458,16 @@ const shiftPerformanceSite = shiftSite([
   [`${rendererRoot}components/transcript/AgentChatMessageView.tsx`, 46, 258, 2],
   [`${rendererRoot}composition/TranscriptRoute.tsx`, 213, 295, 14],
 ]);
+// 2026-12-26 (feat/video-window): the main process opens video windows for the files of a start, and the layout
+// shows the transcript that such a window asks for. These ranges use the coordinates after every shift above.
+// The existing calls did not change.
+const shiftVideoWindowSite = shiftSite([
+  [mainSite, 332, 496, 123],
+  [mainSite, 743, 1074, 126],
+  [layoutSite, 12, 359, 1],
+  [layoutSite, 360, 99_999, 14],
+]);
+const shiftLatestSite = (site: CensusAnchor) => shiftVideoWindowSite(shiftPerformanceSite(site));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1497,6 +1507,7 @@ const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
 const mapFollowSite = `${rendererRoot}lib/map-auto-download.ts`;
 const partyPasteSite = `${rendererRoot}pages/parties/usePartyPaste.ts`;
 const partyViewerSite = `${rendererRoot}pages/parties/PartyViewer.tsx`;
+const videoActionsSite = `${rendererRoot}hooks/use-video-actions.ts`;
 const mappingQueueRendererSites = [
   { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 537, "invoke") },
   // 2026-12-06 (feat/map-autodownload): a finished map queues its downloads through existing
@@ -1533,6 +1544,10 @@ const mappingQueueRendererSites = [
   { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 89, "invoke") },
   // 2026-12-25 (fix/parties-quality): a party file that cannot be played offers its folder.
   { procedure: "Files.OpenFileLocation", site: anchor(partyViewerSite, 508, "invoke") },
+  // 2026-12-26 (feat/video-window): the video window asks for a folder and opens its files.
+  { procedure: "Files.SelectDirectory", site: anchor(videoActionsSite, 43, "invoke") },
+  { procedure: "Files.OpenFile", site: anchor(videoActionsSite, 171, "invoke") },
+  { procedure: "Files.OpenFileLocation", site: anchor(videoActionsSite, 183, "invoke") },
   // 2026-12-25 (party-external-website-links): a saved website of a party opens in the browser.
   {
     procedure: "Files.OpenExternal",
@@ -1898,7 +1913,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(
                 A.map(expectedRow.producer, (site) =>
-                  shiftPerformanceSite(
+                  shiftLatestSite(
                     shiftEventLogSite(
                       shiftFailureNoticeSite(shiftUiSweepSite(shiftPartySite(shiftMappingQueueSite(site))))
                     )
@@ -1922,7 +1937,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
                     (site) => !isRemovedProfileLookup(site)
                   ),
                   (site) =>
-                    shiftPerformanceSite(
+                    shiftLatestSite(
                       shiftNoticeUpdatesSite(
                         shiftAccountToolsSite(shiftFailureNoticeSite(shiftUiI18nSite(uiQaSite(shiftUiSweepSite(site)))))
                       )
@@ -1930,7 +1945,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
                 ),
                 ...A.map(
                   A.filter(uiQaAddedSites, (entry) => entry.procedure === row.procedure),
-                  (entry) => shiftPerformanceSite(shiftFailureNoticeSite(shiftUiI18nSite(entry.site)))
+                  (entry) => shiftLatestSite(shiftFailureNoticeSite(shiftUiI18nSite(entry.site)))
                 ),
               ]),
             };

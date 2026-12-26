@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import { bootObservations } from '../../../scripts/desktop-foundation/boot-observe.mjs'
 import { sourceLoader } from '../../../scripts/desktop-foundation/source-harness.mjs'
@@ -25,4 +28,20 @@ it('starts the outer file of an AppImage and of a portable build', () => {
   expect(
     startAgainOptions(argv, { PORTABLE_EXECUTABLE_FILE: 'D:\\VidBeep.exe' }, 'C:\\Temp\\vidbee.exe')
   ).toEqual({ args, execPath: 'D:\\VidBeep.exe' })
+})
+
+it('names the files of a launch in full, as the next process starts in another folder', () => {
+  const { withFullPaths } = sourceLoader({})('apps/desktop/src/main/lib/start-again.ts')
+  const folder = mkdtempSync(join(tmpdir(), 'vidbee-again-'))
+  try {
+    writeFileSync(join(folder, 'clip.mp4'), '')
+    const others = ['--hidden', '', 'gone.mp4', 'vidbee://open', join(folder, 'clip.mp4')]
+    expect(withFullPaths(['vidbee', 'clip.mp4', ...others], folder)).toEqual([
+      'vidbee',
+      join(folder, 'clip.mp4'),
+      ...others
+    ])
+  } finally {
+    rmSync(folder, { force: true, recursive: true })
+  }
 })

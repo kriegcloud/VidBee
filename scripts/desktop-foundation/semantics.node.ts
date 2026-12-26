@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import fs from 'node:fs'
+import path from 'node:path'
 import { createStore } from 'jotai'
+import { bootObservations } from './boot-observe.mjs'
+import { scratchRoot } from './scratch.mjs'
 import { sourceLoader } from './source-harness.mjs'
 
 const deferred = () => {
@@ -193,6 +196,7 @@ test('boot imports and logger setup precede second-instance rejection and readin
     './lib/subscriptions-host': { getDesktopSubscriptions: () => ({ on: noop }) },
     './config/logger-config': { configureLogger: () => calls.push('configure') },
     './lib/privileged-schemes': { installPrivilegedSchemeCollector: () => noop },
+    './lib/legacy/VideoWindows.driver': { startVideoWindows: () => ({ count: () => 0, windows: () => [] }) },
     $require: (id) => {
       if (id.startsWith('node:')) return undefined
       calls.push(`import:${id}`)
@@ -207,6 +211,123 @@ test('boot imports and logger setup precede second-instance rejection and readin
   assert(calls.indexOf('configure') < calls.indexOf('lock'))
   assert.equal(calls.at(-1), 'exit:0')
   assert.equal(calls.includes('ready'), false)
+})
+
+const videoFolder = (t) => {
+  const folder = fs.mkdtempSync(path.join(scratchRoot(), 'foundation-videos-'))
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }))
+  for (const name of ['a.mp4', 'b.mkv', 'song.mp3', 'notes.txt']) fs.writeFileSync(path.join(folder, name), '')
+  return folder
+}
+const ofKind = (trace, ...kinds) => JSON.parse(JSON.stringify(trace.filter(([kind]) => kinds.includes(kind))))
+const videoWindow = (source, play, newWindow = false) => ['videoWindow:open', { source, play, newWindow }]
+const folderOf = (folder, recursive) => ({ _tag: 'Folder', path: folder, recursive })
+const closing = () => {
+  const event = { prevented: false, preventDefault: () => { event.prevented = true } }
+  return event
+}
+
+test('a start with a video opens its window first, keeps the main window hidden and imports sound once', async (t) => {
+  const folder = videoFolder(t)
+  await bootObservations('video-start', { argv: ['--no-sandbox', 'a.mp4', 'song.mp3', 'notes.txt'], folder,
+    observe: async ({ finishTools, loadPage, take, turns, windows }) => {
+      const start = take()
+      assert.deepEqual(ofKind(start, 'videoWindow:open'), [videoWindow(folderOf(folder, false), path.join(folder, 'a.mp4'))])
+      const kinds = start.map(([kind]) => kind)
+      assert(kinds.indexOf('videoWindow:open') < kinds.indexOf('window'))
+      assert.equal(windows.length, 1)
+      await finishTools()
+      assert.deepEqual(ofKind(take(), 'show', 'focus', 'import'), [])
+      loadPage()
+      await turns()
+      assert.deepEqual(ofKind(take(), 'import'), [['import', [path.join(folder, 'song.mp3')]]])
+      loadPage()
+      await turns()
+      assert.deepEqual(ofKind(take(), 'import'), [])
+    } })
+  await bootObservations('video-start', { argv: ['a.mp4'], folder, observe: async ({ finishTools, loadPage, take, windows }) => {
+    await finishTools()
+    loadPage()
+    assert.deepEqual(ofKind(take(), 'show', 'hide', 'focus', 'moveTop', 'app:focus'), [])
+    assert.equal(windows[0].visible, false)
+  } })
+})
+
+test('a second start shows its videos without the main window, and the main window without videos', async (t) => {
+  const folder = videoFolder(t)
+  await bootObservations('second-start', { observe: async ({ app, loadPage, take }) => {
+    loadPage()
+    take()
+    app.emit('second-instance', {}, ['vidbee', 'b.mkv', 'a.mp4'], folder)
+    app.emit('second-instance', {}, ['vidbee', '.'], folder)
+    assert.deepEqual(ofKind(take(), 'videoWindow:open', 'show', 'focus'), [
+      videoWindow({ _tag: 'Files', paths: [path.join(folder, 'b.mkv'), path.join(folder, 'a.mp4')] }, path.join(folder, 'b.mkv')),
+      videoWindow(folderOf(folder, true), null)
+    ])
+    app.emit('second-instance', {}, ['vidbee', 'missing.mp4', 'notes.txt'], folder)
+    assert.deepEqual(ofKind(take(), 'videoWindow:open', 'focus'), [['focus']])
+  } })
+})
+
+test('the files of one selection on macOS open one window, also before the app is ready', async (t) => {
+  const folder = videoFolder(t)
+  const paths = [path.join(folder, 'a.mp4'), path.join(folder, 'b.mkv')]
+  const select = (app) => {
+    for (const file of paths) app.emit('open-file', { preventDefault() {} }, file)
+    return new Promise((resolve) => { setImmediate(resolve) })
+  }
+  const opened = [videoWindow({ _tag: 'Files', paths }, paths[0])]
+  await bootObservations('macos', { launch: select, observe: async ({ app, loadPage, take, windows }) => {
+    assert.deepEqual(ofKind(take(), 'videoWindow:open'), opened)
+    loadPage()
+    assert.equal(windows[0].visible, false)
+    await select(app)
+    assert.deepEqual(ofKind(take(), 'videoWindow:open', 'show'), opened)
+  } })
+})
+
+test('the main window hides while videos are open, and the app ends with them when nothing else is on the screen', async () => {
+  for (const [closeToTray, wasShown, quits] of [[false, false, true], [true, false, false], [false, true, false]]) {
+    await bootObservations('last-video', { observe: async ({ loadPage, setCloseToTray, take, videos, windows: [main] }) => {
+      setCloseToTray(closeToTray)
+      videos.opened = 1
+      loadPage()
+      assert.equal(main.visible, true)
+      if (!wasShown) {
+        const event = closing()
+        main.emit('close', event)
+        assert.deepEqual([event.prevented, main.visible], [true, false])
+      }
+      take()
+      videos.opened = 0
+      videos.host.lastClosed()
+      assert.deepEqual(ofKind(take(), 'quit'), quits ? [['quit']] : [])
+    } })
+  }
+})
+
+test('the transcript of a video waits for the page and opens once in the main window', async (t) => {
+  const folder = videoFolder(t)
+  await bootObservations('video-start', { argv: ['a.mp4'], expose: ['showTranscript'], folder,
+    observe: async ({ kernelReady, loadPage, main, take, windows }) => {
+      const opened = () => take().filter(([kind, value]) => kind === 'loadURL' ||
+        (kind === 'send' && value === 'videos:show-transcript'))
+      opened()
+      main.showTranscript('first')
+      main.showTranscript('second?')
+      assert.equal(windows[0].visible, true)
+      assert.deepEqual(opened(), [])
+      // The page listens only when the kernel is ready, so until then the route goes into its address.
+      loadPage()
+      assert.deepEqual(opened(), [['loadURL', 'vidbee://renderer/index.html#/downloads/second%3F/transcript']])
+      main.showTranscript('third')
+      assert.deepEqual(opened(), [['loadURL', 'vidbee://renderer/index.html#/downloads/third/transcript']])
+      kernelReady()
+      loadPage()
+      assert.deepEqual(opened(), [])
+      main.showTranscript('fourth')
+      assert.deepEqual(opened(), [['send', 'videos:show-transcript', 'fourth']])
+    } })
 })
 
 test('share queue starts in enqueue order through success/rejection and retains waiting closures', async () => {

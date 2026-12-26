@@ -2,7 +2,7 @@
   "sourceRevision": "aeb83777",
   "architectureApproval": "User-carried architect answers 2, 3, 4, 5 in this implementation continuation",
   "reviewStatus": "Independent implementation review is arranged by the orchestrator; this is not an attestation of that review.",
-  "structuralCount": 378,
+  "structuralCount": 392,
   "structuralSubjects": [
     {
       "file": "apps/desktop/src/shared/AgentAttachment.model.ts",
@@ -336,6 +336,114 @@
       "count": 1,
       "maximum": 1,
       "digest": "14ad4231827f6927b27d953385ab984a14770dfcd2f716b2fe293c644bc69b7c"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideo",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideoAdded",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideoFacts",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideoLibraryEntry",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideoList",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideoPath",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideoRevision",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideoSource",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideoTrashFailure",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideosProbe",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideosTrash",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
+    },
+    {
+      "file": "apps/desktop/src/shared/LocalVideos.model.ts",
+      "declaration": "LocalVideosTrashed",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "1f35af1a9062cf729e20b68cbb7ab15a47267111cb41680594b929999de3fad4"
     },
     {
       "file": "apps/desktop/src/shared/Parties.model.ts",
@@ -1614,6 +1722,24 @@
       "count": 1,
       "maximum": 1,
       "digest": "1add8ba6f8ba5ce15abccb2dbb36caee1a24282c2d9d3c8bc1c3f5b1c90f7ca9"
+    },
+    {
+      "file": "apps/desktop/src/shared/VideoWindow.model.ts",
+      "declaration": "VideoWindowOpen",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "a91b275e7ee8f6cb5ae58a998ad72ab3879eefe1fdc8d8fb46220ad42f8c9758"
+    },
+    {
+      "file": "apps/desktop/src/shared/VideoWindow.model.ts",
+      "declaration": "VideoWindowRequest",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "a91b275e7ee8f6cb5ae58a998ad72ab3879eefe1fdc8d8fb46220ad42f8c9758"
     },
     {
       "file": "apps/desktop/src/shared/agent-chat.ts",

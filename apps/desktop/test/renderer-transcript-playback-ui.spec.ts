@@ -751,13 +751,19 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
 };
 
 // The media element now lives in a host of its own, so it survives a chrome change. The mini
-// preview has no skin around it, and the seek slider reads out the formatted time.
+// preview has no skin around it, and the seek slider reads out the formatted time. The clock for
+// screen readers has a name, because a video window hides it while it finds out the length.
 const MEDIA = /<div>(<div><source [^>]*><\/div>)<\/div>/;
+const CLOCK = '<span class="sr-only">';
 const changedMarkup: Record<string, (markup: string) => string> = {
   TranscriptVideoJsPlayer: (markup) =>
-    markup.replace(MEDIA, '<div><div class="contents"><div class="contents">$1</div></div></div>'),
+    markup
+      .replace(MEDIA, '<div><div class="contents"><div class="contents">$1</div></div></div>')
+      .replace(CLOCK, '<span class="transcript-clock sr-only">'),
   TranscriptPlaybackHost: (markup) =>
-    markup.replace(MEDIA, '<div class="contents"><div class="contents">$1</div></div>'),
+    markup
+      .replace(MEDIA, '<div class="contents"><div class="contents">$1</div></div>')
+      .replace(CLOCK, '<span class="transcript-clock sr-only">'),
   TranscriptPlaybackBar: (markup) =>
     markup
       .replace(

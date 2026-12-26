@@ -667,7 +667,15 @@ export const captureShareCardPng = defaultHost.captureShareCardPng
 export const captureShareCardPages = defaultHost.captureShareCardPages
 export const destroyShareCaptureWindow = defaultHost.destroyShareCaptureWindow
 export const exportMermaidDiagram = defaultHost.exportMermaidDiagram
-export const isAppWindow = defaultHost.isAppWindow as (window: BrowserWindow) => boolean
+const videoWindows = new WeakSet<BrowserWindow>()
+/** A video window has no page that a click in the tray or on a notification asks for. */
+export const registerVideoWindow = (window: BrowserWindow): void => {
+  videoWindows.add(window)
+}
+/** True for the main window only. */
+export const isAppWindow = (window: BrowserWindow): boolean =>
+  (defaultHost.isAppWindow as (window: BrowserWindow) => boolean)(window) &&
+  !videoWindows.has(window)
 export const isShareCaptureWindow = defaultHost.isShareCaptureWindow as (
   window: BrowserWindow
 ) => boolean

@@ -15,21 +15,14 @@ import type { DownloadHistoryItem } from '../../shared/types'
 import { aiStore } from '../lib/ai-store'
 import { downloadEngine } from '../lib/download-facade'
 import { downloadPicture } from '../lib/download-picture'
-import { sanitizePath } from '../lib/FilesPolicy.model'
 import { historyManager } from '../lib/history-manager'
 import { localMediaKind } from '../lib/LocalMediaDialog.model'
 import { mcpFiles } from '../lib/legacy/McpFiles.entry'
 import { libraryExportPath } from '../lib/library-export'
 import { getDesktopTaskQueue } from '../lib/task-queue-host'
-import { defineMcpSchemaTool, McpImageResult } from './tool'
+import { defineMcpSchemaTool, McpImageResult, mcpAbsolutePath } from './tool'
 
 const id = S.String.check(S.isBetweenLength(1, 200), S.isTrimmed())
-const absolute = S.String.check(
-  S.isBetweenLength(1, 4096),
-  S.makeFilter(
-    (value) => path.isAbsolute(value) && !value.includes('\0') && sanitizePath(value) === value
-  )
-)
 const ids = S.Array(id).check(S.isMinLength(1), S.isMaxLength(100))
 const oneOrMany = {
   downloadId: S.optionalKey(
@@ -88,7 +81,7 @@ async function removePreviewed(file: string, revision: string) {
 
 const isMissing = (error: unknown) =>
   error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-const isOwnPath = (file: string) => S.is(absolute)(file) && path.normalize(file) === file
+const isOwnPath = (file: string) => S.is(mcpAbsolutePath)(file) && path.normalize(file) === file
 
 // Only a completed library record can select a target. Never take a deletion path from the caller.
 async function completedItem(downloadId: string) {
@@ -370,14 +363,14 @@ export function createMcpFileTools() {
     defineMcpSchemaTool(
       'file_exists',
       'Check an absolute local path using the Desktop file service. Returns a boolean without reading file contents.',
-      S.Struct({ filePath: absolute }),
+      S.Struct({ filePath: mcpAbsolutePath }),
       ({ filePath }, signal) => mcpFiles.exists(filePath, signal),
       read
     ),
     defineMcpSchemaTool(
       'validate_cookies_file',
       'Check a local Netscape cookie file by absolute path. Returns only valid and an optional reason. Never send cookie contents.',
-      S.Struct({ filePath: absolute }),
+      S.Struct({ filePath: mcpAbsolutePath }),
       async ({ filePath }, signal) => {
         try {
           await regularFile(filePath)
@@ -459,7 +452,9 @@ export function createMcpFileTools() {
       S.Struct({
         ...oneOrMany,
         expectedPath: S.optionalKey(
-          absolute.annotate({ description: 'filePath from the preview. Only with downloadId.' })
+          mcpAbsolutePath.annotate({
+            description: 'filePath from the preview. Only with downloadId.'
+          })
         ),
         revision: id,
         confirm: S.Literal(true)
@@ -512,7 +507,7 @@ export function createMcpFileTools() {
     defineMcpSchemaTool(
       'save_edited_image_copy',
       'Store an image that you have already edited as a copy beside a completed library image. This tool does no editing: read the original at the filePath of the download, crop, rotate, resize or adjust it with your own program, save the result as a PNG or JPEG file, and hand in its absolute path as editedPath. The copy gets the numbered name of the Desktop editor and never overwrites a file; the original stays as it is. format is the format of the copy.',
-      S.Struct({ downloadId: id, editedPath: absolute, format: S.Literals(['png', 'jpg']) }),
+      S.Struct({ downloadId: id, editedPath: mcpAbsolutePath, format: S.Literals(['png', 'jpg']) }),
       async ({ downloadId, editedPath, format }, signal) => {
         const source = await mediaFile(downloadId)
         if (!(isImage(source.filePath) && /\.(?:png|jpe?g)$/i.test(editedPath))) {
@@ -531,7 +526,7 @@ export function createMcpFileTools() {
     defineMcpSchemaTool(
       'export_skill_document',
       'Save a configured skill by name as a new Markdown file. Supply an optional absolute directory or use the library Exports folder.',
-      S.Struct({ name: id, directory: S.optionalKey(absolute) }),
+      S.Struct({ name: id, directory: S.optionalKey(mcpAbsolutePath) }),
       async ({ name, directory }, signal) => {
         signal.throwIfAborted()
         const content = aiStore.exportSkillDocument(name)

@@ -3,6 +3,7 @@ import type { CallToolResult, Tool, ToolAnnotations } from '@modelcontextprotoco
 import * as S from 'effect/Schema'
 import { z } from 'zod'
 import { agentJson } from '../lib/agent-json'
+import { sanitizePath } from '../lib/FilesPolicy.model'
 
 export interface DesktopMcpTool {
   definition: Tool
@@ -50,6 +51,13 @@ export const mcpExportDirectory = z
   .max(4096)
   .refine((value) => path.isAbsolute(value) && !value.includes('\0'), 'Use an absolute directory')
   .optional()
+/** A plain absolute path. The file service would trim quotes and spaces, so they are refused here. */
+export const mcpAbsolutePath = S.String.check(
+  S.isBetweenLength(1, 4096),
+  S.makeFilter(
+    (value) => path.isAbsolute(value) && !value.includes('\0') && sanitizePath(value) === value
+  )
+)
 export const mcpId = z.string().min(1).max(200)
 export const mcpOffset = z.number().int().nonnegative().default(0)
 export const mcpLimit = z.number().int().min(1).max(100).default(25)

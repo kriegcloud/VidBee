@@ -912,6 +912,7 @@ const shareMainStubModules: Record<string, string> = {
     exports.foundationClients = { app: { getVersion: async () => "0" } };
   `,
   "vite-preamble-stub": "module.exports = {}",
+  "video-window-stub": "exports.isVideoWindowHash = () => false;",
   "share-card-stub": `
     exports.isShareCaptureHash = (hash) => typeof hash === "string" && hash.includes("share-capture");
   `,
@@ -999,6 +1000,10 @@ const shareMainPlugins = (era: "legacy" | "port"): esbuild.Plugin => ({
     }));
     build.onResolve({ filter: /types\/share-card/ }, () => ({
       path: "share-card-stub",
+      namespace: "stub",
+    }));
+    build.onResolve({ filter: /shared\/VideoWindow\.model$/ }, () => ({
+      path: "video-window-stub",
       namespace: "stub",
     }));
     build.onResolve({ filter: /^@renderer\// }, (args) => {

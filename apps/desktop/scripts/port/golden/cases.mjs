@@ -2,6 +2,7 @@ import path from 'node:path'
 import { APP_READ_TOOLS, runAppToolCases } from './app-tool-cases.mjs'
 import { FIXTURE_IDS as ids } from './build-fixture.mjs'
 import { DOWNLOAD_READ_TOOLS, runDownloadToolCases } from './download-tool-cases.mjs'
+import { LOCAL_VIDEO_READ_TOOLS, runLocalVideoToolCases } from './local-video-tool-cases.mjs'
 import { PARTY_READ_TOOLS, runPartyCases } from './party-cases.mjs'
 import { runSettingsToolCases, SETTINGS_READ_TOOLS } from './settings-tool-cases.mjs'
 
@@ -37,6 +38,7 @@ export const MCP_READ_TOOLS = [
   ...APP_READ_TOOLS,
   ...DOWNLOAD_READ_TOOLS,
   ...SETTINGS_READ_TOOLS,
+  ...LOCAL_VIDEO_READ_TOOLS,
   ...PARTY_READ_TOOLS
 ]
 
@@ -108,6 +110,7 @@ export async function runCases({ mcp, http, profileDir, record }) {
   await runDownloadToolCases(call, profileDir, mcp)
   await runSettingsToolCases(call)
   await runAppToolCases(call)
+  await runLocalVideoToolCases(call, profileDir)
   await call('default', 'list_mapping_jobs')
   await call('missing', 'cancel_mapping_job', { id: 'golden-unknown' })
   await call('default', 'list_social_profiles')

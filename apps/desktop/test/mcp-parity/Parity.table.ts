@@ -135,7 +135,7 @@ export const parityTable: Record<string, Route> = {
   'Files.OpenExternal': windowOnly('navigation', 'tools return the address'),
   'Files.OpenMacFilesAndFoldersSettings': windowOnly('navigation'),
   'Files.SelectDirectory': argument(
-    'update_settings downloadPath set_party_folder directory download_media customDownloadPath create_subscription downloadDirectory',
+    'update_settings downloadPath set_party_folder directory download_media customDownloadPath create_subscription downloadDirectory list_folder_videos path',
     'an absolute path'
   ),
   'Files.SelectFile': argument('update_settings cookiesPath configPath', 'an absolute path'),
@@ -161,6 +161,16 @@ export const parityTable: Record<string, Route> = {
   'Files.ShowDownloadCompletedNotification': internal(
     'the window shows it after a completed download'
   ),
+
+  // Videos of this computer
+  'LocalVideos.List': tool('list_folder_videos path recursive'),
+  'LocalVideos.Probe': tool('list_folder_videos details=true'),
+  'LocalVideos.Poster': windowOnly('playback surface'),
+  'LocalVideos.Trash': tool('preview_trash_videos paths trash_videos videos confirm'),
+  'LocalVideos.Open': windowOnly('navigation'),
+  'LocalVideos.AddToLibrary': tool('import_media transcribe=false'),
+  'LocalVideos.Transcribe': tool('import_media paths'),
+  'LocalVideos.ShowTranscript': windowOnly('navigation', 'get_transcript reads it'),
 
   // Player
   'Player.Attach': windowOnly('playback surface'),
@@ -428,6 +438,7 @@ export const parityTable: Record<string, Route> = {
   'transcript:partial': twin('Transcript.WatchChanges'),
   'transcript:updated': twin('Transcript.WatchChanges'),
   'ytdlp-kernel:status': twin('App.WatchYtDlpKernelStatus'),
+  'videos:show-transcript': twin('LocalVideos.ShowTranscript'),
   'app:show-home': twin('App.WatchShowHome'),
   'playback:icon-menu': twin('Player.WatchIconMenu'),
   'share-capture:mermaid': twin('ShareCapture.WatchMermaid'),

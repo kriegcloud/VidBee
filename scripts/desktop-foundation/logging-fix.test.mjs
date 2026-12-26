@@ -100,7 +100,7 @@ for(const outcome of ['off','resolve','reject','throw','timeout','repeat-quit','
   const overrides={electron:{app:Object.assign(app,{isPackaged:true,getVersion:()=> 'test',getPath:()=>'/synthetic/profile',setPath:noop,setName:noop,commandLine:{appendSwitch:noop},requestSingleInstanceLock:()=>true,whenReady:()=>new Promise(()=>{})}),ipcMain,protocol:{registerSchemesAsPrivileged:noop},BrowserWindow:{getAllWindows:()=>[]}},$process:{argv:['fixture'],platform:'linux',on:noop,env:{NODE_ENV:'production',VIDBEE_OTLP_ENABLED:outcome==='off'?'0':'1',VIDBEE_OTLP_ENDPOINT:'http://127.0.0.1/unused'}},'@vidbee/logger/legacy':{initVidbeeLogger(){}},'../logging/ElectronLog.driver':{electronLog:log,receiveDesktopLog(){}},'../logging/DesktopLogging.entry':{createDesktopLogging:()=>({dispose})},'../utils/logger':log,'./quit-confirmation-host':{allowAppQuit:()=>trace.push('allow')},'./ai-prompt-runner':{stopAllPromptRuns:()=>{trace.push('prompts');return Promise.resolve()}},'./agent-chat-runner':{stopAllAgentRuns:()=>{trace.push('agents');return Promise.resolve()}},'./task-queue-host':{stopAcquiredDesktopTranscription:()=>undefined,stopDesktopInstagramProfileMappings:()=>{trace.push('mappings');return Promise.resolve()}}}
   const load=sourceLoader(overrides),owner=load('apps/desktop/src/main/lib/app-quit.ts')
   load('apps/desktop/src/main/config/logger-config.ts').configureLogger()
-  Object.assign(overrides,{'./logging/ElectronLog.driver':{electronLog:log},'./config/logger-config':{configureLogger:noop},'./lib/app-quit':owner,'./lib/auth-client':{setupDesktopAuth:noop},'./lib/privileged-schemes':{installPrivilegedSchemeCollector:()=>noop},'./lib/ipc-coalescer':{createKeyedCoalescer:()=>({})},'./lib/quit-confirmation-host':{deferAppQuitIfNeeded:()=>false},'./lib/ytdlp-kernel-host':{stopYtDlpKernelService:()=>trace.push('kernel')},'./lib/download-facade':{downloadEngine:{on:noop,flushDownloadSession:()=>trace.push('session flush')}},'./lib/player-host':{stopPlayerHost:()=>trace.push('player')},'./lib/extension-cookies':{removeLiveCookieFiles:()=>trace.push('cookie files')},'./lib/share-capture-window':{destroyShareCaptureWindow:()=>{mainCleanup++;trace.push('share window')}},'./tray':{destroyTray:()=>trace.push('tray')},'./local-api':{stopExtensionApiServer:()=>{trace.push('extension');return Promise.resolve()}},'./lib/subscriptions-host':{getDesktopSubscriptions:()=>({on:noop}),stopDesktopSubscriptions:()=>{trace.push('subscriptions');return Promise.resolve()}},$require:id=>id.startsWith('node:')||id.startsWith('@shared/')?undefined:{}})
+  Object.assign(overrides,{'./logging/ElectronLog.driver':{electronLog:log},'./config/logger-config':{configureLogger:noop},'./lib/app-quit':owner,'./lib/auth-client':{setupDesktopAuth:noop},'./lib/privileged-schemes':{installPrivilegedSchemeCollector:()=>noop},'./lib/ipc-coalescer':{createKeyedCoalescer:()=>({})},'./lib/quit-confirmation-host':{deferAppQuitIfNeeded:()=>false},'./lib/ytdlp-kernel-host':{stopYtDlpKernelService:()=>trace.push('kernel')},'./lib/download-facade':{downloadEngine:{on:noop,flushDownloadSession:()=>trace.push('session flush')}},'./lib/player-host':{stopPlayerHost:()=>trace.push('player')},'./lib/extension-cookies':{removeLiveCookieFiles:()=>trace.push('cookie files')},'./lib/share-capture-window':{destroyShareCaptureWindow:()=>{mainCleanup++;trace.push('share window')}},'./lib/legacy/VideoWindows.driver':{startVideoWindows:()=>({count:()=>1,windows:()=>[Object.assign(new EventEmitter(),{isDestroyed:()=>false,close(){trace.push('video window');this.emit('closed')}})]})},'./tray':{destroyTray:()=>trace.push('tray')},'./local-api':{stopExtensionApiServer:()=>{trace.push('extension');return Promise.resolve()}},'./lib/subscriptions-host':{getDesktopSubscriptions:()=>({on:noop}),stopDesktopSubscriptions:()=>{trace.push('subscriptions');return Promise.resolve()}},$require:id=>id.startsWith('node:')||id.startsWith('@shared/')?undefined:{}})
   sourceLoader(overrides)('apps/desktop/src/main/index.ts')
   app.on('will-quit',()=>{otherCleanup++;trace.push('second cleanup')})
   app.quit=()=>{quitCalls++;let prevented=false;const event={preventDefault(){prevented=true}};app.emit('before-quit',event);if(!prevented)app.emit('will-quit',event)}
@@ -115,7 +115,7 @@ for(const outcome of ['off','resolve','reject','throw','timeout','repeat-quit','
     await preparation;await turns()
     if(outcome==='late-reject'){pending.reject(Error('LATE_REJECTION_CANARY'));await turns()}
     expect(disposeCalls).toBe(outcome==='off'?0:1);expect(mainCleanup).toBe(1);expect(otherCleanup).toBe(1);expect(quitCalls).toBe(['repeat-quit','during-disposal'].includes(outcome)?3:2)
-    expect(trace.filter(value=>typeof value==='string')).toEqual(['allow','prompts','agents','mappings',...(outcome==='off'?[]:['telemetry']),'kernel','session flush','player','share window','tray','extension','cookie files','subscriptions','second cleanup'])
+    expect(trace.filter(value=>typeof value==='string')).toEqual(['allow','prompts','agents','mappings','video window',...(outcome==='off'?[]:['telemetry']),'kernel','session flush','player','share window','tray','extension','cookie files','subscriptions','second cleanup'])
     expect(JSON.stringify(trace)).not.toContain('DISPOSAL_HEADER_CANARY');expect(JSON.stringify(trace)).not.toContain('LATE_REJECTION_CANARY')
     if(outcome==='late-reject')expect(trace.filter(Array.isArray)).toEqual([['warn','Desktop telemetry shutdown timed out; continuing quit.'],['warn','Desktop telemetry shutdown failed; continuing quit.']])
   } finally {pending.resolve();vi.useRealTimers()}
@@ -257,7 +257,7 @@ it('waits for the acquired transcript executor before releasing the foundation o
 })
 
 for (const outcome of ['closes', 'hangs', 'is gone']) {
-  it(`lets the page save before the foundation ends when the window ${outcome}`, async () => {
+  it(`lets every page save before the foundation ends when one window ${outcome}`, async () => {
     const events = []
     const asked = Promise.withResolvers()
     const load = sourceLoader({
@@ -274,6 +274,14 @@ for (const outcome of ['closes', 'hangs', 'is gone']) {
       }
     })
     const owner = load('apps/desktop/src/main/lib/app-quit.ts')
+    // A second window, such as one with a video, closes at the same time.
+    const other = Object.assign(new EventEmitter(), {
+      isDestroyed: () => false,
+      close: () => {
+        events.push('close the other')
+        other.emit('closed')
+      }
+    })
     const window = new EventEmitter()
     window.isDestroyed = () => outcome === 'is gone'
     window.close = () => {
@@ -283,11 +291,11 @@ for (const outcome of ['closes', 'hangs', 'is gone']) {
     }
     vi.useFakeTimers()
     try {
-      const preparation = owner.prepareAppQuit(window)
+      const preparation = owner.prepareAppQuit([window, other])
       if (outcome !== 'is gone') {
         await asked.promise
         await vi.advanceTimersByTimeAsync(1999)
-        expect(events).toEqual(['allow', 'close'])
+        expect(events).toEqual(['allow', 'close', 'close the other'])
         if (outcome === 'closes') {
           window.emit('closed')
         } else {
@@ -301,9 +309,15 @@ for (const outcome of ['closes', 'hangs', 'is gone']) {
       vi.useRealTimers()
     }
     expect(events).toEqual({
-      closes: ['allow', 'close', 'foundation'],
-      hangs: ['allow', 'close', 'The window did not close in time; continuing quit.', 'foundation'],
-      'is gone': ['allow', 'foundation']
+      closes: ['allow', 'close', 'close the other', 'foundation'],
+      hangs: [
+        'allow',
+        'close',
+        'close the other',
+        'The window did not close in time; continuing quit.',
+        'foundation'
+      ],
+      'is gone': ['allow', 'close the other', 'foundation']
     }[outcome])
   })
 }

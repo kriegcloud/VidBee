@@ -9,6 +9,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as esbuild from "esbuild";
 import { loadHistoryFromClients } from "../src/renderer/src/hooks/RendererDownload.program.js";
+import { fileName } from "../src/renderer/src/lib/LocalFiles.model.js";
 import { AcknowledgementFailure } from "../src/renderer/src/store/Downloads.atoms.js";
 
 // The pre-port comparison runs git and bundles both modules with esbuild; under shared-host load that exceeds 5 s.
@@ -445,11 +446,37 @@ it(
       );
     }
     const src = await pair("apps/desktop/src/renderer/src/lib/local-file-src.ts");
+    const address = {
+      legacy: src.legacy.toLocalFileSrc as (value: string) => string,
+      port: src.port.toLocalFileSrc as (value: string) => string,
+    };
+    for (const filePath of [
+      "https://example.test/a.mp4",
+      "vidbee://media/a%20b.mp4?x=1",
+      "C:\\a.mp4",
+      "C:\\My clips\\a b.mp4",
+      "\\\\server\\share\\a.mp4",
+      "/tmp/a.webm",
+      "/tmp/Ünï 'quoted' [1] & + = ; ~.mp4",
+    ]) {
+      same(address.legacy(filePath), address.port(filePath));
+    }
+    // The old address was cut off or decoded at these characters. The new one leads back to the file.
+    for (const [filePath, before, after] of [
+      ["/tmp/a.m4a?x=1", "file:///tmp/a.m4a?x=1", "file:///tmp/a.m4a%3Fx=1"],
+      ["/tmp/Take #2.mp4", "file:///tmp/Take%20#2.mp4", "file:///tmp/Take%20%232.mp4"],
+      ["/tmp/50%25.mp4", "file:///tmp/50%25.mp4", "file:///tmp/50%2525.mp4"],
+      ["/tmp/a\tb.mp4", "file:///tmp/ab.mp4", "file:///tmp/a%09b.mp4"],
+      ["C:\\100% #1?.mp4", "file:///C:/100%%20#1?.mp4", "file:///C:/100%25%20%231%3F.mp4"],
+      ["/tmp/a\\b.mp4", "file:///tmp/a/b.mp4", "file:///tmp/a%5Cb.mp4"],
+    ] as const) {
+      same(before, address.legacy(filePath));
+      same(after, address.port(filePath));
+      const { hash, pathname, search } = new URL(after);
+      same("", `${search}${hash}`);
+      same(filePath.startsWith("/") ? filePath : `/${filePath.replaceAll("\\", "/")}`, decodeURIComponent(pathname));
+    }
     for (const filePath of ["https://example.test/a.mp4", "C:\\a.mp4", "/tmp/a.m4a?x=1", "/tmp/a.webm"]) {
-      same(
-        (src.legacy.toLocalFileSrc as (value: string) => unknown)(filePath),
-        (src.port.toLocalFileSrc as (value: string) => unknown)(filePath)
-      );
       same(
         (src.legacy.mediaMimeType as (value: string) => unknown)(filePath),
         (src.port.mediaMimeType as (value: string) => unknown)(filePath)
@@ -526,6 +553,17 @@ it(
   },
   COLD_TRANSFORM_TEST_TIMEOUT_MS
 );
+
+it.each([
+  ["/clips/a.mp4", "a.mp4"],
+  ["/clips/a\\b.mp4", "a\\b.mp4"],
+  ["C:\\clips\\a.mp4", "a.mp4"],
+  ["C:\\clips/a.mp4", "a.mp4"],
+  ["a.mp4", "a.mp4"],
+  ["/", "/"],
+])("reads the file name of %s", (filePath, name) => {
+  assert.equal(fileName(filePath), name);
+});
 
 it("locate reads getters in the pre-port order and pick preserves rejections", async () => {
   const locate = await pair("apps/desktop/src/renderer/src/lib/download-transfer-locate.ts");

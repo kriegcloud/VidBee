@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { it } from '@effect/vitest'
 import { translationResources } from '@vidbee/i18n'
+import * as Effect from 'effect/Effect'
+import * as Latch from 'effect/Latch'
 import { beforeEach, describe, expect, vi } from 'vitest'
 
 const host = vi.hoisted(() => ({
@@ -42,12 +44,17 @@ const drivers = vi.hoisted(() => ({
   libraryExportPath: vi.fn(),
   manageAgentAsr: vi.fn()
 }))
+const videos = vi.hoisted(() => ({
+  addVideoToLibrary:
+    vi.fn<typeof import('../src/main/lib/legacy/LocalVideos.driver')['addVideoToLibrary']>()
+}))
 const library = vi.hoisted(() => ({ getHistoryById: vi.fn(), language: 'en' }))
 vi.mock('../src/main/settings.compatibility', () => ({
   settingsManager: { get: () => library.language }
 }))
 vi.mock('../src/main/lib/history-manager', () => ({ historyManager: library }))
 vi.mock('electron', () => ({}))
+vi.mock('../src/main/lib/legacy/LocalVideos.driver', () => videos)
 vi.mock('../src/main/lib/transcript-host', () => host)
 vi.mock('../src/main/lib/settings-host', () => drivers)
 vi.mock('../src/main/lib/task-queue-host', () => drivers)
@@ -58,6 +65,7 @@ vi.mock('../src/main/lib/agent-capability-host', () => drivers)
 vi.mock('../src/main/lib/agent-management-host', () => ({}))
 
 import { createMcpTranscriptTools } from '../src/main/mcp/transcript-tools'
+import { DesktopOperationError } from '../src/shared/DesktopOperation.errors'
 import { TranscriptRpcs } from '../src/shared/Transcript.rpc'
 
 const tools = createMcpTranscriptTools()
@@ -170,6 +178,57 @@ describe('Desktop transcript MCP', () => {
       await expect(invoke(name, { ...input, extra: true })).rejects.toThrow()
       expect(method, name).not.toHaveBeenCalled()
     }
+  })
+
+  it('adds files to the library without a transcription when the agent asks for that', async () => {
+    videos.addVideoToLibrary.mockImplementation((file) =>
+      file === '/gone.mp4'
+        ? Effect.fail(
+            DesktopOperationError.make({
+              operation: 'LocalVideos.AddToLibrary',
+              message: 'This file is gone.'
+            })
+          )
+        : Effect.succeed({ downloadId: `id of ${file}`, created: file !== '/known.mp4' })
+    )
+    expect(
+      await invoke('import_media', {
+        paths: ['/new.mp4', '/gone.mp4', '/known.mp4', '/new.mp4'],
+        transcribe: false
+      })
+    ).toEqual({
+      imported: [
+        { path: '/new.mp4', downloadId: 'id of /new.mp4', created: true },
+        { path: '/known.mp4', downloadId: 'id of /known.mp4', created: false }
+      ],
+      rejected: [{ path: '/gone.mp4', reason: 'This file is gone.' }]
+    })
+    expect(host.importLocalMediaForTranscription).not.toHaveBeenCalled()
+
+    videos.addVideoToLibrary.mockClear()
+    await expect(
+      invoke('import_media', { paths: ['/new.mp4', 'relative.mp4'], transcribe: false })
+    ).rejects.toThrow('absolute')
+    await invoke('import_media', { paths: ['/new.mp4'], transcribe: true })
+    expect(host.importLocalMediaForTranscription).toHaveBeenCalledExactlyOnceWith(['/new.mp4'])
+    expect(videos.addVideoToLibrary).not.toHaveBeenCalled()
+  })
+
+  it('lets the files wait for the start of the app together, not one after the other', async () => {
+    const ready = Latch.makeUnsafe(false)
+    const waiting: string[] = []
+    videos.addVideoToLibrary.mockImplementation((file) =>
+      Effect.suspend(() => {
+        waiting.push(file)
+        if (waiting.length === 2) {
+          ready.openUnsafe()
+        }
+        return Effect.as(ready.await, { downloadId: file, created: true })
+      })
+    )
+    expect(
+      await invoke('import_media', { paths: ['/one.mp4', '/two.mp4'], transcribe: false })
+    ).toMatchObject({ imported: [{ path: '/one.mp4' }, { path: '/two.mp4' }], rejected: [] })
   })
 
   it('keeps detail passive and broadcasts a fresh snapshot after caption import or overlay', async () => {
