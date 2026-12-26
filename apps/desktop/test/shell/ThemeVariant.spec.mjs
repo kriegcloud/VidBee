@@ -71,3 +71,47 @@ it('ties every dark utility to the chosen theme and none to the system', {
   }
   expect(dark.filter((rule) => !needsClass(rule)).map(({ selector }) => selector)).toEqual([])
 })
+
+/** Relative luminance of a `#rrggbb` color (WCAG 2). */
+const luminance = (hex) => {
+  const [red, green, blue] = [1, 3, 5].map((start) => {
+    const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255
+    return value <= 0.040_45 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+const contrast = (one, other) => {
+  const [light, dark] = [luminance(one), luminance(other)].sort((a, b) => b - a)
+  return (light + 0.05) / (dark + 0.05)
+}
+
+it('keeps green text readable in both themes and leaves the green fills alone', {
+  timeout: 60_000
+}, async () => {
+  const { css } = await build()
+  /** Value of a property in the first rule with exactly this selector that sets it. */
+  const declared = (selector, property) => {
+    const found = []
+    css.walkRules(selector, (rule) => {
+      rule.walkDecls(property, (declaration) => {
+        found.push(declaration.value)
+      })
+    })
+    return found[0]
+  }
+  const text = /^var\((--[\w-]+)\)$/.exec(declared('.text-primary', 'color'))?.[1]
+  expect(text).toBeDefined()
+  for (const theme of [':root', '.dark']) {
+    const color = declared(theme, text)
+    for (const surface of ['--background', '--card', '--popover', '--muted', '--accent']) {
+      const under = declared(theme, surface)
+      expect({ theme, surface, readable: contrast(color, under) >= 4.5 }).toEqual({
+        theme,
+        surface,
+        readable: true
+      })
+    }
+  }
+  expect(declared('.bg-primary', 'background-color')).toBe('var(--primary)')
+  expect(declared('.text-primary-foreground', 'color')).toBe('var(--primary-foreground)')
+})
