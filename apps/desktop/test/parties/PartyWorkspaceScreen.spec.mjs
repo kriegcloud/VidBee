@@ -654,7 +654,7 @@ it.live('explains what unlinking a file does and how to link it again', () =>
     await wait(() => expect(find('.party-inspector [role="alert"]')).toBeTruthy())
     expect(document.querySelectorAll('.party-tile')).toHaveLength(3)
     // After a conflict the viewer reads the file again and locks the button until then.
-    await wait(() => expect(unlink().matches(':disabled, [aria-disabled="true"]')).toBe(false))
+    await wait(() => expect(unlink()?.matches(':disabled, [aria-disabled="true"]')).toBe(false))
     unlink().click()
     await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(2))
     expect(client['Parties.UnlinkMedia']).toHaveBeenLastCalledWith({
