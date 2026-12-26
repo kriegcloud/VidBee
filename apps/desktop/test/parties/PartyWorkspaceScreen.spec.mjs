@@ -475,9 +475,13 @@ it.live(
       button(p.retry).click()
       await wait(() => expect(find('.party-entry strong')?.textContent).toBe(guest.name))
       button(p.refresh).click()
-      await wait(() => expect(find('[role="alert"]')).toBeNull())
-      expect(find('.party-page-footer').textContent).toBe('')
-      expect(find('.party-gaps')).toBeNull()
+      // The alert clears before the refreshed directory finishes loading.
+      await wait(() => {
+        expect(client['Parties.Refresh']).toHaveBeenCalled()
+        expect(find('[role="alert"]')).toBeNull()
+        expect(find('.party-page-footer').textContent).toBe('')
+        expect(find('.party-gaps')).toBeNull()
+      })
     })
 )
 
