@@ -30179,6 +30179,20 @@
       "executable": true
     },
     {
+      "file": "scripts/test-slot.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "scripts/test-slot.test.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
       "file": "scripts/setup-vidbee-mcp.sh",
       "package": "vidbee-workspace",
       "classification": "data",

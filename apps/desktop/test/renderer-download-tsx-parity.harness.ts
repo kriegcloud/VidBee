@@ -813,7 +813,7 @@ export const mountBundledStrict = async (
     } finally {
       await act(async () => root.unmount());
     }
-  });
+  }).finally(() => dom.happyDOM.close());
 };
 export const mountParityPair = async (
   entry: string,
