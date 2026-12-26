@@ -27,7 +27,6 @@ const kinds = [
   'evidence'
 ] as const
 type Kind = 'all' | Connection['kind']
-const date = (time: number) => new Date(time).toLocaleString()
 const strings = (row: Connection | SharedRecord, t: TFunction) => {
   const site = row.site ? partySite(row.site) : ''
   if (
@@ -80,7 +79,7 @@ function Direction({ row }: { row: Connection | SharedRecord }) {
 }
 
 function Details({ row }: { row: Connection | SharedRecord }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const time = literalDate(row)
   return (
     <div className="party-review-observation">
@@ -99,8 +98,14 @@ function Details({ row }: { row: Connection | SharedRecord }) {
           </bdi>
         )}
         {time === null && row.kind !== 'fact' && t('partyDiscovery.timeUnknown')}
-        {row.observed !== null && t('partyDiscovery.sourceDate', { date: date(row.observed) })}
-        {row.acquired !== null && t('partyDiscovery.acquired', { date: date(row.acquired) })}
+        {row.observed !== null &&
+          t('partyDiscovery.sourceDate', {
+            date: new Date(row.observed).toLocaleString(i18n.language)
+          })}
+        {row.acquired !== null &&
+          t('partyDiscovery.acquired', {
+            date: new Date(row.acquired).toLocaleString(i18n.language)
+          })}
       </div>
     </div>
   )
@@ -245,7 +250,7 @@ function RecipientPreview({
 
 export function PartyConnections({ name, ...props }: DiscoveryProps & { name: string }) {
   const { partyId, busy, generation, revision, onChanged, run } = props
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const filterId = useId()
   const friendId = useId()
   const [kind, setKind] = useState<Kind>('all')
@@ -598,7 +603,9 @@ export function PartyConnections({ name, ...props }: DiscoveryProps & { name: st
                   <span className="party-muted">
                     {t(`partyDiscovery.kinds.${row.kind}`)}
                     {literalDate(row) !== null && (
-                      <small className="block">{date(literalDate(row) ?? 0)}</small>
+                      <small className="block">
+                        {new Date(literalDate(row) ?? 0).toLocaleString(i18n.language)}
+                      </small>
                     )}
                     {row.candidateId && (
                       <small className="block">

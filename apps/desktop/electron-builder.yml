@@ -157,10 +157,10 @@ linux:
       to: party-sidecars/worker.py
     - from: party-sidecars/.packaged/pins.json
       to: party-sidecars/pins.json
-    - from: party-sidecars/.packaged/lib/python3.12/site-packages
+    - from: party-sidecars/.packaged/lib
       to: party-sidecars/lib
       filter:
-        - '**/*'
+        - 'python*/site-packages/**/*'
         - '!**/__pycache__{,/**}'
         - '!**/*.pyc'
   target:

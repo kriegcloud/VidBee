@@ -5,52 +5,27 @@ import * as Effect from 'effect/Effect'
 import * as Semaphore from 'effect/Semaphore'
 import { PartyFailure } from '../../../shared/Parties.model'
 import type { FriendPort } from '../parties/PartyConnections'
-import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
+import { namedStamp, readStablePhysicalFile } from '../parties/PartyFilesNode'
 
 const execute = promisify(execFile)
 const failed = () => PartyFailure.make({ code: 'unavailable' })
 const gate = Semaphore.makeUnsafe(1)
-const limit = 128n * 1024n * 1024n
+const limit = 128 * 1024 * 1024
 
 // Hash the bytes we actually decode. A changed original, symbolic link or missing
 // verification must never cause an old selection to disclose a replacement file.
 async function verifiedBytes(file: Parameters<FriendPort['thumbnail']>[0], signal: AbortSignal) {
-  if ((await namedStamp(file.path)) !== file.stamp) {
+  const digest = createHash('sha256')
+  const bytes = await readStablePhysicalFile(file.path, {
+    maxBytes: limit,
+    expectedStamp: file.stamp,
+    signal,
+    onChunk: (chunk) => digest.update(chunk)
+  })
+  if (!bytes || digest.digest('hex') !== file.sha) {
     throw failed()
   }
-  const handle = await openPhysicalFile(file.path)
-  try {
-    const stat = await handle.stat({ bigint: true })
-    if (physicalStamp(stat) !== file.stamp || stat.size > limit || stat.size <= 0n) {
-      throw failed()
-    }
-    const bytes = Buffer.alloc(Number(stat.size))
-    const digest = createHash('sha256')
-    for (let offset = 0; offset < bytes.length; ) {
-      signal.throwIfAborted()
-      const { bytesRead } = await handle.read(
-        bytes,
-        offset,
-        Math.min(1024 * 1024, bytes.length - offset),
-        offset
-      )
-      if (!bytesRead) {
-        throw failed()
-      }
-      digest.update(bytes.subarray(offset, offset + bytesRead))
-      offset += bytesRead
-    }
-    if (
-      digest.digest('hex') !== file.sha ||
-      physicalStamp(await handle.stat({ bigint: true })) !== file.stamp ||
-      (await namedStamp(file.path)) !== file.stamp
-    ) {
-      throw failed()
-    }
-    return bytes
-  } finally {
-    await handle.close()
-  }
+  return bytes
 }
 
 export const makeFriendPort = (

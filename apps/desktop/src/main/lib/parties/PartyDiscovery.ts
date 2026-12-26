@@ -1,5 +1,6 @@
 import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
 import * as MutableHashMap from "effect/MutableHashMap";
@@ -9,6 +10,7 @@ import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
 import { classifyPartyAddress } from "../../../shared/PartyAddresses.model.js";
 import * as D from "../../../shared/PartyDiscovery.model.js";
+import { profileForAccount } from "../../../shared/PartySourceUrls.model.js";
 import { Account, accountQuery, pageMeta } from "./PartyEvidence.js";
 import { fail, key, TextId } from "./PartyStore.js";
 import type { Session } from "./PartySession.js";
@@ -68,7 +70,10 @@ const base = {
   visible: null,
   revoked: null,
 } as const;
-const socialIdentity = `SELECT DISTINCT native id FROM social_actor WHERE account_id=? AND native IS NOT NULL LIMIT 2`;
+// Social collection retains the account that supplied each ID, including
+// observations made before its handle was joined to the current one.
+const socialIdentity = `SELECT DISTINCT native id FROM social_actor
+  WHERE account_id IN (SELECT id FROM account WHERE id=? OR canonical=?) AND native IS NOT NULL LIMIT 2`;
 const previousIdentity = `SELECT EXISTS(SELECT 1 FROM discovery_evidence e
   WHERE candidate_id=? AND json_extract(data,'$.namespace')=? AND json_extract(data,'$.native')=?
     AND json_extract(data,'$.revoked') IS NOT 1 AND duplicate_of IS NULL
@@ -117,11 +122,16 @@ const scoring = (single: boolean) => `WITH votes AS (
       JOIN social_run r ON r.id=f.run_id JOIN claim k ON k.account_id=r.account_id
       JOIN account parent ON parent.id=k.account_id
       WHERE k.party_id=s.party_id AND a.site=s.site AND a.handle=s.handle AND r.status='observed'
-      AND parent.standing='live' AND NOT (parent.site=s.site AND parent.handle=s.handle)
+      AND parent.standing='live' AND NOT EXISTS (
+        SELECT 1 FROM account name WHERE name.site=s.site AND name.handle=s.handle AND name.standing='live'
+          AND coalesce(name.canonical,name.id)=parent.id)
       AND (a.native IS NULL OR s.native IS NULL OR a.native=s.native)) neighbors,
-    EXISTS(SELECT 1 FROM account a JOIN social_actor x ON x.account_id=a.id
+    EXISTS(SELECT 1 FROM account a JOIN account b
+      ON b.id=coalesce(a.canonical,a.id) OR b.canonical=coalesce(a.canonical,a.id)
+      JOIN social_actor x ON x.account_id=b.id
       WHERE a.site=s.site AND a.handle=s.handle AND a.standing='live' AND x.native IS NOT NULL
-      AND s.namespace=s.site AND x.native<>s.native) collision
+      GROUP BY coalesce(a.canonical,a.id)
+      HAVING count(DISTINCT x.native)>1 OR (s.namespace=s.site AND min(x.native)<>s.native)) collision
   FROM signals s
 ), ranked AS (
   SELECT id,origins,contradictions,lastSeen,neighbors,
@@ -131,7 +141,7 @@ const scoring = (single: boolean) => `WITH votes AS (
 )`;
 const stats = S.Struct({ origins: S.Int, contradictions: S.Int, lastSeen: S.Int, neighbors: S.Int, score: S.Int });
 const empty = { origins: 0, contradictions: 0, neighbors: 0, score: 0, lastSeen: 0 };
-const recent = Effect.map(Clock.currentTimeMillis, (now) => now - 90 * 86400000);
+const recent = Effect.map(Clock.currentTimeMillis, (now) => now - Duration.toMillis(Duration.days(90)));
 // Never persist pasted userinfo or query credentials as source text.
 const safeInput = (raw: string) => {
   if (!URL.canParse(raw)) return /(?:@|[?#]|bearer\s)/i.test(raw) ? "[redacted]" : raw;
@@ -154,6 +164,13 @@ type Batch = {
   readonly observations: ReadonlyArray<D.Observation>;
   readonly members?: ReadonlyArray<string | null>;
 };
+type Prepared = {
+  readonly source: D.Observation;
+  readonly hash: string | null;
+  readonly origin: string;
+};
+type PreparedBatch = Omit<Batch, "observations"> & { readonly observations: ReadonlyArray<Prepared> };
+const local = (source: D.Observation): Prepared => ({ source, hash: null, origin: source.origin });
 type Ports = {
   readonly db: Store;
   readonly session: Session;
@@ -183,6 +200,28 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
       Effect.flatMap(db.digest),
       Effect.catch(() => fail("invalid"))
     );
+  // Web Crypto can suspend. Finish it before acquiring the borrowed SQLite connection.
+  // Keep the original observation for the evidence trail and use only the declaring
+  // page for ranking. A participant need not select the export owner's username.
+  const publisher = (partyId: string, url: string) =>
+    Effect.map(fingerprint([partyId, url]), (digest) => `publisher/${digest}`);
+  const prepare = Effect.fnUntraced(function* (batch: Pick<Batch, "source" | "partyId" | "parser" | "observations">) {
+    const imported = batch.source === "contact" || batch.source === "instagram";
+    const parser = Str.replace("instagram-zip/", "instagram-json/")(batch.parser);
+    const prepared: Prepared[] = [];
+    const publishers = MutableHashMap.empty<string, string>();
+    for (const source of batch.observations) {
+      const hash = imported ? yield* fingerprint([batch.partyId, parser, source]) : null;
+      let origin = source.origin;
+      if (Str.startsWith("page/")(origin)) {
+        const url = Str.slice(5)(origin);
+        origin = O.getOrUndefined(MutableHashMap.get(publishers, url)) ?? (yield* publisher(batch.partyId, url));
+        MutableHashMap.set(publishers, url, origin);
+      }
+      prepared.push({ source, hash, origin });
+    }
+    return prepared;
+  });
   const requireParty = (partyId: string) => db.one(TextId, "SELECT id FROM party WHERE id=?", partyId);
   const getRun = (partyId: string, id: string) =>
     db.one(D.DiscoveryRun, `${runQuery} WHERE r.party_id=? AND r.id=?`, partyId, id);
@@ -214,7 +253,7 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
     );
     yield* record(candidate.id, actor, now, reason);
   });
-  const locate = Effect.fnUntraced(function* (observation: D.Observation) {
+  const locate = Effect.fnUntraced(function* (partyId: string, observation: D.Observation) {
     const saved =
       observation.savedId === null
         ? undefined
@@ -232,18 +271,51 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
     );
     const account = saved ?? (matches.length === 1 ? matches[0] : undefined);
     const split = saved !== undefined && matches.length > 1;
-    const locator = split ? `saved/${saved.id}` : named(parsed.site, parsed.account);
-    const natives = account === undefined ? [] : yield* db.rows(TextId, socialIdentity, account.id);
+    const accountId = account?.canonical ?? account?.id;
+    let locator = split ? `saved/${saved.id}` : named(parsed.site, parsed.account);
+    if (accountId !== undefined && !split) {
+      // A later paste can use another handle joined to the same live account.
+      // Reuse its decision only while the other name is also unambiguous.
+      const prior = yield* db.first(
+        TextId,
+        `SELECT c.locator id FROM account a JOIN review_candidate c
+          ON c.party_id=? AND c.locator=a.site||'/'||a.handle
+        WHERE (a.id=? OR a.canonical=?) AND a.standing='live'
+          AND NOT EXISTS (SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
+            AND b.standing='live' AND b.id<>a.id)
+        ORDER BY (c.locator=?) DESC,c.updated DESC,c.id LIMIT 1`,
+        partyId,
+        accountId,
+        accountId,
+        locator
+      );
+      locator = prior?.id ?? locator;
+    }
+    if (parsed.site === "discord") {
+      // A user route already contains the provider ID. A contradictory typed
+      // field stays visible in its run but cannot overwrite this identity.
+      if (observation.native !== null && (observation.native !== parsed.account || observation.namespace !== "discord"))
+        return undefined;
+      return { ...parsed, accountId, locator, native: parsed.account, namespace: parsed.site };
+    }
+    const natives = accountId === undefined ? [] : yield* db.rows(TextId, socialIdentity, accountId, accountId);
     const native = observation.native ?? (natives.length === 1 ? (natives[0]?.id ?? null) : null);
-    return { ...parsed, locator, native, namespace: observation.namespace ?? (native === null ? null : parsed.site) };
+    return {
+      ...parsed,
+      accountId,
+      locator,
+      native,
+      namespace: observation.namespace ?? (native === null ? null : parsed.site),
+    };
   });
-  const append = Effect.fnUntraced(function* (run: D.DiscoveryRun, actor: number, observations: Batch["observations"]) {
-    const seen = MutableHashMap.empty<string, number>();
-    for (const [index, source] of observations.entries()) {
+  const append = Effect.fnUntraced(function* (
+    run: D.DiscoveryRun,
+    actor: number,
+    observations: PreparedBatch["observations"]
+  ) {
+    const seen = MutableHashMap.empty<string, { readonly position: number; readonly id: string }>();
+    for (const [index, { source, hash, origin }] of observations.entries()) {
       const position = index + 1 + run.count;
-      const imported = run.source === "contact" || run.source === "instagram";
-      const parser = Str.replace("instagram-zip/", "instagram-json/")(run.parser);
-      const hash = imported ? yield* fingerprint([run.partyId, parser, source]) : null;
       if (hash !== null) {
         const prior = yield* db.first(
           TextId,
@@ -264,29 +336,54 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
         }
       }
       const id = key();
-      const profile = source.kind === "account" || source.kind === "declared" ? yield* locate(source) : undefined;
+      const profile =
+        source.kind === "account" || source.kind === "declared" ? yield* locate(run.partyId, source) : undefined;
       let candidateId: string | null = null;
       let duplicateOf: number | null = null;
       let changed = false;
       let observation = source;
       if (profile !== undefined) {
-        observation = { ...source, url: profile.url, native: profile.native, namespace: profile.namespace };
-        const existing = yield* db.first(
+        observation = {
+          ...source,
+          url: profile.url,
+          native: profile.native,
+          namespace: profile.namespace,
+        };
+        let existing: Candidate | undefined = yield* db.first(
           Candidate,
           "SELECT * FROM review_candidate WHERE party_id=? AND locator=?",
           run.partyId,
           profile.locator
         );
-        candidateId = existing?.id ?? key();
+        // Retire and Undo Restore keep the old claim. Only a new observation of
+        // that address needs a fresh candidate. Preserve the old decision and files.
+        if (
+          existing?.state === "accepted" &&
+          (yield* db.number(
+            "SELECT count(*) n FROM account WHERE id=? AND standing='historical'",
+            existing.linked_id
+          )) === 1
+        ) {
+          yield* db.exec(
+            "UPDATE review_candidate SET locator='historical/'||id,version=version+1 WHERE id=?",
+            existing.id
+          );
+          existing = undefined;
+        }
+        // A joined handle and its current address resolve to the same claim.
         // Identical pasted addresses are duplicates. Distinct declared IDs in the same
         // response must still be counted independently as possible contradictions.
         const duplicateKey =
-          imported || source.source === "discord"
-            ? `${profile.locator}/${source.origin}/${profile.namespace}/${profile.native}`
-            : profile.locator;
-        duplicateOf = O.getOrNull(MutableHashMap.get(seen, duplicateKey));
-        if (duplicateOf === null) {
-          MutableHashMap.set(seen, duplicateKey, position);
+          hash !== null || source.source === "discord"
+            ? `${profile.locator}/${source.origin}/${observation.namespace}/${observation.native}`
+            : profile.accountId === undefined
+              ? profile.locator
+              : `account/${profile.accountId}`;
+        const duplicate = O.getOrUndefined(MutableHashMap.get(seen, duplicateKey));
+        candidateId = duplicate?.id ?? existing?.id ?? key();
+        duplicateOf = duplicate?.position ?? null;
+        if (duplicate === undefined) {
+          MutableHashMap.set(seen, duplicateKey, { position, id: candidateId });
           if (existing === undefined) {
             yield* db.exec(
               `INSERT INTO review_candidate(id,party_id,locator,site,handle,evidence_id,namespace,native,updated)
@@ -337,14 +434,14 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
         position,
         candidateId,
         duplicateOf,
-        observation.origin,
+        origin,
         hash,
         data
       );
       if (changed && candidateId !== null) yield* record(candidateId, actor, run.started, "identityChanged");
     }
   });
-  const begin = Effect.fnUntraced(function* (client: number, batch: Batch, digest: string) {
+  const begin = Effect.fnUntraced(function* (client: number, batch: PreparedBatch, digest: string) {
     yield* requireParty(batch.partyId);
     const previous = yield* db.first(
       S.Struct({ id: S.String, fingerprint: S.String }),
@@ -395,7 +492,8 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
   const ingest = Effect.fnUntraced(function* (client: number, batch: Batch) {
     if (batch.observations.length > 500) return yield* fail("oversize");
     const digest = yield* fingerprint(batch);
-    return yield* db.write(begin(client, batch, digest));
+    const observations = yield* prepare(batch);
+    return yield* db.write(begin(client, { ...batch, observations }, digest));
   });
   const discover = Effect.fnUntraced(function* (client: number, input: M.Request<"DiscoverAccounts">) {
     if (input.urls.length + input.accountIds.length === 0 || input.urls.length + input.accountIds.length > 100)
@@ -439,39 +537,36 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
             parser: "profiles/1",
             status: "complete",
             detail: "",
-            observations,
+            observations: A.map(observations, local),
           },
           digest
         );
       })
     );
   });
-  const runs = (client: number, input: M.Request<"DiscoveryRuns">) =>
-    db.read(
-      Effect.gen(function* () {
-        yield* requireParty(input.partyId);
-        const total = yield* db.number("SELECT count(*) n FROM discovery_run WHERE party_id=?", input.partyId);
-        // The run log is complete even when a particular run or a library scan was partial.
-        const metadata = { ...(yield* db.metadata), partial: 0 };
-        return yield* session.page(
-          client,
-          "discoveryRuns",
-          input,
-          metadata,
-          total,
-          (after, limit) =>
-            db.rows(
-              D.DiscoveryRun,
-              `${runQuery} WHERE r.party_id=? AND (r.started,r.id)<(?,?) ORDER BY r.started DESC,r.id DESC LIMIT ?`,
-              input.partyId,
-              after?.rank ?? Number.MAX_SAFE_INTEGER,
-              after?.id ?? "",
-              limit
-            ),
-          (row) => ({ rank: row.started, id: row.id })
-        );
-      })
+  const runs = Effect.fnUntraced(function* (client: number, input: M.Request<"DiscoveryRuns">) {
+    yield* requireParty(input.partyId);
+    const total = yield* db.number("SELECT count(*) n FROM discovery_run WHERE party_id=?", input.partyId);
+    // The run log is complete even when a particular run or a library scan was partial.
+    const metadata = { ...(yield* db.metadata), partial: 0 };
+    return yield* session.page(
+      client,
+      "discoveryRuns",
+      input,
+      metadata,
+      total,
+      (after, limit) =>
+        db.rows(
+          D.DiscoveryRun,
+          `${runQuery} WHERE r.party_id=? AND (r.started,r.id)<(?,?) ORDER BY r.started DESC,r.id DESC LIMIT ?`,
+          input.partyId,
+          after?.rank ?? Number.MAX_SAFE_INTEGER,
+          after?.id ?? "",
+          limit
+        ),
+      (row) => ({ rank: row.started, id: row.id })
     );
+  }, db.read);
   const describe = Effect.fnUntraced(function* (
     partyId: string,
     seed: Seed,
@@ -512,8 +607,8 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
       profile.state === "unclaimed" && profile.accountId === null
         ? yield* db.rows(
             TextId,
-            `SELECT a.id FROM account a JOIN claim c ON c.account_id=a.id WHERE c.party_id=?
-        AND a.site=? AND a.handle=? AND a.standing='historical' AND a.canonical IS NULL LIMIT 2`,
+            `SELECT DISTINCT c.account_id id FROM account a JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+        WHERE c.party_id=? AND a.site=? AND a.handle=? AND a.standing='historical' LIMIT 2`,
             partyId,
             profile.site,
             profile.account
@@ -521,7 +616,8 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
         : [];
     const formerId = former.length === 1 ? (former[0]?.id ?? null) : null;
     const native = candidate.native;
-    const known = profile.accountId === null ? [] : yield* db.rows(TextId, socialIdentity, profile.accountId);
+    const known =
+      profile.accountId === null ? [] : yield* db.rows(TextId, socialIdentity, profile.accountId, profile.accountId);
     const conflict =
       data.revoked === true ||
       known.length > 1 ||
@@ -542,6 +638,7 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
     else if (resolved?.state === "ambiguous" && fixed !== undefined) problem = "split";
     return {
       ...row,
+      account: asObserved ? (resolved?.account ?? row.account) : row.account,
       problem,
       formerId,
       origins,
@@ -560,101 +657,95 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
       posts: profile.posts,
     };
   });
-  const review = (client: number, input: M.Request<"ReviewAccounts">) =>
-    db.read(
-      Effect.gen(function* () {
-        yield* requireParty(input.partyId);
-        if (
-          (input.view === "run") !== (input.runId !== undefined) ||
-          (input.view === "evidence" || input.view === "candidate") !== (input.candidateId !== undefined)
-        )
-          return yield* fail("invalid");
-        const filter =
-          input.view === "run"
-            ? "e.run_id=?"
-            : input.view === "candidate"
-              ? "e.candidate_id=? AND c.evidence_id=e.id"
-              : input.view === "evidence"
-                ? "e.candidate_id=?"
-                : input.view === "queue"
-                  ? "c.evidence_id=e.id AND c.state IN ('pending','deferred') AND r.withdrawn IS NULL"
-                  : "c.evidence_id=e.id AND c.state IN ('accepted','rejected','withdrawn')";
-        const args = [
-          input.partyId,
-          ...(input.runId === undefined ? [] : [input.runId]),
-          ...(input.candidateId === undefined ? [] : [input.candidateId]),
-        ];
-        const query = `${seeds(input.view === "run")} LEFT JOIN review_candidate c ON c.id=e.candidate_id WHERE r.party_id=? AND ${filter}`;
-        const total = yield* db.number(`SELECT count(*) n FROM (${query})`, ...args);
-        const byPosition = input.view === "run";
-        const queue = input.view === "queue";
-        const prefix = queue ? scoring(false) : "";
-        const rankedQuery = queue
-          ? `${seedQuery} JOIN review_candidate c ON c.id=e.candidate_id JOIN ranked q ON q.id=c.id WHERE r.party_id=? AND ${filter}`
-          : query;
-        const rankingArgs = queue ? [input.partyId, yield* recent] : [];
-        const rank = byPosition ? "-e.position" : queue ? "q.score" : "r.started";
-        const metadata = yield* pageMeta(db, input.partyId);
-        return yield* session.page(
-          client,
-          "reviewAccounts",
-          input,
-          metadata,
-          total,
-          (after, limit) =>
-            db
-              .rows(
-                Seed,
-                `${prefix} ${rankedQuery} AND (${rank},e.id)<(?,?) ORDER BY ${rank} DESC,e.id DESC LIMIT ?`,
-                ...rankingArgs,
-                ...args,
-                after?.rank ?? Number.MAX_SAFE_INTEGER,
-                after?.id ?? "",
-                limit
-              )
-              .pipe(
-                Effect.flatMap(
-                  Effect.forEach((seed) => describe(input.partyId, seed, input.view), {
-                    concurrency: 1,
-                  })
-                )
-              ),
-          (row) => ({ id: row.id, rank: byPosition ? -row.position : queue ? row.score : row.acquired })
-        );
-      })
+  const review = Effect.fnUntraced(function* (client: number, input: M.Request<"ReviewAccounts">) {
+    yield* requireParty(input.partyId);
+    if (
+      (input.view === "run") !== (input.runId !== undefined) ||
+      (input.view === "evidence" || input.view === "candidate") !== (input.candidateId !== undefined)
+    )
+      return yield* fail("invalid");
+    const filter =
+      input.view === "run"
+        ? "e.run_id=?"
+        : input.view === "candidate"
+          ? "e.candidate_id=? AND c.evidence_id=e.id"
+          : input.view === "evidence"
+            ? "e.candidate_id=?"
+            : input.view === "queue"
+              ? "c.evidence_id=e.id AND c.state IN ('pending','deferred') AND r.withdrawn IS NULL"
+              : "c.evidence_id=e.id AND c.state IN ('accepted','rejected','withdrawn')";
+    const args = [
+      input.partyId,
+      ...(input.runId === undefined ? [] : [input.runId]),
+      ...(input.candidateId === undefined ? [] : [input.candidateId]),
+    ];
+    const query = `${seeds(input.view === "run")} LEFT JOIN review_candidate c ON c.id=e.candidate_id WHERE r.party_id=? AND ${filter}`;
+    const total = yield* db.number(`SELECT count(*) n FROM (${query})`, ...args);
+    const byPosition = input.view === "run";
+    const queue = input.view === "queue";
+    const prefix = queue ? scoring(false) : "";
+    const rankedQuery = queue
+      ? `${seedQuery} JOIN review_candidate c ON c.id=e.candidate_id JOIN ranked q ON q.id=c.id WHERE r.party_id=? AND ${filter}`
+      : query;
+    const rankingArgs = queue ? [input.partyId, yield* recent] : [];
+    const rank = byPosition ? "-e.position" : queue ? "q.score" : "r.started";
+    const metadata = yield* pageMeta(db, input.partyId);
+    return yield* session.page(
+      client,
+      "reviewAccounts",
+      input,
+      metadata,
+      total,
+      (after, limit) =>
+        db
+          .rows(
+            Seed,
+            `${prefix} ${rankedQuery} AND (${rank},e.id)<(?,?) ORDER BY ${rank} DESC,e.id DESC LIMIT ?`,
+            ...rankingArgs,
+            ...args,
+            after?.rank ?? Number.MAX_SAFE_INTEGER,
+            after?.id ?? "",
+            limit
+          )
+          .pipe(
+            Effect.flatMap(
+              Effect.forEach((seed) => describe(input.partyId, seed, input.view), {
+                concurrency: 1,
+              })
+            )
+          ),
+      (row) => ({ id: row.id, rank: byPosition ? -row.position : queue ? row.score : row.acquired })
     );
-  const history = (client: number, input: M.Request<"ReviewHistory">) =>
-    db.read(
-      Effect.gen(function* () {
-        yield* requireParty(input.partyId);
-        const from = `FROM review_decision d JOIN review_candidate c ON c.id=d.candidate_id
+  }, db.read);
+  const history = Effect.fnUntraced(function* (client: number, input: M.Request<"ReviewHistory">) {
+    yield* requireParty(input.partyId);
+    const from = `FROM review_decision d JOIN review_candidate c ON c.id=d.candidate_id
       JOIN discovery_evidence e ON e.id=d.evidence_id WHERE c.party_id=? AND (? IS NULL OR c.id=?)`;
-        const args = [input.partyId, input.candidateId ?? null, input.candidateId ?? null];
-        const total = yield* db.number(`SELECT count(*) n ${from}`, ...args);
-        // Decisions are durable local writes. Scan coverage cannot hide a decision.
-        const metadata = { ...(yield* db.metadata), partial: 0 };
-        return yield* session.page(
-          client,
-          "reviewHistory",
-          input,
-          metadata,
-          total,
-          (after, limit) =>
-            db.rows(
-              D.ReviewDecision,
-              `SELECT d.id,d.candidate_id candidateId,d.evidence_id evidenceId,e.run_id runId,
+    const args = [input.partyId, input.candidateId ?? null, input.candidateId ?? null];
+    const total = yield* db.number(`SELECT count(*) n ${from}`, ...args);
+    // Decisions are durable local writes. Scan coverage cannot hide a decision.
+    const metadata = { ...(yield* db.metadata), partial: 0 };
+    return yield* session.page(
+      client,
+      "reviewHistory",
+      input,
+      metadata,
+      total,
+      (after, limit) =>
+        db.rows(
+          D.ReviewDecision,
+          `SELECT d.id,d.candidate_id candidateId,d.evidence_id evidenceId,e.run_id runId,
         d.account_id accountId,d.state,d.version,d.decided,d.actor,d.reason,json_extract(e.data,'$.label') label,
         json_extract(e.data,'$.url') url,json_extract(e.data,'$.source') source,json_extract(e.data,'$.native') native
         ${from} AND (d.decided,d.id)<(?,?) ORDER BY d.decided DESC,d.id DESC LIMIT ?`,
-              ...args,
-              after?.rank ?? Number.MAX_SAFE_INTEGER,
-              after?.id ?? "",
-              limit
-            ),
-          (row) => ({ rank: row.decided, id: row.id })
-        );
-      })
+          ...args,
+          after?.rank ?? Number.MAX_SAFE_INTEGER,
+          after?.id ?? "",
+          limit
+        ),
+      (row) => ({ rank: row.decided, id: row.id })
     );
+  }, db.read);
   const receipt = (client: number, token: string) =>
     db.first(
       M.Delta,
@@ -747,19 +838,16 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
     }
     return { partyId, action: "link", urls };
   });
-  const preview = (client: number, input: M.Request<"PreviewReview">) =>
-    db.read(
-      Effect.gen(function* () {
-        const change = yield* draft(input);
-        const summary = yield* impact(change);
-        if (summary.changes !== input.selection.length) return yield* fail("conflict");
-        const { revision } = yield* db.metadata;
-        const token = key();
-        const review = { client, token, action: input.action, selection: input.selection };
-        yield* session.preview(client, revision, { kind: "accounts", draft: change, review }, token);
-        return { ...summary, revision, token };
-      })
-    );
+  const preview = Effect.fnUntraced(function* (client: number, input: M.Request<"PreviewReview">) {
+    const change = yield* draft(input);
+    const summary = yield* impact(change);
+    if (summary.changes !== input.selection.length) return yield* fail("conflict");
+    const { revision } = yield* db.metadata;
+    const token = key();
+    const review = { client, token, action: input.action, selection: input.selection };
+    yield* session.preview(client, revision, { kind: "accounts", draft: change, review }, token);
+    return { ...summary, revision, token };
+  }, db.read);
   // These methods run inside the account worker's BEGIN IMMEDIATE transaction.
   const before = Effect.fnUntraced(function* (partyId: string, review: D.ReviewCommit) {
     const change = yield* draft({ partyId, action: review.action, selection: review.selection });
@@ -771,77 +859,71 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
     }
     return change;
   });
-  const after = Effect.fnUntraced(function* (change: M.AccountDraft, review: D.ReviewCommit, revision: number) {
+  const after = Effect.fnUntraced(function* (
+    change: M.AccountDraft,
+    review: D.ReviewCommit,
+    revision: number,
+    linked: ReadonlyArray<string>
+  ) {
     const { partyId } = change;
     if (review.action !== "unlink") {
-      for (const item of review.selection) {
+      for (const [index, item] of review.selection.entries()) {
         const candidate = yield* selected(partyId, item);
-        const accountId =
-          change.accountId ??
-          (yield* db.one(
-            TextId,
-            `SELECT a.id FROM account a JOIN claim c ON c.account_id=a.id
-          WHERE a.site=? AND a.handle=? AND a.standing='live' AND c.party_id=?`,
-            candidate.site,
-            candidate.handle,
-            partyId
-          )).id;
+        const accountId = change.accountId ?? linked[index];
+        if (accountId === undefined) return yield* fail("conflict");
         yield* setState(candidate, review.client, "accepted", review.action, accountId);
       }
     }
     yield* saveReceipt(partyId, review.client, review.token, "apply", revision);
   });
-  const withdraw = (input: M.Request<"WithdrawDiscovery">) =>
-    db.write(
-      Effect.gen(function* () {
-        const run = yield* getRun(input.partyId, input.runId);
-        if (run.withdrawn !== null) return { revision: (yield* db.metadata).revision };
-        if (run.status === "running" || run.status === "queued") return yield* fail("conflict");
-        const now = yield* Clock.currentTimeMillis;
-        yield* db.exec("UPDATE discovery_run SET withdrawn=? WHERE id=?", now, run.id);
-        const affected = yield* db.rows(
-          TextId,
-          `SELECT DISTINCT candidate_id id FROM discovery_batch WHERE run_id=? AND candidate_id IS NOT NULL`,
-          run.id
-        );
-        for (const item of affected) {
-          const next = yield* db.first(
-            Seed,
-            `${seedQuery} WHERE e.candidate_id=? AND e.duplicate_of IS NULL AND r.withdrawn IS NULL
+  const withdraw = Effect.fnUntraced(function* (input: M.Request<"WithdrawDiscovery">) {
+    const run = yield* getRun(input.partyId, input.runId);
+    if (run.withdrawn !== null) return { revision: (yield* db.metadata).revision };
+    if (run.status === "running" || run.status === "queued") return yield* fail("conflict");
+    const now = yield* Clock.currentTimeMillis;
+    yield* db.exec("UPDATE discovery_run SET withdrawn=? WHERE id=?", now, run.id);
+    const affected = yield* db.rows(
+      TextId,
+      `SELECT DISTINCT candidate_id id FROM discovery_batch WHERE run_id=? AND candidate_id IS NOT NULL`,
+      run.id
+    );
+    for (const item of affected) {
+      const next = yield* db.first(
+        Seed,
+        `${seedQuery} WHERE e.candidate_id=? AND e.duplicate_of IS NULL AND r.withdrawn IS NULL
         ORDER BY r.started DESC,e.sequence DESC LIMIT 1`,
-            item.id
-          );
-          const identity = yield* db.first(
-            S.Struct({ namespace: S.NullOr(S.String), native: S.String, firstSeen: S.Int, active: S.Int }),
-            currentIdentity,
-            item.id
-          );
-          const prior = yield* db.first(
-            S.Struct({ state: S.Literals(["rejected", "withdrawn"]) }),
-            priorSuppression,
-            item.id,
-            identity?.firstSeen ?? 0
-          );
-          yield* db.exec(
-            `UPDATE review_candidate SET version=version+1,
+        item.id
+      );
+      const identity = yield* db.first(
+        S.Struct({ namespace: S.NullOr(S.String), native: S.String, firstSeen: S.Int, active: S.Int }),
+        currentIdentity,
+        item.id
+      );
+      const prior = yield* db.first(
+        S.Struct({ state: S.Literals(["rejected", "withdrawn"]) }),
+        priorSuppression,
+        item.id,
+        identity?.firstSeen ?? 0
+      );
+      yield* db.exec(
+        `UPDATE review_candidate SET version=version+1,
               evidence_id=coalesce((SELECT id FROM discovery_evidence WHERE rowid=?),?,evidence_id),
               previous_native=CASE WHEN ? IS NULL AND native IS ? THEN previous_native END,
               native=?,namespace=?,state=coalesce(?,state),updated=? WHERE id=?`,
-            identity?.active ?? null,
-            next?.id ?? null,
-            prior?.state ?? null,
-            identity?.native ?? null,
-            identity?.native ?? null,
-            identity?.namespace ?? null,
-            prior?.state ?? null,
-            now,
-            item.id
-          );
-          if (prior !== undefined) yield* record(item.id, 0, now, "identityWithdrawn");
-        }
-        return yield* db.advance();
-      })
-    );
+        identity?.active ?? null,
+        next?.id ?? null,
+        prior?.state ?? null,
+        identity?.native ?? null,
+        identity?.native ?? null,
+        identity?.namespace ?? null,
+        prior?.state ?? null,
+        now,
+        item.id
+      );
+      if (prior !== undefined) yield* record(item.id, 0, now, "identityWithdrawn");
+    }
+    return yield* db.advance();
+  }, db.write);
   const stage = Effect.fnUntraced(function* (client: number, partyId: string, data: D.ParticipantData) {
     yield* requireParty(partyId);
     if (!S.is(D.ParticipantData)(data) || A.some(data.rows, (row, index) => row.position !== index + 1))
@@ -906,12 +988,16 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
       members.push(row.member ?? null);
       // Keep exports from different accounts distinct without saving an unchecked
       // username. Fields from one contact declaring the same link count only once.
-      const origin =
-        data.source === "instagram" && Str.startsWith("@")(row.group)
-          ? `${row.origin}/${yield* fingerprint([input.partyId, row.group])}`
-          : data.source === "contact" && row.kind === "declared"
-            ? Str.replace(/:[a-f0-9]{32}$/, "")(row.origin)
-            : row.origin;
+      let origin = row.origin;
+      if (data.source === "instagram" && Str.startsWith("@")(row.group)) {
+        const profile = profileForAccount({ site: "instagram", account: Str.slice(1)(row.group) });
+        origin =
+          profile !== null && (row.kind === "declared" || row.kind === "account")
+            ? yield* publisher(input.partyId, profile.url)
+            : `${row.origin}/${yield* fingerprint([input.partyId, row.group])}`;
+      } else if (data.source === "contact" && row.kind === "declared") {
+        origin = Str.replace(/:[a-f0-9]{32}$/, "")(row.origin);
+      }
       observations.push({
         kind: row.kind,
         source: data.source,
@@ -941,8 +1027,11 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
       observations,
       members,
     };
+    const prepared = yield* prepare(batch);
     return yield* db.write(
       Effect.gen(function* () {
+        // The client or preview may have expired while the input was being hashed.
+        yield* staged(client, input);
         const existing = yield* db.first(
           TextId,
           "SELECT id FROM discovery_run WHERE party_id=? AND fingerprint=? AND withdrawn IS NULL",
@@ -950,7 +1039,7 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
           digest
         );
         if (existing !== undefined) return yield* getRun(input.partyId, existing.id);
-        return yield* begin(client, batch, digest);
+        return yield* begin(client, { ...batch, observations: prepared }, digest);
       })
     );
   });
@@ -990,13 +1079,20 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
     );
     return { run, rows };
   });
-  const checkpoint = (client: number, job: D.DiscoveryRun, site: string, page: D.DiscoveryPage, last: boolean) =>
-    db.write(
+  const checkpoint = Effect.fnUntraced(function* (
+    client: number,
+    job: D.DiscoveryRun,
+    site: string,
+    page: D.DiscoveryPage,
+    last: boolean
+  ) {
+    if (!S.is(D.DiscoveryPage)(page)) return yield* fail("invalid");
+    const observations = yield* prepare({ ...job, observations: page.observations });
+    return yield* db.write(
       Effect.gen(function* () {
         const run = yield* getRun(job.partyId, job.id);
         if (run.status !== "running") return run;
         if (
-          !S.is(D.DiscoveryPage)(page) ||
           run.checkpoint >= 4 ||
           (page.observations.length > 0 &&
             ((page.status !== "complete" && page.status !== "partial") ||
@@ -1018,7 +1114,7 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
           now,
           page.observations.length
         );
-        yield* append(run, client, page.observations);
+        yield* append(run, client, observations);
         const { rows: pages } = yield* coverage({ partyId: run.partyId, runId: run.id });
         const success = A.every(pages, (row) => row.status === "empty" || row.status === "complete");
         const summary = !last
@@ -1041,17 +1137,15 @@ export const makeDiscovery = ({ db, session, resolve, profileFor, impact }: Port
         return yield* getRun(run.partyId, run.id);
       })
     );
-  const end = (partyId: string, id: string, status: "failed" | "cancelled") =>
-    db.write(
-      Effect.gen(function* () {
-        const run = yield* getRun(partyId, id);
-        if (run.status !== "running" && run.status !== "queued") return run;
-        const now = yield* Clock.currentTimeMillis;
-        const { revision } = yield* db.advance();
-        yield* db.exec("UPDATE discovery_run SET status=?,finished=?,revision=? WHERE id=?", status, now, revision, id);
-        return yield* getRun(partyId, id);
-      })
-    );
+  });
+  const end = Effect.fnUntraced(function* (partyId: string, id: string, status: "failed" | "cancelled") {
+    const run = yield* getRun(partyId, id);
+    if (run.status !== "running" && run.status !== "queued") return run;
+    const now = yield* Clock.currentTimeMillis;
+    const { revision } = yield* db.advance();
+    yield* db.exec("UPDATE discovery_run SET status=?,finished=?,revision=? WHERE id=?", status, now, revision, id);
+    return yield* getRun(partyId, id);
+  }, db.write);
   const interrupted = db.write(
     Effect.gen(function* () {
       if ((yield* db.number("SELECT count(*) n FROM discovery_run WHERE status IN ('queued','running')")) === 0) return;

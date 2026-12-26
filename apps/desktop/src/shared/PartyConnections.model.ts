@@ -3,6 +3,22 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
 
 const $I = $DesktopId.create("shared/PartyConnections.model");
+
+/**
+ * Check a friend token's format before looking up its live selection. Only
+ * the active publisher can verify that the credential is still valid.
+ *
+ * **Example** (Discard a malformed credential)
+ * ```ts
+ * import { isFriendToken } from "./PartyConnections.model.js"
+ * export const malformed = !isFriendToken("missing")
+ * ```
+ *
+ * @category predicates
+ * @since 0.0.0
+ */
+export const isFriendToken = (token: string): boolean => /^vbf_[0-9a-f-]{72}$/.test(token);
+
 const Id = S.NonEmptyString.check(S.isMaxLength(256)).pipe(
   $I.annoteSchema("Id", { description: "An owner or selected record identifier, cursor or preview token." })
 );

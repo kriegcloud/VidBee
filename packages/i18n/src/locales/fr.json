@@ -3466,6 +3466,8 @@
     "linkHelp": "Recherche les liens de profil rel=me et h-card dans une page HTML enregistrée. Aucun lien ne sera ouvert.",
     "clientId": "ID public de l’application Discord",
     "callback": "Adresse de redirection enregistrée",
+    "invalidRedirect": "La redirection de connexion est invalide.",
+    "returnToApp": "Revenez dans VidBeep pour voir le résultat.",
     "handle": "Nom d’utilisateur",
     "sites": "Sites à vérifier",
     "pageUrl": "URL d’origine du profil, sans paramètres de requête",

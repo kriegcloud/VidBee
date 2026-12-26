@@ -82,6 +82,87 @@ the diff restored all six. All 4,335 transport tests passed. The Linux
 package also passed the standard offline comparisons with 647 main, four
 restart and 81 Downloads cases. That run omitted the optional speech models.
 
+## First independent review
+
+The ten review roles examined `7062de8d`. The integrity review identified
+seven required changes. Tests reproduced each one before the fixes. The
+[discovery tests](../../../apps/desktop/test/parties/PartyDiscovery.spec.mjs)
+and [source tests](../../../apps/desktop/test/parties/PartyAcquisition.spec.mjs)
+cover the following outcomes.
+
+| Case | Expected result |
+| --- | --- |
+| A joined alias and another eligible account | Preview, accept, replay and correct the canonical claim. Duplicate addresses in a paste retain their positions. |
+| Retire an acceptance or undo a Restore | Keep the old decision, claim and files. A new paste gets a separate former-handle review. |
+| Slow participant fingerprinting | Other clients can still use the library. Validate the preview again inside the write after the digests are ready. |
+| A Discord ID already present in a paste | An identical official ID cannot reopen a rejected or withdrawn account. A conflicting typed ID stays visible as invalid input. |
+| An exported declaration copied to a saved page | Count the declaring profile once, including when only its website field was selected. Preserve both sources for withdrawal. |
+| Two contact fields with different service IDs | Keep both fields available. Conflicting IDs stop bulk acceptance. |
+| A Facebook profile identified by a query parameter | Keep the numeric profile and discard unrelated parameters, including credentials. |
+
+Two more tests reproduced a rejected or withdrawn account returning through
+its other joined handle after a restart. A third case showed the same account
+counting as its own neighbor and losing the ID known under the earlier name.
+The directory now passes the exact claimed IDs to review in preview order.
+While both handles resolve uniquely to the same live account they share
+the decision. A separate current account can still be reviewed on its own.
+The score excludes self-follows across joined names and drops to zero if
+their provider IDs disagree.
+
+The other reviews raised no required findings. Follow-up changes use one
+stable-file reader for participant files, saved responses and friend previews.
+The [file tests](../../../apps/desktop/test/parties/PartyFiles.spec.mjs)
+cover replacement during a read. The TypeScript boundaries share the
+Discord ID format, response cap and friend credential format. The Python
+sidecar enforces its own input limit before parsing. The Linux package
+uses the existing interpreter's Python version to locate the locked
+modules. The desktop dates and the Discord callback use the app language.
+No required finding was waived.
+
+### Larger input check
+
+The source suite after the joined-name fixes passed 1,144 tests in 64
+Parties files. A separate disposable run passed 2,500 synthetic vCards to
+the participant worker. Each card had a name and a different X profile,
+giving 5,000 fields. Selecting 501 fields at once failed. Five imports
+of 500 URLs each left all the unselected names out of stored evidence.
+Replaying each import returned its original run. Reusing another client's
+preview failed.
+
+The queue returned every candidate once across 25 pages of 100, each
+under 256 KiB. A 100-account acceptance survived reopening and receipt
+replay. Unlinking one left 99 claims. The first source supported 14
+accepted records and 486 undecided rows in this run. Withdrawing it
+left the claims alone and reduced the queue from 2,400 to 1,914.
+The comparison checked every remaining ID because tied scores can put
+different records on the first page in a fresh library.
+
+### Backlog for strict promotion
+
+| Source | Evidence | Change and acceptance criteria | Priority |
+| --- | --- | --- | --- |
+| Architecture review A2-1 | [Participant parser](../../../apps/desktop/src/main/lib/legacy/PartyParticipant.driver.ts) contains synchronous parsing in a legacy driver. | Split the pure parser from worker I/O when promoting it. Keep the ZIP limits, field order and parser tests unchanged. | P3 |
+| Architecture review A2-2 | [Discord loopback callback](../../../apps/desktop/src/main/lib/legacy/PartyDiscord.driver.ts) uses Node HTTP in the legacy partition. | Use Effect HTTP on promotion. Keep the loopback restriction, state check, PKCE exchange, timeout and cancellation tests. | P3 |
+
+The optional site rules remain pinned to the compatible releases. The
+[bundle override](../../../docs/plans/parties-social-footprint.md) keeps
+the patched `certifi` version despite Maigret's published upper bound.
+Revisit it when the compatible rules accept the patched bundle. Synthetic
+responses establish parser behavior only.
+
+## Foundation comparison
+
+The first packaged run on the feature failed the reset comparison. Running
+the same comparison on a clean build of `832c6e35` produced byte-identical
+observations. Both files had SHA-256
+`5068d2922b93455e84cbaf8e53df886b7a894613083d3d76d21355484d2fc355`.
+The settings change in `4cc5ebc8` requires a reset broadcast before the
+invocation settles. The [comparison](../../../scripts/desktop-foundation/packaged.mjs)
+now requires the correct defaults in a single event for all 13 valid
+profiles and still requires the 27 additions of the Parties rail label.
+The two invalid profiles cannot reset. No frozen observations changed.
+Both the curation and folder pilot fixture checks passed with schema 22.
+
 ## Proof boundary
 
 Use the package's own parser files with the developer environment absent.

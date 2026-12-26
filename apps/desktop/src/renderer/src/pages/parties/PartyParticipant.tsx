@@ -38,7 +38,7 @@ export function PartyParticipant({
 }: DiscoveryProps & {
   onRun: (source: DiscoveryRun) => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const searchId = useId()
   const [preview, setPreview] = useState<ParticipantPreview>()
   const [category, setCategory] = useState<Category>('contact')
@@ -163,7 +163,7 @@ export function PartyParticipant({
                           </small>
                         )}
                         {row.observed !== null && (
-                          <small>{new Date(row.observed).toLocaleString()}</small>
+                          <small>{new Date(row.observed).toLocaleString(i18n.language)}</small>
                         )}
                       </span>
                     </label>

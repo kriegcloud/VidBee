@@ -3,7 +3,11 @@ import { Input } from '@vidbee/ui/components/ui/input'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Request } from '../../../../shared/Parties.model'
-import type { DiscoveryRun, DiscoveryTools } from '../../../../shared/PartyDiscovery.model'
+import {
+  type DiscoveryRun,
+  type DiscoveryTools,
+  discordClientIdPattern
+} from '../../../../shared/PartyDiscovery.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import type { DiscoveryProps } from './PartyDiscovery'
 import { usePartyPoll, usePartyQuery } from './PartyQueries'
@@ -60,7 +64,7 @@ export function PartyAcquisition({
     (!hasHandle || /^[A-Za-z0-9._-]{1,64}$/.test(handle.trim())) &&
     (source !== 'discord' ||
       (!clientId && tools.data.discord) ||
-      /^[0-9]{15,24}$/.test(clientId)) &&
+      discordClientIdPattern.test(clientId)) &&
     (source !== 'maigret' || sites.length > 0) &&
     (!local || /^https?:\/\/[^/?#@\s]+(?:\/[^?#\s]*)?$/i.test(url.trim()))
   const start = () =>

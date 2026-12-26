@@ -7,7 +7,11 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import * as Effect from 'effect/Effect'
 import { z } from 'zod'
-import type { SharedRecord, SharedView } from '../../shared/PartyConnections.model'
+import {
+  isFriendToken,
+  type SharedRecord,
+  type SharedView
+} from '../../shared/PartyConnections.model'
 import { withPartyHost } from '../lib/parties/PartyHost.entry'
 import { run } from './party-tool-runtime'
 
@@ -129,8 +133,8 @@ export function createFriendServer(read: (signal: AbortSignal) => Promise<Shared
 }
 
 export async function friendClient(authorization: string | undefined): Promise<number | undefined> {
-  const token = /^Bearer (vbf_[0-9a-f-]{72})$/i.exec(authorization ?? '')?.[1]
-  if (!token) {
+  const token = /^Bearer (.+)$/i.exec(authorization ?? '')?.[1] ?? ''
+  if (!isFriendToken(token)) {
     return
   }
   try {

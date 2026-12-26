@@ -1,7 +1,12 @@
 import { expect, it } from '@effect/vitest'
+import * as Deferred from 'effect/Deferred'
 import * as Effect from 'effect/Effect'
+import * as Fiber from 'effect/Fiber'
 import * as S from 'effect/Schema'
 import * as TestClock from 'effect/testing/TestClock'
+import { declaredProfiles } from '../../src/main/lib/legacy/PartyDeclarations.driver.js'
+import { parseParticipant } from '../../src/main/lib/legacy/PartyParticipant.driver.js'
+import { makeDirectory } from '../../src/main/lib/parties/PartyDirectory.js'
 import { page, requests } from '../../src/shared/Parties.model.js'
 import { ReviewRow } from '../../src/shared/PartyDiscovery.model.js'
 import { beforeDiscovery } from './before-discovery.mjs'
@@ -196,6 +201,181 @@ it.effect(
 )
 
 it.effect(
+  'accepts an unclaimed alias in a batch and corrects only its canonical account after restart',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const renamed = 'https://x.com/new_rei'
+    yield* manual(app, { partyId: 'p', action: 'link', urls: [first, renamed] })
+    const [{ accountId }] = yield* app.directory.resolve([renamed])
+    yield* manual(app, { partyId: 'p', action: 'join', accountId: 'a', targetId: accountId })
+    yield* manual(app, { partyId: 'p', action: 'unlink', accountId })
+    const run = yield* app.discovery.discover(1, start([first, second, renamed]))
+    const { rows } = yield* review(app, run)
+    expect(rows[0]).toMatchObject({ accountId, problem: 'eligible' })
+    expect(rows[2]).toMatchObject({
+      accountId,
+      problem: 'duplicate',
+      duplicateOf: 1,
+      original: renamed
+    })
+    expect((yield* app.discovery.review(1, check('queue'))).total).toBe(2)
+    const preview = yield* app.discovery.preview(
+      1,
+      proposed(rows.slice(0, 2).map((row) => row.candidate))
+    )
+    expect(preview.changes).toBe(2)
+    const accepted = yield* app.apply(preview.token)
+    const again = yield* app.open()
+    expect(yield* again.apply(preview.token)).toEqual(accepted)
+    const [alias, other] = (yield* review(again, run)).rows
+    expect(alias).toMatchObject({ state: 'accepted', owner: 'p', accountId })
+    const unlink = yield* again.discovery.preview(1, proposed([alias.candidate], 'unlink'))
+    expect(unlink.rows).toMatchObject([{ accountId }])
+    yield* again.apply(unlink.token)
+    expect(yield* again.directory.resolve([first, renamed, second])).toMatchObject([
+      { accountId, owner: null },
+      { accountId, owner: null },
+      { accountId: other.accountId, owner: { id: 'p' } }
+    ])
+    expect((yield* review(again, run)).rows.map((row) => row.state)).toEqual([
+      'withdrawn',
+      'accepted',
+      'withdrawn'
+    ])
+    const current = yield* again.discovery.discover(1, start([renamed], 'repeat-current'))
+    expect((yield* review(again, current)).rows[0]).toMatchObject({
+      accountId,
+      state: 'withdrawn',
+      candidate: { id: alias.candidate.id },
+      original: renamed
+    })
+    expect((yield* again.discovery.review(1, check('queue'))).total).toBe(0)
+    yield* manual(again, { partyId: 'p', action: 'link', accountId })
+    yield* manual(again, { partyId: 'p', action: 'retire', accountId })
+    const old = yield* again.discovery.discover(1, start([first], 'retired'))
+    const [suppressed] = (yield* review(again, old)).rows
+    expect(suppressed).toMatchObject({ state: 'withdrawn', problem: 'former', formerId: accountId })
+    yield* again.discovery.decide(1, decision(suppressed.candidate, 'reopen'))
+    const [former] = (yield* again.discovery.review(1, check('queue'))).rows
+    const restore = yield* again.discovery.preview(1, proposed([former.candidate], 'restore'))
+    expect(restore.rows).toMatchObject([{ accountId }])
+    yield* again.db.validate()
+  })
+)
+
+it.effect(
+  'respects a rejection across a joined rename without extending it to a separate current account',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const renamed = 'https://x.com/new_rei'
+    yield* manual(app, { partyId: 'p', action: 'link', urls: [first, renamed] })
+    const [{ accountId }] = yield* app.directory.resolve([renamed])
+    yield* manual(app, { partyId: 'p', action: 'join', accountId: 'a', targetId: accountId })
+    yield* manual(app, { partyId: 'p', action: 'unlink', accountId })
+    const run = yield* app.discovery.discover(1, start([renamed]))
+    const [row] = (yield* review(app, run)).rows
+    yield* app.discovery.decide(1, decision(row.candidate, 'reject'))
+    const again = yield* app.open()
+    const repeat = yield* again.discovery.discover(1, start([first], 'alias'))
+    const [alias] = (yield* review(again, repeat)).rows
+    expect(alias).toMatchObject({
+      original: first,
+      account: 'rei',
+      state: 'rejected',
+      candidate: { id: row.candidate.id }
+    })
+    expect((yield* again.discovery.review(1, check('queue'))).total).toBe(0)
+    yield* manual(again, { partyId: 'p', action: 'link', accountId })
+    yield* manual(again, { partyId: 'p', action: 'retire', accountId })
+    const separate = yield* again.discovery.discover(1, start([first], 'former'))
+    const [former] = (yield* review(again, separate)).rows
+    expect(former).toMatchObject({ problem: 'former', state: 'pending', formerId: accountId })
+    const preview = yield* again.discovery.preview(1, proposed([former.candidate], 'separate'))
+    yield* again.apply(preview.token)
+    expect((yield* review(again, separate)).rows[0].accountId).not.toBe(accountId)
+    expect((yield* review(again, run)).rows[0].state).toBe('rejected')
+    yield* again.db.validate()
+  })
+)
+
+it.effect(
+  'checks every joined identity for conflicts and excludes a follow from the account itself',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const { db, discovery } = app
+    const renamed = 'https://x.com/new_rei'
+    yield* manual(app, { partyId: 'p', action: 'link', urls: [first, renamed] })
+    const [{ accountId }] = yield* app.directory.resolve([renamed])
+    yield* db.exec("INSERT INTO social_actor VALUES('former','x','x/rei','rei','101','a')")
+    yield* manual(app, { partyId: 'p', action: 'join', accountId: 'a', targetId: accountId })
+    yield* db.exec(
+      `INSERT INTO social_run(id,request_id,account_id,site,handle,url,listing,tool,version,started,status)
+        VALUES('self','one',?,'x','new_rei',?,'following','fixture','1',1,'observed')`,
+      accountId,
+      renamed
+    )
+    yield* db.exec("INSERT INTO social_follow VALUES('follow','self','former',10)")
+    const linked = yield* discovery.discover(1, start([first]))
+    const [alias] = (yield* review(app, linked)).rows
+    expect(alias).toMatchObject({ accountId, native: '101', neighbors: 0 })
+    yield* manual(app, { partyId: 'p', action: 'unlink', accountId })
+    yield* db.exec(
+      "INSERT INTO social_actor VALUES('later','x','x/new_rei','new_rei','202',?)",
+      accountId
+    )
+    const current = yield* discovery.discover(1, start([renamed], 'current'))
+    const [conflict] = (yield* review(app, current)).rows
+    expect(conflict).toMatchObject({ problem: 'conflict', score: 0 })
+    yield* failWith(discovery.preview(1, proposed([conflict.candidate])), 'conflict')
+    yield* db.validate()
+  })
+)
+
+it.effect(
+  'keeps a retired acceptance and its file separate from a new account at the same address',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    yield* app.db.exec("INSERT INTO content(id,kind,sha) VALUES('item','image','image-hash')")
+    yield* app.db.exec(
+      "INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES('file','item','image.jpg','stamp',1)"
+    )
+    yield* app.db.exec(
+      "INSERT INTO observation VALUES('photo','file','a','a','posts','42','1','task','publisher','supported',1)"
+    )
+    const run = yield* app.discovery.discover(1, start([first]))
+    const [{ candidate }] = (yield* review(app, run)).rows
+    const preview = yield* app.discovery.preview(1, proposed([candidate]))
+    yield* app.apply(preview.token)
+    yield* manual(app, { partyId: 'p', action: 'retire', accountId: 'a' })
+    const again = yield* app.open()
+    const repeat = yield* again.discovery.discover(1, start([first, second], 'repeat'))
+    const [former, other] = (yield* review(again, repeat)).rows
+    expect(former).toMatchObject({ state: 'pending', problem: 'former', formerId: 'a' })
+    expect(former.candidate.id).not.toBe(candidate.id)
+    yield* failWith(
+      again.discovery.preview(1, proposed([former.candidate, other.candidate])),
+      'conflict'
+    )
+    const restore = yield* again.discovery.preview(1, proposed([former.candidate], 'restore'))
+    expect(restore.rows).toMatchObject([{ accountId: 'a', files: 1 }])
+    const separate = yield* again.discovery.preview(1, proposed([former.candidate], 'separate'))
+    expect(separate.rows).toMatchObject([{ accountId: null, files: 0 }])
+    yield* again.apply(separate.token)
+    const reopened = yield* app.open()
+    const [old] = (yield* review(reopened, run)).rows
+    expect(old).toMatchObject({ accountId: 'a', owner: 'p', files: 1, state: 'accepted' })
+    const [current] = (yield* review(reopened, repeat)).rows
+    expect(current).toMatchObject({ owner: 'p', files: 0, state: 'accepted' })
+    expect(current.accountId).not.toBe('a')
+    expect((yield* reopened.discovery.review(1, check('history'))).total).toBe(2)
+    const undo = yield* reopened.discovery.preview(1, proposed([current.candidate], 'unlink'))
+    yield* reopened.apply(undo.token)
+    expect((yield* review(reopened, run)).rows[0]).toMatchObject({ owner: 'p', files: 1 })
+    yield* reopened.db.validate()
+  })
+)
+
+it.effect(
   'handles a former name outside the batch and preserves its separate restore Undo',
   Effect.fnUntraced(function* () {
     const app = yield* fixture()
@@ -226,6 +406,23 @@ it.effect(
         (row) => row.standing === 'historical'
       )
     ).toBe(true)
+    const again = yield* app.open()
+    const repeat = yield* again.discovery.discover(1, start([second], 'after-undo'))
+    const [next] = (yield* review(again, repeat)).rows
+    expect(next).toMatchObject({ problem: 'former', state: 'pending', formerId: former.formerId })
+    expect(next.candidate.id).not.toBe(former.candidate.id)
+    expect((yield* review(again, run)).rows[1]).toMatchObject({
+      state: 'accepted',
+      accountId: former.formerId,
+      owner: 'p'
+    })
+    const separate = yield* again.discovery.preview(1, proposed([next.candidate], 'separate'))
+    expect(separate.rows[0].accountId).toBeNull()
+    const retry = yield* again.discovery.preview(1, proposed([next.candidate], 'restore'))
+    expect(retry.rows[0].accountId).toBe(former.formerId)
+    yield* again.apply(retry.token)
+    expect((yield* again.directory.resolve([second]))[0].owner.id).toBe('p')
+    yield* again.db.validate()
   })
 )
 
@@ -527,6 +724,178 @@ it.effect(
     expect(row).toMatchObject({ contradictions: 1, score: 0 })
     yield* failWith(discovery.preview(1, proposed([good.candidate, row.candidate])), 'conflict')
     expect((yield* discovery.preview(1, proposed([row.candidate]))).changes).toBe(1)
+  })
+)
+
+it.effect(
+  'leaves the database available while fingerprinting a participant observation',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const started = yield* Deferred.make()
+    const release = yield* Deferred.make()
+    const digest = Effect.fnUntraced(function* (text) {
+      if (text.startsWith('["p","fixture/1",')) {
+        yield* Deferred.succeed(started, undefined)
+        yield* Deferred.await(release)
+      }
+      return yield* app.db.digest(text)
+    })
+    const { discovery } = makeDirectory({ ...app, db: { ...app.db, digest } })
+    const before = yield* app.db.metadata
+    const { token } = yield* discovery.stage(1, 'p', data)
+    const input = { partyId: 'p', token, positions: [1, 2] }
+    const pending = yield* Effect.forkChild(discovery.importParticipant(1, input))
+    yield* Deferred.await(started)
+    const concurrent = yield* app.db.metadata.pipe(
+      Effect.ensuring(Deferred.succeed(release, undefined))
+    )
+    expect(concurrent).toEqual(before)
+    const result = yield* Fiber.join(pending)
+    expect(result.count).toBe(2)
+    expect(yield* discovery.importParticipant(1, input)).toEqual(result)
+    expect((yield* app.db.metadata).revision).toBe(before.revision + 1)
+  })
+)
+
+const parsedImport = Effect.fnUntraced(function* (app, name, content) {
+  const parsed = parseParticipant(name, Buffer.from(content))
+  const rows = parsed.rows.map((row, index) => ({ ...row, position: index + 1 }))
+  const { token } = yield* app.discovery.stage(1, 'p', { ...parsed, rows })
+  const positions = rows.filter((row) => row.kind === 'declared').map((row) => row.position)
+  return yield* app.discovery.importParticipant(1, { partyId: 'p', token, positions })
+})
+
+it.effect(
+  'keeps a mismatched Discord field out of the queue and preserves both identifiers in the run',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const url = 'https://discord.com/users/7123456789012345678'
+    const native = '6123456789012345678'
+    const card = [
+      'BEGIN:VCARD',
+      'VERSION:4.0',
+      'FN:Example',
+      `X-SOCIALPROFILE;X-USERID=${native}:${url}`,
+      'END:VCARD',
+      ''
+    ].join('\r\n')
+    const run = yield* parsedImport(app, 'person.vcf', card)
+    expect((yield* review(app, run)).rows).toMatchObject([
+      { url, native, namespace: 'discord', problem: 'invalid', candidate: null }
+    ])
+    expect((yield* app.discovery.review(1, check('queue'))).total).toBe(0)
+  })
+)
+
+for (const format of ['vcard', 'jcard']) {
+  it.effect(
+    `retains conflicting identities and collapses exact copies of a ${format} profile`,
+    Effect.fnUntraced(function* () {
+      const app = yield* fixture()
+      const ids = ['101', '101', '202']
+      const card =
+        format === 'vcard'
+          ? [
+              'BEGIN:VCARD',
+              'VERSION:4.0',
+              'FN:Example',
+              ...ids.map((id) => `X-SOCIALPROFILE;TYPE=instagram;X-USERID=${id}:${second}`),
+              'END:VCARD',
+              ''
+            ].join('\r\n')
+          : JSON.stringify([
+              'vcard',
+              [
+                ['version', {}, 'text', '4.0'],
+                ['fn', {}, 'text', 'Example'],
+                ...ids.map((id) => [
+                  'x-socialprofile',
+                  { type: 'instagram', 'x-userid': id },
+                  'uri',
+                  second
+                ])
+              ]
+            ])
+      const run = yield* parsedImport(app, format === 'vcard' ? 'person.vcf' : 'person.json', card)
+      const { rows } = yield* review(app, run)
+      expect(rows.map((row) => row.native)).toEqual(['101', '202'])
+      expect(rows[0].candidate.id).toBe(rows[1].candidate.id)
+      expect(rows[0].origin).toBe(rows[1].origin)
+      const [conflict] = (yield* app.discovery.review(1, check('queue'))).rows
+      expect(conflict).toMatchObject({ origins: 1, contradictions: 1, score: 0 })
+      const paste = yield* app.discovery.discover(1, start([first]))
+      const [other] = (yield* review(app, paste)).rows
+      yield* failWith(
+        app.discovery.preview(1, proposed([other.candidate, conflict.candidate])),
+        'conflict'
+      )
+    })
+  )
+}
+
+it.live(
+  'counts one Instagram declaration once across JSON and saved HTML and withdraws copies independently',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const profile = (username, target) =>
+      parsedImport(
+        app,
+        'profile.json',
+        JSON.stringify({
+          profile_user: [
+            {
+              string_map_data: {
+                Username: { value: username },
+                Website: { value: target }
+              }
+            }
+          ]
+        })
+      )
+    const queue = Effect.fnUntraced(function* () {
+      const { rows } = yield* app.discovery.review(1, check('queue'))
+      expect(rows).toHaveLength(1)
+      return rows[0]
+    })
+    const target = 'https://github.com/leaf'
+    const original = yield* profile('Private_Declarer', target)
+    const score = (yield* queue()).score
+    const copy = yield* profile('private_declarer', 'https://github.com/Leaf')
+    expect(copy.id).not.toBe(original.id)
+    expect(
+      yield* app.db.number(
+        "SELECT count(*) n FROM discovery_evidence WHERE data LIKE '%private_declarer%' OR origin LIKE '%private_declarer%'"
+      )
+    ).toBe(0)
+    const observations = yield* Effect.promise(() =>
+      declaredProfiles(
+        '<a rel="me" href="https://github.com/Leaf">profile</a>',
+        'https://instagram.com/PRIVATE_DECLARER'
+      )
+    )
+    const saved = yield* app.discovery.ingest(1, {
+      partyId: 'p',
+      requestId: 'html',
+      source: 'profile',
+      parser: 'saved-html/1',
+      status: 'complete',
+      detail: '',
+      observations
+    })
+    expect(yield* queue()).toMatchObject({ score, origins: 1 })
+    const independent = yield* profile('Different_Declarer', target)
+    expect(yield* queue()).toMatchObject({ score: score + 3, origins: 2 })
+    for (const run of [original, saved]) {
+      yield* app.discovery.withdraw({ partyId: 'p', runId: run.id })
+      expect(yield* queue()).toMatchObject({ score: score + 3, origins: 2 })
+    }
+    yield* app.discovery.withdraw({ partyId: 'p', runId: copy.id })
+    expect(yield* queue()).toMatchObject({ score, origins: 1, runId: independent.id })
+    const again = yield* app.open()
+    expect((yield* again.discovery.review(1, check('queue'))).rows[0]).toMatchObject({
+      score,
+      origins: 1
+    })
   })
 )
 

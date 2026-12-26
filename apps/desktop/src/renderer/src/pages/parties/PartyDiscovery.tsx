@@ -26,7 +26,6 @@ type View = 'queue' | 'history' | 'sources' | 'run'
 type Selection = NonNullable<ReviewRow['candidate']>
 const onList = (ids: string[], id: string) =>
   ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]
-const date = (time: number) => new Date(time).toLocaleString()
 // A decision, new identity or evidence change invalidates the old checkbox.
 const choice = (row: ReviewRow) => JSON.stringify([row.id, row.candidate?.version])
 const pending = (row: ReviewRow) => row.state === 'pending' || row.state === 'deferred'
@@ -56,7 +55,7 @@ export function SourceLabel({ source }: { source: string }) {
 }
 
 function Observation({ row }: { row: ReviewRow }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   return (
     <div className="party-review-observation">
       <div className="party-row">
@@ -65,7 +64,7 @@ function Observation({ row }: { row: ReviewRow }) {
         </strong>
         <span className="party-muted">
           {row.parser} · {row.member && <bdi>{row.member} · </bdi>}
-          {date(row.acquired)}
+          {new Date(row.acquired).toLocaleString(i18n.language)}
         </span>
       </div>
       <bdi>{row.original}</bdi>
@@ -77,7 +76,7 @@ function Observation({ row }: { row: ReviewRow }) {
       )}
       {row.observed !== null && (
         <span>
-          {t('partyDiscovery.observed')} · {date(row.observed)}
+          {t('partyDiscovery.observed')} · {new Date(row.observed).toLocaleString(i18n.language)}
         </span>
       )}
       {row.native && (
@@ -109,7 +108,7 @@ function EvidencePanel({
   generation,
   candidate
 }: Pick<DiscoveryProps, 'partyId' | 'revision' | 'generation'> & { candidate: Selection }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const scope = JSON.stringify([partyId, generation, candidate.id, candidate.version])
   const evidence = usePartyPages(scope, revision, async (cursor) => {
     const client = await partyClient()
@@ -136,7 +135,7 @@ function EvidencePanel({
       {decisions.data?.rows.map((item) => (
         <div className="party-row" key={item.id}>
           <strong>{t(`partyDiscovery.${item.state}`)}</strong>
-          <span>{date(item.decided)}</span>
+          <span>{new Date(item.decided).toLocaleString(i18n.language)}</span>
           <bdi>{item.native ?? t('partyDiscovery.unknownId')}</bdi>
           <small>
             {item.reason === 'identityWithdrawn'
@@ -294,7 +293,7 @@ export function ReviewItem({
   inspect: () => void
   expanded: boolean
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { partyId, busy, onPreview, run, onChanged } = props
   const { candidate, problem } = row
   const checkId = useId()
@@ -359,7 +358,8 @@ export function ReviewItem({
           )}
           <span>
             <small className="tabular-nums">
-              {row.position} · <SourceLabel source={row.source} /> · {date(row.acquired)}
+              {row.position} · <SourceLabel source={row.source} /> ·{' '}
+              {new Date(row.acquired).toLocaleString(i18n.language)}
             </small>
             <strong className="block">
               {eligible(row) && !single ? (
@@ -494,7 +494,7 @@ export function ReviewItem({
 }
 
 export function PartyDiscovery(props: DiscoveryProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { partyId, revision, generation, run, busy, onChanged, onPreview } = props
   const [view, setView] = useState<View>('queue')
   const [adding, setAdding] = useState(false)
@@ -601,7 +601,8 @@ export function PartyDiscovery(props: DiscoveryProps) {
             {sources.data?.rows.map((source) => (
               <li className="party-review-item" key={source.id}>
                 <strong>
-                  <SourceLabel source={source.source} /> · {date(source.started)}
+                  <SourceLabel source={source.source} /> ·{' '}
+                  {new Date(source.started).toLocaleString(i18n.language)}
                 </strong>
                 <small>
                   {source.parser} · {source.count} · {t(`partyDiscovery.status.${source.status}`)}{' '}

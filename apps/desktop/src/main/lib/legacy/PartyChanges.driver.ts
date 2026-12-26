@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
@@ -6,13 +5,11 @@ import * as Semaphore from 'effect/Semaphore'
 import type { PartyFailure } from '../../../shared/Parties.model'
 import { type Command, Reply } from '../parties/PartyChangeWorker.model'
 import type { Directory } from '../parties/PartyDirectory'
+import { partyWorkerPath } from '../parties/PartyFilesNode'
 import { fail } from '../parties/PartyStore'
 
 export const partyChangeWorkerPath = (moduleDir: string): string =>
-  join(
-    moduleDir.replace(/([/\\])app\.asar([/\\])/, '$1app.asar.unpacked$2'),
-    'party-change-worker.js'
-  )
+  partyWorkerPath(moduleDir, 'party-change-worker.js')
 
 export const makePartyChanges = (
   userData: string,

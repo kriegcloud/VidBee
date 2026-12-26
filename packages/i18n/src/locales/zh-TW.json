@@ -3438,6 +3438,8 @@
     "linkHelp": "在已儲存的 HTML 頁面中尋找 rel=me 和 h-card 個人檔案連結。不會開啟任何連結。",
     "clientId": "Discord 公開應用程式 ID",
     "callback": "已註冊的重新導向位址",
+    "invalidRedirect": "登入重新導向無效。",
+    "returnToApp": "請返回 VidBeep 查看結果。",
     "handle": "使用者名稱",
     "sites": "要檢查的網站",
     "pageUrl": "不含查詢參數的原始個人檔案網址",

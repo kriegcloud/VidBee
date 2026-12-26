@@ -1,4 +1,5 @@
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as O from "effect/Option";
@@ -98,7 +99,10 @@ export const makeSession = () => {
     change: Preview["change"],
     token = key()
   ) {
-    return previews.put({ client, revision, change, expires: (yield* Clock.currentTimeMillis) + 120_000 }, token);
+    return previews.put(
+      { client, revision, change, expires: (yield* Clock.currentTimeMillis) + Duration.toMillis(Duration.minutes(2)) },
+      token
+    );
   });
   const selection = Effect.fnUntraced(function* (
     client: number,
@@ -172,7 +176,7 @@ export const makeSession = () => {
     selection,
     page,
     stage: (data: ParticipantData, client: number, partyId: string, now: number) =>
-      imports.put({ data, client, partyId, expires: now + 900_000 }),
+      imports.put({ data, client, partyId, expires: now + Duration.toMillis(Duration.minutes(15)) }),
     staged: (token: string, client: number, partyId: string, now: number) => {
       const item = imports.get(token);
       return item?.client === client && item.partyId === partyId && item.expires >= now ? item.data : undefined;

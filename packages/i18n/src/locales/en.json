@@ -3438,6 +3438,8 @@
     "linkHelp": "Look for rel=me and h-card profile links in a saved HTML page. No links will be opened.",
     "clientId": "Discord public application ID",
     "callback": "Registered redirect address",
+    "invalidRedirect": "Invalid sign-in redirect.",
+    "returnToApp": "Return to VidBeep to see the result.",
     "handle": "Username",
     "sites": "Sites to check",
     "pageUrl": "Original profile URL without query parameters",

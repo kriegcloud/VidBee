@@ -424,8 +424,11 @@ verdicts automatically.
 ### Foundation comparisons and scale
 
 The foundation comparison with `--parties` requires exactly 27 insertions of
-the new rail label across the existing screens and kernel races. It checks
-the rest of the frozen observations unchanged. Keep the separate binding
+the new rail label across the existing screens and kernel races. It also
+requires the [settings reset broadcast](../../apps/desktop/src/main/SettingsApplication.service.ts)
+added in `4cc5ebc8`. Each of the 13 profiles that can reset must observe
+the defaults once before the reset call settles. It checks the rest of the
+frozen observations unchanged. Keep the separate binding
 observer for visible and hidden-capture routing.
 
 ```bash

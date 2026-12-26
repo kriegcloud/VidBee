@@ -1,7 +1,7 @@
 import type { BigIntStats } from 'node:fs'
 import { constants } from 'node:fs'
 import { access, lstat, open, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, normalize, relative, sep } from 'node:path'
+import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import * as MutableHashSet from 'effect/MutableHashSet'
 import type { MemberReport } from './GalleryReports'
 
@@ -116,6 +116,60 @@ export const probePhysicalFile = async (
 // Refuse final symlinks and prevent a swapped FIFO from blocking open on POSIX.
 export const openPhysicalFile = (path: string) =>
   open(path, constants.O_RDONLY + (constants.O_NOFOLLOW ?? 0) + (constants.O_NONBLOCK ?? 0))
+
+export const partyWorkerPath = (directory: string, file: string) =>
+  join(directory.replace(/([/\\])app\.asar([/\\])/, '$1app.asar.unpacked$2'), file)
+
+// A private input can change or be replaced while it is open. Check both the
+// handle and the name, and never pass a partial buffer to a parser or decoder.
+export const readStablePhysicalFile = async (
+  path: string,
+  options: {
+    maxBytes: number
+    expectedStamp?: string
+    signal?: AbortSignal
+    onChunk?: (chunk: Buffer) => void
+  }
+) => {
+  const { maxBytes, signal, expectedStamp, onChunk } = options
+  signal?.throwIfAborted()
+  if (!isPhysicalPath(path)) {
+    return null
+  }
+  const before = await namedStamp(path)
+  if (before === null || (expectedStamp !== undefined && expectedStamp !== before)) {
+    throw new Error('Not the expected regular file')
+  }
+  const file = await openPhysicalFile(path)
+  try {
+    const stat = await file.stat({ bigint: true })
+    if (stat.size < 1n || stat.size > BigInt(maxBytes) || physicalStamp(stat) !== before) {
+      return null
+    }
+    signal?.throwIfAborted()
+    const data = Buffer.alloc(Number(stat.size))
+    for (let offset = 0; offset < data.length; ) {
+      signal?.throwIfAborted()
+      const length = Math.min(1024 * 1024, data.length - offset)
+      const { bytesRead } = await file.read(data, offset, length, offset)
+      if (!bytesRead) {
+        throw new Error('Short file read')
+      }
+      onChunk?.(data.subarray(offset, offset + bytesRead))
+      offset += bytesRead
+    }
+    if (
+      physicalStamp(await file.stat({ bigint: true })) !== before ||
+      (await namedStamp(path)) !== before
+    ) {
+      throw new Error('File changed during read')
+    }
+    signal?.throwIfAborted()
+    return data
+  } finally {
+    await file.close()
+  }
+}
 
 // Record only stat data until the account has been linked.
 export const validateGalleryPaths = async (

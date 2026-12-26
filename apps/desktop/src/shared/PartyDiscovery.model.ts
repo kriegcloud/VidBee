@@ -3,6 +3,36 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
 
 const $I = $DesktopId.create("shared/PartyDiscovery.model");
+
+/**
+ * Upper bound in bytes for one provider response or saved page, including the
+ * page passed to a worker. The standalone Python reader enforces the same cap.
+ *
+ * **Example** (Reject an oversized response)
+ * ```ts
+ * import { discoveryResponseByteLimit } from "./PartyDiscovery.model.js"
+ * export const tooLarge = (bytes: number) => bytes > discoveryResponseByteLimit
+ * ```
+ *
+ * @category constants
+ * @since 0.0.0
+ */
+export const discoveryResponseByteLimit = 512 * 1024;
+
+/**
+ * Decimal application ID used to start a Discord sign-in. Keep it as text.
+ *
+ * **Example** (Check a public client ID)
+ * ```ts
+ * import { discordClientIdPattern } from "./PartyDiscovery.model.js"
+ * export const valid = discordClientIdPattern.test("123456789012345678")
+ * ```
+ *
+ * @category constants
+ * @since 0.0.0
+ */
+export const discordClientIdPattern = /^[0-9]{15,24}$/;
+
 const Id = S.NonEmptyString.check(S.isMaxLength(160)).pipe(
   $I.annoteSchema("Id", { description: "A local Party, source, request, evidence or candidate identifier." })
 );
@@ -122,7 +152,7 @@ export const discoveryRequests = {
     ...party,
     requestId: Id,
     source: jobSource,
-    clientId: S.optionalKey(S.NonEmptyString.check(S.isPattern(/^[0-9]{15,24}$/))),
+    clientId: S.optionalKey(S.NonEmptyString.check(S.isPattern(discordClientIdPattern))),
     handle: S.optionalKey(S.NonEmptyString.check(S.isPattern(/^[A-Za-z0-9._-]{1,64}$/))),
     sites: S.optionalKey(S.Array(jobSite).check(S.isMinLength(1), S.isMaxLength(4))),
     url: S.optionalKey(S.NonEmptyString.check(S.isMaxLength(2048))),

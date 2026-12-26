@@ -5,6 +5,7 @@ import * as MutableHashSet from 'effect/MutableHashSet'
 import * as Option from 'effect/Option'
 import ICAL from 'ical.js'
 import { parsePhoneNumberFromString } from 'libphonenumber-js'
+import { parsePartyProfile } from '../../../shared/PartySourceUrls.model'
 
 export interface ParticipantRecord {
   category: 'contact' | 'profile' | 'connections' | 'media'
@@ -458,11 +459,17 @@ const addContacts = (cards: ContactProperty[][], { add, rows, state }: Collector
         if (!value.trim()) {
           continue
         }
+        const namespace = account
+          ? service?.toLowerCase() || parsePartyProfile(value)?.site
+          : undefined
+        const fieldId = namespace
+          ? digest(property.name, value, namespace, account)
+          : digest(property.name, value)
         add({
           category: 'contact',
           group,
           kind: declared ? 'declared' : 'fact',
-          origin: `${contact}:${digest(property.name, value)}`,
+          origin: `${contact}:${fieldId}`,
           // Nicknames and categories are individually selectable. Do not copy their siblings.
           original: values.length === 1 ? property.original : value,
           label: details.length ? `${label} (${details.join(', ')})` : label,
@@ -470,7 +477,7 @@ const addContacts = (cards: ContactProperty[][], { add, rows, state }: Collector
           url: declared ? webUrl(value) : '',
           observed,
           ...(property.name === 'uid' ? { namespace: 'vcard:uid', native: uid } : {}),
-          ...(account && service ? { namespace: service.toLowerCase(), native: account } : {})
+          ...(namespace ? { namespace, native: account } : {})
         })
       }
     }

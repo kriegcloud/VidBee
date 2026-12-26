@@ -3438,6 +3438,8 @@
     "linkHelp": "Cari tautan profil rel=me dan h-card di halaman HTML tersimpan. Tidak ada tautan yang akan dibuka.",
     "clientId": "ID aplikasi publik Discord",
     "callback": "Alamat pengalihan terdaftar",
+    "invalidRedirect": "Pengalihan saat masuk tidak valid.",
+    "returnToApp": "Kembali ke VidBeep untuk melihat hasilnya.",
     "handle": "Nama pengguna",
     "sites": "Situs yang diperiksa",
     "pageUrl": "URL profil asli tanpa parameter kueri",

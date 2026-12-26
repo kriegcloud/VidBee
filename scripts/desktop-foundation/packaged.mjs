@@ -448,9 +448,10 @@ else if(args.includes('--bindings')) {const proof=observations.fresh;if(proof?.f
 else if(!args.includes('--downloads-characterization') && option('--only-profile')!=='loggingEnabled') {
   const oracle = JSON.parse(await fs.readFile(expected, 'utf8'))
   if (args.includes('--parties')) {
-    // Assert exactly the new rail row in the two screens and the captured
-    // kernel race. Keep every other character of the frozen oracles.
+    // Assert the rail row and the reset broadcast introduced after the
+    // foundation recordings. Keep every other observation frozen.
     let changes = 0
+    let resets = 0
     const withParties = text => {
       assert.equal(text.split('Subscribe\nTools').length, 2)
       changes++
@@ -460,8 +461,18 @@ else if(!args.includes('--downloads-characterization') && option('--only-profile
       for (const screen of profile.screens ?? []) screen.displayedText = withParties(screen.displayedText)
       const race = profile.packagedEvents?.kernel?.raced
       if (race?.body) race.body = withParties(race.body)
+      // The two invalid settings files never reach reset. A valid profile
+      // must now see the defaults once, before the reset invocation settles.
+      if (profile.settlement) {
+        assert.equal(profile.settlement.at(-1), 'settled:reset')
+        assert(!profile.settlement.includes('event:reset'))
+        profile.settlement.splice(-1, 0, 'event:reset')
+        profile.eventTrace.push({ channel: 'settings:changed', args: [], phase: 'reset', visible: profile.reset })
+        resets++
+      }
     }
     assert.equal(changes, 27)
+    assert.equal(resets, 13)
   }
   assert.deepEqual(observations, option('--only-profile') ? { [option('--only-profile')]: oracle[option('--only-profile')] } : oracle)
 }

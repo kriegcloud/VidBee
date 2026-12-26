@@ -3,7 +3,10 @@
 Open a Party, choose **Accounts**, then **Discover accounts**. Open
 **Add profiles** to select saved profiles and paste addresses, up to 100
 in total. Choose **Review profiles**. This works offline and keeps the
-position of every input, including repeats.
+position of every input, including repeats. If you previously joined two
+handles, pasting both addresses gives you one account to review. The second
+row points back to the first. While both handles identify the same account,
+rejecting or unlinking it keeps both names out of the queue.
 
 **Library upgrade.** The first time this version opens an older Parties
 library, it checks the database, takes a temporary snapshot and upgrades
@@ -14,8 +17,9 @@ schema 22. Switching back to an older executable leaves the database at 22.
 ## Decide and correct
 
 1. Open **Why this account?** to compare the source, dates and account IDs.
-   The score orders the queue. A username, follow or mention alone cannot
-   establish who owns an account.
+   The score orders the queue. A declaration found in both an Instagram
+   export and a saved copy of that profile counts once. A username, follow
+   or mention alone cannot establish who owns an account.
 2. Select the eligible rows you want to link. Preview the effect on the
    library, then choose **Accept selected accounts**. Other rows stay
    available for review. Mapping and downloads are separate actions.
@@ -30,9 +34,11 @@ schema 22. Switching back to an older executable leaves the database at 22.
    acceptance stays in history and follows the same reopening rule.
 
 For a former handle, compare **Restore** with **Preview separate account**.
-A new current account with that name can prevent a later restore. If several
-saved accounts share a handle, inspect the specific saved account separately.
-An existing owner must be changed through the transfer flow.
+If you retire a profile you accepted, its original decision and files stay
+with that account. Pasting the address again opens a separate review. A new
+current account with that name can prevent a later restore. If several saved
+accounts share a handle, inspect the specific saved account separately. Use
+the transfer flow to change an existing owner.
 
 ## Bring in more evidence
 

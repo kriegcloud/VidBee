@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import path from 'node:path'
 import { z } from 'zod'
 import type { DesktopMcpStatus } from '../../shared/mcp'
+import { isFriendToken } from '../../shared/PartyConnections.model'
 import { getAutomationDescriptorPath } from '../lib/automation-descriptor'
 
 const credentialsSchema = z.object({
@@ -104,7 +105,7 @@ export function isMcpAvailable(): boolean {
 
 /** Build a separate friend client without ever serializing the owner's credential. */
 export function friendMcpConfiguration(token: string): string {
-  if (!(endpoint && isMcpAvailable() && /^vbf_[a-f0-9-]{72}$/.test(token))) {
+  if (!(endpoint && isMcpAvailable() && isFriendToken(token))) {
     throw new Error('Friend MCP unavailable')
   }
   return JSON.stringify(

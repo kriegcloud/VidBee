@@ -3438,6 +3438,8 @@
     "linkHelp": "저장된 HTML 페이지에서 rel=me 및 h-card 프로필 링크를 찾습니다. 링크는 열지 않습니다.",
     "clientId": "Discord 공개 애플리케이션 ID",
     "callback": "등록된 리디렉션 주소",
+    "invalidRedirect": "로그인 리디렉션이 잘못되었습니다.",
+    "returnToApp": "VidBeep으로 돌아가서 결과를 확인하세요.",
     "handle": "사용자 이름",
     "sites": "확인할 사이트",
     "pageUrl": "쿼리 매개변수를 뺀 원래 프로필 URL",

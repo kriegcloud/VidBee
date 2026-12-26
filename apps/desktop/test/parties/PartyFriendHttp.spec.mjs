@@ -139,6 +139,13 @@ it.live(
     expect(old.url).toBe(url)
     expect(old.headers.Authorization).not.toBe(owner.headers.Authorization)
     expect((yield* request({ url: owner.url, headers: old.headers })).status).toBe(401)
+    const rawToken = old.headers.Authorization.slice(7)
+    for (const malformed of [rawToken, `Basic ${rawToken}`, `Bearer  ${rawToken}`]) {
+      expect((yield* request({ url, headers: { Authorization: malformed } })).status).toBe(401)
+    }
+    expect((yield* request({ url, headers: { Authorization: `bearer ${rawToken}` } })).status).toBe(
+      200
+    )
     // Closing while the credential is being resolved must not leak a request
     // slot. Simulate a close before any response listeners can be attached.
     for (let attempt = 0; attempt < 4; attempt++) {

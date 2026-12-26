@@ -313,6 +313,9 @@ class PackagedTest(WorkerCase):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.worker = Path(shutil.copy(WORKER, self.folder))
         self.packages = Path(metadata.distribution("maigret").locate_file(""))
+        version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+        self.lib = self.folder / "lib" / version / "site-packages"
+        self.lib.parent.mkdir(parents=True)
         self.pins = {name: metadata.version(name) for name in ("maigret", "socid-extractor")}
 
     def write_pins(self, pins):
@@ -323,12 +326,12 @@ class PackagedTest(WorkerCase):
         good = request("socid", "instagram", instagram())
         # The interpreter running this test has the packages, but only lib/ counts.
         self.check(good, FAILED, worker=self.worker)
-        self.folder.joinpath("lib").symlink_to(self.packages)
+        self.lib.symlink_to(self.packages)
         self.check(good, complete(NAME, BIG_ID), worker=self.worker)
         self.check(request("maigret", "vsco", vsco()), complete(NAME), worker=self.worker)
 
     def test_rejects_wrong_or_incomplete_pins(self):
-        self.folder.joinpath("lib").symlink_to(self.packages)
+        self.lib.symlink_to(self.packages)
         for pins in (
             {**self.pins, "maigret": "0.0.0"},
             {**self.pins, "socid-extractor": "0.0.0"},
@@ -341,7 +344,7 @@ class PackagedTest(WorkerCase):
                 self.check(payload, FAILED, worker=self.worker)
 
     def test_refuses_disabled_and_activation_rules(self):
-        lib = self.folder / "lib"
+        lib = self.lib
         lib.mkdir()
         for item in self.packages.iterdir():
             if item.name != "maigret":

@@ -11,6 +11,12 @@ export const safeUrl = (raw: string) => {
   if (url.username || url.password || url.port || url.hostname === 'localhost') {
     return ''
   }
+  // Some profile routes carry the identity in the query. The profile parser
+  // returns the canonical address without tracking or unrelated parameters.
+  const profile = parsePartyProfile(url.href)
+  if (profile) {
+    return profile.url.length <= 2048 ? profile.url : ''
+  }
   url.hash = ''
   url.search = ''
   return url.href.length <= 2048 ? url.href : ''

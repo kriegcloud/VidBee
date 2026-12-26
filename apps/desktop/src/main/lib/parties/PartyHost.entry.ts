@@ -2,6 +2,7 @@ import { isDownloadTaskKind } from "@vidbee/task-queue/types";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -402,7 +403,10 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     for (const [index, site] of sites.entries()) {
       const result = yield* driver
         .read(input, site)
-        .pipe(Effect.timeoutOption(input.source === "discord" ? 180_000 : 20_000), Effect.orElseSucceed(Option.none));
+        .pipe(
+          Effect.timeoutOption(input.source === "discord" ? Duration.minutes(3) : Duration.seconds(20)),
+          Effect.orElseSucceed(Option.none)
+        );
       const page: DiscoveryPage = Option.getOrElse(result, () => ({
         status: "failed" as const,
         requests: 0,

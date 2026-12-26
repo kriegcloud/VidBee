@@ -723,6 +723,8 @@ export const makeDirectory = ({
     if (change.action === "split" && target !== null) yield* db.exec("DELETE FROM account WHERE id=?", target.id);
   });
   const change = Effect.fnUntraced(function* (input: M.AccountDraft, rows: ReadonlyArray<M.Profile>) {
+    // Preserve the exact canonical claims in preview order for review receipts.
+    const linked: string[] = [];
     if (input.action === "link") {
       for (const row of rows) {
         if (row.state !== "unclaimed") continue;
@@ -730,6 +732,7 @@ export const makeDirectory = ({
           const { account, ambiguous } = yield* evidence.ensure(row, "historical");
           if (ambiguous || account.owner !== null || account.canonical !== null) return yield* fail("conflict");
           yield* claim(account.id, input.partyId);
+          linked.push(account.id);
           yield* db.exec(
             `INSERT INTO correction(id,party_id,action,source_id,new_owner,source_version,revision)
             SELECT ?,?,'link',a.id,?,a.version,l.revision+1 FROM account a CROSS JOIN library l WHERE a.id=?`,
@@ -742,17 +745,23 @@ export const makeDirectory = ({
         }
         if (input.accountId !== undefined) {
           yield* claim(input.accountId, input.partyId);
+          linked.push(input.accountId);
           continue;
         }
         const parsed = parsePartyProfile(row.url);
         if (parsed === null) return yield* fail("invalid");
         const { account, ambiguous } = yield* evidence.ensure(parsed);
         if (ambiguous || account.owner !== null) return yield* fail("conflict");
-        yield* claim(account.canonical ?? account.id, input.partyId);
+        const accountId = account.canonical ?? account.id;
+        yield* claim(accountId, input.partyId);
+        linked.push(accountId);
       }
-      return;
+      return linked;
     }
-    if (input.action === "undo") return yield* reverse(input);
+    if (input.action === "undo") {
+      yield* reverse(input);
+      return linked;
+    }
     const source = yield* load(input.accountId ?? "");
     const id = key();
     let targetId: string | null = null;
@@ -807,6 +816,7 @@ export const makeDirectory = ({
         id
       );
     }
+    return linked;
   });
   const discovery = makeDiscovery({ db, session, resolve, profileFor, impact });
   const commit = (input: M.AccountDraft, revision: number, review?: ReviewCommit) =>
@@ -821,9 +831,9 @@ export const makeDirectory = ({
         const summary = yield* impact(draft);
         if (summary.changes === 0 || (review !== undefined && summary.changes !== review.selection.length))
           return yield* fail("stalePreview");
-        yield* change(draft, summary.rows);
+        const linked = yield* change(draft, summary.rows);
         const result = yield* db.advance();
-        if (review !== undefined) yield* discovery.after(draft, review, result.revision);
+        if (review !== undefined) yield* discovery.after(draft, review, result.revision, linked);
         return result;
       })
     );

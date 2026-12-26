@@ -1,12 +1,16 @@
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { PartyFailure, type Request } from '../../../shared/Parties.model'
-import { DiscoveryPage, type Observation } from '../../../shared/PartyDiscovery.model'
+import {
+  DiscoveryPage,
+  discordClientIdPattern,
+  discoveryResponseByteLimit as maxBytes,
+  type Observation
+} from '../../../shared/PartyDiscovery.model'
 import { parsePartyProfile, profileForAccount } from '../../../shared/PartySourceUrls.model'
-import { isPhysicalPath, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
+import { isPhysicalPath, readStablePhysicalFile } from '../parties/PartyFilesNode'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { observation, safeUrl } from './PartyDeclarations.driver'
-import { discordCode } from './PartyDiscord.driver'
 import { readDeclarations } from './PartyParticipantFile.driver'
 import type { makePartySidecar } from './PartySidecar.driver'
 
@@ -16,14 +20,12 @@ type Account = NonNullable<ReturnType<typeof parsePartyProfile>>
 interface Options {
   clientId?: string
   choose: () => Promise<string | undefined>
-  open: (url: string) => Promise<void>
+  code: (clientId: string, signal: AbortSignal) => Promise<URLSearchParams | null>
   sidecar: ReturnType<typeof makePartySidecar>
   fetch?: (url: string, init: RequestInit) => Promise<Response>
-  code?: typeof discordCode
   declarations?: typeof readDeclarations
 }
 
-const maxBytes = 512 * 1024
 const sites = ['github', 'pinterest', 'tiktok', 'vsco'] as const
 const versions = {
   github: 'github-rest/1',
@@ -60,35 +62,17 @@ const providerId = (item: unknown) => {
   const raw = Number.isSafeInteger(id) ? String(id) : text(id)
   return /^[A-Za-z0-9._:-]{1,160}$/.test(raw) ? raw : null
 }
-const loadFile = async (path: string) => {
+const loadFile = async (path: string, signal: AbortSignal) => {
   if (!(isPhysicalPath(path) && /\.(?:html?|json|txt)$/i.test(path))) {
     throw new Unavailable('unsupported')
   }
-  const file = await openPhysicalFile(path)
-  try {
-    const stat = await file.stat({ bigint: true })
-    const stamp = physicalStamp(stat)
-    if (!stamp || stat.size > BigInt(maxBytes) || stat.size < 1n) {
-      throw new Unavailable('unsupported')
-    }
-    const data = Buffer.alloc(Number(stat.size))
-    for (let offset = 0; offset < data.length; ) {
-      const result = await file.read(data, offset, data.length - offset, offset)
-      if (!result.bytesRead) {
-        throw new Unavailable('failed')
-      }
-      offset += result.bytesRead
-    }
-    if (physicalStamp(await file.stat({ bigint: true })) !== stamp) {
-      throw new Unavailable('failed')
-    }
-    return data
-  } finally {
-    await file.close()
+  const data = await readStablePhysicalFile(path, { maxBytes, signal })
+  if (!data) {
+    throw new Unavailable('unsupported')
   }
+  return data
 }
 
-const githubBase = 'https://api.github.com'
 const discordBase = 'https://discord.com/api/v10'
 const statusOf = (response: Response): Status => {
   if (
@@ -110,18 +94,25 @@ const statusOf = (response: Response): Status => {
 }
 type Read = (url: string, init?: RequestInit) => Promise<string>
 
+// Both readers use Octokit's typed routes through the same bounded transport.
+async function githubRoutes(username: string) {
+  const { Octokit } = await import('@octokit/rest')
+  const { users } = new Octokit().rest
+  return {
+    profile: users.getByUsername.endpoint({ username }).url,
+    social: users.listSocialAccountsForUser.endpoint({ username }).url
+  }
+}
+
 async function github(read: Read, handle: string, records: Observation[]) {
   const account = profileForAccount({ site: 'github', account: handle })
   if (!account) {
     throw new Unavailable('unsupported')
   }
-  const { Octokit } = await import('@octokit/rest')
-  // Use Octokit's typed route templates with the same bounded transport as the other readers.
-  const { users } = new Octokit().rest
+  const { profile, social } = await githubRoutes(account.account)
   const username = account.account
-  const params = { username }
   const headers = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }
-  const user = json(await read(users.getByUsername.endpoint(params).url, { headers }))
+  const user = json(await read(profile, { headers }))
   const native = providerId(user)
   if (!native || field(user, 'login').toLowerCase() !== username) {
     throw new Unavailable('failed')
@@ -147,11 +138,11 @@ async function github(read: Read, handle: string, records: Observation[]) {
     )
   }
   add('blog', field(user, 'blog'))
-  const social = json(await read(users.listSocialAccountsForUser.endpoint(params).url, { headers }))
-  if (!Array.isArray(social)) {
+  const links = json(await read(social, { headers }))
+  if (!Array.isArray(links)) {
     throw new Unavailable('partial')
   }
-  for (const entry of social) {
+  for (const entry of links) {
     add(field(entry, 'provider') || 'social_accounts', field(entry, 'url'))
   }
 }
@@ -163,10 +154,10 @@ async function discord(
   signal: AbortSignal,
   records: Observation[]
 ) {
-  if (!/^[0-9]{15,24}$/.test(clientId)) {
+  if (!discordClientIdPattern.test(clientId)) {
     throw new Unavailable('unsupported')
   }
-  const body = await (options.code ?? discordCode)(clientId, options.open, signal)
+  const body = await options.code(clientId, signal)
   if (!body) {
     throw new Unavailable('cancelled')
   }
@@ -188,7 +179,7 @@ async function discord(
   if (!profile) {
     throw new Unavailable('failed')
   }
-  const origin = `discord/${native}`
+  const origin = `page/${profile.url}`
   records.push(
     observation('discord', origin, 'Discord', field(user, 'username'), profile, {
       kind: 'account',
@@ -228,10 +219,10 @@ async function discord(
   }
 }
 
-const lookupUrl = (account: Account) => {
+const lookupUrl = async (account: Account) => {
   switch (account.site) {
     case 'github':
-      return `${githubBase}/users/${account.account}`
+      return (await githubRoutes(account.account)).profile
     case 'pinterest':
     case 'tiktok':
       return account.url
@@ -326,7 +317,7 @@ async function acquire(
           return result('cancelled')
         }
         signal.throwIfAborted()
-        const data = await loadFile(file)
+        const data = await loadFile(file, signal)
         bytes = data.length
         body = new TextDecoder('utf-8', { fatal: true }).decode(data)
       }
@@ -341,7 +332,7 @@ async function acquire(
         }
         records.push(...links)
       } else if (account) {
-        const url = remote || account.site === 'github' ? lookupUrl(account) : account.url
+        const url = remote || account.site === 'github' ? await lookupUrl(account) : account.url
         if (remote) {
           body = await read(url)
         }
@@ -388,7 +379,7 @@ async function acquire(
 export function makeAcquisition(options: Options): NonNullable<PartyDesktop['discovery']> {
   return {
     tools: Effect.sync(() => ({
-      discord: /^[0-9]{15,24}$/.test(options.clientId ?? ''),
+      discord: discordClientIdPattern.test(options.clientId ?? ''),
       sidecars: options.sidecar.ready(),
       sites
     })),

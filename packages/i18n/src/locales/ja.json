@@ -3438,6 +3438,8 @@
     "linkHelp": "保存済みの HTML ページから rel=me と h-card のプロフィールリンクを探します。リンクは開きません。",
     "clientId": "Discord の公開アプリケーション ID",
     "callback": "登録済みのリダイレクト先アドレス",
+    "invalidRedirect": "ログイン時のリダイレクトが無効です。",
+    "returnToApp": "VidBeep に戻って結果を確認してください。",
     "handle": "ユーザー名",
     "sites": "確認するサイト",
     "pageUrl": "クエリパラメーターを除いた元のプロフィール URL",

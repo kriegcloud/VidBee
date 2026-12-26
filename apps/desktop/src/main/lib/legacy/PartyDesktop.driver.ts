@@ -7,6 +7,7 @@ import { app, clipboard, dialog, shell, webContents } from 'electron'
 import { PartyFailure } from '../../../shared/Parties.model'
 import { DesktopMainLoggerLive } from '../../logging/DesktopLogger.layer'
 import { friendMcpConfiguration, friendMcpGeneration } from '../../mcp/config'
+import { windowText } from '../../mcp/window-text'
 import { settingsManager } from '../../settings.compatibility'
 import { resolveBundledResourcesPath } from '../bundled-resources-path'
 import { toSharedSettings } from '../command-utils'
@@ -43,6 +44,7 @@ import {
   profileDestination,
   QueueRollbackFailure
 } from './PartyDestinations.driver'
+import { discordCode } from './PartyDiscord.driver'
 import { makePartyDownloads } from './PartyDownloads.driver'
 import { exportPartyGraph } from './PartyExport.driver'
 import { makeFaceDriver } from './PartyFaces.driver'
@@ -254,11 +256,15 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
       choose: async () => {
         const result = await dialog.showOpenDialog({
           properties: ['openFile'],
-          filters: [{ name: 'HTML, JSON, text', extensions: ['html', 'htm', 'json', 'txt'] }]
+          filters: [{ name: 'HTML, JSON, TXT', extensions: ['html', 'htm', 'json', 'txt'] }]
         })
         return result.canceled ? undefined : result.filePaths[0]
       },
-      open: (url) => shell.openExternal(url),
+      code: (clientId, signal) =>
+        discordCode(clientId, (url) => shell.openExternal(url), signal, {
+          invalid: windowText('partyDiscovery.invalidRedirect'),
+          result: windowText('partyDiscovery.returnToApp')
+        }),
       sidecar: makePartySidecar(
         sidecarPaths(app.isPackaged ? process.resourcesPath : app.getAppPath(), app.isPackaged)
       )

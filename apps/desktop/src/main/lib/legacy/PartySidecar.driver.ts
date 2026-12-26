@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import * as S from 'effect/Schema'
+import { discoveryResponseByteLimit } from '../../../shared/PartyDiscovery.model'
 
 const answer = S.Struct({
   status: S.Literals(['complete', 'empty', 'blocked', 'unsupported', 'failed']),
@@ -24,7 +25,7 @@ export function sidecarPaths(root: string, packaged: boolean) {
   const dir = join(root, 'party-sidecars')
   return {
     python: packaged
-      ? join(root, 'face-recognition/runtime/bin/python3.12')
+      ? join(root, 'face-recognition/runtime/bin/python3')
       : join(dir, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python'),
     worker: join(dir, 'worker.py'),
     pins: packaged ? join(dir, 'pins.json') : undefined
@@ -38,7 +39,11 @@ export function makePartySidecar(paths: ReturnType<typeof sidecarPaths>) {
     (paths.pins === undefined || existsSync(paths.pins))
   const parse = (input: SidecarInput, signal: AbortSignal) =>
     new Promise<typeof answer.Type>((resolve, reject) => {
-      if (!ready() || signal.aborted || Buffer.byteLength(input.body) > 524_288) {
+      if (
+        !ready() ||
+        signal.aborted ||
+        Buffer.byteLength(input.body) > discoveryResponseByteLimit
+      ) {
         reject(failed())
         return
       }

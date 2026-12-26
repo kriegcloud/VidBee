@@ -51,6 +51,15 @@ No active origin, a conflicting identity or a contradiction gives zero.
 Scores order review only. Removing a source recalculates support. Namespaced
 IDs stay strings so a 19-digit identifier cannot lose precision.
 
+An Instagram export may identify the declaring profile even when the owner
+selects only its website field. The reader derives a Party-specific identifier
+from the normalized profile URL. A copy of the same page supplied as HTML
+therefore supports the same origin without adding the unselected username
+to the evidence. Withdrawing one copy leaves the other copy active. Contact
+fields with distinct native IDs stay separate so the owner can see a conflict
+before linking. A Discord user URL already identifies its numeric account.
+Reading the same ID from Discord later cannot reopen a rejection.
+
 ## Evaluation boundary
 
 [The tests](../../../apps/desktop/test/parties) cover parser outputs, stale

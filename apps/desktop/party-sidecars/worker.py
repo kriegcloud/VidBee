@@ -103,7 +103,8 @@ def use_pinned_packages():
     pins = json.loads(pins_file.read_text("utf-8"))
     if type(pins) is not dict or pins.keys() != {"maigret", "socid-extractor"}:
         raise ValueError("invalid pins")
-    lib = str(HERE / "lib")
+    version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+    lib = str(HERE / "lib" / version / "site-packages")
     for name, version in pins.items():
         found = [dist.version for dist in metadata.distributions(name=name, path=[lib])]
         if found != [version]:

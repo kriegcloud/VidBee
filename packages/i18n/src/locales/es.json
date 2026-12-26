@@ -3466,6 +3466,8 @@
     "linkHelp": "Busca enlaces de perfil rel=me y h-card en una página HTML guardada. No se abrirá ningún enlace.",
     "clientId": "ID público de la aplicación de Discord",
     "callback": "Dirección de redirección registrada",
+    "invalidRedirect": "La redirección de inicio de sesión no es válida.",
+    "returnToApp": "Vuelve a VidBeep para ver el resultado.",
     "handle": "Nombre de usuario",
     "sites": "Sitios que comprobar",
     "pageUrl": "URL original del perfil sin parámetros de consulta",

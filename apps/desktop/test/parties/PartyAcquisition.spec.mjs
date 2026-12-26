@@ -11,7 +11,7 @@ import { discordCode } from '../../src/main/lib/legacy/PartyDiscord.driver.js'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makePartyHost } from '../../src/main/lib/parties/PartyHost.entry.js'
 import { parsePartyProfile } from '../../src/shared/PartySourceUrls.model.js'
-import { failWith, fixture } from './discovery-fixture.mjs'
+import { check, decision, failWith, fixture, proposed, start } from './discovery-fixture.mjs'
 
 const never = () => {
   throw new Error('unexpected adapter call')
@@ -22,7 +22,7 @@ const setup = (answers = [], options = {}) => {
   const calls = []
   const driver = makeAcquisition({
     choose: never,
-    open: never,
+    code: never,
     clientId,
     declarations: declaredProfiles,
     sidecar: { ready: () => false, parse: never },
@@ -87,6 +87,31 @@ it.live(
 )
 
 it.live(
+  'keeps the numeric Facebook profile in GitHub and rel=me without persisting query secrets',
+  Effect.fnUntraced(function* () {
+    const target = 'https://www.facebook.com/profile.php?id=61550000000000&token=secret#fragment'
+    const { driver } = setup([
+      response({ login: 'Rei', id: 137 }),
+      response([{ provider: 'facebook', url: target }])
+    ])
+    const page = yield* driver.read(job('github', { handle: 'rei' }), 'github')
+    const declared = yield* Effect.promise(() =>
+      declaredProfiles(
+        `<a rel="me" href="${target}">me</a><a rel="me" href="https://u:secret@github.com/fake">no</a>`,
+        'https://example.com/profile'
+      )
+    )
+    const url = 'https://www.facebook.com/61550000000000'
+    for (const rows of [page.observations.slice(1), declared]) {
+      expect(rows).toMatchObject([
+        { kind: 'declared', url, original: url, value: '61550000000000' }
+      ])
+      expect(JSON.stringify(rows)).not.toMatch(/secret|fragment|fake/)
+    }
+  })
+)
+
+it.live(
   'does not retry blocked, private, redirected, missing, rate-limited or oversized endpoints',
   Effect.fnUntraced(function* () {
     for (const [status, expected] of [
@@ -123,6 +148,8 @@ it.live(
 
 it('pairs the Discord state and PKCE verifier and dismisses a forged callback', async () => {
   const seen = []
+  const result = Promise.withResolvers()
+  const messages = { invalid: 'Redirection invalide.', result: 'Revenez dans VidBeep.' }
   const form = await discordCode(
     clientId,
     async (address) => {
@@ -131,14 +158,17 @@ it('pairs the Discord state and PKCE verifier and dismisses a forged callback', 
       const query = url.searchParams
       const callback = query.get('redirect_uri')
       const wrong = await fetch(`${callback}?state=other&code=wrong`)
-      seen.push(wrong.status)
+      seen.push(wrong.status, await wrong.text())
       const correct = await fetch(`${callback}?state=${query.get('state')}&code=accepted`)
-      await correct.text()
+      result.resolve(correct.text())
     },
-    AbortSignal.timeout(4500)
+    AbortSignal.timeout(4500),
+    messages
   )
   const params = seen[0].searchParams
   expect(seen[1]).toBe(400)
+  expect(seen[2]).toBe(messages.invalid)
+  expect(await result.promise).toBe(messages.result)
   expect(params.get('scope')).toBe('identify connections')
   expect(params.get('code_challenge_method')).toBe('S256')
   expect(form.get('code')).toBe('accepted')
@@ -205,6 +235,56 @@ it.live(
     expect(JSON.stringify(result)).not.toContain('fixture-')
   })
 )
+
+for (const state of ['rejected', 'withdrawn']) {
+  it.live(
+    `keeps a ${state} Discord paste suppressed when the official reader confirms its exact ID`,
+    Effect.fnUntraced(function* () {
+      const app = yield* fixture()
+      const native = '7123456789012345678'
+      const url = `https://discord.com/users/${native}`
+      const run = yield* app.discovery.discover(1, start([url]))
+      const [paste] = (yield* app.discovery.review(1, check('run', { runId: run.id }))).rows
+      if (state === 'rejected') {
+        yield* app.discovery.decide(1, decision(paste.candidate, 'reject'))
+      } else {
+        const preview = yield* app.discovery.preview(1, proposed([paste.candidate]))
+        yield* app.apply(preview.token)
+        const accepted = (yield* app.discovery.review(1, check('history'))).rows[0]
+        const unlink = yield* app.discovery.preview(1, proposed([accepted.candidate], 'unlink'))
+        yield* app.apply(unlink.token)
+      }
+      const { driver } = setup(
+        [
+          response({ token_type: 'Bearer', access_token: 'fixture-secret' }),
+          response({ username: 'member', id: native }),
+          response([])
+        ],
+        { code: async () => new URLSearchParams({ code: 'fixture-code' }) }
+      )
+      const page = yield* driver.read(job('discord'), 'discord')
+      expect(page.observations).toMatchObject([{ native, namespace: 'discord', url }])
+      yield* app.discovery.ingest(1, {
+        ...job('discord'),
+        parser: 'discord/1',
+        status: page.status,
+        detail: '',
+        observations: page.observations
+      })
+      const again = yield* app.open()
+      expect((yield* again.discovery.review(1, check('queue'))).total).toBe(0)
+      expect(paste).toMatchObject({ native, namespace: 'discord' })
+      expect((yield* again.discovery.review(1, check('history'))).rows).toMatchObject([
+        { state, native, namespace: 'discord' }
+      ])
+      const changes = yield* again.discovery.history(1, {
+        partyId: 'p',
+        candidateId: paste.candidate.id
+      })
+      expect(changes.rows.some((event) => event.reason === 'identityChanged')).toBe(false)
+    })
+  )
+}
 
 it.live(
   'never fetches the saved profile or follows its links, and rejects symlinks and oversized pages',

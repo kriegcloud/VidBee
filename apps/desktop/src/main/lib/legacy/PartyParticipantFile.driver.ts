@@ -1,16 +1,14 @@
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { PartyFailure } from '../../../shared/Parties.model'
 import { Observation, ParticipantData } from '../../../shared/PartyDiscovery.model'
+import { partyWorkerPath } from '../parties/PartyFilesNode'
 import { fail } from '../parties/PartyStore'
 
 export const participantWorkerPath = (directory: string) =>
-  join(
-    directory.replace(/([/\\])app\.asar([/\\])/, '$1app.asar.unpacked$2'),
-    'party-participant-worker.js'
-  )
+  partyWorkerPath(directory, 'party-participant-worker.js')
 
 // Both imports and saved HTML can expand substantially. Parse one bounded input in
 // a disposable worker so a malformed page cannot stall Electron or follow any URL.

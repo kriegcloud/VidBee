@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
+import { discordClientIdPattern } from '../../../shared/PartyDiscovery.model'
 
 const callback = new URL('http://127.0.0.1:42819/parties/discord')
 const random = () => randomBytes(32).toString('base64url')
@@ -9,10 +10,11 @@ const failed = () => new Error('Discord connection unavailable')
 export function discordCode(
   clientId: string,
   open: (url: string) => Promise<void>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  messages: { invalid: string; result: string }
 ): Promise<URLSearchParams | null> {
   signal.throwIfAborted()
-  if (!/^[0-9]{15,24}$/.test(clientId)) {
+  if (!discordClientIdPattern.test(clientId)) {
     throw failed()
   }
   const state = random()
@@ -57,7 +59,7 @@ export function discordCode(
           params.getAll('state').length !== 1 ||
           params.get('state') !== state
         ) {
-          response.writeHead(400).end('Invalid callback.')
+          response.writeHead(400).end(messages.invalid)
           return
         }
         const code = params.get('code')
@@ -72,7 +74,7 @@ export function discordCode(
               })
             : null
         response.setHeader('Connection', 'close')
-        response.end('Return to VidBeep to see the result.', () => finish(form))
+        response.end(messages.result, () => finish(form))
       }
     )
     server.maxConnections = 4

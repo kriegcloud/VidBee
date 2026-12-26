@@ -197,7 +197,9 @@ staged Python runtime and a separate `.packaged` directory. The
 [packaging rules](../../apps/desktop/electron-builder.yml) copy the locked
 libraries, `pins.json` and `worker.py` to `resources/party-sidecars`.
 The [driver](../../apps/desktop/src/main/lib/legacy/PartySidecar.driver.ts)
-uses `resources/face-recognition/runtime/bin/python3.12` in isolated mode.
+uses `resources/face-recognition/runtime/bin/python3` in isolated mode.
+The worker reads the matching `lib/pythonX.Y/site-packages` directory and
+checks both package versions against the pins before loading them.
 Development installs and the user's PATH are unnecessary for the packaged readers.
 
 Maigret 0.6.0 through 0.6.7 require the excluded `curl_cffi`. Release 0.5.0

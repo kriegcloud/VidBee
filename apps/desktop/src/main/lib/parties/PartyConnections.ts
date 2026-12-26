@@ -1,5 +1,6 @@
 import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
 import * as MutableHashMap from "effect/MutableHashMap";
@@ -169,45 +170,42 @@ export const makeConnections = ({
   // Owner MCP uses -1 and the mapper uses -2. Friend credentials are unique to the
   // current open library. A restore must never reactivate a previously stopped link.
   const live = MutableHashMap.empty<string, { readonly hash: string; readonly generation: number }>();
-  const list = (client: number, input: Request<"Connections">) =>
-    db.read(
-      Effect.gen(function* () {
-        yield* requireParty(input.partyId);
-        const search = Str.trim(input.search ?? "");
-        const filter = `FROM items i WHERE (? IS NULL OR i.kind=?)${
-          search === ""
-            ? ""
-            : `
+  const list = Effect.fnUntraced(function* (client: number, input: Request<"Connections">) {
+    yield* requireParty(input.partyId);
+    const search = Str.trim(input.search ?? "");
+    const filter = `FROM items i WHERE (? IS NULL OR i.kind=?)${
+      search === ""
+        ? ""
+        : `
       AND instr(lower(i.label||' '||i.value||' '||i.site||' '||i.source||' '||i.relation||' '||i.peerLabel),lower(?))>0`
-        }`;
-        const order = `CASE i.kind WHEN 'account' THEN 7 WHEN 'suggestion' THEN 6 WHEN 'relationship' THEN 5
+    }`;
+    const order = `CASE i.kind WHEN 'account' THEN 7 WHEN 'suggestion' THEN 6 WHEN 'relationship' THEN 5
       WHEN 'evidence' THEN 4 WHEN 'source' THEN 3 WHEN 'fact' THEN 2 ELSE 1 END`;
-        const args = [input.partyId, input.kind ?? null, input.kind ?? null, ...(search === "" ? [] : [search])];
-        const total = yield* db.number(`${graph(false)} SELECT count(*) n ${filter}`, ...args);
-        const metadata = yield* pageMeta(db, input.partyId);
-        const rank = { account: 7, suggestion: 6, relationship: 5, evidence: 4, source: 3, fact: 2, media: 1 };
-        return yield* session.page(
-          client,
-          "connections",
-          input,
-          metadata,
-          total,
-          (after, limit) =>
-            db
-              .rows(
-                C.Connection,
-                `${graph(false)} SELECT i.* ${filter}
+    const args = [input.partyId, input.kind ?? null, input.kind ?? null, ...(search === "" ? [] : [search])];
+    const total = yield* db.number(`${graph(false)} SELECT count(*) n ${filter}`, ...args);
+    const metadata = yield* pageMeta(db, input.partyId);
+    const rank = { account: 7, suggestion: 6, relationship: 5, evidence: 4, source: 3, fact: 2, media: 1 };
+    return yield* session.page(
+      client,
+      "connections",
+      input,
+      metadata,
+      total,
+      (after, limit) =>
+        db
+          .rows(
+            C.Connection,
+            `${graph(false)} SELECT i.* ${filter}
         AND (${order},i.id)<(?,?) ORDER BY ${order} DESC,i.id DESC LIMIT ?`,
-                ...args,
-                after?.rank ?? 8,
-                after?.id ?? "",
-                limit
-              )
-              .pipe(Effect.map(A.map(available))),
-          (row) => ({ rank: rank[row.kind], id: row.id })
-        );
-      })
+            ...args,
+            after?.rank ?? 8,
+            after?.id ?? "",
+            limit
+          )
+          .pipe(Effect.map(A.map(available))),
+      (row) => ({ rank: rank[row.kind], id: row.id })
     );
+  }, db.read);
   const owner = (row: Saved): C.FriendSelection => ({
     id: row.id,
     partyId: row.partyId,
@@ -216,53 +214,47 @@ export const makeConnections = ({
     records: row.records,
     live: O.exists(MutableHashMap.get(live, row.id), (item) => item.generation === port?.generation()),
   });
-  const selections = (partyId: string) =>
-    db.read(
-      Effect.gen(function* () {
-        yield* requireParty(partyId);
-        const rows = yield* db.rows(saved, `${selection} WHERE party_id=? ORDER BY name COLLATE NOCASE,id`, partyId);
-        return A.map(rows, owner);
-      })
-    );
+  const selections = Effect.fnUntraced(function* (partyId: string) {
+    yield* requireParty(partyId);
+    const rows = yield* db.rows(saved, `${selection} WHERE party_id=? ORDER BY name COLLATE NOCASE,id`, partyId);
+    return A.map(rows, owner);
+  }, db.read);
   const read = (id: string, partyId: string) => db.one(saved, `${selection} WHERE id=? AND party_id=?`, id, partyId);
   const check = Effect.fnUntraced(function* (input: Request<"ConnectFriend">) {
     const row = yield* read(input.id, input.partyId);
     if (row.version !== input.version) return yield* fail("stalePreview");
     return row;
   });
-  const gather = (partyId: string, ids: readonly string[]) =>
-    db.read(
-      Effect.gen(function* () {
-        const { library } = yield* db.one(S.Struct({ library: S.String }), "SELECT library FROM connection_origin");
-        const selected = yield* encode(ids);
-        const rows = yield* db.rows(
-          C.Connection,
-          `${graph(true)} SELECT * FROM items
+  const gather = Effect.fnUntraced(function* (partyId: string, ids: readonly string[]) {
+    const { library } = yield* db.one(S.Struct({ library: S.String }), "SELECT library FROM connection_origin");
+    const selected = yield* encode(ids);
+    const rows = yield* db.rows(
+      C.Connection,
+      `${graph(true)} SELECT * FROM items
       WHERE id IN (SELECT id FROM chosen) AND choice='ready' ORDER BY id`,
-          partyId,
-          selected
-        );
-        const records = A.filter(rows, publicRow);
-        const keys = HashSet.fromIterable(A.map(records, (row) => row.id));
-        const visible = A.filter(records, (row) => row.related === null || HashSet.has(keys, row.related));
-        if (A.filter(visible, (row) => row.kind === "media").length > 3) return yield* fail("oversize");
-        const files = MutableHashMap.empty<string, typeof file.Type>();
-        for (const row of visible) {
-          if (row.kind !== "media") continue;
-          const image = yield* db.first(
-            file,
-            `SELECT o.path,o.stamp,c.sha,c.kind FROM occurrence o
+      partyId,
+      selected
+    );
+    const records = A.filter(rows, publicRow);
+    const keys = HashSet.fromIterable(A.map(records, (row) => row.id));
+    const visible = A.filter(records, (row) => row.related === null || HashSet.has(keys, row.related));
+    if (A.filter(visible, (row) => row.kind === "media").length > 3) return yield* fail("oversize");
+    const files = MutableHashMap.empty<string, typeof file.Type>();
+    for (const row of visible) {
+      if (row.kind !== "media") continue;
+      const image = yield* db.first(
+        file,
+        `SELECT o.path,o.stamp,c.sha,c.kind FROM occurrence o
         JOIN content c ON c.id=o.item_id JOIN gallery g ON g.item_id=c.id AND g.party_id=?
         WHERE c.id=? AND o.available=1 AND o.current=1 AND c.sha IS NOT NULL AND g.excluded=0
         ORDER BY o.saved DESC,o.id LIMIT 1`,
-            partyId,
-            Str.slice(6)(row.id)
-          );
-          if (image !== undefined) MutableHashMap.set(files, row.id, image);
-        }
-        return { library, visible, files };
-      })
-    );
+        partyId,
+        Str.slice(6)(row.id)
+      );
+      if (image !== undefined) MutableHashMap.set(files, row.id, image);
+    }
+    return { library, visible, files };
+  }, db.read);
   const project = Effect.fnUntraced(function* (id: string, partyId: string, ids: readonly string[]) {
     const { library, visible, files } = yield* gather(partyId, ids);
     const scoped = (item: string) => db.digest(`${library}/${publisher}/${id}/${item}`);
@@ -341,7 +333,7 @@ export const makeConnections = ({
         if (item.expires < now || MutableHashMap.size(previews) >= 32) MutableHashMap.remove(previews, prior);
       MutableHashMap.set(previews, token, {
         client,
-        expires: now + 120000,
+        expires: now + Duration.toMillis(Duration.minutes(2)),
         revision,
         choice: input,
         id,
@@ -407,7 +399,7 @@ export const makeConnections = ({
     return result;
   });
   const identify = Effect.fnUntraced(function* (token: string) {
-    if (!/^vbf_[0-9a-f-]{72}$/.test(token)) return yield* fail("missing");
+    if (!C.isFriendToken(token)) return yield* fail("missing");
     const digest = yield* db.digest(token);
     for (const [id, current] of live) {
       if (current.hash === digest && current.generation === port?.generation()) {

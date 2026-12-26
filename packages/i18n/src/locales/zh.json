@@ -3438,6 +3438,8 @@
     "linkHelp": "在已保存的 HTML 页面中查找 rel=me 和 h-card 主页链接。不会打开任何链接。",
     "clientId": "Discord 公开应用程序 ID",
     "callback": "已注册的重定向地址",
+    "invalidRedirect": "登录重定向无效。",
+    "returnToApp": "请返回 VidBeep 查看结果。",
     "handle": "用户名",
     "sites": "要检查的网站",
     "pageUrl": "不含查询参数的原始主页网址",

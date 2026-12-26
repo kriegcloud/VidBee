@@ -3438,6 +3438,8 @@
     "linkHelp": "Sucht in einer gespeicherten HTML-Seite nach Profillinks mit rel=me und h-card. Es werden keine Links geöffnet.",
     "clientId": "Öffentliche Anwendungs-ID von Discord",
     "callback": "Registrierte Weiterleitungsadresse",
+    "invalidRedirect": "Ungültige Weiterleitung bei der Anmeldung.",
+    "returnToApp": "Kehre zu VidBeep zurück, um das Ergebnis zu sehen.",
     "handle": "Benutzername",
     "sites": "Zu prüfende Websites",
     "pageUrl": "Ursprüngliche Profil-URL ohne Abfrageparameter",

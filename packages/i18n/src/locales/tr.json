@@ -3438,6 +3438,8 @@
     "linkHelp": "Kayıtlı bir HTML sayfasında rel=me ve h-card profil bağlantılarını arar. Hiçbir bağlantı açılmaz.",
     "clientId": "Discord herkese açık uygulama kimliği",
     "callback": "Kayıtlı yönlendirme adresi",
+    "invalidRedirect": "Oturum açma yönlendirmesi geçersiz.",
+    "returnToApp": "Sonucu görmek için VidBeep’e dönün.",
     "handle": "Kullanıcı adı",
     "sites": "Kontrol edilecek siteler",
     "pageUrl": "Sorgu parametreleri olmadan özgün profil URL’si",
