@@ -3734,6 +3734,8 @@
     "handle": "Nome utente",
     "sites": "Siti da controllare",
     "pageUrl": "URL originale del profilo senza parametri di query",
+    "notIncluded": "Non incluso",
+    "sourceBusy": "È già in corso una verifica di questa fonte. Attendi che termini o apri il gruppo in «Fonti» nella scheda da cui hai avviato la verifica per annullarla.",
     "noPython": "Gli strumenti Python facoltativi non sono disponibili in questa installazione.",
     "choosePage": "Scegli una pagina salvata",
     "connectDiscord": "Accedi con Discord",

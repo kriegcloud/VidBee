@@ -910,9 +910,15 @@ it.effect(
       expect(
         readRows(file, "SELECT handle FROM social_actor WHERE native IN ('800','801')")
       ).toHaveLength(2)
-      expect(readRows(file, 'SELECT id FROM account WHERE handle=?', onlyTag.handle)).toHaveLength(
-        1
-      )
+      const accounts = readRows(file, 'SELECT id FROM account WHERE handle=?', onlyTag.handle)
+      expect(accounts).toHaveLength(1)
+      const request = {
+        partyId: partner.partyId,
+        requestId: 'saved-before-forget',
+        accountIds: [accounts[0].id],
+        urls: []
+      }
+      const run = yield* app.directory.discovery.discover(client, request)
       const saved = tileFor(yield* gallery(app, partner), item)
       const draft = yield* app.library.previewForget(client, {
         partyId: partner.partyId,
@@ -922,6 +928,29 @@ it.effect(
       yield* app.recovery.forget(client, draft.token)
       yield* storage.restore()
       const restored = yield* open()
+      const metadata = yield* restored.db.metadata
+      const discovery = restored.directory.discovery
+      expect(yield* discovery.discover(client, request)).toEqual(run)
+      expect(
+        yield* Effect.flip(discovery.discover(client, { ...request, urls: ['https://x.com/new'] }))
+      ).toMatchObject({ code: 'conflict' })
+      expect(yield* restored.db.metadata).toEqual(metadata)
+      expect(yield* restored.db.number('SELECT count(*) n FROM discovery_evidence')).toBe(1)
+      const batch = yield* discovery.review(client, {
+        partyId: partner.partyId,
+        view: 'run',
+        runId: run.id
+      })
+      expect(batch.rows).toMatchObject([{ problem: 'changed', savedId: accounts[0].id }])
+      expect(
+        yield* Effect.flip(
+          discovery.preview(client, {
+            partyId: partner.partyId,
+            action: 'accept',
+            selection: [batch.rows[0].candidate]
+          })
+        )
+      ).toMatchObject({ code: 'conflict' })
       for (const library of [file, snapshot]) {
         expect(
           readRows(library, "SELECT handle FROM social_actor WHERE native IN ('800','801')")

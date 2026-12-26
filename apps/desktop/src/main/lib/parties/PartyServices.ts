@@ -47,6 +47,7 @@ export const makePartyServices = (options: {
   const connections = makeConnections({
     db,
     session,
+    requireParty: directory.requireParty,
     ...(options.friend === undefined ? {} : { port: options.friend }),
   });
   return { db, session, evidence, directory, websites, library, links, media, recovery, collections, connections };

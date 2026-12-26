@@ -818,7 +818,7 @@ export const makeDirectory = ({
     }
     return linked;
   });
-  const discovery = makeDiscovery({ db, session, resolve, profileFor, impact });
+  const discovery = makeDiscovery({ db, session, requireParty, resolve, profileFor, impact });
   const commit = (input: M.AccountDraft, revision: number, review?: ReviewCommit) =>
     db.write(
       Effect.gen(function* () {
@@ -834,6 +834,7 @@ export const makeDirectory = ({
         const linked = yield* change(draft, summary.rows);
         const result = yield* db.advance();
         if (review !== undefined) yield* discovery.after(draft, review, result.revision, linked);
+        if (["join", "split", "retire", "restore", "undo"].includes(draft.action)) yield* discovery.reconcile();
         return result;
       })
     );

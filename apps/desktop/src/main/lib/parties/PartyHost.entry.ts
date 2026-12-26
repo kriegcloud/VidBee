@@ -442,6 +442,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         const { run, created } = yield* app.directory.discovery.reserve(client, input, driver.version(source));
         if (created) {
           const task = discoveryStep(app, client, input, run, sites ?? [source], driver).pipe(
+            Effect.tapCause(logFailure("A discovery job stopped")),
             Effect.catchCause((cause) =>
               Cause.hasInterruptsOnly(cause)
                 ? Effect.void

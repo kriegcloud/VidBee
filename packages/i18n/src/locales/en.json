@@ -3652,6 +3652,8 @@
     "handle": "Username",
     "sites": "Sites to check",
     "pageUrl": "Original profile URL without query parameters",
+    "notIncluded": "Not included",
+    "sourceBusy": "A check is already running for this source. Wait for it to finish or open its batch under Sources on the Party that started it to cancel the check.",
     "noPython": "The optional Python tools are unavailable in this installation.",
     "choosePage": "Choose a saved page",
     "connectDiscord": "Sign in with Discord",

@@ -265,6 +265,50 @@ it('reads an Instagram archive with profile, directed follows and media metadata
   expect(single.rows[1].origin).toBe(find(result, 'Follower').origin)
 })
 
+it('rejects overlapping Instagram exports before either owner can supply selectable rows', () => {
+  const account = (value) => ({ string_map_data: { Username: { value } } })
+  const members = ['alice', 'bob'].flatMap((name) => [
+    {
+      name: `${name}/personal_information.json`,
+      content: JSON.stringify({ profile_user: [account(name)] })
+    },
+    {
+      name: `${name}/followers_1.json`,
+      content: JSON.stringify([follower('shared'), follower(`${name}.peer`)])
+    },
+    { name: `${name}/posts.json`, content: JSON.stringify([{ uri: `${name}.jpg` }]) }
+  ])
+  for (const entries of [members, [...members].reverse()]) {
+    rejects('export.zip', archive(entries))
+  }
+  rejects('profile.json', bytes({ profile_user: [account('alice'), account('bob')] }))
+  rejects(
+    'personal_information.json',
+    bytes({
+      label_values: ['alice', 'bob'].map((value) => ({ label: 'Username', value }))
+    })
+  )
+})
+
+it('retains empty and incomplete Instagram sections even with no selectable fields', () => {
+  const single = parse([], 'followers_1.json')
+  expect(single.rows).toEqual([])
+  expect(single.sections).toEqual([{ category: 'connections', partial: false }])
+  const zip = archive([
+    { name: 'personal_information.json', content: '{"profile_user":[]}' },
+    { name: 'followers_1.json', content: '[{}]' },
+    { name: 'posts_1.json', content: '[]' }
+  ])
+  const result = parseParticipant('file.zip', zip)
+  expect(result.partial).toBe(true)
+  expect(result.rows).toEqual([])
+  expect(result.sections).toEqual([
+    { category: 'profile', partial: false },
+    { category: 'connections', partial: true },
+    { category: 'media', partial: false }
+  ])
+})
+
 it('preserves exact numeric identifiers from the labelled export format', () => {
   const source = `[{"timestamp":1700000005,"fbid":17912345678901234567,
     "media":[{"uri":"media/reels/1.mp4"}],

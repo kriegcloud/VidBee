@@ -5,13 +5,14 @@ import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as O from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as C from "../../../shared/PartyConnections.model.js";
 import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
 import { pageMeta } from "./PartyEvidence.js";
-import { fail, key, TextId } from "./PartyStore.js";
-import type { PartyFailure, Request } from "../../../shared/Parties.model.js";
+import { encodePartyJson, fail, key } from "./PartyStore.js";
+import type { PartyFailure, PartyLabel, Request } from "../../../shared/Parties.model.js";
 import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
 
@@ -74,7 +75,8 @@ items(id,kind,relation,direction,label,value,site,url,source,observed,acquired,c
   UNION ALL
   SELECT 'proposal/'||c.id,'suggestion','proposed','out','',c.handle,c.site,json_extract(o.data,'$.url'),
     o.source,o.observed,o.started,o.status,NULL,'private',o.run,c.id,''
-  FROM observations o JOIN review_candidate c ON c.evidence_id=o.id WHERE c.state IN ('pending','deferred')
+  FROM observations o JOIN review_candidate c ON c.id=o.candidate_id AND c.evidence_id=o.id
+  WHERE c.state IN ('pending','deferred')
   UNION ALL
   SELECT 'fact/'||o.id,'fact','attribute','out',o.label,o.value,'','',o.source,o.observed,o.started,o.status,NULL,
     'ready',o.run,NULL,'' FROM observations o WHERE o.tag='fact'
@@ -123,8 +125,6 @@ type Preview = {
   readonly digest: string;
 };
 const selection = "SELECT client,id,party_id partyId,name,version,records FROM friend_selection";
-const serialize = S.encodeEffect(S.fromJsonString(S.Unknown));
-const encode = (item: unknown) => serialize(item).pipe(Effect.catch(() => fail("invalid")));
 const clean = (value: string) =>
   !/(?:file:|(?:^|[\s"'(=,:[])\/[^/]|[A-Z]:[\\/](?!\/)|[\\]{2}|https?:\/\/[^/\s]+@|https?:\/\/\S*[?#]|(?:password|api[_-]?key|token|secret|authorization)\s*[:=]|bearer\s+|vbf_[0-9a-f-]{72}|[a-f0-9]{64})/i.test(
     value
@@ -155,13 +155,14 @@ const available = (row: C.Connection): C.Connection =>
 export const makeConnections = ({
   db,
   session,
+  requireParty,
   port,
 }: {
   readonly db: Store;
   readonly session: Session;
+  readonly requireParty: (id: string) => Effect.Effect<PartyLabel, PartyFailure>;
   readonly port?: FriendPort;
 }) => {
-  const requireParty = (id: string) => db.one(TextId, "SELECT id FROM party WHERE id=?", id);
   const previews = MutableHashMap.empty<string, Preview>();
   // A copied database keeps its library origin. A publisher lives exactly as long as
   // this open library's friend sessions. Independently opened copies have separate
@@ -227,7 +228,7 @@ export const makeConnections = ({
   });
   const gather = Effect.fnUntraced(function* (partyId: string, ids: readonly string[]) {
     const { library } = yield* db.one(S.Struct({ library: S.String }), "SELECT library FROM connection_origin");
-    const selected = yield* encode(ids);
+    const selected = yield* encodePartyJson(ids);
     const rows = yield* db.rows(
       C.Connection,
       `${graph(true)} SELECT * FROM items
@@ -289,10 +290,10 @@ export const makeConnections = ({
       records.push(item);
       included.push(row.id);
     }
-    const encoded = yield* encode([subject, records]);
+    const encoded = yield* encodePartyJson([subject, records]);
     const digest = yield* db.digest(encoded);
     const view: C.SharedView = { library, publisher, subject, records, revision: digest };
-    const envelope = yield* encode(view);
+    const envelope = yield* encodePartyJson(view);
     if (!S.is(C.SharedView)(view) || Buffer.byteLength(envelope) > 210 * 1024) return yield* fail("oversize");
     return { view, omitted: A.difference(ids, included) };
   });
@@ -359,7 +360,7 @@ export const makeConnections = ({
         if ((yield* db.metadata).revision !== entry.revision || entry.expires < (yield* Clock.currentTimeMillis))
           return yield* fail("stalePreview");
         yield* validate(choice);
-        const records = yield* encode(choice.records);
+        const records = yield* encodePartyJson(choice.records);
         yield* db.exec(
           `INSERT INTO friend_selection(id,party_id,name,records,version) VALUES(?,?,?,?,1)
         ON CONFLICT(id) DO UPDATE SET name=excluded.name,records=excluded.records,version=version+1`,
@@ -378,10 +379,10 @@ export const makeConnections = ({
   const connect = Effect.fnUntraced(function* (input: Request<"ConnectFriend">) {
     if (port === undefined) return yield* fail("unavailable");
     const row = yield* check(input);
-    const token = `vbf_${key()}${key()}`;
-    const hash = yield* db.digest(token);
+    const token = Redacted.make(`vbf_${key()}${key()}`);
+    const hash = yield* db.digest(Redacted.value(token));
     const generation = port.generation();
-    yield* port.copy(token);
+    yield* port.copy(Redacted.value(token));
     yield* check(input);
     if (port.generation() !== generation) return yield* fail("changed");
     MutableHashMap.set(live, row.id, { hash, generation });

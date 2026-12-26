@@ -325,7 +325,10 @@ cancellation, search, both directions of a tag, verified source fields and a
 save-dialog export. The remaining journeys exercise indexing, two windows,
 review, recovery, history clearing, playback after restart, incomplete
 evidence and a damaged library. Use `--localized` or `--social` to run one of
-the first two in isolation.
+the first two in isolation. During the explicit visit to the transcript
+composer, the fixture answers the Cloud user lookup as signed out and the
+model capabilities request with HTTP 401. A user lookup outside that visit,
+another remote request or a DNS lookup after readiness fails the journey.
 
 ### Account discovery and correction
 
@@ -341,8 +344,10 @@ rows visible, accepts a pair, defers one and rejects another. The second opens
 the same disposable library and checks the decision history, the original
 owner MCP receipt and a single Unlink correction. It also checks a real Sigma
 node and its list entry using software WebGL on the private display. A friend
-reads selected records before and after the correction. Synthetic vCard, saved
-JSON and HTML inputs exercise local parsers. The same synthetic GitHub response
+reads selected records before and after the correction. Owner MCP checks a
+synthetic Instagram preview with one populated, one empty and one missing
+category before importing a selected vCard field. Saved JSON and HTML inputs
+exercise local parsers. The same synthetic GitHub response
 goes to the packaged Maigret rules directly and to socid-extractor through the
 desktop job. Both processes run without
 external connectivity. The runner writes separate evidence under `discovery`
@@ -427,8 +432,11 @@ The foundation comparison with `--parties` requires exactly 27 insertions of
 the new rail label across the existing screens and kernel races. It also
 requires the [settings reset broadcast](../../apps/desktop/src/main/SettingsApplication.service.ts)
 added in `4cc5ebc8`. Each of the 13 profiles that can reset must observe
-the defaults once before the reset call settles. It checks the rest of the
-frozen observations unchanged. Keep the separate binding
+the defaults once before the reset call settles. It also checks that typing
+in the proxy field leaves storage unchanged until blur. The 14 affected
+settings screens must include the cloud transcription note from `b7be686d`
+and the About row spacing from `b8992240`. Other frozen observations remain
+unchanged. Keep the separate binding
 observer for visible and hidden-capture routing.
 
 ```bash

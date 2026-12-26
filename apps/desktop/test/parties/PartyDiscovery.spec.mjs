@@ -201,6 +201,240 @@ it.effect(
 )
 
 it.effect(
+  'keeps missing, retired and joined saved positions separate from eligible pasted profiles',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const current = 'https://x.com/new_rei'
+    const old = 'https://x.com/retired'
+    yield* manual(app, { partyId: 'p', action: 'link', urls: [first, current, old] })
+    const [target, retired] = yield* app.directory.resolve([current, old])
+    yield* manual(app, { partyId: 'p', action: 'join', accountId: 'a', targetId: target.accountId })
+    yield* manual(app, { partyId: 'p', action: 'retire', accountId: retired.accountId })
+    const ids = ['gone', retired.accountId, 'a']
+    const run = yield* app.discovery.discover(1, start([second], 'stale-saved', ids))
+    const { rows } = yield* review(app, run)
+    expect(rows.slice(0, 3)).toMatchObject(
+      ids.map((savedId, index) => ({
+        savedId,
+        position: index + 1,
+        problem: 'changed',
+        candidate: null,
+        source: 'saved'
+      }))
+    )
+    expect(rows.map((row) => row.original)).toEqual(['gone', old, first, second])
+    expect(rows[3]).toMatchObject({ problem: 'eligible', position: 4 })
+    const preview = yield* app.discovery.preview(1, proposed([rows[3].candidate]))
+    yield* app.apply(preview.token)
+    yield* manual(app, { partyId: 'p', action: 'restore', accountId: retired.accountId })
+    expect((yield* review(app, run)).rows[1]).toMatchObject({ problem: 'changed', candidate: null })
+    expect((yield* app.discovery.review(1, check('queue'))).total).toBe(0)
+    yield* app.db.validate()
+  })
+)
+
+const renamedRei = 'https://x.com/new_rei'
+const joinRei = Effect.fnUntraced(function* (app) {
+  yield* manual(app, { partyId: 'p', action: 'link', urls: [first, renamedRei] })
+  const [{ accountId }] = yield* app.directory.resolve([renamedRei])
+  yield* manual(app, { partyId: 'p', action: 'join', accountId: 'a', targetId: accountId })
+  return accountId
+})
+
+for (const action of ['reject', 'unlink']) {
+  it.effect(
+    `shares a ${action} decision when both handles were candidates before joining`,
+    Effect.fnUntraced(function* () {
+      const app = yield* fixture()
+      const batch = yield* app.discovery.discover(1, start([first, renamedRei]))
+      const original = (yield* review(app, batch)).rows
+      expect(original[0].candidate.id).not.toBe(original[1].candidate.id)
+      const accountId = yield* joinRei(app)
+      yield* manual(app, { partyId: 'p', action: 'unlink', accountId })
+      const queue = yield* app.discovery.review(1, check('queue'))
+      expect(queue.total).toBe(1)
+      const candidate = queue.rows[0].candidate
+      expect((yield* review(app, batch)).rows.map((row) => row.candidate)).toEqual([
+        candidate,
+        candidate
+      ])
+      expect((yield* app.connections.list(1, { partyId: 'p', kind: 'suggestion' })).total).toBe(1)
+      const evidence = yield* app.discovery.review(
+        1,
+        check('evidence', { candidateId: candidate.id })
+      )
+      expect(evidence.rows.map((item) => item.original).sort()).toEqual([renamedRei, first])
+      for (const { candidate: stale } of original) {
+        yield* failWith(app.discovery.preview(1, proposed([stale])), 'stalePreview')
+        yield* failWith(app.discovery.decide(1, decision(stale, 'reject', 'stale')), 'stalePreview')
+      }
+      if (action === 'reject') {
+        yield* app.discovery.decide(1, decision(candidate, 'reject'))
+      } else {
+        const preview = yield* app.discovery.preview(1, proposed([candidate]))
+        yield* app.apply(preview.token)
+        const [accepted] = (yield* review(app, batch)).rows
+        const unlink = yield* app.discovery.preview(1, proposed([accepted.candidate], 'unlink'))
+        yield* app.apply(unlink.token)
+      }
+      const again = yield* app.open()
+      for (const urls of [
+        [first, renamedRei],
+        [renamedRei, first]
+      ]) {
+        const replay = yield* again.discovery.discover(1, start(urls, urls[0]))
+        const { rows } = yield* review(again, replay)
+        expect(rows.map((row) => row.original)).toEqual(urls)
+        expect(rows.map((row) => row.candidate.id)).toEqual([candidate.id, candidate.id])
+        const state = action === 'reject' ? 'rejected' : 'withdrawn'
+        expect(rows.map((row) => row.state)).toEqual([state, state])
+        expect((yield* again.discovery.review(1, check('queue'))).total).toBe(0)
+        expect((yield* again.connections.list(1, { partyId: 'p', kind: 'suggestion' })).total).toBe(
+          0
+        )
+        yield* failWith(again.discovery.preview(1, proposed([rows[0].candidate])), 'conflict')
+      }
+      yield* manual(again, { partyId: 'p', action: 'link', accountId })
+      yield* manual(again, { partyId: 'p', action: 'retire', accountId })
+      const unused = original.find((row) => row.candidate.id !== candidate.id)
+      const separate = yield* again.discovery.discover(1, start([unused.url], 'reuse'))
+      expect((yield* review(again, separate)).rows[0]).toMatchObject({
+        candidate: { id: unused.candidate.id },
+        problem: 'former',
+        state: 'pending'
+      })
+      yield* again.db.validate()
+    })
+  )
+}
+
+it.effect(
+  'retains prior decisions per Party and restores independent candidates on Undo Join',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const batch = yield* app.discovery.discover(1, start([first, renamedRei]))
+    const [old, current] = (yield* review(app, batch)).rows
+    yield* app.discovery.decide(1, decision(current.candidate, 'defer'))
+    yield* app.discovery.decide(1, decision(old.candidate, 'reject'))
+    const other = yield* app.discovery.discover(1, { ...start([renamedRei, first]), partyId: 'q' })
+    yield* joinRei(app)
+    expect((yield* app.discovery.review(1, check('queue'))).total).toBe(0)
+    const independent = yield* app.discovery.review(1, { partyId: 'q', view: 'queue' })
+    expect(independent.rows).toMatchObject([{ state: 'pending', runId: other.id }])
+    const grouped = yield* app.discovery.history(1, { partyId: 'p', candidateId: old.candidate.id })
+    expect(grouped.rows.map((row) => row.reason).sort()).toEqual(['defer', 'reject'])
+    const later = yield* app.discovery.discover(1, start([renamedRei], 'after-join'))
+    expect((yield* review(app, later)).rows).toMatchObject([
+      { state: 'rejected', candidate: { id: old.candidate.id } }
+    ])
+    const { undoId } = yield* app.directory.get('p')
+    yield* manual(app, { partyId: 'p', action: 'undo', undoId })
+    expect((yield* review(app, batch)).rows).toMatchObject([
+      { state: 'rejected', candidate: { id: old.candidate.id } },
+      { state: 'deferred', candidate: { id: current.candidate.id } }
+    ])
+    expect((yield* review(app, later)).rows).toMatchObject([
+      { state: 'deferred', original: renamedRei, candidate: { id: current.candidate.id } }
+    ])
+    expect((yield* app.discovery.review(1, check('history'))).rows).toMatchObject([
+      { url: first, state: 'rejected' }
+    ])
+    expect((yield* app.discovery.review(1, { partyId: 'q', view: 'queue' })).total).toBe(2)
+    expect((yield* app.discovery.history(1, { partyId: 'p' })).total).toBe(2)
+    yield* app.db.validate()
+  })
+)
+
+it.effect(
+  'seeks recorded candidates and evidence for a queue page and each explanation',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const statements = []
+    const trace =
+      (method) =>
+      (schema, text, ...args) => {
+        if (text.includes('WITH votes')) {
+          statements.push([method, text, args])
+        }
+        return app.db[method](schema, text, ...args)
+      }
+    const { discovery } = makeDirectory({
+      ...app,
+      db: { ...app.db, first: trace('first'), rows: trace('rows') }
+    })
+    yield* discovery.discover(1, start([first]))
+    expect((yield* discovery.review(1, check('queue'))).total).toBe(1)
+    expect(statements.map(([method]) => method)).toEqual(['rows', 'first'])
+    for (const [method, query, args] of statements) {
+      const steps = yield* app.db.rows(
+        S.Struct({ detail: S.String }),
+        `EXPLAIN QUERY PLAN ${query}`,
+        ...args
+      )
+      const plan = steps.map((row) => row.detail).join('\n')
+      expect(plan).toContain(method === 'rows' ? 'review_by_party' : 'review_group')
+      expect(plan).toContain('evidence_support (candidate_id=?)')
+      expect(plan).not.toMatch(/SCAN (member|e)\b/)
+    }
+  })
+)
+
+it.effect(
+  'combines conflicting identity evidence across candidates on join and rechecks it on withdrawal',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const records = []
+    for (const [url, native] of [
+      [first, '101'],
+      [renamedRei, '202']
+    ]) {
+      const run = yield* app.discovery.ingest(1, {
+        ...start([], native),
+        source: 'discord',
+        parser: 'fixture/1',
+        detail: '',
+        status: 'complete',
+        observations: [
+          {
+            ...field,
+            source: 'discord',
+            origin: native,
+            namespace: 'x',
+            url,
+            original: url,
+            native,
+            verified: true,
+            visible: true,
+            revoked: false,
+            savedId: null
+          }
+        ]
+      })
+      records.push(run)
+    }
+    const accountId = yield* joinRei(app)
+    yield* manual(app, { partyId: 'p', action: 'unlink', accountId })
+    const { rows } = yield* app.discovery.review(1, check('queue'))
+    expect(rows).toMatchObject([{ contradictions: 1, score: 0 }])
+    const extra = yield* app.discovery.discover(1, start([second], 'extra'))
+    const [other] = (yield* review(app, extra)).rows
+    yield* failWith(
+      app.discovery.preview(1, proposed([rows[0].candidate, other.candidate])),
+      'conflict'
+    )
+    yield* app.discovery.withdraw({ partyId: 'p', runId: records[1].id })
+    const remaining = (yield* review(app, records[0])).rows[0]
+    expect(remaining).toMatchObject({ native: '101', contradictions: 0, problem: 'eligible' })
+    const preview = yield* app.discovery.preview(
+      1,
+      proposed([remaining.candidate, other.candidate])
+    )
+    expect(preview.changes).toBe(2)
+    yield* app.db.validate()
+  })
+)
+
+it.effect(
   'accepts an unclaimed alias in a batch and corrects only its canonical account after restart',
   Effect.fnUntraced(function* () {
     const app = yield* fixture()
@@ -501,6 +735,7 @@ const data = {
   parser: 'fixture/1',
   source: 'instagram',
   partial: false,
+  sections: ['profile', 'connections', 'media'].map((category) => ({ category, partial: false })),
   rows: [
     field,
     {
@@ -542,9 +777,9 @@ it.effect(
     const { discovery, db, directory } = yield* fixture()
     const staged = yield* discovery.stage(1, 'p', data)
     expect(staged.categories).toEqual([
-      { category: 'profile', count: 2 },
-      { category: 'connections', count: 1 },
-      { category: 'media', count: 1 }
+      { category: 'profile', count: 2, status: 'complete' },
+      { category: 'connections', count: 1, status: 'complete' },
+      { category: 'media', count: 1, status: 'complete' }
     ])
     const input = { token: staged.token, partyId: 'p', category: 'profile' }
     yield* failWith(discovery.participantRows(2, input), 'stalePreview')
@@ -757,13 +992,175 @@ it.effect(
   })
 )
 
-const parsedImport = Effect.fnUntraced(function* (app, name, content) {
+const parsedPreview = Effect.fnUntraced(function* (app, name, content) {
   const parsed = parseParticipant(name, Buffer.from(content))
   const rows = parsed.rows.map((row, index) => ({ ...row, position: index + 1 }))
-  const { token } = yield* app.discovery.stage(1, 'p', { ...parsed, rows })
+  const preview = yield* app.discovery.stage(1, 'p', { ...parsed, rows })
+  return { ...preview, rows }
+})
+
+it.effect(
+  'previews missing, empty and incomplete Instagram sections before selecting any fields',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const profile = { profile_user: [{ string_map_data: { Username: { value: 'rei' } } }] }
+    for (const [section, status] of [
+      [{}, 'missing'],
+      [{ relationships_following: [] }, 'empty'],
+      [{ relationships_following: [{}] }, 'partial']
+    ]) {
+      const preview = yield* parsedPreview(
+        app,
+        'file.json',
+        JSON.stringify({ ...profile, ...section })
+      )
+      expect(preview.categories).toEqual([
+        { category: 'profile', count: 1, status: 'complete' },
+        { category: 'connections', count: 0, status },
+        { category: 'media', count: 0, status: 'missing' }
+      ])
+    }
+    expect(yield* app.db.number('SELECT count(*) n FROM discovery_evidence')).toBe(0)
+  })
+)
+
+const parsedImport = Effect.fnUntraced(function* (app, name, content) {
+  const { token, rows } = yield* parsedPreview(app, name, content)
   const positions = rows.filter((row) => row.kind === 'declared').map((row) => row.position)
   return yield* app.discovery.importParticipant(1, { partyId: 'p', token, positions })
 })
+
+const xCard = (app, fields, format = 'vcard') => {
+  const body =
+    format === 'vcard'
+      ? [
+          'BEGIN:VCARD',
+          'VERSION:4.0',
+          'FN:Example',
+          ...fields.map(([type, id]) => `X-SOCIALPROFILE;TYPE=${type};X-USERID=${id}:${first}`),
+          'END:VCARD',
+          ''
+        ].join('\r\n')
+      : JSON.stringify([
+          'vcard',
+          [
+            ['version', {}, 'text', '4.0'],
+            ['fn', {}, 'text', 'Example'],
+            ...fields.map(([type, id]) => [
+              'x-socialprofile',
+              { type, 'x-userid': id },
+              'uri',
+              first
+            ])
+          ]
+        ])
+  return parsedImport(app, format === 'vcard' ? 'person.vcf' : 'person.json', body)
+}
+
+for (const format of ['vcard', 'jcard']) {
+  it.effect(
+    `checks both Twitter and X id orders in ${format} before a bulk preview`,
+    Effect.fnUntraced(function* () {
+      for (const [a, b] of [
+        ['twitter', 'x'],
+        ['X', 'Twitter']
+      ]) {
+        const app = yield* fixture()
+        const run = yield* xCard(
+          app,
+          [
+            [a, '101'],
+            [b, '101'],
+            [b, '202']
+          ],
+          format
+        )
+        const { rows } = yield* review(app, run)
+        expect(rows.map((row) => [row.namespace, row.native])).toEqual([
+          ['x', '101'],
+          ['x', '202']
+        ])
+        expect(rows[0].label).toContain(a)
+        const [conflict] = (yield* app.discovery.review(1, check('queue'))).rows
+        expect(conflict).toMatchObject({ contradictions: 1, score: 0 })
+        const other = yield* app.discovery.discover(1, start([second]))
+        const [row] = (yield* review(app, other)).rows
+        yield* failWith(
+          app.discovery.preview(1, proposed([conflict.candidate, row.candidate])),
+          'conflict'
+        )
+      }
+    })
+  )
+}
+
+it.effect(
+  'keeps incompatible service IDs visible as problems without treating them as X identities',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const run = yield* xCard(app, [['instagram', '101']])
+    expect((yield* review(app, run)).rows).toMatchObject([
+      { url: first, native: '101', namespace: 'instagram', candidate: null, problem: 'invalid' }
+    ])
+    expect((yield* app.discovery.review(1, check('queue'))).total).toBe(0)
+  })
+)
+
+for (const contactFirst of [true, false]) {
+  it.effect(
+    `reopens only on a changed X ID across ${contactFirst ? 'contact then Discord' : 'Discord then contact'} and restart`,
+    Effect.fnUntraced(function* () {
+      const app = yield* fixture()
+      const offer = (context, contact, id) =>
+        contact
+          ? xCard(context, [['twitter', id]])
+          : context.discovery.ingest(1, {
+              partyId: 'p',
+              source: 'discord',
+              parser: 'fixture/1',
+              requestId: `discord-${id}`,
+              detail: '',
+              status: 'complete',
+              observations: [
+                {
+                  ...field,
+                  kind: 'declared',
+                  original: first,
+                  url: first,
+                  native: id,
+                  namespace: 'x',
+                  source: 'discord',
+                  origin: 'another',
+                  visible: true,
+                  verified: true,
+                  revoked: false,
+                  savedId: null
+                }
+              ]
+            })
+      const initial = yield* offer(app, contactFirst, '101')
+      const [row] = (yield* review(app, initial)).rows
+      if (contactFirst) {
+        yield* app.discovery.decide(1, decision(row.candidate, 'reject'))
+      } else {
+        const preview = yield* app.discovery.preview(1, proposed([row.candidate]))
+        yield* app.apply(preview.token)
+        yield* manual(app, { partyId: 'p', action: 'unlink', accountId: 'a' })
+      }
+      const again = yield* app.open()
+      const queue = () => again.discovery.review(1, check('queue'))
+      yield* offer(again, !contactFirst, '101')
+      expect((yield* queue()).total).toBe(0)
+      const newer = yield* offer(again, !contactFirst, '202')
+      // Both the contact and Discord still report 101 independently.
+      expect((yield* queue()).rows).toMatchObject([
+        { native: '202', previousNative: '101', contradictions: 2, score: 0 }
+      ])
+      yield* again.discovery.withdraw({ partyId: 'p', runId: newer.id })
+      expect((yield* queue()).total).toBe(0)
+    })
+  )
+}
 
 it.effect(
   'keeps a mismatched Discord field out of the queue and preserves both identifiers in the run',

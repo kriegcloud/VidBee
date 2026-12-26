@@ -74,6 +74,23 @@ const facebookHosts = ["facebook.com", "www.facebook.com", "m.facebook.com", "mb
 const onlyFansHosts = ["onlyfans.com", "www.onlyfans.com"];
 const fanslyHosts = ["fansly.com", "www.fansly.com"];
 
+/**
+ * Map historical service names to the same provider ID scope. Keep qualified scopes distinct.
+ *
+ * **Example** (Compare a contact with a Discord connection)
+ * ```ts
+ * import { partyProviderNamespace } from "./PartySourceUrls.model.js"
+ * export const sameService = partyProviderNamespace("Twitter") === partyProviderNamespace("x")
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const partyProviderNamespace = (service: string): string => {
+  const name = Str.toLowerCase(Str.trim(service));
+  return name === "twitter" ? "x" : name;
+};
+
 const safeUrl = (value: string): URL | null => {
   try {
     const url = new URL(value);

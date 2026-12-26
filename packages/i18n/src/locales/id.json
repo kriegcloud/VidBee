@@ -3652,6 +3652,8 @@
     "handle": "Nama pengguna",
     "sites": "Situs yang diperiksa",
     "pageUrl": "URL profil asli tanpa parameter kueri",
+    "notIncluded": "Tidak disertakan",
+    "sourceBusy": "Pemeriksaan untuk sumber ini sedang berjalan. Tunggu hingga selesai atau buka kelompok di bagian Sumber pada pihak yang memulai pemeriksaan untuk membatalkannya.",
     "noPython": "Alat Python opsional tidak tersedia di instalasi ini.",
     "choosePage": "Pilih halaman tersimpan",
     "connectDiscord": "Masuk dengan Discord",

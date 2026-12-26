@@ -3783,7 +3783,7 @@ it.live(
       client['Parties.PreviewParticipant'] = vi.fn(async () => ({
         token: 'staged',
         parser: 'test/1',
-        categories: [{ category: 'contact', count: 2 }]
+        categories: [{ category: 'contact', count: 2, status: 'complete' }]
       }))
       client['Parties.ParticipantRows'] = async () =>
         page([row, { ...row, label: 'Phone', value: 'private phone', position: 5 }])
@@ -3815,6 +3815,108 @@ it.live(
       )
       expect(client['Parties.StartDiscoveryJob']).not.toHaveBeenCalled()
     })
+)
+
+it.live('announces absent and empty sections and requests only selectable Instagram fields', () =>
+  workspace('export', async ({ client, render }) => {
+    const d = en.partyDiscovery
+    const categories = [
+      { category: 'profile', count: 0, status: 'missing' },
+      { category: 'connections', count: 0, status: 'empty' },
+      { category: 'media', count: 1, status: 'partial' }
+    ]
+    client['Parties.ReviewAccounts'] = async () => page([])
+    client['Parties.PreviewParticipant'] = vi.fn(async () => ({
+      source: 'instagram',
+      token: 'staged',
+      parser: 'test/1',
+      categories,
+      partial: true
+    }))
+    client['Parties.ParticipantRows'] = vi.fn(async () =>
+      page([{ group: 'Sample', label: 'Post', value: 'media/1.jpg', position: 1, observed: null }])
+    )
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(button(d.title)).toBeTruthy())
+    button(d.title).click()
+    await wait(() => expect(button(d.add)).toBeTruthy())
+    button(d.add).click()
+    await wait(() => expect(button(d.chooseFile)).toBeTruthy())
+    button(d.chooseFile).click()
+    await wait(() => expect(find('.party-participant-fields input')).toBeTruthy())
+    const summary = find('.party-review-inputs [role="status"]')
+    expect(summary.textContent).toContain(d.notIncluded)
+    expect(summary.textContent).toContain(d.status.empty)
+    expect(summary.textContent).toContain(d.status.partial)
+    expect(button(`${d.profile} · 0`)).toBeUndefined()
+    expect(button(`${d.connections} · 0`)).toBeUndefined()
+    expect(client['Parties.ParticipantRows']).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ token: 'staged', category: 'media' })
+    )
+    button(en.parties.cancel, summary.closest('.party-review-inputs')).click()
+    await wait(() => expect(find('.party-participant-fields')).toBeNull())
+    client['Parties.PreviewParticipant'].mockResolvedValueOnce({
+      source: 'instagram',
+      token: 'empty',
+      parser: 'test/1',
+      partial: false,
+      categories: [...categories.slice(0, 2), { category: 'media', count: 0, status: 'missing' }]
+    })
+    button(d.chooseFile).click()
+    await wait(() => expect(button(`${d.importSelected} · 0`)?.disabled).toBe(true))
+    expect(find('.party-participant-fields')).toBeNull()
+    expect(client['Parties.ParticipantRows']).toHaveBeenCalledTimes(1)
+  })
+)
+
+it.live('explains a busy source and lets the owner reopen its batch to cancel the check', () =>
+  workspace('checks', async ({ client, render }) => {
+    const d = en.partyDiscovery
+    const job = {
+      id: 'a',
+      source: 'discord',
+      parser: 'test/1',
+      revision: 1,
+      status: 'running',
+      started: 1,
+      count: 0,
+      withdrawn: null,
+      finished: null
+    }
+    client['Parties.ReviewAccounts'] = async () => page([])
+    client['Parties.DiscoveryTools'] = async () => ({ discord: true, sidecars: false, sites: [] })
+    client['Parties.StartDiscoveryJob'] = vi.fn().mockRejectedValue({ code: 'collecting' })
+    client['Parties.DiscoveryRuns'] = async () => page([job])
+    client['Parties.DiscoveryCoverage'] = async () => ({ run: job, rows: [] })
+    client['Parties.CancelDiscoveryJob'] = vi.fn(async () => ({ ...job, status: 'cancelled' }))
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(button(d.title)).toBeTruthy())
+    button(d.title).click()
+    await wait(() => expect(button(d.add)).toBeTruthy())
+    button(d.add).click()
+    await wait(() => expect(find('details.party-review-inputs')).toBeTruthy())
+    const details = find('details.party-review-inputs')
+    details.open = true
+    details.dispatchEvent(new Event('toggle'))
+    await wait(() => expect(button(d.connectDiscord)?.disabled).toBe(false))
+    button(d.connectDiscord).click()
+    await wait(() => expect(find('[role="dialog"] [role="alert"]')?.textContent).toBe(d.sourceBusy))
+    button(d.sources).click()
+    await wait(() => expect(button(d.batch)).toBeTruthy())
+    button(d.batch).click()
+    await wait(() => expect(find('.party-review-evidence')).toBeTruthy())
+    button(en.parties.cancel, find('.party-review-evidence')).click()
+    await wait(() =>
+      expect(client['Parties.CancelDiscoveryJob']).toHaveBeenCalledExactlyOnceWith({
+        partyId: 'checks',
+        runId: 'a'
+      })
+    )
+  })
 )
 
 it('uses the same one-hop page for the graph with incoming, outgoing and mutual arrows', () => {

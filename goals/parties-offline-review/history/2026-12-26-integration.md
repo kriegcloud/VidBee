@@ -210,6 +210,64 @@ disable Stop at that point. The test now holds the refresh open, checks
 that the button is disabled and waits for it to become available before
 checking the separate confirmation.
 
+## Second independent review
+
+The ten review roles examined `f364a938` on `eb3348a8`. Five integrity
+findings had failing examples. The other two reviews found no required
+changes. No finding was waived.
+
+| Case | Correction and regression coverage |
+| --- | --- |
+| Both handles were discovered before Join | Resolve one candidate per Party across the live, unambiguous names. Keep each original observation and decision. An accepted claim wins, then the latest decision, then the current handle. The queue, Connections, evidence, Unlink and stale previews use the same result. Undo Join restores separate evidence, including observations added while joined. |
+| Twitter and X appear in one card or in different inputs | Compare IDs in the same provider namespace and retain the input label. An incompatible service declaration cannot supply an ID for the URL. Tests cover both orders, rejection, withdrawal, a changed ID and rollback of the new source. |
+| Multiple owners in Instagram data | Reject multiple profiles or conflicting owner names before staging. The archive tests reverse the order of two exports with shared contacts and different media. |
+| A saved profile disappears before retry | Consult the request receipt before resolving saved IDs. Forget, restore and restart preserve the original response and revision. A new mixed batch marks missing, joined or retired references as changed and keeps the remaining positions available. |
+| Missing Instagram sections looked empty | Preserve section presence and incomplete reads independently of counts. Display profile, connection and media coverage, and request rows only for categories with selectable fields. |
+
+All 1,163 tests in 64 Parties files passed. The
+[review tests](../../../apps/desktop/test/parties/PartyDiscovery.spec.mjs),
+[Forget and restore test](../../../apps/desktop/test/parties/PartySocial.spec.mjs)
+and [workspace tests](../../../apps/desktop/test/parties/PartyWorkspaceScreen.spec.mjs)
+exercise these changes. The busy-source message now identifies where to
+cancel a job in the app or through owner MCP. The shared preview checks its
+50-record bound and the connection token stays redacted up to the digest
+and clipboard calls. The strict checks share the directory lookup and JSON
+encoder. A pasted URL still needs separate redaction from validation of the
+original address for a saved page.
+
+The first grouped query scanned all evidence for each explanation. Paging
+2,500 synthetic candidates took 6,580 ms. A second query improved individual
+lookups but took 21,957 ms for all pages. Seeking the Party or group first,
+then seeking its observations by recorded candidate, took 2,015 ms across
+the 25 pages. The query-plan test checks both lookups. These are single
+workstation runs on disposable data.
+
+## Rechecking the integrated main branch
+
+The settings captures on main and the feature had the same difference from
+the older recordings. The packaged comparison now checks the proxy draft
+before and after blur, three About text boundaries and the cloud model
+qualification. It still checks the full captured strings. The bindings
+journey uses **Download Now** for one-click admission and **Fetch** for
+metadata. The subscription shortcut also includes its accessible state.
+
+The network-isolated gallery journey on both builds recorded a DNS lookup
+when visiting a transcript. A temporary trace on the synthetic build
+identified the composer's Cloud user lookup. The fixture now returns a
+signed-out user only on that visit and still requires an empty DNS log
+after readiness. All six journeys and the binding trace passed on the
+build of `f364a938` with those fixture changes.
+
+Supplying offline speech models exposed identical differences in 12 of 18
+initial transcription comparisons on both builds. The MCP task contract
+already included `statusReason` from `69ca54ad` and `ytDlpCommandNote` from
+`175b8639`. Recording the transcription subset against the clean main build
+and comparing each document changed only those two fields. The reason is
+`user` for cancellation, `not-found` for a missing source and null in the
+other ten cases. The note says that no yt-dlp command was recorded.
+The unchanged comparator then passed 18 initial and three restart cases
+on the feature build. No speech data, normalizer or runtime task code changed.
+
 ## Proof boundary
 
 Use the package's own parser files with the developer environment absent.

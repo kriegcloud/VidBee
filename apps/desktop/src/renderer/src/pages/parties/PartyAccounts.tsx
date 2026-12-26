@@ -172,6 +172,8 @@ function AccountDialog({
 
   const describeError = (reason: unknown) => {
     switch (failureCode(reason)) {
+      case 'collecting':
+        return 'partyDiscovery.sourceBusy'
       case 'claimed':
       case 'stalePreview':
       case 'conflict':

@@ -414,6 +414,7 @@ const participant = { source: LiteralKit(["contact", "instagram"]), parser: Id, 
  */
 export const ParticipantData = S.Struct({
   ...participant,
+  sections: S.Array(S.Struct({ category, partial: S.Boolean })).check(S.isMaxLength(4)),
   rows: S.Array(ParticipantRow).check(S.isMaxLength(5000)),
 }).pipe($I.annoteSchema("ParticipantData", { description: "Validated participant file preview held in memory." }));
 /**
@@ -437,7 +438,9 @@ export type ParticipantData = typeof ParticipantData.Type;
 export const ParticipantPreview = S.Struct({
   ...participant,
   token: Id,
-  categories: S.Array(S.Struct({ category, count: Count })).check(S.isMaxLength(4)),
+  categories: S.Array(
+    S.Struct({ category, count: Count, status: LiteralKit(["missing", "empty", "partial", "complete"]) })
+  ).check(S.isMaxLength(4)),
 }).pipe(
   $I.annoteSchema("ParticipantPreview", { description: "File type and available fields before importing anything." })
 );

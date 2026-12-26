@@ -3652,6 +3652,8 @@
     "handle": "Kullanıcı adı",
     "sites": "Kontrol edilecek siteler",
     "pageUrl": "Sorgu parametreleri olmadan özgün profil URL’si",
+    "notIncluded": "Dahil edilmemiş",
+    "sourceBusy": "Bu kaynak zaten denetleniyor. Denetimin bitmesini bekleyin veya iptal etmek için denetimi başlattığınız tarafın Kaynaklar bölümünden toplu işlemi açın.",
     "noPython": "İsteğe bağlı Python araçları bu kurulumda kullanılamıyor.",
     "choosePage": "Kayıtlı bir sayfa seç",
     "connectDiscord": "Discord ile oturum aç",

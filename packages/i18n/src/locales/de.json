@@ -3652,6 +3652,8 @@
     "handle": "Benutzername",
     "sites": "Zu prüfende Websites",
     "pageUrl": "Ursprüngliche Profil-URL ohne Abfrageparameter",
+    "notIncluded": "Nicht enthalten",
+    "sourceBusy": "Für diese Quelle läuft bereits eine Prüfung. Warte, bis sie abgeschlossen ist, oder öffne den Stapel unter „Quellen“ beim ursprünglichen Eintrag, um die Prüfung abzubrechen.",
     "noPython": "Die optionalen Python-Tools sind in dieser Installation nicht verfügbar.",
     "choosePage": "Gespeicherte Seite auswählen",
     "connectDiscord": "Mit Discord anmelden",

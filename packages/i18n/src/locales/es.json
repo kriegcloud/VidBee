@@ -3734,6 +3734,8 @@
     "handle": "Nombre de usuario",
     "sites": "Sitios que comprobar",
     "pageUrl": "URL original del perfil sin parámetros de consulta",
+    "notIncluded": "No incluido",
+    "sourceBusy": "Ya hay una comprobación en curso para esta fuente. Espera a que termine o abre el lote en «Fuentes» de la entidad que la inició para cancelarla.",
     "noPython": "Las herramientas opcionales de Python no están disponibles en esta instalación.",
     "choosePage": "Elegir una página guardada",
     "connectDiscord": "Iniciar sesión con Discord",

@@ -95,7 +95,10 @@ export const PartyRpcs = RpcGroup.make(
   ),
   operation("Connections", M.page(C.Connection)),
   operation("FriendSelections", S.Array(C.FriendSelection).check(S.isMaxLength(32))),
-  operation("PreviewFriend", S.Struct({ token: S.NonEmptyString, view: C.SharedView, omitted: S.Array(S.String) })),
+  operation(
+    "PreviewFriend",
+    S.Struct({ token: S.NonEmptyString, view: C.SharedView, omitted: S.Array(S.String).check(S.isMaxLength(50)) })
+  ),
   operation("PublishFriend", C.FriendSelection),
   operation("ConnectFriend", C.FriendSelection),
   operation("StopFriend", M.Delta),

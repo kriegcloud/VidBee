@@ -3652,6 +3652,8 @@
     "handle": "用户名",
     "sites": "要检查的网站",
     "pageUrl": "不含查询参数的原始主页网址",
+    "notIncluded": "未包含",
+    "sourceBusy": "此来源已有检查正在进行。请等待检查完成，或前往发起检查的参与方，在“来源”下打开相应批次并取消检查。",
     "noPython": "此安装中没有可用的可选 Python 工具。",
     "choosePage": "选择已保存的页面",
     "connectDiscord": "使用 Discord 登录",

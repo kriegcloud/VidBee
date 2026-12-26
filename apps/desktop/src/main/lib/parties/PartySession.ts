@@ -3,10 +3,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as O from "effect/Option";
-import * as S from "effect/Schema";
-import { PartyFailure } from "../../../shared/Parties.model.js";
-import { fail, key } from "./PartyStore.js";
-import type { AccountDraft, Delta, Page, Request } from "../../../shared/Parties.model.js";
+import { encodePartyJson, fail, key } from "./PartyStore.js";
+import type { AccountDraft, Delta, Page, PartyFailure, Request } from "../../../shared/Parties.model.js";
 import type { ParticipantData, ReviewCommit } from "../../../shared/PartyDiscovery.model.js";
 import type { Metadata } from "./PartyStore.js";
 
@@ -29,9 +27,6 @@ type Preview = {
 };
 /** The record a first read gave the file at this path. */
 type Verified = { readonly itemId: string; readonly path: string };
-const encodeJson = S.encodeEffect(S.fromJsonString(S.Unknown));
-const encode = (value: unknown) =>
-  encodeJson(value).pipe(Effect.mapError(() => PartyFailure.make({ code: "invalid" })));
 const cache = <T>(limit: number) => {
   const values = MutableHashMap.empty<string, T>();
   return {
@@ -131,7 +126,7 @@ export const makeSession = () => {
     anchor: (row: Row) => Anchor
   ): Effect.fn.Return<Page<Row>, PartyFailure> {
     const { cursor, limit = 48, ...filters } = input;
-    const view = yield* encode([name, filters]);
+    const view = yield* encodePartyJson([name, filters]);
     const mark = cursor === undefined ? undefined : cursors.get(cursor);
     if (cursor !== undefined && (mark === undefined || mark.view !== view || mark.client !== client))
       return yield* fail("staleCursor");
@@ -143,7 +138,7 @@ export const makeSession = () => {
     let remaining = 252 * 1024;
     for (const row of candidates) {
       if (rows.length >= limit) break;
-      const encoded = yield* encode(row);
+      const encoded = yield* encodePartyJson(row);
       const size = Buffer.byteLength(encoded) + 1;
       if (size > remaining) {
         if (rows.length === 0) return yield* fail("oversize");

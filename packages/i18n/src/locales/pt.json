@@ -3734,6 +3734,8 @@
     "handle": "Nome de usuário",
     "sites": "Sites a verificar",
     "pageUrl": "URL original do perfil sem parâmetros de consulta",
+    "notIncluded": "Não incluído",
+    "sourceBusy": "Já há uma verificação em andamento para esta fonte. Aguarde a conclusão ou abra o lote em “Fontes” na ficha em que iniciou a verificação para cancelá-la.",
     "noPython": "As ferramentas opcionais em Python não estão disponíveis nesta instalação.",
     "choosePage": "Escolher uma página salva",
     "connectDiscord": "Entrar com o Discord",

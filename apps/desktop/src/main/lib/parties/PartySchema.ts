@@ -1052,10 +1052,13 @@ export const twentySecondSchema: ReadonlyArray<string> = [
     version INTEGER NOT NULL DEFAULT 1, state TEXT NOT NULL DEFAULT 'pending'
       CHECK(state IN ('pending','deferred','accepted','rejected','withdrawn')),
     linked_id TEXT, namespace TEXT, native TEXT, previous_native TEXT, updated INTEGER NOT NULL,
+    joined_id TEXT REFERENCES review_candidate ON DELETE SET NULL CHECK(joined_id IS NULL OR joined_id<>id),
     UNIQUE(party_id,locator)
   ) STRICT`,
   "CREATE INDEX review_by_party ON review_candidate(party_id,state,updated DESC,id)",
   "CREATE INDEX review_by_account ON review_candidate(linked_id,party_id)",
+  "CREATE INDEX review_by_locator ON review_candidate(locator)",
+  "CREATE INDEX review_group ON review_candidate(coalesce(joined_id,id))",
   `CREATE TABLE discovery_evidence (
     id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES discovery_run ON DELETE CASCADE,
     position INTEGER NOT NULL, candidate_id TEXT REFERENCES review_candidate ON DELETE CASCADE,
@@ -1077,16 +1080,22 @@ export const twentySecondSchema: ReadonlyArray<string> = [
     evidence_id TEXT NOT NULL REFERENCES discovery_evidence ON DELETE CASCADE,
     member TEXT NOT NULL, PRIMARY KEY(run_id,evidence_id)
   ) STRICT`,
+  // Joins can be undone. Keep the original candidate on each observation and
+  // decision, and apply the current grouping to both original and repeated rows.
+  `CREATE VIEW discovery_resolved AS
+    SELECT e.id,e.rowid sequence,e.run_id,e.position,e.candidate_id recorded_id,
+      coalesce(c.joined_id,e.candidate_id) candidate_id,e.duplicate_of,e.origin,e.fingerprint,e.data
+    FROM discovery_evidence e LEFT JOIN review_candidate c ON c.id=e.candidate_id`,
   `CREATE VIEW discovery_batch AS
-    SELECT id,run_id,position,candidate_id,duplicate_of,origin,data FROM discovery_evidence UNION ALL
+    SELECT id,run_id,position,candidate_id,duplicate_of,origin,data FROM discovery_resolved UNION ALL
     SELECT e.id,d.run_id,d.position,e.candidate_id,e.duplicate_of,e.origin,e.data
-      FROM discovery_repeat d JOIN discovery_evidence e ON e.id=d.evidence_id`,
+      FROM discovery_repeat d JOIN discovery_resolved e ON e.id=d.evidence_id`,
   `CREATE VIEW discovery_current AS
-    SELECT e.id,e.rowid sequence,e.position,e.candidate_id,e.duplicate_of,e.origin,e.data,
+    SELECT e.id,e.sequence,e.position,e.recorded_id,e.candidate_id,e.duplicate_of,e.origin,e.data,
       CASE WHEN r.withdrawn IS NULL OR e.fingerprint IS NULL THEN e.run_id ELSE
         coalesce((SELECT d.run_id FROM discovery_repeat d JOIN discovery_run s ON s.id=d.run_id
           WHERE d.evidence_id=e.id AND s.withdrawn IS NULL ORDER BY d.rowid LIMIT 1),e.run_id) END run_id
-    FROM discovery_evidence e JOIN discovery_run r ON r.id=e.run_id`,
+    FROM discovery_resolved e JOIN discovery_run r ON r.id=e.run_id`,
   `CREATE TABLE review_decision (
     id TEXT PRIMARY KEY, candidate_id TEXT NOT NULL REFERENCES review_candidate ON DELETE CASCADE,
     evidence_id TEXT NOT NULL REFERENCES discovery_evidence ON DELETE CASCADE, version INTEGER NOT NULL,

@@ -5,7 +5,8 @@ import * as MutableHashSet from 'effect/MutableHashSet'
 import * as Option from 'effect/Option'
 import ICAL from 'ical.js'
 import { parsePhoneNumberFromString } from 'libphonenumber-js'
-import { parsePartyProfile } from '../../../shared/PartySourceUrls.model'
+import type { ParticipantData } from '../../../shared/PartyDiscovery.model'
+import { parsePartyProfile, partyProviderNamespace } from '../../../shared/PartySourceUrls.model'
 
 export interface ParticipantRecord {
   category: 'contact' | 'profile' | 'connections' | 'media'
@@ -22,10 +23,7 @@ export interface ParticipantRecord {
   native: string | null
 }
 
-export interface ParticipantResult {
-  source: 'contact' | 'instagram'
-  parser: string
-  partial: boolean
+export interface ParticipantResult extends Omit<ParticipantData, 'rows'> {
   rows: ParticipantRecord[]
 }
 
@@ -102,19 +100,22 @@ const phone = (raw: string): string => {
 const collect = () => {
   const rows: ParticipantRecord[] = []
   const origins = MutableHashSet.empty<string>()
-  const state = { partial: false }
-  const bounded = (value: string): string => {
-    if (value.length > MAX_TEXT) {
-      state.partial = true
+  const sections: { category: ParticipantRecord['category']; partial: boolean }[] = []
+  // Presence is independent of the number of usable fields in an export.
+  const mark = (category: ParticipantRecord['category'], partial = false): void => {
+    const existing = sections.find((entry) => entry.category === category)
+    if (existing) {
+      existing.partial ||= partial
+    } else {
+      sections.push({ category, partial })
     }
-    return clip(value, MAX_TEXT)
   }
   const add = (draft: Draft): void => {
     if (MutableHashSet.has(origins, draft.origin)) {
       return
     }
     if (rows.length === MAX_ROWS) {
-      state.partial = true
+      mark(draft.category, true)
       return
     }
     MutableHashSet.add(origins, draft.origin)
@@ -123,25 +124,27 @@ const collect = () => {
       draft.native && draft.namespace
         ? draft.native.length <= MAX_ID && draft.namespace.length <= MAX_ID
         : false
-    if (draft.native && !identified) {
-      state.partial = true
-    }
+    mark(
+      draft.category,
+      Boolean(draft.native && !identified) ||
+        [draft.original, draft.label, draft.value].some((value) => value.length > MAX_TEXT)
+    )
     rows.push({
       category: draft.category,
       group: clip(draft.group, MAX_GROUP),
       ...(draft.member ? { member: draft.member } : {}),
       kind: draft.kind,
       origin: draft.origin,
-      original: bounded(draft.original),
-      label: bounded(draft.label),
-      value: bounded(draft.value),
+      original: clip(draft.original, MAX_TEXT),
+      label: clip(draft.label, MAX_TEXT),
+      value: clip(draft.value, MAX_TEXT),
       url: draft.url ?? '',
       observed: draft.observed ?? null,
       namespace: identified ? (draft.namespace ?? null) : null,
       native: identified ? (draft.native ?? null) : null
     })
   }
-  return { rows, state, add }
+  return { rows, sections, mark, add }
 }
 type Collector = ReturnType<typeof collect>
 
@@ -400,7 +403,11 @@ const revision = (card: ContactProperty[]): number | null => {
   return Number.isNaN(time) || time < 0 ? null : time
 }
 
-const addContacts = (cards: ContactProperty[][], { add, rows, state }: Collector): void => {
+const addContacts = (
+  cards: ContactProperty[][],
+  { add, rows, sections, mark }: Collector
+): void => {
+  mark('contact')
   const seen = MutableHashSet.empty<string>()
   const identities = MutableHashMap.empty<string, number>()
   const groups = MutableHashMap.empty<string, number>()
@@ -413,7 +420,7 @@ const addContacts = (cards: ContactProperty[][], { add, rows, state }: Collector
     return count
   }
   for (const card of cards) {
-    if (state.partial && rows.length === MAX_ROWS) {
+    if (rows.length === MAX_ROWS && sections.some((item) => item.partial)) {
       return
     }
     const content = digest(JSON.stringify(card))
@@ -450,17 +457,24 @@ const addContacts = (cards: ContactProperty[][], { add, rows, state }: Collector
       const custom = Option.getOrUndefined(
         MutableHashMap.get(customLabels, parameter(property, 'group').toLowerCase())
       )
-      const details = custom ? [custom] : types
+      const declaredService = parameter(property, 'service-type')
+      const details = custom
+        ? [custom]
+        : types.length
+          ? types
+          : declaredService
+            ? [declaredService]
+            : []
       const label = text(field(contactLabels, property.name)) || property.name
       const account = declared ? parameter(property, 'x-userid') : ''
-      const service = parameter(property, 'service-type') || types[0]
+      const service = declaredService || types[0]
       const values = contactValues(property)
       for (const value of values) {
         if (!value.trim()) {
           continue
         }
         const namespace = account
-          ? service?.toLowerCase() || parsePartyProfile(value)?.site
+          ? (service && partyProviderNamespace(service)) || parsePartyProfile(value)?.site
           : undefined
         const fieldId = namespace
           ? digest(property.name, value, namespace, account)
@@ -487,6 +501,9 @@ const addContacts = (cards: ContactProperty[][], { add, rows, state }: Collector
 // Instagram
 
 type Section = 'profile' | 'followedBy' | 'follows' | { media: string }
+
+const categoryFor = (section: Section): ParticipantRecord['category'] =>
+  section === 'profile' ? 'profile' : typeof section === 'string' ? 'connections' : 'media'
 
 const sectionsByKey: Record<string, Section> = {
   profile_user: 'profile',
@@ -608,8 +625,9 @@ const labelled = (record: unknown): Labelled[] => {
 }
 
 const instagram = (collector: Collector) => {
-  const { state } = collector
+  const { mark } = collector
   let group = 'Instagram export'
+  let hasProfile = false
   let member = 'profile.json'
   const add = (draft: Draft) => collector.add({ ...draft, member })
 
@@ -643,6 +661,9 @@ const instagram = (collector: Collector) => {
     }
     const nested = field(record, 'media')
     const items = nested === undefined ? [record] : list(nested)
+    if (!items.length) {
+      mark('media', true)
+    }
     const details = labelled(record)
     const named = (label: string) => details.find((entry) => entry.label === label)
     const permalink = named('URL')
@@ -694,7 +715,7 @@ const instagram = (collector: Collector) => {
       const handle = handleOf(original) || handleFromUrl(href)
       if (!handle) {
         // Keep the usable neighbors, and report that this one was left out.
-        state.partial = true
+        mark('connections', true)
         continue
       }
       const own = nativeId(entry, 'user')
@@ -714,11 +735,19 @@ const instagram = (collector: Collector) => {
   }
 
   const addProfile = (record: unknown): void => {
-    if (!isRecord(record)) {
+    // An export describes one participant. Never apply a later profile to
+    // another participant's connections or media, regardless of member order.
+    if (hasProfile || !isRecord(record)) {
       throw invalid()
     }
+    hasProfile = true
     const details = labelled(record)
-    const owner = handleOf(details.find((entry) => entry.label === 'Username')?.original ?? '')
+    const usernames = details.filter((entry) => entry.label === 'Username')
+    const owner = handleOf(usernames[0]?.original ?? '')
+    if (usernames.some((entry) => handleOf(entry.original) !== owner)) {
+      throw invalid()
+    }
+    mark('profile', !details.length || (usernames.length > 0 && !owner))
     if (owner) {
       group = `@${owner}`
     }
@@ -760,6 +789,7 @@ const instagram = (collector: Collector) => {
   }
 
   const addSection = (section: Section, records: unknown): void => {
+    mark(categoryFor(section))
     for (const record of list(records)) {
       if (section === 'profile') {
         addProfile(record)
@@ -787,6 +817,9 @@ const instagram = (collector: Collector) => {
       return section !== undefined
     }
     if (section === 'profile' && field(document, 'label_values') !== undefined) {
+      if (field(document, 'profile_user') !== undefined) {
+        throw invalid()
+      }
       addProfile(document)
       return true
     }
@@ -796,6 +829,9 @@ const instagram = (collector: Collector) => {
       if (keyed) {
         addSection(keyed, field(document, key))
       }
+    }
+    if (section && !keys.length) {
+      mark(categoryFor(section), true)
     }
     return keys.length > 0
   }
@@ -944,6 +980,7 @@ const readInstagramZip = (zip: Buffer, collector: Collector): void => {
         left.name.localeCompare(right.name, 'en', { numeric: true })
     )
   if (
+    members.filter((member) => sectionNamed(member.name) === 'profile').length > 1 ||
     members.some((member) => member.expanded > MAX_MEMBER_BYTES) ||
     members.reduce((sum, member) => sum + member.expanded, 0) > MAX_PARSED_BYTES
   ) {
@@ -954,8 +991,6 @@ const readInstagramZip = (zip: Buffer, collector: Collector): void => {
   for (const member of members) {
     if (read(member.name, parseJson(decodeUtf8(readMember(zip, member))))) {
       recognized = true
-    } else {
-      collector.state.partial = true
     }
   }
   if (!recognized) {
@@ -974,7 +1009,8 @@ const parse = (name: string, bytes: Uint8Array): ParticipantResult => {
   const finish = (source: ParticipantResult['source'], parser: string): ParticipantResult => ({
     source,
     parser,
-    partial: collector.state.partial,
+    partial: collector.sections.some((item) => item.partial),
+    sections: collector.sections,
     rows: collector.rows
   })
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)

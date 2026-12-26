@@ -29,6 +29,23 @@ import type { FailureCode } from "../../../shared/Parties.model.js";
  */
 export const fail = (code: FailureCode) => Effect.fail(PartyFailure.make({ code }));
 
+const encodeJson = S.encodeEffect(S.fromJsonString(S.Unknown));
+/**
+ * Encode a local value for a fingerprint, cursor or size check without
+ * exposing its contents if serialization fails.
+ *
+ * **Example** (Prepare an ordered selection)
+ * ```ts
+ * import { encodePartyJson } from "./PartyStore.js"
+ * export const selection = encodePartyJson(["first", "second"])
+ * ```
+ *
+ * @category encoding
+ * @since 0.0.0
+ */
+export const encodePartyJson = (value: unknown) =>
+  encodeJson(value).pipe(Effect.mapError(() => PartyFailure.make({ code: "invalid" })));
+
 // Failures whose detail is in the log already, so that no later handler of the same failure logs it again.
 const logged = new WeakSet<PartyFailure>();
 // Quoted text can be a value, and a slash can belong to a path.

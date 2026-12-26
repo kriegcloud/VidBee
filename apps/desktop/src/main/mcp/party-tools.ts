@@ -378,7 +378,11 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       'start_party_discovery_job',
       'StartDiscoveryJob',
       'Explicit one-hop job. Choose discord with optional public clientId for identify and connections in the system browser, github with one handle for public profile and social links, maigret with one participant handle and selected sites, or socid or profile with a selected profile url and absolute local file. Discord, GitHub and Maigret contact the chosen services. The saved-file readers run offline. No follow-up searches. Poll list_party_discovery_runs for progress.',
-      { openWorldHint: true }
+      { openWorldHint: true },
+      {
+        collecting:
+          'Another check is running for this source. Read list_party_discovery_runs for the Party that started it. Wait for it to finish or use cancel_party_discovery_job.'
+      }
     ),
     procedure(
       'cancel_party_discovery_job',

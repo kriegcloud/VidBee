@@ -1118,6 +1118,12 @@ describe('Party MCP parity', () => {
     )
     fails('CancelCollection', 'changed')
     await expect(invoke(...calls.CancelCollection)).rejects.toThrow(/list_party_collections/)
+    fails('StartDiscoveryJob', 'collecting')
+    await expect(invoke(...calls.StartDiscoveryJob)).rejects.toThrow(
+      /list_party_discovery_runs.*cancel_party_discovery_job/
+    )
+    fails('Collect', 'collecting')
+    await expect(invoke(...calls.Collect)).rejects.toThrow(/list_party_collections/)
     fails('Find', 'cleanup')
     await expect(invoke('find_parties', {})).rejects.toThrow(/run_party_recovery with action=retry/)
     // Each of these also answers for an account of the party that was retired.

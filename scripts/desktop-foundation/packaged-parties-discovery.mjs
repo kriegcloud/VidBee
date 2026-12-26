@@ -109,6 +109,17 @@ async function ownerClient(owned) {
 
 // Test files, credentials and the X clipboard are private to the verified test namespace.
 async function localInputs(owned, call, partyId, until) {
+  const instagram = path.join(owned.run, 'instagram.json')
+  await fs.writeFile(instagram, JSON.stringify({
+    profile_user: [{string_map_data: {Username: {value: 'unselected_user'}}}],
+    relationships_following: []
+  }), {flag:'wx'})
+  const preview = await call('preview_party_participant', {partyId,file:instagram})
+  assert.deepEqual(preview.categories, [
+    {category:'profile', count:1, status:'complete'},
+    {category:'connections', count:0, status:'empty'},
+    {category:'media', count:0, status:'missing'}
+  ])
   const file = path.join(owned.run, 'sample.vcf')
   await fs.writeFile(file, [
     'BEGIN:VCARD','VERSION:4.0','FN:Sample','EMAIL:unselected@example.invalid',

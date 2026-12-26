@@ -6,7 +6,15 @@ in total. Choose **Review profiles**. This works offline and keeps the
 position of every input, including repeats. If you previously joined two
 handles, pasting both addresses gives you one account to review. The second
 row points back to the first. While both handles identify the same account,
-rejecting or unlinking it keeps both names out of the queue.
+rejecting or unlinking it keeps both names out of the queue. This also
+applies if both names were in review before you joined them. An accepted
+claim takes precedence. Otherwise the most recent review decision applies.
+Undoing the join restores the separate candidates and their evidence.
+
+If a saved profile disappeared, became a former handle or was joined to
+another account before you started the batch, that row stays visible as
+changed. You can still preview the other rows. To review the current
+profile, select it from the updated list.
 
 **Library upgrade.** The first time this version opens an older Parties
 library, it checks the database, takes a temporary snapshot and upgrades
@@ -43,9 +51,11 @@ the transfer flow to change an existing owner.
 ## Bring in more evidence
 
 Under **Add profiles**, choose a vCard, jCard, Instagram JSON file or Instagram
-ZIP. Inspect the available categories and select the fields that belong to
-this participant. Import up to 500 at once. An import can add observations
-and suggestions without moving any accounts or fetching media.
+ZIP. Use one Instagram export per participant. If the file contains multiple
+profiles, open each export separately. The preview lists profile, connections
+and media, including categories that are missing, empty or only partly readable.
+Select up to 500 fields that belong to this participant. An import can add
+observations and suggestions without moving any accounts or fetching media.
 
 **Connect an account or check a source** offers these one-time checks.
 
@@ -57,9 +67,10 @@ and suggestions without moving any accounts or fetching media.
 | Maigret | One handle and one or more listed sites | Each chosen site gets one request with an eight-second timeout and a 512 KiB response limit. |
 | socid-extractor | Original profile URL and a saved response | The parser works offline. For GitHub, use the saved user API JSON. |
 
-The last two checks use the optional Python readers. **Sources** shows
-coverage and lets you cancel a running check. A blocked or partial check
-leaves a gap. No result starts a follow-up search. **Withdraw source**
+The last two checks use the optional Python readers. To cancel a running
+check, open **Sources → View batch** on the Party that started it and choose
+**Cancel**. A blocked or partial check leaves a gap. No result starts a
+follow-up search. **Withdraw source**
 removes its support for suggestions and sharing while preserving history and
 reviewed links. Use **Unlink** to change ownership.
 

@@ -7,7 +7,11 @@ import {
   discoveryResponseByteLimit as maxBytes,
   type Observation
 } from '../../../shared/PartyDiscovery.model'
-import { parsePartyProfile, profileForAccount } from '../../../shared/PartySourceUrls.model'
+import {
+  parsePartyProfile,
+  partyProviderNamespace,
+  profileForAccount
+} from '../../../shared/PartySourceUrls.model'
 import { isPhysicalPath, readStablePhysicalFile } from '../parties/PartyFilesNode'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { observation, safeUrl } from './PartyDeclarations.driver'
@@ -200,7 +204,7 @@ async function discord(
       throw new Unavailable('partial')
     }
     // YouTube, Steam and several other services return display names, not routable handles.
-    const site = type === 'twitter' ? 'x' : type
+    const site = partyProviderNamespace(type)
     const target = ['github', 'x', 'instagram', 'tiktok'].includes(site)
       ? profileForAccount({ site, account: name.replace(/^@/, '') })
       : null

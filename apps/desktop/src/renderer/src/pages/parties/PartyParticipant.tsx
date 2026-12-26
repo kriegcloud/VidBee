@@ -43,6 +43,7 @@ export function PartyParticipant({
   const [preview, setPreview] = useState<ParticipantPreview>()
   const [category, setCategory] = useState<Category>('contact')
   const [positions, setPositions] = useState<number[]>([])
+  const available = preview?.categories.filter((item) => item.count > 0) ?? []
   const [search, setSearch] = useState('')
   const filter = usePartySearchField(search.trim())
   const fields = usePartyPages(
@@ -59,14 +60,14 @@ export function PartyParticipant({
         ...(cursor ? { cursor } : {})
       })
     },
-    Boolean(preview && preview.categories.length > 0)
+    available.some((item) => item.category === category)
   )
   const choose = () =>
     void run(async () => {
       const client = await partyClient()
       const result = await client['Parties.PreviewParticipant']({ partyId })
       setPreview(result)
-      setCategory(result.categories[0]?.category ?? 'contact')
+      setCategory(result.categories.find((item) => item.count > 0)?.category ?? 'contact')
       setPositions([])
       setSearch('')
     })
@@ -103,13 +104,26 @@ export function PartyParticipant({
           <strong>
             {t('partyDiscovery.reviewImport')} · {preview.parser}
           </strong>
-          {preview.partial && <p role="status">{t('partyDiscovery.status.partial')}</p>}
-          {preview.categories.length === 0 ? (
+          <div className="party-muted" role="status">
+            {preview.categories.map((item) => (
+              <p key={item.category}>
+                {t(`partyDiscovery.${item.category}`)} ·{' '}
+                {item.status === 'missing'
+                  ? t('partyDiscovery.notIncluded')
+                  : item.status === 'empty'
+                    ? t('partyDiscovery.status.empty')
+                    : item.status === 'partial'
+                      ? `${item.count} · ${t('partyDiscovery.status.partial')}`
+                      : item.count}
+              </p>
+            ))}
+          </div>
+          {available.length === 0 ? (
             <p>{t('partyDiscovery.empty')}</p>
           ) : (
             <>
               <div className="party-segments">
-                {preview.categories.map((item) => (
+                {available.map((item) => (
                   <Button
                     aria-pressed={category === item.category}
                     disabled={busy}

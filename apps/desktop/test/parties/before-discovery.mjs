@@ -14,6 +14,7 @@ export const beforeDiscovery = Effect.fnUntraced(function* (db) {
   }
   yield* db.exec('DROP VIEW discovery_current')
   yield* db.exec('DROP VIEW discovery_batch')
+  yield* db.exec('DROP VIEW discovery_resolved')
   for (const table of [
     'friend_selection',
     'connection_origin',
