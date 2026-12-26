@@ -409,10 +409,12 @@ export const makeCollections = ({
     next,
     start: (id: string) =>
       turn.withPermit(
-        Effect.suspend(() => {
+        Effect.gen(function* () {
+          // A locked database can have kept the last group of the previous listing here.
+          yield* Effect.ignore(flush);
           open = undefined;
           last = 0;
-          return db.write(start(id));
+          return yield* db.write(start(id));
         })
       ),
     receive,

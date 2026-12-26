@@ -14,7 +14,7 @@ Each lane owns its files, works on its own branch and is merged into `t3/runtime
 | 2 | Build: schema names, bundling, minified renderer, package contents | doing |
 | 3 | Start: second launch, listeners, yt-dlp wait, share page, languages, layout renders | doing |
 | 4 | Library scan and its queries | doing |
-| 5 | Face recognition | doing |
+| 5 | Face recognition | done |
 | 6 | Parties screens and tile pictures | doing |
 | 7 | Downloads screens | doing |
 | 8 | Download queue, profile maps and process log | doing |

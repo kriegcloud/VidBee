@@ -411,6 +411,9 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   const recordCollection = (collectionId: string | undefined) => {
     if (collectionId !== undefined) record({ kind: "partyCollectionChanged", collectionId });
   };
+  const saveEntries = Effect.suspend(() =>
+    services === undefined ? Effect.void : Effect.ignore(services.collections.flush)
+  );
   const pump = (): void => {
     const port = desktop.collection;
     if (port === undefined || stopped || maintaining) return;
@@ -478,7 +481,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     runningId = undefined;
     enqueued = false;
     if (active !== undefined) yield* Fiber.interrupt(active);
-    if (services !== undefined) yield* services.collections.flush.pipe(Effect.ignore);
+    yield* saveEntries;
   });
   const collect = (input: Request<"Collect">) =>
     desktop.collection === undefined
@@ -574,6 +577,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
           return yield* cancelScan.pipe(
             Effect.andThen(stopFaces),
             Effect.andThen(pauseHealth),
+            // A long job must not keep received entries in memory, and unlinking an account ends its listing.
+            Effect.andThen(saveEntries),
             Effect.andThen(
               // Later answers come from this count, so it is read after all earlier work. Work on the store file
               // itself must not open the library first.
@@ -729,14 +734,13 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       )
     );
   const previewAccounts = (client: number, input: Request<"PreviewAccounts">) =>
-    read((app) => app.directory.preview(client, input, desktop.changes?.prepare));
+    // The preview holds for one revision, which a later save of entries would change.
+    read((app) => Effect.andThen(saveEntries, app.directory.preview(client, input, desktop.changes?.prepare)));
   const applyAccounts = (client: number, token: string) =>
     maintain(
       "applyAccounts",
       Effect.gen(function* () {
         const app = yield* acquire;
-        // Unlinking an account ends its listing.
-        yield* app.collections.flush.pipe(Effect.ignore);
         const result = yield* app.directory.apply(client, token, desktop.changes?.commit);
         yield* refreshFolders(app.db);
         const id = runningId;

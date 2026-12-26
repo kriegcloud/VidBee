@@ -1092,6 +1092,25 @@ it.live('saves the open group before a cancel and before a failure', () =>
   })
 )
 
+it.live('keeps a group that a locked database refused until the next listing starts', () =>
+  Effect.gen(function* () {
+    const { app, file, publisher } = yield* fixture()
+    const job = yield* start(app, publisher, 'followers', 'locked')
+    for (let n = 0; n < 3; n++) {
+      yield* app.collections.add(job, follow(n))
+    }
+    const other = new Database(file)
+    yield* Effect.gen(function* () {
+      other.exec('BEGIN IMMEDIATE')
+      yield* Effect.flip(app.collections.flush)
+      yield* Effect.flip(app.collections.failed(job.id, 'reader'))
+    }).pipe(Effect.ensuring(Effect.sync(() => other.close())))
+    expect(listed(file, job)).toEqual([])
+    yield* start(app, publisher, 'following', 'after')
+    expect(listed(file, job)).toEqual(fans(0, 3))
+  })
+)
+
 it.live('writes nothing of a group once its account is unlinked', () =>
   Effect.gen(function* () {
     const { app, file, publisher } = yield* fixture()

@@ -2381,6 +2381,58 @@ it.effect('C10 keeps the entries of a waiting list through a pause, a cancel and
   )
 )
 
+it.effect('C10 saves open entries before a backup and before a preview', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let delivered = 0
+      const f = yield* fixture(() =>
+        Stream.make({ type: 'follow', account: { handle: 'listener', native: null } }).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.andThen(
+                Effect.sync(() => {
+                  delivered += 1
+                }),
+                Effect.never
+              )
+            )
+          )
+        )
+      )
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        await refresh(call)
+        await link(call, partyId, [instagram])
+        const [{ accountId }] = await call('ResolveAccounts', { urls: [instagram] })
+        const collect = async (requestId) => {
+          const before = delivered
+          await call('Collect', { partyId, accountId, requestId, listings: ['followers'] })
+          await vi.waitFor(() => expect(delivered).toBe(before + 1), { interval: 1 })
+        }
+        await collect('backed-up')
+        await call('Recovery', { action: 'backup' })
+        const backup = new Database(join(f.root, 'party-recovery', 'library.db'), {
+          readonly: true
+        })
+        const saved = backup.prepare('SELECT count FROM social_run').all()
+        backup.close()
+        expect(saved).toEqual([{ count: 1 }])
+        const [{ id }] = (await call('Collections', { partyId })).rows
+        await call('CancelCollection', { partyId, id })
+
+        await collect('previewed')
+        const { token } = await call('PreviewAccounts', { action: 'link', partyId, urls: [x] })
+        // Longer than an entry may stay unsaved.
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        await call('ApplyAccounts', { token })
+      })
+    })
+  )
+)
+
 it.effect(
   'C11 a restriction stops remaining listings on the site, including a queued comment job',
   () =>
