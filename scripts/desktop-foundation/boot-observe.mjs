@@ -63,7 +63,7 @@ export async function bootObservations(onlyMode) {
       './lib/legacy/DesktopEventLog.entry':{recordDesktopEvent:()=>{},startDesktopEventLog:()=>{}},
       $require:id=>{if(id.startsWith('node:')||id.startsWith('@shared/')||id==='./lib/startup-dependencies')return undefined;return{} }
     }
-    sourceLoader(overrides)('apps/desktop/src/main/index.ts')
+    const main=sourceLoader(overrides)('apps/desktop/src/main/index.ts')
     readiness.resolve();await turns()
     assert.equal(windows.length,1, JSON.stringify(trace))
     const beforeTools=trace.map(x=>x[0]);assert(!beforeTools.includes('migration'));assert(beforeTools.includes('idle'))
@@ -79,6 +79,14 @@ export async function bootObservations(onlyMode) {
       assert.equal(trace.filter(([event])=>event==='idle').length,1)
       shutdown.forEach(item=>item.resolve())
       await quit
+      continue
+    }
+    if(mode==='recreate-window'){
+      const listeners=()=>[trace.filter(([event])=>event==='download:on').map(([,event])=>event),ipcMain.listenerCount('error:renderer')]
+      const first=listeners()
+      main.createWindow()
+      assert.equal(windows.length,2)
+      out.push({mode,first,second:listeners()})
       continue
     }
     for(const status of [{ready:false,state:'preparing',source:null,progress:20,preparationStep:'copying',error:null,nodeVersion:null,ytDlpVersion:null},{ready:true,state:'up-to-date',source:'bundled',progress:null,preparationStep:null,error:null,nodeVersion:'fixture-node',ytDlpVersion:'fixture-ytdlp'}]){kernelCallback(status);kernelCallback(status)}

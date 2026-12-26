@@ -7899,11 +7899,13 @@ test('activated full main entry owns two process coalescers across window replac
       engine.emit('download-cancelled', 'movie')
       expect(timers.size).toBe(0)
       sendFailure = false
-      // Preserve base's repeated listener behavior while retaining the two module owners.
+      const oneWindow = calls.slice()
+      // The base connects its listeners again for a new window. Now they stay connected once.
       f.mainApplication.createWindow()
       expect(windows).toHaveLength(2)
       expect(selected).toHaveLength(revision ? 0 : 2)
-      expect(engine.listenerCount('download-progress')).toBe(2)
+      expect(engine.listenerCount('download-progress')).toBe(revision ? 2 : 1)
+      const secondWindow = calls.length
       burst()
       expect(timers.size).toBe(2)
       for (const [id, timer] of timers) {
@@ -7912,12 +7914,20 @@ test('activated full main entry owns two process coalescers across window replac
       }
       engine.emit('download-error', 'movie', new Error('fixture failure'))
       expect(timers.size).toBe(0)
-      return calls
+      return { oneWindow, sent: calls.slice(secondWindow).filter(([name]) => name === 'send') }
     } finally {
       await f.close()
     }
   }
-  expect(await run()).toEqual(await run('f28d553c'))
+  const current = await run()
+  const base = await run('f28d553c')
+  expect(current.oneWindow).toEqual(base.oneWindow)
+  const sent = (result, channel) =>
+    result.sent.filter(([, , name]) => name === channel).map(([, , , payload]) => payload)
+  expect(sent(current, 'download:log')).toEqual([{ id: 'movie', chunk: 'firstsecond' }])
+  expect(sent(base, 'download:log')).toEqual([{ id: 'movie', chunk: 'firstfirstsecondsecond' }])
+  expect(sent(current, 'download:error')).toHaveLength(1)
+  expect(sent(base, 'download:error')).toHaveLength(2)
 })
 
 // Observe the same executable lifecycle boundaries in the git-loaded and current

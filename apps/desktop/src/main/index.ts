@@ -696,9 +696,7 @@ export function createWindow(): void {
 
   // Setup error handling for renderer process
   setupRendererErrorHandling(mainWindow)
-
-  // Setup download engine event forwarding to renderer
-  setupDownloadEvents()
+  connectAppListeners()
 }
 
 /**
@@ -760,8 +758,10 @@ function setupRendererErrorHandling(window: BrowserWindow): void {
     clearUnresponsiveTimers()
     unresponsiveSince = null
   })
+}
 
-  // Listen for renderer errors via IPC
+// Listen for renderer errors via IPC. One listener serves every window.
+function setupRendererErrorLog(): void {
   ipcMain.on('error:renderer', (_event, errorData) => {
     log.error('Renderer error received:', errorData)
 
@@ -1079,6 +1079,18 @@ app.on('open-file', (event, filePath) => {
   event.preventDefault()
   queueMediaImport(filePath)
 })
+
+let appListenersConnected = false
+
+// These listeners belong to the app: a window that is created again must not add them twice.
+function connectAppListeners(): void {
+  if (appListenersConnected) {
+    return
+  }
+  appListenersConnected = true
+  setupRendererErrorLog()
+  setupDownloadEvents()
+}
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
