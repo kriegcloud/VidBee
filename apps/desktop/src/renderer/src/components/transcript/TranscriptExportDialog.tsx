@@ -1,7 +1,7 @@
 import * as A from "effect/Array";
 import * as Match from "effect/Match";
 import { AlignLeft, Captions, Copy, FileText, Flame, Layers, List, Mic, Video } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { TranscriptSegmentView } from "../../store/TranscriptLibrary.model.js";
@@ -50,6 +50,8 @@ const ENCODES: Array<{ icon: typeof Layers; id: TranscriptVideoEncode }> = [
 
 const GROUPINGS: TranscriptExportGrouping[] = ["none", "words", "sentences"];
 
+const NO_SEGMENTS: TranscriptSegmentView[] = [];
+
 /**
  * Preview and export a transcript as text, or as a video with subtitles.
  *
@@ -69,8 +71,8 @@ export function TranscriptExportDialog({
   onOpenChange,
   open,
   ports,
-  resolveSpeaker,
-  segments,
+  resolveSpeaker: currentResolveSpeaker,
+  segments: currentSegments,
   title,
   sourceUrl,
 }: TranscriptExportDialogProps) {
@@ -115,6 +117,12 @@ export function TranscriptExportDialog({
   const [showTimestamp, setShowTimestamp] = useState(true);
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
+  // A closed dialog builds nothing, and keeps its last text while it fades out.
+  const source = useRef({ resolveSpeaker: currentResolveSpeaker, segments: NO_SEGMENTS });
+  if (open) {
+    source.current = { resolveSpeaker: currentResolveSpeaker, segments: currentSegments };
+  }
+  const { resolveSpeaker, segments } = source.current;
   const isVideo = style === "video";
   const formats = style === "subtitles" ? SUBTITLE_FORMATS : FORMATS;
   const videoBlocked = isVideo && (isAudio || mediaPath === null || mediaPath.length === 0);

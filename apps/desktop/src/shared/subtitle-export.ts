@@ -18,6 +18,16 @@ const alignSubtitleCuesBody = (primary: readonly SubtitleCue[], secondary: reado
     })
   );
   const result = Sparse.map({ items: primary, map: (): string[] => [] });
+  // The latest end up to each row. Cue starts only grow, so rows that ended before one cue stay out for the rest.
+  let latestEnd = Number.NEGATIVE_INFINITY;
+  const latestEnds = Sparse.map({
+    items: rows,
+    map: (row) => {
+      latestEnd = Math.max(latestEnd, row.endMs);
+      return latestEnd;
+    },
+  });
+  let first = 0;
   for (const cue of A.sort(
     [...secondary],
     Order.make<SubtitleCue>((left, right) => {
@@ -28,10 +38,14 @@ const alignSubtitleCuesBody = (primary: readonly SubtitleCue[], secondary: reado
     if (Str.trim(cue.text).length === 0) {
       continue;
     }
+    while (first < rows.length && (latestEnds[first] ?? 0) <= cue.startMs) {
+      first += 1;
+    }
     let best = -1;
     let overlap = 0;
-    for (const row of rows) {
-      if (row.startMs >= cue.endMs) {
+    for (let position = first; position < rows.length; position += 1) {
+      const row = rows[position];
+      if (row === undefined || row.startMs >= cue.endMs) {
         break;
       }
       const shared = Math.min(row.endMs, cue.endMs) - Math.max(row.startMs, cue.startMs);
@@ -40,12 +54,9 @@ const alignSubtitleCuesBody = (primary: readonly SubtitleCue[], secondary: reado
         overlap = shared;
       }
     }
-    if (best >= 0) {
-      for (const [index, lines] of result.entries()) {
-        if (index === best && Sparse.at({ items: lines, index: -1 }) !== Str.trim(cue.text)) {
-          lines.push(Str.trim(cue.text));
-        }
-      }
+    const lines = result[best];
+    if (lines !== undefined && Sparse.at({ items: lines, index: -1 }) !== Str.trim(cue.text)) {
+      lines.push(Str.trim(cue.text));
     }
   }
   return Sparse.map({ items: result, map: (lines) => A.join(lines, "\n") });
