@@ -447,6 +447,17 @@ if (args.includes('--record')) await fs.writeFile(expected, JSON.stringify(obser
 else if(args.includes('--bindings')) {const proof=observations.fresh;if(proof?.failure||!proof?.assessment?.ok){process.stderr.write(`Binding observer rejected the package: ${JSON.stringify({failure:proof?.failure,failures:proof?.assessment?.failures},null,2)}\nevidence ${work}\n`);process.exit(1)}}
 else if(!args.includes('--downloads-characterization') && option('--only-profile')!=='loggingEnabled') {
   const oracle = JSON.parse(await fs.readFile(expected, 'utf8'))
+  // The frozen build reset settings silently. The reset now also tells every
+  // open window, before it answers, and a window that reads then gets the defaults.
+  let resets = 0
+  for (const profile of Object.values(oracle)) {
+    if (!profile.eventTrace) continue
+    assert.deepEqual(profile.settlement.slice(-2), ['event:removed', 'settled:reset'])
+    profile.settlement.splice(-1, 0, 'event:reset')
+    profile.eventTrace.push({ channel: 'settings:changed', args: [], phase: 'reset', visible: profile.reset })
+    resets++
+  }
+  assert.equal(resets, 13)
   if (args.includes('--parties')) {
     // Assert exactly the new rail row in the two screens and the captured
     // kernel race. Keep every other character of the frozen oracles.
