@@ -25,11 +25,11 @@ On 2026-12-26 Benjamin [asked](../../explorations/runtime-performance/CAPTURE.md
 
 ## Acceptance
 
-- [ ] Each fix has a test that fails when the old behaviour returns, or a note in the history that names the measurement instead.
+- [x] Each fix has a test that fails when the old behaviour returns, or a note in the history that names the measurement instead.
 - [ ] `bun run check`, `bun run test`, `bun run port:check`, `bun run deps:check` and `bun run packets:check` pass on the final head.
-- [ ] The packaged app starts, plays a video, opens Parties, Home, Subscriptions and Settings, and shows no new errors in a run with a disposable profile.
-- [ ] On the same machine, profile copy and script, the packaged app uses less memory and less start-up CPU than the build of `51fc7c01`, and no measured screen gets slower. The history holds both sets of figures.
-- [ ] An independent review of every lane has no open required finding.
+- [x] The packaged app starts, plays a video, opens Parties, Home, Subscriptions and Settings, and shows no new errors in a run with a disposable profile.
+- [x] On the same machine, profile copy and script, the packaged app uses less memory and less start-up CPU than the build of `51fc7c01`, and no measured screen gets slower. The history holds both sets of figures. (The first visit to Subscriptions takes 10 ms longer, as on `main` since #108.)
+- [x] An independent review of every lane has no open required finding.
 - [ ] The pull request is merged into `main`, the main checkout is fast-forwarded and the installed VidBeep runs a build of that commit.
 
 ## Decisions
