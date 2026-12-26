@@ -42,8 +42,11 @@ The last command prints the rules that are in force.
 - GitHub deletes the branch when its pull request merges. A branch whose pull
   request was closed without a merge stays, because its work is nowhere else.
 - `git fetch --prune <remote>` removes your local record of deleted branches.
-  Delete your local branch with `git branch -d <branch>`. Git refuses when the
-  branch has work that is not merged. Do not use `-D` to get around that.
+- Your local branch is finished when `git branch --merged <remote>/main` lists it.
+  Delete it with `git branch -d <branch>`. `-d` does not look at the project's
+  main. It compares with the upstream of the branch, or without one with the branch
+  you are on, so it can refuse a finished branch. Use `-D` only for a branch of your
+  own that the list contains.
 
 ## Worktrees
 
@@ -56,6 +59,7 @@ Who creates a worktree removes it, after its pull request has merged:
 git fetch <remote>                         # so that main contains the merge
 bun run worktrees                          # each worktree, and why it stays
 bun run worktrees remove --mine <path>     # your own, from another checkout
+git branch --merged <remote>/main          # must list your branch
 git branch -d <branch>
 ```
 
@@ -66,7 +70,9 @@ The command removes a worktree only when nothing would be lost:
   make again. Git deletes ignored files without asking. `.cache/` counts as
   worth keeping, because it holds receipts and evidence. Look at the files it
   names, and move or delete them yourself first.
-- It is not locked, and no process works in it or names it.
+- It is not locked, no rebase or merge is in progress, and no process works in it
+  or names it.
+- It contains no other worktree.
 - Git has not written to it for two hours. A new worktree looks finished because
   it has no commits yet. `--mine` skips only this rule, so use it only for a
   worktree that your own task made.

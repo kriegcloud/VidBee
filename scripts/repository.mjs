@@ -29,7 +29,10 @@ export const attempt = (command, args, cwd) => {
 
 const isRepository = (url) => new RegExp(`[:/]${REPOSITORY}(?:\\.git)?/?$`, "i").test(url)
 
-/** The last fetched `main` of the project: a remote-tracking branch, or a local `main` without one. */
+/**
+ * The last fetched `main` of the project. A clone with a remote for the project has none before its first
+ * fetch. Without such a remote, the main of `origin` or the local one counts.
+ */
 export const mainRef = (cwd) => {
   const remotes = (attempt("git", ["remote"], cwd) ?? "").split("\n").filter(Boolean)
   const project = remotes.find((name) =>

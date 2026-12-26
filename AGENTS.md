@@ -34,8 +34,9 @@
     and console output. Keep code simple and accessible (KISS/YAGNI).
 11. Use Conventional Commits (`type(scope): subject`) for commits and PR titles.
 12. After your pull request has merged, remove your own worktree and its branch.
-    First look at `git status --ignored` in the worktree: it must be clean, and
-    Git deletes ignored files without asking, so keep what is still needed.
+    First run `git fetch <remote>` and `git status --ignored` in the worktree. It
+    must have no changed or untracked file. Git deletes ignored files without
+    asking, so move those that are still needed.
     Then run `bun run worktrees remove --mine <path>` from another checkout. It
     refuses when something would be lost. Never use `--force`, and delete the
     branch as its own step with `git branch -d <branch>`. Leave T3-managed

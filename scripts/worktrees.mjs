@@ -5,14 +5,24 @@
 //       --mine    your own task made them, so Git may have written to them a moment ago
 //
 // Nothing is forced and no branch is deleted. The policy is in docs/branches-and-worktrees.md.
-import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { capture, mainRef } from "./repository.mjs"
 
-/** T3 creates and removes the worktrees in this folder itself. */
-const T3_WORKTREES = join(homedir(), ".t3/worktrees")
+const within = (path, folder) => path === folder || path.startsWith(`${folder}/`)
+const quietly = (read) => {
+  try {
+    return read()
+  } catch {
+    return undefined
+  }
+}
+
+/** T3 creates and removes the worktrees in this folder itself. Git names a worktree by its real path. */
+const T3_FOLDER = join(homedir(), ".t3/worktrees")
+const T3_WORKTREES = quietly(() => realpathSync(T3_FOLDER)) ?? T3_FOLDER
 /** Git writes on every commit, checkout and fetch. A worktree it wrote to lately may be the start of a task. */
 const QUIET_HOURS = 2
 /**
@@ -27,7 +37,6 @@ const REPRODUCIBLE = [
   /^vendor\/yt-dlp\/(build\/|\.venv\/|[^/]+\.spec$|yt_dlp\/extractor\/lazy_extractors\.py$)/
 ]
 
-const within = (path, folder) => path === folder || path.startsWith(`${folder}/`)
 const count = (number, singular, plural = `${singular}s`) => `${number} ${number === 1 ? singular : plural}`
 
 /** The linked worktrees. Git lists the main checkout first, and it is none of them. */
@@ -46,14 +55,6 @@ const linkedWorktrees = () =>
       const { worktree: path, HEAD: head, branch, locked, prunable } = fields
       return { path, head, branch: branch?.replace("refs/heads/", ""), locked, prunable }
     })
-
-const quietly = (read) => {
-  try {
-    return read()
-  } catch {
-    return undefined
-  }
-}
 
 /** This process and those that started it. They name the worktree because they carry this command. */
 const ownProcesses = () => {
@@ -89,12 +90,11 @@ const usesOf = (path, processes) =>
     ({ paths, args }) =>
       paths.some((used) => within(used, path)) ||
       // An argument can carry a path behind an option, as in --cwd=<path>.
-      args.some((arg) => arg.split(/[=:,\s]/).some((word) => within(word, path)))
+      args.some((arg) => [arg, ...arg.split(/[=:,\s]/)].some((word) => within(word, path)))
   )
 
 /** Hours since Git last wrote for a worktree. A read-only status does not count, see --no-optional-locks. */
-const quietHours = (path) => {
-  const directory = capture("git", ["rev-parse", "--absolute-git-dir"], path)
+const quietHours = (directory) => {
   const logs = quietly(() => readdirSync(join(directory, "logs"))) ?? []
   const names = [...readdirSync(directory), ...logs.map((name) => join("logs", name))]
   const written = names.map((name) => statSync(join(directory, name))).filter((stats) => stats.isFile())
@@ -113,18 +113,34 @@ const files = (path) => {
   }
 }
 
+/** The record of a missing folder is the last thing that refers to the commits of a detached worktree. */
+const goneFolder = (path, head, saved) => {
+  const clear = `git worktree remove ${path}`
+  return saved
+    ? `its folder is gone. Clear its record with ${clear}`
+    : `its folder is gone, and only its record may refer to its commits. Run git branch <name> ${head}, then ${clear}`
+}
+
+/** Git keeps the changes that a rebase or a merge set aside (autostash) only in the folder of the worktree. */
+const UNFINISHED = ["rebase-merge", "rebase-apply", "MERGE_AUTOSTASH"]
+
 /** Why a worktree stays. Empty when nothing would be lost. What cannot be read keeps it as well. */
-const reasonsToKeep = ({ path, head, locked, prunable }, { main, processes, mine }) => {
+const reasonsToKeep = ({ path, head, branch, locked, prunable }, { worktrees, main, processes, mine }) => {
   if (within(path, T3_WORKTREES)) return ["T3 manages it and removes it"]
-  if (prunable !== undefined) return ["its folder is gone. Clear the record with git worktree prune"]
   try {
+    const missing = main ? Number(capture("git", ["rev-list", "--count", head, "--not", main])) : undefined
+    if (prunable !== undefined) return [goneFolder(path, head, branch !== undefined || missing === 0)]
     const { changed, kept } = files(path)
-    const missing = main ? Number(capture("git", ["rev-list", "--count", head, "--not", main], path)) : 0
+    const inner = worktrees.filter((other) => other.path !== path && within(other.path, path))
     const uses = processes ? usesOf(realpathSync(path), processes) : []
-    const quiet = quietHours(path)
+    const directory = capture("git", ["rev-parse", "--absolute-git-dir"], path)
+    const unfinished = UNFINISHED.some((name) => existsSync(join(directory, name)))
+    const quiet = quietHours(directory)
     return [
       !main && "no main branch was found to compare with",
       missing > 0 && `${count(missing, "commit is", "commits are")} not on ${main}`,
+      unfinished && "a rebase or merge is in progress",
+      inner.length > 0 && `it contains ${inner.map((other) => other.path).join(", ")}`,
       changed > 0 && count(changed, "changed or untracked file"),
       kept.length > 0 && `ignored files that no build makes again: ${kept.join(", ")}`,
       locked !== undefined && "it is locked",
@@ -159,7 +175,15 @@ const remove = (worktrees, context, names) => {
       process.exitCode = 1
       return `${title(worktree)}: not removed: ${reasons.join("; ")}`
     }
-    capture("git", ["worktree", "remove", worktree.path])
+    try {
+      capture("git", ["worktree", "remove", worktree.path])
+    } catch (error) {
+      process.exitCode = 1
+      // Git drops the record even when it could not delete every file.
+      const stays = linkedWorktrees().some(({ path }) => path === worktree.path)
+      const result = stays ? "not removed" : "removed in part, delete the rest of the folder yourself"
+      return `${title(worktree)}: ${result}: ${error.message}`
+    }
     const next = worktree.branch ? `. Now delete its branch: git branch -d ${worktree.branch}` : ""
     return `${title(worktree)}: removed${next}`
   })
@@ -171,7 +195,7 @@ try {
   if (command !== undefined && command !== "remove") throw new Error(`Unknown command ${command}`)
   if (values.mine && !command) throw new Error("--mine belongs to remove")
   const worktrees = linkedWorktrees()
-  const context = { main: mainRef(), processes: runningProcesses(), mine: values.mine }
+  const context = { worktrees, main: mainRef(), processes: runningProcesses(), mine: values.mine }
   const lines = command ? remove(worktrees, context, names) : list(worktrees, context)
   console.log(lines.length ? lines.join("\n") : "This clone has no linked worktrees")
 } catch (error) {

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process"
-import { existsSync, readdirSync, statSync, utimesSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync } from "node:fs"
 import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, assert, beforeEach, describe, it } from "@effect/vitest"
@@ -90,6 +90,68 @@ describe("worktrees", () => {
     assert.isTrue(existsSync(join(path, ".cache/gate/receipt.md")))
   })
 
+  it("keeps a worktree in the middle of a rebase, which holds the changes that Git set aside", () => {
+    const path = add("lane")
+    repository.git("-C", path, "commit", "--quiet", "--allow-empty", "--message", "work")
+    repository.write({ "../lane/a.txt": "not committed\n" })
+    const env = { ...repository.env, GIT_SEQUENCE_EDITOR: "sed -i 1ibreak" }
+    repository.run("git", ["rebase", "--quiet", "--interactive", "--autostash", "main"], { cwd: path, env })
+    rest(path)
+    assert.strictEqual(verdict(path), "stays: a rebase or merge is in progress")
+    assert.strictEqual(worktrees("remove", "--mine", path).status, 1)
+  })
+
+  it("keeps a worktree in the middle of a merge that set changes aside", () => {
+    const path = add("lane")
+    repository.git("switch", "--quiet", "--create", "other")
+    repository.write({ "a.txt": "other\n" })
+    repository.commit("other")
+    repository.git("switch", "--quiet", "main")
+    repository.write({ "a.txt": "main\n", "b.txt": "b\n" })
+    repository.commit("main")
+    repository.git("-C", path, "reset", "--quiet", "--hard", "main")
+    repository.write({ "../lane/b.txt": "not committed\n" })
+    const merge = ["merge", "--quiet", "--autostash", "other"]
+    assert.throws(() => repository.git("-C", path, ...merge))
+    repository.git("-C", path, "checkout", "--quiet", "--ours", "a.txt")
+    repository.git("-C", path, "add", "a.txt")
+    rest(path)
+    assert.strictEqual(verdict(path), "stays: a rebase or merge is in progress")
+  })
+
+  it("keeps a worktree that contains another one", () => {
+    const path = add("lane")
+    const inner = add("lane/node_modules/inner")
+    rest(path)
+    assert.strictEqual(verdict(path), `stays: it contains ${inner}`)
+  })
+
+  it("says how to save the commits of a detached worktree whose folder is gone", () => {
+    const path = add("lane")
+    const clear = `git worktree remove ${path}`
+    rmSync(path, { recursive: true })
+    assert.strictEqual(verdict(path), `stays: its folder is gone. Clear its record with ${clear}`)
+    repository.git("worktree", "remove", path)
+    repository.git("worktree", "add", "--quiet", "--detach", path)
+    repository.git("-C", path, "commit", "--quiet", "--allow-empty", "--message", "work")
+    const head = repository.git("-C", path, "rev-parse", "HEAD")
+    rmSync(path, { recursive: true })
+    assert.include(verdict(path), `Run git branch <name> ${head}, then ${clear}`)
+  })
+
+  it("reports each worktree when Git can delete only a part of one", () => {
+    const [stuck, path] = [add("stuck"), add("lane")]
+    const folder = join(stuck, "node_modules")
+    mkdirSync(folder)
+    repository.write({ "../stuck/node_modules/x.js": "installed" })
+    chmodSync(folder, 0o500)
+    const { status, stdout } = worktrees("remove", stuck, path)
+    chmodSync(folder, 0o700)
+    assert.strictEqual(status, 1)
+    assert.match(stdout, /^\S+stuck \(stuck\): removed in part, .*: git worktree remove .*Permission denied/m)
+    assert.match(stdout, /^\S+lane \(lane\): removed/m)
+  })
+
   it("keeps a locked worktree and one that Git wrote to lately", () => {
     const path = add("lane")
     repository.git("worktree", "lock", path)
@@ -119,6 +181,8 @@ describe("worktrees", () => {
     })
     await holding({ args: [`--cwd=${path}/apps`] }, () => assert.match(verdict(path), /^stays: in use by sh/))
     assert.strictEqual(verdict(path), "can go, its commits are on main")
+    const spaced = add("a b/spaced")
+    await holding({ args: [`${spaced}/apps`] }, () => assert.match(verdict(spaced), /^stays: in use by sh/))
   })
 
   it("leaves the worktrees of T3 alone", () => {
@@ -126,6 +190,13 @@ describe("worktrees", () => {
     assert.strictEqual(verdict(path), "stays: T3 manages it and removes it")
     assert.strictEqual(worktrees("remove", path).status, 1)
     assert.isTrue(existsSync(path))
+  })
+
+  it("knows the worktrees of T3 behind a symbolic link", () => {
+    mkdirSync(join(repository.base, "disk"))
+    symlinkSync("disk", join(repository.base, ".t3"))
+    const path = add("disk/worktrees/VidBee/lane")
+    assert.strictEqual(verdict(path), "stays: T3 manages it and removes it")
   })
 
   it("does nothing when a name is unknown or missing", () => {
