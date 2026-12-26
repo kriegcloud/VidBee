@@ -15,6 +15,10 @@ Each lane ran the tests of its own area. The whole list on the merged branch fou
 | `renderer-capture-presentation` | The bundle pinned to an old commit read today's `packages/identity`. | A pinned bundle reads every workspace script from its own commit. |
 | Subscription probes `publication`, `renderer-startup`, `renderer-react`, `native-errors` | One list is read at a time, a hidden page does not poll, and the layout reads one yes or no about transcripts. | The probes run the new code. `cutoverExpectation` names each difference, and the frozen recordings stay as they are. |
 
+## First visit to Chat
+
+The maths and HTML parsers now load with the pages that use them, not at every start. That made the first visit to Chat about 15 ms slower, once per session. A press on a sidebar button now starts loading the page's code, as every link in the app already does when the pointer reaches it. The click follows when the button is released. Loading waits for the press, so passing over the sidebar costs no memory. `SidebarPagePreload.spec.mjs` covers it.
+
 ## Left as it is
 
 - **Code cache for the app's own pages** (renderer-startup-05). It saves start time but costs 5 to 15 MB of memory. Memory comes first in this goal, so the commit was not taken.
