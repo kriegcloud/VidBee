@@ -119,7 +119,9 @@ test('selected worker retains unread ffprobe pressure and waits for descendant p
 exec ffmpeg "$@"
 `, { mode: 0o755 })
    const behavior = mode === 'pressure'
-    ? `if timeout 0.4 dd if=/dev/zero bs=16384 count=128 status=none 1>&2; then echo drained > '${probe}'; else echo unread > '${probe}'; fi`
+    // The file appears with its text in it, because the loop below reads it as soon as it exists.
+    ? `if timeout 0.4 dd if=/dev/zero bs=16384 count=128 status=none 1>&2; then echo drained > '${probe}.new'; else echo unread > '${probe}.new'; fi
+mv '${probe}.new' '${probe}'`
     : `(while [ ! -f '${release}' ]; do sleep 0.01; done) </dev/null &
 : > '${probe}'`
    writeFileSync(join(workDir, 'ffprobe'), `#!/bin/sh

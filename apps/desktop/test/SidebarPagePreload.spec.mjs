@@ -33,6 +33,7 @@ vi.mock('@vidbee/ui/components/ui/app-sidebar-icons', () => {
     }
   }
 })
+vi.mock('../src/renderer/src/hooks/use-video-actions', () => ({ openVideoFolder: vi.fn() }))
 vi.mock('../src/renderer/src/store/agent-tasks', async () => {
   const { atom } = await import('jotai')
   return { agentApprovalPendingAtom: atom(false) }

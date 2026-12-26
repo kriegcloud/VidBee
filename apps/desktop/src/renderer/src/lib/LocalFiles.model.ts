@@ -1,4 +1,5 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import * as Str from "effect/String";
@@ -226,15 +227,42 @@ export const remarkDesktopFileLinks = (): ((node: MarkdownFileNode) => void) => 
   return transform;
 };
 
+/** A Windows path has both separators. A path that starts with "/" may have a backslash in a file name. */
+const withSlashes = (filePath: string): string =>
+  Str.startsWith("/")(filePath) ? filePath : Str.replace(/\\/g, "/")(filePath);
+
+/**
+ * The last part of a path, for people to read. A path that ends with a separator is returned as it is.
+ *
+ * **Example** (A backslash separates folders on Windows only)
+ *
+ * ```ts
+ * import { fileName } from "./LocalFiles.model.js"
+ * fileName("C:\\clips\\a.mp4") // => "a.mp4"
+ * fileName("/clips/a\\b.mp4") // => "a\\b.mp4"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const fileName = (filePath: string): string => {
+  const name = Arr.lastNonEmpty(Str.split(withSlashes(filePath), "/"));
+  return name === "" ? filePath : name;
+};
+
 /**
  * Convert a local filesystem path into a `file://` URL the renderer can load.
- * App-protocol, blob, data, file, and http(s) URLs are returned as-is.
+ * App-protocol, blob, data, file, and http(s) URLs are returned as-is. A path may hold every
+ * character that means something else in a URL, so `%`, `#`, `?` and white space are escaped first,
+ * and so is a backslash that belongs to a file name.
  *
- * **Example** (Keep an http URL)
+ * **Example** (Keep an http URL and escape a file name)
  *
  * ```ts
  * import { toLocalFileSrc } from "./LocalFiles.model.js"
  * toLocalFileSrc("https://example.test/a.mp4") // => "https://example.test/a.mp4"
+ * toLocalFileSrc("/tmp/50% #2.mp4") // => "file:///tmp/50%25%20%232.mp4"
+ * toLocalFileSrc("/tmp/a\\b.mp4") // => "file:///tmp/a%5Cb.mp4"
  * ```
  *
  * @category utilities
@@ -242,7 +270,11 @@ export const remarkDesktopFileLinks = (): ((node: MarkdownFileNode) => void) => 
  */
 export const toLocalFileSrc = (filePath: string): string => {
   if (/^(blob|data|file|https?|vidbee):/i.test(filePath)) return filePath;
-  const normalized = Str.replace(/\\/g, "/")(filePath);
+  const characters = Str.split(withSlashes(filePath), "");
+  const normalized = Arr.join(
+    Arr.map(characters, (char) => (/[%#?\s\\]/.test(char) ? encodeURIComponent(char) : char)),
+    ""
+  );
   const href = Str.startsWith("/")(normalized) ? `file://${normalized}` : `file:///${normalized}`;
   return new URL(href).href;
 };

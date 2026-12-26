@@ -11,12 +11,17 @@ interface WindowState {
   maximized: boolean
 }
 
+/** The main window owns the top level, as in profiles from before the video windows. */
+interface StoredWindowStates extends WindowState {
+  video?: WindowState
+}
+
 const DEFAULT_WINDOW_STATE: WindowState = { width: 1200, height: 800, maximized: false }
-let store: ElectronStore<WindowState> | undefined
+let store: ElectronStore<StoredWindowStates> | undefined
 
 /** Return the window-state store in the active desktop profile. */
-const getWindowStateStore = (): ElectronStore<WindowState> => {
-  store ??= new Store<WindowState>({
+const getWindowStateStore = (): ElectronStore<StoredWindowStates> => {
+  store ??= new Store<StoredWindowStates>({
     cwd: app.getPath('userData'),
     name: 'window-state',
     defaults: DEFAULT_WINDOW_STATE
@@ -25,22 +30,34 @@ const getWindowStateStore = (): ElectronStore<WindowState> => {
 }
 
 /** Load normal dimensions and maximized state, including legacy size-only profiles. */
-export const getMainWindowState = (): WindowState => {
+const loadWindowState = (
+  owner: 'main window' | 'video window',
+  select: (stored: StoredWindowStates) => WindowState
+): WindowState => {
   try {
-    const { width, height, maximized } = getWindowStateStore().store
+    const { width, height, maximized } = select(getWindowStateStore().store)
     if (Number.isSafeInteger(width) && width > 0 && Number.isSafeInteger(height) && height > 0) {
       return { width, height, maximized: maximized === true }
     }
   } catch (error) {
-    log.warn('Failed to load main window state:', error)
+    log.warn(`Failed to load ${owner} state:`, error)
   }
   return { ...DEFAULT_WINDOW_STATE }
 }
 
+export const getMainWindowState = (): WindowState =>
+  loadWindowState('main window', (stored) => stored)
+
+/** Video windows share one state. The window that closes last decides how the next one looks. */
+export const getVideoWindowState = (): WindowState =>
+  loadWindowState('video window', (stored) => stored.video ?? DEFAULT_WINDOW_STATE)
+
 /** Restore on first show and cache window state for closing or direct destruction. */
-export const rememberMainWindowState = (
+const rememberWindowState = (
+  owner: 'main window' | 'video window',
   window: BrowserWindow,
-  initiallyMaximized: boolean
+  initiallyMaximized: boolean,
+  save: (state: WindowState) => Partial<StoredWindowStates>
 ): void => {
   let { width, height } = window.getNormalBounds()
   let maximized = initiallyMaximized
@@ -69,9 +86,23 @@ export const rememberMainWindowState = (
   window.on('close', updateState)
   window.once('closed', () => {
     try {
-      getWindowStateStore().set({ width, height, maximized })
+      getWindowStateStore().set(save({ width, height, maximized }))
     } catch (error) {
-      log.warn('Failed to save main window state:', error)
+      log.warn(`Failed to save ${owner} state:`, error)
     }
   })
+}
+
+export const rememberMainWindowState = (
+  window: BrowserWindow,
+  initiallyMaximized: boolean
+): void => {
+  rememberWindowState('main window', window, initiallyMaximized, (state) => state)
+}
+
+export const rememberVideoWindowState = (
+  window: BrowserWindow,
+  initiallyMaximized: boolean
+): void => {
+  rememberWindowState('video window', window, initiallyMaximized, (video) => ({ video }))
 }

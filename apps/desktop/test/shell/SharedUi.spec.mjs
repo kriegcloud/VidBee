@@ -384,6 +384,54 @@ it('leaves the focus alone when a context menu was opened while nothing had it',
   expect(document.activeElement).toBe(document.body)
 })
 
+it('chooses no entry with the release of the press that opened a context menu', async () => {
+  // Linux and macOS open it while the button is down, and it can lie under the pointer.
+  const onSelect = vi.fn()
+  await render(
+    h(
+      ContextMenu,
+      { modal: false },
+      h(ContextMenuTrigger, null, 'Row'),
+      h(ContextMenuContent, null, h(ContextMenuItem, { onSelect }, 'Move'))
+    )
+  )
+  const pointer = async (type, clientX, clientY) => {
+    await act(async () =>
+      menuItem('Move').dispatchEvent(
+        new PointerEvent(type, { bubbles: true, button: 2, cancelable: true, clientX, clientY })
+      )
+    )
+    await settle()
+  }
+  const open = async () => {
+    await act(async () =>
+      slot('context-menu-trigger').dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+      )
+    )
+    await settle()
+  }
+  await open()
+  await pointer('pointerup', 100, 100)
+  expect(menuItem('Move')).toBeTruthy()
+  // A hand is not quite still during a click.
+  await pointer('pointermove', 101, 100)
+  await pointer('pointermove', 104, 103)
+  await pointer('pointerup', 104, 103)
+  expect(onSelect).not.toHaveBeenCalled()
+  await click(menuItem('Move'))
+  expect(onSelect).toHaveBeenCalledTimes(1)
+
+  // Held and drawn onto an entry, the release chooses it. What the last menu saw does not count.
+  await open()
+  await pointer('pointerup', 140, 130)
+  expect(onSelect).toHaveBeenCalledTimes(1)
+  await pointer('pointermove', 100, 100)
+  await pointer('pointermove', 112, 109)
+  await pointer('pointerup', 112, 109)
+  expect(onSelect).toHaveBeenCalledTimes(2)
+})
+
 it('gives the focus back to the button of a menu that opened nothing', async () => {
   await render(h(MenuPage, { kind: 'dialog' }))
   await openMenu()

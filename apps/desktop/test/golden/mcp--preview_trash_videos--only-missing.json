@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "None of these files exist any more."
+      }
+    ],
+    "isError": true
+  }
+}

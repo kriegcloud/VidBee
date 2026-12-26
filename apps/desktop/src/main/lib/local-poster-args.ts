@@ -25,14 +25,29 @@ export const isVideoSource = (filePath: string): boolean =>
   VIDEO_EXTENSIONS.has(path.extname(filePath).toLowerCase())
 
 /**
+ * The small posters keep their recorded filter. A wider still gets square pixels, because a page
+ * ignores the pixel shape a JPEG carries and would show DVD material too narrow.
+ */
+const scaleFilter = (width: number): string =>
+  width === POSTER_WIDTH
+    ? `scale='min(${width},iw)':-2`
+    : `scale='trunc(min(${width},iw*sar)/2)*2':'round(ow/dar/2)*2',setsar=1`
+
+/**
  * ffmpeg arguments that write one downscaled JPEG. Videos seek first so the
  * poster is not the black frame many encodes open on.
  *
  * @param source Media file on disk.
  * @param target Where to write the JPEG.
  * @param seekSeconds Offset to grab the frame at; 0 takes the first frame.
+ * @param width Longest width of the JPEG; a smaller source is not enlarged.
  */
-export const buildPosterArgs = (source: string, target: string, seekSeconds = 0): string[] => [
+export const buildPosterArgs = (
+  source: string,
+  target: string,
+  seekSeconds = 0,
+  width = POSTER_WIDTH
+): string[] => [
   '-hide_banner',
   '-loglevel',
   'error',
@@ -43,7 +58,7 @@ export const buildPosterArgs = (source: string, target: string, seekSeconds = 0)
   '-frames:v',
   '1',
   '-vf',
-  `scale='min(${POSTER_WIDTH},iw)':-2`,
+  scaleFilter(width),
   '-f',
   'image2',
   target
@@ -112,6 +127,10 @@ export interface PosterSource {
   readonly key: string
   /** Media file to render from. */
   readonly path: string
+  /** Offsets to try instead of the plan for the file's extension. */
+  readonly seeks?: readonly number[]
+  /** Width of the JPEG when it is not the usual one. */
+  readonly width?: number
 }
 
 /**
@@ -141,5 +160,28 @@ export const resolvePosterSource = async (
     return { key: posterSourceKey(candidate, info), path: candidate }
   } catch {
     return null
+  }
+}
+
+/**
+ * What to render for a wider still of one video. The caller says that the file is a video, so its
+ * extension does not matter. The width is part of the key, which leaves the small posters alone.
+ *
+ * @param filePath Video to take the still from.
+ * @param width Longest width of the still.
+ */
+export const resolveVideoStill = async (
+  filePath: string,
+  width: number
+): Promise<PosterSource | null> => {
+  const info = await fsPromises.stat(filePath).catch(() => null)
+  if (!(info?.isFile() && info.size > 0)) {
+    return null
+  }
+  return {
+    key: `${posterSourceKey(filePath, info)}-${width}`,
+    path: filePath,
+    seeks: [VIDEO_SEEK_SECONDS, 0],
+    width
   }
 }

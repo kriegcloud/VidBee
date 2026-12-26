@@ -9,9 +9,10 @@ const TARGET = 0.9
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Only names that the poster cache gives. Downloaded thumbnails share the folder and must stay. */
-const OWN_NAME = /^(?:poster-[0-9a-f]{40}\.jpg|tile-(?:480|800)-[0-9a-f]{40}\.(?:jpg|png))$/
+const OWN_NAME =
+  /^(?:poster-[0-9a-f]{40}(?:-\d+)?\.jpg|tile-(?:480|800)-[0-9a-f]{40}\.(?:jpg|png))$/
 /** The same names while a picture is written. A quit or crash leaves such a file behind. */
-const OWN_UNFINISHED = /^(?:poster|tile-(?:480|800))-[0-9a-f]{40}\.(?:jpg|png)\.\d+\.tmp$/
+const OWN_UNFINISHED = /^(?:poster|tile-(?:480|800))-[0-9a-f]{40}(?:-\d+)?\.(?:jpg|png)\.\d+\.tmp$/
 
 /**
  * Keeps the pictures that the poster cache made below a size. The one that was not used for longest

@@ -61,6 +61,7 @@ import {
   TranscriptCapabilityRpcs
 } from '../../src/shared/Desktop.rpc.js'
 import { DownloadGroupsRpcs } from '../../src/shared/DownloadGroups.rpc.js'
+import { LocalVideosRpcs } from '../../src/shared/LocalVideos.rpc.js'
 import { DesktopLogSink } from '../../src/shared/logging/DesktopLog.service.js'
 import { DesktopLoggerLive } from '../../src/shared/logging/DesktopLogger.layer.js'
 import { PartyFailure } from '../../src/shared/Parties.model.js'
@@ -102,12 +103,13 @@ const feed = {
 }
 const cloudModels = { defaultModelId: 'fixture', models: [] }
 const mounts = {
-  parties: Layer.merge(
+  parties: Layer.mergeAll(
     partyHandlers,
     downloadGroupHandlers({
       resume: () => Effect.succeed(0),
       recovery: () => Effect.succeed({ checking: false, files: [], requests: [] })
-    })
+    }),
+    strictHandlers(LocalVideosRpcs)
   ),
   subscriptions: () =>
     strictHandlers(SubscriptionRpcs, {
@@ -488,7 +490,8 @@ it.effect(
           [
             ...DesktopTranscriptRpcs.requests.keys(),
             ...PartyRpcs.requests.keys(),
-            ...DownloadGroupsRpcs.requests.keys()
+            ...DownloadGroupsRpcs.requests.keys(),
+            ...LocalVideosRpcs.requests.keys()
           ].sort()
         )
         const missing = yield* Effect.exit(

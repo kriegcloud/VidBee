@@ -1,0 +1,34 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "trashed": [],
+              "failed": [
+                {
+                  "path": "<run>/userdata/golden-videos/First clip.mp4",
+                  "reason": "changed"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "trashed": [],
+        "failed": [
+          {
+            "path": "<run>/userdata/golden-videos/First clip.mp4",
+            "reason": "changed"
+          }
+        ]
+      }
+    }
+  }
+}

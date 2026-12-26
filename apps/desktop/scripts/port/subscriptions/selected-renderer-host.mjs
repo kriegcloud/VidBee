@@ -497,6 +497,10 @@ export function cutoverExpectation(name, baseline) {
     entry[1][0] === action && entry[1][1] !== 'subscriptions:updated'
   const subscribe = oldTrace.filter((entry) => chrome(entry, 'on')).slice(0, 8)
   const unsubscribe = oldTrace.filter((entry) => chrome(entry, 'off')).slice(0, 8)
+  // Since 2026-12-26 a video window can ask the main window for a transcript.
+  const showTranscript = 'videos:show-transcript'
+  subscribe.splice(2, 0, retained(['on', showTranscript]))
+  unsubscribe.splice(2, 0, retained(['off', showTranscript, true]))
   const replay = [...subscribe, ...unsubscribe, ...subscribe]
   const [list] = oldTrace
   const failures = oldTrace

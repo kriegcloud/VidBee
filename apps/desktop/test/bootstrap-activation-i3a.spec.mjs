@@ -3470,10 +3470,18 @@ for (const mode of ['normal', 'deferred', 'unresponsive', 'unavailable']) {
             app.emit('will-quit')
           }
         }
+        const videoWindow = new EventEmitter()
+        let videoWindowsClosed = 0
+        videoWindow.isDestroyed = () => false
+        videoWindow.close = () => {
+          videoWindowsClosed += 1
+          videoWindow.emit('closed')
+        }
         const bindings = {
           app,
           isRendererUnresponsive: mode === 'unresponsive',
           mainWindow: {},
+          videoWindows: { windows: () => [videoWindow] },
           isRendererUnavailable: () => mode === 'unavailable',
           deferAppQuitIfNeeded: () => {
             calls.push('confirmation')
@@ -3519,6 +3527,8 @@ for (const mode of ['normal', 'deferred', 'unresponsive', 'unavailable']) {
           expect(calls.filter((entry) => entry === 'allow')).toHaveLength(1)
           release()
           await f.quit.prepareAppQuit()
+          // A main window that failed is left out, the video windows still close.
+          expect(videoWindowsClosed).toBe(revision === undefined ? 1 : 0)
           await new Promise((resolve) => setImmediate(resolve))
           expect(calls.slice(-8)).toEqual([
             'kernel-stop',
@@ -4061,20 +4071,26 @@ for (const teardown of ['direct', 'main-quit']) {
               calls.push('will-quit-returned')
             }
           }
-          const mainWindow = new EventEmitter()
-          mainWindow.isDestroyed = () => false
-          let windowClosed = false
-          mainWindow.close = () => {
-            // The page saves what was typed while it closes, so the services must still run.
-            expect(calls).not.toContain('foundation-close')
-            windowClosed = true
-            mainWindow.emit('closed')
+          const closed = []
+          const openWindow = (name) => {
+            const window = new EventEmitter()
+            window.isDestroyed = () => false
+            window.close = () => {
+              // The page saves what was typed while it closes, so the services must still run.
+              expect(calls).not.toContain('foundation-close')
+              closed.push(name)
+              window.emit('closed')
+            }
+            return window
           }
+          const mainWindow = openWindow('main')
+          const videoWindow = openWindow('video')
           const bindings = {
             app,
             ...f.quit,
             isRendererUnresponsive: false,
             mainWindow,
+            videoWindows: { windows: () => [videoWindow] },
             isRendererUnavailable: () => false,
             deferAppQuitIfNeeded: () => false,
             stopYtDlpKernelService: () => calls.push('kernel-stop'),
@@ -4110,7 +4126,7 @@ for (const teardown of ['direct', 'main-quit']) {
           expect(calls).not.toContain('http-close')
           foundation.resolve()
           await preparation
-          expect(windowClosed).toBe(revision === undefined)
+          expect(closed).toEqual(revision === undefined ? ['main', 'video'] : [])
           expect(f.quit.isAppQuitPrepared()).toBe(true)
           expect(calls).toContain('will-quit-returned')
           expect(calls).toContain('mcp-stop')
