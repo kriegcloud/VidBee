@@ -287,7 +287,8 @@ div:has(> .party-page) {
 .party-parts :is(a, button):focus-visible {
   text-decoration-color: currentcolor;
 }
-.party-gaps {
+.party-gaps,
+.party-start-failures {
   display: grid;
   gap: 0.5rem;
   margin-block-end: 0.875rem;

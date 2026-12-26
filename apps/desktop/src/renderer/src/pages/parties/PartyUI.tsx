@@ -74,6 +74,8 @@ export function guardFocus(region: HTMLElement | null) {
   }
   const page = region.ownerDocument
   let place: FocusPlace | undefined
+  /** The control of an open dialog or menu that had the focus last. */
+  let above: HTMLElement | undefined
   let frame = 0
   let missingSince: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -81,6 +83,7 @@ export function guardFocus(region: HTMLElement | null) {
   const controls = () => Array.from(region.querySelectorAll<HTMLElement>(focusable))
   const forget = () => {
     place = undefined
+    above = undefined
     missingSince = undefined
     clearTimeout(timer)
   }
@@ -192,7 +195,9 @@ export function guardFocus(region: HTMLElement | null) {
     }
     if (region.contains(target)) {
       remember(target)
-    } else if (!isCovered()) {
+    } else if (isCovered()) {
+      above = target
+    } else {
       forget()
     }
   }
@@ -223,8 +228,9 @@ export function guardFocus(region: HTMLElement | null) {
     if (!(place && isLost()) || (place.control.isConnected && !isUsable(place.control))) {
       return
     }
-    // A closed dialog leaves the focus nowhere. The next Tab must not start at the top of the window.
-    if (region.contains(place.control) && !isCovered()) {
+    // A removed dialog leaves the focus nowhere, and the next Tab must not start at the top of the window. In all other
+    // cases the focus can be on its way to another control, because the page may change while a control loses it.
+    if (above && !above.isConnected && region.contains(place.control) && !isCovered()) {
       move(place.control)
     } else {
       schedule()

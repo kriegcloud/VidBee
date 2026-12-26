@@ -326,7 +326,7 @@ it.live('ends the progress message on an error, a collection and a profile', () 
         en.parties.error_unavailable,
         expect.objectContaining({
           id: 'progress',
-          description: `${m.unconfirmed.replace('{{count}}', '1')}\n${post}`
+          description: `Northline\n${m.unconfirmed.replace('{{count}}', '1')}\n${post}`
         })
       )
     )
@@ -345,7 +345,9 @@ it.live('ends the progress message on an error, a collection and a profile', () 
         })
       )
     }
-    expect(fixture.toast.dismiss).not.toHaveBeenCalled()
+    // Only the first answer about the link that was pasted twice went away.
+    expect(fixture.toast.dismiss).toHaveBeenCalledOnce()
+    fixture.toast.dismiss.mockClear()
     skip(profile, 'profile')
     paste(profile)
     await wait(() => expect(fixture.toast.dismiss).toHaveBeenCalledExactlyOnceWith('progress'))
@@ -435,7 +437,7 @@ it.live('a cancelled paste names the links that may still run', () =>
         expect.objectContaining({
           id: 'progress',
           action: undefined,
-          description: `${m.unconfirmed.replace('{{count}}', '1')}\n${post}`
+          description: `Northline\n${m.unconfirmed.replace('{{count}}', '1')}\n${post}`
         })
       )
     )
@@ -460,6 +462,8 @@ it.live('says when what a cancelled paste did could not be taken back', () =>
       })
     )
     expect(fixture.toast.success).not.toHaveBeenCalled()
+    // The new download stops all the same.
+    expect(fixture.download.cancelDownload).toHaveBeenCalledExactlyOnceWith('one')
   })
 )
 
@@ -487,6 +491,48 @@ it.live('tells as soon as a download that the paste started fails', () =>
     await wait(() => expect(fixture.toast.success).toHaveBeenLastCalledWith(m.undone))
     store.set(downloadRecordsAtom, failed('one', 'two', 'three'))
     expect(fixture.toast.error).toHaveBeenCalledTimes(2)
+  })
+)
+
+it.live('gives the reason of a failed download, or says that the reasons differ', () =>
+  screen(createElement(Page), async (store) => {
+    const broken = (errors) =>
+      new Map(
+        errors.map((error, id) => [
+          `history:${id}`,
+          { id: `${id}`, url: talk, status: 'error', error }
+        ])
+      )
+    const reason = () => fixture.toast.error.mock.lastCall[1].description
+    fixture.client['Parties.AddLinks'].mockResolvedValue(added(['0', '1', '2']))
+    paste([talk, post].join('\n'))
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    const full = 'OSError: [Errno 28] No space left on device'
+    store.set(downloadRecordsAtom, broken([full]))
+    expect(reason()).toBe(en.downloadNotice.reason['disk-full'])
+    store.set(downloadRecordsAtom, broken([full, full]))
+    expect(reason()).toBe(en.downloadNotice.reason['disk-full'])
+    store.set(downloadRecordsAtom, broken([full, full, 'Private']))
+    expect(reason()).toBe(en.downloadNotice.different)
+  })
+)
+
+it.live('takes back what an earlier paste said about the same links', () =>
+  screen(createElement(Page), async () => {
+    const answer = fixture.client['Parties.AddLinks']
+    fixture.toast.error.mockReturnValueOnce('first').mockReturnValueOnce('second')
+    answer.mockRejectedValueOnce({ code: 'unavailable' })
+    paste(`${talk}\n${post}`)
+    await wait(() => expect(fixture.toast.error).toHaveBeenCalledTimes(1))
+    // One of the two links says nothing about the other.
+    answer.mockRejectedValueOnce({ code: 'unavailable' })
+    paste(post)
+    await wait(() => expect(fixture.toast.error).toHaveBeenCalledTimes(2))
+    expect(fixture.toast.dismiss).not.toHaveBeenCalled()
+    answer.mockResolvedValueOnce(added(['one', 'two']))
+    paste(`${talk}\n${post}`)
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.toast.dismiss.mock.calls).toEqual([['first'], ['second']])
   })
 )
 
@@ -593,7 +639,7 @@ it.live('sends many pasted links in bounded requests and keeps what a failure le
       ['Links not started: 21.', [`${long.slice(0, 100)}…`, urls[100], urls[101], '…']],
       [
         en.parties.error_folder,
-        [m.unconfirmed.replace('{{count}}', '50'), ...urls.slice(50, 53), '…']
+        ['Northline', m.unconfirmed.replace('{{count}}', '50'), ...urls.slice(50, 53), '…']
       ]
     ])
   })
@@ -609,7 +655,10 @@ it.live('calls no link unconfirmed when the library cannot be reached at all', (
         m.failedMany.replace('{{count}}', '2'),
         expect.objectContaining({ description: `${talk}\n${post}` })
       ],
-      [en.parties.error_unavailable, { id: 'progress', action: undefined }]
+      [
+        en.parties.error_unavailable,
+        { id: 'progress', action: undefined, description: 'Northline' }
+      ]
     ])
   })
 )

@@ -1784,6 +1784,8 @@ it.effect(
     yield* db.exec('DROP TABLE account_gap')
     yield* db.exec('DROP TABLE forgotten_file')
     yield* db.exec('DROP INDEX occurrence_gone')
+    yield* db.exec('DROP TABLE correction_name')
+    yield* db.exec('DROP TABLE correction_post')
     yield* db.exec('ALTER TABLE library DROP COLUMN unattributed')
     yield* db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
     yield* db.exec('PRAGMA user_version=14')
@@ -1924,6 +1926,11 @@ it.effect(
     yield* replay
     yield* replay
     const { former, live } = yield* profiles
+    // The new link cannot be undone here, so the party says that Undo means the change before it.
+    expect((yield* directory.get(band)).undoes).toMatchObject({
+      action: 'retire',
+      site: 'instagram'
+    })
     expect(former).toMatchObject({ accountId: igId, files: 3, posts: 2 })
     expect(live).toMatchObject({ files: 0, posts: 0 })
     expect((yield* directory.get(band)).items).toBe(items)
@@ -1940,13 +1947,13 @@ it.effect(
     yield* evidence.ingest([
       { source: { ...source, post: 'fresh', taskId: 'fresh', path }, stamp: stamp(path) }
     ])
-    // The same download can add a file later. The former account does not have that one.
+    // A download of the former account can end later. Its post stays with that account, so the file does not move.
     const added = join(root, 'added.jpg')
     writeFileSync(added, 'added')
     yield* evidence.ingest([{ source: { ...source, path: added }, stamp: stamp(added) }])
     const next = yield* profiles
     expect(next.former).toEqual(former)
-    expect(next.live).toMatchObject({ files: 2, posts: 1 })
+    expect(next.live).toMatchObject({ files: 1, posts: 1 })
   })
 )
 
@@ -1977,6 +1984,45 @@ it.effect(
     expect((yield* directory.get(band)).uncertain).toBe(0)
     yield* change(app, { partyId: band, action: 'retire', accountId: igId })
     expect((yield* profiles).former).toMatchObject({ accountId: igId, files: 3 })
+  })
+)
+
+it.effect(
+  'gives a name and its posts back when taking the former account back is undone',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, posts, profiles } = yield* reusedName()
+    const { db, directory, evidence } = app
+    yield* evidence.importInventory([], [{ ...posts[0], post: 'later', expected: 1 }])
+    const { former, live } = yield* profiles
+    const undoLast = Effect.gen(function* () {
+      const { undoId } = yield* directory.get(band)
+      yield* change(app, { partyId: band, action: 'undo', undoId })
+    })
+    const others = db.rows(
+      S.Struct({ id: S.String, standing: S.String, version: S.Int, posts: S.String }),
+      `SELECT a.id,a.standing,a.version,(SELECT json_group_array(post) FROM mapped_post WHERE observed_id=a.id) posts
+      FROM account a WHERE a.id<>? ORDER BY a.id`,
+      igId
+    )
+    yield* change(app, { partyId: band, action: 'unlink', accountId: live.accountId })
+    const before = yield* others
+    const restore = { partyId: band, action: 'restore', accountId: igId }
+    yield* change(app, restore)
+    expect(yield* others).not.toEqual(before)
+    yield* undoLast
+    expect(yield* others).toEqual(before)
+    // The name is as free as before, so the unlinked account can also come back.
+    yield* undoLast
+    expect(yield* profiles).toMatchObject({
+      former: { accountId: igId, files: former.files, posts: former.posts },
+      live: { accountId: live.accountId, files: 0, posts: 1 }
+    })
+    // A later change of the other account must not be undone by accident.
+    yield* change(app, { partyId: band, action: 'unlink', accountId: live.accountId })
+    yield* change(app, restore)
+    yield* db.exec('UPDATE account SET version=version+1 WHERE id=?', live.accountId)
+    const { undoId } = yield* directory.get(band)
+    yield* checkFailure(directory.preview(1, { partyId: band, action: 'undo', undoId }), 'conflict')
   })
 )
 

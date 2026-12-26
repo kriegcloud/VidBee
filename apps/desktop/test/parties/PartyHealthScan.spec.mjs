@@ -211,6 +211,8 @@ it.effect(
       yield* app.db.exec('DROP TABLE account_gap')
       yield* app.db.exec('DROP TABLE forgotten_file')
       yield* app.db.exec('DROP INDEX occurrence_gone')
+      yield* app.db.exec('DROP TABLE correction_name')
+      yield* app.db.exec('DROP TABLE correction_post')
       yield* app.db.exec('ALTER TABLE library DROP COLUMN unattributed')
       yield* app.db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
       yield* app.db.exec('DROP TABLE party_item')

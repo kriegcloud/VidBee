@@ -15,6 +15,7 @@ vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
   ipcEvents: { on: vi.fn(), removeListener: vi.fn() }
 }))
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
+  bindPartyDocument: () => () => undefined,
   partyClient: async () => fixture.client
 }))
 vi.mock('@tanstack/react-router', () => ({

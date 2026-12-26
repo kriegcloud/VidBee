@@ -19,6 +19,7 @@ import * as S from 'effect/Schema'
 import { vi } from 'vitest'
 import {
   assetKey,
+  assetRoutes,
   goneAccountFolder,
   goneTaskFolder,
   makeFileMover,
@@ -74,7 +75,8 @@ const fixture = async (check) => {
         root,
         async () => pick,
         () => ({ input }),
-        relocate
+        relocate,
+        () => join(root, 'general')
       )
     await check({ root, db, directory, file, target, make })
   } finally {
@@ -138,7 +140,8 @@ it('follows a selected file through verification but never to other content', ()
       root,
       pick,
       () => ({ input }),
-      async () => {}
+      async () => {},
+      () => join(root, 'general')
     )
     const verified =
       (itemId, path = file) =>
@@ -294,7 +297,8 @@ it('names the folder when it takes no file, and the library for any other reason
       root,
       async () => directory,
       task,
-      async () => {}
+      async () => {},
+      () => join(root, 'general')
     )
     if (process.getuid?.() !== 0) {
       expect(await logged(owner.move(db, account, unverified))).toEqual({
@@ -816,6 +820,90 @@ describe('party folders', () => {
       expect(gone()).toBe(own)
       expect(goneAccountFolder(root, url, general)).toBe(own)
       expect(existsSync(own) || existsSync(folder)).toBe(false)
+    }))
+
+  it('does not create a chosen folder again whose drive is not connected', () =>
+    setup(async ({ root, db, general, folders, set, save, where }) => {
+      const media = makeMediaDestinations(
+        root,
+        async () => undefined,
+        () => undefined,
+        async () => {},
+        () => general
+      )
+      const drive = join(root, 'drive')
+      const own = join(drive, 'Northline')
+      const chosen = (directory) => Effect.provideService(PartyChosenPath, Option.some(directory))
+      const move = (directory, scope = { accountId: 'a' }) =>
+        media.move(db, { partyId: 'p', scope }, unverified).pipe(chosen(directory))
+      const choose = (rest, directory) =>
+        folders.change(db, { partyId: 'p', action: 'choose', ...rest }).pipe(chosen(directory))
+      const routes = () => readFileSync(join(root, 'party-destinations.json'), 'utf8')
+      const file = join(general, 'post.mp4')
+      await save('post', file)
+      await run(db.advance())
+      await set(own)
+      rmSync(drive, { recursive: true })
+      const before = routes()
+      const items = { items: [{ id: 'post', version: 1 }] }
+      // The folder itself, one below it, one next to it on the same drive, and the drive.
+      for (const directory of [own, join(own, 'Posts'), join(drive, 'Southline'), drive]) {
+        for (const attempt of [
+          move(directory),
+          move(directory, items),
+          choose({ moveExisting: true }, directory),
+          choose({ moveExisting: false, accountId: 'a' }, directory)
+        ]) {
+          expect(await run(Effect.flip(attempt))).toMatchObject({ code: 'folder' })
+        }
+      }
+      expect(existsSync(drive)).toBe(false)
+      expect(readFileSync(file, 'utf8')).toBe('post')
+      expect(await where('post')).toBe(file)
+      expect(routes()).toBe(before)
+      // A drive that is there takes a new folder, and so does a place that no saved folder used.
+      mkdirSync(drive)
+      expect(await run(move(join(drive, 'Southline')))).toMatchObject({ moved: 2 })
+      expect(await run(move(join(root, 'elsewhere', 'new')))).toMatchObject({ moved: 2 })
+      // The general folder is always created again, with the folders of parties in it.
+      const inside = join(general, 'Northline')
+      await set(inside)
+      rmSync(general, { recursive: true })
+      expect(await run(move(inside))).toMatchObject({ moved: 2 })
+    }))
+
+  it('tells when the folder that a single file was moved to is gone', () =>
+    setup(async ({ root, general, folder, set, route }) => {
+      const page = 'https://www.instagram.com/p/moved/'
+      const task = { url: page, kind: input.kind }
+      const gone = () =>
+        goneTaskFolder(
+          root,
+          { taskId: 'moved', input: { ...task, options: route({}, page) } },
+          { general: () => general }
+        )
+      const lead = (directory) =>
+        Effect.runPromise(
+          saveRoutes(root, (saved) => ({
+            ...saved,
+            ...assetRoutes([{ input: task, directory }])
+          }))
+        )
+      const chosen = join(root, 'chosen')
+      mkdirSync(chosen)
+      await lead(chosen)
+      expect(gone()).toBeUndefined()
+      rmSync(chosen, { recursive: true })
+      expect(gone()).toBe(chosen)
+      expect(existsSync(chosen)).toBe(false)
+      // A download may create the subfolders of a folder that is there, also of one that the party had before.
+      for (const next of [folder, join(root, 'second')]) {
+        await set(next)
+        await lead(join(folder, 'Instagram', 'northline', 'Posts'))
+        expect(gone()).toBeUndefined()
+      }
+      rmSync(folder, { recursive: true })
+      expect(gone()).toBe(folder)
     }))
 
   it('lets a download create a party folder above or below the general one', () =>
@@ -1499,7 +1587,8 @@ describe('party folders', () => {
         root,
         async () => undefined,
         () => undefined,
-        async () => {}
+        async () => {},
+        () => join(root, 'general')
       )
       const move = (accountId, directory) =>
         run(
@@ -1731,7 +1820,8 @@ describe('party folders', () => {
         root,
         async () => next,
         (id) => tasks[id],
-        async () => {}
+        async () => {},
+        () => join(root, 'general')
       )
       // The second one is the file that the account has from the start.
       expect(await run(media.move(db, account, unverified))).toEqual({
@@ -1763,7 +1853,8 @@ describe('party folders', () => {
         root,
         async () => next,
         (id) => tasks[id],
-        async () => {}
+        async () => {},
+        () => join(root, 'general')
       )
       expect(await run(media.move(db, account, unverified))).toMatchObject({
         incomplete: 1
@@ -2003,7 +2094,8 @@ describe('party folders', () => {
         root,
         pick,
         () => undefined,
-        async () => {}
+        async () => {},
+        () => join(root, 'general')
       )
       const attempts = (accountId, partyId) => {
         const target = { partyId, accountId }

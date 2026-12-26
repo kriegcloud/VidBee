@@ -65,6 +65,7 @@ import {
 } from './parties/PartyQueries'
 import { partyProfileLinks } from './parties/PartyShortcuts.model'
 import { PartySocial } from './parties/PartySocial'
+import { PartyStartFailures } from './parties/PartyStartFailures'
 import {
   EmptyPartyView,
   guardFocus,
@@ -1163,6 +1164,7 @@ function PartyDetail({
               </button>
             ))}
           </nav>
+          <PartyStartFailures partyId={partyId} revision={index.revision} />
           <PartyGaps
             onCheckFiles={(gap) =>
               setHealthCheck({

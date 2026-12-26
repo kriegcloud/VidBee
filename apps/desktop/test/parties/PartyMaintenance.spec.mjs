@@ -226,7 +226,9 @@ const dialogs = Effect.fnUntraced(function* () {
   const relocate = async () => {}
   const task = () => undefined
   const { root, host } = yield* fixture((directory) => ({
-    destinations: makeMediaDestinations(directory, choose, task, relocate),
+    destinations: makeMediaDestinations(directory, choose, task, relocate, () =>
+      join(directory, 'general')
+    ),
     folders: makePartyFolders({
       root: directory,
       route: { general: () => join(directory, 'general') },

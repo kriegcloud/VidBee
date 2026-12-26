@@ -122,6 +122,7 @@ function AccountDialog({
   const [generation, setGeneration] = useState(0)
   const searchId = useId()
   const pasteId = useId()
+  const undoText = useId()
   const addressField = useRef<HTMLTextAreaElement>(null)
   const scope = JSON.stringify([partyId, generation])
   const linked = usePartyPages(scope, revision, async (cursor) => {
@@ -557,6 +558,7 @@ function AccountDialog({
                   )}
                   {membership.data?.party.undoId && (
                     <Button
+                      aria-describedby={undoText}
                       disabled={busy}
                       onClick={() => {
                         const undoId = membership.data?.party.undoId
@@ -569,6 +571,18 @@ function AccountDialog({
                     >
                       {t('partyAccounts.undo')}
                     </Button>
+                  )}
+                  {/* A later link of the same address cannot be undone here, so name the change. */}
+                  {membership.data?.party.undoes && (
+                    <span className="party-muted" id={undoText}>
+                      {`${t(actionLabels[membership.data.party.undoes.action])} · ${t(
+                        'partyAccounts.accountLabel',
+                        {
+                          account: membership.data.party.undoes.account,
+                          site: partySite(membership.data.party.undoes.site)
+                        }
+                      )}`}
+                    </span>
                   )}
                 </div>
               )}

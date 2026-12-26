@@ -109,7 +109,13 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
         return choice.canceled ? undefined : choice.filePath
       }
     ),
-    destinations: makeMediaDestinations(userData, chooseFolder, task, relocate),
+    destinations: makeMediaDestinations(
+      userData,
+      chooseFolder,
+      task,
+      relocate,
+      resolveDesktopDownloadDir
+    ),
     folders: {
       ...folders,
       refresh: (db) => {

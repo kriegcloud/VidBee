@@ -421,7 +421,7 @@ export const makeEvidence = (db: Store) => {
     return yield* createAccount(profile, "live");
   });
   // The next owner of a reused name gets the same replay. What the former account already has stays there only.
-  const mappedByFormer = (post: SourcePost, accountId: string) =>
+  const mappedByFormer = (post: Pick<SourcePost, "profile" | "listing" | "post">, accountId: string) =>
     db.number(
       `SELECT EXISTS(SELECT 1 FROM account a JOIN mapped_post m ON m.observed_id=a.id
         WHERE a.site=? AND a.handle=? AND a.standing='historical' AND m.listing=? AND m.post=?)
@@ -649,8 +649,10 @@ export const makeEvidence = (db: Store) => {
   });
   const record = Effect.fnUntraced(function* ({ source, stamp, digest, social: supplied }: ObservationInput) {
     const found = yield* observed(source.profile);
-    if (found === undefined || (yield* savedByFormer(source)) === 1) return;
+    if (found === undefined) return;
     const { account, ambiguous } = found;
+    // A download of the former account can also end after that account was retired.
+    if ((yield* savedByFormer(source)) === 1 || (yield* mappedByFormer(source, account.id)) === 1) return;
     // A recycled locator can still be routed to source review after its original
     // account was unlinked. Retain the observed identity and never infer a claim.
     const reviewer =

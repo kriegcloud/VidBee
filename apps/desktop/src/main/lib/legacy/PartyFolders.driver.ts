@@ -394,7 +394,7 @@ export function makePartyFolders(host: {
         if (!chosen) {
           return { folders: before, moved: 0, cancelled: true }
         }
-        yield* prepareFolder(chosen)
+        yield* prepareFolder(root, chosen, route.general())
         directory = resolve(chosen)
       }
       const moveExisting = input.action === 'choose' && input.moveExisting

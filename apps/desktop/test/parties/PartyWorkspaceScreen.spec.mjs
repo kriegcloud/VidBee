@@ -42,6 +42,7 @@ vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
   ipcEvents: { on: vi.fn(), removeListener: vi.fn() }
 }))
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
+  bindPartyDocument: () => () => undefined,
   partyClient: async () => fixture.client
 }))
 vi.mock('@tanstack/react-router', () => ({
@@ -71,7 +72,10 @@ vi.mock('../../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js
   TranscriptVideoJsPlayer: ({ onFailure, src }) =>
     createElement('video', { controls: true, onError: onFailure, src })
 }))
-vi.mock('../../src/renderer/src/store/downloads.js', () => ({ downloadRecordsAtom: null }))
+vi.mock('../../src/renderer/src/store/downloads.js', async () => ({
+  downloadRecordsAtom: null,
+  downloadsArrayAtom: (await import('jotai')).atom([])
+}))
 vi.mock('../../src/renderer/src/store/transcripts.js', () => ({ transcriptMapAtom: null }))
 
 const p = en.parties
@@ -1133,7 +1137,11 @@ it.live(
 it.live('describes the specific correction shown by the undo preview', () =>
   workspace('correction', async ({ client, render }) => {
     const a = en.partyAccounts
-    const owner = { ...(await client['Parties.Get']()), undoId: 'prior-transfer' }
+    const owner = {
+      ...(await client['Parties.Get']()),
+      undoId: 'prior-transfer',
+      undoes: { action: 'retire', site: 'instagram', account: 'publisher' }
+    }
     client['Parties.Get'] = async () => owner
     // The undo of a merge lists the merged account under each of its addresses.
     const warnings = vi.spyOn(console, 'error')
@@ -1161,6 +1169,11 @@ it.live('describes the specific correction shown by the undo preview', () =>
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
     await wait(() => expect(button(a.undo)?.disabled).toBe(false))
+    // The button takes back the last recorded change, which need not be the last thing done here.
+    const undoes = document.getElementById(button(a.undo).getAttribute('aria-describedby'))
+    expect(undoes.textContent.replaceAll(/[\u2068\u2069]/g, '')).toBe(
+      `${a.retire} · publisher on Instagram`
+    )
     button(a.undo).click()
     await wait(() => expect(find('.party-account-impact')).toBeTruthy())
     const preview = find('.party-account-impact').closest('section')
@@ -1314,6 +1327,24 @@ it.live('returns the lost focus to its control or the next one, never against a 
     show(['a', 'c'])
     await settle()
     expect(focused() === document.body).toBe(true)
+    // A tooltip can close while its control loses the focus. The control must not take it back.
+    const change = () => document.body.append(document.createElement('span'))
+    button('a').addEventListener('blur', change)
+    button('a').focus()
+    button('a').blur()
+    await settle()
+    expect(focused() === document.body).toBe(true)
+    // A browser has no focus for a moment between two controls. Here that moment is long enough to act in.
+    const announce = (event) =>
+      Object.defineProperty(event, 'relatedTarget', { value: button('c') })
+    button('a').focus()
+    globalThis.addEventListener('focusout', announce, { capture: true, once: true })
+    button('a').blur()
+    await Promise.resolve()
+    expect(focused() === document.body).toBe(true)
+    button('c').focus()
+    await settle()
+    expect(focused() === button('c')).toBe(true)
   })
 )
 

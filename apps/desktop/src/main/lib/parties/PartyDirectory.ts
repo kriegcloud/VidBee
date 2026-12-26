@@ -50,9 +50,14 @@ const partyQuery = `SELECT ${summaryColumns},
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=1) excluded,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND NOT ${showTile}) withheld,
   (SELECT count(*) FROM reference r WHERE r.party_id=p.id) AS "references",
-  (SELECT id FROM correction WHERE party_id=p.id ORDER BY revision DESC LIMIT 1) undoId
+  (SELECT id FROM correction WHERE party_id=p.id ORDER BY revision DESC LIMIT 1) undoId,
+  (SELECT json_object('action',k.action,'site',a.site,'account',a.handle) FROM correction k
+    JOIN account a ON a.id=k.source_id WHERE k.party_id=p.id ORDER BY k.revision DESC LIMIT 1) undoes
   FROM party p WHERE p.id=?`;
-const PartyRow = S.Struct(Struct.omit(M.Party.fields, ["gaps"]));
+const PartyRow = S.Struct({
+  ...Struct.omit(M.Party.fields, ["gaps", "undoes"]),
+  undoes: M.Party.fields.undoes.pipe(S.fromJsonString, S.NullOr),
+});
 const GapRow = S.Struct({ ...M.AccountGap.fields, listings: S.fromJsonString(M.AccountGap.fields.listings) });
 const CorrectionRow = S.Struct({
   id: S.String,
@@ -347,7 +352,13 @@ export const makeDirectory = ({
       change.id,
       change.target_id
     );
-    if (conflicts > 0) return yield* fail("conflict");
+    // An account that gave its name back must still be as that change left it.
+    const renamed = yield* db.number(
+      `SELECT count(*) n FROM correction_name n JOIN account a ON a.id=n.account_id
+      WHERE n.correction_id=? AND a.version<>n.version`,
+      change.id
+    );
+    if (conflicts + renamed > 0) return yield* fail("conflict");
     if (change.action === "retire" || change.action === "restore")
       yield* checkStanding(source, change.action === "retire" ? "live" : "historical");
     // All footprints admitted together share a revision and undo atomically.
@@ -570,16 +581,6 @@ export const makeDirectory = ({
   });
   const setStanding = Effect.fnUntraced(function* (id: string, standing: Account["standing"]) {
     yield* endCollection(id);
-    // One live account has a name. An unused one gives it back, together with the posts that were found under it.
-    const unused = standing === "live" ? yield* db.rows(TextId, namesakes, id, id, "live") : [];
-    for (const other of unused) {
-      yield* db.exec("UPDATE OR IGNORE mapped_post SET observed_id=? WHERE observed_id=?", id, other.id);
-      yield* db.exec(
-        "UPDATE account SET standing='historical',version=version+1 WHERE id=? OR canonical=?",
-        other.id,
-        other.id
-      );
-    }
     yield* db.exec("UPDATE account SET standing=?,version=version+1 WHERE id=? OR canonical=?", standing, id, id);
     yield* db.exec(
       `INSERT OR IGNORE INTO dirty_map SELECT m.id FROM account a
@@ -587,6 +588,51 @@ export const makeDirectory = ({
       WHERE a.id=? OR a.canonical=?`,
       id,
       id
+    );
+  });
+  // One live account has a name. An unused one gives it back, together with the posts that were found under it.
+  // The correction notes both, so that its undo can return them.
+  const takeName = Effect.fnUntraced(function* (id: string, correctionId: string) {
+    for (const other of yield* db.rows(TextId, namesakes, id, id, "live")) {
+      if (other.id === id) continue;
+      yield* db.exec(
+        `INSERT INTO correction_post(correction_id,mapped_id,before_id)
+        SELECT ?,m.id,m.observed_id FROM mapped_post m WHERE m.observed_id=? AND NOT EXISTS(
+          SELECT 1 FROM mapped_post own WHERE own.observed_id=? AND own.listing=m.listing AND own.post=m.post)`,
+        correctionId,
+        other.id,
+        id
+      );
+      yield* db.exec(
+        `UPDATE mapped_post SET observed_id=? WHERE observed_id=?
+        AND id IN (SELECT mapped_id FROM correction_post WHERE correction_id=?)`,
+        id,
+        other.id,
+        correctionId
+      );
+      yield* db.exec(
+        "UPDATE account SET standing='historical',version=version+1 WHERE id=? OR canonical=?",
+        other.id,
+        other.id
+      );
+      yield* db.exec(
+        "INSERT INTO correction_name(correction_id,account_id,version) SELECT ?,id,version FROM account WHERE id=?",
+        correctionId,
+        other.id
+      );
+    }
+  });
+  // The account is exactly as it was before, so an earlier change of it can be undone too.
+  const returnName = Effect.fnUntraced(function* (correctionId: string) {
+    yield* db.exec(
+      `UPDATE OR IGNORE mapped_post SET observed_id=c.before_id FROM correction_post c
+      WHERE c.correction_id=? AND c.mapped_id=mapped_post.id`,
+      correctionId
+    );
+    yield* db.exec(
+      `UPDATE account SET standing='live',version=version-1
+      WHERE coalesce(canonical,id) IN (SELECT account_id FROM correction_name WHERE correction_id=?)`,
+      correctionId
     );
   });
   const reverse = Effect.fnUntraced(function* (input: M.AccountDraft) {
@@ -628,9 +674,13 @@ export const makeDirectory = ({
         yield* db.exec("UPDATE account SET version=version+1 WHERE id=?", target.id);
       }
     }
-    if (change.action === "retire" || change.action === "restore")
-      yield* setStanding(source.id, change.action === "retire" ? "live" : "historical");
-    else yield* claim(source.id, change.old_owner);
+    if (change.action === "retire") {
+      yield* takeName(source.id, change.id);
+      yield* setStanding(source.id, "live");
+    } else if (change.action === "restore") {
+      yield* returnName(change.id);
+      yield* setStanding(source.id, "historical");
+    } else yield* claim(source.id, change.old_owner);
     yield* db.exec("DELETE FROM correction WHERE id=?", change.id);
     if (change.action === "split" && target !== null) yield* db.exec("DELETE FROM account WHERE id=?", target.id);
   });
@@ -701,6 +751,7 @@ export const makeDirectory = ({
       source.id,
       targetId
     );
+    if (input.action === "restore") yield* takeName(source.id, id);
     if (targetId !== null) {
       const ids = input.action === "split" ? (input.observationIds ?? []) : [];
       const where = ids.length > 0 ? ` AND id IN (${placeholders(ids)})` : "";

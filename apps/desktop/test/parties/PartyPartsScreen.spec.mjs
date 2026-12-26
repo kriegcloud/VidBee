@@ -19,6 +19,11 @@ import { expect, vi } from 'vitest'
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
 import { validatePartyLinkSearch } from '../../src/renderer/src/pages/parties/PartyShortcuts.model.js'
+import {
+  changeStartNotices,
+  clearStartFailures,
+  reportStartFailure
+} from '../../src/renderer/src/store/download-notices.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
 const fixture = vi.hoisted(() => {
@@ -47,6 +52,7 @@ vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
   ipcEvents: { on: vi.fn(), removeListener: vi.fn() }
 }))
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
+  bindPartyDocument: () => () => undefined,
   partyClient: async () => fixture.client
 }))
 vi.mock('../../src/renderer/src/components/download/DownloadDialog.js', () => ({
@@ -67,7 +73,10 @@ vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
 vi.mock('../../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js', () => ({
   TranscriptVideoJsPlayer: () => null
 }))
-vi.mock('../../src/renderer/src/store/downloads.js', () => ({ downloadRecordsAtom: null }))
+vi.mock('../../src/renderer/src/store/downloads.js', async () => ({
+  downloadRecordsAtom: null,
+  downloadsArrayAtom: (await import('jotai')).atom([])
+}))
 vi.mock('../../src/renderer/src/store/transcripts.js', () => ({ transcriptMapAtom: null }))
 
 const p = en.parties
@@ -789,6 +798,48 @@ it.live('names the unfinished account, checks only it, and is silent once it is 
     button(p.refresh).click()
     await wait(() => expect(find('.party-gaps')).toBeNull())
     expect(document.body.textContent).not.toContain('is not finished')
+  })
+)
+
+it.live('says on the page of a party which of its accounts have downloads that did not start', () =>
+  screen('stuck', {}, '/parties/stuck', async ({ client, party }) => {
+    const notice = () => find('[data-download-notice]')
+    const profile = (url, owner, accountId) => ({ url, owner, accountId })
+    client['Parties.ResolveAccounts'] = vi.fn(async ({ urls }) =>
+      urls.map((url) =>
+        url.endsWith('/northline_two')
+          ? profile(url, party, 'account-b')
+          : profile(url, { ...party, id: 'other' }, 'account-c')
+      )
+    )
+    const report = (name, owner) =>
+      reportStartFailure({ name, owner, message: 'The folder is gone' })
+    try {
+      await wait(() => expect(find('.party-heading')).toBeTruthy())
+      report('x:northline_two:media', '@northline_two')
+      report('x:someone:media', '@someone')
+      // A chat belongs to no profile that a party can hold.
+      report('onlyfans:chat/7:messages', 'a chat')
+      await wait(() => expect(notice()).toBeTruthy())
+      expect(all('[data-download-notice]')).toHaveLength(1)
+      expect(notice().textContent).toContain(
+        'Could not start the new downloads from @northline_two (X)'
+      )
+      expect(notice().textContent).toContain('The folder is gone')
+      expect(client['Parties.ResolveAccounts']).toHaveBeenLastCalledWith({
+        urls: ['https://x.com/northline_two', 'https://x.com/someone']
+      })
+      button(p.gapCheckAgain).click()
+      expect(fixture.queue.check).toHaveBeenCalledExactlyOnceWith('stuck', 'account-b')
+      // One check runs at a time.
+      fixture.setQueue({ partyId: 'stuck', phase: 'mapping', results: [] })
+      await wait(() => expect(button(p.gapCheckAgain).disabled).toBe(true))
+      // Home and the party share the notice, so its end reaches both.
+      clearStartFailures(['x:northline_two:media'])
+      await wait(() => expect(notice()).toBeNull())
+    } finally {
+      changeStartNotices(() => ({ failures: [], seen: 0 }))
+    }
   })
 )
 

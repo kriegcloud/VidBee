@@ -429,13 +429,14 @@ export const goneTaskFolder = (
   const accounts = Array.from(taskAccounts(context, host), ({ site, account }) =>
     accountFolder(saved, site, account)
   )
-  const parties = Object.entries(saved).flatMap(([key, folder]) =>
-    key.startsWith(partyKey('')) ? [folder] : []
-  )
-  const folder = holding(
-    [...parties, ...accounts].filter((own) => own !== undefined),
-    path
-  )
+  const named = (prefix: string) =>
+    Object.entries(saved).flatMap(([key, folder]) => (key.startsWith(prefix) ? [folder] : []))
+  const own = [...named(partyKey('')), ...accounts].filter((folder) => folder !== undefined)
+  // A moved file keeps an exact route for its next download. It can lead below a former folder of the
+  // party, where a missing subfolder is no sign of a missing drive.
+  const exact = saved[assetKey(context.input)]
+  const folder =
+    holding(own, path) ?? (exact === path ? (holding(named('former:'), path) ?? exact) : undefined)
   return folder !== undefined && isGone(folder, host.general()) ? folder : undefined
 }
 
@@ -472,12 +473,39 @@ const makeFolder = async (directory: string): Promise<void> => {
   })
 }
 
-/** Refuse a folder that cannot take a file before anything is saved. A missing folder is created. */
-export const prepareFolder = (directory: string) =>
-  Effect.tryPromise({
+/**
+ * Whether a new folder would take the place of a saved one that is gone. What is missing above it is
+ * created too, so a saved folder anywhere in there tells that the drive of both is not connected.
+ */
+const replacesGoneFolder = (saved: Routes, directory: string, general: string): boolean => {
+  if (!isGone(directory, general)) {
+    return false
+  }
+  let missing = directory
+  while (!existsSync(dirname(missing)) && dirname(missing) !== missing) {
+    missing = dirname(missing)
+  }
+  // The route of a linked account holds the ID of its party instead of a folder.
+  return Object.values(saved).some((folder) => isAbsolute(folder) && isInside(missing, folder))
+}
+
+/**
+ * Refuse a folder that cannot take a file before anything is saved. A missing folder is created,
+ * except on a drive that is not connected: the files would land unseen on the disk below it.
+ */
+export const prepareFolder = Effect.fnUntraced(function* (
+  root: string,
+  directory: string,
+  general: string
+) {
+  const saved = yield* readRoutes(root)
+  yield* Effect.tryPromise({
     try: async () => {
       if (!isAbsolute(directory)) {
         throw new Error('Not an absolute path')
+      }
+      if (replacesGoneFolder(saved, directory, general)) {
+        throw new Error('The drive of this folder is not connected')
       }
       await makeFolder(directory)
       if (!(await stat(directory)).isDirectory()) {
@@ -487,6 +515,7 @@ export const prepareFolder = (directory: string) =>
     },
     catch: () => PartyFailure.make({ code: 'folder' })
   })
+})
 
 async function fingerprint(path: string, stamp: string) {
   const handle = await openPhysicalFile(path)
@@ -923,7 +952,8 @@ export function makeMediaDestinations(
   root: string,
   choose: () => Promise<string | undefined>,
   task: Tasks,
-  relocate: (from: string, to: string) => Promise<void>
+  relocate: (from: string, to: string) => Promise<void>,
+  general: () => string
 ): NonNullable<PartyDesktop['destinations']> {
   const started = Date.now()
   const mover = makeFileMover(task, relocate)
@@ -954,7 +984,7 @@ export function makeMediaDestinations(
         return { moved: 0, cancelled: true }
       }
       const files = 'accountId' in scope ? yield* accountFiles(db, scope.accountId) : selected.files
-      yield* prepareFolder(directory)
+      yield* prepareFolder(root, directory, general())
       const leave = yield* leaveFolder(root, db, mover, partyId, keys, directory)
       const { moved, incomplete, left, committed, refused, placed } = yield* moveFiles(
         db,

@@ -961,7 +961,13 @@ const movingPorts = (f) => {
     }
   }
   const ports = {
-    destinations: makeMediaDestinations(f.root, async () => undefined, task, relocate),
+    destinations: makeMediaDestinations(
+      f.root,
+      async () => undefined,
+      task,
+      relocate,
+      () => f.root
+    ),
     folders: makePartyFolders({
       root: f.root,
       route: { general: () => f.root },

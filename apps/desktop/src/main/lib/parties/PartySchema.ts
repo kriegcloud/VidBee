@@ -866,7 +866,8 @@ export const sixteenthSchema: ReadonlyArray<string> = [
  * Let an appearance answer be replaced. An upsert overrides `OR IGNORE` inside its triggers, so the second mark for the
  * same item failed the whole change. The trigger now marks each item once and names the conflict rule itself. No other
  * trigger that marks items runs from the update of an upsert. Posts with several saved files are counted again, because
- * earlier versions counted each copy of a file.
+ * earlier versions counted each copy of a file. A former account that gets its name back also keeps note of the account
+ * and the posts it took over, so that undo returns them.
  *
  * **Example** (Check the terminal version of migration 17)
  * ```ts
@@ -881,5 +882,15 @@ export const seventeenthSchema: ReadonlyArray<string> = [
   `CREATE TRIGGER dirty_appearance_UPDATE UPDATE ON appearance BEGIN
     INSERT INTO dirty SELECT OLD.item_id UNION SELECT NEW.item_id ON CONFLICT DO NOTHING; END`,
   "INSERT OR IGNORE INTO dirty_map SELECT mapped_id FROM mapped_page WHERE saved>1",
+  `CREATE TABLE correction_name (
+    correction_id TEXT NOT NULL REFERENCES correction ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES account, version INTEGER NOT NULL,
+    PRIMARY KEY(correction_id,account_id)
+  ) STRICT`,
+  `CREATE TABLE correction_post (
+    correction_id TEXT NOT NULL REFERENCES correction ON DELETE CASCADE,
+    mapped_id TEXT NOT NULL REFERENCES mapped_post ON DELETE CASCADE,
+    before_id TEXT NOT NULL REFERENCES account, PRIMARY KEY(correction_id,mapped_id)
+  ) STRICT`,
   "PRAGMA user_version=17",
 ];

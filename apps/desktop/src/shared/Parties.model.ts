@@ -468,7 +468,7 @@ export type AccountGap = typeof AccountGap.Type;
 /**
  * Selected directory entry with counts for its library views. `uncertain` counts review rows, so one waiting
  * file can account for several. `gaps` is empty once every linked account is fully checked. The nullable undo ID
- * identifies an available account correction to reverse.
+ * identifies an available account correction to reverse, and `undoes` says what that correction was.
  *
  * **Example** (Render the selected party's review badges)
  *
@@ -486,6 +486,7 @@ export type AccountGap = typeof AccountGap.Type;
  *     excluded: 0,
  *     references: 1,
  *     undoId: null,
+ *     undoes: null,
  *     gaps: [],
  *   })
  *   return { mappedPosts: selected.mapped, sourcesToReview: selected.uncertain }
@@ -505,6 +506,13 @@ export const Party = S.Struct({
   excluded: Count,
   references: Count,
   undoId: S.NullOr(Id),
+  undoes: S.NullOr(
+    S.Struct({
+      action: LiteralKit(["link", "unlink", "transfer", "join", "split", "retire", "restore"]),
+      site: S.String,
+      account: S.String,
+    })
+  ).annotate({ description: "The account change that undoId takes back, and the account it changed." }),
   gaps: S.Array(AccountGap).annotate({
     description: "What is still incomplete for the linked accounts of this party.",
   }),

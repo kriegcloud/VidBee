@@ -1,8 +1,12 @@
 import { useNavigate } from '@tanstack/react-router'
+import { failureCause, failureLine } from '@vidbee/downloader-core/DownloadFailure.model'
+import { resolveDownloadPlatform } from '@vidbee/ui/lib/download-platform'
 import { classifyDataTransfer } from '@vidbee/ui/lib/ingest'
 import { shouldIgnoreAddUrlShortcutTarget } from '@vidbee/ui/lib/use-add-url-shortcut'
+import * as A from 'effect/Array'
 import * as HashSet from 'effect/HashSet'
 import * as MutableHashSet from 'effect/MutableHashSet'
+import * as Option from 'effect/Option'
 import { useStore } from 'jotai'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,12 +34,32 @@ const takesText = (target: EventTarget | null): boolean =>
 const inFlight = MutableHashSet.empty<string>()
 const flightKey = (partyId: string, url: string) => JSON.stringify([partyId, url])
 
-/** Show the first links of a list, each on its own line. A signed address can fill the screen. */
+/** Messages about links that could not be added, until the same links are pasted again. */
+let warnings: readonly {
+  readonly id: number | string
+  readonly partyId: string
+  readonly urls: readonly string[]
+}[] = []
+
+/** A new answer for the same links takes the place of what an earlier paste said about them. */
+const settleWarnings = (partyId: string, urls: readonly string[]) => {
+  const settled = warnings.filter(
+    (warning) => warning.partyId === partyId && warning.urls.every((url) => urls.includes(url))
+  )
+  warnings = warnings.filter((warning) => !settled.includes(warning))
+  for (const { id } of settled) {
+    toast.dismiss(id)
+  }
+}
+
+/** A signed address or the output of a tool can fill the screen. */
+const shorten = (text: string): string => (text.length > 100 ? `${text.slice(0, 100)}…` : text)
+
+/** Show the first links of a list, each on its own line. */
 const firstLinks = (urls: readonly string[]): string =>
-  [
-    ...urls.slice(0, 3).map((url) => (url.length > 100 ? `${url.slice(0, 100)}…` : url)),
-    ...(urls.length > 3 ? ['…'] : [])
-  ].join('\n')
+  [...urls.slice(0, 3).map(shorten), ...(urls.length > 3 ? ['…'] : [])].join('\n')
+const toastAs = (kind: 'success' | 'error', message: string, options?: ExternalToast) =>
+  toast[kind](message, options)
 const linkList: ExternalToast = {
   duration: UNDO_DURATION,
   descriptionClassName: 'whitespace-pre-line [overflow-wrap:anywhere]'
@@ -64,20 +88,37 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     )
   }
 
-  /** Report how many of these downloads have failed, now and whenever another one does. */
-  const followFailures = (started: readonly string[], report: (count: number) => void) => {
+  /** Report which of these downloads have failed, now and whenever another one does. */
+  const followFailures = (
+    started: readonly string[],
+    report: (failed: readonly DownloadRecord[]) => void
+  ) => {
     let reported = 0
     const check = () => {
-      const failed = downloadsWith('error')
-      const count = started.filter((id) => HashSet.has(failed, id)).length
-      if (count > reported) {
-        reported = count
-        report(count)
+      const failed = [...store.get(downloadRecordsAtom).values()].filter(
+        ({ id, status }) => status === 'error' && started.includes(id)
+      )
+      if (failed.length > reported) {
+        reported = failed.length
+        report(failed)
       }
     }
     const stop = store.sub(downloadRecordsAtom, check)
     check()
     return stop
+  }
+
+  /** Why these downloads failed, in the words of Home. */
+  const failedReason = (failed: readonly DownloadRecord[]): string => {
+    const reasons = A.dedupe(
+      failed.map(({ error, url }) => {
+        const kind = Option.getOrNull(failureCause(error))?.kind
+        return kind && kind !== 'other'
+          ? t(`downloadNotice.reason.${kind}`, { site: resolveDownloadPlatform(url).label })
+          : shorten(failureLine(error ?? ''))
+      })
+    )
+    return reasons.length > 1 ? t('downloadNotice.different') : (reasons[0] ?? '')
   }
 
   const cancel = async (started: readonly string[]) => {
@@ -90,10 +131,20 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     }
   }
 
+  /** Unlink what a paste added. Its downloads stop also when that fails. */
+  const reverse = async (partyId: string, started: readonly string[], link: LinkOutcome) => {
+    try {
+      if (hasNewLinks([partyId], link)) {
+        await undoLink([partyId], link)
+      }
+    } finally {
+      await cancelStarted(started)
+    }
+  }
+
   const undo = async (partyId: string, started: readonly string[], outcome: LinkOutcome) => {
     try {
-      await undoLink([partyId], outcome)
-      await cancelStarted(started)
+      await reverse(partyId, started, outcome)
       toast.success(t('partyMedia.undone'))
     } catch (error) {
       logger.error('Failed to undo pasted party media:', error)
@@ -101,22 +152,21 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     }
   }
 
-  const unconfirmedLinks = (urls: readonly string[]): ExternalToast => ({
+  const unconfirmedLinks = (name: string, urls: readonly string[]): ExternalToast => ({
     ...linkList,
-    description: `${t('partyMedia.unconfirmed', { count: urls.length })}\n${firstLinks(urls)}`
+    description: [name, t('partyMedia.unconfirmed', { count: urls.length }), firstLinks(urls)].join(
+      '\n'
+    )
   })
 
   /** Remove everything that a cancelled paste did before it stopped. */
   const takeBack = async (
-    partyId: string,
+    { id: partyId, name }: { readonly id: string; readonly name: string },
     { started, unlinked, link, unconfirmed }: PasteOutcome,
     finish: (kind: 'success' | 'error', message: string, options?: ExternalToast) => void
   ) => {
     try {
-      if (hasNewLinks([partyId], link)) {
-        await undoLink([partyId], link)
-      }
-      await cancelStarted([...started, ...unlinked])
+      await reverse(partyId, [...started, ...unlinked], link)
     } catch (error) {
       logger.error('Failed to take back a cancelled paste:', error)
       finish('error', t(`parties.error_${failureCode(error)}`))
@@ -125,7 +175,7 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     if (link.failure && unconfirmed.length > 0) {
       // Some of these may still run, so "Cancelled" would be wrong.
       const code = failureCode(link.failure.reason)
-      finish('error', t(`parties.error_${code}`), unconfirmedLinks(unconfirmed))
+      finish('error', t(`parties.error_${code}`), unconfirmedLinks(name, unconfirmed))
     } else {
       finish('success', t('download.cancelled'))
     }
@@ -152,39 +202,41 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
       shown = true
       return toast[kind](message, { ...place, ...options })
     }
+    /** Say that these links were not added, until a later paste adds them. */
+    const warn = (links: readonly string[], id: number | string) => {
+      warnings = [...warnings, { id, partyId: target.id, urls: links }]
+    }
     const outcome = await addMediaLinks(target.id, urls, stopper.signal)
     if (stopper.signal.aborted) {
-      await takeBack(target.id, outcome, finish)
+      await takeBack(target, outcome, finish)
       return
     }
+    settleWarnings(target.id, urls)
     const { started, unlinked, link, skipped, unconfirmed } = outcome
     const skippedAs = (reason: (typeof skipped)[number]['reason']) =>
       skipped.filter((row) => row.reason === reason).map(({ url }) => url)
     for (const reason of ['failed', 'collection'] as const) {
       const links = skippedAs(reason)
       if (links.length > 1) {
-        toast.error(t(`partyMedia.${reason}Many`, { count: links.length }), {
-          ...linkList,
-          description: firstLinks(links)
-        })
+        warn(
+          links,
+          toast.error(t(`partyMedia.${reason}Many`, { count: links.length }), {
+            ...linkList,
+            description: firstLinks(links)
+          })
+        )
       } else if (links.length === 1) {
         const message = t(`partyMedia.${reason}`)
-        if (urls.length === 1) {
-          finish('error', message, { description: links[0] })
-        } else {
-          toast.error(message, { description: links[0] })
-        }
+        const show = urls.length === 1 ? finish : toastAs
+        warn(links, show('error', message, { description: links[0] }))
       }
     }
     const homeless = skippedAs('folder')
     if (homeless.length > 0) {
       const message = t('partyMedia.folder', { name: target.name })
       const options = { ...linkList, description: firstLinks(homeless) }
-      if (homeless.length === urls.length) {
-        finish('error', message, options)
-      } else {
-        toast.error(message, options)
-      }
+      const show = homeless.length === urls.length ? finish : toastAs
+      warn(homeless, show('error', message, options))
     }
     const { total, fresh, queued, finished } = countPaste(outcome)
     if (total > 0) {
@@ -220,8 +272,14 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
       const id = finish('success', message, options)
       if (fresh > 0) {
         // "Downloading" is wrong as soon as one fails, so the failure takes its place.
-        unfollow = followFailures(started, (count) =>
-          toast.error(t('partyMedia.startedFailed', { name, count }), { ...options, id })
+        unfollow = followFailures(started, (failed) =>
+          toast.error(t('partyMedia.startedFailed', { name, count: failed.length }), {
+            ...options,
+            description:
+              [failedReason(failed), description].filter(Boolean).join('\n') || undefined,
+            descriptionClassName: linkList.descriptionClassName,
+            id
+          })
         )
       }
     } else if (link.taskIds.length > 0) {
@@ -232,15 +290,16 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
       logger.error('Failed to add pasted links to a party:', reason)
       const message = t(`parties.error_${failureCode(reason)}`)
       if (unlinked.length > 0) {
-        finish('error', message, {
+        const id = finish('error', message, {
           duration: UNDO_DURATION,
           description: t('partyMedia.notLinked', { name: target.name }),
           action: { label: t('download.cancel'), onClick: () => void cancel(unlinked) }
         })
+        warn(urls, id)
       } else if (unconfirmed.length > 0) {
-        finish('error', message, unconfirmedLinks(unconfirmed))
+        warn(unconfirmed, finish('error', message, unconfirmedLinks(target.name, unconfirmed)))
       } else {
-        finish('error', message)
+        warn(urls, finish('error', message, { description: target.name }))
       }
     }
     if (!shown) {
