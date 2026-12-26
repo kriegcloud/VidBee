@@ -18,7 +18,12 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
 }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, values) => (values?.name ? `${key} ${values.name}` : key)
+    t: (key, values) =>
+      key === 'partyFaces.counts'
+        ? `${values.faces} faces ${values.files} files`
+        : values?.name
+          ? `${key} ${values.name}`
+          : key
   })
 }))
 vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
@@ -95,6 +100,7 @@ const scenario = (report, props, test) =>
         completed: 5,
         failed: 0,
         total: 7,
+        totalFiles: 6,
         rows,
         revision: 9,
         error: null,
@@ -397,4 +403,133 @@ it.live('starts a person with selected unnamed references without confirming fil
       await wait(() => expect(get('choose-references').checked).toBe(false))
     }
   )
+)
+
+const mixed = Array.from({ length: 12 }, (_, index) =>
+  face(`mixed-${index}`, { itemId: index === 0 ? 'solo' : 'shared' })
+)
+const escapeDialog = () =>
+  document.activeElement.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+  )
+
+it.live('trims a group by detection, resets it, and never assigns an emptied draft', () =>
+  scenario({ rows: mixed, total: 12, totalFiles: 2 }, {}, async ({ edits }) => {
+    await click('queue-groups', page)
+    await click('exclude', page)
+    await wait(() => expect(get('included').textContent).toContain('11 faces 1 files'))
+    await click('assign', page)
+    await wait(() => expect(get('person')).toBeTruthy())
+    escapeDialog()
+    await wait(() => expect(get('person')).toBeUndefined())
+    expect(edits()).toEqual([])
+    await click('reset', page)
+    await wait(() => expect(get('included').textContent).toContain('12 faces 2 files'))
+    await click('clear', page)
+    await wait(() => expect(get('assign').disabled).toBe(true))
+    await click('reset', page)
+    await click('exclude', page)
+    await click('assign', page)
+    await click('person', page)
+    await wait(() =>
+      expect(edits()).toEqual([
+        {
+          action: 'assign',
+          ids: mixed.slice(1).map((row) => row.id),
+          partyId: 'rei',
+          revision: 9
+        }
+      ])
+    )
+  })
+)
+
+it.live('keeps a 48-face selection fixed across pages and clears it across queues', () =>
+  scenario(
+    {
+      rows: Array.from({ length: 1308 }, (_, i) => face(String(i))),
+      total: 1308,
+      totalFiles: 1308
+    },
+    {},
+    async ({ edits }) => {
+      await click('queue-unassigned', page)
+      await click('select-loaded', page)
+      await wait(() => expect(get('counts').textContent).toContain('1308 faces 1308 files'))
+      document.querySelector('.party-page-footer button').click()
+      await wait(() => expect(all('tile')).toHaveLength(96))
+      expect(all('select').filter((box) => box.checked)).toHaveLength(48)
+      await click('ignore', page)
+      await wait(() =>
+        expect(edits()).toEqual([
+          { action: 'ignore', ids: Array.from({ length: 48 }, (_, i) => String(i)), revision: 9 }
+        ])
+      )
+      await click('queue-ignored', page)
+      await wait(() => expect(get('restore')?.disabled).toBe(true))
+      expect(get('assign')).toBeUndefined()
+      await click('select', page)
+      await click('restore', page)
+      await wait(() =>
+        expect(edits().at(-1)).toEqual({ action: 'restore', ids: ['0'], revision: 9 })
+      )
+    }
+  )
+)
+
+it.live('discards late queue results and distinguishes failure, retry, loading and empty', () =>
+  scenario({}, {}, async ({ faces, answer }) => {
+    let release
+    const pending = new Promise((resolve) => {
+      release = resolve
+    })
+    let failed = false
+    faces.mockImplementation(async (input) => {
+      if (input.queue === 'groups') {
+        return pending
+      }
+      if (!failed) {
+        failed = true
+        throw Object.assign(new Error('unavailable'), { code: 'unavailable' })
+      }
+      return { ...answer(input), rows: [], total: 0, totalFiles: 0 }
+    })
+    await click('queue-groups', page)
+    await wait(() => expect(document.body.textContent).toContain('parties.loading'))
+    expect(get('tile')).toBeUndefined()
+    await click('queue-suggestions', page)
+    await wait(() => expect(document.querySelector('[role="alert"] button')).toBeTruthy())
+    document.querySelector('[role="alert"] button').click()
+    await wait(() => expect(document.body.textContent).toContain('partyFaces.queueEmpty'))
+    release(answer({}))
+    await pending
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(get('tile')).toBeUndefined()
+    expect(get('queue-suggestions').getAttribute('aria-pressed')).toBe('true')
+  })
+)
+
+it.live('keeps source focus and selected evidence when checking person history', () =>
+  scenario({}, { partyId: 'rei', name: 'Rei' }, async ({ faces }) => {
+    for (const queue of ['confirmed', 'references', 'suggestions']) {
+      await click(`queue-${queue}`, page)
+      await wait(() =>
+        expect(faces).toHaveBeenCalledWith({
+          action: 'list',
+          queue,
+          partyId: 'rei',
+          offset: 0,
+          limit: 48
+        })
+      )
+    }
+    await click('select', page)
+    const source = get('tile')
+    source.focus()
+    source.click()
+    await wait(() => expect(document.querySelectorAll('[role="dialog"]').length).toBe(2))
+    escapeDialog()
+    await wait(() => expect(document.activeElement).toBe(source))
+    expect(get('select').checked).toBe(true)
+  })
 )

@@ -3390,7 +3390,7 @@
     "restore": "Restore",
     "done_ignore": "Faces ignored",
     "done_restore": "Faces restored",
-    "counts": "{{faces}} faces · {{files}} files",
+    "counts": "Faces: {{faces}} · Files: {{files}}",
     "loaded": "Loaded",
     "selected": "Selected",
     "remaining": "Included",
