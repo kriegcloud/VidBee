@@ -4,7 +4,7 @@
     "content": [
       {
         "type": "text",
-        "text": "Media task not found"
+        "text": "Media task not found. Read the ids with list_tasks."
       }
     ],
     "isError": true

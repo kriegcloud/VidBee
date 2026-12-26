@@ -8,6 +8,7 @@ import { Type } from 'typebox'
 import { z } from 'zod'
 import { agentTaskParameters } from '../../compatibility/shared/agent-task'
 import { createAgentCapabilityTools } from './agent-capability-tools'
+import { agentJson } from './agent-json'
 import { type AgentToolContext, defineAgentTool } from './agent-tools'
 
 const id = Type.String({ minLength: 1, maxLength: 200 })
@@ -20,7 +21,7 @@ export function createAgentManagementTools(context: AgentToolContext): AgentTool
   const host = () => import('./agent-management-host')
   /** Preserve structured evidence and let the common boundary enforce result budgets. */
   const result = (details: Record<string, unknown>) => ({
-    content: [{ type: 'text' as const, text: JSON.stringify(details) }],
+    content: [{ type: 'text' as const, text: agentJson(details) }],
     details
   })
   const creation: TaskCreationMetadata = {

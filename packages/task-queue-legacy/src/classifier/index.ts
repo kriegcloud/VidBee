@@ -1,7 +1,7 @@
 import { classifyWithDateParser, getRuleForCategory as getRuleKernel, parseRetryAfterWithDateParser } from '@vidbee/task-queue/classifier'
 import type { ClassifyInput } from '@vidbee/task-queue/Classifier.model'
 import type { ClassifiedError, ErrorCategory } from '../types.js'
-export { CLASSIFIER_RULES, sanitizeOutput } from '@vidbee/task-queue/classifier'
+export { CLASSIFIER_RULES, removeSignIns, sanitizeOutput } from '@vidbee/task-queue/classifier'
 export type { ClassifyInput }
 export function classify(input: ClassifyInput) {
   return classifyWithDateParser(input, Date.now(), Date.parse)

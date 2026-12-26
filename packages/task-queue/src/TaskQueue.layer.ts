@@ -1,6 +1,7 @@
 import * as A from "effect/Array";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
@@ -83,6 +84,8 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
   const starting = MutableHashMap.empty<string, { suspended: boolean; fiberId: number | undefined }>();
   const finished = MutableHashMap.empty<string, Deferred.Deferred<void>>();
   const pendingAdmissions = MutableHashMap.empty<string, Deferred.Deferred<void, QueueError>>();
+  // Tasks whose first save has not ended. Unlike `pendingAdmissions` it is set before the save starts.
+  const saving = MutableHashSet.empty<string>();
   const progressLastWrite = MutableHashMap.empty<string, number>();
   const progressDirty = MutableHashMap.empty<string, T.TaskProgress>();
   const pendingPause = MutableHashMap.empty<string, string>();
@@ -95,6 +98,7 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       finished: MutableHashMap.size(finished),
       starting: MutableHashMap.size(starting),
       pendingAdmissions: MutableHashMap.size(pendingAdmissions),
+      saving: MutableHashSet.size(saving),
       pendingPause: MutableHashMap.size(pendingPause),
       pendingCancel: MutableHashSet.size(pendingCancel),
       removing: MutableHashSet.size(removing),
@@ -509,6 +513,10 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       )
     );
   });
+  // A task that is still being saved gets in line at the end of `add`, so it can not start before it is saved.
+  const putInLine = Effect.fnUntraced(function* (id: string, priority: number): Effect.fn.Return<void> {
+    if (!MutableHashSet.has(saving, id)) yield* scheduler.ensureEnqueued(id, priority);
+  });
   const retryDue = Effect.fnUntraced(function* (id: string) {
     const task = yield* store.get(id);
     if (task?.status !== "retry-scheduled") return;
@@ -598,26 +606,33 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       createdAt: now,
       updatedAt: now,
     };
-    yield* store.insert(task);
-    const pending = yield* Deferred.make<void, QueueError>();
-    const write = yield* persist.insertTask(task).pipe(
-      Effect.tapError((error) => Deferred.fail(pending, error)),
-      Effect.tap(() => Deferred.succeed(pending, undefined)),
-      Effect.forkIn(scope, { startImmediately: true })
+    // The save goes on when the caller is interrupted, so the save itself clears its marks when it ends.
+    const write = yield* Effect.uninterruptible(
+      Effect.gen(function* () {
+        yield* store.insert(task);
+        MutableHashSet.add(saving, id);
+        const pending = yield* Deferred.make<void, QueueError>();
+        const fiber = yield* persist.insertTask(task).pipe(
+          Effect.onExit(
+            Effect.fnUntraced(function* (exit) {
+              MutableHashSet.remove(saving, id);
+              MutableHashMap.remove(pendingAdmissions, id);
+              if (Exit.isFailure(exit)) yield* store.remove(id);
+              yield* Deferred.done(pending, exit);
+            })
+          ),
+          Effect.forkIn(scope, { startImmediately: true })
+        );
+        if (MutableHashSet.has(saving, id)) MutableHashMap.set(pendingAdmissions, id, pending);
+        return fiber;
+      })
     );
-    MutableHashMap.set(pendingAdmissions, id, pending);
-    yield* Fiber.join(write).pipe(
-      Effect.catch(
-        Effect.fnUntraced(function* (error) {
-          yield* store.remove(id);
-          return yield* error;
-        })
-      ),
-      Effect.ensuring(Effect.sync(() => MutableHashMap.remove(pendingAdmissions, id)))
-    );
+    yield* Fiber.join(write);
     yield* bus.emit({ type: "transition", taskId: id, from: null, to: "queued", reason: null, attempt: 0, at: now });
     yield* bus.emit({ type: "snapshot-changed", taskId: id, task, at: now });
-    yield* scheduler.enqueue(id, task.priority);
+    // The task can be paused or cancelled while it is being saved.
+    const saved = yield* store.get(id);
+    if (saved?.status === "queued") yield* scheduler.enqueue(id, task.priority);
     yield* timing.turn("add.enqueued");
     return { id };
   });
@@ -743,7 +758,7 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       { trigger: "resume", reason: "resume" },
       next === undefined ? undefined : { ...task.input, options: next }
     );
-    yield* scheduler.enqueue(id, task.priority);
+    yield* putInLine(id, task.priority);
   });
   const reconcileQueue = Effect.gen(function* () {
     if (!started || reconcileBusy) return;
@@ -770,7 +785,7 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
         )
       );
       const queued = yield* store.list({ limit: 1000, status: "queued" });
-      for (const task of queued.tasks) yield* scheduler.ensureEnqueued(task.id, task.priority);
+      for (const task of queued.tasks) yield* putInLine(task.id, task.priority);
     }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
@@ -965,7 +980,7 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
         { trigger: task.status === "failed" ? "retry-manual" : "requeue", reason: "manual" },
         P.isTruthy(opts) && opts !== undefined ? { ...task.input, options: opts } : undefined
       );
-      yield* scheduler.enqueue(id, task.priority);
+      yield* putInLine(id, task.priority);
     }),
     setMaxConcurrency: scheduler.setMaxConcurrency,
     setMaxConcurrentDownloads: scheduler.setMaxConcurrentDownloads,

@@ -51,6 +51,13 @@ const AI_DELETE_ACTIONS: Record<string, ApprovalAction> = {
   delete_prompt: 'ai.delete_prompt'
 }
 
+/** AI actions that send a saved key or reach a provider, with the text of the approval card. */
+const AI_NETWORK_ACTIONS: Record<string, string> = {
+  test_provider: 'Send a short test request to the AI provider',
+  list_remote_models: 'Ask the AI provider for its model list',
+  tubealfred_status: 'Check the saved TubeAlfred key online'
+}
+
 const MAX_LINK_DEPTH = 32
 
 /**
@@ -152,17 +159,56 @@ function settingsApproval(record: Record<string, unknown>): ApprovalRequest | nu
 }
 
 /**
- * Ask before deleting a provider or prompt. Reads and other edits stay ungated.
+ * Ask before deletions and before requests to a provider. Reads and other edits stay ungated.
  *
  * @param record manage_ai_settings arguments.
  */
 function aiApproval(record: Record<string, unknown>): ApprovalRequest | null {
-  const action = typeof record.action === 'string' ? AI_DELETE_ACTIONS[record.action] : undefined
+  const name = typeof record.action === 'string' ? record.action : ''
+  if (name === 'remove_tubealfred_key') {
+    return {
+      action: 'tool.execute',
+      summary: 'Remove the saved TubeAlfred key',
+      risk: 'destructive'
+    }
+  }
+  /** Only the fields that the action uses, so the card never names something else. */
+  const named = (values: unknown[]) =>
+    values.filter((value) => typeof value === 'string' && value !== '').join(', ')
+  const request = AI_NETWORK_ACTIONS[name]
+  if (request) {
+    const target = named([record.id, record.presetId, record.baseUrl])
+    return {
+      action: 'tool.execute',
+      summary: target ? `${request} (${target})` : request,
+      risk: 'network'
+    }
+  }
+  // Without confirm the call is refused when a key is at stake, so only this form can delete one.
+  if (
+    (name === 'save_provider' || name === 'update_provider') &&
+    typeof record.id === 'string' &&
+    record.presetId === 'cliproxy' &&
+    record.confirm === true
+  ) {
+    return {
+      action: 'tool.execute',
+      summary: `Delete the saved key of ${record.id} and its entry for good`,
+      risk: 'destructive'
+    }
+  }
+  const action = AI_DELETE_ACTIONS[name]
   if (!action) {
     return null
   }
-  const id = typeof record.id === 'string' && record.id ? record.id : 'this item'
-  return { action, summary: `${labelAction(action)} ${id}`, risk: 'destructive' }
+  const target = named([name === 'delete_prompt' ? record.name : record.id]) || 'this item'
+  const scope =
+    name === 'delete_provider' && record.allModels === true ? ' with all models of its entry' : ''
+  return {
+    action,
+    summary: `${labelAction(action)} ${target}${scope}`,
+    risk: 'destructive'
+  }
 }
 
 /**

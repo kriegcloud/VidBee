@@ -376,6 +376,31 @@ it.live(
     })
 )
 
+it.live('shows the new name of a party in its heading at once', () =>
+  workspace('renamed', async ({ client, render }) => {
+    let name = 'Northline'
+    const read = client['Parties.Get']
+    client['Parties.Get'] = async () => ({ ...(await read()), name })
+    client['Parties.Rename'] = vi.fn(async (request) => {
+      name = request.name
+      return await client['Parties.Get']()
+    })
+    render()
+    await wait(() => expect(find('.party-heading h1')?.textContent).toBe('Northline'))
+    find(`button[aria-label="${p.rename}"]`).click()
+    await wait(() => expect(find('[role="dialog"] form input')?.value).toBe('Northline'))
+    input(find('form input'), 'Quartz')
+    await wait(() => expect(find('form button[type="submit"]').disabled).toBe(false))
+    find('form button[type="submit"]').click()
+    await wait(() => expect(find('.party-heading h1').textContent).toBe('Quartz'))
+    expect(client['Parties.Rename']).toHaveBeenCalledWith({
+      partyId: 'renamed',
+      name: 'Quartz',
+      expectedName: 'Northline'
+    })
+  })
+)
+
 it.live(
   'shows one library error with a working retry, then one notice for incomplete results',
   () =>

@@ -16,6 +16,7 @@
                 "url": "https://example.invalid/page/001",
                 "title": "Pagination fixture 001",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -40,6 +41,7 @@
                 "url": "https://example.invalid/page/002",
                 "title": "Pagination fixture 002",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -64,6 +66,7 @@
                 "url": "https://example.invalid/page/003",
                 "title": "Pagination fixture 003",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -88,6 +91,7 @@
                 "url": "https://example.invalid/page/004",
                 "title": "Pagination fixture 004",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -112,6 +116,7 @@
                 "url": "https://example.invalid/page/005",
                 "title": "Pagination fixture 005",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -136,6 +141,7 @@
                 "url": "https://example.invalid/page/006",
                 "title": "Pagination fixture 006",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -160,6 +166,7 @@
                 "url": "https://example.invalid/page/007",
                 "title": "Pagination fixture 007",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -184,6 +191,7 @@
                 "url": "https://example.invalid/page/008",
                 "title": "Pagination fixture 008",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -208,6 +216,7 @@
                 "url": "https://example.invalid/page/009",
                 "title": "Pagination fixture 009",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -232,6 +241,7 @@
                 "url": "https://example.invalid/page/010",
                 "title": "Pagination fixture 010",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -256,6 +266,7 @@
                 "url": "https://example.invalid/page/011",
                 "title": "Pagination fixture 011",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -280,6 +291,7 @@
                 "url": "https://example.invalid/page/012",
                 "title": "Pagination fixture 012",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -304,6 +316,7 @@
                 "url": "https://example.invalid/page/013",
                 "title": "Pagination fixture 013",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -328,6 +341,7 @@
                 "url": "https://example.invalid/page/014",
                 "title": "Pagination fixture 014",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -352,6 +366,7 @@
                 "url": "https://example.invalid/page/015",
                 "title": "Pagination fixture 015",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -376,6 +391,7 @@
                 "url": "https://example.invalid/page/016",
                 "title": "Pagination fixture 016",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -400,6 +416,7 @@
                 "url": "https://example.invalid/page/017",
                 "title": "Pagination fixture 017",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -424,6 +441,7 @@
                 "url": "https://example.invalid/page/018",
                 "title": "Pagination fixture 018",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -448,6 +466,7 @@
                 "url": "https://example.invalid/page/019",
                 "title": "Pagination fixture 019",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -472,6 +491,7 @@
                 "url": "https://example.invalid/page/020",
                 "title": "Pagination fixture 020",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -496,6 +516,7 @@
                 "url": "https://example.invalid/page/021",
                 "title": "Pagination fixture 021",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -520,6 +541,7 @@
                 "url": "https://example.invalid/page/022",
                 "title": "Pagination fixture 022",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -544,6 +566,7 @@
                 "url": "https://example.invalid/page/023",
                 "title": "Pagination fixture 023",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -568,6 +591,7 @@
                 "url": "https://example.invalid/page/024",
                 "title": "Pagination fixture 024",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,
@@ -592,6 +616,7 @@
                 "url": "https://example.invalid/page/025",
                 "title": "Pagination fixture 025",
                 "status": "completed",
+                "statusReason": null,
                 "progress": {
                   "percent": 1,
                   "bytesDownloaded": 800,

@@ -3,16 +3,14 @@ import { lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { TaskCreationMetadata } from '@vidbee/task-queue-legacy'
-import { isMediaTaskKind } from '@vidbee/task-queue-legacy'
-import {
-  agentAiSettingsSchema,
-  agentSettingsSchema,
-  agentTtsModelSchema
-} from '../../compatibility/shared/agent-settings'
-import { AI_PROVIDER_PRESETS, getAiProviderPreset } from '../../compatibility/shared/ai-presets'
+import { isMediaTaskKind, removeSignIns, sanitizeOutput } from '@vidbee/task-queue-legacy'
+import { agentSettingsSchema, agentTtsModelSchema } from '../../compatibility/shared/agent-settings'
+import { AI_PROVIDER_PRESETS } from '../../compatibility/shared/ai-presets'
 import { mediaTransformSchema } from '../../compatibility/shared/media-transform'
-import { completeProxyAddress, isProxyAddress } from '../../shared/proxy-address'
+import type { AiSettingsSnapshot } from '../../shared/ai-types'
+import { isProxyAddress } from '../../shared/proxy-address'
 import { settingsManager } from '../settings.compatibility'
+import { agentAiInputSchema } from './agent-ai-schema'
 import { isOutsideDownloadPath } from './agent-tool-approval'
 import { ffmpegManager } from './ffmpeg-manager'
 import { probeLocalMedia } from './media-probe'
@@ -43,20 +41,35 @@ function publicEndpoint(value: string): string {
   }
 }
 
-/** Mask a proxy, also one that an older version saved without a scheme or in a form URL misreads. */
-function publicProxy(value: string): string {
-  const address = completeProxyAddress(value)
-  return isProxyAddress(address) ? publicEndpoint(address) : '[configured]'
+/** The saved proxy as yt-dlp reads it: an address without a scheme is an HTTP proxy. */
+function savedProxy(): string {
+  const { proxy } = settingsManager.getAll()
+  return !proxy || proxy.includes('://') ? proxy : `http://${proxy}`
+}
+
+/** Mask the saved proxy, also one that an older version saved in a form URL misreads. */
+function publicProxy(): string {
+  const proxy = savedProxy()
+  return !proxy || isProxyAddress(proxy) ? publicEndpoint(proxy) : '[configured]'
+}
+
+/** Whether the saved proxy has a sign-in. Agents read its address without it. */
+function proxyHasSignIn(): boolean {
+  const proxy = URL.parse(savedProxy())
+  return Boolean(proxy?.username || proxy?.password)
 }
 
 /** Read only declared public settings, masking proxy credentials before model access. */
-export function getAgentSettings(): { settings: Record<string, unknown> } {
+export function getAgentSettings(): {
+  settings: Record<string, unknown>
+  proxyHasSignIn: boolean
+} {
   const all = settingsManager.getAll()
   const settings = Object.fromEntries(
     Object.keys(agentSettingsSchema.shape).map((key) => [key, all[key as keyof typeof all]])
   )
-  settings.proxy = publicProxy(all.proxy)
-  return { settings }
+  settings.proxy = publicProxy()
+  return { settings, proxyHasSignIn: proxyHasSignIn() }
 }
 
 /** List local TTS capabilities or persist the requested default for future dubbing calls. */
@@ -153,11 +166,17 @@ export async function updateAgentSettings(
       )
     }
   }
-  updateDesktopSettings(patch)
-  const { settings } = getAgentSettings()
+  // An agent that writes back the address it read does not mean to remove the sign-in.
+  const keepsProxy =
+    patch.proxy && proxyHasSignIn() && new URL(patch.proxy).href === removeSignIns(publicProxy())
+  const { proxy: _proxy, ...others } = patch
+  const changes = keepsProxy ? others : patch
+  updateDesktopSettings(changes)
+  const { settings, ...signIn } = getAgentSettings()
   return {
-    updated: Object.keys(patch),
-    settings: Object.fromEntries(Object.keys(patch).map((key) => [key, settings[key]]))
+    updated: Object.keys(changes),
+    settings: Object.fromEntries(Object.keys(patch).map((key) => [key, settings[key]])),
+    ...(patch.proxy === undefined ? {} : signIn)
   }
 }
 
@@ -323,18 +342,66 @@ export async function manageAgentAsr(input: {
   return { model }
 }
 
-/** Reuse saved AI credentials without ever exposing or accepting secrets through chat. */
+/**
+ * Reuse saved AI credentials without ever exposing or accepting secrets through chat.
+ *
+ * Actions that only read return at once. Every change ends in one broadcast and the new state.
+ */
 export async function manageAgentAi(raw: unknown): Promise<Record<string, unknown>> {
-  const input = agentAiSettingsSchema.parse(raw)
+  const input = agentAiInputSchema.parse(raw)
   const { aiStore } = await import('./ai-store')
-  const snapshot = aiStore.getSnapshot()
-  const provider = snapshot.providers.find((item) => item.id === input.id)
+  const agentProviders = await import('./agent-ai-providers')
+  const { prompts } = aiStore.getSnapshot()
+  /** What a change did, beside the new state. */
+  let outcome: Record<string, unknown> = {}
   switch (input.action) {
     case 'list':
-      break
+      return publicAiSettings(aiStore.getSnapshot())
     case 'catalog': {
       const { loadCloudModels } = await import('./cloud-models')
-      return { presets: AI_PROVIDER_PRESETS, cloud: await loadCloudModels() }
+      try {
+        return { presets: AI_PROVIDER_PRESETS, cloud: await loadCloudModels() }
+      } catch (error) {
+        // The presets are built in, so a missing Cloud answer must not hide them.
+        const cloudError = error instanceof Error ? sanitizeOutput(error.message) : 'Unavailable'
+        return { presets: AI_PROVIDER_PRESETS, cloud: null, cloudError }
+      }
+    }
+    case 'list_catalog_models': {
+      const { listCatalogModelOptions } = await import('./ai-model')
+      const { id } = agentProviders.requirePreset(input.presetId)
+      return { presetId: id, models: listCatalogModelOptions(id) }
+    }
+    case 'get_model_capabilities': {
+      const { lookupCatalogModelCapabilities } = await import('./ai-model')
+      const { id } = agentProviders.requirePreset(input.presetId)
+      if (!input.modelId) {
+        throw new Error('modelId is required. Take one from list_catalog_models.')
+      }
+      return {
+        presetId: id,
+        modelId: input.modelId,
+        capabilities: lookupCatalogModelCapabilities({ presetId: id, modelId: input.modelId })
+      }
+    }
+    case 'list_remote_models':
+      return await agentProviders.listAgentRemoteModels(input)
+    case 'test_provider':
+      return await agentProviders.testAgentProvider(input)
+    case 'tubealfred_status': {
+      const { checkTubeAlfredKey } = await import('./legacy/tubealfred-key')
+      return { tubeAlfred: await checkTubeAlfredKey() }
+    }
+    case 'remove_tubealfred_key': {
+      if (!input.confirm) {
+        throw new Error(
+          'Only a person can enter the TubeAlfred key again. Ask the user, then repeat with confirm=true.'
+        )
+      }
+      const { saveTubeAlfredKey } = await import('./legacy/tubealfred-key')
+      saveTubeAlfredKey('')
+      aiStore.notifySettingsChanged()
+      return { tubeAlfred: { status: 'missing' } }
     }
     case 'select_cloud_model': {
       const { loadCloudModels } = await import('./cloud-models')
@@ -345,13 +412,6 @@ export async function manageAgentAi(raw: unknown): Promise<Record<string, unknow
       aiStore.setCloudModel(input.modelId)
       break
     }
-    case 'test_provider': {
-      if (!provider) {
-        throw new Error('Provider not found')
-      }
-      const { testProviderConnection } = await import('./ai-provider-test')
-      return { providerId: provider.id, test: await testProviderConnection(provider) }
-    }
     case 'select_provider':
       if (input.id === undefined) {
         throw new Error('id is required; null selects Cloud')
@@ -359,76 +419,39 @@ export async function manageAgentAi(raw: unknown): Promise<Record<string, unknow
       aiStore.setActiveProvider(input.id)
       break
     case 'save_provider':
-    case 'update_provider': {
-      if ((input.id || input.action === 'update_provider') && !provider) {
-        throw new Error('Provider not found')
-      }
-      const preset = getAiProviderPreset(input.presetId ?? provider?.presetId ?? '')
-      const modelId = input.modelId ?? provider?.modelId
-      if (!(preset && modelId)) {
-        throw new Error('presetId and modelId are required for a new provider')
-      }
-      if (input.baseUrl) {
-        const url = new URL(input.baseUrl)
-        if (
-          !['http:', 'https:'].includes(url.protocol) ||
-          url.username ||
-          url.password ||
-          url.search ||
-          url.hash
-        ) {
-          throw new Error(
-            'Use an HTTP(S) provider URL without embedded credentials or query parameters'
-          )
-        }
-      }
-      if (
-        input.copyApiKeyFromId &&
-        !snapshot.providers.some((item) => item.id === input.copyApiKeyFromId)
-      ) {
-        throw new Error('Credential source provider not found')
-      }
-      const {
-        action: _action,
-        description: _description,
-        content: _content,
-        autoRun: _autoRun,
-        id: _id,
-        ...patch
-      } = input
-      aiStore.upsertProvider({
-        ...provider,
-        ...patch,
-        id: provider?.id,
-        presetId: preset.id,
-        modelId
-      })
+    case 'update_provider':
+      outcome = { savedProviderId: agentProviders.saveAgentProvider(input) }
       break
-    }
+    case 'add_model':
+      outcome = { savedProviderId: agentProviders.addAgentProviderModel(input) }
+      break
     case 'delete_provider':
-      if (!provider) {
-        throw new Error('Provider not found')
-      }
-      aiStore.deleteProvider(provider.id)
+      outcome = { deletedProviderIds: agentProviders.deleteAgentProvider(input) }
       break
     case 'save_prompt': {
-      const existing = snapshot.prompts.find((prompt) => prompt.name === input.name)
-      const name = input.name ?? existing?.name
+      const existing = prompts.find((prompt) => prompt.name === input.name)
       const content = input.content ?? existing?.content
-      if (!(name?.trim() && content?.trim())) {
+      if (!(input.name?.trim() && content?.trim())) {
         throw new Error('Skill name and instructions are required')
       }
-      aiStore.upsertPrompt({
-        name,
+      // The store keeps autoRun of a personal skill and leaves it off for a copy of a built-in one.
+      const saved = aiStore.upsertPrompt({
+        name: input.name,
         description: input.description ?? existing?.description,
         content,
-        autoRun: input.autoRun ?? existing?.autoRun
+        autoRun: input.autoRun
       })
+      outcome = { savedPromptName: saved.name }
       break
     }
     case 'delete_prompt':
-      if (!(input.name && snapshot.prompts.some((prompt) => prompt.name === input.name))) {
+      if (!(input.name && prompts.some((prompt) => prompt.name === input.name))) {
         throw new Error('Prompt not found')
+      }
+      if (!input.confirm) {
+        throw new Error(
+          'Deleting a skill also deletes its folder for good. Ask the user, then repeat with confirm=true.'
+        )
       }
       aiStore.deletePrompt(input.name)
       break
@@ -439,10 +462,14 @@ export async function manageAgentAi(raw: unknown): Promise<Record<string, unknow
       throw new Error('Unknown AI settings action')
   }
   broadcastSettingsChanged()
-  const updated = aiStore.getSnapshot()
+  return { ...outcome, ...publicAiSettings(aiStore.getSnapshot()) }
+}
+
+/** The AI settings with the credential parts of every address masked. */
+function publicAiSettings(snapshot: AiSettingsSnapshot): Record<string, unknown> {
   return {
-    ...updated,
-    providers: updated.providers.map((provider) => ({
+    ...snapshot,
+    providers: snapshot.providers.map((provider) => ({
       ...provider,
       baseUrl: publicEndpoint(provider.baseUrl)
     }))

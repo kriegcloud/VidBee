@@ -38,6 +38,7 @@ import {
 } from '@shared/types'
 import { useNavigate, useRouteContext, useSearch } from '@tanstack/react-router'
 import {
+  applyViaVidBeeFilename,
   FILENAME_STYLE_PREVIEWS,
   FILENAME_STYLES,
   isFilenameStyle
@@ -843,26 +844,6 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
 }
 
 /**
- * Insert `via VidBeep` before the preview file extension.
- *
- * @param fileName Preview filename with an extension.
- * @param enabled Whether the via VidBeep suffix should be applied.
- * @returns The original preview, or the same name with `via VidBeep` added.
- */
-const formatFilenamePreview = (fileName: string, enabled: boolean): string => {
-  if (!enabled || fileName.includes('via VidBeep')) {
-    return fileName
-  }
-
-  const lastDot = fileName.lastIndexOf('.')
-  if (lastDot <= 0) {
-    return `${fileName} via VidBeep`
-  }
-
-  return `${fileName.slice(0, lastDot)} via VidBeep${fileName.slice(lastDot)}`
-}
-
-/**
  * Segmented filename-style control with video and audio previews.
  *
  * @param props.value Current filename style from settings.
@@ -922,7 +903,7 @@ const FilenameStylePicker = ({
         </ItemMedia>
         <ItemContent>
           <ItemTitle className="w-full min-w-0 max-w-full break-all font-medium">
-            {formatFilenamePreview(preview.video, filenameViaVidBee)}
+            {applyViaVidBeeFilename(preview.video, filenameViaVidBee)}
           </ItemTitle>
           <ItemDescription>{t('settings.filenameStylePreviewVideo')}</ItemDescription>
         </ItemContent>
@@ -936,7 +917,7 @@ const FilenameStylePicker = ({
         </ItemMedia>
         <ItemContent>
           <ItemTitle className="w-full min-w-0 max-w-full break-all font-medium">
-            {formatFilenamePreview(preview.audio, filenameViaVidBee)}
+            {applyViaVidBeeFilename(preview.audio, filenameViaVidBee)}
           </ItemTitle>
           <ItemDescription>{t('settings.filenameStylePreviewAudio')}</ItemDescription>
         </ItemContent>

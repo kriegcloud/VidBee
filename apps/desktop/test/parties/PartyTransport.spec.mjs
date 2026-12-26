@@ -47,7 +47,13 @@ const outerTags = [...OuterRpcs.requests.keys()]
 
 it('mounts the W1 procedures only in the outer production group', () => {
   expect(partyTags).toEqual(
-    expect.arrayContaining(['Parties.Status', 'Parties.Create', 'Parties.Find', 'Parties.Get'])
+    expect.arrayContaining([
+      'Parties.Status',
+      'Parties.Create',
+      'Parties.Rename',
+      'Parties.Find',
+      'Parties.Get'
+    ])
   )
   expect([...DesktopPartiesRpcs.requests.keys()].sort()).toEqual(
     [...DesktopTranscriptRpcs.requests.keys(), ...outerTags].sort()

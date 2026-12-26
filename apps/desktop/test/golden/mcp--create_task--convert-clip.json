@@ -52,6 +52,7 @@
     "parentId": "golden-completed",
     "kind": "conversion",
     "status": "completed",
+    "statusReason": null,
     "attempt": 1,
     "output": {
       "filePath": "<run>/files/Conversions/<id:1>.mp3",

@@ -8,6 +8,7 @@ import {
 } from '@vidbee/ui/lib/feedback-diagnostics'
 import { type AgentThread, selectedAgentMessages } from '../../shared/agent-chat'
 import { agentUiResponseText } from '../../shared/agent-ui'
+import { agentJson } from './agent-json'
 import type { AgentTranscriptSource } from './agent-run-context'
 import { formatAgentSkillsForPrompt, selectAgentSkills } from './agent-skills'
 import type { AgentTranscriptLine } from './agent-tools'
@@ -292,9 +293,7 @@ export function buildAgentSystemPrompt(input: {
     tools
       ? 'Conversation context: Continue from supplied evidence, previous answers and saved notes. Use search_history or read_history when a specific earlier detail is needed, and notes when they help preserve long work. Compaction does not require restarting the task or repeating completed reads. Follow returned pagination cursors when more source is needed. Once the evidence is sufficient, answer the user directly.'
       : 'Conversation context: Continue from the supplied evidence and previous answers in this conversation. Compaction does not require restarting the task. Once the evidence is sufficient, answer the user directly.',
-    hasSource
-      ? `Available source metadata (not transcript contents): ${JSON.stringify(source)}`
-      : ''
+    hasSource ? `Available source metadata (not transcript contents): ${agentJson(source)}` : ''
   ]
     .filter(Boolean)
     .join('\n\n')

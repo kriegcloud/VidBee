@@ -10,7 +10,7 @@ import {
 } from '@renderer/components/ui/item'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ipcServices } from '../../lib/ipc'
+import { ipcEvents, ipcServices } from '../../lib/ipc'
 import { ConfirmDialog } from './ConfirmDialog'
 
 type KeyState =
@@ -31,7 +31,7 @@ export function TubeAlfredSettings() {
   // Each check or save takes a new number; only the latest one may set the status.
   const latest = useRef(0)
 
-  useEffect(() => {
+  const check = useCallback(() => {
     const request = ++latest.current
     void ipcServices.ai
       .checkTubeAlfredKey()
@@ -45,10 +45,17 @@ export function TubeAlfredSettings() {
           setState({ status: 'unreachable' })
         }
       })
+  }, [])
+
+  useEffect(() => {
+    check()
+    // An agent can remove the key while this page is open.
+    const listener = ipcEvents.on('ai:settings-changed', check)
     return () => {
+      ipcEvents.removeListener('ai:settings-changed', listener)
       latest.current++
     }
-  }, [])
+  }, [check])
 
   const save = useCallback(async (value: string) => {
     const request = ++latest.current

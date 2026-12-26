@@ -38,6 +38,7 @@ import {
   startPartyHost,
   stopPartyHost
 } from '../../src/main/lib/parties/PartyHost.entry.js'
+import { createMcpPartyTools } from '../../src/main/mcp/party-tools.js'
 import { toLocalFileSrc } from '../../src/renderer/src/lib/local-file-src.js'
 import {
   hasNewLinks,
@@ -61,6 +62,8 @@ import { parsePartyProfile } from '../../src/shared/PartySourceUrls.model.js'
 import { SubscriptionRpcs } from '../../src/shared/subscriptions/Subscription.rpc.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 import { makeMergedTransport } from '../RendererI4MergedTransportTest.entry.js'
+
+vi.mock('../../src/main/lib/download-facade', () => ({ downloadEngine: {} }))
 
 const instagram = 'https://www.instagram.com/northline/'
 const stage = 'https://www.instagram.com/p/StageSet/'
@@ -1008,6 +1011,65 @@ it.effect('keeps new posts available after a party moved its files to its own fo
         // A file that is really gone still leaves the library incomplete.
         rmSync(moved[1])
         expect(await refresh(call)).toMatchObject({ partial: true })
+      })
+    })
+  )
+)
+
+it.effect('tells an agent to restore a retired account and queues nothing for it', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture(() => Stream.never)
+      const { directory, ports } = movingPorts(f)
+      const control = vi.fn(() => Effect.succeed({ accepted: true, queue: null }))
+      const mapQueue = { status: Effect.succeed(null), control, stop: Effect.void }
+      f.boot({ ...ports, mapQueue })
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const tools = createMcpPartyTools()
+        const invoke = (name, input) =>
+          tools
+            .find(({ definition }) => definition.name === name)
+            .execute(input, new AbortController().signal)
+        const start = (url) => invoke('control_map_queue', { action: 'start', url })
+        const { id: partyId } = await create(call)
+        await link(call, partyId, [x])
+        const [{ accountId }] = (await call('Profiles', { partyId })).rows
+        const change = async (action) => {
+          await settled(call)
+          const draft = { action, partyId, accountId }
+          const { token } = await invoke('preview_party_accounts', draft)
+          await invoke('apply_party_accounts', { token })
+          await settled(call)
+        }
+        await start(x)
+        expect(control).toHaveBeenCalledTimes(1)
+
+        await change('retire')
+        const restore = /standing=historical.*preview_party_accounts action=restore/
+        await expect(start(x)).rejects.toThrow(restore)
+        await expect(start(x)).rejects.toThrow(/^Party historical: .*Nothing was queued/)
+        expect(control).toHaveBeenCalledTimes(1)
+        for (const [name, input] of [
+          ['collect_party_account', { accountId, listings: ['posts'] }],
+          ['set_party_folder', { accountId, action: 'set', directory }],
+          ['move_party_media', { scope: { accountId }, directory }]
+        ]) {
+          await expect(invoke(name, { partyId, ...input }), name).rejects.toThrow(restore)
+        }
+        expect(await call('Collections', { partyId })).toMatchObject({ rows: [] })
+        expect(await call('Folders', { partyId })).toMatchObject({ accounts: [] })
+
+        // An address that no account has still starts, as does the account after its restore.
+        await start('https://x.com/southline')
+        await change('restore')
+        await start(x)
+        expect(control.mock.calls.map(([input]) => input.url)).toEqual([
+          x,
+          'https://x.com/southline',
+          x
+        ])
       })
     })
   )
@@ -2169,7 +2231,11 @@ it.effect(
             )
           )
         })
-        f.boot()
+        const collected = []
+        f.boot({
+          record: ({ kind, collectionId }) =>
+            kind === 'partyCollectionChanged' && collected.push(collectionId)
+        })
         yield* mount()
         yield* fromPromise(async () => {
           const call = await client()
@@ -2205,6 +2271,8 @@ it.effect(
             })
           })
           expect(finalized).toBe(1)
+          const observed = rows.find((row) => row.listing === 'followers')
+          await eventually(() => expect(collected).toEqual([pending.id, observed.id]))
           expect(started).toEqual(['posts', 'followers'])
           const page = await call('SocialEvidence', {
             partyId,
@@ -2491,6 +2559,77 @@ it.live('tells an open window about a folder that someone else changed', () =>
       const closed = await call('SetFolder', { partyId, action: 'choose', moveExisting: false })
       expect(closed).toMatchObject({ cancelled: true })
       expect(await settled(call)).toMatchObject(changed)
+    })
+  })
+)
+
+it.live('reports each direct change of the library once, and none that failed', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture(undefined, {
+      pick: Effect.sync(() => null),
+      read: () => Effect.die('No picture was chosen')
+    })
+    const photo = f.media('post-1.jpg')
+    f.tasks.set('post', completed('post', stage, photo))
+    const heard = []
+    const folders = { partyId: 'one', general: '/general', directory: null, accounts: [] }
+    f.boot({
+      record: (change) => heard.push(change),
+      folders: {
+        read: () => Effect.succeed(folders),
+        refresh: () => Effect.void,
+        check: () => Effect.void,
+        choose: Effect.sync(() => '/chosen'),
+        change: () => Effect.succeed({ folders, moved: 0, cancelled: false })
+      }
+    })
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: partyId } = await create(call)
+      await linkMedia(call, [partyId], ['post'])
+      await eventually(async () => {
+        expect(paths(await libraryOf(call, partyId))).toEqual([photo])
+      })
+      await settled(call)
+      const changed = { kind: 'partyLibraryChanged', complete: true }
+      const reports = async (name, input) => {
+        heard.length = 0
+        await call(name, input)
+        expect(heard, name).toEqual([changed])
+      }
+      const row = async () => request(partyId, (await libraryOf(call, partyId)).rows[0])
+
+      await reports('Create', { name: 'Southline', kind: 'person', requestId: 'southline' })
+      await reports('Rename', { partyId, name: 'Westline', expectedName: 'Northline' })
+      await reports('Verify', await row())
+      await reports('Judge', {
+        ...(await row()),
+        targetId: partyId,
+        verdict: 'appears',
+        expected: 'unjudged',
+        expectedVersion: 0
+      })
+      await reports('SetReference', { ...(await row()), action: 'add' })
+      await reports('SetPortrait', { partyId, action: 'remove' })
+      await reports('SetFolder', { partyId, action: 'clear' })
+      await reports('SetFolder', { partyId, action: 'choose', moveExisting: false })
+      await reports('SetExcluded', { ...(await row()), excluded: true })
+      await call('SetExcluded', {
+        ...request(partyId, (await call('Exclusions', { partyId })).rows[0]),
+        excluded: false
+      })
+      await reports('UnlinkMedia', await row())
+
+      heard.length = 0
+      await expect(
+        call('Rename', { partyId, name: 'Eastline', expectedName: 'Northline' })
+      ).rejects.toMatchObject(failure('conflict'))
+      // Closing the file dialog changes nothing.
+      expect(await call('SetPortrait', { partyId, action: 'file' })).toBeNull()
+      expect(heard).toEqual([])
+      await refresh(call)
+      expect(heard).toEqual([changed])
     })
   })
 )

@@ -16,6 +16,7 @@
                   "url": "https://example.invalid/media/golden-paused",
                   "title": "Golden paused field notes",
                   "status": "paused",
+                  "statusReason": "paused-by-user",
                   "progress": {
                     "percent": 0.25,
                     "bytesDownloaded": 800,
@@ -50,6 +51,7 @@
             "url": "https://example.invalid/media/golden-paused",
             "title": "Golden paused field notes",
             "status": "paused",
+            "statusReason": "paused-by-user",
             "progress": {
               "percent": 0.25,
               "bytesDownloaded": 800,

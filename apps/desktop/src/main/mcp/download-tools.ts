@@ -11,6 +11,8 @@ import {
 import { downloadEngine } from '../lib/download-facade'
 import { getDesktopTaskQueue } from '../lib/task-queue-host'
 import { settingsManager } from '../settings.compatibility'
+import { downloadOrigins, matchesDownloadFilters } from './download-groups'
+import { publicPageUrl, publicPictureUrl, publicReason } from './public-text'
 import { type DesktopMcpTool, defineMcpSchemaTool, mcpPage } from './tool'
 
 const id = S.String.check(S.isTrimmed(), S.isMinLength(1), S.isMaxLength(200))
@@ -62,7 +64,19 @@ function publicUrl(value: string) {
 /** A message written here, so it carries no input or host text and may reach the agent. */
 class PlaylistRequestError extends Error {}
 
-// Schema errors can quote rejected inputs and host failures may contain full yt-dlp invocations.
+/** A failure of the host. Only its cleaned reason may reach the agent. */
+class HostError extends Error {}
+
+/** Mark what the host throws, so that it can be told from rejected inputs. */
+async function fromHost<T>(action: () => T | Promise<T>): Promise<T> {
+  try {
+    return await action()
+  } catch (error) {
+    throw error instanceof PlaylistRequestError ? error : new HostError(publicReason(error))
+  }
+}
+
+// Schema errors can quote rejected inputs.
 function safeErrors(tool: DesktopMcpTool): DesktopMcpTool {
   return {
     definition: tool.definition,
@@ -73,6 +87,9 @@ function safeErrors(tool: DesktopMcpTool): DesktopMcpTool {
         signal.throwIfAborted()
         if (error instanceof PlaylistRequestError) {
           throw error
+        }
+        if (error instanceof HostError && error.message) {
+          throw new Error(`${tool.definition.name} failed: ${error.message}`)
         }
         throw new Error(
           `${tool.definition.name} failed. Check the tool arguments and Desktop state.`
@@ -103,18 +120,36 @@ export function createMcpDownloadTools() {
   return [
     defineMcpSchemaTool(
       'list_active_downloads',
-      'Page through the window’s active downloads, newest first. Pending metadata IDs are separate. Follow both nextOffset values. The queue is live, so restart at offset 0 if a task is missing.',
-      S.Struct(page),
-      ({ offset = 0, limit = 25 }) => {
-        const result = mcpPage(downloadEngine.getActiveDownloads(), offset, limit)
+      'Page through the window’s active downloads, newest first. site filters by the key of a site as in list_download_groups, and origin by who started it: manual (the person in the window), agent or subscription; pending ignores both. Pending metadata IDs are separate. Follow both nextOffset values. The queue is live, so restart at offset 0 if a task is missing.',
+      S.Struct({
+        site: S.optionalKey(S.String.check(S.isMinLength(1), S.isMaxLength(253))),
+        origin: S.optionalKey(S.Literals(downloadOrigins)),
+        ...page
+      }),
+      ({ offset = 0, limit = 25, ...filters }) => {
+        const active = downloadEngine
+          .getActiveDownloads()
+          .filter((item) => matchesDownloadFilters(item, filters))
+        const result = mcpPage(active, offset, limit)
         return {
           ...result,
           items: result.items.map(
-            ({ id, title, type, status, createdAt, playlistId, playlistIndex, progress }) => ({
+            ({
+              id,
+              title,
+              type,
+              status,
+              origin,
+              createdAt,
+              playlistId,
+              playlistIndex,
+              progress
+            }) => ({
               id,
               title: publicText(title),
               type,
               status,
+              origin,
               createdAt,
               playlistId: publicText(playlistId),
               playlistIndex,
@@ -160,25 +195,32 @@ export function createMcpDownloadTools() {
       'resolve_download_url',
       'Expand a TikTok short link to the post it names, to read or compare it. Use it only for short links: the result keeps just the v, list, index and t query parameters, so another URL can stop working. create_task, download_media, download_batch and download_social_media expand short links themselves.',
       S.Struct({ url }),
-      async ({ url }) => publicUrl(await downloadEngine.resolveUrl(webUrl(url))),
+      async ({ url }) => {
+        const address = webUrl(url)
+        return publicUrl(await fromHost(() => downloadEngine.resolveUrl(address)))
+      },
       lookup
     ),
     defineMcpSchemaTool(
       'get_video_info',
-      'Read video metadata and page through formats. Set diagnostics to use the window diagnostic probe and report success without commands, logs or credentials.',
+      'Read video metadata, the page address (url), the thumbnail address and page through formats. Pass the format_id of one format to download_media as formatId to download it. If the site cannot be read, the error says why. Set diagnostics to use the window diagnostic probe, which reports success=false with the error instead of failing; commands, logs and credentials are never returned.',
       S.Struct({ url, diagnostics: S.optionalKey(S.Boolean), ...page }),
       async ({ url, diagnostics, offset = 0, limit = 25 }) => {
-        const info = diagnostics
-          ? (await downloadEngine.getVideoInfoWithCommand(webUrl(url))).info
-          : await downloadEngine.getVideoInfo(webUrl(url))
+        const address = webUrl(url)
+        const probed = diagnostics
+          ? await fromHost(() => downloadEngine.getVideoInfoWithCommand(address))
+          : { info: await fromHost(() => downloadEngine.getVideoInfo(address)), error: undefined }
+        const { info } = probed
         if (!info) {
-          return { success: false }
+          return { success: false, error: publicReason(probed.error) }
         }
         const formats = mcpPage(info.formats, offset, limit)
         return {
           success: true,
           id: publicText(info.id),
           title: publicText(info.title),
+          url: publicPageUrl(info.webpage_url),
+          thumbnail: publicPictureUrl(info.thumbnail),
           uploader: publicText(info.uploader),
           duration: info.duration,
           extractor: info.extractor_key,
@@ -190,19 +232,22 @@ export function createMcpDownloadTools() {
     ),
     defineMcpSchemaTool(
       'get_playlist_info',
-      'Inspect playlist identity and page through entry IDs and indexes for start_playlist_download.',
+      'Inspect playlist identity and page through entry IDs and indexes for start_playlist_download, each with its page address and thumbnail if the site gives them. If the site cannot be read, the error says why.',
       S.Struct({ url, ...page }),
       async ({ url, offset = 0, limit = 25 }) => {
-        const info = await downloadEngine.getPlaylistInfo(webUrl(url))
+        const address = webUrl(url)
+        const info = await fromHost(() => downloadEngine.getPlaylistInfo(address))
         const entries = mcpPage(info.entries, offset, limit)
         return {
           id: publicText(info.id),
           title: publicText(info.title),
           entryCount: info.entryCount,
           ...entries,
-          items: entries.items.map(({ id, title, index, mediaKind }) => ({
+          items: entries.items.map(({ id, title, url, thumbnail, index, mediaKind }) => ({
             id: publicText(id),
             title: publicText(title),
+            url: publicPageUrl(url),
+            thumbnail: publicPictureUrl(thumbnail),
             index,
             mediaKind
           }))
@@ -237,35 +282,40 @@ export function createMcpDownloadTools() {
         const chosen = HashSet.fromIterable(entryIds ?? [])
         const settings = settingsManager.getAll()
         const video = options.type === 'video'
-        const result = await downloadEngine.startSelectedPlaylistDownload(
-          {
-            type: options.type,
-            format:
-              options.format ??
-              (video ? buildVideoFormatPreference(settings) : buildAudioFormatPreference(settings)),
-            containerFormat: video
-              ? (options.containerFormat ?? settings.oneClickContainer)
-              : undefined,
-            url: webUrl(url),
-            customDownloadPath,
-            ...(entryIds ? { entryIds: [...entryIds] } : { startIndex, endIndex })
-          },
-          (entries) => {
-            // Reading a long playlist takes a while. Queue nothing for a caller that has gone.
-            signal.throwIfAborted()
-            // Filter the same snapshot the host queues. Unresolvable entries leave gaps.
-            const selected = entries.filter((entry) =>
-              entryIds
-                ? HashSet.has(chosen, entry.id)
-                : !ranged || (entry.index >= startIndex && entry.index <= endIndex)
-            )
-            if (selected.length > MAX_PLAYLIST_ENTRIES) {
-              throw new PlaylistRequestError(
-                `This selects ${selected.length} entries; one call queues at most ${MAX_PLAYLIST_ENTRIES}. Pass startIndex and endIndex, or entryIds from get_playlist_info.`
+        const address = webUrl(url)
+        const result = await fromHost(() =>
+          downloadEngine.startSelectedPlaylistDownload(
+            {
+              type: options.type,
+              format:
+                options.format ??
+                (video
+                  ? buildVideoFormatPreference(settings)
+                  : buildAudioFormatPreference(settings)),
+              containerFormat: video
+                ? (options.containerFormat ?? settings.oneClickContainer)
+                : undefined,
+              url: address,
+              customDownloadPath,
+              ...(entryIds ? { entryIds: [...entryIds] } : { startIndex, endIndex })
+            },
+            (entries) => {
+              // Reading a long playlist takes a while. Queue nothing for a caller that has gone.
+              signal.throwIfAborted()
+              // Filter the same snapshot the host queues. Unresolvable entries leave gaps.
+              const selected = entries.filter((entry) =>
+                entryIds
+                  ? HashSet.has(chosen, entry.id)
+                  : !ranged || (entry.index >= startIndex && entry.index <= endIndex)
               )
+              if (selected.length > MAX_PLAYLIST_ENTRIES) {
+                throw new PlaylistRequestError(
+                  `This selects ${selected.length} entries; one call queues at most ${MAX_PLAYLIST_ENTRIES}. Pass startIndex and endIndex, or entryIds from get_playlist_info.`
+                )
+              }
+              return selected
             }
-            return selected
-          }
+          )
         )
         // The queue answers media that it already has with the task of the first request. That task
         // keeps its own group, so nobody finds it under this one.

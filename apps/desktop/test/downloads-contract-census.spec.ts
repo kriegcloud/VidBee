@@ -1337,6 +1337,25 @@ const shiftNoticeSite = shiftSite([
   [`${rendererRoot}lib/map-auto-download.ts`, 146, 163, 6],
   [`${rendererRoot}lib/map-auto-download.ts`, 164, 173, 4],
 ]);
+// 2026-12-25 (feat/mcp-account): the settings page imports the shared file name preview, and the
+// account panel listens for tasks that an agent stopped. The existing calls did not change.
+const shiftAccountToolsSite = shiftSite([
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 39, 1053, 1],
+  [`${rendererRoot}components/settings/AccountPanel.tsx`, 535, 99_999, 2],
+]);
+// 2026-12-25 (feat/mcp-events): the main process records changes for agents. The sends did not change.
+const shiftEventLogSite = shiftSite([
+  [mainSite, 29, 46, 2],
+  [mainSite, 47, 58, 3],
+  [mainSite, 59, 445, 4],
+  [mainSite, 446, 463, 5],
+  [mainSite, 465, 523, 7],
+  [mainSite, 524, 544, 13],
+  [mainSite, 545, 879, 14],
+  [mainSite, 880, 883, 16],
+  [mainSite, 884, 1189, 20],
+  [mainSite, 1190, 99_999, 25],
+]);
 // 2026-12-25 (download-notices-follow-up): a download by hand clears the notice of the same map, so
 // the dialog and the follow-up of a map share its name. The existing calls did not change.
 // 2026-12-25 (fix/ui-qa-home): clearing the filters moves the focus to the list.
@@ -1394,6 +1413,12 @@ const shiftFailureNoticeSite = (site: CensusAnchor) =>
       shiftEditorPaletteSite(shiftDirectLinkSite(shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site)))))
     )
   );
+// 2026-12-25 (feat/mcp-app-parity): the layout follows open start notices on every page. The existing
+// calls did not change.
+const shiftNoticeUpdatesSite = shiftSite([
+  [layoutSite, 44, 298, 1],
+  [layoutSite, 299, 99_999, 2],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1826,7 +1851,9 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(
                 A.map(expectedRow.producer, (site) =>
-                  shiftFailureNoticeSite(shiftUiSweepSite(shiftPartySite(shiftMappingQueueSite(site))))
+                  shiftEventLogSite(
+                    shiftFailureNoticeSite(shiftUiSweepSite(shiftPartySite(shiftMappingQueueSite(site))))
+                  )
                 )
               ),
               renderer: uniqueSorted([
@@ -1845,7 +1872,10 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
                     ),
                     (site) => !isRemovedProfileLookup(site)
                   ),
-                  (site) => shiftFailureNoticeSite(shiftUiI18nSite(uiQaSite(shiftUiSweepSite(site))))
+                  (site) =>
+                    shiftNoticeUpdatesSite(
+                      shiftAccountToolsSite(shiftFailureNoticeSite(shiftUiI18nSite(uiQaSite(shiftUiSweepSite(site)))))
+                    )
                 ),
                 ...A.map(
                   A.filter(uiQaAddedSites, (entry) => entry.procedure === row.procedure),

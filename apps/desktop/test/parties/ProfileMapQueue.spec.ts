@@ -243,6 +243,26 @@ describe('one shared mapping queue', () => {
     await reaches(queue, 'finished')
   })
 
+  it('tells a listener how every run starts and ends', async () => {
+    const release = Promise.withResolvers<void>()
+    const heard: string[] = []
+    const queue = open([step('posts', () => release.promise)], {
+      changed: ({ phase }) => heard.push(phase)
+    })
+    await send(queue, startParty)
+    expect(heard).toEqual(['loading'])
+    await send(queue, { action: 'pause' })
+    release.resolve()
+    await reaches(queue, 'paused')
+    await send(queue, { action: 'cancel' })
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect(heard).toEqual(['loading', 'paused', 'cancelled', 'loading', 'finished'])
+    // Discarding a run that has ended is no news.
+    await send(queue, { action: 'cancel' })
+    expect(heard).toHaveLength(5)
+  })
+
   it('changes only the run that a request names', async () => {
     const release = Promise.withResolvers<void>()
     const url = 'https://www.instagram.com/another/'
@@ -629,6 +649,29 @@ describe('the downloads after a map', () => {
     await Effect.runPromise(queue.started(vsco))
     expect(await downloadsOf(queue, first.at)).toEqual([[vsco.profile, 'media', null]])
     expect(await downloadsOf(queue)).toHaveLength(1)
+  })
+
+  it('forgets why a browser page did not start, whatever its category is called', async () => {
+    const chat = 'https://onlyfans.com/my/chats/chat/7'
+    const fansly = 'https://fansly.com/rei'
+    const gone = () => Promise.reject(noStart('The folder is gone'))
+    const queue = open([step(chat, gone), step(`${fansly}/posts`, gone), step('posts', gone)])
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect(await downloadsOf(queue)).toHaveLength(3)
+    // An agent that downloads from such a page names the whole of it.
+    for (const [site, profile] of [
+      ['onlyfans', chat],
+      ['fansly', fansly]
+    ]) {
+      await Effect.runPromise(queue.started({ site, profile, listing: 'profile' }))
+    }
+    expect(await downloadsOf(queue)).toEqual([
+      [url, 'posts', 'The folder is gone'],
+      [chat, 'profile', null],
+      [`${fansly}/posts`, 'profile', null],
+      [`${fansly}/media`, 'profile', null]
+    ])
   })
 
   it('tells a window what is new when its time comes from a clock that was ahead', async () => {

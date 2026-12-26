@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "This is not a cursor of get_desktop_events. Call it again without after, then keep its next."
+      }
+    ],
+    "isError": true
+  }
+}

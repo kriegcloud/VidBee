@@ -3,6 +3,8 @@ import { vi } from 'vitest'
 import { makeOnlyFansRecovery } from '../../src/main/lib/legacy/OnlyFansRecovery.driver'
 
 const url = 'https://onlyfans.com/example'
+/** The pause before a waiting selection tries again, and a turn of the fake clock for each file. */
+const RETRY_MS = 510
 const fixture = () => {
   const evidence = ['missing', 'missing', 'missing', 'never', 'never', 'unverified', 'unavailable']
   const items = evidence.map((state, index) => ({
@@ -55,7 +57,7 @@ it('keeps a selection through closure, checks access and file state after releas
   evidence[1] = 'present'
   items[2].state = 'locked'
   host.mapping.mockReturnValue(false)
-  await vi.advanceTimersByTimeAsync(501)
+  await vi.advanceTimersByTimeAsync(RETRY_MS)
   expect(host.restore).toHaveBeenCalledExactlyOnceWith(url, '1', '/chosen')
   expect(host.enqueue).not.toHaveBeenCalled()
   expect(command('status').requests).toMatchObject([
@@ -79,7 +81,7 @@ it('serializes automatic and manual selections across folders and keeps missing 
   command('download', { itemIds: ['4', '5'] })
   host.mapping.mockReturnValue(false)
   await queue.automatic({ url, itemIds: ['1', '4', '6', '7'], customDownloadPath: '/automatic' })
-  await vi.advanceTimersByTimeAsync(501)
+  await vi.advanceTimersByTimeAsync(RETRY_MS)
   expect(host.enqueue).toHaveBeenCalledTimes(2)
   expect(host.enqueue.mock.calls.map(([input]) => input)).toEqual([
     { url, itemIds: ['4'], customDownloadPath: '/automatic', newOnly: true },
@@ -99,7 +101,7 @@ it('reports failures independently and never restores inaccessible storage or ab
   host.restore.mockRejectedValueOnce(new Error('offline'))
   command('restore', { itemIds: ['1', '2', '6', '7'] })
   host.mapping.mockReturnValue(false)
-  await vi.advanceTimersByTimeAsync(501)
+  await vi.advanceTimersByTimeAsync(RETRY_MS)
   const result = command('status').requests[0]
   expect(result).toMatchObject({ phase: 'done', queued: 1, failed: [{ reason: 'failed' }] })
   expect(result.skipped).toEqual(
@@ -109,6 +111,20 @@ it('reports failures independently and never restores inaccessible storage or ab
     ])
   )
   expect(host.restore).toHaveBeenCalledTimes(2)
+})
+
+it('lets the app do other work between two files of a selection', async () => {
+  const { command, host } = fixture()
+  const order = []
+  host.mapping.mockReturnValue(false)
+  host.enqueue.mockImplementation(async ({ itemIds }) => {
+    order.push(itemIds[0])
+    setImmediate(() => order.push('other work'))
+    return { count: 1 }
+  })
+  command('download', { itemIds: ['4', '5'] })
+  await vi.waitFor(() => expect(command('status').requests[0].phase).toBe('done'))
+  expect(order.slice(0, 3)).toEqual(['4', 'other work', '5'])
 })
 
 it('releases only the remaining items after a second map and keeps the original destination', async () => {
@@ -123,7 +139,7 @@ it('releases only the remaining items after a second map and keeps the original 
   await vi.advanceTimersByTimeAsync(1)
   expect(command('status').requests[0]).toMatchObject({ phase: 'waiting', queued: 1 })
   host.mapping.mockReturnValue(false)
-  await vi.advanceTimersByTimeAsync(501)
+  await vi.advanceTimersByTimeAsync(RETRY_MS)
   expect(command('status').requests[0]).toMatchObject({ phase: 'done', queued: 2 })
   expect(host.restore).toHaveBeenCalledTimes(2)
 })
@@ -134,7 +150,7 @@ it('keeps the original selection when a second window submits overlapping IDs', 
   command('restore', { itemIds: ['1'], customDownloadPath: '/first' })
   command('restore', { itemIds: ['1', '2'], customDownloadPath: '/second' })
   host.mapping.mockReturnValue(false)
-  await vi.advanceTimersByTimeAsync(501)
+  await vi.advanceTimersByTimeAsync(RETRY_MS)
   expect(host.restore.mock.calls).toEqual([
     [url, '1', '/first'],
     [url, '2', '/second']

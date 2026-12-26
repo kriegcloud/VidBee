@@ -1648,7 +1648,7 @@ function hostFixture(transform) {
         nativeModelManager: (manager) => ({
           subscribe: (sink) =>
             Effect.sync(() => {
-              const remove = manager.subscribe(() => Effect.runSync(sink.emit()))
+              const remove = manager.subscribe((status) => Effect.runSync(sink.emit(status)))
               return Effect.sync(remove)
             }),
           ensureReady: () =>
@@ -1746,6 +1746,11 @@ function hostFixture(transform) {
   })
   const load = sourceLoader({
     $transform: transform,
+    // The recordings do not have the settings event that follows a new default model.
+    $import: (id) => {
+      assert.equal(id, '../settings-host')
+      return import('data:text/javascript,export const broadcastSettingsChanged = () => {}')
+    },
     $Date: FixtureDate,
     ...(transform?.useAcquiredHost
       ? {
@@ -3509,7 +3514,8 @@ sourceCases['event-reply-trace/queue-and-model-subscribers'] = async (transform)
   host.startIdleMinimalModelFill()
   trace.push(['model progress'])
   state.modelReadiness = []
-  state.modelListener()
+  // The model manager hands its status to every listener.
+  state.modelListener({ ready: false, files: [], downloads: [], tiers: [] })
   trace.push(['model ready'])
   state.modelReadiness = ['minimal']
   state.fillReady()

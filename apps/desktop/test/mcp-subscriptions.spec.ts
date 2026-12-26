@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
   get: vi.fn(),
+  list: vi.fn(),
+  itemsList: vi.fn(),
   resolve: vi.fn(),
   add: vi.fn(),
   update: vi.fn()
@@ -54,6 +56,7 @@ const saved = (sourceUrl: string, categories: string[]) =>
   api.get.mockResolvedValue({
     id: 's',
     sourceUrl,
+    feedUrl: sourceUrl,
     platform: sources[sourceUrl].platform,
     categories
   })
@@ -133,6 +136,21 @@ describe('Desktop subscription MCP', () => {
     expect(await moved({ url })).not.toHaveProperty('categories')
   })
 
+  it('keeps the sign-in of a feed whose address an agent writes back', async () => {
+    const feed = 'https://example.org/feed'
+    const signedIn = 'https://alice:s3cret@example.org/feed'
+    api.get.mockResolvedValue({ id: 's', sourceUrl: signedIn, feedUrl: signedIn })
+    expect(await invoke('update_subscription', { id: 's', url: feed, title: 'New' })).toEqual({
+      subscription: { id: 's', title: 'New' },
+      tested: false
+    })
+    saved(feed, [])
+    expect(await invoke('update_subscription', { id: 's', url })).toMatchObject({
+      subscription: { sourceUrl: url },
+      tested: true
+    })
+  })
+
   it('names unknown parts and refuses parts of a feed', async () => {
     await expect(
       invoke('update_subscription', { id: 's', categories: ['posts', 'story'] })
@@ -146,6 +164,44 @@ describe('Desktop subscription MCP', () => {
     )
     expect(api.add).not.toHaveBeenCalled()
     expect(api.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('Subscription entries', () => {
+  it('merges all subscriptions, newest first, and reads one alone', async () => {
+    const entry = (id: string, publishedAt: number) => ({ id, publishedAt, title: id })
+    api.list.mockResolvedValue({
+      items: [
+        { id: 's', title: 'First', items: [entry('a', 3), entry('b', 1)] },
+        { id: 't', title: 'Second', items: [entry('c', 2)] }
+      ]
+    })
+    expect(await invoke('list_subscription_items', { limit: 2 })).toEqual({
+      items: [
+        { ...entry('a', 3), subscriptionId: 's', subscriptionTitle: 'First' },
+        { ...entry('c', 2), subscriptionId: 't', subscriptionTitle: 'Second' }
+      ],
+      total: 3,
+      nextOffset: 2
+    })
+    expect(await invoke('list_subscription_items', { offset: 2, limit: 2 })).toMatchObject({
+      items: [{ id: 'b', subscriptionId: 's' }],
+      nextOffset: null
+    })
+    expect(api.itemsList).not.toHaveBeenCalled()
+    api.itemsList.mockResolvedValue({ items: [entry('a', 3)], total: 26 })
+    expect(await invoke('list_subscription_items', { subscriptionId: 's' })).toEqual({
+      items: [entry('a', 3)],
+      total: 26,
+      nextOffset: 25
+    })
+    expect(api.itemsList).toHaveBeenCalledExactlyOnceWith({
+      subscriptionId: 's',
+      offset: 0,
+      limit: 25
+    })
+    const last = { subscriptionId: 's', offset: 25 }
+    expect(await invoke('list_subscription_items', last)).toMatchObject({ nextOffset: null })
   })
 })
 

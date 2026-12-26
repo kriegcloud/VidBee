@@ -143,6 +143,8 @@ export async function runSubscriptionsCases({ client, runDir, record, roots }) {
     await symlink(directory, alias)
     roots.unshift([alias, '<run>/subscription-downloads'])
     stream = await client.events()
+    // A full run has made this choice before in another case. A run of these cases alone has not.
+    await call('set_tiktok_sign_in', { mode: 'auto' })
     await call('update_settings', {
       maxConcurrentDownloads: 5,
       downloadPath: alias,

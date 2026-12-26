@@ -18,7 +18,7 @@
                   "status": "completed",
                   "characters": 53,
                   "updatedAt": 1735689600000,
-                  "formats": ["md", "pdf", "png"]
+                  "formats": []
                 },
                 {
                   "kind": "agent_reply",
@@ -53,7 +53,7 @@
             "status": "completed",
             "characters": 53,
             "updatedAt": 1735689600000,
-            "formats": ["md", "pdf", "png"]
+            "formats": []
           },
           {
             "kind": "agent_reply",

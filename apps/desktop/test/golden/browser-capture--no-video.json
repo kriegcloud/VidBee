@@ -23,9 +23,11 @@
     "children": [],
     "childrenNextCursor": null,
     "groupKey": "127.0.0.1:<port>",
+    "statusReason": "unknown",
     "createdAt": "<timestamp>",
     "updatedAt": "<timestamp>",
     "output": null,
+    "ytDlpCommandNote": "The yt-dlp command of this task was not recorded.",
     "progressFields": [
       "percent",
       "bytesDownloaded",

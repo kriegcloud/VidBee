@@ -26,6 +26,16 @@ export const mcpFiles = {
       Files.use((files) => files.openFile(file)),
       { signal }
     ),
+  showInFolder: (file: string, signal: AbortSignal) =>
+    runtime.runPromise(
+      Files.use((files) => files.openFileLocation(file)),
+      { signal }
+    ),
+  openExternal: (url: string, signal: AbortSignal) =>
+    runtime.runPromise(
+      Files.use((files) => files.openExternal(url)),
+      { signal }
+    ),
   saveCopy: (sourcePath: string, extension: 'jpg' | 'png', data: Uint8Array, signal: AbortSignal) =>
     runtime.runPromise(
       Files.use((files) => files.saveImageCopy({ sourcePath, extension, data })),

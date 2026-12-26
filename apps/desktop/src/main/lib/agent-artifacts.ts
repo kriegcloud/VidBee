@@ -1,9 +1,11 @@
+import { constants } from 'node:fs'
 import { copyFile, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { dialog, net, protocol } from 'electron'
 import { getAgentChatStore } from './agent-chat-store'
 import { agentMediaDirectory } from './agent-media'
+import { libraryExportPath } from './library-export'
 
 /** Resolve an artifact identifier after validating both its owner and actual filesystem location. */
 export async function resolveAgentArtifact(
@@ -62,4 +64,17 @@ export async function saveAgentArtifact(threadId: string, artifactId: string): P
   }
   await copyFile(file, result.filePath)
   return true
+}
+
+/** Copy an artifact into a folder under a new name, without a dialog and without overwriting. */
+export async function copyAgentArtifact(
+  threadId: string,
+  artifactId: string,
+  directory?: string
+): Promise<string> {
+  const file = await resolveAgentArtifact(threadId, artifactId)
+  const { name, ext } = path.parse(file)
+  const target = await libraryExportPath(name, ext.slice(1), directory)
+  await copyFile(file, target, constants.COPYFILE_EXCL)
+  return target
 }

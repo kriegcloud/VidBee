@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
 import { beforeEach, describe, expect, vi } from 'vitest'
 
@@ -16,6 +15,9 @@ const engine = vi.hoisted(() => ({
 }))
 const queue = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('../src/main/lib/download-facade', () => ({ downloadEngine: engine }))
+vi.mock('../src/main/lib/history-manager', () => ({
+  historyManager: { getHistory: vi.fn() }
+}))
 vi.mock('../src/main/lib/task-queue-host', () => ({ getDesktopTaskQueue: () => queue }))
 vi.mock('../src/main/settings.compatibility', () => ({
   settingsManager: { getAll: () => ({ oneClickQuality: 'worst', oneClickContainer: 'mkv' }) }
@@ -23,9 +25,6 @@ vi.mock('../src/main/settings.compatibility', () => ({
 
 import { createMcpDownloadTools } from '../src/main/mcp/download-tools'
 
-import { DownloadsRpcs } from '../src/shared/Downloads.rpc'
-import { FilesRpcs } from '../src/shared/Files.rpc'
-import { HistoryRpcs } from '../src/shared/History.rpc'
 import {
   buildAudioFormatPreference,
   buildVideoFormatPreference
@@ -91,6 +90,8 @@ describe('Downloads MCP', () => {
       id: 'a',
       title: 'Movie',
       ...sensitive,
+      webpage_url: `${sensitive.url}#${secret}`,
+      thumbnail: 'https://img.example.org/a.jpg',
       formats: [
         { format_id: '1', ext: 'mp4', fps: null, ...sensitive },
         { format_id: '2', ext: 'm4a' }
@@ -99,17 +100,25 @@ describe('Downloads MCP', () => {
     engine.getVideoInfo.mockResolvedValue(info)
     engine.getVideoInfoWithCommand
       .mockResolvedValueOnce({ info, ...sensitive })
-      .mockResolvedValueOnce({ error: secret, ...sensitive })
+      .mockResolvedValueOnce({
+        error: `ERROR: [site] Video unavailable: ${sensitive.url}`,
+        ...sensitive
+      })
     for (const diagnostics of [false, true]) {
       const result = await invoke('get_video_info', { url, diagnostics, limit: 1 })
       expect(result).toMatchObject({
         success: true,
         title: 'Movie',
+        url,
+        thumbnail: 'https://img.example.org/a.jpg',
         formats: { items: [{ format_id: '1', ext: 'mp4' }], nextOffset: 1, total: 2 }
       })
       expect(JSON.stringify(result)).not.toContain(secret)
     }
-    expect(await invoke('get_video_info', { url, diagnostics: true })).toEqual({ success: false })
+    expect(await invoke('get_video_info', { url, diagnostics: true })).toEqual({
+      success: false,
+      error: `ERROR: [site] Video unavailable: ${url}`
+    })
     expect(engine.getVideoInfo).toHaveBeenCalledExactlyOnceWith(url)
     expect(engine.getVideoInfoWithCommand).toHaveBeenCalledWith(url)
   })
@@ -118,7 +127,7 @@ describe('Downloads MCP', () => {
     engine.resolveUrl
       .mockResolvedValueOnce(`${sensitive.url}#${secret}`)
       .mockResolvedValueOnce(`file:///tmp/${secret}`)
-      .mockRejectedValueOnce(new Error(secret))
+      .mockRejectedValueOnce(new Error(`yt-dlp --username ${secret} --password ${secret}`))
     expect(await invoke('resolve_download_url', { url })).toBe(url)
     for (const input of [
       { url },
@@ -133,8 +142,56 @@ describe('Downloads MCP', () => {
     expect(engine.resolveUrl).toHaveBeenCalledTimes(3)
   })
 
+  it('says why a link could not be read, without the command, addresses or sign-ins', async () => {
+    const reason = 'ERROR: [site] abc: Sign in to confirm your age'
+    const failure = new Error(
+      [
+        `yt-dlp --add-header "Cookie: ${secret}" --password ${secret} ${sensitive.url}`,
+        `[debug] Loaded ${secret}`,
+        `${reason}: ${sensitive.url} (https://user:${secret}@example.org/a)`
+      ].join('\n')
+    )
+    engine.getVideoInfo.mockRejectedValueOnce(failure)
+    engine.getPlaylistInfo.mockRejectedValueOnce(failure)
+    engine.startSelectedPlaylistDownload.mockRejectedValueOnce(failure)
+    engine.resolveUrl.mockRejectedValueOnce(new Error('The short link has expired'))
+    const why = async (name: string, input: object = {}) => {
+      const error = await invoke(name, { url, ...input }).catch((cause: unknown) => cause)
+      expect(error).toBeInstanceOf(Error)
+      const { message } = error as Error
+      expect(message).not.toContain(secret)
+      expect(message).not.toContain('--')
+      return message
+    }
+    expect(await why('get_video_info')).toContain(`get_video_info failed: ${reason}: ${url}`)
+    expect(await why('get_playlist_info')).toContain(reason)
+    expect(await why('start_playlist_download', { type: 'video' })).toContain(reason)
+    expect(await why('resolve_download_url')).toContain('The short link has expired')
+  })
+
+  it('filters the active rows by site and by who started them', async () => {
+    engine.getActiveDownloads.mockReturnValue([
+      { id: 'a', url: 'https://youtu.be/abc', origin: 'agent' },
+      { id: 'b', url: 'https://www.youtube.com/watch?v=b' },
+      { id: 'c', url }
+    ])
+    engine.pendingStartIds.mockReturnValue([])
+    for (const [filters, ids] of [
+      [{ site: 'youtube' }, ['a', 'b']],
+      [{ origin: 'manual' }, ['b', 'c']],
+      [{ site: 'youtube', origin: 'agent' }, ['a']],
+      [{ site: 'example.org' }, ['c']]
+    ] as const) {
+      expect(await invoke('list_active_downloads', filters)).toMatchObject({
+        items: ids.map((id) => ({ id })),
+        total: ids.length
+      })
+    }
+  })
+
   it('preserves playlist identity and selection while omitting execution and signed URL fields', async () => {
-    const entry = { id: 'e', title: 'Episode', index: 1, ...sensitive }
+    const thumbnail = 'https://img.example.org/e.jpg'
+    const entry = { id: 'e', title: 'Episode', index: 1, ...sensitive, thumbnail }
     engine.getPlaylistInfo.mockResolvedValue({
       id: 'p',
       title: 'Series',
@@ -146,7 +203,7 @@ describe('Downloads MCP', () => {
       id: 'p',
       title: 'Series',
       entryCount: 1,
-      items: [{ id: 'e', title: 'Episode', index: 1 }],
+      items: [{ id: 'e', title: 'Episode', index: 1, url, thumbnail }],
       total: 1,
       nextOffset: null
     })
@@ -338,37 +395,4 @@ describe('Downloads MCP', () => {
       expect(method).not.toHaveBeenCalled()
     }
   })
-})
-
-it('accounts for each Downloads, History and Files RPC once and names discoverable tools', () => {
-  const ledger = readFileSync(
-    new URL('../../../goals/mcp-agent-parity/history/2026-12-19-downloads.md', import.meta.url),
-    'utf8'
-  )
-  const discovery: { result: { tools: { name: string }[] } } = JSON.parse(
-    readFileSync(new URL('./golden/mcp--tools-list.json', import.meta.url), 'utf8')
-  )
-  const names = discovery.result.tools.map((tool) => tool.name)
-  for (const [domain, group] of Object.entries({
-    Downloads: DownloadsRpcs,
-    History: HistoryRpcs,
-    Files: FilesRpcs
-  })) {
-    const section = ledger.split(`## ${domain}\n`)[1]?.split('\n## ')[0] ?? ''
-    const rows = [...section.matchAll(/^\| (\w+) \| (.+) \|$/gm)].filter(
-      (row) => row[1] !== 'Procedure'
-    )
-    expect(rows.map((row) => `${domain}.${row[1]}`).sort()).toEqual(
-      [...group.requests.keys()].sort()
-    )
-    for (const [, action, route] of rows) {
-      const toolsInRow = [...route.matchAll(/`([a-z]+_\w+)`/g)]
-      if (!toolsInRow.length) {
-        expect(route, action).toMatch(/^(?:Window|Host no-op|Event replay)/)
-      }
-      for (const [, name] of toolsInRow) {
-        expect(names, action).toContain(name)
-      }
-    }
-  }
 })

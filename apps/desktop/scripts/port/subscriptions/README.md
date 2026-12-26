@@ -99,6 +99,13 @@ with these changes:
   the resolved profile owner. An unknown profile-owner field would be discarded
   by the typed Update constructor. The settings, list equality, normalization
   and patch plants follow the current source bodies.
+- The MCP tools changed after the recording. `create_subscription` and
+  `update_subscription` take `categories` and `checkIntervalMs`.
+  `list_subscription_items` returns `nextOffset`, which takes one more Promise
+  turn, and reads all subscriptions when no `subscriptionId` is given, so the
+  error of that call is gone from `native-errors` too. The comparison names the
+  texts, schemas, rows, turns and the error that differ and keeps every other MCP
+  observation frozen.
 
 | Additional observer | Evidence |
 | --- | --- |

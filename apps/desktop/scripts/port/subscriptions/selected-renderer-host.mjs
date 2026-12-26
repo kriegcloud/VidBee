@@ -4,7 +4,7 @@ import * as Logger from 'effect/Logger'
 import * as Queue from 'effect/Queue'
 import * as AtomRegistry from 'effect/reactivity/AtomRegistry'
 import * as Stream from 'effect/Stream'
-import { renderer, retained } from './harness.mjs'
+import { renderer, retained, rule } from './harness.mjs'
 
 export const projectionModule = '@renderer/runtime/SubscriptionProjection.atoms'
 export const capabilitiesModule = '@renderer/composition/SubscriptionCapabilitiesProvider'
@@ -283,7 +283,9 @@ const mcpSubscriptionDescriptions = {
   create_subscription:
     'Validate a feed then save a subscription. categories selects what to follow of a profile and checkIntervalMs how often to check it. autoDownload defaults false; enable it explicitly for automatic downloads.',
   update_subscription:
-    'Patch a subscription, also its categories and checkIntervalMs; omitted preferences are retained and changed URLs are fetched before saving.'
+    'Patch a subscription, also its categories and checkIntervalMs; omitted preferences are retained and changed URLs are fetched before saving.',
+  list_subscription_items:
+    'Read paginated feed entries and download status, newest first, for one subscription, or without subscriptionId for all subscriptions together. In that list each entry has subscriptionId and subscriptionTitle; follow nextOffset. Pass subscriptionId and the id of an entry as itemId to queue_subscription_item.'
 }
 const mcpSubscriptionProperties = [
   [
@@ -306,24 +308,118 @@ const mcpSubscriptionProperties = [
   ]
 ]
 
-/** The create and update tools gained two preferences; every other observation stays frozen. */
+/** One page with the entry of each of the 23 subscriptions that the observer's host lists. */
+function mcpAllItems() {
+  const items = Array.from({ length: 23 }, (_, index) => {
+    const { items: entries, title } = rule()
+    return { ...entries[0], subscriptionId: `sub-${index}`, subscriptionTitle: title }
+  })
+  return retained({ items, total: items.length, nextOffset: null })
+}
+
+/**
+ * The create and update tools gained two preferences, and list_subscription_items reads all
+ * subscriptions when none is named; every other observation stays frozen.
+ */
 function mcpExpectation(baseline) {
   const expected = structuredClone(baseline)
   const field = (value, key) => value[1].find(([name]) => name === key)
   for (const definition of field(expected, 'definitions')[1][1]) {
-    const description = mcpSubscriptionDescriptions[field(definition, 'name')[1]]
-    if (description) {
-      field(definition, 'description')[1] = description
-      const properties = field(field(definition, 'inputSchema')[1], 'properties')[1][1]
-      const position = properties.findIndex(([name]) => name === 'downloadContainer') + 1
-      const added = mcpSubscriptionProperties.map(([name, schema]) => [name, retained(schema)])
-      properties.splice(position, 0, ...added)
+    const name = field(definition, 'name')[1]
+    const description = mcpSubscriptionDescriptions[name]
+    if (!description) {
+      continue
     }
+    field(definition, 'description')[1] = description
+    const inputSchema = field(definition, 'inputSchema')[1]
+    if (name === 'list_subscription_items') {
+      const required = field(inputSchema, 'required')
+      assert.deepEqual(required[1], retained(['subscriptionId']))
+      inputSchema[1].splice(inputSchema[1].indexOf(required), 1)
+      continue
+    }
+    const properties = field(inputSchema, 'properties')[1][1]
+    const position = properties.findIndex(([property]) => property === 'downloadContainer') + 1
+    const added = mcpSubscriptionProperties.map(([property, schema]) => [
+      property,
+      retained(schema)
+    ])
+    properties.splice(position, 0, ...added)
   }
+  // Only the call without arguments changed. The one with unknown keys is still refused.
+  const calls = field(expected, 'rows')[1][1].filter(
+    (row) =>
+      field(row, 'tool')?.[1] === 'list_subscription_items' &&
+      field(row, 'input')[1][1].length === 0
+  )
+  assert.equal(calls.length, 1)
+  const outcome = field(calls[0], 'error')
+  outcome.splice(0, 2, 'value', mcpAllItems())
+  return expected
+}
+
+/**
+ * list_subscription_items adds nextOffset to the host's page, which takes one more Promise turn,
+ * and no longer names a missing subscriptionId next to the unknown key.
+ */
+function mcpItemsCallExpectation(baseline) {
+  const expected = structuredClone(baseline)
+  const rows = Object.fromEntries(
+    expected[1]
+      .filter((row) => row[1].some(([, value]) => value === 'list_subscription_items'))
+      .map((row) => [fieldValue(row, 'mode'), row])
+  )
+  // The entry of the clock is [outcome, turn, value], with a value retained twice.
+  const settled = (mode) => fieldValue(rows[mode], 'clock')[1][1][1]
+  for (const mode of ['success', 'host-failure']) {
+    assert.deepEqual(settled(mode)[1], retained(4))
+    settled(mode)[1] = retained(5)
+  }
+  settled('success')[2][1][1][1].push(retained(['nextOffset', null]))
+
+  const [, name, message] = settled('invalid')[2][1]
+  const [missing, ...issues] = JSON.parse(message)
+  assert.deepEqual(missing.path, ['subscriptionId'])
+  const shorter = JSON.stringify(issues, null, 2)
+  settled('invalid')[2] = retained([
+    'error',
+    name,
+    shorter,
+    Object.entries({ name, message: shorter })
+  ])
+  const error = fieldValue(rows.invalid, 'error')
+  error[1].find(([key]) => key === 'message')[1] = shorter
+  return expected
+}
+
+/** list_subscription_items without a subscriptionId answers now, so its error is gone. */
+function mcpErrorsExpectation(baseline) {
+  const expected = structuredClone(baseline)
+  const mcp = expected[1].find((row) =>
+    row[1].some(([key, value]) => key === 'case' && value === 'mcp')
+  )
+  const errors = fieldValue(mcp, 'errors')[1]
+  const refused = errors.findIndex((error) => {
+    const message = fieldValue(error, 'message')
+    if (!message.startsWith('[')) {
+      return false
+    }
+    // queue_subscription_item still needs the field, but it names itemId as well.
+    const issues = JSON.parse(message)
+    return issues.length === 1 && issues[0].path[0] === 'subscriptionId'
+  })
+  assert(refused >= 0)
+  errors.splice(refused, 1)
   return expected
 }
 
 export function cutoverExpectation(name, baseline) {
+  if (name === 'native-errors') {
+    return mcpErrorsExpectation(baseline)
+  }
+  if (name === 'audit2-mcp') {
+    return mcpItemsCallExpectation(baseline)
+  }
   if (name === 'mcp') {
     return mcpExpectation(baseline)
   }

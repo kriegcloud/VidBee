@@ -25,6 +25,7 @@ import {
   getDesktopInvitationOverview,
   getDesktopInvitedUsers
 } from '../../lib/auth-client'
+import { recordDesktopEvent } from '../../lib/legacy/DesktopEventLog.entry'
 
 class AccountService extends IpcService {
   static readonly groupName = 'account'
@@ -77,7 +78,9 @@ class AccountService extends IpcService {
   /** Cancel through the authenticated server so releasing credits also revokes the task. */
   @IpcMethod()
   async cancelAiReservation(_context: IpcContext, requestId: string): Promise<void> {
-    return cancelDesktopAiReservation(requestId)
+    await cancelDesktopAiReservation(requestId)
+    // The agent tool records its own cancellation, so each route announces it once.
+    recordDesktopEvent({ kind: 'creditsChanged' })
   }
 
   /** Return invitation code, share link, and aggregate reward statistics. */

@@ -300,7 +300,9 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
     settingsEffects: {
       installSettingsEffects: (factory) => {
         settingsEffects = factory
-      }
+      },
+      foundationRuntime: { runSync: () => ({ forCall: () => ({ getOsVersion: 'fixture' }) }) },
+      runFoundation: (operation) => operation({})
     },
     foundationEvents: {
       publishFoundationSettings: () => {},
@@ -599,6 +601,8 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
                   .filter((entry) => entry.isDirectory())
                   .map((entry) => `skills/${entry.name}/SKILL.md`)
                   .filter(existsSync)
+                  // Git and Vite list files by name; a disk may not.
+                  .sort()
             const raw = Object.fromEntries(
               paths.map((file) => [
                 `../../../../${file}`,
@@ -1610,7 +1614,10 @@ test('activated MCP task and status tools and real agent management read and con
       .get('configure_queue_group')
       .execute({ groupKey: 'fixture', limit: 3 }, signal)
     expect(stats).toEqual(q.stats())
-    expect(await tools.get('get_queue_stats').execute({}, signal)).toEqual(q.stats())
+    expect(await tools.get('get_queue_stats').execute({}, signal)).toEqual({
+      ...q.stats(),
+      progress: null
+    })
     expect(
       await tools.get('manage_task').execute({ id: 'movie', action: 'remove' }, signal)
     ).toEqual({ removed: true, filesDeleted: false })
@@ -2264,8 +2271,10 @@ test('activated automatic skills peek without acquisition and MCP result discove
         'lib/agent-chat-runner': 'skillRunner',
         'lib/ai-prompt-runner': 'skillSnapshots',
         'lib/share-capture-window': 'captureImages',
-        'lib/share-image-split': 'splitImages'
+        'lib/share-image-split': 'splitImages',
+        'mcp/window-text': 'windowTexts'
       }
+      providers.windowTexts = { windowText: (key) => key }
       providers.skillRunner = {
         openAgentThread: (id, skill) => {
           calls.push(['open', id, skill])
@@ -2344,12 +2353,18 @@ test('activated automatic skills peek without acquisition and MCP result discove
       expect(f.ref.getDesktopTaskQueueRef()).toBe(q)
       expect(f.counts().routers).toBe(1)
       expect(f.counts().legacyQueues).toBe(revision ? 1 : 0)
-      return { calls, result, reads }
+      const formats = result.items.map((item) => item.formats)
+      const items = result.items.map(({ formats: _formats, ...item }) => item)
+      return { calls, result: { ...result, items }, reads, formats }
     } finally {
       await f.close()
     }
   }
-  expect(await run()).toStrictEqual(await run('f28d553c'))
+  const { formats, ...current } = await run()
+  const { formats: _offered, ...frozen } = await run('f28d553c')
+  expect(current).toStrictEqual(frozen)
+  // The frozen list offered exports of skill runs that the export tool refuses.
+  expect(formats).toEqual([[], [], []])
 })
 
 for (const family of ['history', 'local-import', 'library', 'queue']) {
@@ -2757,7 +2772,18 @@ test('activated MCP AI source lookup and directory peeks reuse the IPC queue wit
       ]
       providers.extraFiles = {
         'lib/agent-chat-runner': 'aiRunner',
-        'lib/ai-prompt-runner': 'promptRunner'
+        'lib/ai-prompt-runner': 'promptRunner',
+        'lib/agent-artifacts': 'unused',
+        'lib/agent-composer': 'unused',
+        'lib/agent-image-attachments': 'unused',
+        'lib/cloud-device': 'unused'
+      }
+      providers.unused = {
+        copyAgentArtifact: undefined,
+        dislikeCloudResult: undefined,
+        getAgentComposerOptions: undefined,
+        importAgentImageFiles: undefined,
+        resolveAgentImageFile: undefined
       }
       providers.aiRunner = {
         createAgentThread: (id) => {
@@ -2834,7 +2860,8 @@ test('activated MCP AI source lookup and directory peeks reuse the IPC queue wit
       await f.close()
     }
   }
-  expect(await run()).toEqual(await run('f28d553c'))
+  // The current tool adds fields to the state of a conversation; the frozen ones stay.
+  expect(await run()).toMatchObject(await run('f28d553c'))
 })
 
 for (const published of [false, true]) {
@@ -9283,6 +9310,12 @@ const joinedInstalled = async (lifecycle) => {
               legacy.channels.get(channel)(visible.event, ...args)
             )
             const expectedCalls = nativeCalls.slice()
+            // Wanted difference from the frozen source, whose reset told no window.
+            if (tag === 'Settings.Reset') {
+              for (const id of [81, 82, 83]) {
+                expectedCalls.push(['window-send', id, 'settings:changed'])
+              }
+            }
             nativeCalls.length = 0
             expect(yield* value(visible, tag, payload), tag).toStrictEqual(expected)
             expect(nativeCalls, `${tag} provider observations`).toStrictEqual(expectedCalls)
