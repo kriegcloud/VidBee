@@ -10,7 +10,7 @@ import { PartyChosenPath } from '../lib/parties/PartyChosenPath'
 import { partyOperations } from '../lib/parties/PartyOperations'
 import { admitInstagramMap, endedInstagramMap } from './instagram-admission'
 import { createMcpPartyCurationTools } from './party-curation-tools'
-import { createMcpPartyFolderTools, sharedName } from './party-folder-tools'
+import { createMcpPartyFolderTools, formerName, sharedName } from './party-folder-tools'
 import { createMcpPartyHealthTools } from './party-health-tools'
 import { withPartyIdRoles } from './party-id-roles'
 import { createMcpPartyMappingTools } from './party-mapping-tools'
@@ -257,9 +257,23 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       async ({ requestId, ...input }, signal) =>
         withoutPortrait(
           await call('Create', { ...input, requestId: requestId ?? randomUUID() }, signal, {
-            conflict: 'requestId was already used for another party. Omit it or use a new one.'
+            conflict:
+              'requestId was already used for another party, or that party was renamed since. Look with find_parties before you create one with a new requestId.'
           })
         )
+    ),
+    defineMcpSchemaTool(
+      'rename_party',
+      'Change the name of a party at once. Nothing else changes: its id, kind, accounts, files, links and folders stay. name is the new name, up to 160 characters. expectedName is the present name from get_party or find_parties; the call is refused when the party has another name by then. find_parties no longer finds the former name, so tell the user both names. Another party may have the same name; search find_parties first. To undo, call it again with the two names exchanged. Returns the party.',
+      requests.Rename,
+      async (input, signal) =>
+        withoutPortrait(
+          await call('Rename', input, signal, {
+            conflict:
+              'The party has another name now and was not renamed. If the user still wants the new name, call again with the present name as expectedName.'
+          })
+        ),
+      { idempotentHint: true }
     ),
     defineMcpSchemaTool(
       'set_party_portrait',
@@ -482,10 +496,12 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'collect_party_account',
-      "Queue a collection of the public listings of one linked account: posts, highlights, tagged, comments, followers, following (Instagram); photos, albums, reels (Facebook); gallery (VSCO); posts (TikTok). It stores posts, comments and follows as records, not media files. comments covers only posts whose files are saved in this party's library, and some comments and replies may be missing. It uses the site sign-in saved in the app, so collect only accounts the user may access. Follow it with list_party_collections and read the records with list_party_social_evidence.",
+      "Queue a collection of the public listings of one live linked account (not a former name, which list_party_profiles shows with standing=historical): posts, highlights, tagged, comments, followers, following (Instagram); photos, albums, reels (Facebook); gallery (VSCO); posts (TikTok). It stores posts, comments and follows as records, not media files. comments covers only posts whose files are saved in this party's library, and some comments and replies may be missing. It uses the site sign-in saved in the app, so collect only accounts the user may access. Follow it with list_party_collections and read the records with list_party_social_evidence.",
       S.Struct({ ...requests.Collect.fields, requestId: optionalRequestId }),
       ({ requestId, ...input }, signal) =>
         call('Collect', { ...input, requestId: requestId ?? randomUUID() }, signal, {
+          claimed:
+            'The account is not a current account of this party. If list_party_profiles shows it with standing=historical, restore it with preview_party_accounts action=restore and apply_party_accounts. Otherwise use the party that owns it.',
           invalid:
             'The site of this account does not offer one of the listings. The description names the listings of each site.',
           pending:
@@ -527,7 +543,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'move_party_media',
-      "Move files of a party (partyId from find_parties) into directory: every file of one linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there; refused while another party has an account with the same name on that site) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created, except one that the library already used, because its drive may be disconnected. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were, and left names up to five of them. If changed is set, nothing was moved: it lists the ids from scope.items that the party no longer has in the version you gave, so read those files again with get_party_media and repeat the call. If the call times out, read recentMaintenance in get_party_status before you repeat it. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
+      "Move files of a party (partyId from find_parties) into directory: every file of one live linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there; refused for a former name with standing=historical and while another party has an account with the same name on that site) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created, except one that the library already used, because its drive may be disconnected. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were, and left names up to five of them. If changed is set, nothing was moved: it lists the ids from scope.items that the party no longer has in the version you gave, so read those files again with get_party_media and repeat the call. If the call times out, read recentMaintenance in get_party_status before you repeat it. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
       S.Struct({ ...requests.MoveMedia.fields, directory: absolute }),
       ({ directory, ...input }, signal) =>
         run(
@@ -536,7 +552,8 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
             .pipe(Effect.provideService(PartyChosenPath, Option.some(directory))),
           signal,
           {
-            claimed: `${sharedName} Nothing was moved. Move files with scope.items instead, or move all saved files of the party with set_party_folder and moveExisting=true.`
+            claimed: `${sharedName} Nothing was moved. Move files with scope.items instead, or move all saved files of the party with set_party_folder and moveExisting=true.`,
+            missing: `${formerName} To move its files without that, use scope.items. Nothing was moved.`
           }
         )
     ),

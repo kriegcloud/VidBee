@@ -20,7 +20,7 @@ export interface SettingsApplicationPrimitives {
   readonly queue: () => void;
 }
 
-/** Applies persisted values in caller key order, schedules the existing detached transcript followup, then broadcasts. Reset retains its separate dock, login, queue order and emits no broadcast.
+/** Applies persisted values in caller key order, schedules the existing detached transcript followup, then broadcasts. Reset retains its separate dock, login, queue order and broadcasts last, so that open windows and agents read the defaults.
  * **Example** (Bind a compatibility update to its live authority)
  * ```ts
  * import { makeSettingsApplication } from './SettingsApplication.service.js'
@@ -84,6 +84,7 @@ export const makeSettingsApplication = ({
       const login = yield* settings.get("launchAtLogin");
       yield* attempt("Settings.login", () => native.login(login));
       yield* attempt("Settings.queue", native.queue);
+      yield* attempt("Settings.broadcast", native.broadcast);
     }),
   };
 };

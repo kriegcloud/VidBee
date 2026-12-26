@@ -16,11 +16,14 @@
               "approvalPending": false,
               "status": "idle",
               "model": "",
+              "standalone": false,
               "seq": 1,
               "leafId": null,
+              "thinkingLevel": null,
               "runs": [],
               "artifacts": [],
-              "images": []
+              "images": [],
+              "unsentImageIds": []
             }
           }
         }
@@ -37,11 +40,14 @@
         "approvalPending": false,
         "status": "idle",
         "model": "",
+        "standalone": false,
         "seq": 1,
         "leafId": null,
+        "thinkingLevel": null,
         "runs": [],
         "artifacts": [],
-        "images": []
+        "images": [],
+        "unsentImageIds": []
       }
     }
   }

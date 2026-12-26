@@ -15,6 +15,7 @@ import { AsrModelTasks } from "../../src/main/lib/DesktopTranscript.service.js";
 import type { ExecutorEvent } from "@vidbee/task-queue/TaskExecutor.service";
 import type { TaskQueueShape } from "@vidbee/task-queue/TaskQueue.service";
 import type { ModelStatus } from "@vidbee/transcription/Model.model";
+import type { Models } from "@vidbee/transcription/Models.service";
 
 const unused = Effect.die("Unexpected ASR fixture operation");
 const unexpected = () => unused;
@@ -40,6 +41,38 @@ const nativeTask = Task.make({
   createdAt: 0,
   updatedAt: 0,
 });
+
+const rawProfileStops: DesktopQueueHost["Service"]["rawProfileStops"] = {
+  fansly: () => undefined,
+  instagram: () => undefined,
+  onlyFans: () => undefined,
+};
+/** A queue without tasks. A test replaces the operations that it needs. */
+const idleQueue: TaskQueueShape = {
+  add: unexpected,
+  get: unexpected,
+  list: () => Effect.succeed({ tasks: [], nextCursor: null }),
+  subscribe: unexpected,
+  cancel: unexpected,
+  findDuplicateDownload: unexpected,
+  getTaskLog: unexpected,
+  hasTask: unexpected,
+  importCompleted: unexpected,
+  on: unexpected,
+  pause: unexpected,
+  reconcileQueue: unused,
+  relocateFileReferences: unexpected,
+  removeFromHistory: unexpected,
+  rename: unexpected,
+  resume: unexpected,
+  retryManual: unexpected,
+  setMaxConcurrency: unexpected,
+  setMaxConcurrentDownloads: unexpected,
+  setMaxPerGroup: unexpected,
+  start: unused,
+  stats: unused,
+  stop: unused,
+};
 
 it.effect("keeps ASR package progress and emits one cancellation after removing its model subscription", () =>
   Effect.gen(function* () {
@@ -111,6 +144,7 @@ it.effect(
       let removals = 0;
       let adds = 0;
       const queue: TaskQueueShape = {
+        ...idleQueue,
         add: Effect.fnUntraced(function* (request) {
           adds++;
           yield* Deferred.succeed(entered, undefined);
@@ -127,25 +161,6 @@ it.effect(
               removals++;
             };
           }),
-        cancel: unexpected,
-        findDuplicateDownload: unexpected,
-        getTaskLog: unexpected,
-        hasTask: unexpected,
-        importCompleted: unexpected,
-        on: unexpected,
-        pause: unexpected,
-        reconcileQueue: unused,
-        relocateFileReferences: unexpected,
-        removeFromHistory: unexpected,
-        rename: unexpected,
-        resume: unexpected,
-        retryManual: unexpected,
-        setMaxConcurrency: unexpected,
-        setMaxConcurrentDownloads: unexpected,
-        setMaxPerGroup: unexpected,
-        start: unused,
-        stats: unused,
-        stop: unused,
       };
       const queueLayer = Layer.succeed(DesktopQueueHost, {
         queue: Effect.succeed(queue),
@@ -162,7 +177,7 @@ it.effect(
         persistent: unused,
         dbPath: unused,
         applyConcurrency: unused,
-        rawProfileStops: { fansly: () => {}, instagram: () => {}, onlyFans: () => {} },
+        rawProfileStops,
         stopProfileMappings: unused,
         dispose: unused,
         start: unused,
@@ -177,6 +192,7 @@ it.effect(
           machine: unused,
           language: unused,
           activeTier: unused,
+          announceModels: unexpected,
           providerIsCloud: unused,
           selectTier: unexpected,
           broadcastModelPrep: unused,
@@ -213,4 +229,67 @@ it.effect(
       expect([subscriptions, removals]).toEqual([2, 2]);
       expect(persisted.status).toBe("queued");
     })
+);
+
+it.effect("announces the models that are left after one is deleted, and selects only a ready model", () =>
+  Effect.gen(function* () {
+    const calls: unknown[] = [];
+    const left: ModelStatus = {
+      ready: true,
+      version: "fixture",
+      bytes: 20,
+      files: [],
+      tiers: [{ id: "minimal", family: "sense-voice", bytes: 1, qualityRank: 1, ready: true }],
+      downloading: null,
+      downloads: [],
+    };
+    const models: Models["Service"] = {
+      modelsDir: "/fixture",
+      cancelDownload: unexpected,
+      ensureReady: unexpected,
+      ensureReadyAllowCancel: unexpected,
+      incompleteModelIssue: unexpected,
+      pathById: unexpected,
+      pathByRole: unexpected,
+      pathFor: unexpected,
+      redownload: unused,
+      removeTier: (tier) =>
+        Effect.sync(() => {
+          calls.push(["remove", tier]);
+          return left;
+        }),
+      status: () => Effect.succeed(left),
+      subscribe: unexpected,
+    };
+    const context = yield* Layer.build(
+      asrModelTasksLayer({
+        models: Effect.succeed(models),
+        queueExists: Effect.succeed(true),
+        readQueueSnapshot: () => undefined,
+        randomId: unused,
+        machine: Effect.succeed({
+          arch: "x64",
+          class: "mid",
+          cpuCount: 8,
+          gpu: "unknown",
+          gpuName: null,
+          os: "linux",
+          ramBytes: 16,
+        }),
+        language: Effect.succeed("en"),
+        activeTier: Effect.succeed("minimal"),
+        announceModels: (status) => Effect.sync(() => void calls.push(["announce", status])),
+        providerIsCloud: Effect.succeed(false),
+        selectTier: (tier) => Effect.sync(() => void calls.push(["select", tier])),
+        broadcastModelPrep: Effect.sync(() => void calls.push(["broadcast"])),
+      }).pipe(Layer.provide(Layer.mock(DesktopQueueHost, { queue: Effect.succeed(idleQueue), rawProfileStops })))
+    );
+    const owner = Context.get(context, AsrModelTasks);
+    const status = yield* owner.deleteAsrTier("whisper-base");
+    expect(status).toMatchObject(left);
+    expect(calls).toEqual([["remove", "whisper-base"], ["broadcast"], ["announce", status]]);
+    calls.length = 0;
+    yield* owner.setActiveAsrTier("minimal");
+    expect(calls).toEqual([["select", "minimal"], ["broadcast"]]);
+  })
 );

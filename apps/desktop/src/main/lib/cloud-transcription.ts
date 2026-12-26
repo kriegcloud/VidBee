@@ -7,6 +7,7 @@ import type { TranscriptionExecutorOptions } from '@vidbee/transcription-legacy'
 import { runCloudTranscription } from '@vidbee/transcription-legacy/cloud-runner'
 import { app, BrowserWindow } from 'electron'
 import { ffmpegManager } from './ffmpeg-manager'
+import { recordDesktopEvent } from './legacy/DesktopEventLog.entry'
 
 type LegacyCloudRun = NonNullable<TranscriptionExecutorOptions['runCloud']>
 interface RetainedCloud {
@@ -69,6 +70,7 @@ export const installDesktopCloudCredits = (publish: typeof publishCredits): void
 
 /** Publish billing changes to account views without revealing cookies or provider credentials. */
 export function refreshCloudCredits(): void {
+  recordDesktopEvent({ kind: 'creditsChanged' })
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send('account:credits-updated')

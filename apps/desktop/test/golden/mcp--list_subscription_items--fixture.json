@@ -34,7 +34,8 @@
                   "thumbnail": "file://<run>/userdata/golden-media/thumbnail.png"
                 }
               ],
-              "total": 3
+              "total": 3,
+              "nextOffset": null
             }
           }
         }
@@ -69,7 +70,8 @@
             "thumbnail": "file://<run>/userdata/golden-media/thumbnail.png"
           }
         ],
-        "total": 3
+        "total": 3,
+        "nextOffset": null
       }
     }
   }

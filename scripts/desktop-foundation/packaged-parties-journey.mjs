@@ -229,6 +229,31 @@ async function createParty(u, name, kind) {
   return u.view('location.hash')
 }
 
+async function rename(u, name) {
+  await u.click(p.rename, { scope: '.party-heading' })
+  await u.field(`${dialog} input`, name)
+  await u.click(p.renameSave, { scope: dialog })
+  await until('closed rename dialog', async () => !await u.count(null, dialog))
+  await nameHeading(u, name)
+}
+
+/** A long name must stay inside the heading. Undo brings the former name back, and the files stay. */
+async function renameJourney(u, file) {
+  const former = 'Studio Audio'
+  const long = `Tonstudio ${'Klangwerkstatt '.repeat(9).trim()}`
+  await rename(u, long)
+  assert(await u.view(`(() => {
+    const heading = document.querySelector('.party-heading')
+    return heading.scrollWidth <= heading.clientWidth
+  })()`), 'A long party name overflows its heading')
+  await u.screenshot('party-long-name')
+  await u.click(l.partyMedia.undo, { scope: '[data-sonner-toaster]' })
+  await nameHeading(u, former)
+  await rename(u, 'Tonstudio')
+  await galleryNames(u, [file])
+  await rename(u, former)
+}
+
 async function link(u, { saved, paste }, { parties: p, partyAccounts: a } = l) {
   await u.click(p.accounts, { scope: '.party-heading', prefix: true })
   await u.click(a.link, { scope: dialog, selector: 'nav button' })
@@ -797,6 +822,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await createParty(u, 'Studio Audio', 'organization')
   await link(u, { paste: 'https://x.com/audio_fixture' })
   await galleryNames(u, [names.audio])
+  await renameJourney(u, names.audio)
   await open(u, names.audio)
   await viewerFile(u, names.audio)
   assert.equal(await u.count(inspector, control, p.reviewAppearances), 0)

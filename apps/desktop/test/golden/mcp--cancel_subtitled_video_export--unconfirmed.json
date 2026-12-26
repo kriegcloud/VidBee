@@ -4,7 +4,7 @@
     "content": [
       {
         "type": "text",
-        "text": "cancel_subtitled_video_export failed. Check arguments and Desktop state."
+        "text": "cancel_subtitled_video_export failed: Missing key\n  at [\"confirm\"]"
       }
     ],
     "isError": true

@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Pass the url of an OnlyFans profile, chat or purchases page, as browser_profile_command lists it in sources"
+      }
+    ],
+    "isError": true
+  }
+}

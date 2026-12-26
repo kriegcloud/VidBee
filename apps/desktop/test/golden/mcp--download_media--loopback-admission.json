@@ -16,6 +16,7 @@
                 "url": "http://127.0.0.1:<port>/slow-raw-mcp.mp4",
                 "title": "slow-raw-mcp.mp4",
                 "status": "running",
+                "statusReason": null,
                 "progress": {
                   "percent": null,
                   "bytesDownloaded": null,
@@ -48,6 +49,7 @@
           "url": "http://127.0.0.1:<port>/slow-raw-mcp.mp4",
           "title": "slow-raw-mcp.mp4",
           "status": "running",
+          "statusReason": null,
           "progress": {
             "percent": null,
             "bytesDownloaded": null,
@@ -85,6 +87,7 @@
                   "url": "http://127.0.0.1:<port>/slow-raw-mcp.mp4",
                   "title": "slow-raw-mcp.mp4",
                   "status": "running",
+                  "statusReason": null,
                   "progress": {
                     "percent": null,
                     "bytesDownloaded": null,
@@ -117,6 +120,7 @@
             "url": "http://127.0.0.1:<port>/slow-raw-mcp.mp4",
             "title": "slow-raw-mcp.mp4",
             "status": "running",
+            "statusReason": null,
             "progress": {
               "percent": null,
               "bytesDownloaded": null,

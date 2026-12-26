@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Expected vidbee/shared/DesktopEvents.model/DesktopEventKind\n  at [\"kinds\"][0]"
+      }
+    ],
+    "isError": true
+  }
+}

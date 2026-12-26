@@ -121,6 +121,7 @@
         "children": [],
         "childrenNextCursor": null,
         "groupKey": "<id:1>",
+        "statusReason": null,
         "createdAt": "<timestamp>",
         "updatedAt": "<timestamp>",
         "output": {
@@ -131,6 +132,7 @@
           "formatId": "mp4",
           "cookieSources": []
         },
+        "ytDlpCommandNote": "The yt-dlp command of this task was not recorded.",
         "progressFields": [
           "percent",
           "bytesDownloaded",
@@ -161,23 +163,23 @@
             "subscriptionId": "<id:1>",
             "itemId": "automatic-retained",
             "settings": {
-              "downloadPath": "<run>/subscription-downloads",
               "browserForCookies": "none",
-              "cookiesPath": "",
-              "proxy": "",
+              "tiktokSignIn": "auto",
               "configPath": "",
+              "cookiesPath": "",
+              "downloadPath": "<run>/subscription-downloads",
               "downloadSubtitles": false,
-              "subtitleLanguages": ["interface"],
-              "interfaceLanguage": "en",
-              "embedSubs": false,
-              "writeAutoSubs": false,
-              "embedThumbnail": false,
-              "embedMetadata": false,
               "embedChapters": false,
+              "embedMetadata": false,
+              "embedSubs": false,
+              "embedThumbnail": false,
               "filenameStyle": "pretty",
               "filenameViaVidBee": false,
+              "interfaceLanguage": "en",
+              "proxy": "",
               "shareWatermark": false,
-              "tiktokSignIn": "auto"
+              "subtitleLanguages": ["interface"],
+              "writeAutoSubs": false
             },
             "startedAt": "<timestamp>"
           }
@@ -260,6 +262,7 @@
         "children": [],
         "childrenNextCursor": null,
         "groupKey": "<id:1>",
+        "statusReason": null,
         "createdAt": "<timestamp>",
         "updatedAt": "<timestamp>",
         "output": {
@@ -270,6 +273,7 @@
           "formatId": "mp4",
           "cookieSources": []
         },
+        "ytDlpCommandNote": "The yt-dlp command of this task was not recorded.",
         "progressFields": [
           "percent",
           "bytesDownloaded",
@@ -300,23 +304,23 @@
             "subscriptionId": "<id:1>",
             "itemId": "automatic-dropped",
             "settings": {
-              "downloadPath": "<run>/subscription-downloads",
               "browserForCookies": "none",
-              "cookiesPath": "",
-              "proxy": "",
+              "tiktokSignIn": "auto",
               "configPath": "",
+              "cookiesPath": "",
+              "downloadPath": "<run>/subscription-downloads",
               "downloadSubtitles": false,
-              "subtitleLanguages": ["interface"],
-              "interfaceLanguage": "en",
-              "embedSubs": false,
-              "writeAutoSubs": false,
-              "embedThumbnail": false,
-              "embedMetadata": false,
               "embedChapters": false,
+              "embedMetadata": false,
+              "embedSubs": false,
+              "embedThumbnail": false,
               "filenameStyle": "pretty",
               "filenameViaVidBee": false,
+              "interfaceLanguage": "en",
+              "proxy": "",
               "shareWatermark": false,
-              "tiktokSignIn": "auto"
+              "subtitleLanguages": ["interface"],
+              "writeAutoSubs": false
             },
             "startedAt": "<timestamp>"
           }
@@ -404,6 +408,7 @@
         "taskId": "<id:3>"
       }
     ],
-    "total": 2
+    "total": 2,
+    "nextOffset": null
   }
 }

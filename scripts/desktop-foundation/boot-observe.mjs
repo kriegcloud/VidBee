@@ -60,6 +60,7 @@ export async function bootObservations(onlyMode) {
       './lib/quit-confirmation-host':{deferAppQuitIfNeeded:()=>{trace.push(['confirm',confirm]);return confirm}},
       './lib/app-quit':quitHost,
       './lib/player-host':{stopPlayerHost:record('player:stop')},
+      './lib/legacy/DesktopEventLog.entry':{recordDesktopEvent:()=>{},startDesktopEventLog:()=>{}},
       $require:id=>{if(id.startsWith('node:')||id.startsWith('@shared/')||id==='./lib/startup-dependencies')return undefined;return{} }
     }
     sourceLoader(overrides)('apps/desktop/src/main/index.ts')

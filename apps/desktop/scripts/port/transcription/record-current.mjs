@@ -228,9 +228,9 @@ if (args[0] === '--worker') {
       },
       {
         name: 'model-tasks/host-tier-overlap',
-        path: `${main}lib/legacy/AsrModelTasks.entry.ts`,
-        from: "settingsManager.set('asrTier', tier)\n      settingsManager.set('transcriptionProvider', 'local')",
-        to: "settingsManager.set('transcriptionProvider', 'local')\n      settingsManager.set('asrTier', tier)",
+        path: `${main}lib/legacy/transcript-host.ts`,
+        from: "settingsManager.set('asrTier', tier)\n  settingsManager.set('transcriptionProvider', 'local')",
+        to: "settingsManager.set('transcriptionProvider', 'local')\n  settingsManager.set('asrTier', tier)",
         options: acquiredModels
       }
     ]

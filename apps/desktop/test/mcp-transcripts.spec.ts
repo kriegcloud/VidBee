@@ -1,4 +1,8 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { it } from '@effect/vitest'
+import { translationResources } from '@vidbee/i18n'
 import { beforeEach, describe, expect, vi } from 'vitest'
 
 const host = vi.hoisted(() => ({
@@ -34,9 +38,16 @@ const drivers = vi.hoisted(() => ({
   startDesktopTaskQueue: vi.fn(),
   cancelVideoSubtitleExport: vi.fn(),
   exportVideoWithSubtitles: vi.fn(),
+  getVideoSubtitleExportProgress: vi.fn(),
   libraryExportPath: vi.fn(),
   manageAgentAsr: vi.fn()
 }))
+const library = vi.hoisted(() => ({ getHistoryById: vi.fn(), language: 'en' }))
+vi.mock('../src/main/settings.compatibility', () => ({
+  settingsManager: { get: () => library.language }
+}))
+vi.mock('../src/main/lib/history-manager', () => ({ historyManager: library }))
+vi.mock('electron', () => ({}))
 vi.mock('../src/main/lib/transcript-host', () => host)
 vi.mock('../src/main/lib/settings-host', () => drivers)
 vi.mock('../src/main/lib/task-queue-host', () => drivers)
@@ -107,7 +118,7 @@ const routes = {
   ],
   DeleteSegments: [
     'delete_transcript_segments',
-    { ...download, segmentIds: ['s'] },
+    { ...download, segmentIds: ['s'], ...confirmed },
     host.deleteTranscriptSegments
   ],
   InsertSegment: [
@@ -216,10 +227,93 @@ describe('Desktop transcript MCP', () => {
       models: [model],
       maxAudioSeconds: 30
     })
-    drivers.loadCloudTranscriptionModels.mockRejectedValueOnce(new Error('private'))
-    await expect(invoke('get_cloud_transcription_models', {})).rejects.toThrow(
-      'get_cloud_transcription_models failed. Check arguments and Desktop state.'
+    drivers.loadCloudTranscriptionModels.mockRejectedValueOnce(
+      new Error('Sign in to VidBeep Cloud first. https://a:secret@example.com/x?token=hidden')
     )
+    const failure = invoke('get_cloud_transcription_models', {})
+    await expect(failure).rejects.toThrow(
+      'get_cloud_transcription_models failed: Sign in to VidBeep Cloud first.'
+    )
+    await expect(failure).rejects.not.toThrow(/secret|hidden/)
+  })
+
+  it('retries a selection one after the other and reports each one', async () => {
+    host.retryTranscription
+      .mockReset()
+      .mockResolvedValueOnce(snapshot)
+      .mockRejectedValueOnce(new Error('No media file'))
+      .mockResolvedValueOnce(snapshot)
+    const input = { action: 'retry', downloadIds: ['a', 'b', 'a', 'c'] }
+    expect(await invoke('manage_transcription', input)).toMatchObject({
+      items: [{ downloadId: 'a' }, { downloadId: 'b', error: 'No media file' }, { downloadId: 'c' }]
+    })
+    expect(host.retryTranscription.mock.calls).toEqual([['a'], ['b'], ['c']])
+    for (const bad of [
+      { action: 'cancel', downloadIds: ['a'] },
+      { action: 'retry', downloadId: 'a', downloadIds: ['a'] },
+      { action: 'retry' }
+    ]) {
+      await expect(invoke('manage_transcription', bad)).rejects.toThrow('downloadId')
+    }
+    expect(host.retryTranscription).toHaveBeenCalledTimes(3)
+    expect(host.cancelTranscription).not.toHaveBeenCalled()
+  })
+
+  it('says that transcription can be paid and where to read the price', () => {
+    const text = tools.find((tool) => tool.definition.name === 'start_transcription')?.definition
+    expect(text?.description).toMatch(/transcriptionProvider.*credits.*get_cloud_transcription/s)
+    expect(text?.annotations?.openWorldHint).toBe(true)
+  })
+
+  it('reads the progress of a running export', async () => {
+    drivers.getVideoSubtitleExportProgress.mockReturnValueOnce({ percent: 40 })
+    expect(await invoke('get_subtitled_video_export', {})).toEqual({ running: true, percent: 40 })
+    drivers.getVideoSubtitleExportProgress.mockReturnValueOnce(null)
+    expect(await invoke('get_subtitled_video_export', {})).toEqual({
+      running: false,
+      percent: null
+    })
+  })
+
+  it('writes Markdown with the page of the video and the word for an unknown speaker', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'vidbee-transcripts-'))
+    try {
+      library.language = 'de'
+      library.getHistoryById.mockResolvedValue({ url: 'https://example.com/watch?v=1' })
+      host.readTranscriptDetail.mockReturnValue({
+        title: 'Example',
+        record: {
+          speakers: [{ id: 'one', speakerKey: 'key-1', displayName: 'Dana' }],
+          segments: [
+            { startMs: 0, endMs: 900, text: 'Hello.', speakerId: 'key-1' },
+            { startMs: 900, endMs: 1800, text: 'Bye.', speakerId: null }
+          ]
+        }
+      })
+      const save = async (format: string) => {
+        const file = path.join(directory, `out.${format}`)
+        drivers.libraryExportPath.mockResolvedValueOnce(file)
+        await invoke('export_transcript', {
+          ...download,
+          format,
+          saveToFile: true,
+          style: 'segments'
+        })
+        return readFile(file, 'utf8')
+      }
+      const text = await save('md')
+      const words = translationResources.de.translation.transcript
+      expect(text).toContain('Dana')
+      expect(text).toContain(words.unknownSpeaker)
+      expect(text).toContain(words.info.url)
+      expect(text).toContain('https://example.com/watch?v=1')
+      expect(await save('srt')).not.toContain('example.com')
+      library.getHistoryById.mockResolvedValue(undefined)
+      expect(await save('txt')).toContain(words.unknownSpeaker)
+    } finally {
+      library.language = 'en'
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
   it('waits for tier operations without returning download URLs', async () => {
@@ -234,7 +328,8 @@ describe('Desktop transcript MCP', () => {
     for (const [name, input, method] of [
       routes.RedownloadModels,
       routes.CancelTier,
-      routes.CancelVideoExport
+      routes.CancelVideoExport,
+      routes.DeleteSegments
     ]) {
       const tool = tools.find((entry) => entry.definition.name === name)
       expect(tool?.definition.annotations?.destructiveHint).toBe(true)
@@ -248,21 +343,6 @@ describe('Desktop transcript MCP', () => {
     expect(host.ensureAsrTier).not.toHaveBeenCalled()
     expect(host.getTranscriptPartials).not.toHaveBeenCalled()
     expect(drivers.startDesktopTaskQueue).not.toHaveBeenCalled()
-  })
-
-  it('refreshes settings only after successful tier selection', async () => {
-    host.setActiveAsrTier.mockRejectedValueOnce(new Error('cancelled'))
-    await expect(invoke('set_asr_tier', tier)).rejects.toThrow()
-    await invoke('ensure_asr_tier', tier)
-    expect(drivers.broadcastSettingsChanged).not.toHaveBeenCalled()
-    const pending = Promise.withResolvers<typeof snapshot>()
-    host.setActiveAsrTier.mockReturnValueOnce(pending.promise)
-    const result = invoke('set_asr_tier', tier)
-    await vi.waitFor(() => expect(host.setActiveAsrTier).toHaveBeenCalledTimes(2))
-    expect(drivers.broadcastSettingsChanged).not.toHaveBeenCalled()
-    pending.resolve(snapshot)
-    await result
-    expect(drivers.broadcastSettingsChanged).toHaveBeenCalledTimes(1)
   })
 
   it('keeps short word timings for hard subtitles while retaining the ungrouped floor', async () => {
@@ -289,7 +369,8 @@ describe('Desktop transcript MCP', () => {
       invoke('export_subtitled_video', { ...download, directory: 'relative' })
     ).rejects.toThrow()
     expect(drivers.libraryExportPath).not.toHaveBeenCalled()
-    host.readTranscriptDetail.mockReturnValueOnce({
+    host.readTranscriptDetail.mockReturnValue({
+      title: 'Example title',
       record: {
         sourceFilePath: '/video.mp4',
         segments: [{ startMs: 0, endMs: 900, text: 'One. Two.' }]
@@ -300,7 +381,11 @@ describe('Desktop transcript MCP', () => {
       grouping: 'sentences',
       directory: '/out'
     })
-    expect(drivers.libraryExportPath).toHaveBeenCalledExactlyOnceWith('subtitled', 'mkv', '/out')
+    expect(drivers.libraryExportPath).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/^Example title /),
+      'mkv',
+      '/out'
+    )
     expect(drivers.exportVideoWithSubtitles).toHaveBeenCalledWith(
       expect.objectContaining({
         sourcePath: '/video.mp4',

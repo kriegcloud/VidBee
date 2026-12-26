@@ -20,6 +20,10 @@ import {
 
 import { namedStamp, validateGalleryPaths } from '../src/main/lib/parties/PartyFilesNode.js'
 
+// Every case starts real programs, and a busy computer can need seconds for one.
+vi.setConfig({ testTimeout: 30_000 })
+const eventually = (check: () => void) => vi.waitFor(check, { timeout: 15_000 })
+
 async function fixture(count = 2) {
   const root = await mkdtemp(path.join(tmpdir(), 'vidbee-party-reports-'))
   const paths = Array.from({ length: count }, (_, index) => path.join(root, `${index}.jpg`))
@@ -161,7 +165,7 @@ for (const [branch, metadataCase] of [
               }
             : { kind: 'social-media', url: 'https://x.com/fixture/status/123' }
       })
-      await vi.waitFor(() => expect(reports).toHaveBeenCalledOnce())
+      await eventually(() => expect(reports).toHaveBeenCalledOnce())
       const task = queue.get(id)
       expect(task?.status).toBe('completed')
       expect(task?.output).toMatchObject({ filePath: first, fileCount: 2 })
@@ -277,7 +281,7 @@ for (const branch of ['standard', 'social'] as const) {
                   }
                 : { kind: 'social-media', url: 'https://x.com/fixture/status/123' }
           })
-          await vi.waitFor(() => expect(reports).toHaveBeenCalledOnce(), { timeout: 3000 })
+          await eventually(() => expect(reports).toHaveBeenCalledOnce())
           const task = queue.get(id)
           expect(task?.status).toBe('completed')
           expect(task?.output).toMatchObject({
@@ -410,7 +414,7 @@ for (const scenario of [
       const { id } = await queue.add({
         input: { kind: 'video', url: 'https://fixture.invalid/post' }
       })
-      await vi.waitFor(() => expect(attempts).toHaveLength(1))
+      await eventually(() => expect(attempts).toHaveLength(1))
       if (scenario === 'cancelled') {
         await queue.cancel(id)
       } else if (scenario === 'retry' || scenario === 'retry without a new report') {
@@ -420,9 +424,9 @@ for (const scenario of [
           error: { ...virtualError('unknown', 'fixture failure'), retryable: false },
           exitCode: 1
         })
-        await vi.waitFor(() => expect(queue.get(id)?.status).toBe('failed'))
+        await eventually(() => expect(queue.get(id)?.status).toBe('failed'))
         await queue.retryManual(id)
-        await vi.waitFor(() => expect(attempts).toHaveLength(2))
+        await eventually(() => expect(attempts).toHaveLength(2))
         const staleId = attempts[0] ?? ''
         offerGalleryMembers({
           taskId: id,
@@ -433,7 +437,7 @@ for (const scenario of [
         staleFinish?.()
         finish?.()
         if (scenario === 'retry') {
-          await vi.waitFor(() => expect(reports).toHaveBeenCalledOnce())
+          await eventually(() => expect(reports).toHaveBeenCalledOnce())
           expect(reports.mock.calls[0]?.[0].attemptId).toBe(attempts[1])
           expect(reports.mock.calls[0]?.[0].members[0]).not.toHaveProperty('metadata')
         }
@@ -445,7 +449,7 @@ for (const scenario of [
       }
 
       if (scenario === 'persistence') {
-        await vi.waitFor(() =>
+        await eventually(() =>
           expect(persist.upsertTask).toHaveBeenCalledWith(
             expect.objectContaining({
               task: expect.objectContaining({ status: 'completed' })
@@ -461,10 +465,10 @@ for (const scenario of [
             : scenario === 'output probe'
               ? 'failed'
               : 'completed'
-        await vi.waitFor(() => expect(queue.get(id)?.status).toBe(expected))
+        await eventually(() => expect(queue.get(id)?.status).toBe(expected))
       }
       if (scenario === 'throwing sink') {
-        await vi.waitFor(() => expect(reports).toHaveBeenCalledOnce())
+        await eventually(() => expect(reports).toHaveBeenCalledOnce())
       } else if (scenario !== 'retry') {
         await setImmediate()
         expect(reports).not.toHaveBeenCalled()

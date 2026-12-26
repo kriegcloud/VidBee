@@ -3,15 +3,22 @@ import * as Effect from 'effect/Effect'
 import { beforeEach, describe, expect, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  queue: { add: vi.fn(), get: vi.fn(), findDuplicateDownload: vi.fn() },
+  queue: { add: vi.fn(), get: vi.fn(), findDuplicateDownload: vi.fn(), stats: vi.fn() },
+  engine: {
+    getVideoInfo: vi.fn(),
+    getActiveDownloads: vi.fn(),
+    listSocialProfiles: vi.fn(),
+    listOnlyFansProfiles: vi.fn()
+  },
   prepare: vi.fn(),
   resolveUrl: vi.fn(),
   history: vi.fn(),
   link: vi.fn()
 }))
 vi.mock('../src/main/lib/download-facade', () => ({
-  downloadEngine: { resolveUrl: mocks.resolveUrl },
-  downloadGroupKey: ({ url }: { url: string }) => (url.includes('x.com') ? 'social:x' : undefined),
+  downloadEngine: { ...mocks.engine, resolveUrl: mocks.resolveUrl },
+  downloadGroupKey: ({ url, singleVideo }: { url: string; singleVideo?: boolean }) =>
+    url.includes('x.com') && !singleVideo ? 'social:x' : undefined,
   prepareDownloadTaskInput: mocks.prepare
 }))
 vi.mock('../src/main/lib/task-queue-host', () => ({ getDesktopTaskQueue: () => mocks.queue }))
@@ -62,6 +69,10 @@ describe('Desktop download MCP', () => {
     mocks.prepare.mockImplementation(async (_id: string, options: object) => ({ options }))
     mocks.queue.add.mockImplementation(async ({ id }: { id: string }) => ({ id }))
     mocks.queue.get.mockImplementation(task)
+    mocks.engine.getActiveDownloads.mockReturnValue([])
+    mocks.engine.listSocialProfiles.mockReturnValue([])
+    mocks.engine.listOnlyFansProfiles.mockResolvedValue([])
+    mocks.history.mockReturnValue([])
     mocks.link.mockReturnValue(Effect.succeed({ linked: 0, waiting: 1 }))
   })
 
@@ -137,6 +148,64 @@ describe('Desktop download MCP', () => {
     expect(mocks.queue.add.mock.lastCall?.[0].groupKey).toBeUndefined()
   })
 
+  it('takes one video of a post, and the whole post after it', async () => {
+    const post = 'https://x.com/test/status/1'
+    mocks.queue.findDuplicateDownload.mockReturnValue(task('single'))
+    expect(await invoke('download_media', { url: post })).toMatchObject({ created: true })
+    mocks.queue.findDuplicateDownload.mockReturnValue(undefined)
+    await invoke('download_media', { url: post, singleVideo: true })
+    expect(mocks.prepare.mock.lastCall?.[1]).toMatchObject({ url: post, singleVideo: true })
+    expect(mocks.queue.add.mock.lastCall?.[0].groupKey).toBeUndefined()
+  })
+
+  it('downloads one listed format as the window does', async () => {
+    const formats = [
+      { format_id: '137', ext: 'mp4', vcodec: 'avc1', acodec: 'none' },
+      { format_id: '18', ext: 'mp4', vcodec: 'avc1', acodec: 'mp4a' },
+      { format_id: '140', ext: 'm4a', vcodec: 'none', acodec: 'mp4a' }
+    ]
+    mocks.engine.getVideoInfo.mockResolvedValue({
+      title: 'Movie',
+      thumbnail: 'https://img.example.org/a.jpg',
+      webpage_url: `${url}&full=1`,
+      formats
+    })
+    for (const [input, format, audioFormat, index] of [
+      [
+        { formatId: '137' },
+        '137+bestaudio[ext=m4a]/137+bestaudio/bestvideo+bestaudio/best',
+        undefined,
+        0
+      ],
+      [{ formatId: '18' }, '18/bestvideo+bestaudio/best', '', 1],
+      [{ formatId: '140', type: 'audio', title: 'Mine' }, '140', undefined, 2]
+    ] as const) {
+      await invoke('download_media', { url, ...input })
+      const options = mocks.prepare.mock.lastCall?.[1]
+      expect(options).toMatchObject({
+        url: `${url}&full=1`,
+        title: 'title' in input ? input.title : 'Movie',
+        thumbnail: 'https://img.example.org/a.jpg',
+        singleVideo: true,
+        selectedFormat: formats[index],
+        origin: 'agent',
+        format
+      })
+      expect(options.audioFormat).toBe(audioFormat)
+      expect(options).not.toHaveProperty('formatId')
+    }
+    mocks.queue.add.mockClear()
+    for (const input of [
+      { formatId: 'gone' },
+      { formatId: '140' },
+      { formatId: '137', type: 'audio' },
+      { formatId: '18', format: 'best' }
+    ]) {
+      await expect(invoke('download_media', { url, ...input })).rejects.toThrow(/formatId/)
+    }
+    expect(mocks.queue.add).not.toHaveBeenCalled()
+  })
+
   it('links every download of a batch and reports a failed one alone', async () => {
     mocks.resolveUrl.mockRejectedValueOnce(new Error('No such post'))
     const { results } = (await invoke('download_batch', {
@@ -165,5 +234,136 @@ describe('Desktop download MCP', () => {
     expect(await ids({ playlistId: 'list', status: 'error' })).toEqual(['c'])
     expect(await ids({ batchId: 'batch' })).toEqual(['b'])
     expect(await ids({})).toEqual(['a', 'b', 'c'])
+    expect(await ids({ groupId: 'batch' })).toEqual(['b'])
+    expect(await ids({ groupId: 'list' })).toEqual(['a', 'c'])
+  })
+
+  it('filters the history by site and by who started a download', async () => {
+    mocks.history.mockReturnValue([
+      { id: 'a', url: 'https://youtu.be/abc', origin: 'agent' },
+      { id: 'b', url: 'https://www.youtube.com/watch?v=b', origin: 'subscription' },
+      { id: 'c', url }
+    ])
+    for (const [filters, ids] of [
+      [{ site: 'youtube' }, ['a', 'b']],
+      [{ site: 'example.org' }, ['c']],
+      [{ origin: 'manual' }, ['c']],
+      [{ origin: 'subscription', site: 'youtube' }, ['b']]
+    ] as const) {
+      expect(await invoke('list_download_history', filters)).toMatchObject({
+        items: ids.map((id) => ({ id })),
+        total: ids.length
+      })
+    }
+    await expect(invoke('list_download_history', { origin: 'window' })).rejects.toThrow()
+  })
+
+  it('shows the overall progress of the window next to the task counts', async () => {
+    mocks.queue.stats.mockReturnValue({ running: 1 })
+    expect(await invoke('get_queue_stats', {})).toEqual({ running: 1, progress: null })
+    mocks.engine.getActiveDownloads.mockReturnValue([
+      { id: 'a', batchId: 'now', status: 'downloading', progress: { percent: 50 } }
+    ])
+    mocks.history.mockReturnValue([
+      { id: 'b', batchId: 'now', status: 'completed' },
+      { id: 'c', batchId: 'before', status: 'completed' }
+    ])
+    expect(await invoke('get_queue_stats', {})).toMatchObject({
+      running: 1,
+      progress: { active: 1, completed: 1, total: 2, percent: 75 }
+    })
+  })
+
+  it('groups downloads by profile, batch and playlist and one group by post', async () => {
+    const mapped = 'https://x.com/test/status/1'
+    mocks.engine.listSocialProfiles.mockReturnValue([
+      { platform: 'x', owner: 'Test', categories: { media: { items: [{ url: mapped }] } } }
+    ])
+    mocks.engine.getActiveDownloads.mockReturnValue([
+      { id: 'a', url: mapped, status: 'downloading', createdAt: 9, batchId: 'one' }
+    ])
+    const gallery = 'https://www.example.org/p/1'
+    mocks.history.mockReturnValue([
+      { id: 'a', url: mapped, status: 'completed', createdAt: 9, batchId: 'one' },
+      {
+        id: 'b',
+        url: `${gallery}?img=1`,
+        status: 'completed',
+        createdAt: 5,
+        batchId: 'two',
+        batchTitle: '@owner'
+      },
+      { id: 'c', url: 'https://example.org/p/1/', status: 'error', createdAt: 4, batchId: 'two' },
+      {
+        id: 'd',
+        url: 'https://example.org/p/2',
+        status: 'cancelled',
+        createdAt: 3,
+        batchId: 'two'
+      },
+      { id: 'e', parentId: 'b', url: gallery, status: 'completed', createdAt: 6, batchId: 'two' },
+      ...['f', 'g'].map((id) => ({
+        id,
+        url: `https://youtube.com/watch?v=${id}`,
+        status: 'completed',
+        createdAt: 2,
+        origin: 'agent',
+        playlistId: 'list',
+        playlistTitle: 'Series',
+        playlistSize: 7
+      })),
+      { id: 'h', url, status: 'completed', createdAt: 10 }
+    ])
+    const all = await invoke('list_download_groups', {})
+    expect(all).toMatchObject({
+      items: [
+        {
+          groupId: 'saved-social-profile:x:test',
+          kind: 'profile',
+          title: '@Test',
+          site: 'twitter',
+          total: 1,
+          counts: { downloading: 1 }
+        },
+        {
+          groupId: 'two',
+          kind: 'batch',
+          title: '@owner',
+          total: 3,
+          counts: { completed: 1, error: 1, cancelled: 1 },
+          newestAt: 5
+        },
+        { groupId: 'list', kind: 'playlist', title: 'Series', size: 7, total: 2 }
+      ],
+      total: 3,
+      nextOffset: null
+    })
+    expect(all).toHaveProperty(
+      'sites',
+      expect.arrayContaining([expect.objectContaining({ key: 'youtube', count: 2 })])
+    )
+    expect(await invoke('list_download_groups', { origin: 'agent' })).toMatchObject({
+      items: [{ groupId: 'list' }],
+      total: 1
+    })
+    expect(await invoke('list_download_groups', { groupId: 'two', limit: 1 })).toMatchObject({
+      group: { groupId: 'two' },
+      items: [{ counts: { completed: 1, error: 1 }, downloads: [{ id: 'b' }, { id: 'c' }] }],
+      total: 2,
+      nextOffset: 1
+    })
+    expect(await invoke('list_download_groups', { groupId: 'list' })).toMatchObject({ total: 2 })
+    await expect(invoke('list_download_groups', { groupId: 'gone' })).rejects.toThrow(/groupId/)
+  })
+
+  it('still groups playlists when the saved profile maps cannot be read', async () => {
+    mocks.engine.listSocialProfiles.mockImplementation(() => {
+      throw new Error('closed')
+    })
+    mocks.engine.listOnlyFansProfiles.mockRejectedValue(new Error('closed'))
+    mocks.history.mockReturnValue([{ id: 'a', url, status: 'error', playlistId: 'list' }])
+    expect(await invoke('list_download_groups', {})).toMatchObject({
+      items: [{ groupId: 'list', counts: { error: 1 } }]
+    })
   })
 })

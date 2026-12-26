@@ -1,0 +1,21 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": [
+            {
+              "code": "invalid_value",
+              "values": [true],
+              "path": ["confirm"],
+              "message": "Invalid input: expected true"
+            }
+          ]
+        }
+      }
+    ],
+    "isError": true
+  }
+}

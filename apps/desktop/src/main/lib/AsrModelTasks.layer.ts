@@ -17,7 +17,7 @@ import { originalFailure } from "./OriginalFailure.errors.js";
 import type { Task, TaskCreationMetadata } from "@vidbee/task-queue/Task.model";
 import type { TaskQueueShape } from "@vidbee/task-queue/TaskQueue.service";
 import type { AsrTierId } from "@vidbee/transcription/Literal.model";
-import type { MachineProfileStatus, ModelPrepStatus } from "@vidbee/transcription/Model.model";
+import type { MachineProfileStatus, ModelPrepStatus, ModelStatus } from "@vidbee/transcription/Model.model";
 import type { Models } from "@vidbee/transcription/Models.service";
 import type { MainFailure } from "./DesktopTranscript.errors.js";
 
@@ -30,6 +30,7 @@ type Admission = { readonly created: boolean; readonly task: Readonly<Task> };
  */
 export interface AsrModelHost {
   readonly activeTier: Operation<AsrTierId>;
+  readonly announceModels: (status: ModelStatus) => Operation<void>;
   readonly broadcastModelPrep: Operation<void>;
   readonly language: Operation<string>;
   readonly machine: Operation<MachineProfileStatus>;
@@ -295,7 +296,9 @@ export const asrModelTasksLayer = (host: AsrModelHost) =>
           const owner = yield* host.models;
           yield* owner.removeTier(tier).pipe(Effect.mapError(forwardFailure("DeleteTier")));
           yield* host.broadcastModelPrep;
-          return yield* getTranscriptionModelStatus;
+          const status = yield* getTranscriptionModelStatus;
+          yield* host.announceModels(status);
+          return status;
         }),
       } satisfies AsrModelTasks["Service"];
     })

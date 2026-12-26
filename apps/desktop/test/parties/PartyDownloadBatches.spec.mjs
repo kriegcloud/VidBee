@@ -447,6 +447,29 @@ it.effect(
 )
 
 it.effect(
+  'reports each phase of a batch once and stays silent about batches of an earlier run',
+  Effect.fnUntraced(function* () {
+    const { app, port, statuses, calls } = yield* fixture(group('a', 1))
+    const heard = []
+    const listen = () => makeDownloadBatches({ ...port, changed: (_, phase) => heard.push(phase) })
+    const api = listen()
+    const { id } = yield* api.start(app, yield* api.preview(app, all, 1), 1)
+    expect(heard).toEqual(['running'])
+    yield* api.step(app)
+    yield* api.control(app, { id, action: 'pause' })
+    yield* api.control(app, { id, action: 'pause' }).pipe(Effect.ignore)
+    yield* api.control(app, { id, action: 'resume' })
+    statuses[calls[0].task] = 'completed'
+    yield* api.step(app)
+    expect(heard).toEqual(['running', 'paused', 'running', 'complete'])
+    const reopened = listen()
+    yield* reopened.interrupt(app)
+    yield* reopened.step(app)
+    expect(heard).toHaveLength(4)
+  })
+)
+
+it.effect(
   'schedules a small account in the first round despite a large overlapping selection',
   Effect.fnUntraced(function* () {
     const { app, api, calls, start } = yield* fixture([

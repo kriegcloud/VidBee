@@ -1,5 +1,6 @@
 import * as MutableHashSet from 'effect/MutableHashSet'
-import { useSyncExternalStore } from 'react'
+import { useAtomValue } from 'jotai'
+import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import type {
   MapQueueChange,
@@ -9,7 +10,11 @@ import type {
 import i18n from '../i18n'
 import { failureCode } from '../pages/parties/PartyQueries'
 import { partyClient } from '../runtime/PartyClient.entry'
-import { changeStartNotices, knownStartNotices } from '../store/download-notices'
+import {
+  changeStartNotices,
+  knownStartNotices,
+  startFailureGroupsAtom
+} from '../store/download-notices'
 import { withDownloads } from './StartFailures.model'
 
 /**
@@ -161,6 +166,12 @@ const subscribe = (listener: () => void): (() => void) => {
 /** The shared run, whoever started it. */
 export const useProfileMapQueue = (): MapQueueState | null =>
   useSyncExternalStore(subscribe, () => status?.queue ?? null)
+
+/** An agent may start on any page what did not start before, so an open notice follows the queue without Home. */
+export const useStartNoticeUpdates = (): void => {
+  const isOpen = useAtomValue(startFailureGroupsAtom).length > 0
+  useEffect(() => (isOpen ? subscribe(() => undefined) : undefined), [isOpen])
+}
 
 /**
  * Each change names the run on screen. An agent may have started another one since the last poll; the change is then

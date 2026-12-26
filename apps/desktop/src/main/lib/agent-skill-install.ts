@@ -7,7 +7,8 @@ import { MAX_SKILL_UPLOAD_BYTES } from '../../shared/skill-install'
 import { MAX_SKILL_BYTES, parseAgentSkill } from './agent-skill-document'
 import type { AgentSkillFiles } from './agent-skill-files'
 
-interface SkillFile {
+/** One file of a skill that was read but not installed yet. */
+export interface SkillFile {
   path: string
   data: Buffer
   executable?: boolean

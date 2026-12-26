@@ -97,9 +97,11 @@ export function useCloudAccount(enabled = true): CloudAccountState {
       void loadCredits(user)
     }
     const subscription = ipcEvents.on('account:credits-updated', refresh)
+    const taskSubscription = ipcEvents.on('account:tasks-changed', refresh)
     window.addEventListener('focus', refresh)
     return () => {
       ipcEvents.removeListener('account:credits-updated', subscription)
+      ipcEvents.removeListener('account:tasks-changed', taskSubscription)
       window.removeEventListener('focus', refresh)
     }
   }, [enabled, loadCredits, user])

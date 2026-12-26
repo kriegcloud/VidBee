@@ -31,6 +31,7 @@
               "children": [],
               "childrenNextCursor": null,
               "groupKey": "example.invalid",
+              "statusReason": null,
               "createdAt": 1735689599000,
               "updatedAt": "<timestamp>",
               "output": {
@@ -41,7 +42,8 @@
                 "formatId": "synthetic-wav",
                 "subtitleStatus": "downloaded",
                 "subtitleLanguages": ["en"]
-              }
+              },
+              "ytDlpCommandNote": "The yt-dlp command of this task was not recorded."
             }
           }
         }
@@ -73,6 +75,7 @@
         "children": [],
         "childrenNextCursor": null,
         "groupKey": "example.invalid",
+        "statusReason": null,
         "createdAt": 1735689599000,
         "updatedAt": "<timestamp>",
         "output": {
@@ -83,7 +86,8 @@
           "formatId": "synthetic-wav",
           "subtitleStatus": "downloaded",
           "subtitleLanguages": ["en"]
-        }
+        },
+        "ytDlpCommandNote": "The yt-dlp command of this task was not recorded."
       }
     }
   }

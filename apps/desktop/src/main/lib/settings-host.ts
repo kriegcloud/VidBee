@@ -7,10 +7,12 @@ import { runSettings } from '../settings.compatibility'
 import { applyAutoLaunchSetting } from '../utils/auto-launch'
 import { applyDockVisibility } from '../utils/dock'
 import { refreshAppIconMenus } from './app-icon-menu'
+import { recordDesktopEvent } from './legacy/DesktopEventLog.entry'
 import { applyDesktopQueueConcurrency } from './task-queue-host'
 
 /** Publish changes made outside the settings screen to every open renderer. */
 export function broadcastSettingsChanged(): void {
+  recordDesktopEvent({ kind: 'settingsChanged' })
   for (const window of BrowserWindow.getAllWindows()) {
     window.webContents.send('settings:changed')
     publishFoundationSettings(window.webContents)
@@ -36,7 +38,8 @@ export function resetAgentSettings(): void {
       makeSettingsApplication({
         settings: { ...service, reset: service.resetPreservingAgentPermission },
         call,
-        native: nativeSettingsApplication({})
+        // The menus have to be current before the windows hear about the reset, see below.
+        native: { ...nativeSettingsApplication({}), broadcast: () => {} }
       }).reset
   )
   refreshAppIconMenus()

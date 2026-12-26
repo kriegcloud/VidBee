@@ -15,6 +15,7 @@ import path from 'node:path'
 import { it } from '@effect/vitest'
 import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 import { createMcpFileTools } from '../src/main/mcp/file-tools'
+import { McpImageResult } from '../src/main/mcp/tool'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs/promises')>()
@@ -27,6 +28,8 @@ const files = vi.hoisted(() => ({
   exists: vi.fn(),
   validate: vi.fn(),
   open: vi.fn(),
+  openExternal: vi.fn(),
+  showInFolder: vi.fn(),
   saveCopy: vi.fn(),
   remove: vi.fn()
 }))
@@ -38,9 +41,11 @@ const history = vi.hoisted(() => ({
 const engine = vi.hoisted(() => ({ getActiveDownloads: vi.fn() }))
 const queue = vi.hoisted(() => ({ get: vi.fn() }))
 const exportPath = vi.hoisted(() => vi.fn())
+const picture = vi.hoisted(() => vi.fn())
 const decode = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/lib/legacy/McpFiles.entry', () => ({ mcpFiles: files }))
 vi.mock('../src/main/lib/history-manager', () => ({ historyManager: history }))
+vi.mock('../src/main/lib/download-picture', () => ({ downloadPicture: picture }))
 vi.mock('../src/main/lib/download-facade', () => ({ downloadEngine: engine }))
 vi.mock('../src/main/lib/task-queue-host', () => ({ getDesktopTaskQueue: () => queue }))
 vi.mock('../src/main/lib/library-export', () => ({ libraryExportPath: exportPath }))
@@ -209,6 +214,63 @@ describe('Desktop file tools', () => {
     decode.mockReturnValue({ isEmpty: () => false, toPNG: () => data })
     await invoke('save_edited_image_copy', { downloadId, editedPath: filePath, format: 'png' })
     expect(files.saveCopy).toHaveBeenCalledWith(filePath, 'png', data, expect.anything())
+  })
+
+  it('shows the saved file in its folder, or opens the folder of a collection', async () => {
+    const input = { downloadId, target: 'folder' }
+    files.showInFolder.mockResolvedValue(true)
+    expect(await invoke('open_download_file', input)).toBe(true)
+    expect(files.showInFolder).toHaveBeenCalledExactlyOnceWith(filePath, expect.anything())
+    expect(files.open).not.toHaveBeenCalled()
+    files.showInFolder.mockResolvedValue(false)
+    await expect(invoke('open_download_file', input)).rejects.toThrow('could not be opened')
+
+    files.open.mockResolvedValue(true)
+    const collection = { id: downloadId, collectionSummary: {}, status: 'completed' }
+    history.getHistoryById.mockResolvedValue({ ...collection, outputDirectory: directory })
+    expect(await invoke('open_download_file', input)).toBe(true)
+    expect(files.open).toHaveBeenCalledExactlyOnceWith(directory, expect.anything())
+    // A record that names a program instead of a folder must not start it.
+    history.getHistoryById.mockResolvedValue({ ...collection, outputDirectory: filePath })
+    await expect(invoke('open_download_file', input)).rejects.toThrow('could not be opened')
+    history.getHistoryById.mockResolvedValue(collection)
+    await expect(invoke('open_download_file', input)).rejects.toThrow('no saved file or folder')
+    expect(files.open).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens only the web page of the record in the browser', async () => {
+    const input = { downloadId, target: 'source' }
+    const page = 'https://example.com/post/1'
+    files.openExternal.mockResolvedValue(true)
+    history.getHistoryById.mockResolvedValue({ id: downloadId, url: page })
+    expect(await invoke('open_download_file', input)).toBe(true)
+    expect(files.openExternal).toHaveBeenCalledExactlyOnceWith(page, expect.anything())
+    history.getHistoryById.mockResolvedValue(undefined)
+    engine.getActiveDownloads.mockReturnValue([{ id: downloadId, url: `${page}?running` }])
+    expect(await invoke('open_download_file', input)).toBe(true)
+    for (const url of ['file:///etc/hosts', 'example-app://open', '/a/file.mp4', undefined]) {
+      history.getHistoryById.mockResolvedValue({ id: downloadId, url })
+      await expect(invoke('open_download_file', input)).rejects.toThrow('no web page')
+    }
+    await expect(invoke('open_download_file', { ...input, url: page })).rejects.toThrow()
+    expect(files.openExternal).toHaveBeenCalledTimes(2)
+  })
+
+  it('returns the picture of a record as an image, or says that there is none', async () => {
+    const dataUrl = 'data:image/jpeg;base64,YQ=='
+    const item = { id: downloadId, title: 'Example', ytDlpLog: 'private' }
+    history.getHistoryById.mockResolvedValue(item)
+    picture.mockResolvedValueOnce({ dataUrl, source: 'cover' }).mockResolvedValueOnce(null)
+    const shown = await invoke('get_download_picture', { downloadId })
+    expect(shown).toBeInstanceOf(McpImageResult)
+    expect(shown).toEqual(
+      new McpImageResult({ downloadId, title: 'Example', source: 'cover' }, [dataUrl])
+    )
+    expect(await invoke('get_download_picture', { downloadId })).toEqual(
+      new McpImageResult({ downloadId, title: 'Example', source: null }, [])
+    )
+    history.getHistoryById.mockResolvedValue(undefined)
+    await expect(invoke('get_download_picture', { downloadId })).rejects.toThrow('Unknown download')
   })
 
   it('exports a saved skill without overwriting a previous export', async () => {
@@ -407,5 +469,151 @@ describe('deleting a download with several files', () => {
     gallery({ memberPaths: [...members, 'relative.jpg'] })
     await expect(previewed()).rejects.toThrow('relative.jpg')
     expect(files.remove).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleting several downloads at once', () => {
+  let records: { id: string; url: string; status: string; title: string; filePath: string }[]
+  const downloadIds = ['a', 'b', 'c']
+  const preview = async (selected = downloadIds) =>
+    (await invoke('preview_delete_download_file', { downloadIds: selected })) as {
+      downloads: { downloadId: string; files: { filePath: string }[]; keptFiles: string[] }[]
+      fileCount: number
+      totalBytes: number
+      revision: string
+    }
+
+  beforeEach(async () => {
+    vi.resetAllMocks()
+    directory = await mkdtemp(path.join(tmpdir(), 'vidbee-file-tools-'))
+    records = downloadIds.map((id) => ({
+      id,
+      url: `https://example.com/${id}`,
+      status: 'completed',
+      title: `Title ${id}`,
+      filePath: path.join(directory, `${id}.mp4`)
+    }))
+    for (const record of records) {
+      await writeFile(record.filePath, record.id)
+    }
+    history.getHistoryById.mockImplementation(async (id: string) =>
+      records.find((record) => record.id === id)
+    )
+    history.getHistory.mockImplementation(() => records)
+    history.removeHistoryItem.mockResolvedValue(true)
+    engine.getActiveDownloads.mockReturnValue([])
+    files.remove.mockImplementation(async (claimed: string) => {
+      await unlink(claimed)
+      return true
+    })
+  })
+  afterEach(async () => {
+    await rm(directory, { recursive: true, force: true })
+  })
+
+  it('needs one preview and one revision for the whole selection', async () => {
+    const plan = await preview(['a', 'b'])
+    expect(plan).toMatchObject({ fileCount: 2, totalBytes: 2 })
+    expect(plan.downloads.map((entry) => entry.downloadId)).toEqual(['a', 'b'])
+    const { revision } = plan
+    const input = { downloadIds: ['a', 'b'], revision, confirm: true }
+    for (const bad of [
+      { ...input, confirm: false },
+      { ...input, downloadIds },
+      { ...input, expectedPath: records[0]?.filePath },
+      { ...input, downloadId: 'a' },
+      { revision, confirm: true }
+    ]) {
+      await expect(invoke('delete_download_file', bad)).rejects.toThrow()
+    }
+    expect(files.remove).not.toHaveBeenCalled()
+    expect(await invoke('delete_download_file', input)).toMatchObject({
+      deletedCount: 2,
+      downloads: [
+        { downloadId: 'a', deletedCount: 1, historyRemoved: true },
+        { downloadId: 'b', deletedCount: 1, historyRemoved: true }
+      ]
+    })
+    expect(await readdir(directory)).toEqual(['c.mp4'])
+    expect(history.removeHistoryItem.mock.calls).toEqual([['a'], ['b']])
+  })
+
+  it('deletes a file that only the selection shares once and keeps one that others use', async () => {
+    const [a, b, c] = records
+    if (!(a && b && c)) {
+      throw new Error('No records')
+    }
+    b.filePath = a.filePath
+    const shared = await preview(['a', 'b'])
+    expect(shared).toMatchObject({ fileCount: 1, totalBytes: 1 })
+    c.filePath = a.filePath
+    await expect(preview(['a', 'b'])).rejects.toThrow(/a: .*b: /s)
+    c.filePath = path.join(directory, 'c.mp4')
+    expect(
+      await invoke('delete_download_file', {
+        downloadIds: ['a', 'b'],
+        revision: shared.revision,
+        confirm: true
+      })
+    ).toMatchObject({ deletedCount: 1 })
+    expect(history.removeHistoryItem.mock.calls).toEqual([['a'], ['b']])
+    expect((await readdir(directory)).sort()).toEqual(['b.mp4', 'c.mp4'])
+  })
+
+  it('keeps every record that names a shared file which could not be deleted', async () => {
+    const [a, b, c] = records
+    if (!(a && b && c)) {
+      throw new Error('No records')
+    }
+    b.filePath = a.filePath
+    const input = async () => ({
+      downloadIds,
+      revision: (await preview()).revision,
+      confirm: true
+    })
+    files.remove.mockResolvedValueOnce(false)
+    expect(await invoke('delete_download_file', await input())).toMatchObject({
+      deletedCount: 1,
+      downloads: [
+        { downloadId: 'a', historyRemoved: false, error: expect.stringContaining('History') },
+        { downloadId: 'b', historyRemoved: false, error: expect.stringContaining('a.mp4') },
+        { downloadId: 'c', historyRemoved: true }
+      ]
+    })
+    expect(history.removeHistoryItem.mock.calls).toEqual([['c']])
+    expect((await readdir(directory)).sort()).toEqual(['a.mp4', 'b.mp4'])
+  })
+
+  it('names every download that is in the way before anything is deleted', async () => {
+    const link = path.join(directory, 'link.mp4')
+    await symlink(records[0]?.filePath ?? '', link)
+    records[0] = { id: 'a', url: '', status: 'completed', title: '', filePath: link }
+    await expect(preview([...downloadIds, 'gone'])).rejects.toThrow(/gone: /)
+    await expect(preview()).rejects.toThrow(/Nothing was changed\. .*a: /s)
+    await writeFile(records[2]?.filePath ?? '', 'c')
+    const { revision } = await preview(['b', 'c'])
+    await writeFile(records[2]?.filePath ?? '', 'changed')
+    await expect(
+      invoke('delete_download_file', { downloadIds: ['b', 'c'], revision, confirm: true })
+    ).rejects.toThrow('File changed')
+    expect(files.remove).not.toHaveBeenCalled()
+    expect(history.removeHistoryItem).not.toHaveBeenCalled()
+  })
+
+  it('keeps the record of the one that fails and finishes the others', async () => {
+    const { revision } = await preview()
+    files.remove.mockResolvedValueOnce(false)
+    expect(
+      await invoke('delete_download_file', { downloadIds, revision, confirm: true })
+    ).toMatchObject({
+      deletedCount: 2,
+      downloads: [
+        { downloadId: 'a', historyRemoved: false, error: expect.stringContaining('History') },
+        { downloadId: 'b', historyRemoved: true },
+        { downloadId: 'c', historyRemoved: true }
+      ]
+    })
+    expect(history.removeHistoryItem.mock.calls).toEqual([['b'], ['c']])
+    expect(await readdir(directory)).toEqual(['a.mp4'])
   })
 })

@@ -94,6 +94,7 @@ import {
   offerGalleryMembers
 } from './parties/GalleryReports'
 import { validateGalleryPaths } from './parties/PartyFilesNode'
+import { withPartyHost } from './parties/PartyHost.entry'
 import { setDesktopTaskQueueRef } from './queue-ref'
 import { resumeOptions } from './retry-options'
 import { SubtitleDownloadExecutor } from './subtitle-download-executor'
@@ -274,7 +275,14 @@ export const getDesktopOnlyFansRecovery = () => {
             .historicalProfile(url)
             .items.some((item) => item.id === id && item.state === 'available')
       ),
-    enqueue: (input) => getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input)
+    enqueue: (input) => getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input),
+    // Home drops its notice that the downloads of this map did not start.
+    started: (url) =>
+      Effect.runFork(
+        withPartyHost((host) =>
+          host.downloadsStarted([{ site: 'onlyfans', profile: url, listing: 'profile' }])
+        ).pipe(Effect.ignore)
+      )
   })
   return recovery
 }

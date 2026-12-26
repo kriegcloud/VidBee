@@ -9,6 +9,7 @@ export type {
   TranscriptSnapshot
 } from './legacy/transcript-host'
 export const {
+  announceModels,
   broadcastModelPrep,
   broadcastTranscript,
   broadcastTranscriptForDownload,
@@ -54,6 +55,7 @@ export const {
   resolveTranscriptionGpuKinds,
   resolveTranscriptionWorkerScript,
   retryTranscription,
+  saveDefaultTier,
   selectTranscriptSource,
   sendTranscriptUpdate,
   setActiveAsrTier,

@@ -158,8 +158,10 @@ it.live(
       const { job, root, storage, files } = yield* fixture()
       yield* job.command({ ...scope, action: 'start' })
       storage.close()
+      const heard = []
       const host = makePartyHost({
         logging: Effect,
+        record: ({ kind }) => heard.push(kind),
         userData: root,
         storage,
         files,
@@ -185,6 +187,8 @@ it.live(
         yield* Effect.sleep(10)
       }
       expect((yield* host.health({})).scan).toMatchObject({ phase: 'complete', checked: 18 })
+      // Once for the pause and once for the end.
+      expect(heard.filter((kind) => kind === 'partyHealthChanged')).toHaveLength(2)
       const { token } = yield* host.previewRecovery(scope, 1)
       yield* host.recovery('backup')
       yield* host.recovery('restore')

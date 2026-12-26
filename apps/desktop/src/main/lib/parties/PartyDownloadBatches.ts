@@ -394,6 +394,27 @@ const claim = Effect.fnUntraced(function* (db: Store) {
 export const makeDownloadBatches = (port: DownloadSource) => {
   const admissions = Semaphore.makeUnsafe(1);
   let session = key();
+  let known = HashMap.empty<string, M.DownloadBatch["phase"]>();
+  const phases = Effect.fnUntraced(function* (db: Store) {
+    const rows: ReadonlyArray<Pick<M.DownloadBatch, "id" | "phase">> = yield* db.rows(
+      S.Struct({ id: S.String, phase: M.DownloadBatch.fields.phase }),
+      "SELECT id,phase FROM download_batch WHERE phase<>'preview'"
+    );
+    return HashMap.fromIterable(
+      A.map(rows, ({ id, phase }): readonly [string, M.DownloadBatch["phase"]] => [id, phase])
+    );
+  });
+  // Phases change in several statements, so compare them afterwards. A failed look must not fail the command.
+  const announce = (db: Store) =>
+    phases(db).pipe(
+      Effect.map((now) => {
+        const before = known;
+        known = now;
+        for (const [id, phase] of now)
+          if (Option.getOrNull(HashMap.get(before, id)) !== phase) port.changed?.(id, phase);
+      }),
+      Effect.ignore
+    );
   const streaks: Streaks = MutableHashMap.empty();
   const clear = () => {
     MutableHashMap.clear(streaks);
@@ -405,9 +426,13 @@ export const makeDownloadBatches = (port: DownloadSource) => {
     client: number
   ): Effect.Effect<M.DownloadPreview, M.PartyFailure> => stage(app, scope, client, session, port, admissions);
   const start = (app: PartyServices, input: M.Request<"StartDownloads">, client: number) =>
-    admissions.withPermit(app.db.write(confirm(app.db, input.token, client, session)));
+    app.db.write(confirm(app.db, input.token, client, session)).pipe(
+      Effect.tap(() => announce(app.db)),
+      admissions.withPermit
+    );
   const control = Effect.fnUntraced(function* (app: PartyServices, input: M.Request<"ControlDownloads">) {
     const batch = yield* app.db.write(change(app.db, input));
+    yield* announce(app.db);
     // Whoever goes on with a batch gives its sites a new count, here and in the queue.
     MutableHashMap.remove(streaks, input.id);
     if (port.startOver !== undefined && batch.changed === true && batch.phase === "running") {
@@ -423,6 +448,8 @@ export const makeDownloadBatches = (port: DownloadSource) => {
   }, admissions.withPermit);
   const interrupt = Effect.fnUntraced(function* ({ db }: PartyServices) {
     clear();
+    // The store was just opened. What it holds is not news, only what this step changes.
+    known = yield* Effect.orElseSucceed(phases(db), () => known);
     yield* db.write(
       Effect.gen(function* () {
         yield* db.exec("DELETE FROM download_batch WHERE phase='preview'");
@@ -431,8 +458,9 @@ export const makeDownloadBatches = (port: DownloadSource) => {
       })
     );
     yield* reconcile(db, port, streaks);
+    yield* announce(db);
   });
-  const step = Effect.fnUntraced(function* (app: PartyServices) {
+  const admit = Effect.fnUntraced(function* (app: PartyServices) {
     const { db } = app;
     const active = yield* reconcile(db, port, streaks);
     for (let slot = active; slot < windowSize; slot++) {
@@ -457,7 +485,8 @@ export const makeDownloadBatches = (port: DownloadSource) => {
           discard: true,
         });
     }
-  }, admissions.withPermit);
+  });
+  const step = (app: PartyServices) => admit(app).pipe(Effect.ensuring(announce(app.db)), admissions.withPermit);
   return {
     preview,
     start,

@@ -39,9 +39,11 @@
               "children": [],
               "childrenNextCursor": null,
               "groupKey": "example.invalid",
+              "statusReason": "unknown",
               "createdAt": 1735689600006,
               "updatedAt": "<timestamp>",
-              "output": null
+              "output": null,
+              "ytDlpCommandNote": "The yt-dlp command of this task was not recorded."
             }
           }
         }
@@ -81,9 +83,11 @@
         "children": [],
         "childrenNextCursor": null,
         "groupKey": "example.invalid",
+        "statusReason": "unknown",
         "createdAt": 1735689600006,
         "updatedAt": "<timestamp>",
-        "output": null
+        "output": null,
+        "ytDlpCommandNote": "The yt-dlp command of this task was not recorded."
       }
     }
   }

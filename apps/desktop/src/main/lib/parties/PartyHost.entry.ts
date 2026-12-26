@@ -25,6 +25,7 @@ import { isAgent } from "./PartySession.js";
 import { fail, failUnexpected, failureDetail, logFailure, TextId } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type * as ManagedRuntime from "effect/ManagedRuntime";
+import type { DesktopChange } from "../../../shared/DesktopEvents.model.js";
 import type {
   AddLinksResult,
   LinkResult,
@@ -42,6 +43,7 @@ import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
 import type { CurationDraft, CurationReview, TrainingExport } from "./PartyCuration.service.js";
 import type { Directory } from "./PartyDirectory.js";
 import type { DownloadSource } from "./PartyDownloadBatches.js";
+import type { DownloadPart } from "./PartyDownloadPort.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { StorageOwner } from "./PartyRecovery.js";
 import type { PartyQueue } from "./PartyScan.js";
@@ -144,6 +146,8 @@ export interface PartyDesktop {
     readonly observe: (onComplete: () => void, onRemoved: (taskId: string) => void) => () => void;
   };
   readonly reconcileDownloads?: Effect.Effect<void>;
+  /** Tell agents what changed in the library. It must not throw. */
+  readonly record?: (change: DesktopChange) => void;
   readonly recoverDownload?: (
     task: Readonly<Task>,
     paths: ReadonlyArray<{ readonly path: string; readonly stamp: string | null }>
@@ -196,7 +200,14 @@ const steadily = (
  */
 export const makePartyHost = (desktop: PartyDesktop) => {
   const { storage, files, userData } = desktop;
-  const batches = desktop.downloads === undefined ? undefined : makeDownloadBatches(desktop.downloads);
+  const record = (change: DesktopChange) => desktop.record?.(change);
+  const batches =
+    desktop.downloads === undefined
+      ? undefined
+      : makeDownloadBatches({
+          ...desktop.downloads,
+          changed: (batchId, phase) => record({ kind: "partyBatchChanged", batchId, phase }),
+        });
   const previews = Semaphore.makeUnsafe(1);
   const closing = Deferred.makeUnsafe<void>();
   let downloadWorker: Fiber.Fiber<void> | undefined;
@@ -289,6 +300,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       if (scan !== fiber) return;
       scan = undefined;
       incomplete = Exit.isFailure(exit);
+      record({ kind: "partyLibraryChanged", complete: !incomplete });
       if (requested) {
         requested = false;
         schedule();
@@ -309,6 +321,15 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         if (initial && scan === undefined) schedule();
         return yield* run(app);
       })
+    );
+  /** Tell agents of a change that no scan follows. A failed one, or null for a closed dialog, changed nothing. */
+  const write = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>) =>
+    read(run).pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          if (result !== null) record({ kind: "partyLibraryChanged", complete: !incomplete });
+        })
+      )
     );
   const withDownloads = <A>(
     run: (app: PartyServices, manager: ReturnType<typeof makeDownloadBatches>) => Effect.Effect<A, PartyFailure>
@@ -337,6 +358,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     healthWorker = worker;
     worker.addObserver(() => {
       if (healthWorker === worker) healthWorker = undefined;
+      record({ kind: "partyHealthChanged" });
     });
   };
   const scanHealth = (input: Request<"ScanHealth">) =>
@@ -359,6 +381,9 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     );
   // One explicitly admitted listing at a time. Only storage work uses the gate.
   // The reader's scope owns the entire child process group, including on interruption.
+  const recordCollection = (collectionId: string | undefined) => {
+    if (collectionId !== undefined) record({ kind: "partyCollectionChanged", collectionId });
+  };
   const pump = (): void => {
     const port = desktop.collection;
     if (port === undefined || stopped || maintaining) return;
@@ -401,6 +426,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     fiber.addObserver((exit) => {
       if (reader !== fiber) return;
       reader = undefined;
+      recordCollection(runningId);
       runningId = undefined;
       if (enqueued || (Exit.isSuccess(exit) && exit.value)) {
         enqueued = true;
@@ -411,6 +437,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   const stopReader = Effect.gen(function* () {
     const active = reader;
     reader = undefined;
+    if (active !== undefined) recordCollection(runningId);
     runningId = undefined;
     enqueued = false;
     if (active !== undefined) yield* Fiber.interrupt(active);
@@ -423,7 +450,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     read((app) =>
       app.collections.cancel(input).pipe(
         Effect.tap(() => {
-          if (input.id !== runningId || reader === undefined) return Effect.void;
+          // The observer of the reader reports the collection that is running.
+          if (input.id !== runningId || reader === undefined) return Effect.sync(() => recordCollection(input.id));
           enqueued = true;
           return Fiber.interrupt(reader);
         })
@@ -601,7 +629,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     const port = desktop.folders;
     if (port === undefined) return fail("unavailable");
     const change = (app: PartyServices) => announceFolder(port.change(app.db, input));
-    if (input.action === "clear") return read(change);
+    if (input.action === "clear") return write(change);
     return withFolder(
       port.choose,
       Effect.fnUntraced(function* (app) {
@@ -615,7 +643,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
             partyId: input.partyId,
             ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
           })
-        : read(change)
+        : write(change)
     );
   };
   const recovery = (action: Request<"Recovery">["action"]) =>
@@ -865,6 +893,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   });
   return {
     read,
+    write,
     previewDownloads,
     startDownloads: (input: Request<"StartDownloads">, clientId: number) =>
       withDownloads((app, manager) => manager.start(app, input, clientId)),
@@ -919,11 +948,16 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     }),
     mapQueue: (input: Request<"MapQueue">) => desktop.mapQueue?.status(input) ?? fail("unavailable"),
     controlMapQueue: (input: Request<"ControlMapQueue">) => desktop.mapQueue?.control(input) ?? fail("unavailable"),
+    /** An agent started these downloads itself, so no batch and no mapping run tells Home about them. */
+    downloadsStarted: (parts: ReadonlyArray<DownloadPart>) => {
+      const started = desktop.downloads?.started;
+      return started === undefined ? Effect.void : Effect.forEach(parts, started, { concurrency: 1, discard: true });
+    },
     previewAccounts,
     applyAccounts,
     forget,
     clearIgnore,
-    setPortrait: (input: Request<"SetPortrait">) => read((app) => app.media.portrait(input, desktop.portraits)),
+    setPortrait: (input: Request<"SetPortrait">) => write((app) => app.media.portrait(input, desktop.portraits)),
     collect,
     cancelCollection,
     curate: (input: Request<"Curate">) => edits.withPermit(curation(curate(input))),

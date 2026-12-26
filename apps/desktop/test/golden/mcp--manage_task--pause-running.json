@@ -50,6 +50,7 @@
     "parentId": null,
     "kind": "video",
     "status": "paused",
+    "statusReason": "user",
     "attempt": 1,
     "output": null
   }
