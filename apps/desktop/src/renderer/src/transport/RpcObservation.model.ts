@@ -4,12 +4,17 @@ import * as Effect from "effect/Effect";
 import * as O from "effect/Option";
 import * as P from "effect/Predicate";
 import * as R from "effect/Record";
+import * as References from "effect/References";
+import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Getter from "effect/SchemaGetter";
 import * as Issue from "effect/SchemaIssue";
+import * as Parser from "effect/SchemaParser";
+import * as Tracer from "effect/Tracer";
 import { RendererTraceSelection } from "../../../shared/RendererTracePolicy.service.js";
 import { failure } from "./DocumentDelivery.errors.js";
 import type { RendererTracePolicy } from "../../../shared/RendererTracePolicy.model.js";
+import type { DeliveryError } from "./DocumentDelivery.errors.js";
 
 const $TransportId = $DesktopId.create("renderer/src/transport/RpcObservation.model");
 
@@ -68,7 +73,21 @@ const numericToken = (value: number) => (Object.is(value, -0) ? "-0" : value.toS
 // 440-KiB structured settings document; the byte account now also bounds nodes.
 const observationBytes = 64 * 1024 * 1024;
 const minimumNodeBytes = 32;
-const makeBudget = () => {
+/**
+ * Counts the nodes and the text of one observation against the depth and size that the wire form allows.
+ *
+ * **Example** (Count one short text)
+ *
+ * ```ts
+ * import { makeObservationBudget } from "./RpcObservation.model.js"
+ * export const fits = makeObservationBudget()(0, "hello".length * 6);
+ * fits // => true
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const makeObservationBudget = () => {
   let nodes = 0;
   let bytes = 0;
   return (depth: number, textBytes = 32) => {
@@ -76,6 +95,69 @@ const makeBudget = () => {
     bytes += textBytes < minimumNodeBytes ? minimumNodeBytes : textBytes;
     return depth <= 64 && nodes <= observationBytes / minimumNodeBytes && bytes <= observationBytes;
   };
+};
+// The native tracer exports nothing. Without another tracer nobody can see a
+// span per node, so the direct walks below replace the traced ones.
+const nodesAreTraced = Effect.zipWith(
+  Tracer.Tracer,
+  References.TracerEnabled,
+  (tracer, enabled) => enabled && tracer !== Tracer.nativeTracer
+);
+/** The same rules, order and failures as `packCore`, without an Effect per node. */
+const packTree = (input: unknown): Result.Result<WireValue, DeliveryError> => {
+  const budget = makeObservationBudget();
+  const ancestors = A.empty<object>();
+  let refusal = "";
+  const refuse = (reason: string) => {
+    refusal = reason;
+    return undefined;
+  };
+  const visit = (value: unknown, depth: number): WireValue | undefined => {
+    if (!budget(depth)) return refuse("ObservationCapacity");
+    if (value === undefined) return { t: "u" };
+    if (value === null) return { t: "null" };
+    if (P.isString(value))
+      return budget(depth, value.length * 6) ? { t: "s", v: value } : refuse("ObservationCapacity");
+    if (P.isBoolean(value)) return { t: "b", v: value };
+    if (P.isNumber(value)) return { t: "n", v: numericToken(value) };
+    if (P.isBigInt(value)) return { t: "i", v: value.toString() };
+    if (!P.isObjectOrArray(value) || ancestors.includes(value)) return refuse("UnsupportedObservation");
+    ancestors.push(value);
+    if (A.isArray(value)) {
+      if (Reflect.ownKeys(value).length !== value.length + 1) return refuse("UnsupportedArrayProperties");
+      const children: Array<unknown> = [];
+      for (let i = 0; i < value.length; i++) {
+        const descriptor = Reflect.getOwnPropertyDescriptor(value, i);
+        if (descriptor === undefined || !("value" in descriptor) || descriptor.enumerable !== true)
+          return refuse("UnsupportedArrayIndex");
+        children.push(descriptor.value);
+      }
+      const items: Array<WireValue> = [];
+      for (const child of children) {
+        const item = visit(child, depth + 1);
+        if (item === undefined) return undefined;
+        items.push(item);
+      }
+      ancestors.pop();
+      return { t: "a", v: items };
+    }
+    const prototype: unknown = Reflect.getPrototypeOf(value);
+    if (prototype !== null && prototype !== Object.prototype) return refuse("UnsupportedPrototype");
+    const entries: Array<readonly [string, WireValue]> = [];
+    for (const key of Reflect.ownKeys(value)) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+      if (!P.isString(key) || descriptor === undefined || !("value" in descriptor) || descriptor.enumerable !== true)
+        return refuse("UnsupportedDescriptor");
+      if (!budget(depth, key.length * 6)) return refuse("ObservationCapacity");
+      const item = visit(descriptor.value, depth + 1);
+      if (item === undefined) return undefined;
+      entries.push([key, item]);
+    }
+    ancestors.pop();
+    return { t: "o", v: entries };
+  };
+  const packed = visit(input, 0);
+  return packed === undefined ? Result.fail(failure(refusal)) : Result.succeed(packed);
 };
 /**
  * Packs a native observation into bounded JSON-safe tags, preserving exceptional numbers, undefined and object key order; cycles and unsupported descriptors fail visibly.
@@ -95,7 +177,7 @@ const makeBudget = () => {
 const packCore = Effect.fnUntraced(function* (input: unknown) {
   const selection = yield* Effect.serviceOption(RendererTraceSelection);
   const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
-  const budget = makeBudget();
+  const budget = makeObservationBudget();
   const visitCore = Effect.fnUntraced(function* (
     value: unknown,
     ancestors: ReadonlyArray<object>,
@@ -152,8 +234,57 @@ const packNamed = Effect.fn("RpcObservation.pack")(packCore);
 export const pack = Effect.fnUntraced(function* (input: unknown) {
   const selection = yield* Effect.serviceOption(RendererTraceSelection);
   const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
+  if (!(yield* nodesAreTraced)) return yield* Effect.fromResult(packTree(input));
   return yield* tracePolicy === "Foundation" ? packNamed(input) : packCore(input);
 });
+/** The same rules, order and failures as `unpackCore`, without an Effect per node. */
+const unpackTree = (input: WireValue): Result.Result<unknown, DeliveryError> => {
+  const budget = makeObservationBudget();
+  let refusal: string | undefined;
+  const refuse = (reason: string) => {
+    refusal = reason;
+  };
+  const visit = (node: WireValue, depth: number): unknown => {
+    if (!budget(depth)) return refuse("ObservationCapacity");
+    if (node.t === "u") return undefined;
+    if (node.t === "null") return null;
+    if (node.t === "s") return budget(depth, node.v.length * 6) ? node.v : refuse("ObservationCapacity");
+    if (node.t === "b") return node.v;
+    if (node.t === "n") {
+      const value = Number(node.v);
+      return numericToken(value) === node.v ? value : refuse("NoncanonicalNumber");
+    }
+    if (node.t === "i") {
+      const value = Result.getOrUndefined(Result.try(() => BigInt(node.v)));
+      return value?.toString() === node.v ? value : refuse("NoncanonicalBigInt");
+    }
+    if (node.t === "a") {
+      const items: Array<unknown> = [];
+      for (const child of node.v) {
+        items.push(visit(child, depth + 1));
+        if (refusal !== undefined) return undefined;
+      }
+      return items;
+    }
+    // Own keys first: they show a duplicate, and a later write to an own
+    // "__proto__" key does not reach the prototype.
+    const target: Record<string, unknown> = {};
+    for (const [key] of node.v) {
+      if (R.has(target, key)) return refuse("DuplicateObservationKey");
+      if (key === "__proto__")
+        Reflect.defineProperty(target, key, { value: undefined, configurable: true, enumerable: true, writable: true });
+      else target[key] = undefined;
+    }
+    for (const [key, child] of node.v) {
+      if (!budget(depth, key.length * 6)) return refuse("ObservationCapacity");
+      target[key] = visit(child, depth + 1);
+      if (refusal !== undefined) return undefined;
+    }
+    return target;
+  };
+  const value = visit(input, 0);
+  return refusal === undefined ? Result.succeed(value) : Result.fail(failure(refusal));
+};
 /**
  * Reconstructs a native observation from its bounded tagged tree without JSON normalization of undefined or exceptional numeric values.
  *
@@ -171,7 +302,7 @@ export const pack = Effect.fnUntraced(function* (input: unknown) {
 const unpackCore = Effect.fnUntraced(function* (input: WireValue) {
   const selection = yield* Effect.serviceOption(RendererTraceSelection);
   const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
-  const budget = makeBudget();
+  const budget = makeObservationBudget();
   const visitCore = Effect.fnUntraced(function* (
     node: WireValue,
     depth: number
@@ -226,8 +357,35 @@ const unpackNamed = Effect.fn("RpcObservation.unpack")(unpackCore);
 export const unpack = Effect.fnUntraced(function* (input: WireValue) {
   const selection = yield* Effect.serviceOption(RendererTraceSelection);
   const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
+  if (!(yield* nodesAreTraced)) return yield* Effect.fromResult(unpackTree(input));
   return yield* tracePolicy === "Foundation" ? unpackNamed(input) : unpackCore(input);
 });
+// The same check as the `WireValue` union, as one walk. Deeper trees than
+// `makeObservationBudget` allows are refused here already.
+const isWireTree = (input: unknown, depth = 0): input is WireValue => {
+  if (depth > 64 || !P.isObject(input)) return false;
+  const { t: tag, v: value } = input;
+  if (tag === "u" || tag === "null") return true;
+  if (tag === "s" || tag === "n" || tag === "i") return P.isString(value);
+  if (tag === "b") return P.isBoolean(value);
+  if ((tag !== "a" && tag !== "o") || !A.isArray(value)) return false;
+  for (const entry of value) {
+    if (tag === "a") {
+      if (!isWireTree(entry, depth + 1)) return false;
+    } else if (!A.isArray(entry) || entry.length !== 2 || !P.isString(entry[0]) || !isWireTree(entry[1], depth + 1))
+      return false;
+  }
+  return true;
+};
+const WireTree: S.Codec<WireValue> = S.declareConstructor<WireValue, WireValue>()(
+  [WireValue],
+  // A refused tree goes through the union, which words the error.
+  ([wire]) =>
+    (input, _ast, options) =>
+      isWireTree(input) ? Effect.succeed(input) : Parser.decodeUnknownEffect(wire)(input, options),
+  // A tree of tags is plain JSON, so the JSON codec needs no other form.
+  { toCodecJson: () => undefined }
+).pipe($TransportId.annoteSchema("WireTree", { description: "Wire Tree boundary in the desktop transport contract." }));
 /**
  * Converts a bounded tagged observation tree to its native JavaScript value and back; packing rejects cycles, accessors and unsupported objects instead of silently normalizing them.
  *
@@ -248,7 +406,7 @@ export const unpack = Effect.fnUntraced(function* (input: WireValue) {
  * @category utilities
  * @since 0.0.0
  */
-export const ObservedValue: S.Codec<unknown, WireValue> = WireValue.pipe(
+export const ObservedValue: S.Codec<unknown, WireValue> = WireTree.pipe(
   S.decodeTo(S.Unknown, {
     decode: Getter.transformEffect((input, options) =>
       unpack(input).pipe(

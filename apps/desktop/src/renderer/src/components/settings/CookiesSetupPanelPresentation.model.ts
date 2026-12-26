@@ -112,7 +112,7 @@ type Notices = {
   readonly success: (key: string) => void;
 };
 /**
- * Persist one setting while retaining the legacy recovered-save failure policy.
+ * Persist one setting and report whether it was saved. Any failure shows the save error.
  *
  * **Example** (Injected cookie operations)
  *
@@ -128,22 +128,28 @@ export const saveCookieSetting = Effect.fn("saveCookieSetting")(function* (
   key: SettingKey,
   value: string,
   ports: Notices & {
-    readonly save: (input: { key: SettingKey; value: string }) => Effect.Effect<unknown, CookieSetupFailure>;
+    readonly save: (input: { key: SettingKey; value: string }) => Effect.Effect<boolean, CookieSetupFailure>;
   }
 ) {
-  yield* ports.save({ key, value }).pipe(
+  return yield* ports.save({ key, value }).pipe(
     Effect.matchEffect({
-      onSuccess: () => Effect.void,
+      // The settings store has already logged and rolled back a refused save.
+      onSuccess: (saved) =>
+        Effect.sync(() => {
+          if (!saved) ports.error("settings.saveError");
+          return saved;
+        }),
       onFailure: (failure) =>
         Effect.sync(() => {
           ports.log("[CookiesSetup] Failed to change setting", { error: failure.error, key, value });
           ports.error("settings.saveError");
+          return false;
         }),
     })
   );
 });
 /**
- * Publish health or its recovery fallback and always release loading state.
+ * Publish health or its recovery fallback and release loading state, unless a newer check has started.
  *
  * **Example** (Injected cookie operations)
  *
@@ -167,6 +173,7 @@ export const refreshCookieHealth = Effect.fn("refreshCookieHealth")(function* (
       cookiesPath: string;
       profile: string;
     }) => Effect.Effect<CookieHealth, CookieSetupFailure>;
+    readonly active: () => boolean;
     readonly loading: (value: boolean) => void;
     readonly publish: (health: CookieHealth) => void;
     readonly notify: ((health: CookieHealth) => void) | undefined;
@@ -176,20 +183,28 @@ export const refreshCookieHealth = Effect.fn("refreshCookieHealth")(function* (
   ports.loading(true);
   return yield* ports.inspect(input).pipe(
     Effect.map((next) => {
-      ports.publish(next);
-      ports.notify?.(next);
+      if (ports.active()) {
+        ports.publish(next);
+        ports.notify?.(next);
+      }
       return next;
     }),
     Effect.catchCause((cause) =>
       Effect.sync(() => {
         ports.log("[CookiesSetup] Failed to inspect cookie health:", cookieError(cause));
         const fallback = unconfiguredCookieHealth();
-        ports.publish(fallback);
-        ports.notify?.(fallback);
+        if (ports.active()) {
+          ports.publish(fallback);
+          ports.notify?.(fallback);
+        }
         return fallback;
       })
     ),
-    Effect.ensuring(Effect.sync(() => ports.loading(false)))
+    Effect.ensuring(
+      Effect.sync(() => {
+        if (ports.active()) ports.loading(false);
+      })
+    )
   );
 });
 /**
@@ -209,13 +224,13 @@ export const applyCookieBrowser = Effect.fn("applyCookieBrowser")(function* (
   browser: string,
   ports: Notices & {
     readonly profile: (browser: string) => Effect.Effect<string, CookieSetupFailure>;
-    readonly setting: (key: SettingKey, value: string) => Effect.Effect<void>;
+    readonly setting: (key: SettingKey, value: string) => Effect.Effect<boolean>;
   }
 ) {
   const operation = Effect.fnUntraced(function* () {
     const profile = yield* ports.profile(browser);
-    yield* ports.setting("cookiesPath", "");
-    yield* ports.setting("browserForCookies", buildBrowserCookiesSetting(browser, profile));
+    if (!(yield* ports.setting("cookiesPath", ""))) return;
+    if (!(yield* ports.setting("browserForCookies", buildBrowserCookiesSetting(browser, profile)))) return;
     ports.success("settings.cookiesSetup.applied");
   });
   yield* operation().pipe(
@@ -246,7 +261,7 @@ export const selectCookieFile = Effect.fn("selectCookieFile")(function* (
     readonly validate: (
       path: string
     ) => Effect.Effect<{ readonly valid: boolean; readonly reason?: string }, CookieSetupFailure>;
-    readonly setting: (key: SettingKey, value: string) => Effect.Effect<void>;
+    readonly setting: (key: SettingKey, value: string) => Effect.Effect<boolean>;
   }
 ) {
   const operation = Effect.fnUntraced(function* () {
@@ -263,8 +278,8 @@ export const selectCookieFile = Effect.fn("selectCookieFile")(function* (
       ports.error(key);
       return;
     }
-    yield* ports.setting("browserForCookies", "none");
-    yield* ports.setting("cookiesPath", path);
+    if (!(yield* ports.setting("browserForCookies", "none"))) return;
+    if (!(yield* ports.setting("cookiesPath", path))) return;
     ports.success("settings.cookiesSetup.applied");
   });
   yield* operation().pipe(
@@ -327,41 +342,6 @@ export const validateCookieProfile = Effect.fn("validateCookieProfile")(function
     })
   );
 });
-/**
- * Auto-detect a missing browser profile while preserving late publication.
- *
- * **Example** (Injected cookie operations)
- *
- * ```ts
- * import { detectCookieProfile } from "./CookiesSetupPanelPresentation.model.js"
- * void detectCookieProfile
- * ```
- *
- * @category effects
- * @since 0.0.0
- */
-export const detectCookieProfile = Effect.fn("detectCookieProfile")(function* (
-  browser: string,
-  profile: string,
-  ports: {
-    readonly detect: (browser: string) => Effect.Effect<string, CookieSetupFailure>;
-    readonly setting: (key: SettingKey, value: string) => Effect.Effect<void>;
-    readonly log: (message: string, error: unknown) => void;
-  }
-) {
-  if (browser === "none" || truthy(profile)) return;
-  yield* ports.detect(browser).pipe(
-    Effect.flatMap((path) =>
-      truthy(path) ? ports.setting("browserForCookies", buildBrowserCookiesSetting(browser, path)) : Effect.void
-    ),
-    Effect.matchEffect({
-      onSuccess: () => Effect.void,
-      onFailure: (failure) =>
-        Effect.sync(() => ports.log("[CookiesSetup] Failed to detect browser profile path:", failure.error)),
-    })
-  );
-});
-
 /**
  * Derive source and profile presentation facts at their original interpretation sites.
  *
@@ -467,7 +447,7 @@ export const cookieSourceBadge = (input: {
 export const selectCookieBrowser = Effect.fn("selectCookieBrowser")(function* (
   value: string,
   ports: {
-    readonly setting: (key: SettingKey, value: string) => Effect.Effect<void>;
+    readonly setting: (key: SettingKey, value: string) => Effect.Effect<boolean>;
     readonly apply: (value: string) => Effect.Effect<void>;
   }
 ) {

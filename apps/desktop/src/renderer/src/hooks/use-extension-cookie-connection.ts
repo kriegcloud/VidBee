@@ -24,6 +24,41 @@ function sameExtensionCookieConnection(
 }
 
 /**
+ * Read the bridge status now, every two seconds while the window is shown, and once when it is shown again.
+ * @param onRead Receives each answer until the returned function stops the poll.
+ */
+export function pollExtensionConnection(
+  onRead: (next: ExtensionCookieConnection) => void
+): () => void {
+  let active = true
+  const tick = async (): Promise<void> => {
+    try {
+      const next = await ipcServices.browserCookies.getExtensionConnection()
+      if (!active) {
+        return
+      }
+      onRead(next)
+    } catch (error) {
+      logger.error('[Cookies] Failed to read extension connection:', error)
+    }
+  }
+  const tickWhileShown = (): void => {
+    if (!document.hidden) {
+      void tick()
+    }
+  }
+
+  void tick()
+  const timer = window.setInterval(tickWhileShown, 2000)
+  document.addEventListener('visibilitychange', tickWhileShown)
+  return () => {
+    active = false
+    window.clearInterval(timer)
+    document.removeEventListener('visibilitychange', tickWhileShown)
+  }
+}
+
+/**
  * Track the live cookie bridge for the home page and cookie settings.
  * @param onConnectionChange Refresh dependent state when the bridge connects or disconnects.
  */
@@ -38,41 +73,23 @@ export function useExtensionCookieConnection(
   const connectionRef = useRef(connection)
 
   useEffect(() => {
-    let active = true
     let previous: ExtensionCookieConnection | undefined
-
-    /** Read the bridge status while this consumer remains mounted. */
-    const tick = async (): Promise<void> => {
-      try {
-        const next = await ipcServices.browserCookies.getExtensionConnection()
-        if (!active) {
-          return
-        }
-        if (!sameExtensionCookieConnection(connectionRef.current, next)) {
-          connectionRef.current = next
-          setConnection(next)
-        }
-        if (
-          previous &&
-          (previous.connected !== next.connected ||
-            previous.activeSourceId !== next.activeSourceId ||
-            previous.browser !== next.browser ||
-            JSON.stringify(previous.sites) !== JSON.stringify(next.sites))
-        ) {
-          onConnectionChange?.()
-        }
-        previous = next
-      } catch (error) {
-        logger.error('[Cookies] Failed to read extension connection:', error)
+    return pollExtensionConnection((next) => {
+      if (!sameExtensionCookieConnection(connectionRef.current, next)) {
+        connectionRef.current = next
+        setConnection(next)
       }
-    }
-
-    void tick()
-    const timer = window.setInterval(() => void tick(), 2000)
-    return () => {
-      active = false
-      window.clearInterval(timer)
-    }
+      if (
+        previous &&
+        (previous.connected !== next.connected ||
+          previous.activeSourceId !== next.activeSourceId ||
+          previous.browser !== next.browser ||
+          JSON.stringify(previous.sites) !== JSON.stringify(next.sites))
+      ) {
+        onConnectionChange?.()
+      }
+      previous = next
+    })
   }, [onConnectionChange])
 
   return connection

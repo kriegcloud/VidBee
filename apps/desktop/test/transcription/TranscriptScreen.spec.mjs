@@ -32,6 +32,15 @@ it.live(
         const host = window.document.createElement('div')
         window.document.body.append(host)
         const root = createRoot(host)
+        const wideLayout = Object.assign(new EventTarget(), { matches: true })
+        const matchMedia = window.matchMedia.bind(window)
+        vi.stubGlobal('matchMedia', (query) =>
+          query === '(min-width: 1024px)' ? wideLayout : matchMedia(query)
+        )
+        const turnSplit = () => {
+          wideLayout.matches = !wideLayout.matches
+          wideLayout.dispatchEvent(new Event('change'))
+        }
         const legacyTranscriptCalls = []
         const legacyTranscriptEvents = []
         let creditRefreshes = 0
@@ -62,9 +71,11 @@ it.live(
         vi.stubGlobal('getUser', () => Promise.resolve({ id: 'account' }))
         const boundary = '@renderer/composition/TranscriptCaptions'
         const conversationBoundary = '@renderer/composition/TranscriptConversation'
+        // The content of another tab in the side panel, instead of the captions.
+        let activePrompt = null
         vi.doMock(conversationBoundary, () => ({
           useTranscriptConversation: () => ({
-            activePrompt: null,
+            activePrompt,
             tabs: null,
             history: null,
             onTranslate: () => {}
@@ -85,15 +96,24 @@ it.live(
                 null,
                 createElement(
                   'output',
-                  { 'data-testid': 'visible-caption-workspace', 'data-download': props.downloadId },
+                  {
+                    'data-testid': 'visible-caption-workspace',
+                    'data-download': props.downloadId,
+                    'data-running': props.running
+                  },
                   A.map(props.segments, (segment) => segment.text).join(', ')
                 ),
+                createElement('button', {
+                  'data-testid': 'stop-run',
+                  onClick: props.onCancel,
+                  type: 'button'
+                }),
                 createElement(
                   'output',
                   { 'data-testid': 'visible-cues' },
                   A.map(cues, (cue) => cue.text).join(', ')
                 ),
-                props.ready && !props.running
+                (props.ready && !props.running) || props.noTranscript
                   ? createElement(TranscriptCaptionsPane, { ...props, embedded: true })
                   : null
               )
@@ -121,6 +141,7 @@ it.live(
           playback,
           reading,
           sonner,
+          library,
           downloads
         ] = yield* fromPromise(() =>
           Promise.all([
@@ -134,6 +155,7 @@ it.live(
             import('../../src/renderer/src/store/transcript-playback.js'),
             import('../../src/renderer/src/store/transcript-reading.js'),
             import('sonner'),
+            import('../../src/renderer/src/store/transcript-map.atom.js'),
             import('../../src/renderer/src/store/downloads.js'),
             import('../../src/renderer/src/i18n.js')
           ])
@@ -176,8 +198,9 @@ it.live(
         const opened = (index) => world.request('Transcript.GetForDownload', index)
         const watch = 'Transcript.WatchChanges'
         const count = (tag, n = 1) => hasTag({ frames: world.frames, tag, count: n })
-        const caption = () =>
-          host.querySelector('[data-testid="visible-caption-workspace"]')?.textContent
+        const workspace = () => host.querySelector('[data-testid="visible-caption-workspace"]')
+        const caption = () => workspace()?.textContent
+        const listed = (id) => store.get(library.transcriptMapAtom)[id]
         yield* until(() => count(watch))
         const changes = world.request(watch)
         const token = changes.register('transcript')
@@ -185,6 +208,8 @@ it.live(
         expect(opened(0).payload).toMatchObject({ downloadId: 'a', token })
         opened(0).reply(completion({ value: { ...detail('a'), listState: 'running' } }))
         yield* until(() => count('Transcript.GetPartials'))
+        host.querySelector('[data-testid="stop-run"]').click()
+        yield* until(() => count('Transcript.Cancel'))
         yield* fromPromise(() =>
           app.navigate({ to: '/downloads/$downloadId/transcript', params: { downloadId: 'b' } })
         )
@@ -216,15 +241,18 @@ it.live(
         yield* until(() => linkButton() !== null)
         setStatus('error')
         yield* until(() => linkButton() === null)
+        // Answers for the download before come late. They must not change the page of this one.
         world
           .request('Transcript.GetPartials')
           .reply(completion({ value: partial('Late A partial') }))
-        yield* until(() => caption() === 'Late A partial')
-        expect(
-          host
-            .querySelector('[data-testid="visible-caption-workspace"]')
-            ?.getAttribute('data-download')
-        ).toBe('b')
+        expect(listed('a')?.listState).toBe('running')
+        world
+          .request('Transcript.Cancel')
+          .reply(completion({ value: { ...detail('a'), listState: 'none' } }))
+        yield* until(() => listed('a') === undefined, 'stopped run gone from the list')
+        yield* tick
+        expect(caption()).toBe('Current B partial')
+        expect(workspace()?.dataset).toMatchObject({ download: 'b', running: 'true' })
 
         const compact = (updatedAt) => ({
           ...detail('b'),
@@ -260,7 +288,17 @@ it.live(
             sourceKind: 'asr'
           }
         })
-        const loaded = (updatedAt, text) => {
+        const line = (id, text, sortIndex) => ({
+          id,
+          startMs: sortIndex * 100,
+          endMs: (sortIndex + 1) * 100,
+          text,
+          speakerId: null,
+          confidence: null,
+          words: [],
+          sortIndex
+        })
+        const loaded = (updatedAt, ...texts) => {
           const value = compact(updatedAt)
           return {
             ...value,
@@ -271,18 +309,9 @@ it.live(
               supersededAt: null,
               sourceFilePath: null,
               speakers: [],
-              segments: [
-                {
-                  id: 's',
-                  startMs: 0,
-                  endMs: 100,
-                  text,
-                  speakerId: null,
-                  confidence: null,
-                  words: [],
-                  sortIndex: 0
-                }
-              ]
+              segments: A.map(texts, (text, index) =>
+                line(index === 0 ? 's' : `s${index}`, text, index)
+              )
             }
           }
         }
@@ -330,6 +359,9 @@ it.live(
           .reply(completion({ value: loaded(1, 'Stale B body') }))
         yield* tick
         expect(caption()).toBe('Fresh B body')
+        // Each word is a button, so without its own direction a caption reads backwards on a page
+        // that runs the other way.
+        expect(host.querySelector('[data-segment-id="s"] p').dir).toBe('auto')
         const toastError = vi.spyOn(sonner.toast, 'error')
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -343,7 +375,7 @@ it.live(
             (button) =>
               button.hasAttribute('data-caption-token') || button.textContent === 'Fresh B body'
           )
-        const commit = Effect.fnUntraced(function* (text) {
+        const openEditor = Effect.fnUntraced(function* () {
           yield* until(() => textButton()._tag === 'Some', 'caption edit button')
           const target = textButton()
           if (target._tag === 'None') {
@@ -351,6 +383,8 @@ it.live(
           }
           target.value.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }))
           yield* until(() => editor() !== null, 'caption editor opened')
+        })
+        const commit = Effect.fnUntraced(function* (text) {
           const textarea = editor()
           if (textarea === null) {
             throw new Error('Missing caption editor')
@@ -368,27 +402,39 @@ it.live(
           textarea.dispatchEvent(
             new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
           )
-          yield* until(() => editor() === null, 'caption editor closed')
+          yield* until(() => editor()?.disabled === true, 'caption editor saving')
         })
+        // The menu closes after it opened the editor, and the cursor belongs in the editor.
+        yield* until(() => textButton()._tag === 'Some', 'caption with a menu')
+        textButton().value.focus()
+        textButton().value.dispatchEvent(
+          new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+        )
+        const menu = () => document.querySelector('[data-caption-menu]')
+        yield* until(() => menu()?.contains(document.activeElement) === true, 'caption menu open')
+        menu().querySelector('[role="menuitem"]').click()
+        yield* until(() => menu() === null, 'caption menu closed')
+        yield* tick
+        expect(editor()).not.toBeNull()
+        expect(document.activeElement).toBe(editor())
+        editor().dispatchEvent(
+          new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+        )
+        yield* until(() => editor() === null, 'caption editor closed by Escape')
+        expect(count('Transcript.UpdateSegment')).toBe(false)
+        yield* openEditor()
         yield* commit('First caption edit')
         yield* until(() => count('Transcript.UpdateSegment'), 'first edit dispatched')
-        yield* commit('Second caption edit')
-        yield* until(() => count('Transcript.UpdateSegment', 2), 'second edit dispatched')
         const firstEdit = world.request('Transcript.UpdateSegment')
-        const secondEdit = world.request('Transcript.UpdateSegment', 1)
         expect(firstEdit.payload).toMatchObject({
           downloadId: 'b',
           segmentId: 's',
           text: 'First caption edit'
         })
-        expect(secondEdit.payload).toMatchObject({
-          downloadId: 'b',
-          segmentId: 's',
-          text: 'Second caption edit'
-        })
-        secondEdit.reply(completion({ value: loaded(2, 'Second caption edit') }))
+        // A blur while the save runs must not send the edit again.
+        editor().dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }))
         yield* tick
-        expect(toastError).not.toHaveBeenCalled()
+        expect(count('Transcript.UpdateSegment', 2)).toBe(false)
         firstEdit.reply({
           exit: {
             _tag: 'Failure',
@@ -401,6 +447,66 @@ it.live(
           cuts: []
         })
         yield* until(() => toastError.mock.calls.length === 1)
+        // The failed edit stays open with its text, and Enter tries again.
+        yield* until(() => editor()?.disabled === false, 'caption editor open after failure')
+        expect(editor().value).toBe('First caption edit')
+        expect(host.querySelector('[data-testid="transcript-caption-error"]')).not.toBeNull()
+        // Another window width turns the split around the same editor, player and tabs.
+        const orientation = () =>
+          host.querySelector('[data-slot="resizable-handle"]').getAttribute('aria-orientation')
+        const before = orientation()
+        const openEdit = editor()
+        turnSplit()
+        yield* until(() => orientation() !== before, 'split turned to the other orientation')
+        expect(editor()).toBe(openEdit)
+        expect(editor().value).toBe('First caption edit')
+        turnSplit()
+        yield* until(() => orientation() === before, 'split turned back')
+        // Closing the player in the playback bar gives this page its own clip back.
+        const player = () => store.get(playback.playbackSessionAtom)
+        const playOther = () =>
+          store.set(playback.takePlaybackSessionAtom, { ...player(), downloadId: 'other' })
+        playOther()
+        yield* tick
+        expect(player().downloadId).toBe('other')
+        // A clip whose file is gone must not push the one that is playing out of the player.
+        const mediaText = () => host.querySelector('.transcript-player-host')?.textContent
+        const playButton = () => host.querySelector(`[aria-label="${en.transcript.player.play}"]`)
+        const setFile = (filePath) =>
+          store.set(downloads.updateDownloadAtom, { id: 'b', changes: { filePath } })
+        const captionTime = () => host.querySelector('[data-segment-id="s"] button')
+        const fileAnswer = Effect.fnUntraced(function* (index, exists) {
+          yield* until(() => count('Files.FileExists', index + 1), 'file looked up')
+          world.request('Files.FileExists', index).reply(completion({ value: exists }))
+        })
+        setFile('/gone.mp4')
+        yield* fileAnswer(0, false)
+        yield* until(() => mediaText() === en.transcript.mediaMissing, 'missing file named')
+        expect(playButton()).toBeNull()
+        captionTime().click()
+        yield* tick
+        expect(player().downloadId).toBe('other')
+        // The file is back when the user returns to the window.
+        window.dispatchEvent(new window.Event('focus'))
+        yield* fileAnswer(1, true)
+        yield* until(() => playButton() !== null, 'play offered again')
+        captionTime().click()
+        yield* until(() => player().downloadId === 'b', 'clip taken by its caption')
+        playOther()
+        store.set(playback.closePlaybackSessionAtom)
+        yield* until(() => player()?.downloadId === 'b', 'own clip in the player again')
+        expect(player().started).toBe(false)
+        yield* commit('Second caption edit')
+        yield* until(() => count('Transcript.UpdateSegment', 2), 'second edit dispatched')
+        const secondEdit = world.request('Transcript.UpdateSegment', 1)
+        expect(secondEdit.payload).toMatchObject({
+          downloadId: 'b',
+          segmentId: 's',
+          text: 'Second caption edit'
+        })
+        secondEdit.reply(completion({ value: loaded(2, 'Second caption edit') }))
+        yield* until(() => editor() === null, 'caption editor closed after the save')
+        expect(toastError).toHaveBeenCalledOnce()
 
         store.set(reading.transcriptBilingualPreferencesAtom, {
           b: { enabled: true, secondaryKey: 'es' }
@@ -420,12 +526,168 @@ it.live(
         yield* tick
         expect(secondaryCaption()).toBe('Subtítulo nuevo')
 
+        // A text that could not be saved lives only in its editor, so no other line opens over it.
+        const sent = (tag) => {
+          let total = 0
+          while (count(tag, total + 1)) {
+            total += 1
+          }
+          return total
+        }
+        const change = Effect.fnUntraced(function* (sequence, ...texts) {
+          const asked = sent('Transcript.GetDetail')
+          changes.observe(token, sequence, { kind: 'updated', value: compact(sequence) })
+          yield* until(() => count('Transcript.GetDetail', asked + 1), 'changed captions requested')
+          world
+            .request('Transcript.GetDetail', asked)
+            .reply(completion({ value: loaded(sequence, ...texts) }))
+          yield* until(() => caption() === texts.join(', '), 'changed captions shown')
+        })
+        const refuse = (tag, index) =>
+          world.request(tag, index).reply({
+            exit: {
+              _tag: 'Failure',
+              error: TranscriptOperationError.make({
+                operation: 'updateSegment',
+                legacyName: 'Error',
+                message: 'edit failed'
+              })
+            },
+            cuts: []
+          })
+        const row = (id) => host.querySelector(`[data-segment-id="${id}"]`)
+        const press = (key) =>
+          editor().dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }))
+        const chooseInMenu = Effect.fnUntraced(function* (id, label, whileOpen = Effect.void) {
+          row(id).dispatchEvent(
+            new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+          )
+          const item = () =>
+            Array.from(document.querySelectorAll('[role="menuitem"]')).find(
+              (entry) => entry.textContent === label
+            )
+          yield* until(() => item() !== undefined, `caption menu with ${label}`)
+          yield* whileOpen
+          item().click()
+          yield* until(() => menu() === null, 'caption menu closed again')
+          yield* tick
+        })
+        yield* change(4, 'Fresh B body', 'Next line')
+        yield* openEditor()
+        yield* commit('Unsaved caption edit')
+        yield* until(() => count('Transcript.UpdateSegment', 3), 'third edit dispatched')
+        refuse('Transcript.UpdateSegment', 2)
+        yield* until(() => editor()?.disabled === false, 'caption editor open after a failure')
+        // Whatever takes the focus from the editor tries the save again.
+        const retryFails = Effect.fnUntraced(function* (total) {
+          yield* until(() => count('Transcript.UpdateSegment', total), 'edit tried again')
+          refuse('Transcript.UpdateSegment', total - 1)
+          yield* until(() => editor()?.disabled === false, 'editor open after another failure')
+        })
+        for (const [index, label] of [
+          en.transcript.captionEdit,
+          en.transcript.captionInsertAfter
+        ].entries()) {
+          yield* chooseInMenu('s1', label, retryFails(index + 4))
+          expect(row('s').contains(editor())).toBe(true)
+          expect(editor().value).toBe('Unsaved caption edit')
+          expect(document.activeElement).toBe(editor())
+        }
+        expect(sent('Transcript.InsertSegment')).toBe(0)
+        const unsaved = () => {
+          expect(row('s').contains(editor())).toBe(true)
+          expect(editor().value).toBe('Unsaved caption edit')
+          expect(editor().getAttribute('aria-invalid')).toBe('true')
+        }
+        // Escape closes the menu only.
+        row('s1').dispatchEvent(
+          new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+        )
+        yield* until(() => menu()?.contains(document.activeElement) === true, 'menu for Escape')
+        yield* retryFails(6)
+        document.activeElement.dispatchEvent(
+          new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        )
+        yield* until(() => menu() === null, 'menu closed by Escape')
+        yield* tick
+        unsaved()
+        // The question before a delete has the focus, not the editor behind it.
+        yield* chooseInMenu('s1', en.transcript.captionDelete, retryFails(7))
+        const question = () =>
+          document.querySelector('[data-testid="transcript-caption-delete-dialog"]')
+        yield* until(() => question() !== null, 'question before the delete')
+        yield* until(
+          () => question().contains(document.activeElement),
+          'focus in the question before the delete'
+        )
+        document.querySelector('[data-testid="transcript-caption-delete-cancel"]').click()
+        yield* until(() => question() === null, 'question closed')
+        unsaved()
+        // A search keeps the text and the focus where the user types.
+        editor().focus()
+        const search = host.querySelector('[data-testid="transcript-search"]')
+        search.focus()
+        yield* retryFails(8)
+        const searchFor = (text) => {
+          Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(
+            search,
+            text
+          )
+          search.dispatchEvent(new window.Event('input', { bubbles: true }))
+        }
+        searchFor('Fresh')
+        yield* until(() => row('s1') === null, 'only the found line')
+        yield* tick
+        unsaved()
+        expect(document.activeElement).toBe(search)
+        searchFor('')
+        yield* until(() => row('s1') !== null, 'every line again')
+        unsaved()
+        // Another tab of the side panel takes the place of the captions.
+        activePrompt = createElement('p', null, 'Other tab')
+        turnSplit()
+        yield* until(() => editor() === null, 'captions gone with their tab')
+        activePrompt = null
+        turnSplit()
+        yield* until(() => editor() !== null, 'captions back')
+        unsaved()
+        expect(sent('Transcript.UpdateSegment')).toBe(8)
+        press('Escape')
+        yield* until(() => editor() === null, 'failed edit dropped by Escape')
+        expect(sent('Transcript.UpdateSegment')).toBe(8)
+
+        // Escape removes a new line that is still empty. When that fails, the editor stays usable.
+        yield* chooseInMenu('s1', en.transcript.captionInsertAfter)
+        yield* until(() => count('Transcript.InsertSegment'), 'insert dispatched')
+        yield* change(5, 'Fresh B body', 'Next line', '')
+        world.request('Transcript.InsertSegment').reply(
+          completion({
+            value: { segmentId: 's2', snapshot: loaded(5, 'Fresh B body', 'Next line', '') }
+          })
+        )
+        yield* until(() => row('s2')?.contains(editor()) === true, 'editor in the new line')
+        press('Escape')
+        yield* until(() => count('Transcript.DeleteSegments'), 'empty line removed')
+        refuse('Transcript.DeleteSegments', 0)
+        yield* until(
+          () => host.querySelector('[data-testid="transcript-caption-error"]') !== null,
+          'failed removal shown in the editor'
+        )
+        expect(editor().disabled).toBe(false)
+        press('Escape')
+        yield* until(() => count('Transcript.DeleteSegments', 2), 'empty line removed again')
+        world
+          .request('Transcript.DeleteSegments', 1)
+          .reply(completion({ value: loaded(5, 'Fresh B body', 'Next line') }))
+        yield* until(() => editor() === null, 'editor of the removed line closed')
+
         yield* until(() => count('Ai.WatchAgentEvents') && count('Account.WatchCreditsUpdated'))
         const agentWatcher = world.request('Ai.WatchAgentEvents')
         const creditsWatcher = world.request('Account.WatchCreditsUpdated')
         const agentToken = agentWatcher.register('ai.agent')
         const accountToken = creditsWatcher.register('account.credits')
-        yield* until(() => creditRefreshes === 1)
+        // Once with the page, and once when the window came back into focus.
+        yield* until(() => creditRefreshes === 2)
         store.set(tasks.agentTaskMapAtom, {
           thread: {
             threadId: 'thread',
@@ -472,7 +734,43 @@ it.live(
         expect(delivery).toBeUndefined()
         creditsWatcher.observe(accountToken, 1, undefined)
         yield* fromPromise(() => forced)
-        expect(delivery).toEqual({ creditRefreshes: 2, thread: undefined })
+        expect(delivery).toEqual({ creditRefreshes: 3, thread: undefined })
+        // A download without a transcript says so. It never leaves the pane empty.
+        const none = () => host.querySelector('[data-testid="transcript-none"]')
+        const { noTranscript, mediaMissing, transcribe } = en.transcript
+        const open = Effect.fnUntraced(function* (downloadId, index) {
+          yield* fromPromise(() =>
+            app.navigate({ to: '/downloads/$downloadId/transcript', params: { downloadId } })
+          )
+          yield* until(() => count('Transcript.GetForDownload', index + 1))
+          yield* tick
+          expect(none()).toBeNull()
+          return opened(index)
+        })
+        const missing = yield* open('c', 2)
+        missing.reply(completion({ value: detail('c') }))
+        yield* until(() => none() !== null, 'pane without a transcript and without a file')
+        expect(none().textContent).toBe(noTranscript + mediaMissing)
+        // The page starts a transcript by itself. When that fails, the pane offers it again.
+        const idle = yield* open('d', 3)
+        idle.reply(completion({ value: { ...detail('d'), sourceFilePath: '/clip.mp4' } }))
+        yield* until(() => count('Transcript.Start', 2), 'automatic start')
+        world.request('Transcript.Start', 1).reply({
+          exit: {
+            _tag: 'Failure',
+            error: TranscriptOperationError.make({
+              operation: 'start',
+              legacyName: 'Error',
+              message: 'start failed'
+            })
+          },
+          cuts: []
+        })
+        yield* until(() => none() !== null, 'pane with a file and without a transcript')
+        expect(none().textContent).toBe(noTranscript + transcribe)
+        none().querySelector('button').click()
+        yield* until(() => count('Transcript.Start', 3), 'start from the pane')
+        expect(world.request('Transcript.Start', 2).payload).toMatchObject({ downloadId: 'd' })
         const { CloudTranscriptionSettings } = yield* fromPromise(
           () => import('../../src/renderer/src/composition/AsrSettings.js')
         )

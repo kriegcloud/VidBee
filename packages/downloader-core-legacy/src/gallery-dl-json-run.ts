@@ -15,4 +15,4 @@ export interface GalleryDlProfileMapRuntime {
 }
 export type { GalleryDlJsonRun } from '../../downloader-core/src/gallery-dl-json-run.js'
 export { GALLERY_DL_MAP_ARGS, galleryDlUrlMetadata } from '../../downloader-core/src/gallery-dl-json-run.js'
-export const runGalleryDlJson = (binary: string, args: string[], signal: AbortSignal, label: string, onLine?: (line: string) => void) => runLegacyPromise(mapperRuntime, nativeRun(binary, args, signal, label, onLine === undefined ? undefined : line => Effect.sync(() => onLine(line))), argumentError)
+export const runGalleryDlJson = (binary: string, args: string[], signal: AbortSignal, label: string, onLine?: (line: string) => void) => runLegacyPromise(mapperRuntime, nativeRun(binary, args, signal, label, onLine === undefined ? undefined : line => Effect.sync(() => onLine(line)), true), argumentError)

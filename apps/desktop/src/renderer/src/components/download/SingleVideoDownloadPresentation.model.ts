@@ -37,6 +37,12 @@ const containerSelection = S.Struct({
 const containerPatch = S.Struct({ selectedContainer: S.optional(S.String), selectedCodec: S.optionalKey(S.String) });
 const codecSelection = S.Struct({ codecs: S.String.pipe(S.Array, S.mutable), selectedCodec: S.UndefinedOr(S.String) });
 const codecPatch = S.Struct({ selectedCodec: S.String });
+const fpsSelection = S.Struct({
+  framerates: S.Finite.pipe(S.Array),
+  selectedFps: S.UndefinedOr(S.String),
+  activeTab: mediaKind,
+});
+const fpsPatch = S.Struct({ selectedFps: S.String });
 
 type UpperCaseCapability = { readonly toUpperCase: () => string };
 type DetailFormat = Omit<VideoFormat, "ext"> & { readonly ext: UpperCaseCapability | "webm" };
@@ -570,4 +576,35 @@ export const singleVideoScheduleCodec = ({
     });
   }
   return undefined;
+};
+
+/**
+ * Schedule recovery from a frame rate that the current formats no longer offer.
+ *
+ * **Example** (Composition wiring)
+ *
+ * ```ts
+ * import { singleVideoScheduleFps } from "./SingleVideoDownloadPresentation.model.js"
+ * void singleVideoScheduleFps
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const singleVideoScheduleFps = ({
+  framerates,
+  selectedFps,
+  activeTab,
+  onStateChange,
+  schedule,
+}: typeof fpsSelection.Type & {
+  readonly onStateChange: (patch: typeof fpsPatch.Type) => void;
+  readonly schedule: (callback: () => void) => () => void;
+}): (() => void) | undefined => {
+  if (activeTab === "audio" || selectedFps === undefined || !truthy(selectedFps) || selectedFps === "highest") {
+    return undefined;
+  }
+  if (Arr.some(framerates, (fps) => String(fps) === selectedFps)) return undefined;
+  return schedule(() => {
+    onStateChange({ selectedFps: "highest" });
+  });
 };

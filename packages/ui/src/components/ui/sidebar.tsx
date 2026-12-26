@@ -8,8 +8,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 type Page = 'home' | 'subscriptions' | 'settings' | 'about'
 
 interface SidebarIcon {
-  active: React.ComponentType<{ className?: string }>
-  inactive: React.ComponentType<{ className?: string }>
+  active: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
+  inactive: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
 }
 
 interface SidebarLabels {
@@ -125,7 +125,7 @@ export function Sidebar({
           size="icon"
           variant="ghost"
         >
-          <IconComponent className={cn('h-5! w-5!', isActive && 'text-primary')} />
+          <IconComponent aria-hidden className={cn('h-5! w-5!', isActive && 'text-primary')} />
         </Button>
 
         {showLabel ? (
@@ -141,7 +141,7 @@ export function Sidebar({
     <DragRegion
       asChild
       className={cn(
-        'flex w-20 min-w-20 max-w-20 flex-col items-center gap-2 border-border/60 border-r bg-background/77 py-4',
+        'flex w-20 min-w-20 max-w-20 flex-col items-center gap-2 border-border/60 border-e bg-background/77 py-4',
         className
       )}
     >
@@ -173,7 +173,10 @@ export function Sidebar({
                     size="icon"
                     variant="ghost"
                   >
-                    <IconComponent className={cn('h-5! w-5!', isActive && 'text-primary')} />
+                    <IconComponent
+                      aria-hidden
+                      className={cn('h-5! w-5!', isActive && 'text-primary')}
+                    />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side="right">

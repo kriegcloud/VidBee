@@ -597,7 +597,11 @@ export function PartyViewer({
               captionsSrc={null}
               isAudio={media.kind === 'audio'}
               key={src}
-              onFailure={() => setDecodeFailed(src)}
+              onPlaybackFailed={(failed) => {
+                if (failed) {
+                  setDecodeFailed(src)
+                }
+              }}
               onSeekReady={noop}
               onTime={noop}
               src={src}

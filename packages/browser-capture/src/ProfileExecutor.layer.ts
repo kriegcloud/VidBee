@@ -24,6 +24,13 @@ import type { ClassifiedError, SocialCollectionSummary, TaskOutput } from "@vidb
 import type { CaptureError } from "./Capture.errors.js";
 
 const Json = S.fromJsonString(S.Unknown);
+/** The network delivers many chunks a second; each forwarded value costs a queue update. */
+const PROGRESS_INTERVAL_MS = 250;
+interface Progress {
+  readonly at: number;
+  readonly bytes: number;
+  readonly total: number;
+}
 const queueFailure = (cause: CaptureError) =>
   QueueHostFailure.make({ original: cause, legacyMessage: cause.legacyMessage });
 const originalFailure = (cause: Cause.Cause<CaptureError>): unknown => {
@@ -74,33 +81,49 @@ const makeProfileExecutor = Effect.fn("makeProfileExecutor")(function* () {
           typeof options.customDownloadPath === "string"
             ? options.customDownloadPath
             : yield* dependencies.defaultDirectory;
-        const output = yield* dependencies.download(
-          options.onlyFansProfile,
-          options.onlyFansMediaId,
-          destination,
-          controller.signal,
-          {
-            emit: Effect.fn("OnlyFansBrowserExecutor.progress")(function* (bytes, total) {
-              const ticks = yield* timers.now;
-              const hasTotal = Boolean(total);
-              yield* sink.emit({
-                type: "progress",
-                ...identity,
-                enteredProcessing: false,
-                progress: {
-                  percent: hasTotal ? bytes / total : null,
-                  bytesDownloaded: bytes,
-                  bytesTotal: hasTotal ? total : null,
-                  speedBps: null,
-                  etaMs: null,
-                  ticks,
-                },
-              });
+        let forwardedAt: number | undefined;
+        let held: Progress | undefined;
+        const forward = Effect.fn("OnlyFansBrowserExecutor.progress")(function* ({ at, bytes, total }: Progress) {
+          forwardedAt = at;
+          held = undefined;
+          const hasTotal = Boolean(total);
+          yield* sink.emit({
+            type: "progress",
+            ...identity,
+            enteredProcessing: false,
+            progress: {
+              percent: hasTotal ? bytes / total : null,
+              bytesDownloaded: bytes,
+              bytesTotal: hasTotal ? total : null,
+              speedBps: null,
+              etaMs: null,
+              ticks: at,
+            },
+          });
+        });
+        const forwardHeld = Effect.suspend(() => (held === undefined ? Effect.void : forward(held)));
+        const transfer = yield* Effect.exit(
+          dependencies.download(options.onlyFansProfile, options.onlyFansMediaId, destination, controller.signal, {
+            emit: Effect.fn("OnlyFansBrowserExecutor.received")(function* (bytes, total) {
+              const at = yield* timers.now;
+              const progress = { at, bytes, total };
+              if (
+                forwardedAt === undefined ||
+                bytes === total ||
+                at < forwardedAt ||
+                at - forwardedAt >= PROGRESS_INTERVAL_MS
+              )
+                yield* forward(progress);
+              else held = progress;
             }),
             waiting: (ms, line) =>
-              sink.emit({ type: "std", ...identity, stream: "stderr", line, expectedSilenceMs: ms }),
-          }
+              forwardHeld.pipe(
+                Effect.andThen(sink.emit({ type: "std", ...identity, stream: "stderr", line, expectedSilenceMs: ms }))
+              ),
+          })
         );
+        yield* forwardHeld;
+        const output = yield* transfer;
         const completed: TaskOutput = { ...output, durationMs: null, sha256: null };
         if (ctx.input.kind === "social-media") {
           const manifestPath = `${output.filePath}.manifest.json`;

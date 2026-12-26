@@ -452,6 +452,7 @@ export const withTranscriptContent = <View extends Selection>({
   project,
   projectCues,
   scanSidecars,
+  skillsNeedText,
   originalStoreFailure,
 }: {
   host: ContentHost;
@@ -460,6 +461,7 @@ export const withTranscriptContent = <View extends Selection>({
   project: (view: View, record: StoredTranscriptRecord | null) => Effect.Effect<Detail, MainFailure>;
   projectCues: (input: Parameters<typeof Cues.make>[0]) => Cues;
   scanSidecars: ViewPrimitives["scanSidecars"];
+  skillsNeedText: (downloadId: string, resultKind: string) => HostEffect<boolean>;
   originalStoreFailure: (cause: Cause.Cause<StoreError>) => unknown;
 }): ContentHost => {
   const runStore = <A>(operation: string, action: (store: Content) => Effect.Effect<A, StoreError>) =>
@@ -473,16 +475,14 @@ export const withTranscriptContent = <View extends Selection>({
         )
       )
     );
+  const load = Effect.fnUntraced(function* (view: View, operation: string) {
+    const selected = view.selected;
+    const record = selected === null ? null : yield* runStore(operation, (store) => store.getById(selected.id));
+    return yield* project(view, record);
+  });
   const snapshot = Effect.fnUntraced(function* (downloadId: string, options: ViewOptions) {
     const view = yield* readView(downloadId, options);
-    const selected = view.selected;
-    const record =
-      selected === null
-        ? null
-        : yield* runStore(options.importSidecars ? "getTranscriptSnapshot" : "readTranscriptDetail", (store) =>
-            store.getById(selected.id)
-          );
-    return yield* project(view, record);
+    return yield* load(view, options.importSidecars ? "getTranscriptSnapshot" : "readTranscriptDetail");
   });
   const edit = Effect.fnUntraced(function* <A>(
     downloadId: string,
@@ -505,7 +505,14 @@ export const withTranscriptContent = <View extends Selection>({
     readTranscriptDetail: (downloadId) => snapshot(downloadId, { importSidecars: false, scanSidecars: true }),
     getTranscriptSnapshot: (downloadId) => snapshot(downloadId, { importSidecars: true, scanSidecars: true }),
     broadcastTranscriptForDownload: Effect.fnUntraced(function* (downloadId) {
-      const next = yield* snapshot(downloadId, { importSidecars: false, scanSidecars: false });
+      const view = yield* readView(downloadId, { importSidecars: false, scanSidecars: false });
+      const head = view.selected;
+      const needsText = head !== null && (yield* skillsNeedText(downloadId, head.resultKind));
+      // The message carries no segments, so they are read only when a skill may start.
+      const next =
+        head === null || needsText
+          ? yield* load(view, "readTranscriptDetail")
+          : yield* project(view, { ...head, segments: [], speakers: [] });
       yield* host.broadcastTranscript(next);
     }),
     readTranscriptPlaybackCues: Effect.fnUntraced(function* (downloadId) {

@@ -17,6 +17,8 @@ export class NativePersistAdapter implements PersistAdapter {
   async closeAttempt(input:RecordCloseInput) { this.run(this.service.closeAttempt(input)) }
   async appendJournal(input:JournalAppendInput) { this.run(this.service.appendJournal(input)) }
   async findOpenSpawns() { return this.run(this.service.findOpenSpawns) }
+  latestJournalSeq() { return this.run(this.service.latestJournalSeq) }
+  markJournalReconciled(seq:number) { this.run(this.service.markJournalReconciled(seq)) }
   async loadAllTasks() { return this.run(this.service.loadAllTasks) }
   async loadLatestAttempt(id:string) { return this.run(this.service.loadLatestAttempt(id)) }
   async maintenance() { this.run(this.service.maintenance) }

@@ -165,11 +165,17 @@ export const useExtensionCookieConnection: {
         );
       };
 
-      void tick();
-      const timer = window.setInterval(() => void tick(), 2000);
+      const tickWhileShown = (): void => {
+        if (!document.hidden) tick();
+      };
+
+      tick();
+      const timer = window.setInterval(tickWhileShown, 2000);
+      document.addEventListener("visibilitychange", tickWhileShown);
       return () => {
         active = false;
         window.clearInterval(timer);
+        document.removeEventListener("visibilitychange", tickWhileShown);
       };
     }, [logError, onConnectionChange, read, writeBound]);
 

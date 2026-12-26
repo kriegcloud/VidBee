@@ -15,6 +15,8 @@ const allowed = new Set([
   'selftest.dns-logger.invalid',
   'www.modelscope.cn',
   'dict.brave.com',
+  // Brave asks for this at every start since 1.101. The browser capture opens the installed Brave.
+  'static.ads.brave.com',
   'usage-ping.brave.com',
   'www.gstatic.com',
   'fansly.com',

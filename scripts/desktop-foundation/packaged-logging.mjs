@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import * as asar from '@electron/asar'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mainInspector } from './inspector.mjs'
+import { positionOf, rendererEntry } from './renderer-entry.mjs'
 // verifyWorker and mainInspector authenticate this owned process before any connection.
 export async function packagedLogging(owned,cdp,command) {
  const main=await mainInspector(owned)
@@ -23,14 +23,13 @@ export async function packagedLogging(owned,cdp,command) {
   // Capture the actual compiled encoder at the mounted renderer entrypoint.
   // This is an adapter seam, not a product API or a copied implementation.
   const archive=path.join(owned.build,'resources/app.asar')
-  const entry=asar.listPackage(archive).find(file=>file.includes('/renderer/assets/')&&file.endsWith('.js')&&asar.extractFile(archive,file.slice(1)).toString().includes('var encodeDesktopLog ='))
+  const entry=rendererEntry(archive,/\bencodeDesktopLog\s*=/)
   assert(entry,'Logging adapter needs updating: compiled encoder missing')
-  const code=asar.extractFile(archive,entry.slice(1)).toString()
-  const factory=code.indexOf('var makeDesktopDocument =');
-  const offset=factory>=0?factory:code.indexOf('(0, import_client.createRoot)(rootElement)')
-  assert(offset>=0,'Logging adapter needs updating: renderer root missing')
+  // The document factory follows the encoder, and the pause must come after both are set.
+  const position=positionOf(entry.code,/\bmakeDesktopDocument\s*=/)??positionOf(entry.code,/\(0,\s*import_client\.createRoot\)\(/)
+  assert(position,'Logging adapter needs updating: renderer root missing')
   await command('Debugger.enable')
-  const breakpoint=await command('Debugger.setBreakpointByUrl',{url:'vidbee://renderer/assets/'+path.basename(entry),lineNumber:code.slice(0,offset).split('\n').length-1})
+  const breakpoint=await command('Debugger.setBreakpointByUrl',{...entry.breakpoint,...position})
   const paused=command('$paused')
   await cdp.evaluate('location.reload();true')
   const frame=await Promise.race([paused,delay(10000).then(()=>{throw Error('Logging encoder capture deadline')})])

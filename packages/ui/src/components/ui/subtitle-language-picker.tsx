@@ -99,15 +99,15 @@ export function SubtitleLanguagePicker({
           <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 space-y-2 p-2">
+      <PopoverContent align="end" aria-label={ariaLabel} className="w-72 space-y-2 p-2">
         <div className="relative">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
           />
           <Input
             aria-label={searchPlaceholder}
-            className="pl-8"
+            className="ps-8"
             onChange={(event) => setQuery(event.target.value)}
             placeholder={searchPlaceholder}
             value={query}
@@ -117,7 +117,7 @@ export function SubtitleLanguagePicker({
           <div
             aria-label={ariaLabel}
             aria-multiselectable="true"
-            className="space-y-1 pr-3"
+            className="space-y-1 pe-3"
             id={listboxId}
             role="listbox"
           >
@@ -130,7 +130,7 @@ export function SubtitleLanguagePicker({
                   <button
                     aria-selected={selected}
                     className={cn(
-                      'flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+                      'flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-start text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
                       (selectionLimitReached || isLastSelection) && 'cursor-not-allowed opacity-50'
                     )}
                     disabled={selectionLimitReached || isLastSelection}

@@ -1,3 +1,7 @@
+/* next-themes sets the chosen theme as a class. Without this, Tailwind ties
+   every `dark:` utility to the theme of the operating system. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @font-face {
   font-family: "Inter Variable";
   font-style: normal;
@@ -25,6 +29,7 @@
   --popover-foreground: #18181b;
   --primary: #3d7d3d;
   --primary-foreground: #ffffff;
+  --primary-text: #3d7d3d;
   --secondary: #f4f4f5;
   --secondary-foreground: #18181b;
   --muted: #f4f4f5;
@@ -138,6 +143,7 @@
   --popover-foreground: #fafafa;
   --primary: #3d7d3d;
   --primary-foreground: #ffffff;
+  --primary-text: #82b582;
   --secondary: #27272a;
   --secondary-foreground: #fafafa;
   --muted: #27272a;
@@ -268,6 +274,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  /* `text-primary` alone: the green of the fills is too dark to read on a dark page. */
+  --text-color-primary: var(--primary-text);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);

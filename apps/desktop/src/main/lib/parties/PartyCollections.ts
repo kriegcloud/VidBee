@@ -2,6 +2,7 @@ import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
 import { permitsListing } from "./PartyCollection.model.js";
@@ -55,6 +56,8 @@ const restricted = [
   "login_required",
 ];
 const safeStatuses = ["observed", "partial", "unavailable"];
+type Note = Exclude<SocialEvent, { type: "member" | "end" }>;
+const groupLimit = 100;
 
 /**
  * Select linked accounts by ID in main, and apply one trusted reader event
@@ -218,18 +221,32 @@ export const makeCollections = ({
       );
     return yield* db.advance();
   });
+  const requireLive = Effect.fnUntraced(function* (job: CollectionJob) {
+    const live = yield* db.first(
+      running,
+      `SELECT r.count FROM social_run r JOIN claim c ON c.account_id=r.account_id
+      WHERE r.id=? AND r.status='running' AND r.account_id=?`,
+      job.id,
+      job.accountId
+    );
+    if (live === undefined) return yield* fail("cancelled");
+  });
+  const countEvent = (job: CollectionJob) => db.exec("UPDATE social_run SET count=count+1 WHERE id=?", job.id);
+  const note = Effect.fnUntraced(function* (job: CollectionJob, event: Note, time: number) {
+    yield* evidence.social.note(job, event, time);
+    if (event.type !== "comments") yield* countEvent(job);
+    else if (event.status !== "observed")
+      yield* db.exec(
+        "UPDATE social_run SET reason=coalesce(reason,?) WHERE id=?",
+        event.reason ?? "incomplete",
+        job.id
+      );
+  });
   const receive = (job: CollectionJob, event: SocialEvent, at?: number) =>
     db.write(
       Effect.gen(function* () {
         const time = at ?? (yield* Clock.currentTimeMillis);
-        const live = yield* db.first(
-          running,
-          `SELECT r.count FROM social_run r JOIN claim c ON c.account_id=r.account_id
-      WHERE r.id=? AND r.status='running' AND r.account_id=?`,
-          job.id,
-          job.accountId
-        );
-        if (live === undefined) return yield* fail("cancelled");
+        yield* requireLive(job);
         if (event.type === "end") return yield* finish(job.id, event.status, event.reason, time);
         if (event.type === "member") {
           const data = event.metadata;
@@ -270,16 +287,61 @@ export const makeCollections = ({
             digest: event.sha256,
             social: { runId: job.id, metadata: data },
           });
-        } else yield* evidence.social.note(job, event, time);
-        if (event.type === "comments") {
-          if (event.status !== "observed")
-            yield* db.exec(
-              "UPDATE social_run SET reason=coalesce(reason,?) WHERE id=?",
-              event.reason ?? "incomplete",
-              job.id
-            );
-        } else yield* db.exec("UPDATE social_run SET count=count+1 WHERE id=?", job.id);
+          yield* countEvent(job);
+        } else yield* note(job, event, time);
         return yield* db.advance();
+      })
+    );
+  // Each commit waits for the drive, so the entries of a list are saved in groups. An entry leaves the open group only
+  // when it is saved. Only the holder of `turn` may save, which keeps the entries in order.
+  const turn = Semaphore.makeUnsafe(1);
+  let open:
+    | { readonly job: CollectionJob; readonly notes: Array<{ readonly event: Note; readonly at: number }> }
+    | undefined;
+  let last = 0;
+  const flush = Effect.suspend(() => {
+    const group = open;
+    if (group === undefined) return Effect.void;
+    const { job, notes } = group;
+    return db
+      .write(
+        Effect.gen(function* () {
+          yield* requireLive(job);
+          for (const { event, at } of notes) yield* note(job, event, at);
+          yield* db.advance();
+        })
+      )
+      .pipe(
+        // Nothing of the group is saved now. One by one, all entries before the bad one are kept.
+        Effect.catch(
+          Effect.fnUntraced(function* () {
+            for (let entry = notes[0]; entry !== undefined; entry = notes[0]) {
+              yield* receive(job, entry.event, entry.at);
+              notes.shift();
+            }
+          })
+        ),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            open = undefined;
+          })
+        )
+      );
+  }).pipe(Effect.uninterruptible);
+  const add = (job: CollectionJob, event: SocialEvent) =>
+    turn.withPermit(
+      Effect.gen(function* () {
+        // Lists are sorted by this time, so two entries of a group must not share it.
+        const now = yield* Clock.currentTimeMillis;
+        last = Math.max(now, last + 1);
+        if (event.type === "member" || event.type === "end") {
+          yield* flush;
+          yield* receive(job, event, last);
+          return;
+        }
+        open ??= { job, notes: [] };
+        open.notes.push({ event, at: last });
+        if (open.notes.length >= groupLimit) yield* flush;
       })
     );
   const history = (client: number, input: M.Request<"Collections">) =>
@@ -345,18 +407,35 @@ export const makeCollections = ({
   return {
     enqueue,
     next,
-    start: (id: string) => db.write(start(id)),
+    start: (id: string) =>
+      turn.withPermit(
+        Effect.gen(function* () {
+          // A locked database can have kept the last group of the previous listing here.
+          yield* Effect.ignore(flush);
+          open = undefined;
+          last = 0;
+          return yield* db.write(start(id));
+        })
+      ),
     receive,
-    cancel,
+    add,
+    flush: turn.withPermit(flush),
+    cancel: (input: M.Request<"CancelCollection">) =>
+      turn.withPermit(Effect.andThen(Effect.ignore(flush), cancel(input))),
     history,
     browse,
     interrupted,
     failed: (id: string, reason: string) =>
-      db.write(
-        Effect.gen(function* () {
-          const time = yield* Clock.currentTimeMillis;
-          return yield* finish(id, "unavailable", reason, time);
-        })
+      turn.withPermit(
+        Effect.andThen(
+          Effect.ignore(flush),
+          db.write(
+            Effect.gen(function* () {
+              const time = yield* Clock.currentTimeMillis;
+              return yield* finish(id, "unavailable", reason, time);
+            })
+          )
+        )
       ),
   };
 };

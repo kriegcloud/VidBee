@@ -28,7 +28,9 @@ export function PartyMapProgress({
     if (!previous) {
       return
     }
-    if (previous !== panel && previous.isConnected && !previous.matches(':disabled')) {
+    // `Button` stays focusable, with only `aria-disabled`, when it is switched off under the focus.
+    const usable = previous.isConnected && !previous.matches(':disabled, [aria-disabled="true"]')
+    if (previous !== panel && usable) {
       return
     }
     const preferred = phase && panel ? panel : returnTo.current

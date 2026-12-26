@@ -542,6 +542,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/third-party-licenses.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/assets.d.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -567,6 +573,12 @@
     },
     {
       "file": "apps/desktop/src/main/env.d.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/boot.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["node"]
@@ -1166,6 +1178,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/start-again.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/asr-model-executor.ts",
       "partition": "legacy",
       "capability": "9.3-transcription",
@@ -1346,6 +1364,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/dictionary-text.ts",
+      "partition": "legacy",
+      "capability": "9.4-ai",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/extension-chat-actions.ts",
       "partition": "legacy",
       "capability": "9.4-ai",
@@ -1467,6 +1491,18 @@
     },
     {
       "file": "apps/desktop/src/main/lib/local-poster.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/local-poster-tiles.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/local-poster-limit.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["node"]
@@ -1778,6 +1814,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/window-links.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/window-state.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -2018,6 +2060,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/DeleteFileDialog.tsx",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
       "partition": "legacy",
       "capability": "9.1-downloads",
@@ -2114,6 +2162,24 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/renderer-download-guidance.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-rows.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-dialog.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/renderer-media-kind.spec.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",
@@ -2175,6 +2241,18 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/error/ErrorPage.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/error/RouteErrorPage.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/error/report-renderer-error.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["web"]
@@ -2283,6 +2361,54 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/settings/McpCapabilities.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/ConfirmDialog.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/DraftInput.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/LoadFailedRow.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SettingRow.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/SignInButton.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/ai-model-draft.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/use-paged-list.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/error-detail.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["web"]
@@ -2912,6 +3038,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-playback-source.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-bilingual-captions.ts",
       "partition": "strict",
       "capability": "9.3-transcription",
@@ -2948,6 +3080,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-extension-connected.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-extension-cookie-connection.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",
@@ -2972,6 +3110,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-kept-focus.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-local-poster.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -2981,6 +3125,18 @@
       "file": "apps/desktop/src/renderer/src/hooks/use-row-thumbnail.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-video-height.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/row-date-format.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
       "environments": ["web"]
     },
     {
@@ -3171,6 +3327,12 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/prompt-markdown.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/scroll-areas.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["web"]
@@ -3435,6 +3597,12 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/store/agent-tasks.ts",
+      "partition": "legacy",
+      "capability": "9.4-ai",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/active-transcripts.ts",
       "partition": "legacy",
       "capability": "9.4-ai",
       "environments": ["web"]
@@ -3890,6 +4058,12 @@
       "environments": ["node", "web"]
     },
     {
+      "file": "apps/desktop/src/shared/proxy-address.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node", "web"]
+    },
+    {
       "file": "apps/desktop/src/shared/skill-install.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -4028,6 +4202,18 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/agent-chat-store.spec.ts",
+      "partition": "legacy",
+      "capability": "9.4-ai",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/agent-chat-turns.spec.ts",
+      "partition": "legacy",
+      "capability": "9.4-ai",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/agent-skill-files.spec.ts",
       "partition": "legacy",
       "capability": "9.4-ai",
@@ -4119,6 +4305,12 @@
     },
     {
       "file": "apps/desktop/src/main/logging/ElectronLog.driver.ts",
+      "partition": "strict",
+      "capability": "9.0-foundation",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/logging/Otlp.driver.ts",
       "partition": "strict",
       "capability": "9.0-foundation",
       "environments": ["node", "test"]
@@ -5481,6 +5673,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/MainFailure.errors.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.model.ts",
       "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["node", "test"]
@@ -8258,6 +8456,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyPicture.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyViewer.tsx",
       "partition": "legacy",
       "capability": "parties",
@@ -8322,6 +8526,18 @@
       "partition": "legacy",
       "capability": "parties",
       "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/database-cache.spec.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/packaged-files.spec.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/test/party-gallery-reports.spec.ts",

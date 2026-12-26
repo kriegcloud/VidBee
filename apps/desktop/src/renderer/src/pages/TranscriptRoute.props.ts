@@ -12,12 +12,30 @@ import type {
   EnsurePlaybackSessionInput,
   PlaybackSlotId,
   TakePlaybackSessionInput,
-  TranscriptPlaybackClock,
   TranscriptPlaybackPresentation,
   TranscriptPlaybackSession,
   TranscriptPlayerControls,
 } from "../store/transcript-playback.js";
 import type { TranscriptInfoFields } from "./TranscriptInfo.model.js";
+
+/**
+ * Player position in milliseconds for one download, read only by the parts that show it.
+ * It is 0 while another download owns the player.
+ *
+ * **Example** (Hold a stopped player position)
+ *
+ * ```ts
+ * import type { TranscriptPlaybackTime } from "./TranscriptRoute.props.js"
+ * export const stopped: TranscriptPlaybackTime = { read: () => 0, subscribe: () => () => {} }
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface TranscriptPlaybackTime {
+  readonly read: () => number;
+  readonly subscribe: (listener: () => void) => () => void;
+}
 
 /**
  * Inputs and actions exposed by the conversation and captions shell on a transcript.
@@ -35,7 +53,6 @@ import type { TranscriptInfoFields } from "./TranscriptInfo.model.js";
 export interface TranscriptSidePanelProps {
   collapsed: boolean;
   currentSegmentId: string | null;
-  currentTimeMs: number;
   downloadId: string;
   /** Worker/task error text when local ASR failed. */
   error?: string | null | undefined;
@@ -45,6 +62,8 @@ export interface TranscriptSidePanelProps {
   hasStoredTranscript?: boolean | undefined;
   noSpeech: boolean;
   noSpeechDetail: string;
+  /** Nothing was transcribed for this download and nothing is about to be. */
+  noTranscript?: boolean | undefined;
   /** Stop an in-flight local ASR run. */
   onCancel?: (() => void) | undefined;
   /** Open another video's transcript from conversation history. */
@@ -92,6 +111,7 @@ export interface TranscriptSidePanelProps {
   stageHistory?: Array<{ stage: string; startedAt: number }> | undefined;
   /** Typewriter incoming ASR lines. Off when viewing a finished caption track. */
   streamLive?: boolean | undefined;
+  time: TranscriptPlaybackTime;
   /** ISO 639 / BCP-47 language of the visible captions. */
   transcriptLanguage?: string | null | undefined;
   /** Whether these captions came from ASR / platform-auto or a human track. */
@@ -123,6 +143,8 @@ export interface TranscriptRouteProps {
   readonly PlaybackSlot: ComponentType<{ readonly className?: string; readonly slot: PlaybackSlotId }>;
   readonly PlaybackStandby: ComponentType<{
     readonly isAudio: boolean;
+    /** The file is gone, so the page says so instead of offering to play it. */
+    readonly missing: boolean;
     readonly onPlay: () => void;
     readonly subtitle: string | null;
     readonly thumbnail: string | null;
@@ -170,6 +192,8 @@ export interface TranscriptRouteProps {
       fallbackTitle: string
     ) => EnsurePlaybackSessionInput;
   };
+  /** True without a path, and once a check found no file there. A check that fails proves nothing. */
+  readonly useFileMissing: (filePath: string | null) => boolean;
   readonly useNavigation: () => {
     readonly downloadId: string;
     readonly fromParty?: boolean;
@@ -180,9 +204,11 @@ export interface TranscriptRouteProps {
     readonly selectTab: (tab: string, threadId: string | null) => void;
     readonly openDownload: (id: string, conversation?: { promptId: string; threadId?: string }) => void;
   };
-  readonly usePlayback: () => {
+  readonly usePlayback: (downloadId: string) => {
     readonly session: TranscriptPlaybackSession | null;
-    readonly clock: TranscriptPlaybackClock;
+    /** Media length in seconds of whatever the player holds. */
+    readonly duration: number;
+    readonly time: TranscriptPlaybackTime;
     readonly controls: Pick<TranscriptPlayerControls, "seek"> | null;
     readonly ensureSession: (input: EnsurePlaybackSessionInput) => void;
     readonly takeSession: (input: TakePlaybackSessionInput) => void;
@@ -223,6 +249,8 @@ export interface TranscriptCaptionsPaneProps {
   failed?: boolean | undefined;
   noSpeech: boolean;
   noSpeechDetail: string;
+  /** Nothing was transcribed for this download and nothing is about to be. */
+  noTranscript?: boolean | undefined;
   /** Stop an in-flight local ASR run. */
   onCancel?: (() => void) | undefined;
   /** Retry a failed local ASR run. */

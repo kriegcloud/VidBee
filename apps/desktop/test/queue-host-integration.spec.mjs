@@ -748,6 +748,52 @@ test('composition preserves original getters, router count and lifecycle supplie
   }
 })
 
+test('the process journal is cleaned some minutes after the start, and not after a stop', async () => {
+  const { makeDesktopQueueHost } = await import('../src/main/legacy/desktop-queue-host.ts')
+  const f = fixture()
+  f.sqlite.exec(TASK_QUEUE_DDL_V1)
+  const unused = { stop: async () => undefined }
+  const owner = makeDesktopQueueHost({
+    objects: f.objects,
+    admission: f.admission,
+    onlyFans: () => unused,
+    fansly: () => unused,
+    instagram: () => unused,
+    instagramService: () => ({}),
+    executor: () => ({ run: () => ({ cancel: async () => {}, pause: async () => {} }) }),
+    publish: () => undefined
+  })
+  const add = f.sqlite.prepare(
+    "INSERT INTO process_journal (ts, op, task_id, attempt_id, pid) VALUES (1, ?, 'old', ?, 7)"
+  )
+  const rows = () => f.sqlite.prepare('SELECT COUNT(*) AS n FROM process_journal').get().n
+  const minutes = (count) => vi.advanceTimersByTimeAsync(count * 60_000)
+  try {
+    owner.getDesktopTaskQueue()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    add.run('spawn', 'one')
+    add.run('close', 'one')
+    await owner.startDesktopTaskQueue()
+    await minutes(4)
+    expect(rows()).toBe(2)
+    await minutes(2)
+    expect(rows()).toBe(0)
+    await owner.stopDesktopTaskQueue()
+    f.sqlite.prepare("DELETE FROM schema_meta WHERE key = 'journal_cleaned_at'").run()
+    add.run('spawn', 'two')
+    add.run('close', 'two')
+    await owner.startDesktopTaskQueue()
+    owner.retained.sealStart()
+    await minutes(60 * 25)
+    expect(rows()).toBe(2)
+    expect(f.trace.filter(([kind]) => kind === 'warn')).toEqual([])
+  } finally {
+    vi.useRealTimers()
+    await owner.dispose()
+    await f.close()
+  }
+})
+
 const baseHost = (objects, supplied = {}, revision = 'f28d553c') => {
   const source = execFileSync(
     'git',
@@ -1112,7 +1158,15 @@ test('interleaved queue and history SQL preserve git base transaction order and 
       await f.close()
     }
   }
-  expect(await run(true)).toEqual(await run(false))
+  const { statements, ...current } = await run(true)
+  const { statements: before, ...old } = await run(false)
+  // The start now also reads and stores up to which journal row it compared; the rest keeps its order.
+  const isMark = ([, statement]) =>
+    /MAX\(seq\), 0\) AS n FROM process_journal|VALUES \('journal_reconciled_seq'/.test(statement)
+  expect(before.some(isMark)).toBe(false)
+  expect(statements.filter(isMark)).toHaveLength(2)
+  expect(statements.filter((entry) => !isMark(entry))).toEqual(before)
+  expect(current).toEqual(old)
 })
 
 test('composition observes git base acquisition and cap settings reads in their original order', async () => {

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import {
   constants,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,7 +14,7 @@ import {
   rmSync,
   writeFileSync
 } from "node:fs"
-import { basename, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { listen } from "../test-slot.mjs"
 import {
   buildFiles,
@@ -69,6 +70,8 @@ const build = async (source, commit, log) => {
   const dist = join(source, "apps/desktop/dist")
   const images = readdirSync(dist).filter((name) => name.endsWith(".AppImage"))
   if (images.length !== 1) throw new Error(`Expected one AppImage in ${dist}, found ${images.length}`)
+  // The interface scripts are minified, so an error report needs the maps of the same build.
+  cpSync(join(dist, "renderer-maps"), join(dirname(log), "renderer-maps"), { recursive: true })
   return join(dist, images[0])
 }
 

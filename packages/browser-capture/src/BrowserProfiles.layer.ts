@@ -395,8 +395,8 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         for (const { item, mediaUrl } of entries) {
           const route = profile.chatRoute ?? profile.purchasedRoute;
           if ((route === "photos" || route === "videos") && item.category !== route) continue;
-          const index = A.findFirstIndex(ordered, (entry) => entry.id === item.id);
-          const previous = Option.isSome(index) ? ordered[index.value] : undefined;
+          const index = Option.getOrUndefined(MutableHashMap.get(positions, item.id));
+          const previous = index === undefined ? undefined : ordered[index];
           const keep =
             mode === "refresh" &&
             !(adapter.key === "fansly" && item.category === "photos" && item.state === "unsupported") &&
@@ -408,8 +408,10 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             state: keep && previous !== undefined ? previous.state : item.state,
             downloaded: previous?.downloaded ?? false,
           };
-          if (Option.isSome(index)) ordered[index.value] = next;
-          else ordered.push(next);
+          if (index === undefined) {
+            MutableHashMap.set(positions, item.id, ordered.length);
+            ordered.push(next);
+          } else ordered[index] = next;
           if (mediaUrl !== null && P.isTruthy(mediaUrl))
             MutableHashMap.set(media, mediaKey(profile.username, item.id), mediaUrl);
         }

@@ -45,23 +45,17 @@ export function useAppIconPlaybackMenu(): void {
   const controls = useAtomValue(playbackControlsAtom)
   const store = useStore()
   const playlistIds = useAtomValue(playbackPlaylistAtom)
-  const records = useAtomValue(downloadRecordsAtom)
-  const transcriptMap = useAtomValue(transcriptMapAtom)
   const takeSession = useSetAtom(takePlaybackSessionAtom)
   const clockRef = useRef(store.get(playbackClockAtom))
   const controlsRef = useRef(controls)
   const playlistIdsRef = useRef(playlistIds)
-  const recordsRef = useRef(records)
   const sessionRef = useRef(session)
-  const transcriptMapRef = useRef(transcriptMap)
   const takeSessionRef = useRef(takeSession)
   const fallbackTitleRef = useRef(t('transcript.title'))
   const menuStateRef = useRef<AppIconMenuState | null>(null)
   controlsRef.current = controls
   playlistIdsRef.current = playlistIds
-  recordsRef.current = records
   sessionRef.current = session
-  transcriptMapRef.current = transcriptMap
   takeSessionRef.current = takeSession
   fallbackTitleRef.current = t('transcript.title')
 
@@ -91,10 +85,10 @@ export function useAppIconPlaybackMenu(): void {
      */
     const playPlaylistItem = (downloadId: string): boolean => {
       const playbackInput = buildTranscriptPlaybackInput({
-        download: findDownloadRecord(recordsRef.current, downloadId),
+        download: findDownloadRecord(store.get(downloadRecordsAtom), downloadId),
         downloadId,
         fallbackTitle: fallbackTitleRef.current,
-        snapshot: transcriptMapRef.current[downloadId] ?? null
+        snapshot: store.get(transcriptMapAtom)[downloadId] ?? null
       })
       if (!playbackInput.filePath) {
         return false
@@ -113,10 +107,10 @@ export function useAppIconPlaybackMenu(): void {
         direction,
         (downloadId) => {
           const playbackInput = buildTranscriptPlaybackInput({
-            download: findDownloadRecord(recordsRef.current, downloadId),
+            download: findDownloadRecord(store.get(downloadRecordsAtom), downloadId),
             downloadId,
             fallbackTitle: fallbackTitleRef.current,
-            snapshot: transcriptMapRef.current[downloadId] ?? null
+            snapshot: store.get(transcriptMapAtom)[downloadId] ?? null
           })
           return Boolean(playbackInput.filePath)
         }
@@ -174,5 +168,5 @@ export function useAppIconPlaybackMenu(): void {
     return () => {
       ipcEvents.removeListener(APP_ICON_MENU_COMMAND_CHANNEL, unsubscribe)
     }
-  }, [])
+  }, [store])
 }

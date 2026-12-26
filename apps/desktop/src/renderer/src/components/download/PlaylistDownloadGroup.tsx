@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Play, RotateCw, Trash2 } from 'lucide-react'
 import { Fragment, type MouseEvent, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useGroupNotices, useResumeNotices } from '../../hooks/use-download-notices'
+import { useKeptFocus } from '../../hooks/use-kept-focus'
 import { downloadLivePatchesAtom } from '../../store/download-live-patch'
 import type { DownloadRecord } from '../../store/downloads'
 import { Button } from '../ui/button'
@@ -52,6 +53,7 @@ export function PlaylistDownloadGroup({
   isPlaylist = true
 }: PlaylistDownloadGroupProps) {
   const { t } = useTranslation()
+  const keptFocus = useKeptFocus()
   const { uncovered, waiting } = useGroupNotices(records)
   const resume = useResumeNotices()
   const retryLabel = t('playlist.groupRetryFailed', { count: uncovered.length })
@@ -108,21 +110,28 @@ export function PlaylistDownloadGroup({
 
   return (
     <div className="mx-6 rounded-md bg-muted/30">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2" {...keptFocus.watch}>
         <button
           aria-expanded={expanded}
-          aria-label={toggleLabel}
+          aria-label={`${toggleLabel}: ${displayTitle}`}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 px-3 transition-colors hover:bg-muted/40 active:bg-muted/60"
           onClick={onToggle}
+          ref={keptFocus.staying}
           title={toggleLabel}
           type="button"
         >
           <div className="flex shrink-0 items-center justify-center text-muted-foreground">
-            {expanded ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
+            {expanded ? (
+              <ChevronDown className="h-5 w-5" />
+            ) : (
+              <ChevronRight className="h-5 w-5 rtl:rotate-180" />
+            )}
           </div>
-          <div className="min-w-0 flex-1 text-left">
+          <div className="min-w-0 flex-1 text-start">
             <div className="flex min-w-0 items-center gap-1.5">
-              <p className="truncate font-medium text-foreground text-sm">{displayTitle}</p>
+              <p className="truncate font-medium text-foreground text-sm" dir="auto">
+                {displayTitle}
+              </p>
               {platformLabel && (
                 <span className="flex shrink-0 items-center gap-1 rounded-full border border-border px-1.5 py-px text-[10px] text-muted-foreground">
                   <DownloadPlatformIcon className="size-3 rounded-[2px]" domain={platformDomain} />
@@ -132,10 +141,15 @@ export function PlaylistDownloadGroup({
             </div>
             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span>
-                {t(isPlaylist ? 'playlist.collapsedProgress' : 'playlist.groupSummary', {
-                  completed: completedCount,
-                  total: totalCount
-                })}
+                {t(
+                  isPlaylist && activeCount > 0
+                    ? 'playlist.collapsedProgress'
+                    : 'playlist.groupSummary',
+                  {
+                    completed: completedCount,
+                    total: totalCount
+                  }
+                )}
               </span>
               {activeCount > 0 && (
                 <>
@@ -168,7 +182,7 @@ export function PlaylistDownloadGroup({
             </div>
           </div>
         </button>
-        <div className="flex shrink-0 items-center gap-1 pr-3">
+        <div className="flex shrink-0 items-center gap-1 pe-3">
           {partyShortcut}
           {waiting.length > 0 && (
             <Button
@@ -224,7 +238,9 @@ export function PlaylistDownloadGroup({
           )}
         </div>
       </div>
-      {!expanded && totalCount > 0 && <Progress className="h-0.5 w-full" value={percent} />}
+      {!expanded && totalCount > 0 && (
+        <Progress aria-label={displayTitle} className="h-0.5 w-full" value={percent} />
+      )}
     </div>
   )
 }

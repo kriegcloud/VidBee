@@ -68,7 +68,9 @@ export function TranscriptAudioStage({
           <TranscriptAudioEqualizer playing={playing} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 font-semibold text-sm">{title}</p>
+          <p className="line-clamp-2 font-semibold text-sm" dir="auto">
+            {title}
+          </p>
           {speaker.length > 0 ? (
             <div className="mt-2 flex min-w-0 items-center gap-2">
               <SpeakerAvatar current={playing} name={speaker} size="xs" sortIndex={currentSpeakerSortIndex} />

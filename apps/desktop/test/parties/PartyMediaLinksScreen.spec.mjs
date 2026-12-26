@@ -749,7 +749,8 @@ it.live('leaves text fields and dialogs alone and routes other links safely', ()
       expect(fixture.navigate).toHaveBeenCalledExactlyOnceWith({
         to: '/parties/$partyId',
         params: { partyId: 'band' },
-        search: { link: profile }
+        search: { link: profile },
+        resetScroll: false
       })
     )
     expect(fixture.toast.error.mock.calls).toEqual([[m.collection, { description: playlist }]])

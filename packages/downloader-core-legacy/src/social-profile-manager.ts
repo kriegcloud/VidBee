@@ -147,6 +147,8 @@ export class SocialProfileManager {
   constructor(options: SocialProfileManagerOptions) { this.runtime = runtimeFor(options) }
   get(url: string): SocialMappedProfile { return runLegacySync(this.runtime, Effect.flatMap(NativeManager, manager => manager.get(url)), argumentError) }
   list(): SocialMappedProfile[] { return runLegacySync(this.runtime, Effect.flatMap(NativeManager, manager => manager.list), argumentError) }
+  /** Before the app quits: save the posts a running map still holds in memory. */
+  flush(): void { runLegacySync(this.runtime, Effect.flatMap(NativeManager, manager => manager.flush), argumentError) }
   stop(url: string, category?: string): Promise<SocialMappedProfile> { return runLegacyPromise(this.runtime, Effect.flatMap(NativeManager, manager => manager.stop(url, category)), argumentError) }
   jobs(): MappingJob[] { return runLegacySync(this.runtime, Effect.flatMap(NativeManager, manager => manager.jobs), argumentError) }
   map(url: string, category: string, settings?: DownloadRuntimeSettings, options: { incremental?: boolean } = {}): SocialMappedProfile { return runLegacySync(this.runtime, Effect.flatMap(NativeManager, manager => manager.map(url, category, settings, options)), argumentError) }

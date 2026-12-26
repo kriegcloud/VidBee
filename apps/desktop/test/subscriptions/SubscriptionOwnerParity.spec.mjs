@@ -309,9 +309,16 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
       },
     };
     const boot = kernelLoader(undefined, {
+      // A fixed clock, because the entry compares the age of the list it sent last.
+      $Date: class extends Date {
+        static now() {
+          return 1000;
+        }
+      },
       "round5-fixtures": {
         app: { on: (name, listener) => events.set(name, listener) },
         destroyShareCaptureWindow: () => undefined,
+        removeLiveCookieFiles: () => undefined,
         destroyTray: () => undefined,
         stopExtensionApiServer: () => Promise.resolve(),
         getDesktopSubscriptions: shell.getDesktopSubscriptions,
@@ -359,7 +366,7 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
               source.slice(source.indexOf("const stopDesktopSubscriptions ="), source.indexOf("app.on('before-quit'")),
               source.slice(source.indexOf("app.on('will-quit'"), source.indexOf("// In this file you can include")),
             ].join("\n");
-        return `import { app, destroyShareCaptureWindow, destroyTray, stopExtensionApiServer, getActiveMainWindow, mainWindow, log, recordDesktopEvent, setTimeout, subscriptionApp, subscriptionHost${oldImports} } from "round5-fixtures";
+        return `import { app, destroyShareCaptureWindow, removeLiveCookieFiles, destroyTray, stopExtensionApiServer, getActiveMainWindow, mainWindow, log, recordDesktopEvent, setTimeout, subscriptionApp, subscriptionHost${oldImports} } from "round5-fixtures";
         let isRendererUnresponsive = false;
         ${send}
         ${startup}
@@ -915,7 +922,15 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
       headEvents: JSON.stringify(timings[1][index][2]),
     }))
   );
-  assert.deepEqual(timings[1], timings[0]);
+  // These two calls change nothing, so the new entry does not send the same list again.
+  const unchanged = ["update/null success", "remove/missing success"];
+  const expected = timings[0].map(([name, turns, events, ...rest]) => [
+    name,
+    turns,
+    unchanged.includes(name) ? events.filter(([, event]) => event !== "subscriptions:updated") : events,
+    ...rest,
+  ]);
+  assert.deepEqual(timings[1], expected);
   assert.equal(applicationResults[1], applicationResults[0]);
   for (const name of [
     "queue",

@@ -225,6 +225,58 @@ function admissionReadsExpectation(name, baseline) {
   return expected
 }
 
+// The badge of a feed card used to say "queued" for every queued item, even when its download had
+// failed. It now names the status that the tooltip already had, and an item whose download record
+// is gone counts as not queued. The card also has a Download button that names the same state, and
+// its right-click actions are repeated behind a second button. The rest keeps its recorded text.
+function feedCardExpectation(baseline) {
+  const items = 'subscriptions.items'
+  const pending = `${items}.status.queued${items}.tooltip.downloadPending`
+  const gone = `${items}.status.notQueued${items}.tooltip.notQueued`
+  const actions = ['queue', 'open', 'copyUrl'].map((name) => `${items}.actions.${name}`).join('')
+  const card = new RegExp(`(${items}.status.([a-zA-Z]+?))(${items}.tooltip.*?)${actions}`, 'g')
+  const buttonLabels = {
+    completed: `${items}.actions.inLibrary`,
+    notQueued: `${items}.actions.download`
+  }
+  // Dates follow the app language since 2026-12-25.
+  const localDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
+  const expected = structuredClone(baseline)
+  let changed = 0
+  for (const row of expected[1]) {
+    const fields = Object.fromEntries(row[1])
+    const answeredWithoutRecord = ['null', 'error'].includes(fields.outcome)
+    const texts = row[1].filter(([key]) =>
+      ['afterWindowCleanup', 'afterCleanup', 'live', 'afterRemount'].includes(key)
+    )
+    if (fields.back) {
+      texts.push(fields.back[1].find(([key]) => key === 'text'))
+    }
+    for (const entry of texts) {
+      const before = entry[1]
+      entry[1] = before
+        .replaceAll('1970-01-01 00:00', localDate.format(0))
+        .replaceAll(
+          /subscriptions\.items\.status\.queued(subscriptions\.items\.tooltip\.downloadStatus:(subscriptions\.items\.status\.(?:completed|downloading)))/g,
+          '$2$1'
+        )
+      if (answeredWithoutRecord) {
+        // The first answers arrive while only the last card is in the window.
+        const from = entry[0] === 'afterWindowCleanup' ? entry[1].lastIndexOf(pending) : 0
+        entry[1] = entry[1].slice(0, from) + entry[1].slice(from).replaceAll(pending, gone)
+      }
+      entry[1] = entry[1].replaceAll(
+        card,
+        (_match, badge, status, rest) =>
+          `${badge}${rest}${buttonLabels[status] ?? badge}${actions}${actions}`
+      )
+      changed += entry[1] === before ? 0 : 1
+    }
+  }
+  assert.equal(changed, 10)
+  return expected
+}
+
 // Project the digest-checked legacy expectation across the explicit ownership
 // changes. The candidate trace is compared in full, including every new marker.
 const mcpSubscriptionDescriptions = {
@@ -361,7 +413,21 @@ function mcpErrorsExpectation(baseline) {
   return expected
 }
 
+// One list is read at a time: a change during a read starts the next one when the first has been sent.
+function publicationExpectation(baseline) {
+  const [subscribed, first, second] = baseline.pending[1]
+  const [, , , newest, older, ...rest] = baseline.complete[1]
+  return {
+    ...baseline,
+    pending: ['array', [subscribed, first]],
+    complete: ['array', [subscribed, first, older, second, newest, ...rest]]
+  }
+}
+
 export function cutoverExpectation(name, baseline) {
+  if (name === 'publication') {
+    return publicationExpectation(baseline)
+  }
   if (name === 'native-errors') {
     return mcpErrorsExpectation(baseline)
   }
@@ -383,13 +449,19 @@ export function cutoverExpectation(name, baseline) {
   if (name === 'dialog-parents') {
     return dialogExpectation(baseline)
   }
+  if (name === 'renderer-react-cache') {
+    return feedCardExpectation(baseline)
+  }
   if (name === 'renderer-startup') {
     const [layout, _on, page, timer, _event, firstPoll, nextPoll, _off, clear] = baseline[1]
+    // The page skips polls while the window is hidden and loads when it shows again.
+    const mount = [layout, page, timer, retained(['document on', 'visibilitychange'])]
+    const release = [clear, retained(['document off', 'visibilitychange'])]
     return {
-      ordinary: ['array', [layout, page, timer, firstPoll, nextPoll, clear]],
+      ordinary: ['array', [...mount, firstPoll, nextPoll, ...release]],
       developmentReplay: [
         'array',
-        [layout, page, timer, clear, layout, page, timer, firstPoll, nextPoll, clear]
+        [...mount, ...release, ...mount, firstPoll, nextPoll, ...release]
       ]
     }
   }

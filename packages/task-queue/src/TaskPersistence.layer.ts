@@ -250,6 +250,14 @@ export const layerSql = Layer.effect(TaskPersistence)(
         }
         return result;
       }),
+      latestJournalSeq: Effect.gen(function* () {
+        const rows = yield* sql.unsafe(SQL.SQL_LATEST_JOURNAL_SEQ);
+        const row = yield* decode(R.Count, rows[0], "unknown", "process_journal");
+        return Number(row.n);
+      }),
+      markJournalReconciled: Effect.fnUntraced(function* (seq) {
+        yield* sql.unsafe(SQL.SQL_MARK_JOURNAL_RECONCILED, [String(seq)]);
+      }),
       loadAllTasks: Effect.gen(function* () {
         const rows = yield* sql.unsafe(SQL.SQL_LOAD_ALL_TASKS);
         const tasks: Task[] = [];
@@ -384,6 +392,8 @@ export const makeMemory = () => {
           !A.some(journal, (close) => (close.op === "close" || close.op === "killed") && key(close) === key(row))
       )
     ),
+    latestJournalSeq: Effect.sync(() => seq),
+    markJournalReconciled: Effect.fn("TaskPersistence")(() => Effect.void),
     loadAllTasks: memoryOperation(() => Array.from(M.values(tasks), (t) => structuredClone(t))),
     loadLatestAttempt: Effect.fn("TaskPersistence")((id) =>
       Effect.sync(() => {

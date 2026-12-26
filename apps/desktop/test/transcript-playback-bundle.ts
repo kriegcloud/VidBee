@@ -988,7 +988,10 @@ const shareMainPlugins = (era: "legacy" | "port"): esbuild.Plugin => ({
     }));
     build.onResolve({ filter: /^\.\/App$/ }, () => ({ path: "app-stub", namespace: "stub" }));
     build.onResolve({ filter: /^\.\/i18n$/ }, () => ({ path: "i18n-stub", namespace: "stub" }));
-    build.onResolve({ filter: /^\.\/lib\/logger$/ }, () => ({ path: "logger-stub", namespace: "stub" }));
+    build.onResolve({ filter: /^(?:\.|@renderer)\/lib\/logger$/ }, () => ({ path: "logger-stub", namespace: "stub" }));
+    build.onResolve({ filter: /^\.\/components\/error\/report-renderer-error$/ }, (args) => ({
+      path: path.join(args.resolveDir, `${args.path}.ts`),
+    }));
     build.onResolve({ filter: /^\.\/lib\/foundation$/ }, () => ({ path: "foundation-stub", namespace: "stub" }));
     build.onResolve({ filter: /@vitejs\/plugin-react\/preamble/ }, () => ({
       path: "vite-preamble-stub",

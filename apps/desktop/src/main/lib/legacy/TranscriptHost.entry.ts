@@ -41,7 +41,7 @@ import type { DownloadHistoryItem } from '../../../shared/Downloads.model'
 import type { Cues, Detail, ImportResult, Status } from '../../../shared/Transcript.model'
 import { settingsManager } from '../../settings.compatibility'
 import { scopedLoggers } from '../../utils/logger'
-import { runAutoSkillsForTranscript } from '../ai-skill-auto-run'
+import { autoSkillsNeedText, runAutoSkillsForTranscript } from '../ai-skill-auto-run'
 import { DesktopQueueHost } from '../DesktopQueueHost.service'
 import { TranscriptHost } from '../DesktopTranscript.service'
 import { importLocalMediaFiles } from '../import-local-media'
@@ -414,6 +414,8 @@ const withContent = withTranscriptContent({
     ),
   projectCues: observeCues,
   scanSidecars,
+  skillsNeedText: (id, resultKind) =>
+    capture('TranscriptHost.skillsNeedText', () => autoSkillsNeedText(id, resultKind)),
   originalStoreFailure: originalTranscriptStoreFailure
 })
 

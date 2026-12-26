@@ -54,6 +54,8 @@ const fixture = Effect.fnUntraced(function* () {
     )
   })
   return {
+    app,
+    storage,
     db,
     post,
     file,
@@ -284,5 +286,54 @@ it.effect(
     const missing = yield* read({ state: 'missing' })
     expect(missing.total).toBe(10_000)
     expect(missing.rows).toHaveLength(50)
+  })
+)
+
+it.effect(
+  'reads the report again only after the library or the state of a file changed',
+  Effect.fnUntraced(function* () {
+    const { app, db, storage, post, file } = yield* fixture()
+    yield* post('ok')
+    yield* post('offline')
+    yield* file('ok', 'ok', 1)
+    yield* file('offline', 'offline', 1)
+    yield* db.advance()
+    let queries = 0
+    const watched = makePartyServices({
+      db: {
+        ...db,
+        one: (...args) =>
+          Effect.suspend(() => {
+            queries += 1
+            return db.one(...args)
+          })
+      },
+      storage,
+      files: {},
+      liveTask: () => false
+    })
+    const read = (input = {}, status = scan) => readHealth(watched, input, status)
+    const first = yield* read()
+    expect(first.counts).toMatchObject({ present: 2, unavailable: 0 })
+    const later = { ...scan, checked: 3 }
+    expect(yield* read({}, later)).toEqual({ ...first, scan: later })
+    expect(queries).toBe(1)
+
+    const [saved] = (yield* app.evidence.liveBatch('')).filter(({ id }) => id === 'offline')
+    yield* watched.evidence.probeState(saved, 'unavailable')
+    expect((yield* read()).counts).toMatchObject({ present: 1, unavailable: 1 })
+    // The same answer again changes nothing.
+    yield* watched.evidence.probeState(saved, 'unavailable')
+    yield* read()
+    expect(queries).toBe(2)
+    yield* watched.evidence.probeState(saved, null)
+    expect(yield* read()).toEqual(first)
+
+    expect((yield* read({ state: 'missing' })).total).toBe(0)
+    yield* post('later')
+    yield* db.advance()
+    expect((yield* read({ state: 'never' })).total).toBe(1)
+    expect((yield* read()).counts).toMatchObject({ present: 2, never: 1 })
+    expect(queries).toBe(6)
   })
 )

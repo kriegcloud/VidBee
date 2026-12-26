@@ -121,7 +121,7 @@ export function DownloadSelectionToolbar({
     <div
       aria-label={countLabel}
       className={cn(
-        'inline-flex items-center gap-0.5 rounded-full border border-border/50 bg-background/80 py-1 pr-1 pl-2.5 shadow-lg backdrop-blur',
+        'inline-flex items-center gap-0.5 rounded-full border border-border/50 bg-background/80 py-1 ps-2.5 pe-1 shadow-lg backdrop-blur',
         className
       )}
       data-testid="download-selection-toolbar"

@@ -1,3 +1,4 @@
+import { useRouter } from '@tanstack/react-router'
 import { AppSidebar, type AppSidebarItem } from '@vidbee/ui/components/ui/app-sidebar'
 import { appSidebarIcons } from '@vidbee/ui/components/ui/app-sidebar-icons'
 import { useAtomValue } from 'jotai'
@@ -28,6 +29,15 @@ export function Sidebar({
   const { t } = useTranslation()
   const approvalPending = useAtomValue(agentApprovalPendingAtom)
   const needsAttention = useAtomValue(homeAttentionAtom)
+  const router = useRouter()
+
+  /**
+   * Load a page's code while the button is still down. The click that opens it follows. Subscriptions goes without:
+   * its first view then draws in one step, and the fade-in ends later.
+   */
+  const preload = (page: Exclude<Page, 'home' | 'subscriptions'>) => (): void => {
+    void router.preloadRoute({ to: `/${page}` })
+  }
 
   const items: AppSidebarItem[] = [
     {
@@ -45,7 +55,8 @@ export function Sidebar({
       icon: appSidebarIcons.chat,
       indicator: approvalPending,
       label: t('transcript.promptHistoryChat'),
-      onClick: () => onPageChange('chat')
+      onClick: () => onPageChange('chat'),
+      onPress: preload('chat')
     },
     {
       id: 'subscriptions',
@@ -59,7 +70,8 @@ export function Sidebar({
       active: currentPage === 'parties',
       icon: { active: UsersRound, inactive: UsersRound },
       label: t('partyAccounts.nav'),
-      onClick: () => onPageChange('parties')
+      onClick: () => onPageChange('parties'),
+      onPress: preload('parties')
     },
     {
       id: 'tools',
@@ -74,8 +86,9 @@ export function Sidebar({
       id: 'settings',
       active: currentPage === 'settings',
       icon: appSidebarIcons.settings,
-      label: t('menu.preferences'),
+      label: t('settings.title'),
       onClick: () => onPageChange('settings'),
+      onPress: preload('settings'),
       showLabel: false,
       showTooltip: true
     },
@@ -85,6 +98,7 @@ export function Sidebar({
       icon: appSidebarIcons.about,
       label: t('menu.about'),
       onClick: () => onPageChange('about'),
+      onPress: preload('about'),
       showLabel: false,
       showTooltip: true
     }

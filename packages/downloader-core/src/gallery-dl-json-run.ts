@@ -37,18 +37,23 @@ export interface GalleryDlJsonRun {
   stdout: string;
 }
 
-/** Bounded chunk-local mapping, with synchronous line callbacks on the compatibility host. */
+/**
+ * Bounded chunk-local mapping, with synchronous line callbacks on the compatibility host. A caller
+ * that reads the lines gets an empty `stdout`, unless it asks to keep the text as well.
+ */
 export const runGalleryDlJson = Effect.fn("GalleryDlJson.run")(function* (
   binary: string,
   args: string[],
   signal: AbortSignal,
   label: string,
-  onLine?: (line: string) => Effect.Effect<void>
+  onLine?: (line: string) => Effect.Effect<void>,
+  keepStdout: boolean = onLine === undefined
 ) {
   const process = yield* DownloadProcess;
   const host = yield* DownloadHost;
   const done = yield* Deferred.make<GalleryDlJsonRun, HostFailure>();
   let stdout = "";
+  let stdoutLength = 0;
   let stderr = "";
   let pending = "";
   let exceeded = false;
@@ -101,7 +106,7 @@ export const runGalleryDlJson = Effect.fn("GalleryDlJson.run")(function* (
       emit: Effect.fn("GalleryDlJson.event")(function* (event) {
         if (event._tag === "stdout") {
           const chunk = new TextDecoder("utf-8", { ignoreBOM: true }).decode(event.chunk);
-          if (stdout.length + chunk.length > MAX_OUTPUT_BYTES) {
+          if (stdoutLength + chunk.length > MAX_OUTPUT_BYTES) {
             exceeded = true;
             yield* stop();
             return;
@@ -115,7 +120,8 @@ export const runGalleryDlJson = Effect.fn("GalleryDlJson.run")(function* (
               lineEnd = Option.getOrElse(Str.indexOf("\n")(pending), () => -1);
             }
           }
-          stdout += chunk;
+          stdoutLength += chunk.length;
+          if (keepStdout) stdout += chunk;
         } else if (event._tag === "stderr") {
           stderr = Str.slice(-MAX_ERROR_BYTES)(
             `${stderr}${new TextDecoder("utf-8", { ignoreBOM: true }).decode(event.chunk)}`

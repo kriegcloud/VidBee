@@ -54,6 +54,33 @@ test('SQL idempotence allocates clock early, inactive/superseded reinserts, edit
   assert.throws(()=>store.appendCaptionCues('missing',[]),{message:'Caption transcript is unavailable'})
   store.deleteByDownload('d'); assert.deepEqual(store.listLatest(),[]); assert.deepEqual(db.prepare('SELECT * FROM transcript_segments').all(),[]); assert.deepEqual(db.prepare('SELECT * FROM transcript_speakers').all(),[])
 })
+test('SQL edits write only the changed segments and leave the same rows as a full rewrite', { timeout: 30000 }, t => {
+  const { db,store,sql }=setup(); t.after(()=>db.close())
+  const segments=Array.from({length:40},(_,i)=>({startMs:i*100,endMs:i*100+90,speakerKey:i%3?'s':null,text:`line ${i}`,words:[{text:`line ${i}`,startMs:i*100,endMs:i*100+90}],confidence:i%2?0.5:null}))
+  store.commit({transcriptId:'one',downloadTaskId:'d',transcriptionTaskId:'t',sourceFilePath:null,result:{...result(),segments}})
+  store.commit({transcriptId:'other',downloadTaskId:'e',transcriptionTaskId:'u',sourceFilePath:null,result:result()})
+  const table=(id:string)=>db.prepare<string,{words_json:string}>('SELECT * FROM transcript_segments WHERE transcript_id=? ORDER BY sort_index').all(id)
+  const other=table('other')
+  const ids=store.getById('one')?.segments.map(s=>s.id)??[]
+  const check=(edit:()=>unknown,writes:number|null)=>{
+    sql.length=0; assert(edit())
+    const written=sql.filter(s=>/^(INSERT INTO|UPDATE|DELETE FROM) transcript_segments/.test(s)).length
+    if(writes!==null) assert.equal(written,writes)
+    const record=store.getById('one'); assert(record)
+    // What deleting and inserting every row, as before, would have stored.
+    assert.deepEqual(table('one').map(row=>({...row,words_json:JSON.parse(row.words_json)})),record.segments.map(s=>({id:s.id,transcript_id:'one',speaker_id:s.speakerId,start_ms:s.startMs,end_ms:s.endMs,text:s.text,words_json:s.words,confidence:s.confidence,sort_index:s.sortIndex})))
+    assert.deepEqual(record.segments.map(s=>s.sortIndex),record.segments.map((_,i)=>i)); assert.deepEqual(table('other'),other)
+  }
+  check(()=>store.updateSegment('one',ids[5]??'',{text:'changed'}),1)
+  check(()=>store.updateSegment('one',ids[4]??'',{speakerId:null}),1)
+  check(()=>store.updateSegment('one',ids[7]??'',{text:'line 7'}),1)
+  check(()=>store.updateSegment('one',ids[8]??'',{startMs:1050,endMs:1080}),3)
+  check(()=>store.deleteSegments('one',[ids[39]??'',ids[38]??'']),2)
+  check(()=>store.insertSegment('one',{atMs:3790,text:'new'}),null)
+  check(()=>store.deleteSegments('one',[ids[0]??'',ids[20]??'']),null)
+  const before=table('one'); db.exec("CREATE TRIGGER fail_update BEFORE UPDATE ON transcripts BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END")
+  assert.throws(()=>store.updateSegment('one',ids[11]??'',{text:'lost'})); assert.deepEqual(table('one'),before)
+})
 test('SQL each insert stage rolls back atomically and preserves driver error; borrowed transaction survives', { timeout: 30000 }, t => {
   const {db,store,sql}=setup(); t.after(()=>db.close()); const input={transcriptId:'base',downloadTaskId:'d',transcriptionTaskId:'base',sourceFilePath:null,result:result()}; store.commit(input)
   for(const table of ['transcripts','transcript_speakers','transcript_segments']) {

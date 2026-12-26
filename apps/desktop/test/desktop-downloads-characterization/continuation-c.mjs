@@ -323,6 +323,9 @@ export const cCases = {
       },
       mutant
     )
+    load.inRealm('(host=>Object.assign(globalThis,host))')({
+      document: { addEventListener() {}, hidden: false, removeEventListener() {} }
+    })
     const { useExtensionCookieConnection: HookProbe } = load(
       'apps/desktop/src/renderer/src/hooks/use-extension-cookie-connection.ts'
     )

@@ -46,7 +46,7 @@ export const downloadTaskTreeShowsRecord: {
  *
  * ```ts
  * import { downloadTaskTreeDepthPresentation } from "./DownloadTaskTreePresentation.model.js"
- * downloadTaskTreeDepthPresentation(1).style?.marginLeft // => 24
+ * downloadTaskTreeDepthPresentation(1).style?.marginInlineStart // => 24
  * ```
  *
  * @category utilities
@@ -54,11 +54,11 @@ export const downloadTaskTreeShowsRecord: {
  */
 export const downloadTaskTreeDepthPresentation = (
   depth: number
-): { readonly className?: string; readonly style?: { readonly marginLeft: number } } => {
+): { readonly className?: string; readonly style?: { readonly marginInlineStart: number } } => {
   if (!(depth > 0)) return {};
   return {
-    className: "border-border/60 border-l",
-    style: { marginLeft: depth * downloadTaskTreeDepthIndentPx },
+    className: "border-border/60 border-s",
+    style: { marginInlineStart: depth * downloadTaskTreeDepthIndentPx },
   };
 };
 

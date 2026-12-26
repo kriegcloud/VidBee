@@ -68,7 +68,7 @@ export function DownloadLogs({
           <div className="font-medium text-[11px] text-muted-foreground">
             {t('download.logs.command')}
           </div>
-          <div className="mt-1 select-text whitespace-pre-wrap break-words font-mono text-xs">
+          <div className="mt-1 select-text whitespace-pre-wrap break-words font-mono text-xs" dir="ltr">
             {command}
           </div>
         </div>
@@ -76,6 +76,7 @@ export function DownloadLogs({
       <div className="min-h-0 flex-1 rounded-md border border-border/60 bg-muted/30">
         <div
           className="h-full select-text overflow-y-auto whitespace-pre-wrap break-words p-3 font-mono text-xs leading-relaxed"
+          dir={hasLogContent ? 'ltr' : undefined}
           onScroll={onLogScroll}
           ref={logContainerRef}
         >

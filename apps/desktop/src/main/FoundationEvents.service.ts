@@ -38,7 +38,8 @@ const makeSource = <A>() => {
       if (listener.account === account && O.isSome(HashMap.get(listeners, id))) listener.receive(value);
     }
   };
-  const publishObserved = (account: string, observe: () => A) => {
+  /** Returns whether the account has a listener. */
+  const publishObserved = (account: string, observe: () => A): boolean => {
     let projected: Result.Result<A, unknown> | undefined;
     const current = listeners;
     for (const [id, listener] of current) {
@@ -47,6 +48,7 @@ const makeSource = <A>() => {
       if (Result.isFailure(projected)) listener.reject();
       else listener.receive(projected.success);
     }
+    return projected !== undefined;
   };
   return { listen, publish, publishObserved, size: () => HashMap.size(listeners) };
 };

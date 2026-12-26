@@ -35,10 +35,10 @@ expected behavior. `--probe <name>` runs one group for diagnosis.
 | create-update | Field substitutions, truthiness/defaults, duplicate reconstruction, undefined/null/NaN, missing-prefix handling, populated projector key order and links |
 | admission | Actual host settings before held hydration, settings failure, mkdir warning/continue, task priority/group and profile branch |
 | refresh | All falsy IDs, profile/feed split, held work, detached failure, disabled-create refresh |
-| publication | Actual entrypoint bridge and active-recipient send body, inverted reads, failed reads, no recipient, failed send; real core feed/profile notification order |
+| publication | Actual entrypoint bridge and active-recipient send body, changes during a read, failed reads, no recipient, failed send; real core feed/profile notification order |
 | remove-lifecycle | Linked lookup failure, terminal/active statuses, encounter order, 200-item cursor pages, held cancellation, concurrent starts and stop |
 | renderer | Real Jotai atoms/store: reverse completion, error/event/poll recovery, serialized/key-order equality, update-before-ack, no eager create/remove |
-| renderer-startup | Actual AppLayout/page subscription effects, independent reads, 5000 ms poll overlap, event acceptance and cleanup |
+| renderer-startup | Actual AppLayout/page subscription effects, independent reads, 5000 ms poll overlap, hidden window, event acceptance and cleanup |
 | renderer-cache | Actual SubscriptionItems body, visible-window requests, shared pending/completed cache, null/failure retention, cleanup and live data |
 | dialogs | Actual desktop wrapper at the two caller contexts; picker success/cancel/error, docs and actual profile hook matching/subset |
 | surface | Whole HTTP module/private handler with real readable request streams; scalars/null/coercions, parser and operation error envelopes |
@@ -106,6 +106,12 @@ with these changes:
   error of that call is gone from `native-errors` too. The comparison names the
   texts, schemas, rows, turns and the error that differ and keeps every other MCP
   observation frozen.
+- The entry point reads one list at a time. Changes during a read share the next
+  one, so the newest list arrives last. The recorded trace had two reads in flight
+  and could send the older list last.
+- The page skips its poll while the window is hidden and loads when the window
+  shows again. The startup trace names the `visibilitychange` listener, its removal
+  and a hidden poll without a load.
 
 | Additional observer | Evidence |
 | --- | --- |

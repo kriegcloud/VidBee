@@ -45,6 +45,27 @@ export const historyPartyProfile = (
     : undefined
 }
 
+const groupProfiles = new WeakMap<object, string | undefined>()
+
+/**
+ * A presentation group is not evidence. Require every actual source to agree. The list builds new
+ * record arrays when a download changes, so the answer is kept with the array.
+ */
+export const groupPartyProfile = (
+  records: readonly { readonly url: string; readonly origin?: string }[]
+): string | undefined => {
+  if (groupProfiles.has(records)) {
+    return groupProfiles.get(records)
+  }
+  const first = historyPartyProfile(records[0]?.url, records[0]?.origin)
+  const profile =
+    first && records.every((record) => historyPartyProfile(record.url, record.origin) === first)
+      ? first
+      : undefined
+  groupProfiles.set(records, profile)
+  return profile
+}
+
 export const subscriptionPartyProfile = (sourceKind: string, sourceUrl: unknown) =>
   sourceKind === 'profile' ? partyProfileLink(sourceUrl) : undefined
 

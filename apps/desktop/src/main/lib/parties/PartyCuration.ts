@@ -100,13 +100,14 @@ export const curationSource = ({ db, files }: { readonly db: Store; readonly fil
      FROM occurrence o JOIN page p ON p.id=o.item_id ORDER BY o.id`,
             ...args
           );
+          // CROSS JOIN keeps SQLite from starting with every file of the library.
           const origins = yield* db.rows(
             origin,
             `${pageIds}
      SELECT o.item_id itemId,s.id,s.version,o.id copy,s.account_id account,s.post,s.member
      FROM page p JOIN occurrence o ON o.item_id=p.id JOIN observation s ON s.occurrence_id=o.id
      UNION ALL SELECT o.item_id,m.id,0,o.id,coalesce(t.author_id,''),t.post,m.member
-     FROM page p JOIN occurrence o ON o.item_id=p.id JOIN social_member m ON m.occurrence_id=o.id
+     FROM page p CROSS JOIN occurrence o ON o.item_id=p.id CROSS JOIN social_member m ON m.occurrence_id=o.id
      JOIN social_post t ON t.id=m.post_id ORDER BY 1,2`,
             ...args
           );
@@ -198,24 +199,25 @@ export const curate = Effect.fnUntraced(function* (input: M.CurationRequest) {
     const selection = review.freeze(snapshot, changed);
     const confirmation = draft.confirmation?.digest === selection.dashboard.digest ? draft.confirmation : null;
     draft = yield* store.save({ ...changed, confirmation });
-  } else {
-    const selection = review.freeze(snapshot, draft);
-    if (input.digest !== selection.dashboard.digest) return yield* fail("stalePreview");
-    if (selection.dashboard.issues.length > 0) return yield* fail("invalid");
-    if (draft.confirmation?.digest !== input.digest) {
-      if (!input.confirm) return yield* fail("invalid");
-      const confirmation = {
-        digest: input.digest,
-        use: draft.use,
-        at: yield* Clock.currentTimeMillis,
-        operator: "local" as const,
-      };
-      draft = yield* store.save({ ...draft, confirmation });
-    }
-    if (draft.confirmation === null) return yield* fail("invalid");
-    const writer = yield* TrainingExport;
-    const receipt = yield* writer.publish(snapshot, selection, draft.confirmation, source.recheck(snapshot));
-    draft = yield* store.save({ ...draft, receipts: [receipt, ...draft.receipts] });
+    // Only the version and the confirmation changed, so the images need no second comparison.
+    return { ...selection.dashboard, draftVersion: draft.draftVersion, confirmed: confirmation !== null };
   }
+  const selection = review.freeze(snapshot, draft);
+  if (input.digest !== selection.dashboard.digest) return yield* fail("stalePreview");
+  if (selection.dashboard.issues.length > 0) return yield* fail("invalid");
+  if (draft.confirmation?.digest !== input.digest) {
+    if (!input.confirm) return yield* fail("invalid");
+    const confirmation = {
+      digest: input.digest,
+      use: draft.use,
+      at: yield* Clock.currentTimeMillis,
+      operator: "local" as const,
+    };
+    draft = yield* store.save({ ...draft, confirmation });
+  }
+  if (draft.confirmation === null) return yield* fail("invalid");
+  const writer = yield* TrainingExport;
+  const receipt = yield* writer.publish(snapshot, selection, draft.confirmation, source.recheck(snapshot));
+  draft = yield* store.save({ ...draft, receipts: [receipt, ...draft.receipts] });
   return review.freeze(snapshot, draft).dashboard;
 });

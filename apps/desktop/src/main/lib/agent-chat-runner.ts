@@ -31,7 +31,8 @@ import {
   type AgentThinkingOptions,
   type AgentThread,
   agentThinkingElapsedMs,
-  draftAgentImages
+  draftAgentImages,
+  selectedAgentMessages
 } from '../../shared/agent-chat'
 import { type AgentPermissionMode, parseAgentPermissionMode } from '../../shared/agent-permissions'
 import {
@@ -208,12 +209,15 @@ function broadcastSaved(event: AgentRunEvent, thread: AgentThread, type: string)
 function broadcast(event: AgentRunEvent): void {
   publishAgentEvent(event)
   for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
+    // A window that watches the typed stream has no listener on the raw channel.
+    if (!(window.isDestroyed() || publishRecipientAgentEvent(window.webContents.id, event))) {
       window.webContents.send('ai:agent-event', event)
-      publishRecipientAgentEvent(window.webContents.id, event)
     }
   }
 }
+
+/** A tool can report progress ten times a second for minutes; each save writes the whole reply. */
+const TOOL_PROGRESS_SAVE_MS = 5000
 
 /** Keep the thinking clock running through every persisted event until the run settles. */
 function syncThinkingMs(entry: ActiveAgentRun, now = Date.now()): void {
@@ -343,7 +347,7 @@ export function openAgentThread(
   }
   const store = getAgentChatStore()
   if (threadId) {
-    const stored = store.get(threadId)
+    const stored = store.get(threadId, { sessionEntries: 'own' })
     if (!stored || stored.downloadId !== downloadId) {
       throw new Error('Unknown conversation')
     }
@@ -399,7 +403,7 @@ export function sendAgentMessage(input: AgentChatInput): AgentThread {
   }
   const store = getAgentChatStore()
   const thread = input.threadId
-    ? store.get(input.threadId)
+    ? store.get(input.threadId, { sessionEntries: 'own' })
     : store.open(input.downloadId, input.promptId)
   if (!thread || thread.downloadId !== input.downloadId) {
     throw new Error('Unknown conversation')
@@ -480,6 +484,11 @@ export function sendAgentMessage(input: AgentChatInput): AgentThread {
   // Build prior context before inserting this run's assistant placeholder.
   const user = thread.messages.find((message) => message.id === parentId)
   const contextLeafId = user?.parentId ?? null
+  // The new session continues from the entries of this one run; the others only show their own part.
+  const contextRunId = selectedAgentMessages({ ...thread, leafId: contextLeafId }).at(-1)?.runId
+  if (contextRunId) {
+    store.loadEntries(thread, contextRunId)
+  }
   const runId = randomUUID()
   const messageId = randomUUID()
   const run: AgentChatRun = {
@@ -604,7 +613,7 @@ export async function stopAgentRun(threadId: string): Promise<AgentThread | null
     await waitForAgentStop(entry)
     return publicAgentThread(entry.thread)
   }
-  const thread = getAgentChatStore().get(threadId)
+  const thread = getAgentChatStore().get(threadId, { sessionEntries: 'own' })
   return thread ? publicAgentThread(thread) : null
 }
 
@@ -613,7 +622,7 @@ export function selectAgentBranch(threadId: string, messageId: string): AgentThr
   if (active.has(threadId)) {
     throw new Error('Stop the current response before switching versions')
   }
-  const thread = getAgentChatStore().get(threadId)
+  const thread = getAgentChatStore().get(threadId, { sessionEntries: 'own' })
   if (!thread?.messages.some((message) => message.id === messageId)) {
     throw new Error('Unknown reply')
   }
@@ -730,7 +739,7 @@ export async function attachAgentImages(
   select: (remaining: number) => Promise<AgentImageAttachment[]>
 ): Promise<AgentThread> {
   const store = getAgentChatStore()
-  const original = active.get(threadId)?.thread ?? store.get(threadId)
+  const original = active.get(threadId)?.thread ?? store.get(threadId, { sessionEntries: 'own' })
   if (!original) {
     throw new Error('Unknown conversation')
   }
@@ -739,7 +748,7 @@ export async function attachAgentImages(
     throw new Error('Too many images selected')
   }
   const images = await select(remaining)
-  const thread = active.get(threadId)?.thread ?? store.get(threadId)
+  const thread = active.get(threadId)?.thread ?? store.get(threadId, { sessionEntries: 'own' })
   if (!thread || draftAgentImages(thread).length + images.length > AGENT_MAX_MESSAGE_IMAGES) {
     await removeAgentImageFiles(images)
     throw new Error('Image selection could not be saved')
@@ -765,7 +774,7 @@ export function setAgentThinkingLevel(threadId: string, level: AgentThinkingLeve
     throw new Error('Invalid thinking level')
   }
   const store = getAgentChatStore()
-  const thread = active.get(threadId)?.thread ?? store.get(threadId)
+  const thread = active.get(threadId)?.thread ?? store.get(threadId, { sessionEntries: 'own' })
   if (!thread) {
     throw new Error('Unknown conversation')
   }
@@ -787,7 +796,7 @@ export function setAgentThinkingLevel(threadId: string, level: AgentThinkingLeve
 /** Remove an unused draft attachment while retaining images referenced by any reply branch. */
 export async function removeAgentImage(threadId: string, imageId: string): Promise<AgentThread> {
   const store = getAgentChatStore()
-  const thread = active.get(threadId)?.thread ?? store.get(threadId)
+  const thread = active.get(threadId)?.thread ?? store.get(threadId, { sessionEntries: 'own' })
   const image = thread?.images?.find((item) => item.id === imageId)
   if (!(thread && image)) {
     throw new Error('Unknown image attachment')
@@ -1060,7 +1069,13 @@ async function cloudTransport(
 /** Recover the original user text from persisted session entries, then legacy rawMessages. */
 function originalUserText(run: AgentChatRun | undefined, fallback: string): string {
   const entries = run?.sessionEntries as SessionEntry[] | undefined
-  const user = entries?.find((entry) => entry.type === 'message' && entry.message.role === 'user')
+  // The entries start with the inherited conversation; its messages keep their older timestamps.
+  const user = entries?.find(
+    (entry) =>
+      entry.type === 'message' &&
+      entry.message.role === 'user' &&
+      entry.message.timestamp >= (run?.createdAt ?? 0)
+  )
   if (user && user.type === 'message' && user.message.role === 'user') {
     const content = user.message.content
     return typeof content === 'string'
@@ -1771,11 +1786,13 @@ function subscribeRunSession(ctx: AgentRunContext): () => void {
       }
       persist(entry, 'tool.completed', true)
       void ctx.appendAppState('tools')
-    } else if (
-      ['turn_start', 'turn_end', 'agent_start', 'agent_end', 'tool_execution_update'].includes(
-        event.type
-      )
-    ) {
+    } else if (event.type === 'tool_execution_update') {
+      // Carries no output. A save every few seconds shows clients that the tool still works.
+      entry.timers?.activity()
+      if (Date.now() - run.updatedAt >= TOOL_PROGRESS_SAVE_MS) {
+        persist(entry, 'tool.execution_update', true)
+      }
+    } else if (['turn_start', 'turn_end', 'agent_start', 'agent_end'].includes(event.type)) {
       persist(entry, event.type.replace('_', '.'), true)
     }
   })
@@ -1945,6 +1962,7 @@ async function prepareRun(ctx: AgentRunContext): Promise<void> {
       notes: run.workingNotes ?? ''
     }).content
   entry.permissionApproved = new Set()
+  const skillDirectories = aiStore.getSkillDirectories(skills.map((skill) => skill.name))
   const session = await createVideoAgentSession({
     storageDirectory: join(app.getPath('userData'), 'agent', 'sessions', thread.id, run.id),
     durableTasks:
@@ -1969,9 +1987,7 @@ async function prepareRun(ctx: AgentRunContext): Promise<void> {
       downloadPath: settingsManager.getAll().downloadPath,
       mode: parseAgentPermissionMode(entry.permissionMode),
       grants: thread.toolGrants ?? [],
-      skillReadDirectories: skills
-        .filter((skill) => skill.isPreset)
-        .map((skill) => aiStore.getSkillDirectory(skill.name)),
+      skillReadDirectories: skillDirectories.filter((_directory, index) => skills[index]?.isPreset),
       signal: controller.signal,
       requestApproval: (id, request) => requestRunToolApproval(ctx, id, request),
       onApproved: (id) => {
@@ -1994,7 +2010,7 @@ async function prepareRun(ctx: AgentRunContext): Promise<void> {
     fetch: ctx.transport.fetch,
     systemPrompt: ctx.systemPrompt,
     cwd,
-    skillPaths: skills.map((skill) => join(aiStore.getSkillDirectory(skill.name), 'SKILL.md')),
+    skillPaths: skillDirectories.map((directory) => join(directory, 'SKILL.md')),
     task: `${run.instruction}\nLatest user request: ${text}`,
     tools: ctx.tools,
     deferTools: toolsMode !== 'none',

@@ -140,11 +140,22 @@ export class AgentChatStore {
       CREATE TABLE IF NOT EXISTS agent_events (thread_id TEXT NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(thread_id,seq));
       CREATE TABLE IF NOT EXISTS agent_run_entries (run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (run_id, seq));
       CREATE TABLE IF NOT EXISTS agent_schema (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
-      CREATE INDEX IF NOT EXISTS agent_threads_download_prompt ON agent_threads (download_id, prompt_id);`)
+      CREATE INDEX IF NOT EXISTS agent_threads_download_prompt ON agent_threads (download_id, prompt_id);
+      CREATE INDEX IF NOT EXISTS agent_messages_thread ON agent_messages (thread_id);
+      CREATE INDEX IF NOT EXISTS agent_runs_thread ON agent_runs (thread_id);
+      CREATE INDEX IF NOT EXISTS agent_artifacts_thread ON agent_artifacts (thread_id);`)
     this.dropLegacyThreadUniqueness()
     this.migrateToEntryStorage()
-    for (const row of db.prepare('SELECT id FROM agent_threads').all() as { id: string }[]) {
-      const thread = this.get(row.id)
+    const interrupted = db
+      .prepare(
+        `SELECT id FROM agent_threads WHERE id IN
+          (SELECT thread_id FROM agent_runs WHERE json_extract(data, '$.status') = 'running')
+          ORDER BY rowid`
+      )
+      .all() as { id: string }[]
+    for (const row of interrupted) {
+      // Session entries are append-only, so this save leaves them as they are.
+      const thread = this.get(row.id, { sessionEntries: false })
       if (!thread) {
         continue
       }
@@ -180,7 +191,7 @@ export class AgentChatStore {
       )
       .get(downloadId, promptId) as { id: string } | undefined
     if (row) {
-      const thread = this.get(row.id)
+      const thread = this.get(row.id, { sessionEntries: 'own' })
       if (!thread) {
         throw new Error('Agent thread is missing')
       }
@@ -300,9 +311,10 @@ export class AgentChatStore {
    * Restore typed entities from their independent durable records.
    *
    * @param id Thread id.
-   * @param options Pass `{ sessionEntries: false }` for directory scans that only need messages.
+   * @param options Pass `{ sessionEntries: false }` for directory scans that only need messages,
+   * or `'own'` for views: the inherited conversation, which every run repeats, is not loaded.
    */
-  get(id: string, options?: { sessionEntries?: boolean }): AgentThread | null {
+  get(id: string, options?: { sessionEntries?: boolean | 'own' }): AgentThread | null {
     const row = this.db.prepare('SELECT data FROM agent_threads WHERE id = ?').get(id) as
       | { data: string }
       | undefined
@@ -327,6 +339,10 @@ export class AgentChatStore {
         if (options?.sessionEntries === false) {
           return run
         }
+        if (options?.sessionEntries === 'own') {
+          run.sessionEntries = this.ownEntries(run)
+          return run
+        }
         const entries = this.db
           .prepare('SELECT data FROM agent_run_entries WHERE run_id = ? ORDER BY seq')
           .all(run.id) as { data: string }[]
@@ -338,6 +354,56 @@ export class AgentChatStore {
         return run
       })
     return thread
+  }
+
+  /** First own entry of each run. Entries are append-only, so a found start never moves. */
+  private readonly ownStarts = new Map<string, number>()
+
+  /**
+   * Read the entries a run added itself, at the same cut as `activityMessages`.
+   * Images keep their artifact references, because views never show them from here.
+   */
+  private ownEntries(run: AgentChatRun): SessionEntry[] | undefined {
+    let start = this.ownStarts.get(run.id)
+    if (start === undefined) {
+      const first = this.db
+        .prepare(
+          `SELECT seq FROM agent_run_entries WHERE run_id = ?
+            AND json_extract(data, '$.type') = 'message'
+            AND json_type(data, '$.message.timestamp') IN ('integer', 'real')
+            AND json_extract(data, '$.message.timestamp') >= ?
+            ORDER BY seq LIMIT 1`
+        )
+        .get(run.id, run.createdAt) as { seq: number } | undefined
+      if (!first) {
+        return undefined
+      }
+      const inherited = this.db
+        .prepare(
+          `SELECT seq FROM agent_run_entries WHERE run_id = ? AND seq < ?
+            AND json_extract(data, '$.type') IS NOT 'custom_message' ORDER BY seq DESC LIMIT 1`
+        )
+        .get(run.id, first.seq) as { seq: number } | undefined
+      start = inherited ? inherited.seq + 1 : 0
+      this.ownStarts.set(run.id, start)
+    }
+    const entries = this.db
+      .prepare('SELECT data FROM agent_run_entries WHERE run_id = ? AND seq >= ? ORDER BY seq')
+      .all(run.id, start) as { data: string }[]
+    return entries.map((entry) => JSON.parse(entry.data) as SessionEntry)
+  }
+
+  /** Load every entry of one run, with its images, into a thread read with `'own'` entries. */
+  loadEntries(thread: AgentThread, runId: string): void {
+    const run = thread.runs.find((item) => item.id === runId)
+    const entries = this.db
+      .prepare('SELECT data FROM agent_run_entries WHERE run_id = ? ORDER BY seq')
+      .all(runId) as { data: string }[]
+    if (run && entries.length) {
+      run.sessionEntries = entries.map((entry) =>
+        rehydrateEntry(JSON.parse(entry.data) as SessionEntry, thread.artifacts)
+      )
+    }
   }
 
   /**
@@ -471,7 +537,8 @@ export class AgentChatStore {
     if (seq === null || seq <= after) {
       return { events, snapshot: null }
     }
-    const source = live && live.id === id && live.seq >= seq ? live : this.get(id)
+    const source =
+      live && live.id === id && live.seq >= seq ? live : this.get(id, { sessionEntries: 'own' })
     return { events, snapshot: source ? publicAgentThread(source) : null }
   }
 
@@ -534,7 +601,7 @@ export class AgentChatStore {
    * Loads a fresh database copy, so a live run must be renamed on that run's thread.
    */
   rename(id: string, title: string): AgentThread {
-    const thread = this.get(id)
+    const thread = this.get(id, { sessionEntries: 'own' })
     if (!thread) {
       throw new Error('Unknown conversation')
     }

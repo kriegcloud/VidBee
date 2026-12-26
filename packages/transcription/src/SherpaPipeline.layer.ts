@@ -393,6 +393,7 @@ export const makeLayer = (options: SherpaPipelineOptions = {}) =>
           manifest === null
             ? HashSet.empty<string>()
             : HashSet.fromIterable(Arr.map(manifest.chunks, (chunk) => chunkKey(chunk.startMs, chunk.endMs)));
+        let written = done;
         const segments: PipelineSegment[] =
           manifest === null
             ? []
@@ -454,20 +455,29 @@ export const makeLayer = (options: SherpaPipelineOptions = {}) =>
           );
           segments.push(segment);
           yield* sink.partial(segment);
-          if (P.isTruthy(input.manifestPath) && input.manifestPath !== undefined)
-            yield* checkpoints.append(
-              input.manifestPath,
-              {
-                index,
-                startMs: turn.startMs,
-                endMs: turn.endMs,
-                speakerKey: segment.speakerKey,
-                text: segment.text,
-                words: segment.words,
-                confidence: null,
-              },
-              { speakers, durationMs }
-            );
+          if (P.isTruthy(input.manifestPath) && input.manifestPath !== undefined) {
+            const chunk: ManifestChunk = {
+              index,
+              startMs: turn.startMs,
+              endMs: turn.endMs,
+              speakerKey: segment.speakerKey,
+              text: segment.text,
+              words: segment.words,
+              confidence: null,
+            };
+            if (manifest === null) {
+              yield* checkpoints.append(input.manifestPath, chunk, { speakers, durationMs });
+              continue;
+            }
+            // This job is the only writer, so its own copy is the file and need not be read back.
+            const key = chunkKey(chunk.startMs, chunk.endMs);
+            if (!HashSet.has(written, key)) manifest.chunks.push(chunk);
+            written = HashSet.add(written, key);
+            manifest.raw.speakers = speakers;
+            manifest.raw.durationMs = durationMs;
+            manifest.raw.chunks = manifest.chunks;
+            yield* checkpoints.rewrite(input.manifestPath, manifest.raw);
+          }
         }
         return { speakers, segments: segments.sort((left, right) => left.startMs - right.startMs) };
       });

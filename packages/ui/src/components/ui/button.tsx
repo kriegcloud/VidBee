@@ -35,11 +35,68 @@ export interface ButtonProps
   asChild?: boolean
 }
 
+type HeldFocusProps = Pick<ButtonProps, 'disabled' | 'onBlur' | 'onFocus'>
+
+const activationKeys = ['Enter', ' ', 'ArrowDown', 'ArrowUp']
+const refuse = (event: React.SyntheticEvent) => {
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+/**
+ * Keep the focus on a button that is switched off while it has the focus, for example because its
+ * own action has started.
+ *
+ * Browsers take the focus away from a disabled element, and a keyboard or screen reader user then
+ * starts again at the top of the page. Such a button therefore only looks and acts disabled until
+ * the focus moves on.
+ */
+const useHeldFocus = ({ disabled = false, onBlur, onFocus }: HeldFocusProps) => {
+  const [focused, setFocused] = React.useState(false)
+  const holds = disabled && focused
+  return {
+    holds,
+    props: {
+      disabled: disabled && !focused,
+      onBlur: (event: React.FocusEvent<HTMLButtonElement>) => {
+        // Another window took over; the button still has the focus when the user comes back.
+        if (event.currentTarget.ownerDocument.activeElement !== event.currentTarget) {
+          setFocused(false)
+        }
+        onBlur?.(event)
+      },
+      onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
+        setFocused(true)
+        onFocus?.(event)
+      },
+      ...(holds && {
+        'aria-disabled': true,
+        onClickCapture: refuse,
+        onKeyDownCapture: (event: React.KeyboardEvent) => {
+          if (activationKeys.includes(event.key)) {
+            refuse(event)
+          }
+        }
+      })
+    }
+  }
+}
+
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : 'button'
+    const focus = useHeldFocus(props)
     return (
-      <Comp className={cn(buttonVariants({ variant, size }), className)} ref={ref} {...props} />
+      <Comp
+        className={cn(
+          buttonVariants({ variant, size }),
+          className,
+          !asChild && focus.holds && 'pointer-events-none opacity-50'
+        )}
+        ref={ref}
+        {...props}
+        {...(asChild ? undefined : focus.props)}
+      />
     )
   }
 )

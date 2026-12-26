@@ -41,6 +41,7 @@ vi.mock('../src/main/lib/agent-capability-host', () => ({ inspectAgentEngine: vi
 vi.mock('../src/main/lib/parties/PartyOperations', () => ({ partyOperations: {} }))
 
 import { startFailurePause } from '../src/main/lib/legacy/FailurePause.driver'
+import { publicReason } from '../src/main/mcp/public-text'
 import { createMcpTaskTools } from '../src/main/mcp/task-tools'
 
 const tools = createMcpTaskTools()
@@ -316,6 +317,107 @@ describe('The yt-dlp command of a task', () => {
     expect(ytDlpCommand).toContain('-f best')
     expect(ytDlpCommand).toContain('proxy.example:8080')
     expect(ytDlpCommand).toContain('https://example.org/watch?v=abc')
+  })
+
+  /** Quotes an argument as the recorded command does. */
+  const quoted = (argument: string) =>
+    /[\s"'\\]/.test(argument) ? `"${argument.replace(/(["\\])/g, '\\$1')}"` : argument
+
+  it('and the reason of a failure hold no part of a proxy password with a special sign', async () => {
+    for (const sign of ["'", '"', '<', '>', '`', '\\', '#', '/', '@', ' ']) {
+      for (const scheme of ['http://', 'socks5://', '']) {
+        const proxy = `${scheme}me:p${sign}ss1Q@proxy.example:8080`
+        const { ytDlpCommand } = await command(
+          `yt-dlp --proxy ${quoted(proxy)} -f best https://example.org/watch?v=abc`
+        )
+        expect(ytDlpCommand, proxy).not.toMatch(/me:|ss1Q/)
+        expect(ytDlpCommand, proxy).toContain('proxy.example:8080')
+        expect(ytDlpCommand, proxy).toContain('-f best https://example.org/watch?v=abc')
+      }
+    }
+    for (const sign of ["'", '"', '<', '>', '`', '\\', '#', '/', '@']) {
+      const reason = publicReason(
+        new Error(`ERROR: Cannot connect to http://me:p${sign}ss1Q@proxy.example:8080 (refused)`)
+      )
+      expect(reason, sign).not.toMatch(/me:|ss1Q/)
+      expect(reason, sign).toMatch(/^ERROR: Cannot connect to http:\/\/.*proxy\.example:8080/)
+    }
+  })
+
+  it('and the reason of a failure hide a proxy whose user name is an e-mail address', async () => {
+    // curl_cffi prints this one, which yt-dlp uses to look like a browser.
+    const proxy = 'http://ann@corp.example:p"ss1Q@proxy.example:8080'
+    const { ytDlpCommand } = await command(`yt-dlp --proxy ${quoted(proxy)} -f best`)
+    expect(ytDlpCommand).toBe('yt-dlp --proxy http://proxy.example:8080/ -f best')
+    expect(
+      publicReason(new Error(`ERROR: curl: (5) Unsupported proxy syntax in '${proxy}': Bad port.`))
+    ).toBe(
+      "ERROR: curl: (5) Unsupported proxy syntax in 'http://<redacted>@proxy.example:8080/': Bad port."
+    )
+    // Python prints a text with both kinds of quotes with a backslash in front of the single one.
+    expect(
+      publicReason(
+        new Error(
+          `ERROR: TransportError('in socks5h://ann@corp.example:80\\'"ss1Q@127.0.0.1:9: Bad.')`
+        )
+      )
+    ).toBe("ERROR: TransportError('in socks5h://<redacted>@127.0.0.1:9: Bad.')")
+  })
+
+  it('holds no sign-in that stands in the same quotes as its option', async () => {
+    const { ytDlpCommand } = await command(
+      'yt-dlp "--proxy=http://me:p ss1Q@proxy.example:8080" "--password=p ss1Q" "-pp ss1Q" "-u" "p ss1Q" "--add-header=X: p ss1Q" -f best'
+    )
+    expect(ytDlpCommand).toBe(
+      'yt-dlp --proxy=http://proxy.example:8080/ --password: <redacted> -p<redacted> -u <redacted> --add-header=<redacted> -f best'
+    )
+  })
+
+  it('is no part of the reason of a failure, also with its options in quotes', () => {
+    for (const line of [
+      'yt-dlp "--proxy=http://me:p ss1Q@proxy.example:8080" -f best',
+      `[debug] Command-line config: ['--geo-verification-proxy', 'http://me:p"]ss1Q@proxy.example:1']`
+    ]) {
+      expect(publicReason(new Error(`${line}\nThe disk is full`))).toBe('The disk is full')
+    }
+  })
+
+  it('leaves the reason of a failure that names a file or an option with one dash', () => {
+    for (const reason of [
+      "OSError: [Errno 36] File name too long: '-Live- in Berlin.mp4'",
+      'Media playlist "-Best of-" is private',
+      "Unrecognized option '-http_proxy'"
+    ]) {
+      expect(publicReason(new Error(reason))).toBe(reason)
+    }
+  })
+
+  it('is read in linear time, also with a very long option', async () => {
+    const begin = performance.now()
+    await command(`yt-dlp ${'--header'.repeat(25_000)}@`)
+    expect(performance.now() - begin).toBeLessThan(1000)
+  })
+
+  it('is not returned when a quote stays open, and the check takes no time', async () => {
+    const begin = performance.now()
+    const { ytDlpCommand, ytDlpCommandNote } = await command(`yt-dlp ${'\\"'.repeat(100_000)}`)
+    expect(ytDlpCommand).toBeUndefined()
+    expect(ytDlpCommandNote).toContain('left out')
+    expect(performance.now() - begin).toBeLessThan(1000)
+  })
+
+  it('keeps the addresses of pages and a proxy without a sign-in as they are', async () => {
+    for (const text of [
+      'yt-dlp --proxy host:1080 -f best https://www.tiktok.com/@name/video/1',
+      'yt-dlp --proxy "" "https://example.org/a b"',
+      'yt-dlp --proxy=socks5://host:1080 https://example.org/watch?v=abc&list=1'
+    ]) {
+      expect((await command(text)).ytDlpCommand).toBe(text)
+    }
+    // Nothing tells this file from the end of a password, so the mark stays and says that a part is missing.
+    expect((await command('yt-dlp http://nas:8080/talk@1080p.mp4')).ytDlpCommand).toContain(
+      'http://<redacted>@1080p.mp4'
+    )
   })
 
   it('is left out with a reason when its quotes cannot be read', async () => {

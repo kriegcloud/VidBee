@@ -88,7 +88,8 @@ export const partyOperations = {
   Unavailable: (input: Request<"Unavailable">, client: number) =>
     library((app) => app.library.gallery(client, input, "unavailable")),
   PreviewForget: (input: Request<"PreviewForget">, client: number) =>
-    library((app) => app.library.previewForget(client, input)),
+    // The preview holds for one revision, which a later save of listing entries would change.
+    library((app) => Effect.andThen(Effect.ignore(app.collections.flush), app.library.previewForget(client, input))),
   Forget: (input: Request<"Forget">, client: number) => withPartyHost((host) => host.forget(client, input.token)),
   ListIgnores: (input: Request<"ListIgnores">, client: number) => library((app) => app.recovery.list(client, input)),
   ClearIgnore: (input: Request<"ClearIgnore">, client: number) =>

@@ -238,14 +238,14 @@ function InfoRowView({ DownloadPlatformIcon, openUrlLabel, row }: InfoRowViewPro
             rel="noopener noreferrer"
             target="_blank"
           >
-            {row.value}
+            <bdi>{row.value}</bdi>
           </a>
         ) : (
           <span className="inline-flex min-w-0 items-center gap-1.5">
             {row.showPlatformIcon === true ? (
               <DownloadPlatformIcon className="block size-3.5" domain={row.platformDomain} />
             ) : null}
-            <span className="wrap-break-word">{row.value}</span>
+            <bdi className="wrap-break-word">{row.value}</bdi>
           </span>
         )}
       </dd>

@@ -41,7 +41,7 @@ export function AdvancedOptions({
       {/* Time Range */}
       <div className="space-y-2">
         <Label
-          className="ml-1 font-medium text-muted-foreground text-xs"
+          className="ms-1 font-medium text-muted-foreground text-xs"
           htmlFor={startTimeInputId}
         >
           {t('advancedOptions.timeRange')}
@@ -97,7 +97,7 @@ export function AdvancedOptions({
     <Accordion className="w-full" collapsible type="single">
       <AccordionItem className="border-b" value="advanced">
         <AccordionTrigger className="flex items-center gap-2 py-4 font-semibold text-sm hover:no-underline">
-          <span className="flex-1 text-left">{t('advancedOptions.title')}</span>
+          <span className="flex-1 text-start">{t('advancedOptions.title')}</span>
         </AccordionTrigger>
         <AccordionContent className="pt-2 pb-6">{content}</AccordionContent>
       </AccordionItem>

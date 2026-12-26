@@ -55,9 +55,14 @@ const actions = (get: Getter, set: Setter) =>
 export const loadSettingsAtom = atom(null, (get, set) =>
   runFoundationEffect(actions(get, set).load, observeFailure('Failed to load settings:'))
 )
+/** Resolves to true only after the main process confirmed the save. A failure is logged and rolled back here. */
 export const saveSettingAtom = atom(
   null,
-  (get, set, update: { key: keyof AppSettings; value: AppSettings[keyof AppSettings] }) => {
+  (
+    get,
+    set,
+    update: { key: keyof AppSettings; value: AppSettings[keyof AppSettings] }
+  ): Promise<boolean> => {
     const prepared = actions(get, set).prepareSave(update)
     return runFoundationEffect(prepared.effect, (error) => {
       try {
@@ -66,14 +71,13 @@ export const saveSettingAtom = atom(
         logger.error('Failed to save setting:', rollbackError)
       }
       observeFailure('Failed to save setting:')(error)
+      return false
     })
   }
 )
-// The shared save action rolls a rejected preference back before resolving.
-export const saveTikTokSignInAtom = atom(null, async (get, set, value: TikTokSignIn) => {
-  await set(saveSettingAtom, { key: 'tiktokSignIn', value })
-  return get(settingsAtom).tiktokSignIn === value
-})
+export const saveTikTokSignInAtom = atom(null, (_get, set, value: TikTokSignIn) =>
+  set(saveSettingAtom, { key: 'tiktokSignIn', value })
+)
 
 export const saveAllSettingsAtom = atom(null, (get, set, settings: Partial<AppSettings>) =>
   runFoundationEffect(

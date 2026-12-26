@@ -31,6 +31,7 @@ import {
 } from '@renderer/components/ui/select'
 import { Switch } from '@renderer/components/ui/switch'
 import { AsrModelRow } from '@renderer/composition/AsrSettings'
+import i18n from '@renderer/i18n'
 import { formatClock } from '@renderer/lib/format-clock'
 import { ipcEvents, ipcServices } from '@renderer/lib/ipc'
 import { logger } from '@renderer/lib/logger'
@@ -39,6 +40,7 @@ import { cn } from '@renderer/lib/utils'
 import type { TranscriptSnapshotView } from '@renderer/store/TranscriptLibrary.model'
 import { buildAssDocument, buildSrtDocument } from '@shared/subtitle-export'
 import { DownloadPlatformIcon } from '@vidbee/ui/components/ui/download-platform-icon'
+import { formatDateTime } from '@vidbee/ui/lib/format-date-time'
 import {
   buildExportUnits,
   buildTranscriptExportFileName,
@@ -82,7 +84,7 @@ export const transcriptWidgetPorts: TranscriptWidgetPorts = {
     info: {
       formatBytes,
       formatClock,
-      formatDate: (date) => new Date(date).toLocaleString(),
+      formatDate: (date) => formatDateTime(date, i18n.language),
       DownloadPlatformIcon
     }
   },

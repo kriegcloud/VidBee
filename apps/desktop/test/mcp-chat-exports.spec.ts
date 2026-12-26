@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { it } from '@effect/vitest'
 import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
+import arabic from '../../../packages/i18n/src/locales/ar.json'
 import german from '../../../packages/i18n/src/locales/de.json'
 import { AGENT_WORKSPACE_ID } from '../src/shared/agent-chat'
 
@@ -43,6 +44,7 @@ vi.mock('../src/main/settings.compatibility', () => ({
   settingsManager: { get: (key: string) => (key === 'language' ? 'de' : 'light') }
 }))
 
+import { dictionaryText } from '../src/main/lib/dictionary-text'
 import { createMcpExportTools } from '../src/main/mcp/export-tools'
 
 const tools = createMcpExportTools()
@@ -125,8 +127,16 @@ describe('Exports of conversations', () => {
     ])
     expect(payload.sourceTitle).toBeUndefined()
     expect(payload.tagline).toBe(german.transcript.promptShareTagline)
-    expect(payload.thinkingLabel).toMatch(/4/)
-    expect(payload.thinkingLabel).not.toMatch(/thought|\{\{/i)
+    expect(payload.thinkingLabel).toBe('Hat 4 Sekunden nachgedacht')
+  })
+
+  it('reads the plural form of the language for a count', () => {
+    const key = 'transcript.thinkingSecond'
+    expect(dictionaryText(german, 'de', key, { count: 1 })).toBe('1 Sekunde')
+    expect(dictionaryText(german, 'de', key, { count: 7 })).toBe('7 Sekunden')
+    expect(dictionaryText(arabic, 'ar', key, { count: 2 })).toBe('ثانيتين')
+    expect(dictionaryText(arabic, 'ar', key, { count: 5 })).toBe('5 ثوانٍ')
+    expect(dictionaryText(german, 'de', 'transcript.missing', { count: 1 })).toBeUndefined()
   })
 
   it('saves a diagram into a chosen folder', async () => {

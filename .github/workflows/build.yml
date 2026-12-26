@@ -68,5 +68,6 @@ jobs:
           path: |
             apps/desktop/dist/*.AppImage
             apps/desktop/dist/*.deb
+            apps/desktop/dist/renderer-maps/**
           retention-days: 3
           if-no-files-found: error

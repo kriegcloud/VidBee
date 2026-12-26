@@ -7,7 +7,7 @@ import type { makeFoundationCalls } from "./FoundationCalls.service.js";
 import type { FoundationClient } from "./FoundationClient.service.js";
 import type { makePreferenceHost } from "./Preferences.driver.js";
 
-/** Drives the shared preference atoms through injected registry projections. Single saves expose their optimistic snapshot synchronously, retain whole-snapshot rollback on failure, and swallow failures after the historical log. Batches merge the current state only after success.
+/** Drives the shared preference atoms through injected registry projections. Single saves expose their optimistic snapshot synchronously, retain whole-snapshot rollback on failure, and resolve to whether the host confirmed the save after the historical log. Batches merge the current state only after success.
  * **Example** (Create a preference action owner)
  * ```ts
  * import { makeSettingsActions } from './Settings.atoms.js'
@@ -63,7 +63,10 @@ export const makeSettingsActions = ({
       catch: (error) => error,
     }).pipe(Result.getOrElse((error) => Result.fail(error)));
     if (Result.isFailure(before))
-      return { effect: host.report("Failed to save setting:", before.failure), refuse: (_restore: boolean) => {} };
+      return {
+        effect: host.report("Failed to save setting:", before.failure).pipe(Effect.as(false)),
+        refuse: (_restore: boolean) => {},
+      };
     let pending = true;
     const release = () => {
       if (pending) {
@@ -73,14 +76,15 @@ export const makeSettingsActions = ({
     };
     return {
       effect: calls.set(update.key, update.value).pipe(
+        Effect.as(true),
         Effect.catchCause((cause) =>
           !pending
-            ? Effect.void
+            ? Effect.succeed(false)
             : Effect.andThen(
                 Effect.sync(() => {
                   if (pending) before.success.restore();
                 }),
-                host.report("Failed to save setting:", Cause.squash(cause))
+                host.report("Failed to save setting:", Cause.squash(cause)).pipe(Effect.as(false))
               )
         ),
         Effect.ensuring(Effect.sync(release))

@@ -1124,6 +1124,18 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/local-poster-tiles.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/local-poster-limit.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/local-speech-catalog.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -1779,6 +1791,18 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/error/ErrorPage.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/error/RouteErrorPage.tsx",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/error/report-renderer-error.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["web"]
@@ -2750,6 +2774,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/lib/scroll-areas.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/lib/settings-navigation.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -3705,6 +3735,12 @@
     },
     {
       "file": "apps/desktop/src/main/logging/ElectronLog.driver.ts",
+      "partition": "strict",
+      "capability": "9.0-foundation",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/logging/Otlp.driver.ts",
       "partition": "strict",
       "capability": "9.0-foundation",
       "environments": ["node", "test"]
@@ -5043,6 +5079,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/MainFailure.errors.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.model.ts",
       "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["node", "test"]
@@ -7497,6 +7539,12 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyUI.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyPicture.tsx",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["web"]

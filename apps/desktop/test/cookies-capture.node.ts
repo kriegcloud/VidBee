@@ -353,6 +353,108 @@ test('extension HTTP status and error text match the frozen handler', async () =
   assert.equal(typeof portedConnect.body.session, 'string')
 })
 
+const tempFileApi = (directory: string, platform: string) => {
+  let sources: unknown[] = []
+  return sourceLoader({
+    $process: { env: {}, getuid: process.getuid, platform },
+    $setTimeout: (fn, ms) => {
+      const timer = setTimeout(fn, ms)
+      timer.unref()
+      return timer
+    },
+    '../settings.compatibility': {
+      settingsManager: {
+        get: () => sources,
+        set: (_key, value) => {
+          sources = value
+        }
+      }
+    },
+    '../utils/logger': {
+      scopedLoggers: { system: { debug() {}, error() {}, info() {}, warn() {} } }
+    },
+    './legacy/DesktopEventLog.entry': { recordDesktopEvent: () => undefined },
+    'node:os': { tmpdir: () => directory }
+  })('apps/desktop/src/main/lib/extension-cookies.ts')
+}
+
+test('signed-in cookies of this run are gone after quit and their files stay private', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vidbee-cookie-quit-'))
+  try {
+    const api = tempFileApi(directory, 'linux')
+    const send = (method, route, body, token) =>
+      httpResult(api, method, route, body, token, VIDBEE_EXTENSION_ORIGIN)
+    const { session } = (await send('POST', 'connect', { browser: 'chrome', sites: [] })).body
+    const writeOne = async () => {
+      const settings = api.applyExtensionCookieSettings('https://www.example.com/video')
+      const job = (await send('GET', 'wait', undefined, session)).body
+      const cookie = { domain: '.example.com', name: 'fixture', path: '/', value: 'fixture' }
+      await send('POST', 'cookies', { cookies: [cookie], id: job.id }, session)
+      return (await settings).cookiesPath
+    }
+    const written = [await writeOne(), await writeOne()]
+    const foreign = `vidbee-ext-cookies-${'0'.repeat(16)}.txt`
+    fs.writeFileSync(path.join(directory, foreign), 'of another run')
+    assert.deepEqual(
+      written.map((file) => fs.existsSync(file)),
+      [true, true]
+    )
+    fs.unlinkSync(written[0])
+    api.removeLiveCookieFiles()
+    assert.deepEqual(fs.readdirSync(directory).sort(), [foreign, path.basename(written[1])].sort())
+    assert.equal(fs.readFileSync(written[1], 'utf8'), '')
+    assert.match(fs.statSync(written[1]).mode.toString(8), /600$/)
+    assert.equal(fs.readFileSync(path.join(directory, foreign), 'utf8'), 'of another run')
+    api.removeLiveCookieFiles()
+  } finally {
+    fs.rmSync(directory, { force: true, recursive: true })
+  }
+})
+
+test('the late cleanup removes only old temp files that VidBee wrote', () => {
+  const cookie = (digit: string) => `vidbee-ext-cookies-${digit.repeat(16)}.txt`
+  const share = 'vidbee-share-41-1700000000000-clip.png'
+  for (const [platform, removed] of [
+    ['linux', [cookie('a')]],
+    ['darwin', [cookie('a'), share]]
+  ] as const) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vidbee-old-files-'))
+    const directory = path.join(root, 'tmp')
+    const put = (file: string, hours: number) => {
+      fs.writeFileSync(file, 'fixture')
+      const at = Date.now() / 1000 - hours * 3600
+      fs.utimesSync(file, at, at)
+    }
+    try {
+      fs.mkdirSync(directory)
+      put(path.join(root, 'outside.txt'), 48)
+      for (const name of [
+        ...[cookie('a'), share],
+        ...['notes.txt', `${cookie('a')}.bak`, `x${cookie('a')}`, cookie('A'), cookie('g')],
+        ...['vidbee-ext-cookies-abc.txt', 'vidbee-share-notes.png', 'vidbee-share-41-x-clip.png']
+      ]) {
+        put(path.join(directory, name), 48)
+      }
+      put(path.join(directory, cookie('b')), 23)
+      put(path.join(directory, 'vidbee-share-41-1700000000001-new.png'), 23)
+      fs.symlinkSync(path.join(root, 'outside.txt'), path.join(directory, cookie('c')))
+      fs.lutimesSync(path.join(directory, cookie('c')), 1, 1)
+      fs.mkdirSync(path.join(directory, cookie('d')))
+      put(path.join(directory, cookie('d'), cookie('a')), 48)
+      fs.utimesSync(path.join(directory, cookie('d')), 1, 1)
+      const before = fs.readdirSync(directory)
+      tempFileApi(directory, platform).removeOldTempFiles()
+      const after = fs.readdirSync(directory)
+      assert.deepEqual(before.filter((name) => !after.includes(name)).sort(), [...removed].sort())
+      assert.equal(fs.existsSync(path.join(root, 'outside.txt')), true)
+      assert.deepEqual(fs.readdirSync(path.join(directory, cookie('d'))), [cookie('a')])
+      tempFileApi(path.join(root, 'missing'), platform).removeOldTempFiles()
+    } finally {
+      fs.rmSync(root, { force: true, recursive: true })
+    }
+  }
+})
+
 test('TikTok maps, downloads and scheduled checks honor one explicit sign-in source', () => {
   let hasProfile = false
   let probes = 0

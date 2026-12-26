@@ -67,7 +67,7 @@ export function DownloadTaskTree({
         />
       ) : (
         <button
-          className="mx-6 my-3 max-w-[calc(100%-3rem)] truncate text-left text-muted-foreground text-xs hover:text-foreground"
+          className="mx-6 my-3 max-w-[calc(100%-3rem)] truncate text-start text-muted-foreground text-xs hover:text-foreground"
           onClick={() => {
             void navigate({
               params: { downloadId: download.id },

@@ -22,15 +22,36 @@ import { translationResources } from "../src/resources.js";
 import type { TranslationObject } from "../src/I18n.model.js";
 
 const decodeDictionary = S.decodeUnknownEffect(TranslationDictionary);
+const decodeSteps = S.decodeUnknownEffect(
+  S.Struct({
+    settings: S.Struct({ title: S.String, providersTab: S.String, promptsTab: S.String }),
+    transcript: S.Struct({ promptSolutions: TranslationDictionary }),
+  })
+);
+const decodeNames = S.decodeUnknownEffect(
+  S.Struct({
+    about: S.Struct({ title: S.String }),
+    error: S.Struct({ helpText: S.String }),
+    errors: S.Struct({ batchRequiresOneClick: S.String }),
+    settings: S.Struct({ title: S.String, cookiesTab: S.String, oneClickDownload: S.String }),
+    socialMedia: S.Struct({ tiktokSignIn: S.Struct({ missing: S.String }) }),
+  })
+);
+const Cancel = S.Struct({ cancel: S.String });
+const decodeAnswers = S.decodeUnknownEffect(
+  S.Struct({
+    app: S.Struct({ quitConfirm: Cancel }),
+    download: Cancel,
+    imageDetail: S.Struct({ discard: S.String, editor: S.Struct({ undo: S.String }) }),
+    settings: S.Struct({ ai: Cancel }),
+  })
+);
 const decodeOptions = S.decodeUnknownEffect(I18nOptions);
 const decodeLanguage = S.decodeUnknownEffect(LanguageCode);
 const decodeDefinition = S.decodeUnknownEffect(LanguageDefinition);
 const decodeInput = S.decodeUnknownEffect(SystemProfileInput);
 const decodeHints = S.decodeUnknownEffect(SystemProfileHints);
 const decodeProfile = S.decodeUnknownEffect(SystemProfile);
-
-/** The sections of the Parties texts. The rest of the app follows these rules in later work. */
-const isParties = (section: string): boolean => /^(?:part|curation|profileMapBatch)/u.test(section);
 
 const optionalPluralCategories = ["zero", "two", "few", "many"];
 
@@ -45,7 +66,7 @@ const bareInsertions = (dictionary: TranslationObject): string[] =>
   A.flatMap(R.values(dictionary), (value) => {
     if (typeof value !== "string") return bareInsertions(value);
     const bare =
-      /(?<!\u2068)\{\{(?:error|message|title|names?|owner|previous|next|account|site|lists|listing|post|url|file|model|value|when|size|received|ram|gpu)\}\}/;
+      /(?<!\u2068)\{\{(?:error|message|title|names?|owner|previous|next|account|site|lists|listing|post|url|file|model|value|when|size|received|ram|gpu|os|browser|platform|sites|channel|feed|query|reply|sources?|resolved|transport)\}\}/;
     return bare.test(value) ? [value] : [];
   });
 
@@ -59,6 +80,27 @@ const otherAddress = {
   zh: /您/u,
   "zh-TW": /您/u,
 };
+
+const decodeTokenTexts = S.decodeUnknownEffect(
+  S.Struct({ settings: S.Struct({ mcp: S.Struct({ accessNote: S.String, rotateDescription: S.String }) }) })
+);
+/** Words that the texts about a new access token must not use, because its button and title use another one. */
+const otherTokenWord = { ko: /갱신/u, tr: /token/iu };
+
+/** Texts about a transcription that runs with the chosen model, which can be one in the cloud. */
+const decodeTranscriptionTexts = S.decodeUnknownEffect(
+  S.Struct({
+    agentChat: S.Struct({ suggestions: S.Struct({ transcribe: S.Struct({ prompt: S.String }) }) }),
+    download: S.Struct({ ingestEmptyHint: S.String }),
+    settings: S.Struct({
+      mcp: S.Struct({ capabilities: S.Struct({ download_and_transcribe: S.String }) }),
+      tubeAlfred: S.Struct({ description: S.String, missing: S.String }),
+    }),
+    transcript: S.Struct({ asrIdle: S.String }),
+  })
+);
+/** "Local" in every language. */
+const localWord = /محلي|\blo[ck]al|\byerel|локальн|ローカル|로컬|本地|本机|本機/iu;
 
 /** Plural families of the English dictionary, named without the category. */
 const pluralFamilies = (english: readonly string[]): string[] =>
@@ -111,23 +153,97 @@ describe("i18n models", () => {
     })
   );
   it.effect(
-    "keeps names and sizes in the Parties texts in their own reading order in Arabic",
+    "keeps inserted names, errors and sizes in their own reading order in Arabic",
     Effect.fnUntraced(function* () {
-      const dictionary = yield* decodeDictionary(translationResources.ar?.translation);
-      const texts = R.filter(dictionary, (_, section) => isParties(section));
+      const texts = yield* decodeDictionary(translationResources.ar?.translation);
       expect(bareInsertions(texts)).toEqual([]);
       expect(bareInsertions({ failed: "فشل: {{error}}" })).toHaveLength(1);
     })
   );
   it.effect(
-    "speaks to the user in one way per language in the Parties texts",
+    "speaks to the user in one way per language",
     Effect.fnUntraced(function* () {
       for (const [code, other] of R.toEntries(otherAddress)) {
-        const dictionary = yield* decodeDictionary(translationResources[code]?.translation);
-        const texts = R.filter(dictionary, (_, section) => isParties(section));
+        const texts = yield* decodeDictionary(translationResources[code]?.translation);
         expect({ code, texts: A.filter(textValues(texts), (text) => other.test(text)) }).toEqual({ code, texts: [] });
       }
       expect(otherAddress.de.test("Prüfe deine Eingabe")).toBe(true);
+    })
+  );
+  it.effect(
+    "names the access token and its change with one word per language",
+    Effect.fnUntraced(function* () {
+      for (const [code, other] of R.toEntries(otherTokenWord)) {
+        const { mcp } = (yield* decodeTokenTexts(translationResources[code]?.translation)).settings;
+        expect(A.filter([mcp.accessNote, mcp.rotateDescription], (text) => other.test(text))).toEqual([]);
+      }
+    })
+  );
+  it.effect(
+    "does not promise a local transcription where the chosen model can be a cloud model",
+    Effect.fnUntraced(function* () {
+      for (const [code, { translation }] of R.toEntries(translationResources)) {
+        const { agentChat, download, settings, transcript } = yield* decodeTranscriptionTexts(translation);
+        const texts = [
+          agentChat.suggestions.transcribe.prompt,
+          download.ingestEmptyHint,
+          settings.mcp.capabilities.download_and_transcribe,
+          settings.tubeAlfred.description,
+          settings.tubeAlfred.missing,
+          transcript.asrIdle,
+        ];
+        expect({ code, texts: A.filter(texts, (text) => localWord.test(text)) }).toEqual({ code, texts: [] });
+        // The choice between the two still names the local one.
+        const dictionary = yield* decodeDictionary(translation);
+        expect({ code, named: A.some(textValues(dictionary), (text) => localWord.test(text)) }).toEqual({
+          code,
+          named: true,
+        });
+      }
+    })
+  );
+  it.effect(
+    "sends the user to a settings page by the name that page has",
+    Effect.fnUntraced(function* () {
+      for (const [code, { translation }] of R.toEntries(translationResources)) {
+        const { settings, transcript } = yield* decodeSteps(translation);
+        const paths = A.flatMap([settings.providersTab, settings.promptsTab], (tab) =>
+          A.map(["→", "←"], (arrow) => `${settings.title} ${arrow} ${tab}`)
+        );
+        const steps = A.filter(textValues(transcript.promptSolutions), (step) => /[→←]/u.test(step));
+        const named = A.filter(steps, (step) => A.some(paths, (path) => Str.includes(path)(step)));
+        expect({ code, steps: steps.length, named }).toEqual({ code, steps: 7, named: steps });
+      }
+    })
+  );
+  it.effect(
+    "repeats the name of a page or a setting as it stands there",
+    Effect.fnUntraced(function* () {
+      for (const [code, { translation }] of R.toEntries(translationResources)) {
+        const { about, error, errors, settings, socialMedia } = yield* decodeNames(translation);
+        // Russian puts each name into quotation marks of its own.
+        const hint = Str.replaceAll(/[«»]/gu, "")(socialMedia.tiktokSignIn.missing);
+        const found = {
+          about: Str.includes(about.title)(error.helpText),
+          cookies: A.some(["→", "←"], (arrow) =>
+            Str.includes(`${settings.title} ${arrow} ${settings.cookiesTab}`)(hint)
+          ),
+          oneClick: Str.includes(Str.toLowerCase(settings.oneClickDownload))(
+            Str.toLowerCase(errors.batchRequiresOneClick)
+          ),
+        };
+        expect({ code, ...found }).toEqual({ code, about: true, cookies: true, oneClick: true });
+      }
+    })
+  );
+  it.effect(
+    "gives the button that drops picture edits a name of its own",
+    Effect.fnUntraced(function* () {
+      for (const [code, { translation }] of R.toEntries(translationResources)) {
+        const { app, download, imageDetail, settings } = yield* decodeAnswers(translation);
+        const harmless = [app.quitConfirm.cancel, download.cancel, settings.ai.cancel, imageDetail.editor.undo];
+        expect({ code, same: A.contains(harmless, imageDetail.discard) }).toEqual({ code, same: false });
+      }
     })
   );
   it("requires every plural category of the language and refuses forms without a family", () => {

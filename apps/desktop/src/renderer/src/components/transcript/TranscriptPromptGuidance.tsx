@@ -141,7 +141,7 @@ export function TranscriptPromptGuidance({
   } else if (interrupted) {
     guideKey = 'transcript.promptGuide.interrupted'
   }
-  const [authWorking, setAuthWorking] = useState(false)
+  const [authState, setAuthState] = useState<'idle' | 'opening' | 'opened'>('idle')
   const [authFailed, setAuthFailed] = useState(false)
   const isCloudSignIn = errorCode === 'sign-in-required'
   const isCreditsExhausted = errorCode === 'credits-exhausted'
@@ -157,12 +157,12 @@ export function TranscriptPromptGuidance({
       return
     }
     const removeAuthenticated = window.onAuthenticated(() => {
-      setAuthWorking(false)
+      setAuthState('idle')
       setAuthFailed(false)
       onRetry?.()
     })
     const removeError = window.onAuthError(() => {
-      setAuthWorking(false)
+      setAuthState('idle')
       setAuthFailed(true)
     })
     return () => {
@@ -173,12 +173,14 @@ export function TranscriptPromptGuidance({
 
   /** Start the browser-based GitHub handoff from contextual prompt guidance. */
   const signInForCloud = async (): Promise<void> => {
-    setAuthWorking(true)
+    setAuthState('opening')
     setAuthFailed(false)
     try {
       await window.requestAuth()
+      // Nobody tells us when the browser page is closed, so the person must be able to open it again.
+      setAuthState((current) => (current === 'opening' ? 'opened' : current))
     } catch {
-      setAuthWorking(false)
+      setAuthState('idle')
       setAuthFailed(true)
     }
   }
@@ -225,7 +227,7 @@ export function TranscriptPromptGuidance({
           <p className="mb-1 font-medium text-muted-foreground text-xs">
             {t('transcript.promptWhatToDo')}
           </p>
-          <ol className="list-decimal space-y-1 pl-4 text-sm">
+          <ol className="list-decimal space-y-1 ps-4 text-sm">
             {steps.map((step) => (
               <li key={step}>{step}</li>
             ))}
@@ -237,7 +239,10 @@ export function TranscriptPromptGuidance({
           <p className="mb-1 font-medium text-muted-foreground text-xs">
             {t('transcript.promptErrorDetails')}
           </p>
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 text-muted-foreground text-xs">
+          <pre
+            className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 text-muted-foreground text-xs"
+            dir="auto"
+          >
             {error}
           </pre>
         </div>
@@ -250,12 +255,18 @@ export function TranscriptPromptGuidance({
       <div className="flex flex-wrap gap-2">
         {isCloudSignIn ? (
           <Button
-            disabled={authWorking}
+            disabled={authState === 'opening'}
             onClick={() => void signInForCloud()}
             size="sm"
             type="button"
           >
-            {authWorking ? t('settings.account.signingIn') : t('settings.account.signIn')}
+            {authState === 'opening'
+              ? t('settings.account.signingIn')
+              : t(
+                  authState === 'opened'
+                    ? 'transcript.promptSignInReopen'
+                    : 'settings.account.signIn'
+                )}
           </Button>
         ) : null}
         {isCreditsExhausted ? (

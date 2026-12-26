@@ -110,7 +110,7 @@ const TriggerRow = forwardRef<HTMLButtonElement, TriggerRowProps>(
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         className={cn(
-          `flex w-fit items-center ${RAIL_GAP} bg-transparent p-0 text-left`,
+          `flex w-fit items-center ${RAIL_GAP} bg-transparent p-0 text-start`,
           railType(compact),
           "cursor-pointer outline-none select-none",
           "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)] focus-visible:ring-offset-0",
@@ -131,7 +131,7 @@ const TriggerRow = forwardRef<HTMLButtonElement, TriggerRowProps>(
         ) : null}
 
         {/* Label with dual-layer text (invisible bold layer reserves width) */}
-        <span className="inline-grid text-left">
+        <span className="inline-grid text-start">
           <span
             className="col-start-1 row-start-1 invisible"
             style={{ fontVariationSettings: fontWeights.semibold }}
@@ -165,6 +165,8 @@ const TriggerRow = forwardRef<HTMLButtonElement, TriggerRowProps>(
             strokeWidth={highlighted ? 2 : 1.5}
             className={cn(
               "block transition-[color,stroke-width] duration-80",
+              // Turned to point down, it needs no mirroring.
+              !open && "rtl:rotate-180",
               highlighted ? "text-foreground" : "text-muted-foreground"
             )}
           />
@@ -276,7 +278,7 @@ function CollapsePanel({ open, className, children }: CollapsePanelProps) {
               <div
                 ref={measureRef}
                 className={cn(
-                  "text-left text-muted-foreground",
+                  "text-start text-muted-foreground",
                   compactStep ? "text-[12px]" : "text-[13px]",
                   className
                 )}
@@ -427,7 +429,7 @@ const ThinkingStepsContent = forwardRef<
     <CollapsePanel className="pt-1" open={isOpen}>
       <div
         ref={ref}
-        className={cn("flex flex-col text-left", className)}
+        className={cn("flex flex-col text-start", className)}
         {...props}
       >
         {children}
@@ -551,7 +553,7 @@ function ThinkingStep({
             {/* Text content */}
             <div
               className={cn(
-                "flex min-w-0 flex-1 flex-col gap-1 text-left",
+                "flex min-w-0 flex-1 flex-col gap-1 text-start",
                 !isLast && "pb-3"
               )}
             >
@@ -609,7 +611,7 @@ function ThinkingStepDetails({
         {summary}
       </TriggerRow>
       <CollapsePanel open={open}>
-        <div className="flex flex-col gap-0.5 pt-0.5 text-left">
+        <div className="flex flex-col gap-0.5 pt-0.5 text-start">
           {details?.map((item, i) => (
             <span
               key={i}

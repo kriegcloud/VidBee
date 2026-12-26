@@ -17,7 +17,7 @@ import { plainTranslate } from '@renderer/lib/plain-translate'
 import { type CookieSetupRequest, cookieSetupRequestAtom } from '@renderer/store/cookie-setup'
 import { addDownloadAtom, downloadsArrayAtom } from '@renderer/store/downloads'
 import { type CookieHealth, unconfiguredCookieHealth } from '@vidbee/downloader-core/cookie-setup'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useSetAtom, useStore } from 'jotai'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -34,7 +34,7 @@ const failureDescription = cookiesSetupFailureDescription
 export function CookiesSetupDialog() {
   const { t } = useTranslation()
   const [request, setRequest] = useAtom(cookieSetupRequestAtom)
-  const downloads = useAtomValue(downloadsArrayAtom)
+  const store = useStore()
   const addDownload = useSetAtom(addDownloadAtom)
   const [health, setHealth] = useState<CookieHealth | null>(null)
   const [retrying, setRetrying] = useState(false)
@@ -64,7 +64,7 @@ export function CookiesSetupDialog() {
       setRequest(null)
       return
     }
-    const download = downloads.find((item) => item.id === current.downloadId)
+    const download = store.get(downloadsArrayAtom).find((item) => item.id === current.downloadId)
     if (!download?.url) {
       toast.error(t('errors.emptyUrl'))
       return

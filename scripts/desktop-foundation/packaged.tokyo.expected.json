@@ -5323,7 +5323,7 @@
     "secondInstance": {
       "code": 0,
       "signal": null,
-      "importLogger": true,
+      "importLogger": false,
       "readyApi": false
     },
     "screens": [

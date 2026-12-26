@@ -1,6 +1,7 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover'
-import { cn } from '../../lib/cn'
 import type * as React from 'react'
+import { cn } from '../../lib/cn'
+import { useMenuFocus } from '../../lib/menu-focus'
 
 function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />
@@ -14,8 +15,12 @@ function PopoverContent({
   className,
   align = 'center',
   sideOffset = 4,
+  onCloseAutoFocus,
+  onPointerDownOutside,
+  ref,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+  const menuFocus = useMenuFocus(ref, onCloseAutoFocus)
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
@@ -25,6 +30,12 @@ function PopoverContent({
           className
         )}
         data-slot="popover-content"
+        onCloseAutoFocus={menuFocus.onCloseAutoFocus}
+        onPointerDownOutside={(event) => {
+          onPointerDownOutside?.(event)
+          menuFocus.onPressOutside(event)
+        }}
+        ref={menuFocus.menuRef}
         sideOffset={sideOffset}
         {...props}
       />
@@ -36,4 +47,4 @@ function PopoverAnchor({ ...props }: React.ComponentProps<typeof PopoverPrimitiv
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
 }
 
-export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor }
+export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger }

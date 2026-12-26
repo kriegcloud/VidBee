@@ -1,6 +1,5 @@
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
-import { Input } from '@renderer/components/ui/input'
 import {
   Item,
   ItemActions,
@@ -17,7 +16,6 @@ import {
   SelectTrigger,
   SelectValue
 } from '@renderer/components/ui/select'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { useExtensionCookieConnection } from '@renderer/hooks/use-extension-cookie-connection'
 import { ipcServices } from '@renderer/lib/ipc'
 import { logger } from '@renderer/lib/logger'
@@ -37,9 +35,8 @@ import {
   VIDBEE_EXTENSION_CHROME_URL
 } from '@vidbee/downloader-core/cookie-setup'
 import * as Effect from 'effect/Effect'
-import { useAtomValue, useSetAtom } from 'jotai'
-import { AlertTriangle } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAtomValue, useSetAtom, useStore } from 'jotai'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { foundationClients } from '../../lib/foundation'
@@ -49,7 +46,6 @@ import {
   cookiePanelFacts,
   cookieProfileWarningKey,
   cookieSourceBadge,
-  detectCookieProfile,
   loadCookiePlatform,
   openCookieFilesSettings,
   openCookieLink,
@@ -66,6 +62,7 @@ import {
   cookiesHealthDescription,
   cookiesSourceLabel
 } from './CookiesSetupPresentation.model'
+import { DraftInput } from './DraftInput'
 import { ExtensionCookieSources } from './ExtensionCookieSources'
 
 const adapt = <A,>(run: () => Promise<A> | A) =>
@@ -93,6 +90,8 @@ export function CookiesSetupPanel({
   platform: platformProp
 }: CookiesSetupPanelProps) {
   const { t } = useTranslation()
+  const profileWarningId = useId()
+  const store = useStore()
   const settings = useAtomValue(settingsAtom)
   const saveSetting = useSetAtom(saveSettingAtom)
   const [platform, setPlatform] = useState(platformProp ?? '')
@@ -138,7 +137,7 @@ export function CookiesSetupPanel({
     [t]
   )
   const handleSettingChange = useCallback(
-    (key: 'browserForCookies' | 'cookiesPath', value: string): Promise<void> =>
+    (key: 'browserForCookies' | 'cookiesPath', value: string): Promise<boolean> =>
       Effect.runPromise(
         saveCookieSetting(key, value, {
           save: (input) => adapt(() => saveSetting(input)),
@@ -147,38 +146,40 @@ export function CookiesSetupPanel({
       ),
     [saveSetting, notices]
   )
-  const refreshHealth = useCallback(
-    (): Promise<CookieHealth> =>
-      Effect.runPromise(
-        refreshCookieHealth(
-          {
-            browser: parsedBrowserCookies.browser,
-            cookiesPath: settings.cookiesPath ?? '',
-            profile: parsedBrowserCookies.profile
-          },
-          {
-            inspect: () =>
-              adapt(() =>
-                ipcServices.browserCookies.inspectCookieHealth({
-                  browser: parsedBrowserCookies.browser,
-                  cookiesPath: settings.cookiesPath ?? '',
-                  profile: parsedBrowserCookies.profile
-                })
-              ),
-            loading: setHealthLoading,
-            publish: setHealth,
-            notify: onHealthChange,
-            log: (message, error) => logger.error(message, error)
-          }
-        )
-      ),
-    [
-      onHealthChange,
-      parsedBrowserCookies.browser,
-      parsedBrowserCookies.profile,
-      settings.cookiesPath
-    ]
-  )
+  // Only the latest health check may change what the panel shows.
+  const healthRequest = useRef(0)
+  const refreshHealth = useCallback((): Promise<CookieHealth> => {
+    const request = ++healthRequest.current
+    return Effect.runPromise(
+      refreshCookieHealth(
+        {
+          browser: parsedBrowserCookies.browser,
+          cookiesPath: settings.cookiesPath ?? '',
+          profile: parsedBrowserCookies.profile
+        },
+        {
+          inspect: () =>
+            adapt(() =>
+              ipcServices.browserCookies.inspectCookieHealth({
+                browser: parsedBrowserCookies.browser,
+                cookiesPath: settings.cookiesPath ?? '',
+                profile: parsedBrowserCookies.profile
+              })
+            ),
+          active: () => request === healthRequest.current,
+          loading: setHealthLoading,
+          publish: setHealth,
+          notify: onHealthChange,
+          log: (message, error) => logger.error(message, error)
+        }
+      )
+    )
+  }, [
+    onHealthChange,
+    parsedBrowserCookies.browser,
+    parsedBrowserCookies.profile,
+    settings.cookiesPath
+  ])
   const connection = useExtensionCookieConnection(refreshHealth)
 
   useEffect(() => {
@@ -193,18 +194,10 @@ export function CookiesSetupPanel({
 
   useEffect(() => {
     void refreshHealth()
+    return () => {
+      healthRequest.current++
+    }
   }, [refreshHealth])
-
-  useEffect(() => {
-    void Effect.runPromise(
-      detectCookieProfile(browserForCookiesValue, browserCookiesProfileValue, {
-        detect: () =>
-          adapt(() => ipcServices.browserCookies.getBrowserProfilePath(browserForCookiesValue)),
-        setting: (key, value) => Effect.promise(() => handleSettingChange(key, value)),
-        log: (message, error) => logger.error(message, error)
-      })
-    )
-  }, [browserCookiesProfileValue, browserForCookiesValue, handleSettingChange])
 
   useEffect(() => {
     let isActive = true
@@ -226,6 +219,18 @@ export function CookiesSetupPanel({
       isActive = false
     }
   }, [browserCookiesProfileValue, browserForCookiesValue])
+
+  /** Save a typed profile, unless the browser it belongs to was replaced in the meantime. */
+  const saveProfile = async (profile: string): Promise<boolean> => {
+    const current = parseBrowserCookiesSetting(store.get(settingsAtom).browserForCookies)
+    if (current.browser !== browserForCookiesValue) {
+      return true
+    }
+    return handleSettingChange(
+      'browserForCookies',
+      buildBrowserCookiesSetting(browserForCookiesValue, profile)
+    )
+  }
 
   const applyBrowser = (browser: CookieBrowserId): Promise<void> =>
     Effect.runPromise(
@@ -399,30 +404,23 @@ export function CookiesSetupPanel({
               </Select>
             </ItemActions>
             {showProfileField ? (
-              <div className="relative basis-full">
-                <Input
+              <div className="basis-full space-y-1">
+                <DraftInput
+                  aria-describedby={showBrowserProfileWarning ? profileWarningId : undefined}
                   aria-label={t('settings.browserForCookiesProfile')}
-                  className="w-full pr-10"
-                  onChange={(event) => {
-                    void handleSettingChange(
-                      'browserForCookies',
-                      buildBrowserCookiesSetting(browserForCookiesValue, event.target.value)
-                    )
-                  }}
+                  key={browserForCookiesValue}
+                  onCommit={saveProfile}
                   placeholder={t('settings.browserForCookiesProfilePlaceholder')}
                   value={browserCookiesProfileValue}
                 />
                 {showBrowserProfileWarning ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="absolute top-1/2 right-3 inline-flex h-4 w-4 -translate-y-1/2 items-center justify-center text-amber-500">
-                        <AlertTriangle aria-hidden className="h-4 w-4" />
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      {getBrowserProfileWarningMessage(profileValidation.reason)}
-                    </TooltipContent>
-                  </Tooltip>
+                  <p
+                    className="text-amber-700 text-sm dark:text-amber-400"
+                    id={profileWarningId}
+                    role="status"
+                  >
+                    {getBrowserProfileWarningMessage(profileValidation.reason)}
+                  </p>
                 ) : null}
               </div>
             ) : null}
@@ -435,8 +433,12 @@ export function CookiesSetupPanel({
                 <Badge variant="outline">{t('settings.cookiesSetup.modeManual')}</Badge>
                 {sourceBadge(fileActive, fileConfigured)}
               </div>
-              <ItemDescription className="truncate">
-                {fileConfigured ? cookiesPathValue : t('settings.cookiesSetup.fileShortHint')}
+              <ItemDescription className={fileConfigured ? 'break-all' : undefined}>
+                {fileConfigured ? (
+                  <bdi dir="ltr">{cookiesPathValue}</bdi>
+                ) : (
+                  t('settings.cookiesSetup.fileShortHint')
+                )}
               </ItemDescription>
             </ItemContent>
             <ItemActions>

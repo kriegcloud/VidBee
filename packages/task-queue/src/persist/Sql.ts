@@ -59,10 +59,25 @@ INSERT INTO process_journal (ts, op, task_id, attempt_id, pid, pid_started_at, e
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `;
 
+// The key is missing in databases of older builds, which ignore it: then every row counts.
+const SQL_RECONCILED_SEQ = `
+SELECT IFNULL(MAX(CAST(value AS INTEGER)), 0) FROM schema_meta WHERE key = 'journal_reconciled_seq'
+`;
+
+export const SQL_LATEST_JOURNAL_SEQ = `
+SELECT IFNULL(MAX(seq), 0) AS n FROM process_journal
+`;
+
+export const SQL_MARK_JOURNAL_RECONCILED = `
+INSERT INTO schema_meta (key, value) VALUES ('journal_reconciled_seq', ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value
+`;
+
 export const SQL_FIND_OPEN_SPAWNS = `
 SELECT s.*
 FROM process_journal s
 WHERE s.op = 'spawn'
+  AND s.seq > (${SQL_RECONCILED_SEQ})
   AND NOT EXISTS (
     SELECT 1 FROM process_journal c
     WHERE c.task_id = s.task_id
@@ -93,4 +108,56 @@ LIMIT 1
 
 export const SQL_AGE_JOURNAL = `
 DELETE FROM process_journal WHERE ts < ?
+`;
+
+export const SQL_JOURNAL_MARK = `
+SELECT (${SQL_RECONCILED_SEQ}) AS n
+`;
+
+export const SQL_JOURNAL_CLEANED_AT = `
+SELECT IFNULL(MAX(CAST(value AS INTEGER)), 0) AS n FROM schema_meta WHERE key = 'journal_cleaned_at'
+`;
+
+export const SQL_MARK_JOURNAL_CLEANED = `
+INSERT INTO schema_meta (key, value) VALUES ('journal_cleaned_at', ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value
+`;
+
+export const SQL_JOURNAL_BATCH_END = `
+SELECT IFNULL(MAX(seq), 0) AS n FROM (
+  SELECT seq FROM process_journal WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ?
+)
+`;
+
+// Parameters: start and end of the batch, oldest time to keep twice, reconciled mark. An attempt is deleted whole,
+// so it stays while one of its rows is young, above the mark or a start without its end.
+export const SQL_DELETE_ENDED_JOURNAL = `
+WITH batch AS MATERIALIZED (
+  SELECT DISTINCT task_id, IFNULL(attempt_id, '') AS attempt
+  FROM process_journal
+  WHERE seq > ? AND seq <= ? AND ts < ?
+), ended AS MATERIALIZED (
+  SELECT b.task_id, b.attempt FROM batch b
+  WHERE NOT EXISTS (
+    SELECT 1 FROM process_journal k
+    WHERE k.task_id = b.task_id
+      AND IFNULL(k.attempt_id, '') = b.attempt
+      AND (
+        k.ts >= ?
+        OR k.seq > ?
+        OR (k.op = 'spawn' AND NOT EXISTS (
+          SELECT 1 FROM process_journal c
+          WHERE c.task_id = k.task_id
+            AND IFNULL(c.attempt_id, '') = b.attempt
+            AND c.pid = k.pid
+            AND c.op IN ('close', 'killed')
+            AND c.seq > k.seq
+        ))
+      )
+  )
+)
+DELETE FROM process_journal WHERE seq IN (
+  SELECT j.seq FROM ended e
+  JOIN process_journal j ON j.task_id = e.task_id AND IFNULL(j.attempt_id, '') = e.attempt
+)
 `;

@@ -1,13 +1,17 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import { build as bundle } from 'esbuild'
 import { FileSystemIconLoader } from 'unplugin-icons/loaders'
 import Icons from 'unplugin-icons/vite'
+import { minifySync, type Plugin } from 'vite'
 import { createRendererResolve } from './renderer-react-resolve'
+import { thirdPartyLicenses } from './third-party-licenses'
 
 const require = createRequire(import.meta.url)
 const lobeIconsDir = join(
@@ -41,7 +45,10 @@ const bundledWorkspacePackages = [
   '@earendil-works/pi-agent-core',
   '@earendil-works/pi-telemetry',
   'zod',
-  'effect'
+  'effect',
+  // These import Effect. Left outside, they load a second copy of it from node_modules.
+  '@effect/opentelemetry',
+  'drizzle-orm'
 ]
 const nativeRuntimeExternals = [
   'electron',
@@ -69,6 +76,101 @@ const shouldExternalizeNativeRuntime = (id: string): boolean =>
   id.startsWith('electron/') ||
   id.startsWith('sherpa-onnx-')
 
+/** Names that scripts/desktop-foundation/renderer-entry.mjs reads in the compiled renderer. */
+const rendererHarnessNames = [
+  'APP_ICON_SHOW_HOME_CHANNEL',
+  'encodeDesktopLog',
+  'foundationClients',
+  'foundationEvents',
+  'getDesktopDocument',
+  'import_client',
+  'makeDesktopDocument'
+]
+
+/** Names the folder that keeps the source maps of one build. */
+const buildCommit = (): string => {
+  try {
+    return execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], {
+      cwd: import.meta.dirname,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim()
+  } catch {
+    return 'unknown'
+  }
+}
+
+/** V8 stores a script with one such character as two bytes per character. */
+const twoByteCharacter = /[\u0100-\uffff]/
+const heapBytes = (code: string): number => code.length * (twoByteCharacter.test(code) ? 2 : 1)
+
+/** Text of mostly Chinese characters is shorter raw than escaped. */
+const nonLatinModule = /\/opencc-js\//
+
+/**
+ * Drops the comments and escapes other than Latin characters. Lines, names and syntax
+ * stay, so stacks remain readable. `thirdPartyLicenses` keeps the licence comments.
+ */
+const compactScripts = (): Plugin => ({
+  name: 'compact-scripts',
+  apply: 'build',
+  generateBundle: {
+    // Rolldown prints a chunk again after renderChunk, without the escapes.
+    order: 'post',
+    handler(_options, output) {
+      for (const item of Object.values(output)) {
+        const map = output[`${item.fileName}.map`]
+        if (item.type !== 'chunk' || !item.map || map?.type !== 'asset') {
+          continue
+        }
+        const { code, fileName, map: inputMap } = item
+        const print = (asciiOnly: boolean) => {
+          const result = minifySync(fileName, code, {
+            codegen: { asciiOnly, legalComments: 'none', removeWhitespace: false },
+            compress: false,
+            inputMap,
+            mangle: false,
+            sourcemap: true
+          })
+          if (result.errors.length) {
+            throw result.errors[0]
+          }
+          return result
+        }
+        let result = print(true)
+        if (twoByteCharacter.test(code)) {
+          const raw = print(false)
+          if (heapBytes(raw.code) < heapBytes(result.code)) {
+            result = raw
+          }
+        }
+        item.code = `${result.code}//# sourceMappingURL=${basename(map.fileName)}\n`
+        map.source = JSON.stringify(result.map)
+      }
+    }
+  }
+})
+
+const assertOneByteScripts = (): Plugin => ({
+  name: 'assert-one-byte-scripts',
+  apply: 'build',
+  generateBundle: {
+    order: 'post',
+    handler(_options, output) {
+      for (const item of Object.values(output)) {
+        if (
+          item.type === 'chunk' &&
+          item.code.length > 200_000 &&
+          twoByteCharacter.test(item.code) &&
+          !item.moduleIds.some((id) => nonLatinModule.test(id))
+        ) {
+          this.error(`${item.fileName} takes two bytes per character in memory`)
+        }
+      }
+    }
+  }
+})
+
 export default defineConfig(({ mode }) => {
   const define: Record<string, string> = {}
   const portlessUrl = mode === 'development' ? process.env.PORTLESS_URL : undefined
@@ -78,6 +180,12 @@ export default defineConfig(({ mode }) => {
     )
   }
   const rendererResolve = createRendererResolve(import.meta.dirname)
+  // The party workers are bundled on their own, so no chunk names their modules.
+  const partyWorkerModules: string[] = []
+  const compact = () =>
+    mode === 'development'
+      ? []
+      : [thirdPartyLicenses(partyWorkerModules), compactScripts(), assertOneByteScripts()]
 
   return {
     main: {
@@ -89,7 +197,9 @@ export default defineConfig(({ mode }) => {
         sourcemap: true,
         rollupOptions: {
           input: {
-            index: resolve(import.meta.dirname, 'src/main/index.ts'),
+            // boot.ts takes the single-instance lock, then loads main.js.
+            index: resolve(import.meta.dirname, 'src/main/boot.ts'),
+            main: resolve(import.meta.dirname, 'src/main/index.ts'),
             'transcription-worker': resolve(
               import.meta.dirname,
               '../../packages/transcription-legacy/src/worker/native-entry.ts'
@@ -133,7 +243,9 @@ export default defineConfig(({ mode }) => {
                 write: false
               })
               for (const file of Object.keys(result.metafile.inputs)) {
-                this.addWatchFile(resolve(import.meta.dirname, file))
+                const path = resolve(import.meta.dirname, file)
+                partyWorkerModules.push(path)
+                this.addWatchFile(path)
               }
               for (const output of Object.values(result.metafile.outputs)) {
                 if (
@@ -157,6 +269,33 @@ export default defineConfig(({ mode }) => {
           }
         },
         {
+          // @vidbee/i18n reads every language but English from this folder on first use.
+          name: 'emit-locale-files',
+          generateBundle(_options, bundle) {
+            const locales = resolve(import.meta.dirname, '../../packages/i18n/src/locales')
+            const texts = resolve(locales, '../resources.ts')
+            for (const item of Object.values(bundle)) {
+              if (
+                item.type === 'chunk' &&
+                item.fileName.includes('/') &&
+                item.moduleIds.includes(texts)
+              ) {
+                throw new Error(`${item.fileName} would not find the locales folder beside main.js`)
+              }
+            }
+            for (const file of readdirSync(locales)) {
+              if (file !== 'en.json') {
+                const locale = JSON.parse(readFileSync(join(locales, file), 'utf8'))
+                this.emitFile({
+                  type: 'asset',
+                  fileName: `locales/${file}`,
+                  source: JSON.stringify(locale)
+                })
+              }
+            }
+          }
+        },
+        {
           name: 'externalize-native-runtime',
           enforce: 'pre',
           resolveId(id) {
@@ -169,17 +308,41 @@ export default defineConfig(({ mode }) => {
         {
           name: 'assert-native-worker-isolation',
           generateBundle(_options, bundle) {
-            const main = Object.values(bundle).find(
-              (item) => item.type === 'chunk' && item.fileName === 'index.js'
+            const [entry, main] = ['index.js', 'main.js'].map((fileName) =>
+              Object.values(bundle).find(
+                (item) => item.type === 'chunk' && item.fileName === fileName
+              )
             )
-            if (!main) {
-              throw new Error('main process bundle must emit index.js')
+            if (!(entry && main)) {
+              throw new Error('main process bundle must emit index.js and main.js')
             }
-            const mainCode = 'code' in main ? main.code : ''
+            const loadedAtStart = new Set<string>()
+            // index.js only takes the single-instance lock and then loads main.js.
+            const pending = ['index.js', 'main.js']
+            let startCode = ''
+            while (pending.length) {
+              const file = pending.pop()
+              if (!file || loadedAtStart.has(file)) {
+                continue
+              }
+              loadedAtStart.add(file)
+              const chunk = bundle[file]
+              if (chunk?.type === 'chunk') {
+                pending.push(...chunk.imports)
+                startCode += chunk.code
+              }
+            }
+            // One Effect copy, and no tracing SDK while tracing is off.
+            const unwanted = [...loadedAtStart].find((file) =>
+              /^(?:effect|drizzle-orm|@effect\/[^/]+|@opentelemetry\/[^/]+)(?:\/|$)/.test(file)
+            )
+            if (unwanted) {
+              throw new Error(`main process must not load ${unwanted} from node_modules at start`)
+            }
             if (
-              mainCode.includes('getElectronPath') ||
-              mainCode.includes('npx install-electron') ||
-              mainCode.includes('better_sqlite3.node')
+              startCode.includes('getElectronPath') ||
+              startCode.includes('npx install-electron') ||
+              startCode.includes('better_sqlite3.node')
             ) {
               throw new Error(
                 'main process must not bundle electron or better-sqlite3; keep them on rollupOptions.external'
@@ -196,7 +359,7 @@ export default defineConfig(({ mode }) => {
                 throw new Error(`${name} bundle is missing`)
               }
               if (
-                code.includes('require("./index.js")') ||
+                /require\("\.\/(?:index|main)\.js"\)/.test(code) ||
                 code.includes('@electron-toolkit/utils')
               ) {
                 throw new Error(
@@ -205,7 +368,8 @@ export default defineConfig(({ mode }) => {
               }
             }
           }
-        }
+        },
+        ...compact()
       ],
       resolve: {
         alias: {
@@ -223,7 +387,8 @@ export default defineConfig(({ mode }) => {
         externalizeDeps: {
           exclude: bundledWorkspacePackages
         }
-      }
+      },
+      plugins: compact()
     },
     renderer: {
       server: portlessUrl
@@ -232,7 +397,20 @@ export default defineConfig(({ mode }) => {
       base: './',
       define,
       build: {
-        sourcemap: true
+        sourcemap: true,
+        minify: 'oxc',
+        cssMinify: false,
+        rollupOptions: {
+          output: {
+            keepNames: true,
+            minify: {
+              compress: true,
+              codegen: { asciiOnly: true },
+              mangle: { reserved: rendererHarnessNames }
+            },
+            comments: { legal: true }
+          }
+        }
       },
       legacy: {
         inconsistentCjsInterop: true
@@ -355,6 +533,24 @@ export default defineConfig(({ mode }) => {
           }
         },
         {
+          // Packaging deletes the maps under out/. Logged stacks of the minified
+          // renderer need them, so a copy stays beside the packages.
+          name: 'archive-renderer-maps',
+          apply: 'build',
+          writeBundle(_options, bundle) {
+            const directory = join(import.meta.dirname, 'dist/renderer-maps', buildCommit())
+            mkdirSync(directory, { recursive: true })
+            for (const item of Object.values(bundle)) {
+              if (item.type === 'asset' && item.fileName.endsWith('.js.map')) {
+                writeFileSync(
+                  join(directory, `${basename(item.fileName)}.gz`),
+                  gzipSync(item.source)
+                )
+              }
+            }
+          }
+        },
+        {
           name: 'dev-csp-inline-scripts',
           transformIndexHtml(html) {
             if (mode !== 'development') {
@@ -374,7 +570,10 @@ export default defineConfig(({ mode }) => {
           },
           jsx: 'react'
         }),
-        tailwindcss()
+        tailwindcss(),
+        thirdPartyLicenses(),
+        // Only the production build escapes the characters that this check looks for.
+        mode !== 'development' && assertOneByteScripts()
       ]
     }
   }

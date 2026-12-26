@@ -2,11 +2,13 @@ import type { MappingJob } from '@vidbee/downloader-core/MappingJob.model'
 import { useSyncExternalStore } from 'react'
 import { ipcServices } from '../lib/ipc'
 
-const POLL_MS = 1500
+const ACTIVE_POLL_MS = 1500
+/** Agents and subscriptions queue jobs too, so an empty list is still read now and then. */
+const IDLE_POLL_MS = 5000
 const EMPTY: readonly MappingJob[] = []
 
 let snapshot: readonly MappingJob[] = EMPTY
-let timer: ReturnType<typeof setInterval> | null = null
+let timer: ReturnType<typeof setTimeout> | undefined
 let inFlight = false
 let again = false
 const listeners = new Set<() => void>()
@@ -17,6 +19,17 @@ const sameJobs = (left: readonly MappingJob[], right: readonly MappingJob[]): bo
     const other = right[index]
     return job.id === other?.id && job.state === other.state && job.category === other.category
   })
+
+/** Plan the next read. A hidden window waits until it is shown again. */
+const schedule = (): void => {
+  clearTimeout(timer)
+  if (listeners.size > 0 && !document.hidden) {
+    timer = setTimeout(
+      () => void refreshMappingJobs(),
+      snapshot.length > 0 ? ACTIVE_POLL_MS : IDLE_POLL_MS
+    )
+  }
+}
 
 /** Reads the main-process job list now; callers use it right after queueing or cancelling. */
 export const refreshMappingJobs = async (): Promise<void> => {
@@ -43,21 +56,31 @@ export const refreshMappingJobs = async (): Promise<void> => {
     if (again) {
       again = false
       void refreshMappingJobs()
+    } else {
+      schedule()
     }
+  }
+}
+
+const onVisibilityChange = (): void => {
+  if (document.hidden) {
+    clearTimeout(timer)
+  } else {
+    void refreshMappingJobs()
   }
 }
 
 const subscribe = (listener: () => void): (() => void) => {
   listeners.add(listener)
-  if (timer === null) {
+  if (listeners.size === 1) {
+    document.addEventListener('visibilitychange', onVisibilityChange)
     void refreshMappingJobs()
-    timer = setInterval(() => void refreshMappingJobs(), POLL_MS)
   }
   return () => {
     listeners.delete(listener)
-    if (listeners.size === 0 && timer !== null) {
-      clearInterval(timer)
-      timer = null
+    if (listeners.size === 0) {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      clearTimeout(timer)
     }
   }
 }

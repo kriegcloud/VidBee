@@ -141,7 +141,7 @@ const ONE_POST =
 const COOKIES = /AuthRequired|AuthorizationError|HTTP Error 401|\b401 Unauthorized\b|log ?in required|account cookies/i;
 
 const NETWORK =
-  /name (?:or service|\(or service\)) not known|could not resolve host|failed to resolve|temporary failure in name resolution|getaddrinfo failed|\[errno -2\]|giving up after|incompleteread|connection (?:aborted|reset|refused)|network is unreachable|proxyerror|unable to connect to proxy/i;
+  /name (?:or service|\(or service\)) not known|could not resolve host|failed to resolve|temporary failure in name resolution|getaddrinfo failed|\[errno -2\]|giving up after|incompleteread|error reading response|connection (?:aborted|reset|refused)|network is unreachable|proxyerror|unable to connect to proxy|(?:operation|connection to \S+|urlopen error|(?:error|data):) timed out|connect timeout=|curl: \(28\)|winerror 10060/i;
 
 const kindOf = (category: ErrorCategory): FailureKind | null => {
   switch (category) {

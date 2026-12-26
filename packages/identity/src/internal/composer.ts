@@ -1,5 +1,6 @@
 import * as A from "effect/Array";
 import { dual } from "effect/Function";
+import * as HashMap from "effect/HashMap";
 import * as P from "effect/Predicate";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
@@ -8,6 +9,11 @@ import * as Str from "effect/String";
 import { compatibility } from "./compat.generated.js";
 import { registeredPackageNames } from "./roots.generated.js";
 import type { Annotation, Composer, Metadata, PackageIdentity, Preserved } from "../Identity.js";
+
+// Identities are built while modules load, so each lookup must not scan the table.
+const frozenByLogical = HashMap.fromIterable<string, (typeof compatibility)[number]>(
+  A.map(compatibility, (entry) => [entry.logical, entry] as const)
+);
 
 const validChild = (value: string): boolean =>
   P.isString(value) &&
@@ -119,11 +125,10 @@ export const composer: {
   (file: string): (packageName: string) => Composer;
 } = dual(2, (packageName: string, file: string): Composer => {
   requireChild(file);
-  const frozen = (name: string) =>
-    A.findFirst(compatibility, (entry) => entry.logical === locationKey(packageName, file, name));
-  const key = (name: string) => {
-    const entry = frozen(name);
-    return entry._tag === "Some" ? entry.value.value : locationKey(packageName, file, name);
+  const lookup = (name: string) => {
+    const logical = locationKey(packageName, file, name);
+    const previous = HashMap.get(frozenByLogical, logical);
+    return { identity: previous._tag === "Some" ? previous.value.value : logical, previous };
   };
   const annote = <T>(name: string, metadata: Metadata<T>): Annotation<T> => {
     if (!P.isObject(metadata)) throw IdentityInvariantError.make({ message: "Malformed identity metadata." });
@@ -132,8 +137,7 @@ export const composer: {
     }
     if (!P.isString(metadata.description) || metadata.description.length === 0)
       throw IdentityInvariantError.make({ message: "Identity descriptions must be nonempty." });
-    const identity = key(name);
-    const previous = frozen(name);
+    const { identity, previous } = lookup(name);
     const identifier =
       previous._tag === "Some" && previous.value.identifierMode === "preserve-effective"
         ? {}
@@ -161,7 +165,7 @@ export const composer: {
     }
     if (!P.isString(value) || Str.includes("/")(value))
       throw IdentityInvariantError.make({ message: "Identity templates accept one static name." });
-    return key(requireChild(value));
+    return lookup(requireChild(value)).identity;
   }
   tag.create = (child: string) => composer(packageName, `${file}/${requireChild(child)}`);
   tag.annote = annote;

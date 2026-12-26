@@ -75,6 +75,56 @@ export const Portrait = S.String.check(
 export type Portrait = typeof Portrait.Type;
 
 /**
+ * Ask for a smaller copy of a saved picture. Without `make` the answer only says whether one could be made.
+ *
+ * **Example** (Look for a copy without making one)
+ *
+ * ```ts
+ * import { TileRequest } from "./Parties.model.js"
+ * export const lookup = (path: string) => TileRequest.make({ path, width: 480, make: false })
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const TileRequest = S.Struct({
+  path: S.NonEmptyString,
+  width: S.Literals([480, 800]),
+  make: S.Boolean,
+}).pipe($I.annoteSchema("TileRequest", { description: "A saved picture and the width of the gallery copy." }));
+/**
+ * Decoded data for {@link TileRequest}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type TileRequest = typeof TileRequest.Type;
+
+/**
+ * The copy for a gallery tile. A null address means that the original has to be shown.
+ *
+ * **Example** (Decide whether a copy should be made)
+ *
+ * ```ts
+ * import type { TilePicture } from "./Parties.model.js"
+ * export const shouldMake = (picture: TilePicture) => picture.url === null && picture.missing
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const TilePicture = S.Struct({ url: S.NullOr(S.String), missing: S.Boolean }).pipe(
+  $I.annoteSchema("TilePicture", { description: "The address of a gallery copy, or whether one can be made." })
+);
+/**
+ * Decoded data for {@link TilePicture}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type TilePicture = typeof TilePicture.Type;
+
+/**
  * Closed choice used when creating a directory entry.
  *
  * **Example** (Validate the kind selected on the create form)

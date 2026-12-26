@@ -24,3 +24,29 @@ export const APP_PROTOCOL = 'vidbee'
  *
  */
 export const APP_PROTOCOL_SCHEME = `${APP_PROTOCOL}://`
+/** Sent by the main window after it was maximized.
+ * @category utilities
+ * @since 0.0.0
+ *
+ * **Example** (Access the WINDOW_MAXIMIZED_CHANNEL contract)
+ *
+ * ```ts
+ * import { WINDOW_MAXIMIZED_CHANNEL } from './constants.js'
+ * void WINDOW_MAXIMIZED_CHANNEL
+ * ```
+ *
+ */
+export const WINDOW_MAXIMIZED_CHANNEL = 'window-maximized'
+/** Sent by the main window after it returned from the maximized state.
+ * @category utilities
+ * @since 0.0.0
+ *
+ * **Example** (Access the WINDOW_UNMAXIMIZED_CHANNEL contract)
+ *
+ * ```ts
+ * import { WINDOW_UNMAXIMIZED_CHANNEL } from './constants.js'
+ * void WINDOW_UNMAXIMIZED_CHANNEL
+ * ```
+ *
+ */
+export const WINDOW_UNMAXIMIZED_CHANNEL = 'window-unmaximized'

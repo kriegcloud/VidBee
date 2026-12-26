@@ -10,7 +10,7 @@ export async function observe(mutation) {
       timers = [],
       pending = []
     const h = await reactHost(mutation, {
-      'react-i18next': { useTranslation: () => ({ t: (key) => key }) },
+      'react-i18next': { useTranslation: () => ({ i18n: { language: 'en' }, t: (key) => key }) },
       sonner: { toast: { error: (key) => trace.push(['toast', key]) } },
       'form-clock': {
         setTimeout: (fn, ms) => {

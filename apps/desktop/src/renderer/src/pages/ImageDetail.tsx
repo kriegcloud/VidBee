@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui
 import { DesktopChromeContext, useTitleBar } from '@renderer/desktop-chrome'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { DragRegion, NoDrag } from '@vidbee/ui/components/ui/drag-region'
+import { formatDateTime } from '@vidbee/ui/lib/format-date-time'
 import { resolveCreatorProfileGroup } from '@vidbee/ui/lib/saved-social-profile-groups'
 import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
 import { useAtomValue, useSetAtom } from 'jotai'
@@ -17,6 +18,7 @@ import {
   FolderOpen,
   ImageOff,
   Link,
+  Loader2,
   Maximize,
   Minus,
   Plus,
@@ -36,6 +38,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { downloadFailureGuidance } from '../lib/download-error-guidance'
 import {
   compareGroupMembers,
   formatImageByteSize,
@@ -160,6 +163,8 @@ export function ImageDetail() {
 
   const filePath = record?.filePath ?? null
   const src = filePath ? toLocalFileSrc(filePath) : null
+  // Without a path there is nothing to check, so the empty state shows at once.
+  const checkingFile = filePath !== null && fileExists === null
 
   useEffect(() => {
     setLoadFailed(false)
@@ -215,7 +220,7 @@ export function ImageDetail() {
       if (document.querySelector('[role="menu"], [role="dialog"]')) {
         return
       }
-      const action = imageKeyAction(event)
+      const action = imageKeyAction(event, i18n.dir())
       if (!action) {
         return
       }
@@ -248,7 +253,7 @@ export function ImageDetail() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [goBack, goTo, position?.nextId, position?.previousId])
+  }, [goBack, goTo, i18n, position?.nextId, position?.previousId])
 
   const runFileAction = useCallback(
     async (action: (path: string) => Promise<boolean>, failureKey: string) => {
@@ -323,10 +328,14 @@ export function ImageDetail() {
             size="icon"
             variant="ghost"
           >
-            <ChevronLeft className="block size-4" />
+            <ChevronLeft className="block size-4 rtl:rotate-180" />
           </Button>
         </NoDrag>
-        <h1 className="min-w-0 flex-1 truncate font-semibold text-sm leading-none">{title}</h1>
+        <div className="flex min-w-0 flex-1">
+          <h1 className="truncate font-semibold text-sm leading-5" dir="auto">
+            {title}
+          </h1>
+        </div>
         {position && position.total > 1 ? (
           <NoDrag className="flex shrink-0 items-center gap-1">
             <Button
@@ -337,7 +346,7 @@ export function ImageDetail() {
               size="icon"
               variant="ghost"
             >
-              <ChevronLeft className="block size-4" />
+              <ChevronLeft className="block size-4 rtl:rotate-180" />
             </Button>
             <span aria-live="polite" className="text-muted-foreground text-xs tabular-nums">
               {t('imageDetail.position', { index: position.index + 1, total: position.total })}
@@ -350,7 +359,7 @@ export function ImageDetail() {
               size="icon"
               variant="ghost"
             >
-              <ChevronRight className="block size-4" />
+              <ChevronRight className="block size-4 rtl:rotate-180" />
             </Button>
           </NoDrag>
         ) : null}
@@ -382,7 +391,7 @@ export function ImageDetail() {
       ? {
           key: 'downloaded',
           label: t('imageDetail.downloaded'),
-          value: new Date(downloadedAt).toLocaleString(i18n.language)
+          value: formatDateTime(downloadedAt, i18n.language)
         }
       : null,
     filePath
@@ -409,8 +418,14 @@ export function ImageDetail() {
         : loadFailed
           ? t('imageDetail.loadFailed')
           : null
-      : (record.error ?? t('imageDetail.notDownloaded'))
+      : record.status === 'error'
+        ? t(downloadFailureGuidance(record))
+        : t('imageDetail.notDownloaded')
     : t('imageDetail.notFound')
+
+  const shortcuts = t(
+    position && position.total > 1 ? 'imageDetail.shortcuts' : 'imageDetail.shortcutsSingle'
+  )
 
   const actions: {
     key: string
@@ -498,11 +513,23 @@ export function ImageDetail() {
               />
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-muted-foreground">
-                <ImageOff aria-hidden className="size-10" />
+                {checkingFile ? (
+                  <Loader2 aria-hidden className="size-6 animate-spin" />
+                ) : (
+                  <ImageOff aria-hidden className="size-10" />
+                )}
                 {emptyMessage ? (
                   <p className="max-w-md break-words text-sm" role="status">
                     {emptyMessage}
                   </p>
+                ) : null}
+                {record?.status === 'error' && record.error ? (
+                  <details className="max-w-md text-xs">
+                    <summary className="cursor-pointer">{t('download.technicalDetails')}</summary>
+                    <p className="mt-1 select-text break-words font-mono text-[11px]" dir="auto">
+                      {record.error}
+                    </p>
+                  </details>
                 ) : null}
               </div>
             )}
@@ -544,13 +571,13 @@ export function ImageDetail() {
               <Scan />
             </ViewerButton>
             <p className="sr-only" id={shortcutsId}>
-              {t('imageDetail.shortcuts')}
+              {shortcuts}
             </p>
           </div>
         </section>
         <aside
           aria-label={t('imageDetail.details')}
-          className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-border/60 border-l p-4"
+          className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-border/60 border-s p-4"
         >
           <div className="grid grid-cols-1 gap-1.5">
             {actions.map((action) => (
@@ -578,13 +605,15 @@ export function ImageDetail() {
               {rows.map((row) => (
                 <div className="min-w-0" key={row.key}>
                   <dt className="text-muted-foreground text-xs">{row.label}</dt>
-                  <dd className="min-w-0">{row.value}</dd>
+                  <dd className="min-w-0">
+                    <bdi>{row.value}</bdi>
+                  </dd>
                 </div>
               ))}
             </dl>
           </section>
           <p aria-hidden className="text-muted-foreground text-xs">
-            {t('imageDetail.shortcuts')}
+            {shortcuts}
           </p>
         </aside>
       </div>

@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next'
 import type {
   FailureCode,
   LibraryQuery,
+  Party,
   Status,
   Summary,
   Tile
@@ -58,6 +59,8 @@ import { PartyPortrait } from './parties/PartyPortrait'
 import {
   failureCode,
   fileName,
+  type LoadedPages,
+  type PartyAnswers,
   usePartyPages,
   usePartyQuery,
   usePartyRetained,
@@ -89,6 +92,11 @@ const verdicts = ['unjudged', 'appears', 'absent'] as const
 type View = (typeof views)[number]
 type Verdict = (typeof verdicts)[number]
 type IndexState = ReturnType<typeof usePartyStatus>
+
+// What the directory and the last parties showed. Going back shows it again while it reloads.
+const keptDirectory: PartyAnswers<LoadedPages<Summary>> = MutableHashMap.empty()
+const keptParties: PartyAnswers<Party> = MutableHashMap.empty()
+const keptMedia: PartyAnswers<LoadedPages<Tile>> = MutableHashMap.empty()
 
 // When the pane widens, the disclosure disappears and its controls take its place.
 function focusRevealedControl(event: FocusEvent<HTMLButtonElement>) {
@@ -277,8 +285,13 @@ function Directory({
   const search = usePartySearch(typed)
   const searchField = useRef<HTMLInputElement>(null)
   const [creating, setCreating] = useState(false)
-  const found = usePartyPages(search, index.revision, async (cursor) =>
-    (await partyClient())['Parties.Find']({ search, ...(cursor ? { cursor } : {}), limit: 48 })
+  const found = usePartyPages(
+    search,
+    index.revision,
+    async (cursor) =>
+      (await partyClient())['Parties.Find']({ search, ...(cursor ? { cursor } : {}), limit: 48 }),
+    true,
+    keptDirectory
   )
   const rows = usePartyRetained(found, '')
   const waiting = rows.held || typed !== search
@@ -346,7 +359,11 @@ function Directory({
           <span>{t('parties.files')}</span>
         </div>
       )}
-      <ul aria-busy={waiting && !rows.error} className="party-directory" inert={waiting}>
+      <ul
+        aria-busy={(waiting || rows.stale) && !rows.error}
+        className={waiting || rows.error ? 'party-directory' : 'party-directory party-kept'}
+        inert={waiting || rows.stale}
+      >
         {rows.data?.rows.map((party) => (
           <li key={party.id}>
             <Link
@@ -548,8 +565,12 @@ function PartyDetail({
     }
   }, [requested, navigate, partyId, link])
 
-  const party = usePartyQuery(partyId, index.revision, async () =>
-    (await partyClient())['Parties.Get']({ partyId })
+  const party = usePartyQuery(
+    partyId,
+    index.revision,
+    async () => (await partyClient())['Parties.Get']({ partyId }),
+    true,
+    keptParties
   )
   const profiles = usePartyPages(partyId, index.revision, async (cursor) =>
     (await partyClient())['Parties.Profiles']({ partyId, ...(cursor ? { cursor } : {}), limit: 48 })
@@ -614,7 +635,8 @@ function PartyDetail({
         limit: 48
       })
     },
-    view !== 'mapped'
+    view !== 'mapped',
+    keptMedia
   )
   const media = usePartyRetained(library, JSON.stringify([partyId, view]))
   const waiting = media.held || (view === 'library' && typed !== search)
@@ -646,7 +668,7 @@ function PartyDetail({
     view === 'appearances'
   )
   // Rows of the previous filter stay visible. Only the answer to this filter can be acted on.
-  const tiles = waiting ? undefined : media.data?.rows
+  const tiles = waiting || media.stale ? undefined : media.data?.rows
   const current =
     selected &&
     (tiles?.find((item) => item.id === selected.id && item.version >= selected.version) ?? selected)
@@ -951,7 +973,13 @@ function PartyDetail({
   const handleAccountsOpen = (open: boolean) => {
     setAccountsOpen(open)
     if (!open && link) {
-      void navigate({ to: '/parties/$partyId', params: { partyId }, search: {}, replace: true })
+      void navigate({
+        to: '/parties/$partyId',
+        params: { partyId },
+        search: {},
+        replace: true,
+        resetScroll: false
+      })
     }
   }
   const folders = usePartyFolders(partyId, index.revision, index.status?.folders ?? 0)
@@ -1481,8 +1509,9 @@ function PartyDetail({
                 </EmptyPartyView>
               )}
               <PartyGallery
-                busy={waiting && !media.error}
+                busy={(waiting || media.stale) && !media.error}
                 items={media.data?.rows}
+                kept={!(waiting || media.error)}
                 onOpen={openTile}
                 selection={
                   view === 'library'
@@ -1497,7 +1526,7 @@ function PartyDetail({
                     : undefined
                 }
                 shown={shown?.id}
-                stale={waiting}
+                stale={waiting || media.stale}
               >
                 <PartyPageFooter
                   loading={media.loading}

@@ -12,6 +12,10 @@ import { useTranscriptConversation } from '@renderer/composition/TranscriptConve
 import { transcriptWidgetPorts } from '@renderer/composition/TranscriptWidgets'
 import { DesktopChromeContext, useTitleBar } from '@renderer/desktop-chrome'
 import { useCachedThumbnail } from '@renderer/hooks/use-cached-thumbnail'
+import { useDownloadRecord } from '@renderer/hooks/use-playback-source'
+import i18n from '@renderer/i18n'
+import { ipcServices } from '@renderer/lib/ipc'
+import { queueFileCheck } from '@renderer/lib/media-requests'
 import { plainTranslate } from '@renderer/lib/plain-translate'
 import { buildTranscriptPlaybackInput } from '@renderer/lib/transcript-playback-source'
 import { transcriptTabSearch } from '@renderer/lib/transcript-tab-search'
@@ -39,8 +43,8 @@ import {
   downloadPlatformDisplayLabel,
   resolveDownloadPlatform
 } from '@vidbee/ui/lib/download-platform'
-import { useAtomValue, useSetAtom } from 'jotai'
-import { useCallback, useContext, useMemo } from 'react'
+import { atom, useAtomValue, useSetAtom, useStore } from 'jotai'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { shareCardSourceByline } from '../../../compatibility/shared/types/share-card'
 import {
   getCodecLabel,
@@ -53,7 +57,7 @@ import { canLinkToParty } from '../pages/parties/PartyShortcuts.model'
 import { TranscriptPage } from '../pages/Transcript'
 import type { TranscriptInfoFields } from '../pages/TranscriptInfo.model'
 import type { TranscriptRouteProps } from '../pages/TranscriptRoute.props'
-import { type DownloadRecord, downloadRecordsAtom } from '../store/downloads'
+import type { DownloadRecord } from '../store/downloads'
 import {
   transcriptViewportPorts,
   useTranscriptActions,
@@ -86,6 +90,7 @@ function useTranscriptRouteNavigation() {
     (tab: string, threadId: string | null) => {
       void navigate({
         replace: true,
+        resetScroll: false,
         state: true,
         search: transcriptTabSearch(tab, threadId),
         to: '/downloads/$downloadId/transcript'
@@ -119,9 +124,29 @@ function useTranscriptDocumentWrites() {
   return { upsert, useTitleBar, hasTitleBar: chrome != null }
 }
 
-function useTranscriptRoutePlayback() {
+const playbackDurationAtom = atom((get) => get(playbackClockAtom).duration)
+
+const useTranscriptRoutePlayback: TranscriptRouteProps['usePlayback'] = (downloadId) => {
   const session = useAtomValue(playbackSessionAtom)
-  const clock = useAtomValue(playbackClockAtom)
+  const duration = useAtomValue(playbackDurationAtom)
+  const store = useStore()
+  const time = useMemo(
+    () => ({
+      read: () =>
+        store.get(playbackSessionAtom)?.downloadId === downloadId
+          ? Math.round(store.get(playbackClockAtom).currentTime * 1000)
+          : 0,
+      subscribe: (listener: () => void) => {
+        const stopSession = store.sub(playbackSessionAtom, listener)
+        const stopClock = store.sub(playbackClockAtom, listener)
+        return () => {
+          stopSession()
+          stopClock()
+        }
+      }
+    }),
+    [downloadId, store]
+  )
   const controls = useAtomValue(playbackControlsAtom)
   const ensureSession = useSetAtom(ensurePlaybackSessionAtom)
   const takeSession = useSetAtom(takePlaybackSessionAtom)
@@ -130,7 +155,8 @@ function useTranscriptRoutePlayback() {
   const seedCues = useSetAtom(seedPlaybackCuesAtom)
   return {
     session,
-    clock,
+    duration,
+    time,
     controls,
     ensureSession,
     takeSession,
@@ -191,21 +217,13 @@ const downloadFieldsForInfo = (
         : null,
     tags: download.tags && download.tags.length > 0 ? download.tags.join(', ') : null,
     videoCodec: format?.vcodec && format.vcodec !== 'none' ? format.vcodec : null,
-    views: download.viewCount == null ? null : download.viewCount.toLocaleString(),
+    views: download.viewCount == null ? null : download.viewCount.toLocaleString(i18n.language),
     width: format?.width && !quality ? `${format.width}px` : null
   }
 }
 
 const useTranscriptDownload: TranscriptRouteProps['useDownload'] = (downloadId) => {
-  const records = useAtomValue(downloadRecordsAtom)
-  const download = useMemo(() => {
-    for (const record of records.values()) {
-      if (record.id === downloadId) {
-        return record
-      }
-    }
-    return null
-  }, [downloadId, records])
+  const download = useDownloadRecord(downloadId)
 
   return useMemo(
     () => ({
@@ -246,6 +264,39 @@ const useTranscriptDownload: TranscriptRouteProps['useDownload'] = (downloadId) 
   )
 }
 
+/** Look for the file again whenever the window gets the focus, as it may be back by then. */
+const useFileMissing: TranscriptRouteProps['useFileMissing'] = (filePath) => {
+  // The path a check found nothing at, so the answer never applies to another file.
+  const [missingPath, setMissingPath] = useState<string | null>(null)
+  useEffect(() => {
+    if (!filePath) {
+      return
+    }
+    let active = true
+    const check = async (): Promise<void> => {
+      try {
+        const exists = await queueFileCheck(
+          () => ipcServices.fs.fileExists(filePath),
+          () => active
+        )
+        if (active) {
+          setMissingPath(exists === false ? filePath : null)
+        }
+      } catch {
+        // A failed check says nothing about the file.
+      }
+    }
+    const recheck = () => void check()
+    recheck()
+    window.addEventListener('focus', recheck)
+    return () => {
+      active = false
+      window.removeEventListener('focus', recheck)
+    }
+  }, [filePath])
+  return !filePath || missingPath === filePath
+}
+
 const sidePanelPorts = {
   CaptionsPane: TranscriptCaptionsPane,
   useConversation: useTranscriptConversation
@@ -256,15 +307,8 @@ const sidePanelPorts = {
  * transcribe and opens the image detail instead.
  */
 const useIsSingleImage = (downloadId: string): boolean => {
-  const records = useAtomValue(downloadRecordsAtom)
-  return useMemo(() => {
-    for (const record of records.values()) {
-      if (record.id === downloadId) {
-        return opensImageDetail(record)
-      }
-    }
-    return false
-  }, [downloadId, records])
+  const record = useDownloadRecord(downloadId)
+  return record !== null && opensImageDetail(record)
 }
 
 /** Supply the existing playback and conversation views at the transcript route boundary. */
@@ -292,6 +336,7 @@ export function TranscriptRoute() {
       useActions={useTranscriptActions}
       useDocumentWrites={useTranscriptDocumentWrites}
       useDownload={useTranscriptDownload}
+      useFileMissing={useFileMissing}
       useNavigation={useTranscriptRouteNavigation}
       usePlayback={useTranscriptRoutePlayback}
       useRefresh={useTranscriptRefresh}

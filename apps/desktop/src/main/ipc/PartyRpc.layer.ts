@@ -25,6 +25,7 @@ export const partyHandlers = PartyRpcs.toLayer(
     "Parties.ScanHealth": (input, { client }) => op.ScanHealth(input, client.id),
     "Parties.Faces": (input) => withPartyHost((host) => host.faces(input)),
     "Parties.FaceMedia": (input) => withPartyHost((host) => host.faceMedia(input.id)),
+    "Parties.TilePicture": (input) => withPartyHost((host) => host.tilePicture(input)),
     "Parties.PreviewRecovery": (input, { client }) => op.PreviewRecovery(input, client.id),
     "Parties.ApplyRecovery": (input, { client }) => op.ApplyRecovery(input, client.id),
     "Parties.PreviewDownloads": (input, { client }) => op.PreviewDownloads(input, client.id),
