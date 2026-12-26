@@ -15,8 +15,7 @@ import {
   BrowserWindow,
   type BrowserWindowConstructorOptions,
   ipcMain,
-  protocol,
-  shell
+  protocol
 } from 'electron'
 import appIcon from '../../build/icon.png?asset'
 import {
@@ -76,6 +75,7 @@ import {
   subscribeTranscriptBroadcasts
 } from './lib/transcript-host'
 import { startVideoLibraryFiles } from './lib/video-library-host'
+import { openWindowLink } from './lib/window-links'
 import { getMainWindowState, rememberMainWindowState } from './lib/window-state'
 import { initializeYtDlpKernelService, stopYtDlpKernelService } from './lib/ytdlp-kernel-host'
 import { startExtensionApiServer, stopExtensionApiServer } from './local-api'
@@ -654,7 +654,7 @@ export function createWindow(): void {
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    openWindowLink(details.url)
     return { action: 'deny' }
   })
 

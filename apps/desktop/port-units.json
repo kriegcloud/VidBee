@@ -1520,6 +1520,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/window-links.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/window-state.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
