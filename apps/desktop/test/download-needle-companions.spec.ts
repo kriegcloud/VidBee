@@ -516,5 +516,7 @@ it.effect('download events match under StrictMode', () =>
     } finally {
       Date.now = now
     }
-  })
+  }),
+  // The first import compiles the renderer, which can take over 5 s on a busy machine.
+  { timeout: 20_000 }
 )
