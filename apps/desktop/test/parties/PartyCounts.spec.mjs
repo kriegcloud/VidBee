@@ -991,3 +991,59 @@ it.live('a second scan of the same maps writes no post, member or account', () =
     expect(yield* db.number("SELECT expected n FROM mapped_post WHERE post='1'")).toBe(3)
   })
 )
+
+it.live('a scan looks again only at files whose record differs from what it saw', () =>
+  Effect.gen(function* () {
+    const { app, db, files, party, save, scan } = yield* fixture()
+    const one = x('quartz_demo')
+    yield* party('Quartz', one)
+    const [kept, marked, away, gone, back] = [
+      yield* save('kept.jpg', [{ profile: one }]),
+      yield* save('marked.jpg', [{ profile: one }]),
+      yield* save('away.jpg', [{ profile: one }]),
+      yield* save('gone.jpg', [{ profile: one }]),
+      yield* save('back.jpg', [{ profile: one }])
+    ]
+    yield* scan()
+    yield* app.evidence.probeState(marked, 'unavailable')
+    yield* app.evidence.replace(back, null)
+    rmSync(gone.path)
+    let looks = []
+    const probe = (path) =>
+      Effect.gen(function* () {
+        looks.push(path)
+        if (path === away.path) {
+          return { state: 'unavailable' }
+        }
+        const stamp = yield* files.inspect(path)
+        return stamp === null ? { state: 'missing' } : { state: 'present', stamp }
+      })
+    const services = makePartyServices({
+      db,
+      storage: undefined,
+      files: { ...files, probe },
+      liveTask: () => false
+    })
+    yield* scan({ services, files: { ...files, probe } })
+    const count = ({ path }) => looks.filter((look) => look === path).length
+    const all = [kept, marked, away, gone, back]
+    expect(all.map(count)).toEqual([1, 2, 2, 2, 2])
+    looks = []
+    yield* scan({ services, files: { ...files, probe } })
+    expect(all.map(count)).toEqual([1, 1, 1, 1, 1])
+    const Held = S.Struct({ path: S.String, available: S.Int })
+    const held = yield* db.rows(Held, 'SELECT path,available FROM occurrence WHERE current=1')
+    expect(held.filter(({ available }) => available === 0)).toEqual([
+      { path: gone.path, available: 0 }
+    ])
+    const states = S.Struct({ path: S.String, state: S.String })
+    expect(
+      yield* db.rows(
+        states,
+        'SELECT o.path,h.state FROM health_probe h JOIN occurrence o ON o.id=h.occurrence_id'
+      )
+    ).toEqual([{ path: away.path, state: 'unavailable' }])
+    // A drive that is away leaves the scan incomplete.
+    expect((yield* db.metadata).partial).toBe(1)
+  })
+)

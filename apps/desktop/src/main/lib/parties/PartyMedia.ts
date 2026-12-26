@@ -25,6 +25,34 @@ export interface PartyFiles {
 }
 
 /**
+ * Look for a file at its path. Only a file port with a probe can tell a missing file from an absent drive.
+ *
+ * **Example** (Look for one saved file)
+ *
+ * ```ts
+ * import { findFile } from "./PartyMedia.js"
+ * import type { PartyFiles } from "./PartyMedia.js"
+ * export const look = (files: PartyFiles) => findFile({ files, path: "/media/recap.mp4", stamp: "1:2:3:4:5:6" })
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
+export const findFile = ({
+  files,
+  path,
+  stamp,
+}: {
+  readonly files: PartyFiles;
+  readonly path: string;
+  readonly stamp: string;
+}): ReturnType<NonNullable<PartyFiles["probe"]>> =>
+  files.probe?.(path, stamp) ??
+  Effect.map(files.inspect(path), (found) =>
+    found === null ? { state: "missing" } : { state: "present", stamp: found }
+  );
+
+/**
  * Check an indexed version without treating an inaccessible volume as a deleted file. A new drive number alone is
  * saved first, so the returned file and stamp agree whenever the file itself did not change.
  *
@@ -47,14 +75,7 @@ export const probePartyLocation = Effect.fnUntraced(function* ({
   readonly files: PartyFiles;
   readonly file: CheckedLocation;
 }) {
-  const found = yield* files.probe?.(file.path, file.stamp) ??
-    files
-      .inspect(file.path)
-      .pipe(
-        Effect.map((stamp) =>
-          stamp === null ? ({ state: "missing" } as const) : ({ state: "present", stamp } as const)
-        )
-      );
+  const found = yield* findFile({ files, path: file.path, stamp: file.stamp });
   if (found.state !== "present" || found.stamp === file.stamp) return { ...found, file };
   yield* evidence.renumber([{ path: file.path, stamp: file.stamp, found: found.stamp }]);
   const current = yield* evidence.current(file.id);
