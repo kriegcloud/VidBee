@@ -593,6 +593,47 @@ describe('party folders', () => {
       expect(route({}).customDownloadPath).toBeUndefined()
     }))
 
+  it('parks a retired folder without moving its files or lending it to a recycled name', () =>
+    setup(async ({ root, db, folder, folders, set, save, where, tasks, route, general }) => {
+      const own = join(folder, 'own')
+      await set(folder)
+      await save('post', join(general, 'post.jpg'))
+      await set(own, { accountId: 'a', moveExisting: true })
+      const path = await where('post')
+      const exact = assetKey(tasks.post.input)
+      expect(routes(root)[exact]).toBe(own)
+      const standing = async (value) => {
+        await run(db.exec("UPDATE account SET standing=? WHERE id='a'", value))
+        await run(folders.refresh(db))
+      }
+      await standing('historical')
+      expect(route({}).customDownloadPath).toBeUndefined()
+      expect(profileDestination(root, url)).toBeUndefined()
+      const changed = await set(join(root, 'archive'), { moveExisting: true })
+      expect(changed.folders.accounts).toEqual([])
+      expect(await where('post')).toBe(path)
+      expect(routes(root)[exact]).toBe(own)
+      await standing('live')
+      expect(profileDestination(root, url)).toBe(own)
+      // A refresh can also see retirement and the new claim together.
+      await run(db.exec("UPDATE account SET standing='historical' WHERE id='a'"))
+      await run(db.exec("INSERT INTO party VALUES ('q','Other','person','other')"))
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('b','instagram','northline',?)",
+          url
+        )
+      )
+      await run(db.exec("INSERT INTO claim VALUES ('b','q')"))
+      await run(folders.refresh(db))
+      expect(profileDestination(root, url)).toBeUndefined()
+      const other = join(root, 'other')
+      await set(other, { partyId: 'q', accountId: 'b' })
+      await run(folders.refresh(db))
+      expect(profileDestination(root, url)).toBe(other)
+      expect(routes(root)[exact]).toBe(own)
+    }))
+
   it('routes a subscription and an entry of a linked channel, but no stranger', () =>
     setup(async ({ root, db, general, folder, set }) => {
       const channel = 'https://www.youtube.com/@northline'

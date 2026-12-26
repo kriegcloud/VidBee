@@ -49,6 +49,8 @@ export const accountKey = (site: string, handle: string) =>
  * members, so it ends when the accounts are separated.
  */
 export const sharedKey = (key: string) => `shared:${key}`
+/** The account row that chose a direct route, even when its handle is later reused. */
+export const routeOwnerKey = (key: string) => `owner:${key}`
 /** The own folder of an account, also when it was saved under another of its names. */
 export const accountFolder = (saved: Routes, site: string, handle: string): string | undefined => {
   const key = accountKey(site, handle)
@@ -880,9 +882,16 @@ export const leaveFolder = Effect.fnUntraced(function* (
   const former = keys.flatMap((key) => before[key] ?? before[sharedKey(key)] ?? [])
   const rows = keys.length
     ? yield* db.rows(
-        S.Struct({ id: S.String, ...Handle.fields, present: S.Int, common: S.Int }),
-        `SELECT c.account_id id,a.site,a.handle,a.canonical IS NULL present,${commonName} common
-          FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id WHERE c.party_id=?`,
+        S.Struct({
+          id: S.String,
+          rowId: S.String,
+          ...Handle.fields,
+          present: S.Int,
+          common: S.Int
+        }),
+        `SELECT c.account_id id,a.id rowId,a.site,a.handle,a.canonical IS NULL present,${commonName} common
+          FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
+          WHERE c.party_id=? AND a.standing='live'`,
         partyId
       )
     : []
@@ -939,12 +948,24 @@ export const leaveFolder = Effect.fnUntraced(function* (
       }
     }
   }
-  const changed = HashSet.fromIterable([...following, ...ending])
+  const owners = names
+    .filter(({ key }) => keys.includes(key))
+    .map(({ key, rowId }) => [routeOwnerKey(key), rowId])
+  const changed = HashSet.fromIterable([
+    ...following,
+    ...ending,
+    ...keys.map(routeOwnerKey),
+    ...ending.map(routeOwnerKey)
+  ])
   return (saved: Routes): Routes => {
     const rest = without(saved, (key) => HashSet.has(changed, key))
     return next === null
       ? rest
-      : { ...rest, ...Object.fromEntries(following.map((key) => [key, next])) }
+      : {
+          ...rest,
+          ...Object.fromEntries(owners),
+          ...Object.fromEntries(following.map((key) => [key, next]))
+        }
   }
 })
 
