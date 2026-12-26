@@ -171,6 +171,9 @@ type Secrets = readonly (readonly [pattern: RegExp, print: (match: RegExpExecArr
 
 /** The sign-ins of addresses. With `remove` a sign-in goes without a trace, so that the address stays usable. */
 const signIns = (remove: boolean): Secrets => [
+  // A password with a double quote, which ends an address for the next rule. Data like `"http://a:1","b":"c@d"` has a
+  // comma or a colon before its "@".
+  [/(:\/\/+)[^\s"/?#@:]*:[^\s"/?#@]*(?:"[^\s",:{}[\]]*)+@/g, ([, separator]) => `${separator}${REDACTED}@`],
   // Addresses, also those inside another address. A program can print a mistyped one with one slash or three.
   [
     /((?<=\b(?:https?|ftp|socks(?:4a?|5h?)?)):\/+|:\/\/+)((?:(?!:\/\/|\bhttps?:\/)[^\s"])+)/gi,
@@ -186,7 +189,7 @@ const signIns = (remove: boolean): Secrets => [
   ],
 ];
 const SIGN_INS = signIns(true);
-const SECRETS: Secrets = [
+const MARKED_SIGN_INS: Secrets = [
   ...signIns(false),
   // The part of "user:password" that a library reads as the host or the port
   [
@@ -199,6 +202,9 @@ const SECRETS: Secrets = [
   [/(cast to integer value as |nonnumeric port: )(?:'[^'\r\n]*'|"[^"\r\n]*")/g, ([, text]) => `${text}'${REDACTED}'`],
   // yt-dlp makes the ID of a plain address from its last part, which can be the user name and password
   [/(\[generic\] |\[info\] (?=\S+: Downloading ))[^\s@]\S*@/g, ([, tag]) => `${tag}${REDACTED}@`],
+];
+const SECRETS: Secrets = [
+  ...MARKED_SIGN_INS,
   // Authorization / cookie / api key headers
   [/(authorization|cookie|x-api-key|x-auth-token):\s*[^\r\n]+/gi, hideValue],
   // Inline cookies/tokens that yt-dlp may print as flags
@@ -305,6 +311,27 @@ export function sanitizeOutput(s: string): string {
  */
 export function removeSignIns(text: string): string {
   return rewrite(text, SIGN_INS);
+}
+
+/**
+ * Print `<redacted>` in place of each sign-in in a text, also where a download
+ * tool prints a part of it without its address. Use it for a reader who may
+ * know that there is a sign-in. Everything else stays as it is.
+ *
+ * **Example** (Mark the sign-in of a proxy)
+ *
+ * ```ts
+ * import { hideSignIns } from "@vidbee/task-queue/classifier"
+ *
+ * console.log(hideSignIns("yt-dlp --proxy http://user:password@proxy.example:8080"))
+ * // "yt-dlp --proxy http://<redacted>@proxy.example:8080"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export function hideSignIns(text: string): string {
+  return rewrite(text, MARKED_SIGN_INS);
 }
 
 export const takeStderrTail: { (s: string, bytes?: number): string; (bytes?: number): (s: string) => string } = dual(

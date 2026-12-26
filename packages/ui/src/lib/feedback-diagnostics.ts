@@ -1,4 +1,4 @@
-import { removeSignIns } from '@vidbee/task-queue/classifier'
+import { hideSignIns } from '@vidbee/task-queue/classifier'
 
 export interface FeedbackAppInfo {
   appVersion?: string | null
@@ -55,22 +55,23 @@ const MAILTO_PREFIX = `mailto:${FEEDBACK_EMAIL}?subject=VidBeep%20feedback&body=
 const MAX_MAILTO_LENGTH = 1900
 const SENSITIVE_QUERY_KEY =
   /token|password|secret|signature|credential|api.?key|authorization|cookie|session|^(?:sig|key|jwt|auth)$/i
-/** An address with a user name or a password in front of its host. */
-const SIGN_IN = /^\w+:\/\/[^/?#]*@/
-/**
- * yt-dlp also takes a proxy without a scheme, whose sign-in no address rule would find. Its debug log repeats the
- * proxy as an item of a list and in its proxy map.
- */
-const PROXY_SIGN_IN =
-  /(--proxy(?:=|\s+|["'],\s*)["']?|(?<=\bProxy map: \{[^\r\n]*)["'])(?!\w+:\/\/)[^\s"']*@/gi
+/** A value in quotes, as a command or a Python list prints it. A log can be cut before the closing quote. */
+const QUOTED = String.raw`"(?:\\.|[^"\\\r\n])*"?|'(?:\\.|[^'\\\r\n])*'?`
+/** The value after "--proxy", in a command or in the list of arguments that yt-dlp prints. */
+const PROXY_ARGUMENT = new RegExp(String.raw`(--proxy(?:=|\s+|["'],\s*))(${QUOTED}|\S+)`, 'gi')
+/** The debug log of yt-dlp repeats the proxy for each kind of address. */
+const PROXY_MAP = /\bProxy map: \{[^\r\n]*/gi
 
-/** Hide the sign-in and the sensitive query values of one address. */
-function redactAddress(rawUrl: string): string {
-  // This rule also finds a password with an unescaped "/", "?" or "#", and one in an address that URL refuses.
-  let address = removeSignIns(rawUrl).replaceAll('<redacted>', 'REDACTED')
-  if (SIGN_IN.test(rawUrl) && !SIGN_IN.test(address)) {
-    address = address.replace('://', '://REDACTED@')
-  }
+/**
+ * Hide the sign-in of a proxy, which is everything up to the last "@".
+ *
+ * A proxy can have no scheme and its password can hold a quote, so no rule for addresses would find it.
+ */
+const hideProxySignIn = (proxy: string): string =>
+  proxy.replace(/^(["']?(?:\w+:\/\/)?).*@/, '$1REDACTED@')
+
+/** Hide the sensitive query values of one address. */
+function redactQuery(address: string): string {
   try {
     const url = new URL(address)
     for (const key of [...url.searchParams.keys()]) {
@@ -86,8 +87,12 @@ function redactAddress(rawUrl: string): string {
 
 /** Remove credentials from diagnostic text while retaining useful error and command context. */
 export function redactFeedbackText(value: string): string {
-  return value
-    .replace(/\b(?:https?|ftps?|socks(?:4a?|5h?)?):\/\/[^\s<>"'`]+/gi, redactAddress)
+  const withoutProxies = value
+    .replace(PROXY_ARGUMENT, (_, option: string, proxy: string) => option + hideProxySignIn(proxy))
+    .replace(PROXY_MAP, (map) => map.replace(new RegExp(QUOTED, 'g'), hideProxySignIn))
+  return hideSignIns(withoutProxies)
+    .replaceAll('<redacted>', 'REDACTED')
+    .replace(/\b(?:https?|ftps?|socks(?:4a?|5h?)?):\/\/[^\s<>"'`]+/gi, redactQuery)
     .replace(
       /((?:proxy-authorization|authorization|set-cookie|cookie)\s*:\s*)[^\r\n]+/gi,
       '$1[REDACTED]'
@@ -96,7 +101,6 @@ export function redactFeedbackText(value: string): string {
       /(--(?:username|password|video-password|ap-username|ap-password)(?:=|\s+))(?:"[^"]*"|'[^']*'|\S+)/gi,
       '$1[REDACTED]'
     )
-    .replace(PROXY_SIGN_IN, '$1REDACTED@')
     .replace(/(\/Users\/|\/home\/|[A-Z]:\\Users\\)[^/\\\s]+/gi, '$1[USER]')
 }
 
