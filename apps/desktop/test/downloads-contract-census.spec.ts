@@ -1301,6 +1301,16 @@ const shiftRowAtomsSite = shiftSite([
   [downloadItemSite, 1, 99_999, 15],
   [`${rendererRoot}hooks/use-extension-cookie-connection.ts`, 1, 99_999, -11],
 ]);
+// 2026-12-26 (runtime-performance): the layout, icon menu, chat and subscriptions page render less often.
+// The existing calls did not change.
+const shiftRenderCostSite = shiftSite([
+  [layoutSite, 47, 57, -1],
+  [layoutSite, 73, 269, -1],
+  [layoutSite, 276, 99_999, -6],
+  [pageSite, 285, 99_999, 7],
+  [`${rendererRoot}hooks/use-app-icon-playback-menu.ts`, 65, 99_999, -6],
+  [`${rendererRoot}components/transcript/AgentChatMessageView.tsx`, 46, 259, 2],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1743,15 +1753,17 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               ),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftRowAtomsSite(
-                    shiftNoticeUpdatesSite(
-                      shiftAccountToolsSite(
-                        shiftDownloadSite(
-                          shiftSharedQueueSite(
-                            shiftPartyLinkSite(
-                              shiftGroupSelectionSite(
-                                shiftThumbnailSite(
-                                  shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                  shiftRenderCostSite(
+                    shiftRowAtomsSite(
+                      shiftNoticeUpdatesSite(
+                        shiftAccountToolsSite(
+                          shiftDownloadSite(
+                            shiftSharedQueueSite(
+                              shiftPartyLinkSite(
+                                shiftGroupSelectionSite(
+                                  shiftThumbnailSite(
+                                    shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                                  )
                                 )
                               )
                             )

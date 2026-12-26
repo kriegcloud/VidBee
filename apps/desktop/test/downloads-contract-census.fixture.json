@@ -501,7 +501,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/app-layout.tsx",
-          "line": 356,
+          "line": 362,
           "kind": "subscribe"
         },
         {
@@ -1817,7 +1817,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/app-layout.tsx",
-          "line": 84,
+          "line": 85,
           "kind": "invoke"
         },
         {
@@ -2236,7 +2236,7 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/pages/Subscriptions.tsx",
-          "line": 567,
+          "line": 560,
           "kind": "invoke"
         },
         {
@@ -2720,7 +2720,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/hooks/use-app-icon-playback-menu.ts",
-          "line": 79,
+          "line": 85,
           "kind": "invoke"
         },
         {
@@ -2764,7 +2764,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/hooks/use-app-icon-playback-menu.ts",
-          "line": 167,
+          "line": 173,
           "kind": "subscribe"
         }
       ],
@@ -3102,17 +3102,17 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/components/transcript/AgentChatMessageView.tsx",
-          "line": 136,
+          "line": 134,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/components/transcript/TranscriptExportDialog.tsx",
-          "line": 191,
+          "line": 183,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/components/transcript/TranscriptExportDialog.tsx",
-          "line": 237,
+          "line": 229,
           "kind": "invoke"
         },
         {
@@ -3382,12 +3382,12 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/pages/Subscriptions.tsx",
-          "line": 387,
+          "line": 380,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/pages/Subscriptions.tsx",
-          "line": 626,
+          "line": 619,
           "kind": "invoke"
         }
       ],
@@ -3470,12 +3470,12 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/components/transcript/AgentChatMessageView.tsx",
-          "line": 146,
+          "line": 144,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/components/transcript/TranscriptExportDialog.tsx",
-          "line": 179,
+          "line": 171,
           "kind": "invoke"
         },
         {
@@ -3519,7 +3519,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/transcript/AgentChatMessageView.tsx",
-          "line": 166,
+          "line": 164,
           "kind": "invoke"
         },
         {
