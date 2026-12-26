@@ -122,20 +122,32 @@ it('decides the profile of a group once per record array, and only when all agre
   expect(groupPartyProfile([])).toBeUndefined()
 })
 
-it('formats a row date in the language of the app, with one shared formatter', () => {
+it('formats dates in the language of the app, with one shared formatter', () => {
   const date = new Date(2026, 1, 3, 14, 5)
-  const options = { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }
-  const make = vi.spyOn(Intl, 'DateTimeFormat')
-  expect(formatRowDate(date, 'en')).toBe(formatDateTime(date.getTime(), 'en', options))
-  make.mockClear()
-  formatRowDate(date, 'en')
-  expect(make).not.toHaveBeenCalled()
+  const row = { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }
+  const full = { dateStyle: 'medium', timeStyle: 'short' }
+  const expected = (language, options) => new Intl.DateTimeFormat(language, options).format(date)
   for (const language of ['ar', 'de', 'en']) {
-    expect(formatRowDate(date, language)).toBe(formatDateTime(date.getTime(), language, options))
+    expect(formatRowDate(date, language)).toBe(expected(language, row))
+    expect(formatDateTime(date, language)).toBe(expected(language, full))
+    expect(formatRowDate(date, language)).toBe(expected(language, row))
   }
   expect(formatRowDate(date, 'ar')).not.toBe(formatRowDate(date, 'en'))
+
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1_000_000)
+  formatDateTime(date, 'en')
+  const make = vi.spyOn(Intl, 'DateTimeFormat')
+  formatDateTime(date.getTime(), 'en')
+  formatDateTime(date, 'en')
+  expect(make).not.toHaveBeenCalled()
+  // The time zone of the system can change, and a formatter keeps the one it was built with.
+  now.mockReturnValue(1_060_001)
+  formatDateTime(date, 'en')
+  expect(make).toHaveBeenCalledTimes(1)
+
   const invalid = new Date(Number.POSITIVE_INFINITY)
   expect(formatRowDate(invalid, 'en')).toBe('Invalid Date')
+  expect(() => formatDateTime(invalid, 'en')).toThrow(RangeError)
 })
 
 it('checks a cached picture by its first bytes and still drops a wrong one', async () => {
