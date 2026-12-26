@@ -13,7 +13,7 @@ import { parseArgs } from "node:util"
 
 const REPOSITORY = "kriegcloud/VidBee"
 const ROOT = fileURLToPath(new URL("../", import.meta.url))
-/** The steps of ci.yml in its order, then the packet checker, which ci.yml does not run. */
+/** The steps of ci.yml in its order. */
 export const STEPS = ["check", "test", "port:check", "deps:check", "packets:check"]
 
 const capture = (command, args) => {

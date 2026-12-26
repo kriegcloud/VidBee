@@ -95,6 +95,7 @@ const app = (check) =>
         }),
         'Parties.Find': async () => page([]),
         'Parties.Profiles': async () => page([]),
+        'Parties.Websites': async () => page([]),
         'Parties.Library': async () => page([]),
         'Parties.Appearances': async () => page([]),
         'Parties.Mapped': async () => page([]),
