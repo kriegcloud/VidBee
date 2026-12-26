@@ -14,7 +14,10 @@ import '../src/renderer/src/store/download-live-patch'
 vi.mock('electron', () => ({ app: { getPath: () => '/fixture' } }))
 vi.mock('../src/main/utils/logger', () => ({ scopedLoggers: { thumbnail: { error: vi.fn() } } }))
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 const row = (id, status = 'completed') => ({ id, createdAt: 1, status })
 const keys = (ledger) => ledger.recordEntries().map(([key]) => key)
@@ -134,21 +137,25 @@ it('formats dates in the language of the app, with one shared formatter', () => 
   }
   expect(formatRowDate(date, 'ar')).not.toBe(formatRowDate(date, 'en'))
 
-  const now = vi.spyOn(performance, 'now').mockReturnValue(1_000_000)
+  vi.useFakeTimers({ now: new Date(2026, 1, 3, 15), toFake: ['Date'] })
   formatDateTime(date, 'en')
   const make = vi.spyOn(Intl, 'DateTimeFormat')
   formatDateTime(date.getTime(), 'en')
   formatDateTime(date, 'en')
   expect(make).not.toHaveBeenCalled()
   // The time zone of the system can change, and a formatter keeps the one it was built with.
-  now.mockReturnValue(1_060_001)
+  vi.setSystemTime(Date.now() + 60_001)
   formatDateTime(date, 'en')
   expect(make).toHaveBeenCalledTimes(1)
+  // Setting the clock back must not keep it any longer.
+  vi.setSystemTime(Date.now() - 3_600_000)
+  formatDateTime(date, 'en')
+  expect(make).toHaveBeenCalledTimes(2)
   const offset = new Date().getTimezoneOffset()
   vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(offset + 60)
   formatDateTime(date, 'en')
   formatDateTime(date, 'en')
-  expect(make).toHaveBeenCalledTimes(2)
+  expect(make).toHaveBeenCalledTimes(3)
 
   const invalid = new Date(Number.POSITIVE_INFINITY)
   expect(formatRowDate(invalid, 'en')).toBe('Invalid Date')

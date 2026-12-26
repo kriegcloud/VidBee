@@ -21,19 +21,19 @@ export const formatDateTime = (
   language: string,
   options: Intl.DateTimeFormatOptions = DATE_AND_TIME
 ): string => {
-  const now = performance.now()
-  const offset = new Date().getTimezoneOffset()
+  const now = new Date()
+  const offset = now.getTimezoneOffset()
   if (
     !kept ||
     kept.language !== language ||
     kept.options !== options ||
     kept.offset !== offset ||
-    now - kept.madeAt > RENEW_AFTER_MS
+    Math.abs(now.getTime() - kept.madeAt) > RENEW_AFTER_MS
   ) {
     kept = {
       format: new Intl.DateTimeFormat(language, options),
       language,
-      madeAt: now,
+      madeAt: now.getTime(),
       offset,
       options
     }
