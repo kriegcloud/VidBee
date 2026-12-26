@@ -22,6 +22,8 @@
    `[test-slot] waiting` is normal: let it wait. Start a new heavy `node --test`,
    Turbo or build stage with `node scripts/test-slot.mjs <command>`, and pass
    `--test-concurrency` to `node --test`. Vitest takes a slot by itself.
+   `bun run gate` runs the source steps of `ci.yml` on the committed head and prints
+   a receipt; `bun run gate --post <pr>` posts it. It does not cover packaged builds.
 9. Keep behavior and legacy signatures/initialization unchanged during a port.
    Do not launch, stop or signal the owner's running application or touch its
    live profile. Report local proof separately from packaged/golden proof.
@@ -29,6 +31,18 @@
     complete actual translations in every affected locale. Use English comments
     and console output. Keep code simple and accessible (KISS/YAGNI).
 11. Use Conventional Commits (`type(scope): subject`) for commits and PR titles.
+12. After your pull request has merged, remove your own worktree and its branch.
+    First look at `git status --ignored` in the worktree: it must be clean, and
+    Git deletes ignored files without asking, so keep what is still needed.
+    Then run `git worktree remove <path>`, never with `--force`, and delete the
+    branch as its own step with `git branch -d <branch>`. Leave T3-managed
+    worktrees (`~/.t3/worktrees`) to T3, and never touch the worktree of another
+    task.
+
+13. Keep every coding agent on the same settings: skills go only in
+    `.agents/skills/`, instructions only in this file, and an MCP server goes in
+    every harness file. See
+    [agent settings](docs/mcp-harness-setup.md#agent-settings-in-this-repository).
 
 ## Planning and decisions
 
