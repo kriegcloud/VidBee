@@ -1,23 +1,30 @@
 import type { AsrTierId } from "@vidbee/transcription/Literal.model";
 import type { ButtonHTMLAttributes, ComponentType, ReactNode } from "react";
 import type { CloudCatalog } from "../../../../shared/Transcript.model.js";
+import type { AppSettings } from "../../../../shared/types/Desktop.model.js";
 import type { AsrDownloadView, AsrModelStatusView, AsrTierRow } from "./asr-model-shared.js";
 
 type Control<Props> = ComponentType<Props & { readonly children?: ReactNode }>;
 type Box = Control<{ readonly className?: string }>;
+type TextBox = Control<{ readonly className?: string; readonly id?: string; readonly role?: "alert" | "status" }>;
+interface ControlLabel {
+  readonly "aria-describedby"?: string;
+  readonly "aria-label"?: string;
+  readonly "aria-labelledby"?: string;
+}
 
 interface ModelItems {
   readonly Item: Control<{ readonly variant: "muted" }>;
   readonly ItemActions: Box;
   readonly ItemContent: Box;
-  readonly ItemDescription: Box;
-  readonly ItemTitle: Box;
+  readonly ItemDescription: TextBox;
+  readonly ItemTitle: TextBox;
 }
 interface SelectControls {
   readonly Select: Control<{ readonly onValueChange: (value: string) => void; readonly value: string }>;
   readonly SelectContent: Box;
   readonly SelectItem: Control<{ readonly value: string }>;
-  readonly SelectTrigger: Control<{ readonly className: string; readonly "aria-label"?: string }>;
+  readonly SelectTrigger: Control<ControlLabel & { readonly className: string }>;
   readonly SelectValue: Box;
 }
 type ModelButton = ComponentType<
@@ -92,9 +99,9 @@ export interface AsrModelPickerProps {
   readonly autoTranscribe?: boolean;
   readonly concurrency?: number;
   readonly onChangeConcurrency?: (value: number) => void;
-  readonly onSelectTier: (tier: AsrTierId) => Promise<void> | void;
+  readonly onSelectTier: (tier: AsrTierId) => Promise<boolean>;
   readonly onToggleAutoTranscribe?: () => void;
-  readonly showModels?: boolean;
+  readonly provider: AppSettings["transcriptionProvider"];
 }
 
 /**
@@ -115,7 +122,7 @@ export interface AsrPickerPorts extends ModelItems, SelectControls {
   readonly every: (callback: () => void, interval: number) => () => void;
   readonly ItemGroup: Box;
   readonly ItemSeparator: Box;
-  readonly Switch: Control<{ readonly checked: boolean; readonly label: string; readonly onToggle: () => void }>;
+  readonly Switch: Control<ControlLabel & { readonly checked: boolean; readonly onToggle: () => void }>;
   readonly useModelActions: (input: {
     readonly status: AsrModelStatusView | null;
     readonly onSelectTier: AsrModelPickerProps["onSelectTier"];

@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as A from "effect/Array";
 import * as Result from "effect/Result";
 import * as Str from "effect/String";
-import { classify, parseRetryAfter, removeSignIns, sanitizeOutput } from "../src/classifier/index.js";
+import { classify, hideSignIns, parseRetryAfter, removeSignIns, sanitizeOutput } from "../src/classifier/index.js";
 import { downloadIdentity } from "../src/download-identity.js";
 import { transition } from "../src/fsm/index.js";
 import { EMPTY_PROGRESS } from "../src/types.js";
@@ -187,6 +187,17 @@ describe("pure kernel", () => {
           "https://web.example/?to=http%253A%252F%252Fold.example",
         ],
         // Where the password ends is a guess here, so the address must not look like the one that somebody gave.
+        ['Open "http://alice:s3cr"et@media.example/x"', 'Open "http://<redacted>@media.example/x"'],
+        [`in 'http://alice@corp.example:s3cr"et@media.example:1'`, "in 'http://<redacted>@media.example:1'"],
+        ['http://alice@corp.example:s3@cr"et"@media.example/x', "http://<redacted>@media.example/x"],
+        ['http://ali"ce:s3cret@media.example/x', "http://<redacted>@media.example/x"],
+        ['http://ali\\"ce:s3cret@media.example/x', "http://<redacted>@media.example/x"],
+        ['http://s3cret\\"@media.example/x', "http://<redacted>@media.example/x"],
+        // Python writes a text with both kinds of quotes like this.
+        [`'http://alice@corp.example:80\\'"s3cr@media.example:1'`, "'http://<redacted>@media.example:1'"],
+        [`'http://ali\\'"ce@corp.example:s3cr@media.example:1'`, "'http://<redacted>@media.example:1'"],
+        [`'http://ali"\\'ce@corp.example:s3cr@media.example:1'`, "'http://<redacted>@media.example:1'"],
+        ['http://alice:s3"cr/et@media.example.test/x', "http://<redacted>@media.example.test/x"],
         ["http://alice:s3cr/et@media.example.test/clip.mp4", "http://<redacted>@media.example.test/clip.mp4"],
         // A log is hidden before a tool returns it.
         ["Failed to open http://<redacted>@media.example/x", "Failed to open http://<redacted>@media.example/x"],
@@ -195,6 +206,21 @@ describe("pure kernel", () => {
       ([raw, safe]) => {
         expect(removeSignIns(raw)).toBe(safe);
         expect(removeSignIns(safe)).toBe(safe);
+      }
+    );
+  });
+  it("marks each sign-in for a reader who may know that there is one", () => {
+    A.forEach(
+      [
+        ["--proxy http://alice:s3cret@127.0.0.1:8080", "--proxy http://<redacted>@127.0.0.1:8080"],
+        ['"http://alice:s3cr\\"et@127.0.0.1:8080"', '"http://<redacted>@127.0.0.1:8080"'],
+        ["'alice:s3cr' is not a valid host or port", "'<redacted>' is not a valid host or port"],
+        ["[generic] alice:s3cret@media", "[generic] <redacted>@media"],
+        ["https://media.example/?token=abc", "https://media.example/?token=abc"],
+      ] as const,
+      ([raw, safe]) => {
+        expect(hideSignIns(raw)).toBe(safe);
+        expect(hideSignIns(safe)).toBe(safe);
       }
     );
   });
@@ -208,6 +234,10 @@ describe("pure kernel", () => {
         "Write to a@b.example or mailto:a@b.example before 10:30. The secret=nothing.",
         "file:///home/me@home/clip.mp4",
         "Cookie: a recipe\n[generic] a:b@c",
+        '{"url":"http://a.example:80","author":"x@y.example"}',
+        '{"url":"http://a.example:80/@me","author":"x@y.example"}',
+        '"http://a.example:80" "x@y.example"',
+        '[link](http://a.example:80/"x") by "c@d"',
       ],
       (text) => expect(removeSignIns(text)).toBe(text)
     );
@@ -325,6 +355,9 @@ describe("pure kernel", () => {
         "'a:a",
         "\"'",
         "\\'",
+        '://a:"',
+        '://a@a:"',
+        '://a:@"',
         "' is not a valid host or port",
         "[generic] ",
         "[info] a",

@@ -1226,17 +1226,114 @@ const shiftSharedQueueSite = shiftSite([
   [mappingDialogSite, 506, 1604, 2],
   [mappingDialogSite, 1798, 99_999, -2],
 ]);
+const cookiesPanelSite = `${rendererRoot}components/settings/CookiesSetupPanel.tsx`;
+// 2026-12-25 (fix/ui-qa-shell): the window state events in the main process and the scroll
+// container ids in the layout and on the Settings page. The existing calls did not change.
+// No window opens while the app quits, which is a check at the start of `createWindow`.
+// 2026-12-25 (fix/ui-qa-settings): the shared settings rows and the reported save result.
+const shiftUiSweepSite = shiftSite([
+  [mainSite, 1, 567, 5],
+  [mainSite, 568, 589, 10],
+  [mainSite, 590, 99_999, 12],
+  [layoutSite, 1, 99_999, 1],
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 129, 141, 5],
+  [`${rendererRoot}components/settings/AccountPanel.tsx`, 450, 569, 22],
+  [`${rendererRoot}components/settings/AccountPanel.tsx`, 642, 642, 24],
+  [`${rendererRoot}components/settings/AiPromptsPanel.tsx`, 228, 258, 1],
+  [`${rendererRoot}components/settings/GitHubSkillDialog.tsx`, 47, 55, 1],
+  [cookiesPanelSite, 1, 187, 1],
+  [cookiesPanelSite, 215, 215, -7],
+  [cookiesPanelSite, 234, 99_999, 5],
+  // 2026-12-25 (fix/ui-qa-reading): both links open from the same page, further down.
+  [pageSite, 396, 396, 97],
+  [pageSite, 657, 657, 270],
+]);
+// The cookies panel looks up a browser profile only when a browser is chosen. It no longer fills an
+// emptied field again.
+const isRemovedProfileLookup = (site: CensusAnchor) => site.path === cookiesPanelSite && site.line === 202;
+// CENSUS-QA-BEGIN
+// 2026-12-25 (fix/ui-qa-home): the interface fixes on the download screens move the existing calls.
+const shiftUiQaSite = shiftSite([
+  [downloadItemSite, 257, 286, 13],
+  [downloadItemSite, 359, 517, 77],
+  [downloadItemSite, 545, 599, 54],
+  [downloadItemSite, 778, 784, 83],
+  [mappingDialogSite, 94, 166, 12],
+  [mappingDialogSite, 251, 258, -11],
+  [mappingDialogSite, 272, 335, -13],
+  [mappingDialogSite, 366, 408, -10],
+  [mappingDialogSite, 460, 745, -7],
+  [mappingDialogSite, 772, 776, 7],
+  [mappingDialogSite, 778, 805, 8],
+  [mappingDialogSite, 811, 894, 9],
+  [mappingDialogSite, 897, 946, 11],
+  [mappingDialogSite, 978, 993, -16],
+  [mappingDialogSite, 1056, 1174, -19],
+  [mappingDialogSite, 1184, 1421, -20],
+  [mappingDialogSite, 1428, 1491, -8],
+  [mappingDialogSite, 1688, 99_999, -16],
+  [mappingHistorySite, 171, 279, 3],
+  [mappingHistorySite, 437, 460, 43],
+  [mappingHistorySite, 489, 576, 47],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 39, 162, 2],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 163, 411, 4],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 415, 500, 10],
+  [`${rendererRoot}components/media/ImageEditorDialog.tsx`, 173, 227, 77],
+  [`${rendererRoot}components/download/DownloadParseErrorBanner.tsx`, 45, 67, 3],
+]);
+// 2026-12-25 (fix/ui-qa-i18n): dates, sizes and outside text read correctly in Arabic. These ranges use the
+// coordinates after the shifts above. No call changed.
+const shiftUiI18nSite = shiftSite([
+  [downloadItemSite, 39, 178, 1],
+  [downloadItemSite, 190, 1126, -5],
+  [downloadItemSite, 1127, 1392, -4],
+  [downloadItemSite, 1394, 99_999, -2],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 141, 99_999, 2],
+  [`${rendererRoot}composition/TranscriptWidgets.ts`, 34, 41, 1],
+  [`${rendererRoot}composition/TranscriptWidgets.ts`, 42, 99_999, 2],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 8, 332, 1],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 334, 602, 3],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 604, 99_999, 5],
+  [pageSite, 277, 1187, 2],
+  [pageSite, 1188, 1199, 3],
+  [pageSite, 1200, 99_999, 4],
+]);
+const deleteFileDialogSite = `${rendererRoot}components/download/DeleteFileDialog.tsx`;
+/** The row's cancel, pause and resume calls run through one helper, and one dialog deletes a file. */
+const uiQaActionMoves: ReadonlyArray<readonly [from: number, to: number, path?: string]> = [
+  [317, 332],
+  [334, 366],
+  [348, 377],
+  [524, 85, deleteFileDialogSite],
+  [539, 95, deleteFileDialogSite],
+];
+const uiQaSite = (site: CensusAnchor): CensusAnchor => {
+  const move = A.findFirst(uiQaActionMoves, ([from]) => site.path === downloadItemSite && site.line === from);
+  return Option.isSome(move) ? anchor(move.value[2] ?? site.path, move.value[1], site.kind) : shiftUiQaSite(site);
+};
+// A completed row whose file is gone starts a new download through the existing procedure.
+const uiQaAddedSites: ReadonlyArray<{ readonly procedure: string; readonly site: CensusAnchor }> = [
+  { procedure: "Downloads.StartDownload", site: anchor(downloadItemSite, 397, "invoke") },
+  // The question before a deletion reads the recorded files of the other downloads.
+  { procedure: "History.GetHistoryById", site: anchor(deleteFileDialogSite, 57, "invoke") },
+  // A selection adds only downloads whose file is still there.
+  { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 432, "invoke") },
+  // A transcript page says that its file is gone before it offers to play it.
+  { procedure: "Files.FileExists", site: anchor(`${rendererRoot}composition/TranscriptRoute.tsx`, 265, "invoke") },
+];
+// CENSUS-QA-END
 // 2026-12-25 (download-failure-notices): failed downloads show in the list and no longer raise a
 // toast, so the event hook loses its toast and cookie prompt code, and the list, its rows and the
-// main process gain imports. The existing calls did not change.
+// main process gain imports. These ranges use the coordinates after the interface fixes above. The
+// existing calls did not change.
 const shiftNoticeSite = shiftSite([
-  [mainSite, 60, 1121, 5],
-  [mainSite, 1166, 99_999, 10],
+  [mainSite, 65, 1128, 5],
+  [mainSite, 1173, 99_999, 10],
   [downloadItemSite, 60, 99_999, 1],
-  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 96, 99_999, 6],
-  [mappingHistorySite, 86, 202, 2],
-  [mappingHistorySite, 203, 268, 9],
-  [mappingHistorySite, 269, 99_999, 1],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 98, 99_999, 6],
+  [mappingHistorySite, 90, 205, 2],
+  [mappingHistorySite, 206, 271, 9],
+  [mappingHistorySite, 272, 99_999, 1],
   [`${rendererRoot}hooks/use-download-events.ts`, 26, 164, -7],
   [`${rendererRoot}hooks/use-download-events.ts`, 208, 99_999, -38],
   [`${rendererRoot}lib/map-auto-download.ts`, 99, 99, 7],
@@ -1263,66 +1360,103 @@ const shiftEventLogSite = shiftSite([
   [mainSite, 884, 1189, 20],
   [mainSite, 1190, 99_999, 25],
 ]);
-// 2026-12-26 (runtime-performance): the main process clears old temporary files late and at quit,
-// and a share picture stays an image until it is written.
-const shiftTempFilesSite = shiftSite([
-  [mainSite, 42, 66, 1],
-  [mainSite, 67, 98, 2],
-  [mainSite, 99, 246, 3],
-  [mainSite, 248, 266, 4],
-  [mainSite, 267, 268, 5],
-  [mainSite, 269, 556, 6],
-  [mainSite, 557, 558, 35],
-  [mainSite, 562, 680, 33],
-  [mainSite, 682, 698, 37],
-  [mainSite, 702, 762, 35],
-  [mainSite, 763, 763, 36],
-  [mainSite, 765, 1026, 37],
-  [mainSite, 1027, 1081, 42],
-  [mainSite, 1082, 1249, 54],
-  [mainSite, 1250, 1325, 62],
-  [mainSite, 1326, 99_999, 63],
-  ["apps/desktop/src/main/lib/share-capture-window.ts", 214, 645, 15],
-]);
 // 2026-12-25 (download-notices-follow-up): a download by hand clears the notice of the same map, so
 // the dialog and the follow-up of a map share its name. The existing calls did not change.
+// 2026-12-25 (fix/ui-qa-home): clearing the filters moves the focus to the list.
 const shiftNoticeFollowUpSite = shiftSite([
-  [mappingDialogSite, 75, 847, 2],
-  [mappingDialogSite, 848, 1702, 8],
-  [mappingDialogSite, 1703, 1775, 12],
-  [mappingDialogSite, 1776, 99_999, 22],
+  [mappingDialogSite, 81, 856, 2],
+  [mappingDialogSite, 857, 1685, 8],
+  [mappingDialogSite, 1687, 1759, 12],
+  [mappingDialogSite, 1760, 99_999, 22],
+  [mappingHistorySite, 55, 645, 1],
+  [mappingHistorySite, 646, 879, 10],
+  [mappingHistorySite, 888, 99_999, 3],
   [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 7],
   [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 1],
 ]);
-// The OnlyFans recovery imports, handler wiring and dialog prop move existing download calls.
-const shiftRecoverySite = shiftSite([
-  [mainSite, 49, 1126, 1],
-  [mainSite, 1127, 99_999, 4],
-  [mappingDialogSite, 77, 1724, 1],
-  [mappingDialogSite, 1725, 99_999, 2],
+// 2026-12-25: folder names and picture titles keep their own reading direction. These ranges use the
+// coordinates after the shifts above. No call changed.
+const shiftDirectionSite = shiftSite([
+  [`${rendererRoot}components/download/DownloadDialog.tsx`, 1437, 1438, -5],
+  [`${rendererRoot}components/download/DownloadDialog.tsx`, 1719, 99_999, -9],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 336, 99_999, 2],
 ]);
-const shiftDownloadSite = (site: CensusAnchor) => shiftRecoverySite(shiftNoticeFollowUpSite(shiftNoticeSite(site)));
+// 2026-12-25: a direct link opens on the tab it has formats for, and a page without media names no missing
+// details. These ranges use the coordinates after the shifts above. No call changed.
+const shiftDirectLinkSite = shiftSite([
+  [`${rendererRoot}components/download/DownloadDialog.tsx`, 100, 1010, 1],
+  [`${rendererRoot}components/download/DownloadDialog.tsx`, 1025, 99_999, 2],
+  [`${rendererRoot}components/download/DownloadParseErrorBanner.tsx`, 48, 99_999, 4],
+]);
+// 2026-12-25: the picture editor gives disabled buttons a readable color. No call changed.
+const shiftEditorPaletteSite = shiftSite([[`${rendererRoot}components/media/ImageEditorDialog.tsx`, 278, 99_999, 1]]);
+// The OnlyFans recovery imports, handler wiring and dialog prop move existing download calls. These ranges use
+// the coordinates after the shifts above.
+const shiftRecoverySite = shiftSite([
+  [mainSite, 54, 1133, 1],
+  [mainSite, 1134, 99_999, 4],
+  [mappingDialogSite, 82, 1701, 1],
+  [mappingDialogSite, 1702, 99_999, 2],
+]);
+// 2026-12-25: a collection whose first file is gone keeps its own Refresh, the check of a profile claims no
+// result, a failed one-click start keeps its technical text, and the button for a link says whether it starts
+// the download. These ranges use the coordinates after the shifts above. No call changed.
+const shiftReviewSite = shiftSite([
+  [mappingDialogSite, 65, 354, -4],
+  [mappingDialogSite, 355, 404, -1],
+  [mappingDialogSite, 405, 703, 2],
+  [mappingDialogSite, 704, 1266, 3],
+  [mappingDialogSite, 1267, 99_999, 5],
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 1, 650, 2],
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 651, 99_999, 6],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 1, 99_999, 2],
+  [deleteFileDialogSite, 1, 99_999, 3],
+  [pageSite, 453, 99_999, 17],
+]);
+const shiftFailureNoticeSite = (site: CensusAnchor) =>
+  shiftReviewSite(
+    shiftRecoverySite(
+      shiftEditorPaletteSite(shiftDirectLinkSite(shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site)))))
+    )
+  );
 // 2026-12-25 (feat/mcp-app-parity): the layout follows open start notices on every page. The existing
 // calls did not change.
 const shiftNoticeUpdatesSite = shiftSite([
   [layoutSite, 44, 298, 1],
   [layoutSite, 299, 99_999, 2],
 ]);
-// 2026-12-26 (runtime-performance): a list row reads its own entry of the shared stores, and the
-// extension poll is a function of its own. The existing calls did not change.
-const shiftRowAtomsSite = shiftSite([
-  [downloadItemSite, 1, 99_999, 15],
-  [`${rendererRoot}hooks/use-extension-cookie-connection.ts`, 1, 99_999, -11],
-]);
-// 2026-12-26 (runtime-performance): the layout, icon menu, chat and subscriptions page render less often.
-// The existing calls did not change.
-const shiftRenderCostSite = shiftSite([
-  [layoutSite, 47, 57, -1],
-  [layoutSite, 73, 269, -1],
-  [layoutSite, 276, 99_999, -6],
-  [pageSite, 285, 99_999, 7],
+// 2026-12-26 (runtime-performance): the main process clears old temporary files late and at quit, a share
+// picture stays an image until it is written, a list row reads its own entry of the shared stores, and the
+// layout, icon menu, chat and subscriptions page render less often. These ranges use the coordinates after
+// every shift above. The existing calls did not change.
+const shiftPerformanceSite = shiftSite([
+  [mainSite, 46, 70, 1],
+  [mainSite, 71, 103, 2],
+  [mainSite, 104, 251, 3],
+  [mainSite, 253, 271, 4],
+  [mainSite, 272, 273, 5],
+  [mainSite, 274, 561, 6],
+  [mainSite, 567, 692, 33],
+  [mainSite, 694, 710, 37],
+  [mainSite, 714, 774, 35],
+  [mainSite, 775, 775, 36],
+  [mainSite, 777, 1038, 37],
+  [mainSite, 1039, 1094, 42],
+  [mainSite, 1095, 1261, 54],
+  [mainSite, 1262, 1337, 62],
+  [mainSite, 1338, 99_999, 63],
+  ["apps/desktop/src/main/lib/share-capture-window.ts", 214, 645, 15],
+  [layoutSite, 48, 58, -1],
+  [layoutSite, 74, 270, -1],
+  [layoutSite, 277, 99_999, -6],
+  [pageSite, 359, 99_999, 7],
+  [downloadItemSite, 75, 181, 1],
+  [downloadItemSite, 188, 205, 11],
+  [downloadItemSite, 211, 99_999, 13],
   [`${rendererRoot}hooks/use-app-icon-playback-menu.ts`, 65, 99_999, -6],
-  [`${rendererRoot}components/transcript/AgentChatMessageView.tsx`, 46, 259, 2],
+  [`${rendererRoot}hooks/use-extension-cookie-connection.ts`, 47, 47, -11],
+  [`${rendererRoot}components/transcript/AgentChatMessageView.tsx`, 46, 258, 2],
+  [`${rendererRoot}composition/TranscriptRoute.tsx`, 213, 295, 14],
 ]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
@@ -1392,7 +1526,7 @@ const mappingQueueRendererSites = [
   // 2026-12-25 (download-failure-notices): the notice opens the site for its browser check.
   {
     procedure: "Files.OpenExternal",
-    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 80, "invoke"),
+    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 86, "invoke"),
   },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.
@@ -1674,7 +1808,10 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
             (candidate) => candidate.procedure === row.procedure
           );
           if (Option.isSome(pinned)) {
-            assert.deepEqual(row, { ...pinned.value, renderer: uniqueSorted(pinned.value.renderer) }, row.procedure);
+            const renderer = uniqueSorted(
+              A.map(pinned.value.renderer, (site) => shiftEditorPaletteSite(uiQaSite(site)))
+            );
+            assert.deepEqual(row, { ...pinned.value, renderer }, row.procedure);
             continue;
           }
           const expected = A.findFirst(fixture.rows, (candidate) => candidate.procedure === row.procedure);
@@ -1761,32 +1898,41 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(
                 A.map(expectedRow.producer, (site) =>
-                  shiftTempFilesSite(shiftEventLogSite(shiftDownloadSite(shiftPartySite(shiftMappingQueueSite(site)))))
-                )
-              ),
-              renderer: uniqueSorted(
-                A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftRenderCostSite(
-                    shiftRowAtomsSite(
-                      shiftNoticeUpdatesSite(
-                        shiftAccountToolsSite(
-                          shiftDownloadSite(
-                            shiftSharedQueueSite(
-                              shiftPartyLinkSite(
-                                shiftGroupSelectionSite(
-                                  shiftThumbnailSite(
-                                    shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
-                                  )
-                                )
-                              )
-                            )
-                          )
-                        )
-                      )
+                  shiftPerformanceSite(
+                    shiftEventLogSite(
+                      shiftFailureNoticeSite(shiftUiSweepSite(shiftPartySite(shiftMappingQueueSite(site))))
                     )
                   )
                 )
               ),
+              renderer: uniqueSorted([
+                ...A.map(
+                  A.filter(
+                    A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
+                      shiftSharedQueueSite(
+                        shiftPartyLinkSite(
+                          shiftGroupSelectionSite(
+                            shiftThumbnailSite(
+                              shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                            )
+                          )
+                        )
+                      )
+                    ),
+                    (site) => !isRemovedProfileLookup(site)
+                  ),
+                  (site) =>
+                    shiftPerformanceSite(
+                      shiftNoticeUpdatesSite(
+                        shiftAccountToolsSite(shiftFailureNoticeSite(shiftUiI18nSite(uiQaSite(shiftUiSweepSite(site)))))
+                      )
+                    )
+                ),
+                ...A.map(
+                  A.filter(uiQaAddedSites, (entry) => entry.procedure === row.procedure),
+                  (entry) => shiftPerformanceSite(shiftFailureNoticeSite(shiftUiI18nSite(entry.site)))
+                ),
+              ]),
             };
           }
           assert.deepEqual(row, expectedRow, row.procedure);

@@ -673,12 +673,14 @@ export const runDownloadHistoryRetryGroupFailed = Effect.fn("runDownloadHistoryR
   readonly toast: {
     readonly info: (key: string) => void;
     readonly success: (key: string, opts?: Record<string, unknown>) => void;
+    readonly error: (key: string) => void;
   };
   readonly logError: (error: unknown) => void;
 }) {
   const failed = Arr.filter(input.records, (record) => record.status === "error" && Boolean(record.url));
   if (failed.length === 0) return;
   let retried = 0;
+  let rejected = 0;
   const retryRecord = Effect.fnUntraced(function* (record: HistoryRecordShape) {
     const ok = yield* input.retryDownload(record.id);
     if (!ok) return;
@@ -687,14 +689,19 @@ export const runDownloadHistoryRetryGroupFailed = Effect.fn("runDownloadHistoryR
   });
   for (const record of failed) {
     yield* retryRecord(record).pipe(
-      Effect.catchCause((cause) => Effect.sync(() => input.logError(Cause.squash(cause))))
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          rejected += 1;
+          input.logError(Cause.squash(cause));
+        })
+      )
     );
   }
-  if (retried === 0) {
-    yield* Effect.sync(() => input.toast.info(input.t("notifications.downloadAlreadyQueued")));
-    return;
-  }
-  yield* Effect.sync(() => input.toast.success(input.t("playlist.groupRetriedFailed", { count: retried })));
+  yield* Effect.sync(() => {
+    if (retried > 0) input.toast.success(input.t("playlist.groupRetriedFailed", { count: retried }));
+    if (rejected > 0) input.toast.error(input.t("playlist.groupRetryRejected", { count: rejected }));
+    if (retried + rejected === 0) input.toast.info(input.t("notifications.downloadAlreadyQueued"));
+  });
 });
 
 /**
@@ -731,8 +738,8 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
   readonly t: (key: string, opts?: Record<string, unknown>) => string;
   readonly toast: {
     readonly success: (key: string, opts?: Record<string, unknown>) => void;
-    readonly error: (key: string) => void;
-    readonly info?: (key: string) => void;
+    /** The removal worked, but some files are still on disk. */
+    readonly warning: (key: string, opts: { readonly description: string }) => void;
   };
   readonly logError: (message: string, error: unknown) => void;
 }) {
@@ -760,12 +767,24 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
     const kept = files.kept + (singles?.kept ?? 0);
     if (failed > 0) {
       input.logError("Some files of removed items were not deleted:", { failed });
-      input.toast.error(input.t("history.filesNotDeleted", { count: failed }));
     }
-    if (kept > 0) input.toast.info?.(input.t("history.filesKept", { count: kept }));
+    return { failed, kept };
   });
+  /** One message for the whole result, with the files that stayed on disk named in it. */
+  const report = ({ failed, kept }: { readonly failed: number; readonly kept: number }, title: string) => {
+    if (failed + kept === 0) return input.toast.success(title);
+    input.toast.warning(title, {
+      description: Arr.join(
+        [
+          ...(failed > 0 ? [input.t("history.filesNotDeleted", { count: failed })] : []),
+          ...(kept > 0 ? [input.t("history.filesKept", { count: kept })] : []),
+        ],
+        " · "
+      ),
+    });
+  };
+  const files = input.alsoDeleteFiles ? yield* plan() : undefined;
   if (confirmAction.type === "delete-selected") {
-    const files = input.alsoDeleteFiles ? yield* plan() : undefined;
     yield* input.removeHistoryItems(confirmAction.ids).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
@@ -773,15 +792,12 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
         })
       )
     );
-    if (files !== undefined) yield* deleteFiles(files);
+    const left = files === undefined ? { failed: 0, kept: 0 } : yield* deleteFiles(files);
     yield* Effect.sync(() => input.onPruneSelected(confirmAction.ids));
-    yield* Effect.sync(() =>
-      input.toast.success(input.t("notifications.itemsRemoved", { count: confirmAction.ids.length }))
-    );
+    yield* Effect.sync(() => report(left, input.t("notifications.itemsRemoved", { count: confirmAction.ids.length })));
     return;
   }
   if (confirmAction.type === "delete-playlist") {
-    const files = yield* plan();
     yield* input.removeHistoryByPlaylist(confirmAction.playlistId).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
@@ -789,10 +805,16 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
         })
       )
     );
-    yield* deleteFiles(files);
+    const left = files === undefined ? { failed: 0, kept: 0 } : yield* deleteFiles(files);
+    const everyFileDeleted = files !== undefined && left.failed + left.kept === 0;
     yield* Effect.sync(() => input.onPruneSelected(confirmAction.ids));
     yield* Effect.sync(() =>
-      input.toast.success(input.t("notifications.playlistHistoryRemoved", { count: confirmAction.ids.length }))
+      report(
+        left,
+        input.t(everyFileDeleted ? "notifications.playlistHistoryRemoved" : "notifications.playlistRemoved", {
+          count: confirmAction.ids.length,
+        })
+      )
     );
   }
 });

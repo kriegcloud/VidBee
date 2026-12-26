@@ -84,7 +84,7 @@ export function Sidebar({
       id: 'settings',
       active: currentPage === 'settings',
       icon: appSidebarIcons.settings,
-      label: t('menu.preferences'),
+      label: t('settings.title'),
       onClick: () => onPageChange('settings'),
       onPress: preload('settings'),
       showLabel: false,

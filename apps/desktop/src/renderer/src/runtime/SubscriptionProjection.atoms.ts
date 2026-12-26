@@ -108,6 +108,20 @@ export const setSubscriptionsAtom = atom(null, (_get, _set, subscriptions: Reado
   bound?.state.writeView(subscriptions);
 });
 
+/** The result of the latest list request. An empty list means "none yet" only when it is `ready`.
+ *
+ * **Example** (Read the load state)
+ *
+ * ```ts
+ * import { subscriptionLoadAtom } from "./SubscriptionProjection.atoms.js"
+ * export const load = subscriptionLoadAtom
+ * ```
+ *
+ * @category atoms
+ * @since 0.0.0
+ */
+export const subscriptionLoadAtom = atom<"loading" | "ready" | "failed">("loading");
+
 /** Load through the strict session.
  *
  * **Example** (Load the projected list)
@@ -120,13 +134,19 @@ export const setSubscriptionsAtom = atom(null, (_get, _set, subscriptions: Reado
  * @category atoms
  * @since 0.0.0
  */
-export const loadSubscriptionsAtom = atom(null, () => {
+export const loadSubscriptionsAtom = atom(null, (_get, set) => {
   const current = bound;
   if (current === undefined) return Promise.resolve(undefined);
-  return current.invoke(current.session.load()).catch((error: unknown) => {
-    if (S.is(DeliveryError)(error) && error.reason === "DocumentClosed") return;
-    throw error;
-  });
+  return current.invoke(current.session.load()).then(
+    (loaded) => {
+      set(subscriptionLoadAtom, loaded ? "ready" : "failed");
+    },
+    (error: unknown) => {
+      if (S.is(DeliveryError)(error) && error.reason === "DocumentClosed") return;
+      set(subscriptionLoadAtom, "failed");
+      throw error;
+    }
+  );
 });
 
 /** Create through the strict session. The payload shape matches the legacy create atom.

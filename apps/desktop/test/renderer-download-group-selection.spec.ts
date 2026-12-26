@@ -13,6 +13,7 @@ import {
   runDownloadHistoryConfirmAction,
 } from "../src/renderer/src/components/download/UnifiedDownloadHistoryPresentation.model.js";
 import { bundleDownloadTsx, createParitySandbox, mountBundledStrict } from "./renderer-download-tsx-parity.harness.js";
+import type { ParitySandbox } from "./renderer-download-tsx-parity.harness.js";
 
 const entry = "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx";
 const item = (id: string, batchId: string | undefined, extra: Record<string, unknown> = {}) => ({
@@ -51,15 +52,20 @@ const settle = (action: () => void) =>
     action();
     await new Promise((resolve) => setTimeout(resolve, 30));
   });
-const mountHistory = async (drive: (document: Document) => Promise<void>) =>
-  mountBundledStrict(
+const mountHistory = async (drive: (document: Document, sandbox: ParitySandbox) => Promise<void>) => {
+  const sandbox = createParitySandbox({
+    records,
+    settings: { browserForCookies: "chromium:Default", cookiesPath: "/tmp/cookies" },
+  });
+  return mountBundledStrict(
     await bundleDownloadTsx(entry, "port"),
     "UnifiedDownloadHistory",
     {},
-    createParitySandbox({ records, settings: { browserForCookies: "chromium:Default", cookiesPath: "/tmp/cookies" } }),
-    drive,
+    sandbox,
+    (document) => drive(document, sandbox),
     entry
   );
+};
 // The component runs in its own VM context, so copy its arrays before comparing.
 const removedIds = (trace: readonly unknown[]): unknown =>
   trace.flatMap((event) => (Array.isArray(event) && event[0] === "ipc-remove" ? [Array.from(event[1])] : []));
@@ -122,7 +128,10 @@ const removal = Effect.fnUntraced(function* (alsoDeleteFiles: boolean) {
       }),
     onPruneSelected: () => undefined,
     t: (key, opts) => `${key}:${JSON.stringify(opts)}`,
-    toast: { success: () => undefined, error: (message) => calls.push(["error", message]) },
+    toast: {
+      success: () => undefined,
+      warning: (message, { description }) => calls.push(["warning", message, description]),
+    },
     logError: () => undefined,
   });
   return calls;
@@ -142,8 +151,64 @@ it.effect("removal reads exact file lists first, then deletes every listed file"
       ["file", "/x/3"],
       ["file", "/y/1"],
       // One refused, three past the recorded list and two with no recorded list.
-      ["error", 'history.filesNotDeleted:{"count":6}'],
+      ["warning", 'notifications.itemsRemoved:{"count":4}', 'history.filesNotDeleted:{"count":6}'],
     ]);
+  })
+);
+
+it.effect("removing a playlist deletes files only when that is ticked, and says what happened", () =>
+  Effect.gen(function* () {
+    const run = Effect.fnUntraced(function* (alsoDeleteFiles: boolean, others: readonly Row[]) {
+      const deleted: string[] = [];
+      const messages: unknown[] = [];
+      const removed: string[] = [];
+      yield* runDownloadHistoryConfirmAction({
+        confirmAction: { type: "delete-playlist", playlistId: "list", title: "List", ids: ["one", "two"] },
+        alsoDeleteFiles,
+        historyRecords: [
+          historyRow("one", { filePath: "/list/one.mp4" }),
+          historyRow("two", { fileCount: 2 }),
+          ...others,
+        ],
+        removeHistoryItems: () => Effect.void,
+        removeHistoryByPlaylist: (id) => Effect.sync(() => void removed.push(id)),
+        removeHistoryRecords: () => undefined,
+        removeHistoryRecordsByPlaylist: () => undefined,
+        deleteHistoryFiles: (records, keeps) =>
+          deleteDownloadHistoryFiles({
+            records,
+            downloadPath: "/d",
+            keeps,
+            paths: (record) => (record.filePath === undefined ? [] : [record.filePath]),
+            remove: (paths) => Effect.sync(() => deleted.push(...paths) > 0),
+            warn: () => undefined,
+          }),
+        readMemberPaths: () => Effect.succeed(["/list/2a.jpg", "/list/2b.jpg"]),
+        deleteMemberFile: (path) => Effect.sync(() => deleted.push(path) > 0),
+        onPruneSelected: () => undefined,
+        t: (key, opts) => `${key}:${opts?.count}`,
+        toast: {
+          success: (message) => messages.push(message),
+          warning: (message, { description }) => messages.push([message, description]),
+        },
+        logError: () => undefined,
+      });
+      assert.deepEqual(removed, ["list"]);
+      return { deleted, messages };
+    });
+    assert.deepEqual(yield* run(false, []), { deleted: [], messages: ["notifications.playlistRemoved:2"] });
+    assert.deepEqual(yield* run(true, []), {
+      deleted: ["/list/one.mp4", "/list/2a.jpg", "/list/2b.jpg"],
+      messages: ["notifications.playlistHistoryRemoved:2"],
+    });
+    assert.deepEqual(
+      yield* run(true, [historyRow("outside", { filePath: "/list/one.mp4" })]),
+      {
+        deleted: ["/list/2a.jpg", "/list/2b.jpg"],
+        messages: [["notifications.playlistRemoved:2", "history.filesKept:1"]],
+      },
+      "a file that another item uses stays"
+    );
   })
 );
 
@@ -183,8 +248,7 @@ const removeWithFiles = Effect.fnUntraced(function* (
       t: (key, opts) => `${key}:${opts?.count}`,
       toast: {
         success: () => undefined,
-        error: (message) => messages.push(message),
-        info: (message) => messages.push(message),
+        warning: (_message, { description }) => messages.push(description),
       },
       logError: () => undefined,
     })
@@ -265,6 +329,23 @@ it.effect("removal leaves every file alone unless deletion is ticked", () =>
   })
 );
 
+it("a group keeps its header and the focus on it when its downloads start and finish", async () => {
+  await mountHistory(async (document, sandbox) => {
+    const publish = sandbox.setRecords;
+    assert.ok(publish);
+    const statuses = (extra: Record<string, unknown>) =>
+      settle(() => publish(records.map((row) => (row.batchId === "mida" ? { ...row, ...extra } : row))));
+    const header = pick(group(document, "mida"), "[aria-expanded]");
+    header.focus();
+    await statuses({ entryType: "active", status: "pending" });
+    assert.equal(document.querySelector('[data-download-group-id="mida"]'), null, "an active group has no checkbox");
+    assert.equal(document.activeElement, header);
+    await statuses({ status: "completed" });
+    assert.equal(pick(group(document, "mida"), "[aria-expanded]"), header);
+    assert.equal(document.activeElement, header);
+  });
+}, 180_000);
+
 it("a collapsed group's checkbox selects and removes its finished items", async () => {
   const { trace } = await mountHistory(async (document) => {
     assert.equal(document.querySelector('[data-download-id="a1"]'), null, "the group starts collapsed");
@@ -344,4 +425,31 @@ it("offers the party link for selected downloads that have or will have a file",
     assert.equal(boxState(document, "ally"), "indeterminate");
     assert.equal(button(), null);
   });
+}, 180_000);
+
+it("removing a playlist keeps files unless ticked, and closing clears the tick", async () => {
+  const list = { playlistId: "list", playlistTitle: "List", playlistSize: 2 };
+  const entries = [item("p1", undefined, { ...list, fileCount: 3 }), item("p2", undefined, list)];
+  await mountBundledStrict(
+    await bundleDownloadTsx(entry, "port"),
+    "UnifiedDownloadHistory",
+    {},
+    createParitySandbox({ records: entries, settings: { browserForCookies: "", cookiesPath: "" } }),
+    async (document) => {
+      const open = () => settle(() => pick(document, '[aria-label="history.deletePlaylist"]').click());
+      const dialog = () => pick(document, "[data-ui-stub=DialogContent]");
+      const tick = () => pick(dialog(), '[role="checkbox"]');
+      await open();
+      assert.equal(tick().getAttribute("aria-checked"), "false");
+      assert.match(dialog().textContent ?? "", /history\.confirmDeletePlaylistDescription/);
+      assert.doesNotMatch(dialog().textContent ?? "", /history\.multiFileDeleteCount/);
+      await settle(() => tick().click());
+      assert.match(dialog().textContent ?? "", /history\.confirmDeletePlaylistFilesDescription/);
+      assert.match(dialog().textContent ?? "", /history\.multiFileDeleteCount:\{"count":3\}/);
+      await settle(() => pick(dialog(), "[data-ui-stub=DialogFooter] button").click());
+      await open();
+      assert.equal(tick().getAttribute("aria-checked"), "false");
+    },
+    entry
+  );
 }, 180_000);

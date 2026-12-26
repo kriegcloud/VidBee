@@ -71,8 +71,8 @@ vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
   ZoomPanImage: () => null
 }))
 vi.mock('../../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js', () => ({
-  TranscriptVideoJsPlayer: ({ onFailure, src }) =>
-    createElement('video', { controls: true, onError: onFailure, src })
+  TranscriptVideoJsPlayer: ({ onPlaybackFailed, src }) =>
+    createElement('video', { controls: true, onError: () => onPlaybackFailed(true), src })
 }))
 vi.mock('../../src/renderer/src/store/downloads.js', async () => ({
   downloadRecordsAtom: null,
@@ -247,7 +247,9 @@ it.live('keeps focus on account checks when an action becomes unavailable', () =
     await wait(onProgress)
     button(copy.pause).focus()
     update({ ...accountCheck, stopping: true })
-    await wait(() => expect(button(copy.pause).disabled).toBe(true))
+    await wait(() =>
+      expect(button(copy.pause).matches(':disabled, [aria-disabled="true"]')).toBe(true)
+    )
     onProgress()
     update({ ...accountCheck, phase: 'paused' })
     await wait(() => expect(button(copy.discard)).toBeTruthy())
@@ -651,8 +653,8 @@ it.live('explains what unlinking a file does and how to link it again', () =>
     unlink().click()
     await wait(() => expect(find('.party-inspector [role="alert"]')).toBeTruthy())
     expect(document.querySelectorAll('.party-tile')).toHaveLength(3)
-    // A conflict refreshes the file before a retry is allowed.
-    await wait(() => expect(unlink()?.disabled).toBe(false))
+    // After a conflict the viewer reads the file again and locks the button until then.
+    await wait(() => expect(unlink()?.matches(':disabled, [aria-disabled="true"]')).toBe(false))
     unlink().click()
     await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(2))
     expect(client['Parties.UnlinkMedia']).toHaveBeenLastCalledWith({
@@ -1115,7 +1117,7 @@ it.live(
         })
       )
       await wait(() => expect(description.textContent).toContain(p.accountUnavailable))
-      expect(button(p.moveAccount).disabled).toBe(true)
+      expect(button(p.moveAccount).matches(':disabled, [aria-disabled="true"]')).toBe(true)
     })
 )
 
@@ -2097,8 +2099,9 @@ it.live('changes nothing after a cancelled folder dialog and explains a folder i
     const choose = button(copy.choose, control)
     choose.focus()
     choose.click()
-    await wait(() => expect(choose.disabled).toBe(true))
+    await wait(() => expect(choose.matches(':disabled, [aria-disabled="true"]')).toBe(true))
     choose.blur()
+    await wait(() => expect(choose.disabled).toBe(true))
     dialog.resolve({ folders, moved: 0, cancelled: true })
     await wait(() => expect(choose.disabled).toBe(false))
     expect(document.activeElement === choose).toBe(true)

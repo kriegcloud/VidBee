@@ -62,6 +62,8 @@ export interface TranscriptSidePanelProps {
   hasStoredTranscript?: boolean | undefined;
   noSpeech: boolean;
   noSpeechDetail: string;
+  /** Nothing was transcribed for this download and nothing is about to be. */
+  noTranscript?: boolean | undefined;
   /** Stop an in-flight local ASR run. */
   onCancel?: (() => void) | undefined;
   /** Open another video's transcript from conversation history. */
@@ -141,6 +143,8 @@ export interface TranscriptRouteProps {
   readonly PlaybackSlot: ComponentType<{ readonly className?: string; readonly slot: PlaybackSlotId }>;
   readonly PlaybackStandby: ComponentType<{
     readonly isAudio: boolean;
+    /** The file is gone, so the page says so instead of offering to play it. */
+    readonly missing: boolean;
     readonly onPlay: () => void;
     readonly subtitle: string | null;
     readonly thumbnail: string | null;
@@ -188,6 +192,8 @@ export interface TranscriptRouteProps {
       fallbackTitle: string
     ) => EnsurePlaybackSessionInput;
   };
+  /** True without a path, and once a check found no file there. A check that fails proves nothing. */
+  readonly useFileMissing: (filePath: string | null) => boolean;
   readonly useNavigation: () => {
     readonly downloadId: string;
     readonly fromParty?: boolean;
@@ -243,6 +249,8 @@ export interface TranscriptCaptionsPaneProps {
   failed?: boolean | undefined;
   noSpeech: boolean;
   noSpeechDetail: string;
+  /** Nothing was transcribed for this download and nothing is about to be. */
+  noTranscript?: boolean | undefined;
   /** Stop an in-flight local ASR run. */
   onCancel?: (() => void) | undefined;
   /** Retry a failed local ASR run. */

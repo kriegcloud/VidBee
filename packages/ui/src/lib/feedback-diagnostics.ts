@@ -1,3 +1,5 @@
+import { hideSignIns } from '@vidbee/task-queue/classifier'
+
 export interface FeedbackAppInfo {
   appVersion?: string | null
   osVersion?: string | null
@@ -51,35 +53,85 @@ export const FEEDBACK_GITHUB_URL = 'https://github.com/nexmoe/VidBee/issues/new/
 export const FEEDBACK_EMAIL = 'team@vidbee.org'
 const MAILTO_PREFIX = `mailto:${FEEDBACK_EMAIL}?subject=VidBeep%20feedback&body=`
 const MAX_MAILTO_LENGTH = 1900
-const SENSITIVE_QUERY_KEY =
-  /token|password|secret|signature|credential|api.?key|authorization|cookie|session|^(?:sig|key|jwt|auth)$/i
+/** A name with one of these words in it stands for a secret. */
+const SENSITIVE_WORD =
+  'token|password|secret|signature|credential|api.?key|authorization|cookie|session|key-pair-id'
+/** These names are too short or too common for that, so they count as a whole and only in a query. */
+const SENSITIVE_NAME = 'sig|key|jwt|auth|pass|pwd|policy|hdnts|hdnea'
+const SENSITIVE_QUERY_KEY = new RegExp(`${SENSITIVE_WORD}|^(?:${SENSITIVE_NAME})$`, 'i')
+/** A value in quotes, as a command or a Python list prints it. A log can be cut before the closing quote. */
+const QUOTED = String.raw`"(?:\\.|[^"\\\r\n])*"?|'(?:\\.|[^'\\\r\n])*'?`
+const PROXY_OPTION = '--(?:geo-verification-)?proxy'
+const SIGN_IN_OPTION = '--(?:username|password|twofactor|video-password|ap-username|ap-password)'
+/** What stands between an option and its value, in a command or in the list of arguments that yt-dlp prints. */
+const BEFORE_VALUE = String.raw`(?:=|[ \t]+|["'],\s*)`
+const PROXY_ARGUMENT = new RegExp(`(${PROXY_OPTION}${BEFORE_VALUE})(${QUOTED}|\\S+)`, 'gi')
+/** The same for the user name and password of a page. */
+const SIGN_IN_ARGUMENT = new RegExp(
+  String.raw`(${SIGN_IN_OPTION}${BEFORE_VALUE})(?!\[REDACTED\])(?:${QUOTED}|\S+)`,
+  'gi'
+)
+/** One character of an option and its value that stand in the same quotes. The value can hold a space. */
+const IN_QUOTES = String.raw`(?:\\.|(?!\1)[^\\\r\n])`
+/** Its sign-in has a length limit so that a long line without an "@" takes no longer to read. */
+const QUOTED_PROXY_ARGUMENT = new RegExp(
+  String.raw`(["'])(${PROXY_OPTION}=(?:\w+:\/\/)?)${IN_QUOTES}{0,500}@`,
+  'gi'
+)
+const QUOTED_SIGN_IN_ARGUMENT = new RegExp(`(["'])(${SIGN_IN_OPTION}=)${IN_QUOTES}*`, 'gi')
+/** The debug log of yt-dlp repeats the proxy for each kind of address. */
+const PROXY_MAP = /\bProxy map: \{[^\r\n]*/gi
+
+/** The start of a query or fragment, also in an address that is a query value: %3F is "?" and %26 is "&". */
+const QUERY_START = '[?&;#]|%(?:25)*(?:3F|26|23)'
+/** The name of a secret. Its length has a limit so that a long line takes no longer to read. */
+const SECRET_KEY = String.raw`(?:(?<![\w.-])|${QUERY_START})[\w.-]{0,40}(?:${SENSITIVE_WORD})[\w.-]{0,40}|(?:${QUERY_START})(?:${SENSITIVE_NAME})`
+/** One character of a value. A quote or a bracket belongs to it unless the text around it goes on there. */
+const VALUE_CHARACTER = String.raw`(?:[^\s&"'\`<>]|["'\`<>](?![\s,:;)}\]]|$))`
+/** Secrets as "name=value", and the same where "=" is written as %3D and ends at a %26 of the same level. */
+const SECRET_VALUES = [
+  new RegExp(String.raw`((?:${SECRET_KEY})=)(?!\[REDACTED)${VALUE_CHARACTER}+`, 'gi'),
+  new RegExp(String.raw`((?:${SECRET_KEY})%((?:25)*)3D)(?:(?!%\2(?:26))${VALUE_CHARACTER})+`, 'gi')
+]
+
+/**
+ * Hide the sign-in of a proxy, which is everything up to the last "@".
+ *
+ * A proxy can have no scheme and its password can hold a quote, so no rule for addresses would find it.
+ */
+const hideProxySignIn = (proxy: string): string =>
+  proxy.replace(/^(["']?(?:\w+:\/\/)?).*@/, '$1REDACTED@')
+
+/** Hide the sensitive query values of one address. */
+function redactQuery(address: string): string {
+  try {
+    const url = new URL(address)
+    for (const key of [...url.searchParams.keys()]) {
+      if (SENSITIVE_QUERY_KEY.test(key)) {
+        url.searchParams.set(key, 'REDACTED')
+      }
+    }
+    return url.toString()
+  } catch {
+    return address
+  }
+}
 
 /** Remove credentials from diagnostic text while retaining useful error and command context. */
 export function redactFeedbackText(value: string): string {
-  return value
-    .replace(/\b(?:https?|socks5h?):\/\/[^\s<>"'`]+/gi, (rawUrl) => {
-      try {
-        const url = new URL(rawUrl)
-        if (url.username || url.password) {
-          url.username = 'REDACTED'
-          url.password = ''
-        }
-        for (const key of [...url.searchParams.keys()]) {
-          if (SENSITIVE_QUERY_KEY.test(key)) {
-            url.searchParams.set(key, 'REDACTED')
-          }
-        }
-        return url.toString()
-      } catch {
-        return rawUrl
-      }
-    })
+  const withoutArguments = value
+    .replace(QUOTED_SIGN_IN_ARGUMENT, '$1$2[REDACTED]')
+    .replace(QUOTED_PROXY_ARGUMENT, '$1$2REDACTED@')
+    .replace(SIGN_IN_ARGUMENT, '$1[REDACTED]')
+    .replace(PROXY_ARGUMENT, (_, option: string, proxy: string) => option + hideProxySignIn(proxy))
+    .replace(PROXY_MAP, (map) => map.replace(new RegExp(QUOTED, 'g'), hideProxySignIn))
+  const withoutQueries = hideSignIns(withoutArguments)
+    .replaceAll('<redacted>', 'REDACTED')
+    .replace(/\b(?:https?|ftps?|socks(?:4a?|5h?)?):\/\/[^\s<>"'`]+/gi, redactQuery)
+  // An address in a text ends at a quote, and an address in a query or a fragment has values of its own.
+  return SECRET_VALUES.reduce((text, secret) => text.replace(secret, '$1REDACTED'), withoutQueries)
     .replace(
-      /((?:proxy-authorization|authorization|set-cookie|cookie)\s*:\s*)[^\r\n]+/gi,
-      '$1[REDACTED]'
-    )
-    .replace(
-      /(--(?:username|password|video-password|ap-username|ap-password)(?:=|\s+))(?:"[^"]*"|'[^']*'|\S+)/gi,
+      /((?:proxy-authorization|authorization|set-cookie|cookie|x-api-key|x-auth-token)\s*:\s*)[^\r\n]+/gi,
       '$1[REDACTED]'
     )
     .replace(/(\/Users\/|\/home\/|[A-Z]:\\Users\\)[^/\\\s]+/gi, '$1[USER]')

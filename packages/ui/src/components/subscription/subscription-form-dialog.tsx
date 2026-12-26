@@ -171,10 +171,16 @@ export function SubscriptionFormDialog({
   const detectTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const prevDefaultPathRef = useRef(buildDefaultSubscriptionDirectory(downloadPath))
   const urlInputId = useId()
+  const directoryInputId = useId()
+  const keywordsInputId = useId()
+  const tagsInputId = useId()
+  const namingInputId = useId()
   const advancedOptionsId = useId()
   const downloadTypeId = useId()
   const downloadQualityId = useId()
   const downloadContainerId = useId()
+  const autoDownloadId = useId()
+  const onlyLatestId = useId()
   const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false)
   const initializedFormRef = useRef<string | null>(null)
   const defaultDownloadType = downloadDefaults?.downloadType ?? 'video'
@@ -488,6 +494,7 @@ export function SubscriptionFormDialog({
               </span>
             </div>
             <Input
+              dir="ltr"
               id={urlInputId}
               onChange={(event) => setUrl(event.target.value)}
               placeholder="https://www.instagram.com/username"
@@ -506,7 +513,7 @@ export function SubscriptionFormDialog({
                   title={t('subscriptions.rssHub.openDocs')}
                   variant="ghost"
                 >
-                  <ChevronRight className="h-3 w-3" />
+                  <ChevronRight className="h-3 w-3 rtl:rotate-180" />
                 </Button>
               </div>
             )}
@@ -577,9 +584,9 @@ export function SubscriptionFormDialog({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>{t('subscriptions.fields.customDirectory')}</Label>
+            <Label htmlFor={directoryInputId}>{t('subscriptions.fields.customDirectory')}</Label>
             <div className="flex gap-2">
-              <Input readOnly value={downloadDirectory} />
+              <Input dir="ltr" id={directoryInputId} readOnly value={downloadDirectory} />
               <Button
                 disabled={onSelectDirectory === undefined}
                 onClick={() => void handleSelectDirectory()}
@@ -591,8 +598,9 @@ export function SubscriptionFormDialog({
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2">
-              <p className="text-sm">{t('subscriptions.fields.autoDownload')}</p>
+              <p className="text-sm" id={autoDownloadId}>{t('subscriptions.fields.autoDownload')}</p>
               <Switch
+                aria-labelledby={autoDownloadId}
                 checked={autoDownload}
                 label=""
                 onToggle={() => setAutoDownload((current) => !current)}
@@ -600,8 +608,9 @@ export function SubscriptionFormDialog({
             </div>
             {autoDownload && profile === null ? (
               <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2">
-                <p className="text-sm">{t('subscriptions.fields.onlyLatest')}</p>
+                <p className="text-sm" id={onlyLatestId}>{t('subscriptions.fields.onlyLatest')}</p>
                 <Switch
+                  aria-labelledby={onlyLatestId}
                   checked={onlyLatest}
                   label=""
                   onToggle={() => setOnlyLatest((current) => !current)}
@@ -638,7 +647,7 @@ export function SubscriptionFormDialog({
                           )}
                         </ItemDescription>
                       </ItemContent>
-                      <ItemActions className="ml-auto">
+                      <ItemActions className="ms-auto">
                         <Select
                           onValueChange={(value) => setDownloadType(value)}
                           value={downloadType}
@@ -672,7 +681,7 @@ export function SubscriptionFormDialog({
                               {t('subscriptions.downloadOptions.qualityDescription')}
                             </ItemDescription>
                           </ItemContent>
-                          <ItemActions className="ml-auto">
+                          <ItemActions className="ms-auto">
                             <Select
                               onValueChange={(value) => setDownloadQuality(value)}
                               value={downloadQuality}
@@ -712,7 +721,7 @@ export function SubscriptionFormDialog({
                             </ItemDescription>
                             <WebmThumbnailNotice container={downloadContainer} />
                           </ItemContent>
-                          <ItemActions className="ml-auto">
+                          <ItemActions className="ms-auto">
                             <Select
                               onValueChange={(value) => setDownloadContainer(value)}
                               value={downloadContainer}
@@ -737,18 +746,30 @@ export function SubscriptionFormDialog({
                 )}
                 {profile === null && (
                   <div className="space-y-2">
-                    <Label>{t('subscriptions.fields.keywords')}</Label>
-                    <Input onChange={(event) => setKeywords(event.target.value)} value={keywords} />
+                    <Label htmlFor={keywordsInputId}>{t('subscriptions.fields.keywords')}</Label>
+                    <Input
+                      id={keywordsInputId}
+                      onChange={(event) => setKeywords(event.target.value)}
+                      value={keywords}
+                    />
                   </div>
                 )}
                 <div className="space-y-2">
-                  <Label>{t('subscriptions.fields.tags')}</Label>
-                  <Input onChange={(event) => setTags(event.target.value)} value={tags} />
+                  <Label htmlFor={tagsInputId}>{t('subscriptions.fields.tags')}</Label>
+                  <Input
+                    id={tagsInputId}
+                    onChange={(event) => setTags(event.target.value)}
+                    value={tags}
+                  />
                 </div>
                 {downloadType !== 'subtitles' && profile === null && (
                   <div className="space-y-2">
-                    <Label>{t('subscriptions.fields.namingTemplate')}</Label>
+                    <Label htmlFor={namingInputId}>
+                      {t('subscriptions.fields.namingTemplate')}
+                    </Label>
                     <Input
+                      dir="ltr"
+                      id={namingInputId}
                       onChange={(event) =>
                         setNamingTemplate(sanitizeTemplateInput(event.target.value))
                       }
@@ -772,7 +793,7 @@ export function SubscriptionFormDialog({
                 {t('advancedOptions.title')}
               </Label>
             </div>
-            <div className="ml-auto flex gap-2">
+            <div className="ms-auto flex gap-2">
               {mode === 'add' && (
                 <Button onClick={onClose} variant="outline">
                   {t('download.cancel')}

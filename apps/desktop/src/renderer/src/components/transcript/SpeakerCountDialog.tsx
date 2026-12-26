@@ -1,6 +1,7 @@
 import { DEFAULT_SPEAKER_COUNT, parseSpeakerCount, SPEAKER_COUNT_CHOICES } from "@vidbee/transcription/asr";
 import * as A from "effect/Array";
-import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { SpeakerCount } from "@vidbee/transcription/asr";
@@ -56,17 +57,29 @@ export function SpeakerCountDialog({
   const initial = parseSpeakerCount(currentCount, DEFAULT_SPEAKER_COUNT);
   const [selected, setSelected] = useState<SpeakerCount>(initial);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (open) {
+      setFailed(false);
       setSelected(parseSpeakerCount(currentCount, DEFAULT_SPEAKER_COUNT));
     }
   }, [currentCount, open]);
+
+  // An error can arrive after the person closed the dialog, and a closed dialog shows nothing.
+  const openRef = useRef(false);
+  useEffect(() => {
+    openRef.current = open;
+    return () => {
+      openRef.current = false;
+    };
+  }, [open]);
 
   /**
    * Queue a speaker re-label with the chosen count. Caption or ASR text is kept.
    */
   const handleApply = () => {
     setBusy(true);
+    setFailed(false);
     run(
       () => rediarize({ downloadId, speakerCount: selected }),
       (next) => {
@@ -75,7 +88,11 @@ export function SpeakerCountDialog({
       },
       (error) => {
         logError("Failed to rediarize transcript", error);
-        toast.error(error instanceof Error ? error.message : t("transcript.retryFailed"));
+        if (openRef.current) {
+          setFailed(true);
+        } else {
+          toast.error(t("transcript.speakerCount.failed"));
+        }
       },
       () => setBusy(false)
     );
@@ -101,7 +118,7 @@ export function SpeakerCountDialog({
           onValueChange={(value) => setSelected(parseSpeakerCount(value, DEFAULT_SPEAKER_COUNT))}
           value={String(selected)}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label={t("transcript.speakerCount.adjust")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -116,11 +133,17 @@ export function SpeakerCountDialog({
             ))}
           </SelectContent>
         </Select>
+        {failed ? (
+          <p className="text-destructive text-sm" role="alert">
+            {t("transcript.speakerCount.failed")}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button onClick={() => onOpenChange(false)} variant="ghost">
             {t("transcript.export.close")}
           </Button>
           <Button disabled={busy} onClick={() => void handleApply()}>
+            {busy ? <Loader2 className="animate-spin" /> : null}
             {t("transcript.speakerCount.apply")}
           </Button>
         </DialogFooter>

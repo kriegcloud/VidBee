@@ -1,7 +1,14 @@
 import { strict as assert } from "node:assert";
 import { it } from "@effect/vitest";
 import React, { act } from "react";
-import { defaultRecords, mountParityPair, normalizeMarkup } from "./renderer-download-tsx-parity.harness.js";
+import {
+  bundleDownloadTsx,
+  createParitySandbox,
+  defaultRecords,
+  mountBundledStrict,
+  mountParityPair,
+  normalizeMarkup,
+} from "./renderer-download-tsx-parity.harness.js";
 import type { MountResult } from "./renderer-download-tsx-parity.harness.js";
 
 const target = (document: Document, selector: string, text?: string): HTMLElement => {
@@ -212,6 +219,7 @@ const TSX_ROWS: Array<{
       containerSelect: null,
       startIndex: "1",
       endIndex: "1",
+      selection: { _tag: "Manual", ids: ["e1"] },
       advancedOptionsOpen: false,
       setSelectedEntryIds: () => undefined,
       setStartIndex: () => undefined,
@@ -294,6 +302,32 @@ const normalizeObservation = (value: unknown): unknown => {
 };
 const normalizeTrace = (trace: unknown[]): unknown => normalizeObservation(trace);
 
+/** The base names left and right in classes. The port names the start and the end of a line. */
+const readingSides: ReadonlyArray<readonly [physical: RegExp, logical: string]> = [
+  [/^text-left$/, "text-start"],
+  [/^text-right$/, "text-end"],
+  [/^(-?)([mp])l-/, "$1$2s-"],
+  [/^(-?)([mp])r-/, "$1$2e-"],
+  [/^(border|rounded)-l(?=-|$)/, "$1-s"],
+  [/^(border|rounded)-r(?=-|$)/, "$1-e"],
+  // The hidden row that measures the filter chips stays at left-0, and a centred bar at left-1/2.
+  [/^left-(?!0$|1\/2$)/, "start-"],
+  [/^right-/, "end-"],
+];
+const followingReadingDirection = (className: string): string =>
+  readingSides.reduce((current, [physical, logical]) => current.replace(physical, logical), className);
+
+/** Start tags, without the closing bracket, of the titles and errors that come from outside. */
+const outsideTextTags = [
+  '<p class="min-w-0 cursor-pointer truncate font-medium text-sm hover:underline" data-download-activate=""',
+  '<p class="break-words text-muted-foreground text-xs"',
+  '<p class="break-words text-[11px] text-muted-foreground"',
+  '<p class="truncate font-medium text-foreground text-sm"',
+  '<h2 class="line-clamp-2 font-medium text-sm leading-snug"',
+  '<span class="min-w-0 flex-1 truncate text-xs"',
+  '<div data-ui-stub="SheetTitle" class="line-clamp-2 w-fit max-w-full"',
+];
+
 /**
  * Deliberate markup additions made after the f28d553c base. Each entry rewrites the base
  * expectation by exactly the added markup, so every other byte stays pinned to the base.
@@ -324,7 +358,7 @@ const pinnedAdditions: ReadonlyArray<{
     apply: (markup) =>
       markup.replace(
         /download\.queueProgress:\{([^}]*),("|&quot;)active\2:(\d+)\}/g,
-        "download.queueProgress:{$1} · download.queueActive:{$2active$2:$3}"
+        "download.queueProgress:{$1} · download.queueActive:{$2count$2:$3}"
       ),
   },
   {
@@ -341,7 +375,182 @@ const pinnedAdditions: ReadonlyArray<{
     reason: "the list header has an opaque background, so its backdrop blur was never visible",
     apply: (markup) => markup.replace(/(gap-4 bg-background p-0 px-6 py-4) backdrop-blur(?=")/g, "$1"),
   },
+  {
+    since: "2026-12-25",
+    reason: "the title of the log sheet stays clear of the close button",
+    apply: (markup) =>
+      markup.replaceAll(
+        /class="shrink-0 border-b px-6 pt-6 pb-4"><div data-ui-stub="SheetTitle" class="line-clamp-2"/g,
+        'class="shrink-0 border-b px-6 pe-12 pt-6 pb-4"><div data-ui-stub="SheetTitle" class="line-clamp-2 w-fit max-w-full"'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "setting descriptions are no longer cut after two lines",
+    apply: (markup) =>
+      markup.replaceAll('class="line-clamp-2 text-balance font-normal', 'class="text-pretty font-normal'),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the profile warning is text below the field instead of a tooltip icon inside it",
+    apply: (markup) =>
+      markup
+        .replace(
+          '<div class="relative basis-full"><input data-ui-stub="Input" aria-label="settings.browserForCookiesProfile"',
+          '<div class="basis-full space-y-1"><input data-ui-stub="Input" aria-label="settings.browserForCookiesProfile"'
+        )
+        .replace(
+          'aria-label="settings.browserForCookiesProfile" class="w-full pr-10"',
+          'aria-label="settings.browserForCookiesProfile"'
+        ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the cookies file path and its hint are shown in full",
+    apply: (markup) =>
+      markup
+        .replaceAll(
+          ' truncate" data-slot="item-description">/tmp/cookies',
+          ' break-all" data-slot="item-description">/tmp/cookies'
+        )
+        .replaceAll(
+          ' truncate" data-slot="item-description">settings.cookiesSetup.fileShortHint',
+          '" data-slot="item-description">settings.cookiesSetup.fileShortHint'
+        ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "a path reads from left to right, also on a page that runs the other way",
+    apply: (markup) => markup.replaceAll(">/tmp/cookies<", '><bdi dir="ltr">/tmp/cookies</bdi><'),
+  },
+  {
+    since: "2026-12-25",
+    reason: "a failed row always says what to do next, also without a recorded error text",
+    apply: (markup) =>
+      markup.replaceAll(
+        '<div class="flex flex-col gap-1.5"><div class="pointer-events-auto flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">',
+        '<div class="flex flex-col gap-1.5"><p class="pointer-events-auto line-clamp-3 w-full overflow-hidden text-destructive text-xs">download.errorGuidance.unknown</p><div class="pointer-events-auto flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the list holds one closed dialog that asks before a file is deleted",
+    apply: (markup) =>
+      markup.replace(/<div data-ui-stub="Dialog"><\/div>(?=(?:<\/div>)+$)/, (dialog) => dialog + dialog),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the technical text of a failed fetch is readable",
+    apply: (markup) =>
+      markup.replace(
+        '<p class="break-words text-[11px] text-muted-foreground/70">',
+        '<p class="break-words text-[11px] text-muted-foreground">'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the group button names its playlist",
+    apply: (markup) =>
+      markup.replace(
+        /aria-label="(playlist\.group(?:Collapse|Expand))"(?=[^>]* title="\1")/g,
+        'aria-label="$1: fixture playlist"'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the playlist gains All and None",
+    apply: (markup) =>
+      markup.replace(
+        '</div><div class="max-h-64 overflow-y-auto"><div class="flex flex-col gap-0.5">',
+        '<div class="ml-auto flex gap-1"><button data-ui-stub="Button" class="h-7 px-2 text-xs" variant="ghost" type="button">playlist.selectAll</button><button data-ui-stub="Button" class="h-7 px-2 text-xs" variant="ghost" type="button">playlist.selectNone</button></div></div><div class="max-h-64 overflow-y-auto"><div class="flex flex-col gap-0.5">'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "quality choices take the keyboard and show the focus",
+    apply: (markup) =>
+      markup
+        .replaceAll(
+          "relative flex cursor-pointer items-center rounded-md px-2.5 py-2 transition-colors duration-150 ",
+          "relative flex cursor-pointer items-center rounded-md px-2.5 py-2 transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset "
+        )
+        .replaceAll(
+          'data-ui-stub="RadioGroupItem" class="hidden shrink-0"',
+          'data-ui-stub="RadioGroupItem" class="sr-only"'
+        ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "a finished playlist is summed up like any other group instead of as a running count",
+    apply: (markup) =>
+      markup.replace(/playlist\.collapsedProgress:(\{"completed":(\d+),"total":\2\})/g, "playlist.groupSummary:$1"),
+  },
+  {
+    // 2026-12-25 (fix/ui-qa-i18n): titles and errors come from outside, so their own text decides
+    // the reading direction. Sizes and qualities are kept apart from Arabic text around them.
+    since: "2026-12-25",
+    reason: "outside text chooses its reading direction",
+    apply: (markup) =>
+      outsideTextTags
+        .reduce((current, tag) => current.replaceAll(`${tag}>`, `${tag} dir="auto">`), markup)
+        .replace(
+          /(<div data-ui-stub="CardTitle" class="[^"]*"|<span class="wrap-break-word min-w-0 flex-1 overflow-hidden truncate text-sm")( title=|>)/g,
+          '$1 dir="auto"$2'
+        )
+        .replace(
+          /(<span class="(?:font-medium text-sm tabular-nums|truncate text-muted-foreground text-xs|text-right text-muted-foreground text-xs tabular-nums)">)([^<]*)(<\/span>)/g,
+          "$1<bdi>$2</bdi>$3"
+        ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the choice between video and audio has a spoken name",
+    apply: (markup) =>
+      markup.replace(
+        /(<div data-ui-stub="Tab[^"]*")( class="rounded-md \[&amp;>div\]:rounded-md")/g,
+        '$1 aria-label="playlist.downloadType"$2'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the panels for a link and for saved profiles have spoken names",
+    apply: (markup) =>
+      markup
+        .replaceAll(' class="w-96 p-5"', ' aria-label="download.enterUrl" class="w-96 p-5"')
+        .replaceAll(' class="w-96 p-1"', ' aria-label="instagramResume.savedProfiles" class="w-96 p-1"'),
+  },
+  {
+    // This entry comes last: it also turns the sides that the entries above write.
+    since: "2026-12-25",
+    reason: "borders, margins and text follow the reading direction of the page",
+    apply: (markup) =>
+      markup
+        .replace(
+          / class="([^"]*)"/g,
+          (_, classes: string) => ` class="${classes.split(" ").map(followingReadingDirection).join(" ")}"`
+        )
+        // The class sorter puts "start" before "top" and "left" after it.
+        .replace(/\b(top-[^\s"]+) (start-[^\s"]+)/g, "$2 $1")
+        .replaceAll("sm:right-6 sm:left-auto", "sm:start-auto sm:end-6")
+        .replaceAll("pe-1 ps-2.5", "ps-2.5 pe-1")
+        .replaceAll('style="margin-left:', 'style="margin-inline-start:'),
+  },
 ];
+
+/** 2026-12-25: a link without video or audio says so. The base list of a fixture without formats was empty. */
+const withEmptyFormatsText = (result: MountResult, tab: "Video" | "Audio" = "Video"): MountResult => {
+  const addText = (markup: string) =>
+    markup.replace(
+      /<\/div><\/div><\/div>$/,
+      `<p class="px-2.5 py-2 text-muted-foreground text-xs" role="status">download.linkHasNo${tab}</p></div></div></div>`
+    );
+  return {
+    markup: addText(result.markup),
+    trace: result.trace.map((event) =>
+      Array.isArray(event) && event[0] === "after" ? [event[0], event[1], addText(event[2])] : event
+    ),
+  };
+};
 
 const withPinnedAdditions = (markup: string): string =>
   pinnedAdditions.reduce((current, addition) => addition.apply(current), markup);
@@ -594,6 +803,8 @@ it("interaction: cookies panel browser profile change", async () => {
       await step(document, trace, "profile-edit", () => {
         input.value = "/profiles/new";
         input.dispatchEvent(new Event("input", { bubbles: true }));
+        // The base saves on each keystroke. The port saves once the field is left.
+        input.dispatchEvent(new Event("focusout", { bubbles: true }));
       });
     },
     interactionSeed
@@ -608,7 +819,11 @@ for (const row of TSX_ROWS) {
       settings: { browserForCookies: "chromium:Default", cookiesPath: "/tmp/cookies" },
       ...(row.export === "CookiesSetupDialog" ? { cookieSetupRequest: { downloadId: "h2", reason: "cookies" } } : {}),
     });
-    assertPair(pair.legacy, pair.port, row.export);
+    assertPair(
+      row.export === "SingleVideoDownload" ? withEmptyFormatsText(pair.legacy) : pair.legacy,
+      pair.port,
+      row.export
+    );
     const scenarioContent: Record<string, string> = {
       Home: "download.all",
       UnifiedDownloadHistory: "download.all",
@@ -737,36 +952,51 @@ it("interaction: selection menu delete forwards callback", async () => {
   assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "callback" && e[1] === "delete"));
 }, 180_000);
 
-it("interaction: playlist checkbox materializes range and resets bounds", async () => {
+// 2026-12-25 (fix/ui-qa-home): the playlist selection is one value, a range or picked entries. The base kept three
+// values and read an empty pick as "everything", so these cases check the new behavior instead of the base.
+const playlistOf = (count: number) => ({
+  title: "fixture",
+  entryCount: count,
+  entries: Array.from({ length: count }, (_, index) => ({ id: `e${index + 1}`, index: index + 1, title: `${index}` })),
+});
+const drivePlaylist = async (
+  props: Record<string, unknown>,
+  drive: (document: Document, trace: unknown[]) => Promise<void>
+) => {
   const row = TSX_ROWS.find((row) => row.export === "PlaylistDownload");
   assert.ok(row);
-  const makeProps = () => ({
-    ...row.props,
-    playlistInfo: {
-      title: "fixture",
-      entryCount: 2,
-      entries: [
-        { id: "e1", index: 1, title: "one" },
-        { id: "e2", index: 2, title: "two" },
-      ],
-    },
-    selectedEntryIds: new Set(),
-    setSelectedEntryIds: (update: (previous: Set<string>) => Set<string>) =>
-      record("selection")([...update(new Set())]),
-    setStartIndex: record("start"),
-    setEndIndex: record("end"),
-  });
-  const pair = await mountParityPair(
-    row.entry,
-    row.export,
-    makeProps(),
-    async (document, trace) => {
-      await step(document, trace, "uncheck", () => target(document, "[data-ui-stub=Checkbox]").click());
-    },
-    { ...interactionSeed, controlledPlaylist: true }
+  const code = await bundleDownloadTsx(row.entry, "port");
+  const seed = createParitySandbox({ ...interactionSeed, controlledPlaylist: true });
+  const { trace } = await mountBundledStrict(code, row.export, { ...row.props, ...props }, seed, drive, row.entry);
+  return trace.flatMap((entry) =>
+    Array.isArray(entry) && entry[0] === "prop-write" && entry[1] === "selection" ? [structuredClone(entry[2])] : []
   );
-  assertPair(pair.legacy, pair.port, "playlist-checkbox");
-  assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "prop-write" && e[1] === "startIndex"));
+};
+
+it("interaction: unchecking an entry keeps the others of the range, All and None replace the selection", async () => {
+  const playlist = playlistOf(3);
+  const writes = await drivePlaylist(
+    {
+      playlistInfo: playlist,
+      selectedPlaylistEntries: playlist.entries.slice(0, 2),
+      selection: { _tag: "Range", start: "1", end: "2" },
+    },
+    async (document, trace) => {
+      const button = (label: string) => {
+        const found = [...document.querySelectorAll("button")].find((node) => node.textContent === label);
+        assert.ok(found, label);
+        return found;
+      };
+      await step(document, trace, "uncheck", () => target(document, "[data-ui-stub=Checkbox]").click());
+      await step(document, trace, "none", () => button("playlist.selectNone").click());
+      await step(document, trace, "all", () => button("playlist.selectAll").click());
+    }
+  );
+  assert.deepEqual(writes, [
+    { _tag: "Manual", ids: ["e2"] },
+    { _tag: "Manual", ids: [] },
+    { _tag: "Range", start: "1", end: "" },
+  ]);
 }, 180_000);
 
 it("interaction: single video audio tab publishes state", async () => {
@@ -783,7 +1013,7 @@ it("interaction: single video audio tab publishes state", async () => {
     },
     { ...interactionSeed, controlledVideo: true }
   );
-  assertPair(pair.legacy, pair.port, "single-tab");
+  assertPair(withEmptyFormatsText(pair.legacy, "Audio"), pair.port, "single-tab");
   assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "callback" && e[1] === "video-state"));
 }, 180_000);
 
@@ -1025,33 +1255,22 @@ it("interaction: TaskTree renders live patch fields", async () => {
   assert.ok(pair.legacy.markup.includes("updated live patch title"), "patched title rendered");
 }, 180000);
 
-it("interaction: playlist range edits clear explicit selections", async () => {
-  const row = TSX_ROWS.find((row) => row.export === "PlaylistDownload");
-  assert.ok(row);
-  const pair = await mountParityPair(
-    row.entry,
-    row.export,
-    { ...row.props, advancedOptionsOpen: true },
-    async (document, trace) => {
-      const inputs = [...document.querySelectorAll<HTMLInputElement>('input[aria-label^="playlist."]')];
-      assert.equal(inputs.length, 2);
-      for (const [index, input] of inputs.entries()) {
-        assert.equal(input.disabled, false);
-        await step(document, trace, `range-${index}`, () => {
-          input.value = String(index + 2);
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        });
-      }
-    },
-    { ...interactionSeed, controlledPlaylist: true }
-  );
-  assertPair(pair.legacy, pair.port, "playlist-range");
-  assert.ok(
-    pair.legacy.trace.some(
-      (e) => Array.isArray(e) && e[0] === "prop-write" && e[1] === "selectedEntryIds" && e[2].size === 0
-    )
-  );
-}, 180000);
+it("interaction: playlist range edits replace picked entries", async () => {
+  const writes = await drivePlaylist({ advancedOptionsOpen: true }, async (document, trace) => {
+    const inputs = [...document.querySelectorAll<HTMLInputElement>('input[aria-label^="playlist."]')];
+    assert.equal(inputs.length, 2);
+    for (const [index, input] of inputs.entries()) {
+      await step(document, trace, `range-${index}`, () => {
+        input.value = String(index + 2);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+  });
+  assert.deepEqual(writes, [
+    { _tag: "Range", start: "2", end: "" },
+    { _tag: "Range", start: "2", end: "3" },
+  ]);
+}, 180_000);
 
 it("interaction: single video selects actual video and audio formats", async () => {
   const row = TSX_ROWS.find((row) => row.export === "SingleVideoDownload");

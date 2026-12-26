@@ -8,6 +8,7 @@ import { agentSettingsSchema, agentTtsModelSchema } from '../../compatibility/sh
 import { AI_PROVIDER_PRESETS } from '../../compatibility/shared/ai-presets'
 import { mediaTransformSchema } from '../../compatibility/shared/media-transform'
 import type { AiSettingsSnapshot } from '../../shared/ai-types'
+import { isProxyAddress } from '../../shared/proxy-address'
 import { settingsManager } from '../settings.compatibility'
 import { agentAiInputSchema } from './agent-ai-schema'
 import { isOutsideDownloadPath } from './agent-tool-approval'
@@ -46,6 +47,12 @@ function savedProxy(): string {
   return !proxy || proxy.includes('://') ? proxy : `http://${proxy}`
 }
 
+/** Mask the saved proxy, also one that an older version saved in a form URL misreads. */
+function publicProxy(): string {
+  const proxy = savedProxy()
+  return !proxy || isProxyAddress(proxy) ? publicEndpoint(proxy) : '[configured]'
+}
+
 /** Whether the saved proxy has a sign-in. Agents read its address without it. */
 function proxyHasSignIn(): boolean {
   const proxy = URL.parse(savedProxy())
@@ -61,7 +68,7 @@ export function getAgentSettings(): {
   const settings = Object.fromEntries(
     Object.keys(agentSettingsSchema.shape).map((key) => [key, all[key as keyof typeof all]])
   )
-  settings.proxy = publicEndpoint(savedProxy())
+  settings.proxy = publicProxy()
   return { settings, proxyHasSignIn: proxyHasSignIn() }
 }
 
@@ -138,14 +145,8 @@ export async function updateAgentSettings(
       throw new Error(`${key} must be a regular file`)
     }
   }
-  if (patch.proxy) {
-    const proxy = new URL(patch.proxy)
-    if (
-      !['http:', 'https:', 'socks4:', 'socks5:', 'socks5h:'].includes(proxy.protocol) ||
-      patch.proxy.includes('REDACTED')
-    ) {
-      throw new Error('Provide a valid proxy URL, not a redacted value')
-    }
+  if (patch.proxy && (!isProxyAddress(patch.proxy) || patch.proxy.includes('REDACTED'))) {
+    throw new Error('Provide a valid proxy URL, not a redacted value')
   }
   if (patch.downloadPath) {
     const library = settingsManager.getAll().downloadPath
@@ -167,9 +168,7 @@ export async function updateAgentSettings(
   }
   // An agent that writes back the address it read does not mean to remove the sign-in.
   const keepsProxy =
-    patch.proxy &&
-    proxyHasSignIn() &&
-    new URL(patch.proxy).href === removeSignIns(publicEndpoint(savedProxy()))
+    patch.proxy && proxyHasSignIn() && new URL(patch.proxy).href === removeSignIns(publicProxy())
   const { proxy: _proxy, ...others } = patch
   const changes = keepsProxy ? others : patch
   updateDesktopSettings(changes)

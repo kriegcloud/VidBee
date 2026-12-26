@@ -8,7 +8,22 @@ import en from "./locales/en.json" with { type: "json" };
 import type { Resource } from "i18next";
 import type { LanguageCode } from "./languages.js";
 
-export type TranslationDictionary = typeof en;
+/** Plural categories English does not use, so only some locales need them. */
+type ExtraPluralCategory = "zero" | "two" | "few" | "many";
+
+/**
+ * Every English key as text. A plural family, recognised by its `_other` key,
+ * may also carry the categories English lacks.
+ */
+type LocaleDictionary<English> = {
+  readonly [Key in keyof English]: English[Key] extends string ? string : LocaleDictionary<English[Key]>;
+} & {
+  readonly [Key in keyof English as Key extends `${infer Family}_other`
+    ? `${Family}_${ExtraPluralCategory}`
+    : never]?: string;
+};
+
+export type TranslationDictionary = LocaleDictionary<typeof en>;
 
 // The desktop build puts the same `locales` folder beside its main bundle, so one path serves both.
 const requireLocale = createRequire(import.meta.url);

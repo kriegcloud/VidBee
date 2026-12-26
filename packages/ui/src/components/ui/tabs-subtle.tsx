@@ -388,14 +388,14 @@ const TabsSubtleItem = forwardRef<HTMLButtonElement, TabsSubtleItemProps>(
                 // arrival. Plain CSS auto is the true layout width, and the
                 // measured number that follows matches it exactly.
                 style={labelWidth == null ? { width: "auto" } : undefined}
-                initial={{ width: 0, opacity: 0, marginLeft: 0 }}
+                initial={{ width: 0, opacity: 0, marginInlineStart: 0 }}
                 animate={{
                   ...(labelWidth != null ? { width: labelWidth } : null),
                   opacity: 1,
                   // Matches the ladder's icon-to-label gap (gap-2 / gap-1.5).
-                  marginLeft: sizeClasses.variant === "compact" ? 6 : 8,
+                  marginInlineStart: sizeClasses.variant === "compact" ? 6 : 8,
                 }}
-                exit={{ width: 0, opacity: 0, marginLeft: 0 }}
+                exit={{ width: 0, opacity: 0, marginInlineStart: 0 }}
                 transition={{
                   ...spring.fast,
                   opacity: { duration: 0.06 },

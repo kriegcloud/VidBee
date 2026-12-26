@@ -115,7 +115,7 @@ export function AgentChatMessageView({
       await ipcServices.ai.dislikePrompt(run.cloudResultId)
       toast.success(t('transcript.promptFeedbackSaved'))
     } catch {
-      toast.error(t('settings.account.error'))
+      toast.error(t('transcript.promptFeedbackFailed'))
     }
   }
   const canExport = Boolean(showAnswer && message.text.trim())

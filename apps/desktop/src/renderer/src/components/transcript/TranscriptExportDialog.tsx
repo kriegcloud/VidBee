@@ -272,7 +272,7 @@ export function TranscriptExportDialog({
         showCloseButton={false}
       >
         <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(0,1fr)_17.5rem]">
-          <div className="flex min-h-0 flex-col border-r p-6">
+          <div className="flex min-h-0 flex-col border-e p-6">
             <DialogHeader className="gap-3">
               <div className="flex items-center justify-between gap-3">
                 <DialogTitle>{t("transcript.export.preview")}</DialogTitle>
@@ -289,14 +289,16 @@ export function TranscriptExportDialog({
               </p>
             ) : null}
             <ScrollArea className="mt-4 h-[min(52vh,28rem)] rounded-md border">
-              <pre className="whitespace-pre-wrap p-4 font-sans text-sm leading-relaxed">{previewMessage}</pre>
+              <pre className="whitespace-pre-wrap p-4 font-sans text-sm leading-relaxed [unicode-bidi:plaintext]">
+                {previewMessage}
+              </pre>
             </ScrollArea>
           </div>
 
           <div className="flex min-h-0 flex-col gap-6 overflow-y-auto p-6">
             <section className="space-y-3">
               <h3 className="font-medium text-sm">{t("transcript.export.styleLabel")}</h3>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {A.map(STYLES, (item) => {
                   const Icon = item.icon;
                   const selected = style === item.id;
@@ -304,7 +306,8 @@ export function TranscriptExportDialog({
                     <Button
                       aria-pressed={selected}
                       className={cn(
-                        "h-auto flex-col gap-2 px-2 py-3 font-normal",
+                        "h-auto min-w-0 flex-col gap-2 whitespace-normal px-2 py-3 font-normal",
+                        item.id === "video" && "col-span-2",
                         selected && "border-primary bg-primary/5"
                       )}
                       data-testid={`transcript-export-style-${item.id}`}
@@ -412,8 +415,8 @@ export function TranscriptExportDialog({
           </DialogClose>
           <div className="flex items-center gap-2">
             {saving && isVideo ? (
-              <div className="mr-2 flex min-w-28 flex-col gap-1">
-                <Progress value={progress ?? 0} />
+              <div className="me-2 flex min-w-28 flex-col gap-1">
+                <Progress aria-label={t("transcript.export.exporting")} value={progress ?? 0} />
                 <span className="text-muted-foreground text-xs">
                   {progress === null
                     ? t("transcript.export.exporting")

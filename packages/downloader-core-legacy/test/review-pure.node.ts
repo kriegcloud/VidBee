@@ -6,6 +6,8 @@
 // V4 fixtures use field-rich valid objects and nonempty arrays, one-field scalar
 // substitutions, interacting field pairs, all target platforms and varied homes.
 // postArgs pins mutations as well as returned values; generated under Node 22.23.4.
+// Six filterFormatsByType entries were recorded again: an audio file whose codec yt-dlp does not know
+// is offered when no other format names an audio codec.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";

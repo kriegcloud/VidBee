@@ -6,13 +6,14 @@ import { TranscriptPromptGuidance } from '@renderer/components/transcript/Transc
 import { TranscriptShareImageDialog } from '@renderer/components/transcript/TranscriptShareImageDialog'
 import { Button } from '@renderer/components/ui/button'
 import { MessageScrollerItem } from '@renderer/components/ui/message-scroller'
-import { useAgentChat } from '@renderer/hooks/use-agent-chat'
+import { type AgentChatError, useAgentChat } from '@renderer/hooks/use-agent-chat'
 import { aiPromptLabel } from '@renderer/lib/ai-prompt-label'
 import { shareImageFileName } from '@renderer/lib/capture-prompt-share'
 import { ipcServices } from '@renderer/lib/ipc'
 import { logger } from '@renderer/lib/logger'
 import { plainTranslate } from '@renderer/lib/plain-translate'
 import { thinkingDurationHeader } from '@renderer/lib/thinking-header'
+import { agentChatDraftsAtom } from '@renderer/store/agent-chat-launch'
 import { agentTaskAiSnapshotAtom } from '@renderer/store/agent-tasks'
 import { downloadsArrayAtom } from '@renderer/store/downloads'
 import {
@@ -27,6 +28,8 @@ import type { AiPrompt } from '@shared/ai-types'
 import { AgentChatComposer } from '@vidbee/ui/components/agent-chat-composer'
 import { useAgentMessageSend } from '@vidbee/ui/components/agent-message-send'
 import { AgentConversationLayout } from '@vidbee/ui/components/agent-workspace'
+import * as HashMap from 'effect/HashMap'
+import * as O from 'effect/Option'
 import { useAtom, useAtomValue } from 'jotai'
 import { Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -157,6 +160,39 @@ function TranscriptPromptWaiting({ armed, onArm }: { armed: boolean; onArm: () =
   )
 }
 
+/** Say what failed, with the original text folded away and a way to try again. */
+function AgentChatNotice({ error, onRetry }: { error: AgentChatError; onRetry?: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col items-start gap-1.5 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-destructive" dir="auto" role="alert">
+          {error.message}
+        </p>
+        {onRetry ? (
+          <Button
+            data-testid="agent-chat-retry"
+            onClick={onRetry}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {t('transcript.promptTryAgain')}
+          </Button>
+        ) : null}
+      </div>
+      {error.detail ? (
+        <details className="max-w-full text-muted-foreground text-xs">
+          <summary className="cursor-pointer">{t('transcript.promptErrorDetails')}</summary>
+          <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]" dir="auto">
+            {error.detail}
+          </p>
+        </details>
+      ) : null}
+    </div>
+  )
+}
+
 /** Complete Agent conversation with messages, tools, composer, branches, and sharing. */
 export function AgentChat({
   downloadId = AGENT_WORKSPACE_ID,
@@ -203,6 +239,7 @@ export function AgentChat({
     thread,
     hydrated,
     error,
+    retryLoad,
     sending,
     attaching,
     send,
@@ -226,16 +263,16 @@ export function AgentChat({
     preferredThinkingLevel && thinkingOptions?.levels.includes(preferredThinkingLevel)
       ? preferredThinkingLevel
       : thinkingOptions?.defaultLevel
-  const [drafts, setDrafts] = useState<Record<string, string>>(() =>
-    initialDraft ? { [identity]: initialDraft } : {}
-  )
+  const [drafts, setDrafts] = useAtom(agentChatDraftsAtom)
+  // A seeded draft has no conversation to belong to until the thread is loaded.
+  const [seed, setSeed] = useState(initialDraft)
+  const draftKey = thread?.id ?? identity
   const [shareMessageId, setShareMessageId] = useState<string | null>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const composerInput = useRef<HTMLDivElement>(null)
   const composerInitiallyFocused = useRef(false)
   const cardResponsePending = useRef(false)
   const [selecting, setSelecting] = useState(false)
-  const draft = drafts[identity] ?? ''
   const messages = thread ? selectedAgentMessages(thread) : []
   const {
     preview,
@@ -247,6 +284,9 @@ export function AgentChat({
     inputRef: composerInput,
     viewportRef: viewport
   })
+  const storedDraft = seed || O.getOrElse(HashMap.get(drafts, draftKey), () => '')
+  // The text looks sent at once, but the draft stays until the main process has the message.
+  const draft = preview && !preview.admitted ? '' : storedDraft
   const presentedMessages = preview && !admittedMessage ? [...messages, preview.message] : messages
   const presentedThread =
     thread && preview && !admittedMessage
@@ -269,7 +309,20 @@ export function AgentChat({
     sourceTitle: sourceTitle ?? undefined,
     sourceDurationMs
   }
+  const promptUnsent = !isChat && error?.kind === 'send' && messages.length === 0
   const latestRun = thread?.runs.at(-1)
+
+  /** Keep the unsent text of this conversation for the session. */
+  function writeDraft(text: string): void {
+    setDrafts((current) => HashMap.set(current, draftKey, text))
+  }
+
+  useEffect(() => {
+    if (seed && thread?.id) {
+      setDrafts((current) => HashMap.set(current, thread.id, seed))
+      setSeed('')
+    }
+  }, [seed, setDrafts, thread?.id])
 
   /** Read the managed files on demand so newly installed or externally edited skills appear immediately. */
   async function refreshSkills(): Promise<void> {
@@ -368,15 +421,25 @@ export function AgentChat({
     }
     await submitMessage(
       message,
-      () =>
-        send({
+      async () => {
+        const admitted = await send({
           ...context,
           text: draft,
           ...(message.imageIds?.length ? { imageIds: message.imageIds } : {})
-        }),
-      () => setDrafts((current) => ({ ...current, [identity]: '' })),
-      () => setDrafts((current) => ({ ...current, [identity]: current[identity] || draft }))
+        })
+        if (admitted) {
+          writeDraft('')
+        }
+        return admitted
+      },
+      () => undefined,
+      () => undefined
     )
+  }
+
+  /** Send an automatic prompt again. The conversation has no message to retry from. */
+  function retryPrompt(): void {
+    void send(context)
   }
 
   /** Fill and focus the composer without starting a model request or application action. */
@@ -384,7 +447,7 @@ export function AgentChat({
     if (busy || !ready || !thread) {
       return
     }
-    setDrafts((current) => ({ ...current, [identity]: text }))
+    writeDraft(text)
     composerInput.current?.focus()
   }
 
@@ -451,7 +514,7 @@ export function AgentChat({
               inputRef={composerInput}
               noSkillsLabel={t('download.noItems')}
               onAttachImages={canAttachImages ? () => void selectImages() : undefined}
-              onChange={(value) => setDrafts((current) => ({ ...current, [identity]: value }))}
+              onChange={writeDraft}
               onPasteImages={canAttachImages ? (files) => void selectImages(files) : undefined}
               onRemoveImage={(id) => void removeImage(id)}
               onSend={() => void submit()}
@@ -483,9 +546,12 @@ export function AgentChat({
           notice={
             <>
               {error ? (
-                <p className="text-destructive text-sm" role="alert">
-                  {error}
-                </p>
+                <AgentChatNotice
+                  error={error}
+                  onRetry={
+                    error.kind === 'load' ? retryLoad : promptUnsent ? retryPrompt : undefined
+                  }
+                />
               ) : null}
               {imagesUnsupported ? (
                 <p className="text-muted-foreground text-sm" role="status">
@@ -535,7 +601,7 @@ export function AgentChat({
               time={time}
             />
           ) : null}
-          {presentedMessages.length || isChat ? null : (
+          {presentedMessages.length || isChat || error ? null : (
             <MessageScrollerItem messageId="empty">
               <p className="text-muted-foreground">{t('transcript.promptEmpty')}</p>
             </MessageScrollerItem>

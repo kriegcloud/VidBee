@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, expect, it } from '@effect/vitest'
 import { vi } from 'vitest'
 import { resolveDownloadPlatform } from '../../../packages/ui/src/lib/download-platform'
+import { formatDateTime } from '../../../packages/ui/src/lib/format-date-time'
 import { downloadHistorySelectedRecords } from '../src/renderer/src/components/download/UnifiedDownloadHistoryPresentation.model'
 import { formatRowDate } from '../src/renderer/src/lib/row-date-format'
 import { groupPartyProfile } from '../src/renderer/src/pages/parties/PartyShortcuts.model'
@@ -121,16 +122,20 @@ it('decides the profile of a group once per record array, and only when all agre
   expect(groupPartyProfile([])).toBeUndefined()
 })
 
-it('formats a row date like before, with one shared formatter', () => {
+it('formats a row date in the language of the app, with one shared formatter', () => {
   const date = new Date(2026, 1, 3, 14, 5)
   const options = { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }
   const make = vi.spyOn(Intl, 'DateTimeFormat')
-  expect(formatRowDate(date)).toBe(date.toLocaleString(undefined, options))
+  expect(formatRowDate(date, 'en')).toBe(formatDateTime(date.getTime(), 'en', options))
   make.mockClear()
-  formatRowDate(date)
+  formatRowDate(date, 'en')
   expect(make).not.toHaveBeenCalled()
+  for (const language of ['ar', 'de', 'en']) {
+    expect(formatRowDate(date, language)).toBe(formatDateTime(date.getTime(), language, options))
+  }
+  expect(formatRowDate(date, 'ar')).not.toBe(formatRowDate(date, 'en'))
   const invalid = new Date(Number.POSITIVE_INFINITY)
-  expect(formatRowDate(invalid)).toBe(invalid.toLocaleString(undefined, options))
+  expect(formatRowDate(invalid, 'en')).toBe('Invalid Date')
 })
 
 it('checks a cached picture by its first bytes and still drops a wrong one', async () => {

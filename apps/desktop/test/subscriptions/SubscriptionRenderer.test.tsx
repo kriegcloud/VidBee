@@ -263,6 +263,14 @@ const drivePage = (seen: () => { readonly create: number; readonly resolve: numb
   return choose("Refresh")
     .then(() => choose("Disable"))
     .then(() => choose("Remove"))
+    .then(() => waitFor("Remove subscription"))
+    .then(() => {
+      if (clickText("Remove subscription") === false) throw new Error("remove confirmation is missing");
+      return waitUntil(
+        () => document.body.querySelector("[role='dialog']") === null,
+        () => document.body.textContent ?? ""
+      );
+    })
     .then(() => {
       if (clickText("Add subscription") === false) throw new Error("add action is missing");
       return waitFor("Feed URL");

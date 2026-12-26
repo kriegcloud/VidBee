@@ -21,12 +21,13 @@ import { aiPromptLabel } from '@renderer/lib/ai-prompt-label'
 import { skillUsageSuggestions } from '@renderer/lib/skill-usage-suggestions'
 import type { AiPrompt } from '@shared/ai-types'
 import { CopyPlus, Download, FolderOpen, MessageCircle, Trash2 } from 'lucide-react'
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   aiPromptDescription,
   isTranscriptSkillSidebarEnabled
 } from '../../../../compatibility/shared/ai-prompts'
+import { ConfirmDialog } from './ConfirmDialog'
 
 interface SkillDetailsDialogProps {
   preferencesSaving?: boolean
@@ -60,6 +61,13 @@ export function SkillDetailsDialog({
 }: SkillDetailsDialogProps) {
   const { t } = useTranslation()
   const usageId = useId()
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  useEffect(() => {
+    // The skill can disappear while the question is open. The next skill starts without it.
+    if (!open) {
+      setDeleteOpen(false)
+    }
+  }, [open])
   const suggestions = prompt ? skillUsageSuggestions(prompt, t) : []
   const canTry = Boolean(prompt && !prompt.skillError)
   const showInTranscript = prompt ? isTranscriptSkillSidebarEnabled(prompt) : false
@@ -76,7 +84,7 @@ export function SkillDetailsDialog({
       {prompt ? (
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="break-words pr-6">{aiPromptLabel(prompt, t)}</DialogTitle>
+            <DialogTitle className="break-words pe-6">{aiPromptLabel(prompt, t)}</DialogTitle>
             <DialogDescription className="whitespace-pre-wrap break-words">
               {aiPromptDescription(prompt, t)}
             </DialogDescription>
@@ -122,7 +130,7 @@ export function SkillDetailsDialog({
             </h3>
             {suggestions.map((suggestion) => (
               <Button
-                className="h-auto justify-start whitespace-normal px-3 py-2 text-left font-normal"
+                className="h-auto justify-start whitespace-normal px-3 py-2 text-start font-normal"
                 disabled={!canTry}
                 key={suggestion}
                 onClick={() => trySuggestion(suggestion)}
@@ -138,7 +146,7 @@ export function SkillDetailsDialog({
             ) : null}
           </section>
           <DialogFooter>
-            <div className="flex gap-1 sm:mr-auto">
+            <div className="flex gap-1 sm:me-auto">
               {onCustomize ? (
                 <Button onClick={() => void onCustomize()} type="button" variant="outline">
                   <CopyPlus />
@@ -173,7 +181,7 @@ export function SkillDetailsDialog({
                 <Button
                   aria-label={t('settings.ai.deletePrompt')}
                   className="text-destructive"
-                  onClick={() => void onDelete()}
+                  onClick={() => setDeleteOpen(true)}
                   size="icon"
                   title={t('settings.ai.deletePrompt')}
                   type="button"
@@ -187,6 +195,17 @@ export function SkillDetailsDialog({
               {t('settings.ai.trySkill')}
             </Button>
           </DialogFooter>
+          {/* Inside this dialog, so that Escape closes only the question. */}
+          {onDelete ? (
+            <ConfirmDialog
+              actionLabel={t('settings.ai.deletePrompt')}
+              description={t('settings.ai.deletePromptDescription')}
+              onConfirm={onDelete}
+              onOpenChange={setDeleteOpen}
+              open={deleteOpen}
+              title={t('settings.ai.deletePromptTitle', { name: aiPromptLabel(prompt, t) })}
+            />
+          ) : null}
         </DialogContent>
       ) : null}
     </Dialog>

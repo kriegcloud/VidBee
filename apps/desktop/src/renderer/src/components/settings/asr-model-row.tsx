@@ -141,11 +141,14 @@ export const AsrModelRow = ({
             ) : null}
             {recommended && !isActive ? <Badge variant="outline">{t("settings.asrBestMatch")}</Badge> : null}
           </ItemTitle>
-          <ItemDescription className="line-clamp-none">
-            {t(`settings.asrTier.${tier}.tag`)} · {t(`settings.asrTier.${tier}.size`)} · {state}
-            {status != null && status.bytes !== 0 && !Number.isNaN(status.bytes)
-              ? ` (${formatBytes(status.bytes)})`
-              : ""}
+          <ItemDescription>
+            {t(`settings.asrTier.${tier}.tag`)} · <bdi>{t(`settings.asrTier.${tier}.size`)}</bdi> · {state}
+            {status != null && status.bytes !== 0 && !Number.isNaN(status.bytes) ? (
+              <>
+                {" "}
+                (<bdi>{formatBytes(status.bytes)}</bdi>)
+              </>
+            ) : null}
           </ItemDescription>
         </ItemContent>
         <ItemActions>

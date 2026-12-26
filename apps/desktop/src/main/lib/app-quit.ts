@@ -1,3 +1,4 @@
+import type { BrowserWindow } from 'electron'
 import log from '../utils/logger'
 import { stopAllAgentRuns } from './agent-chat-runner'
 import { stopAllPromptRuns } from './ai-prompt-runner'
@@ -17,6 +18,31 @@ export const isAppQuitting = (): boolean => preparation !== null
 
 /** Check whether asynchronous shutdown work has finished. */
 export const isAppQuitPrepared = (): boolean => prepared
+
+/**
+ * Close the window while its page can still save what was typed, such as a proxy address.
+ *
+ * Electron would close it only after the preparation, when nothing answers the page any more. A page
+ * that does not close in time must not hold up the quit.
+ */
+const closeWindowBeforeQuit = async (window: BrowserWindow): Promise<void> => {
+  // The close handler of the window lets it go only after the quit has been approved.
+  await Promise.resolve()
+  if (window.isDestroyed()) {
+    return
+  }
+  await new Promise<void>((resolve) => {
+    const deadline = setTimeout(() => {
+      log.warn('The window did not close in time; continuing quit.')
+      resolve()
+    }, 2000)
+    window.once('closed', () => {
+      clearTimeout(deadline)
+      resolve()
+    })
+    window.close()
+  })
+}
 
 /** Complete the optional telemetry drain without delaying quit indefinitely. */
 const stopTelemetryBeforeQuit = (): Promise<void> | undefined => {
@@ -66,14 +92,19 @@ const finishTranscriptionBeforeQuit = (transcription: Promise<void>): Promise<vo
     })
     .then(finishPreparedFoundation)
 
-/** Stop AI work once before either normal quit or the updater closes windows. */
-export const prepareAppQuit = (): Promise<void> => {
+/**
+ * Stop AI work once and close the given window before the services behind them end.
+ *
+ * Leave the window out when its page has failed, because it can no longer save anything.
+ */
+export const prepareAppQuit = (window?: BrowserWindow | null): Promise<void> => {
   if (!preparation) {
     allowAppQuit()
     preparation = Promise.allSettled([
       stopAllPromptRuns(),
       stopAllAgentRuns(),
-      stopDesktopInstagramProfileMappings()
+      stopDesktopInstagramProfileMappings(),
+      ...(window ? [closeWindowBeforeQuit(window)] : [])
     ]).then((results) => {
       for (const result of results) {
         if (result.status === 'rejected') {
