@@ -47,7 +47,7 @@ export interface MapSource {
   readonly category: string;
   readonly key: string;
   readonly labelKey: string | null;
-  readonly map: (wanted: Effect.Effect<boolean>) => Effect.Effect<MapOutcome, MapProblem>;
+  readonly map: (wanted: Effect.Effect<boolean, MapProblem>) => Effect.Effect<MapOutcome, MapProblem>;
 }
 /**
  * Everything the queue borrows from the application: a party's accounts, the mappers and the checkpoint file.
@@ -69,7 +69,7 @@ export interface MapQueuePort {
   readonly download: (
     account: MapAccount,
     key: string,
-    wanted: Effect.Effect<boolean>
+    wanted: Effect.Effect<boolean, MapProblem>
   ) => Effect.Effect<boolean, MapProblem>;
   readonly sources: (account: MapAccount) => Stream.Stream<MapSource, MapProblem>;
   readonly store: {
@@ -223,10 +223,18 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   const ending = () => stopped || port.closing();
   // A mapper can ask to download several times after it started. Check the
   // current claim each time, including after a pause or a library change.
-  const wanted = (account: MapAccount) =>
+  // A standalone chat can discover a creator whose standing differs from the chat's.
+  const eligible = Effect.fnUntraced(function* (account: MapAccount, key: string) {
+    const partyId = batch?.partyId ?? null;
+    if (!(yield* port.canMap(partyId, account.url))) return false;
+    if (key !== account.url && Str.includes("://")(key) && parsePartyProfile(key) !== null)
+      return yield* port.canMap(partyId, key);
+    return true;
+  });
+  const wanted = (account: MapAccount, key: string) =>
     Effect.suspend(() =>
       !(stopping || ending()) && batch?.enabled === true && (choice ?? true)
-        ? port.canMap(batch.partyId, account.url).pipe(Effect.orElseSucceed(() => false))
+        ? eligible(account, key)
         : Effect.succeed(false)
     );
   const counts = () => {
@@ -331,10 +339,10 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     yield* unlessEnding;
     const { key } = source;
     const skip = O.exists(entryAt(index), (entry) => A.contains(entry.done, key) || has(entry.failed, key));
-    if (skip || !(yield* port.canMap(batch?.partyId ?? null, account.url))) return;
+    if (skip || !(yield* eligible(account, key))) return;
     const label = { ...accountLabel(account), category: source.category, labelKey: source.labelKey };
     show({ phase: "mapping", current: label });
-    const mapped = yield* source.map(wanted(account)).pipe(guarded, Effect.result);
+    const mapped = yield* source.map(wanted(account, key)).pipe(guarded, Effect.result);
     yield* unlessEnding;
     if (Result.isFailure(mapped)) yield* failStep(index, account, { key, label }, mapped.failure);
     else {
@@ -371,20 +379,26 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       const { key, label } = step;
       if (has(failed, key)) continue;
       yield* unlessEnding;
-      if (yield* wanted(account)) {
-        show({ phase: "downloading", current: label });
-        const queued = yield* port.download(account, key, wanted(account)).pipe(guarded, Effect.result);
-        yield* unlessEnding;
-        if (Result.isFailure(queued)) {
-          const { code, state, message } = queued.failure;
-          // The map worked, so an unknown failure is about the download. A map that is not whole keeps its own reason.
-          const reason = code === "failed" ? "downloadFailed" : code;
-          yield* failStep(index, account, step, MapProblem.make({ code: reason, state, message }));
-          yield* save;
-          continue;
-        }
-        if (queued.success) yield* remember(account, step, null);
+      const check = wanted(account, key);
+      const queued = yield* check.pipe(
+        Effect.flatMap((allowed) => {
+          if (!allowed) return Effect.succeed(false);
+          show({ phase: "downloading", current: label });
+          return port.download(account, key, check);
+        }),
+        guarded,
+        Effect.result
+      );
+      yield* unlessEnding;
+      if (Result.isFailure(queued)) {
+        const { code, state, message } = queued.failure;
+        // The map worked, so an unknown failure is about the download. A map that is not whole keeps its own reason.
+        const reason = code === "failed" ? "downloadFailed" : code;
+        yield* failStep(index, account, step, MapProblem.make({ code: reason, state, message }));
+        yield* save;
+        continue;
       }
+      if (queued.success) yield* remember(account, step, null);
       change(index, (entry) => ({ ...entry, pending: A.filter(entry.pending, (other) => other.key !== key) }));
       yield* save;
     }

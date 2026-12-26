@@ -61,9 +61,11 @@ const collectionReasons: Readonly<Record<string, string>> = {
 }
 
 function ProfileOptions({ profiles }: { profiles: readonly Profile[] }) {
+  const { t } = useTranslation()
   return profiles.map((profile) => (
     <option key={profile.accountId} value={profile.accountId ?? ''}>
       {partySite(profile.site)} · {profile.account}
+      {profile.standing === 'historical' && ` · ${t('partyAccounts.former')}`}
     </option>
   ))
 }
@@ -84,7 +86,9 @@ function CollectForm({
   const [queued, setQueued] = useState(false)
   const [error, setError] = useState<FailureCode>()
   const request = useRef<Request<'Collect'> | undefined>(undefined)
-  const supported = profiles.filter((profile) => listingsForSite(profile.site).length > 0)
+  const supported = profiles.filter(
+    (profile) => profile.standing === 'live' && listingsForSite(profile.site).length > 0
+  )
   const account = supported.find((profile) => profile.accountId === accountId)
   const available = account ? listingsForSite(account.site) : []
 

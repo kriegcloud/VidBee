@@ -105,6 +105,13 @@ files:
   - '!node_modules/tree-sitter-bash/src/grammar.json'
   - '!node_modules/tree-sitter-bash/build{,/**}'
 extraResources:
+  - from: ../../scripts/face-recognition
+    to: face-recognition
+    filter:
+      - worker.py
+      - models/**
+      - licenses/**
+      - runtime/**
   - from: ../../skills
     to: skills
     filter:

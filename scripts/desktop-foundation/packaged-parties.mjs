@@ -38,7 +38,7 @@ const ownNamespaces = async (pid) =>
 async function runWorker() {
   const owned = await verifyWorker({ run: option('--run'), identity: option('--identity') })
   const variant = option('--journey')
-  assert(['orchestration', 'orchestration-restart', 'health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
+  assert(['faces-load', 'faces', 'faces-restart', 'faces-cleared', 'orchestration', 'orchestration-restart', 'health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
   const root = path.join(path.dirname(owned.run), variant === 'negative' ? 'negative' : 'main')
   const fixture = JSON.parse(await fs.readFile(path.join(root, 'fixture.json'), 'utf8'))
   assert.equal(fixture.root, root)
@@ -86,7 +86,8 @@ async function runParent() {
       })
     assert.equal(result.code, 0, result.error?.message ?? result.stderr)
   }
-  const main = await createFixture(work, 'main', encode)
+  const faces = args.includes('--faces-load') ? 'load' : args.includes('--faces-long') ? 'long' : args.includes('--faces')
+  const main = await createFixture(work, 'main', encode, faces)
   const curation = args.includes('--curation')
   const pilot = args.includes('--pilot')
   const health = args.includes('--health')
@@ -157,7 +158,11 @@ async function runParent() {
   assert(!args.includes('--soak') || args.includes('--measure'), 'Use --soak with --measure')
   assert(!args.includes('--heaps') || args.includes('--soak'), 'Use --heaps with --measure --soak')
   await io.writeFile(path.join(work, 'synthetic-gallery'), offlineGallery, {mode:0o700})
-  const journeys = orchestration
+  const journeys = faces === 'load'
+    ? [['faces-load', main, main.seed]]
+    : faces
+    ? [['faces', main, main.seed], ['faces-restart', main, ''], ['faces-cleared', main, '']]
+    : orchestration
     ? [['orchestration', main, orchestrationSeed], ['orchestration-restart', main, '']]
     : health
     ? [['health', main, healthSeed], ['health-restart', main, '']]
@@ -179,7 +184,7 @@ async function runParent() {
     for (const [variant, fixture, seed] of journeys) {
       await verify()
       const run = path.join(work, variant === 'negative' ? 'incomplete' : variant)
-      const prior = variant === 'orchestration-restart' ? 'orchestration' :
+      const prior = variant === 'faces-cleared' ? 'faces-restart' : variant === 'faces-restart' ? 'faces' : variant === 'orchestration-restart' ? 'orchestration' :
         variant === 'health-restart' ? 'health' : variant === 'pilot' ? pilotDirectory :
         variant === 'pilot-restart' ? 'pilot' : variant === 'curation-restart' ? 'curation' : null
       const setup = path.join(work, `${variant}-setup.sh`)
@@ -243,7 +248,7 @@ export DISPLAY=":$(cat display-number)"
           process.execPath, script, '--worker', '--run', run, '--identity', identity, '--journey', variant,
           ...(args.includes('--soak') ? ['--soak'] : []),
           ...(args.includes('--heaps') ? ['--heaps'] : [])
-        ], { timeoutMs: 190_000, stop })
+        ], { timeoutMs: variant === 'faces-load' ? 420_000 : 190_000, stop })
         assert.equal(result.code, 0, [result.error?.message ?? '', result.stderr, result.stdout].join('\n'))
         process.stdout.write(result.stdout)
         // A successful worker requests app.quit(). Wait for the owned launcher before reseeding.

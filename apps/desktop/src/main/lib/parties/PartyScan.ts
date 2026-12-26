@@ -6,6 +6,7 @@ import * as H from "effect/MutableHashSet";
 import * as O from "effect/Option";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
+import { queueFaces } from "./PartyFaces.js";
 import { loadPartySourceIndex, matchPartySourceTasks, partySourceInventory } from "./PartySources.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { PartyFailure, Portrait } from "../../../shared/Parties.model.js";
@@ -359,6 +360,51 @@ const matchCompleted = Effect.fnUntraced(function* (
       if (valid.length > 0) yield* evidence.ingest(valid);
       yield* pause;
     }
+    // Standalone downloads may have no account observations or party links.
+    const active = yield* db.first(
+      S.Struct({ since: S.Int }),
+      "SELECT since FROM face_settings WHERE enabled=1 AND paused=0"
+    );
+    if (active !== undefined)
+      for (const task of page.tasks) {
+        if (task.status !== "completed" || task.enteredStatusAt < active.since) continue;
+        const paths = task.output?.memberPaths;
+        for (const path of paths !== undefined && paths.length > 0 ? paths : [task.output?.filePath]) {
+          if (
+            path === undefined ||
+            !/\.(?:jpe?g|png|webp|bmp|tiff?|avif|hei[cf]|mp4|mov|mkv|avi|webm|m4v|mpg|mpeg|ts|flv)$/i.test(path)
+          )
+            continue;
+          if ((yield* evidence.location(path)) !== undefined) continue;
+          const stamp = yield* files.inspect(path);
+          if (stamp === null) continue;
+          const digest = yield* Effect.result(files.verify(path, stamp, false));
+          if (Result.isFailure(digest) || (yield* files.inspect(path)) !== stamp) continue;
+          yield* db.write(
+            Effect.gen(function* () {
+              if ((yield* evidence.ignored(digest.success)) === 1 || (yield* evidence.location(path)) !== undefined)
+                return;
+              if (
+                !isCurrentCompletion({
+                  task: queue.get(task.id),
+                  created: task.createdAt,
+                  completed: task.enteredStatusAt,
+                })
+              )
+                return;
+              if (
+                (yield* db.number(
+                  "SELECT enabled AND NOT paused AND since<=? n FROM face_settings",
+                  task.enteredStatusAt
+                )) !== 1
+              )
+                return;
+              yield* evidence.newOccurrence(path, stamp, task.enteredStatusAt, digest.success);
+              yield* db.advance();
+            })
+          );
+        }
+      }
     cursor = page.nextCursor;
     if (cursor !== null) {
       if (H.has(seen, cursor) || page.tasks.length === 0) {
@@ -459,4 +505,5 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
     yield* pause;
   }
   if (unverified) yield* evidence.refresh(refreshedAt, true);
+  yield* queueFaces(services.db);
 });

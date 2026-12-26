@@ -643,7 +643,7 @@ const reopenOlder = Effect.fnUntraced(function* ({ root, storage }, statements, 
 it.effect('brings a filled version 14 library to the schema of a new one', () =>
   Effect.gen(function* () {
     const { root, db, storage } = yield* fixture()
-    expect(schemaVersion).toBe(17)
+    expect(schemaVersion).toBe(19)
     expect(seventeenthSchema.at(-1)).toBe('PRAGMA user_version=17')
     const fresh = yield* schemaOf(db)
     const upgraded = yield* reopenOlder(
@@ -653,7 +653,7 @@ it.effect('brings a filled version 14 library to the schema of a new one', () =>
       UPDATE library SET partial=1,last_refresh=5;`
     )
     expect(yield* schemaOf(upgraded)).toEqual(fresh)
-    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(17)
+    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(19)
     expect(yield* upgraded.number('SELECT unattributed n FROM library')).toBe(0)
     expect(yield* upgraded.number('SELECT unreadable n FROM pending_gap')).toBe(1)
     const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })

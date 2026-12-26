@@ -343,6 +343,7 @@ export function PartyViewer({
   const [error, setError] = useState<FailureCode>()
   const [decodeFailed, setDecodeFailed] = useState<string>()
   const [notice, setNotice] = useState<SaveNotice>()
+  const [deepItem, setDeepItem] = useState<string>()
   const partyId = party.id
   const itemId = item.id
   const showOwner = review && target.id !== partyId
@@ -363,6 +364,15 @@ export function PartyViewer({
     review && item.kind !== 'audio'
   )
 
+  const recognition = usePartyQuery(
+    itemId,
+    revision,
+    async () => {
+      const api = await partyClient()
+      return (await api['Parties.Faces']({ action: 'list', limit: 1 })).enabled
+    },
+    item.kind === 'video'
+  )
   const current = checked.error ? undefined : checked.data
   // Verification renames the item inside one viewer session. Keep the opened file
   // playing until the new identity is confirmed. Any failure closes it.
@@ -514,6 +524,28 @@ export function PartyViewer({
           {t('parties.availableCopies')} · {item.copies}
         </span>
       </p>
+      {current?.kind === 'video' && recognition.data && (
+        <Button
+          disabled={!canEdit}
+          onClick={() =>
+            void edit(async (identity) => {
+              const api = await partyClient()
+              const state = await api['Parties.Faces']({ action: 'list', limit: 1 })
+              await api['Parties.Faces']({
+                action: 'deep',
+                itemId: identity.itemId,
+                revision: state.revision
+              })
+              setDeepItem(identity.itemId)
+            })
+          }
+          size="sm"
+          title={t('partyFaces.deepHelp')}
+          variant="outline"
+        >
+          {deepItem === itemId ? t('partyFaces.done_deep') : t('partyFaces.deep')}
+        </Button>
+      )}
       {current?.taskId && current.kind !== 'image' && (
         <TranscriptLink onOpen={onTranscript} path={current.path} taskId={current.taskId} />
       )}

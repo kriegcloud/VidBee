@@ -15,6 +15,7 @@ import { PartyChosenPath } from "./PartyChosenPath.js";
 import { curate, curationSource, previewCuration } from "./PartyCuration.js";
 import { makeDownloadBatches } from "./PartyDownloadBatches.js";
 import { withLost } from "./PartyEvidence.js";
+import { faceCommand, faceMedia, processFaceJob } from "./PartyFaces.js";
 import { readHealth } from "./PartyHealth.js";
 import { makeHealthRecovery } from "./PartyHealthRecovery.js";
 import { healthScan } from "./PartyHealthScan.js";
@@ -34,6 +35,7 @@ import type {
   Request,
   Status,
 } from "../../../shared/Parties.model.js";
+import type { FaceCommand } from "../../../shared/PartyFaces.model.js";
 import type { FolderResult, PartyFolders } from "../../../shared/PartyFolders.model.js";
 import type { MaintenanceKind } from "../../../shared/PartyMaintenance.model.js";
 import type { MapQueueReading, MapQueueResult } from "../../../shared/PartyMapQueue.model.js";
@@ -44,6 +46,7 @@ import type { CurationDraft, CurationReview, TrainingExport } from "./PartyCurat
 import type { Directory } from "./PartyDirectory.js";
 import type { DownloadSource } from "./PartyDownloadBatches.js";
 import type { DownloadPart } from "./PartyDownloadPort.js";
+import type { FaceDriver } from "./PartyFaces.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { StorageOwner } from "./PartyRecovery.js";
 import type { PartyQueue } from "./PartyScan.js";
@@ -102,6 +105,7 @@ export interface PartyDesktop {
   };
   /** Home hears from the mapping queue which downloads started, so the desktop has to report these too. */
   readonly downloads?: DownloadSource & Required<Pick<DownloadSource, "started">>;
+  readonly faces?: FaceDriver;
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
   readonly folders?: FolderPort & {
     /** Refuse what cannot start. */
@@ -269,6 +273,28 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       return instance;
     })
   );
+  let recognition: Fiber.Fiber<void> | undefined;
+  const stopFaces = Effect.gen(function* () {
+    const running = recognition;
+    if (running !== undefined) yield* Fiber.interrupt(running);
+  });
+  const drainFaces = () => {
+    const driver = desktop.faces;
+    const app = services;
+    if (driver === undefined || app === undefined || stopped || maintaining || recognition !== undefined) return;
+    const running = Effect.runFork(
+      Effect.gen(function* () {
+        while (!stopped && !maintaining && services === app) {
+          yield* Effect.sleep(100);
+          if (!(yield* processFaceJob(app.db, driver, files.inspect))) break;
+        }
+      }).pipe(Effect.ignoreCause)
+    );
+    recognition = running;
+    running.addObserver(() => {
+      if (recognition === running) recognition = undefined;
+    });
+  };
   const schedule = (): void => {
     if (stopped || maintaining) return;
     if (scan !== undefined) {
@@ -289,6 +315,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         services: app,
         picture: pictures && ((url) => pictures.read(url, "cache")),
       });
+      drainFaces();
       if (desktop.destinations !== undefined) yield* desktop.destinations.nameImages(app.db);
     }).pipe(
       Effect.tapCause(logFailure("The library scan stopped")),
@@ -534,6 +561,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
           if (stopped) return yield* fail("cancelled");
           maintaining = true;
           return yield* cancelScan.pipe(
+            Effect.andThen(stopFaces),
             Effect.andThen(pauseHealth),
             Effect.andThen(
               // Later answers come from this count, so it is read after all earlier work. Work on the store file
@@ -879,6 +907,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     if (downloadWorker !== undefined) yield* Fiber.interrupt(downloadWorker);
     if (reconciliation !== undefined) yield* Fiber.interrupt(reconciliation);
     yield* cancelScan;
+    yield* stopFaces;
     yield* stopReader;
     yield* pauseHealth.pipe(Effect.ignore);
     yield* files.close;
@@ -902,6 +931,20 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       withDownloads((app, manager) => manager.control(app, input)),
     health: (input: Request<"Health">) =>
       read((app) => Effect.flatMap(healthScan(app).status, (scan) => readHealth(app, input, scan))),
+    faces: (input: FaceCommand) =>
+      read((app) =>
+        Effect.gen(function* () {
+          const result = yield* faceCommand(app.db, input);
+          if (input.action === "pause" || input.action === "disable" || input.action === "delete") yield* stopFaces;
+          if (input.action === "enable" || input.action === "scan" || input.action === "resume") schedule();
+          if (input.action === "deep" || input.action === "resume") drainFaces();
+          return result;
+        })
+      ),
+    faceMedia: (id: string) =>
+      read((app) =>
+        desktop.faces === undefined ? fail("unavailable") : faceMedia(app.db, id, desktop.faces, files.inspect)
+      ),
     scanHealth,
     previewRecovery: (input: Request<"PreviewRecovery">, clientId: number) =>
       read((app) => healthRecovery.preview(app, input, clientId)),

@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 17;
+export const schemaVersion = 19;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -893,4 +893,77 @@ export const seventeenthSchema: ReadonlyArray<string> = [
     before_id TEXT NOT NULL REFERENCES account, PRIMARY KEY(correction_id,mapped_id)
   ) STRICT`,
   "PRAGMA user_version=17",
+];
+
+/**
+ * Local recognition records have their own lifecycle. Forget cascades even while disabled.
+ *
+ * **Example** (Check the face index migration version)
+ *
+ * ```ts
+ * import { eighteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = eighteenthSchema.at(-1) === "PRAGMA user_version=18"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const eighteenthSchema: ReadonlyArray<string> = [
+  `CREATE TABLE face_settings (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), enabled INTEGER NOT NULL DEFAULT 0,
+    paused INTEGER NOT NULL DEFAULT 0, since INTEGER, revision INTEGER NOT NULL DEFAULT 0
+  ) STRICT`,
+  "INSERT INTO face_settings(singleton) VALUES(1)",
+  `CREATE TABLE face_job (
+    item_id TEXT PRIMARY KEY REFERENCES content ON DELETE CASCADE,
+    state TEXT NOT NULL CHECK(state IN ('pending','complete','failed')), deep INTEGER NOT NULL DEFAULT 0,
+    ticket TEXT NOT NULL
+  ) STRICT`,
+  "CREATE INDEX face_pending ON face_job(state,deep)",
+  `CREATE TABLE face_sample (
+    id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES face_job ON DELETE CASCADE,
+    seconds REAL NOT NULL, box TEXT NOT NULL, score REAL NOT NULL, crop TEXT NOT NULL, vector TEXT NOT NULL,
+    cluster TEXT NOT NULL, staging TEXT, party_id TEXT REFERENCES party ON DELETE SET NULL,
+    approved INTEGER NOT NULL DEFAULT 0, dismissed INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(item_id,seconds,box)
+  ) STRICT`,
+  "CREATE INDEX face_staging ON face_sample(staging) WHERE staging IS NOT NULL",
+  "CREATE INDEX face_cluster ON face_sample(cluster)",
+  "CREATE INDEX face_party ON face_sample(party_id,approved)",
+  `CREATE TABLE face_suggestion (
+    face_id TEXT NOT NULL REFERENCES face_sample ON DELETE CASCADE,
+    source_id TEXT NOT NULL REFERENCES face_sample ON DELETE CASCADE,
+    party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    similarity REAL NOT NULL, PRIMARY KEY(face_id,source_id)
+  ) STRICT`,
+  "CREATE INDEX face_suggestion_party ON face_suggestion(party_id,face_id)",
+  "CREATE INDEX face_suggestion_source ON face_suggestion(source_id)",
+  `CREATE TABLE face_support (
+    face_id TEXT PRIMARY KEY REFERENCES face_sample ON DELETE CASCADE,
+    party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    answer_version INTEGER NOT NULL
+  ) STRICT`,
+  "PRAGMA user_version=18",
+];
+
+/**
+ * Remember rejected identities independently so a face remains available to other parties.
+ *
+ * **Example** (Check the rejection migration version)
+ *
+ * ```ts
+ * import { nineteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = nineteenthSchema.at(-1) === "PRAGMA user_version=19"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const nineteenthSchema: ReadonlyArray<string> = [
+  `CREATE TABLE face_rejection (
+    face_id TEXT NOT NULL REFERENCES face_sample ON DELETE CASCADE,
+    party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    PRIMARY KEY(face_id,party_id)
+  ) STRICT`,
+  "PRAGMA user_version=19",
 ];

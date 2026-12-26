@@ -1860,6 +1860,16 @@ it.effect(
     expect(fifteenthSchema.at(-1)).toBe('PRAGMA user_version=15')
     yield* db.exec('DROP VIEW party_graph')
     yield* db.exec('ALTER TABLE account DROP COLUMN standing')
+    for (const table of [
+      'face_rejection',
+      'face_support',
+      'face_suggestion',
+      'face_sample',
+      'face_job',
+      'face_settings'
+    ]) {
+      yield* db.exec(`DROP TABLE ${table}`)
+    }
     // The two later migrations add these again.
     yield* db.exec('DROP TABLE account_gap')
     yield* db.exec('DROP TABLE forgotten_file')
@@ -1969,6 +1979,25 @@ it.effect(
       directory.preview(1, { partyId: rei, action: 'restore', accountId: row.accountId }),
       'nameInUse'
     )
+  })
+)
+
+it.effect('replaying a retired alias cannot recreate a live profile or block restore', () =>
+  Effect.gen(function* () {
+    const { app, band, igId, posts, observations } = yield* fixture()
+    const url = 'https://www.instagram.com/northline_live/'
+    yield* change(app, { partyId: band, action: 'link', urls: [url] })
+    const [{ accountId }] = yield* app.directory.resolve([url])
+    yield* change(app, { partyId: band, action: 'join', accountId: igId, targetId: accountId })
+    yield* change(app, { partyId: band, action: 'retire', accountId })
+    yield* app.evidence.importInventory([instagram], posts)
+    yield* app.evidence.ingest(observations)
+    expect(yield* app.directory.resolve([instagram.url])).toMatchObject([{ accountId: null }])
+    yield* change(app, { partyId: band, action: 'restore', accountId })
+    expect(yield* app.directory.resolve([instagram.url, url])).toMatchObject([
+      { accountId, owner: { id: band } },
+      { accountId, owner: { id: band } }
+    ])
   })
 )
 
