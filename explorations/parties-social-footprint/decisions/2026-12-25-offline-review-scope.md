@@ -27,7 +27,7 @@ result separately from the source tests.
 
 I recommend one complete offline review flow in the desktop window and owner
 MCP, with isolated source tests followed by one packaged check. The
-[session](../../../apps/desktop/src/main/lib/parties/PartySession.ts#L84)
+[session](https://github.com/kriegcloud/VidBee/blob/9f644939b1aaf2661165cb7e51caa71130348622/apps/desktop/src/main/lib/parties/PartySession.ts#L84)
 holds previews in memory, the [worker](../../../apps/desktop/src/main/lib/parties/PartyChangeWorker.model.ts)
 commits changes and the window has to read back the right decision after
 restart. A packaged check exercises those pieces together. A separate
