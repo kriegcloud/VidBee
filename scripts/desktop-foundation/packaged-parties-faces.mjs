@@ -5,6 +5,12 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
   const selector = key => `[data-testid="faces-${key}"]`
   const click = key => u.click(null, { selector: selector(key) })
   const count = table => readDb(owned, 'parties.db', db => db.prepare(`SELECT count(*) n FROM ${table}`).get().n)
+  // A running scan never moves the faces on screen. Ask for the new ones, as a person does.
+  const refresh = (name, done) => until(name, async () => {
+    if (await done()) return true
+    if (await u.count(null, selector('latest') + '[aria-disabled="false"]')) await click('latest')
+    return false
+  }, 30000)
   const restart = variant !== 'faces' && variant !== 'faces-load'
   if (restart) await party(u, 'Studio guest')
   else await createParty(u, 'Studio guest', 'person')
@@ -18,7 +24,7 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
   await click('open')
   if (variant === 'faces-load') {
     const { measureFaceLoad } = await import('./packaged-parties-face-load.mjs')
-    await measureFaceLoad({ u, owned, readDb, until, selector, click, count })
+    await measureFaceLoad({ u, owned, readDb, until, refresh, selector, click, count })
   } else if (!restart) {
     await click('enable')
     await click('scan')
@@ -37,6 +43,9 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
       return count("face_job WHERE state='complete'") >= 2 && !count("face_job WHERE state='pending'") &&
         count('face_sample WHERE staging IS NULL') >= 3
     }, 60000)
+    // Several frames of one visit share a single tile.
+    const visits = count('face_sample WHERE staging IS NULL AND id=moment')
+    await refresh('every visit on screen', async () => await u.count(null, selector('tile')) === visits)
     await u.first(selector('assign'))
     await u.click(null, { selector: '.party-face-video ' + selector('tile') })
     await u.first(selector('jump'))
@@ -99,7 +108,7 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
     await u.first(selector('enable'))
   } else if (variant === 'faces-cleared') {
     await u.first(selector('enable'))
-    for (const table of ['face_job', 'face_sample', 'face_support', 'face_suggestion', 'face_rejection']) {
+    for (const table of ['face_job', 'face_sample', 'face_crop', 'face_vector', 'face_support', 'face_suggestion', 'face_rejection']) {
       assert.equal(count(table), 0)
     }
     assert.equal(count('appearance'), 2)

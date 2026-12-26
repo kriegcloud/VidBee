@@ -1771,6 +1771,24 @@ it.effect('logs why the library file could not be opened, without its path', () 
   })
 )
 
+it.effect('lists only parties of one kind when asked, on every page', () =>
+  Effect.gen(function* () {
+    const { directory } = (yield* fixture()).app
+    const add = (name, kind) => directory.create({ name, kind, requestId: name })
+    // More organizations than fit on a page come before the persons.
+    yield* Effect.forEach([1, 2, 3], (n) => add(`Aalto ${n}`, 'organization'))
+    yield* add('Zadie', 'person')
+    yield* add('Zora', 'person')
+    const first = yield* directory.find(1, { kind: 'person', search: 'z', limit: 1 })
+    expect(first).toMatchObject({ total: 2, rows: [{ name: 'Zadie', kind: 'person' }] })
+    const input = { kind: 'person', search: 'z', limit: 1, cursor: first.next }
+    expect((yield* directory.find(1, input)).rows).toMatchObject([{ name: 'Zora' }])
+    const groups = yield* directory.find(1, { kind: 'organization', search: 'aalto' })
+    expect(groups.rows.map((row) => row.name)).toEqual(['Aalto 1', 'Aalto 2', 'Aalto 3'])
+    expect((yield* directory.find(1, { kind: 'person', search: 'aalto' })).total).toBe(0)
+  })
+)
+
 it.effect('renames a party without touching anything else', () =>
   Effect.gen(function* () {
     const { app, storage, open, band, rei, igId, posts, observations } = yield* fixture()
@@ -1861,6 +1879,8 @@ it.effect(
     yield* db.exec('DROP VIEW party_graph')
     yield* db.exec('ALTER TABLE account DROP COLUMN standing')
     for (const table of [
+      'face_crop',
+      'face_vector',
       'face_rejection',
       'face_support',
       'face_suggestion',

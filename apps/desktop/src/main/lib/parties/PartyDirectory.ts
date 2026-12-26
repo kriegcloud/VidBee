@@ -170,8 +170,10 @@ export const makeDirectory = ({
         const search = searchText(input.search);
         const from = `FROM party p WHERE (instr(lower(p.name),?)>0 OR EXISTS(
       SELECT 1 FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
-        WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0))`;
-        const total = yield* db.number(`SELECT count(*) n ${from}`, search, search);
+        WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0)) AND (? IS NULL OR p.kind=?)`;
+        const kind = input.kind ?? null;
+        const filter = [search, search, kind, kind];
+        const total = yield* db.number(`SELECT count(*) n ${from}`, ...filter);
         const meta = yield* pageMeta(db);
         return yield* session.page(
           client,
@@ -183,8 +185,7 @@ export const makeDirectory = ({
             db.rows(
               M.Summary,
               `SELECT ${summaryColumns} ${from} AND (p.name COLLATE NOCASE,p.id)>(?,?) ORDER BY p.name COLLATE NOCASE,p.id LIMIT ?`,
-              search,
-              search,
+              ...filter,
               after?.rank ?? "",
               after?.id ?? "",
               limit

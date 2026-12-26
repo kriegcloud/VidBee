@@ -2023,7 +2023,11 @@ export const requests = {
     ]),
   }),
   Refresh: S.Struct(optionalParty),
-  Find: S.Struct({ ...paging, search: S.optionalKey(Search) }),
+  Find: S.Struct({
+    ...paging,
+    search: S.optionalKey(Search),
+    kind: S.optionalKey(PartyKind.annotate({ description: "Only parties of this kind." })),
+  }),
   Get: S.Struct(party),
   Create: S.Struct({ name: PartyName, kind: PartyKind, requestId: Id }),
   Rename: S.Struct({

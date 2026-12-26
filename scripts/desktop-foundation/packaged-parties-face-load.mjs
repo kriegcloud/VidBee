@@ -20,7 +20,7 @@ async function worker(owned) {
   }
 }
 
-export async function measureFaceLoad({ u, owned, readDb, until, selector, click, count }) {
+export async function measureFaceLoad({ u, owned, readDb, until, refresh, selector, click, count }) {
   const bytes = () => readDb(owned, 'parties.db', db =>
     db.prepare('SELECT page_count * page_size n FROM pragma_page_count, pragma_page_size').get().n)
   const initial = bytes()
@@ -39,6 +39,7 @@ export async function measureFaceLoad({ u, owned, readDb, until, selector, click
   assert.equal(count('face_sample WHERE staging IS NOT NULL'), 0)
   assert.equal(count('face_job'), 66)
   process.stdout.write(`Backfill ${JSON.stringify({ images: 64, seconds, growth })}\n`)
+  await refresh('video on screen', () => u.count(null, selector('deep')))
   await click('deep')
   // The process can appear before Python has lowered its priority.
   const first = await until('low priority deep scan worker', async () => {

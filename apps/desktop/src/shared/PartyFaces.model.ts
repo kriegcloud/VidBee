@@ -32,6 +32,7 @@ const seconds = S.Finite.check(S.isGreaterThanOrEqualTo(0)).pipe(
  */
 export const FaceCommand = S.Struct({
   action: LiteralKit([
+    "status",
     "list",
     "enable",
     "disable",
@@ -47,9 +48,10 @@ export const FaceCommand = S.Struct({
     "correct",
   ]),
   partyId: S.optionalKey(id),
+  /** The name a correction starts from, so a face that got another name meanwhile is refused. */
+  from: S.optionalKey(id),
   itemId: S.optionalKey(id),
-  ids: S.optionalKey(S.Array(id).check(S.isMaxLength(500))),
-  revision: S.optionalKey(count),
+  ids: S.optionalKey(S.Array(id).check(S.isMaxLength(5000))),
   unnamedOnly: S.optionalKey(S.Boolean),
   offset: S.optionalKey(count),
   limit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 500 }))),
@@ -65,7 +67,8 @@ export const FaceCommand = S.Struct({
 export type FaceCommand = typeof FaceCommand.Type;
 
 /**
- * A single observation for the review screen.
+ * One reviewable moment: a face in a photo, or one uninterrupted visit in a video. Its best frame
+ * stands for all of its frames, and a decision covers them together.
  *
  * **Example** (Check a review row received over RPC)
  *
@@ -90,7 +93,10 @@ export const FaceRow = S.Struct({
   reference: S.Boolean,
   confirmed: S.Boolean,
   suggested: S.Boolean,
-}).pipe($I.annoteSchema("FaceRow", { description: "One reviewable observation without its embedding." }));
+  file: S.String,
+  /** All moments of this group, also those on later pages. */
+  groupTotal: count,
+}).pipe($I.annoteSchema("FaceRow", { description: "One reviewable moment without its embedding." }));
 /**
  * Decoded data for {@link FaceRow}.
  *
@@ -100,7 +106,31 @@ export const FaceRow = S.Struct({
 export type FaceRow = typeof FaceRow.Type;
 
 /**
- * A page of observations plus durable queue counts.
+ * Why a file could not be searched for faces, in terms a person can act on.
+ *
+ * **Example** (Tell a file problem from a broken installation)
+ *
+ * ```ts
+ * import { FaceReason } from "./PartyFaces.model.js"
+ * export const affectsEveryFile = (reason: typeof FaceReason.Type) => reason === "engine"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const FaceReason = LiteralKit(["unreadable", "large", "changed", "engine", "unknown"]).pipe(
+  $I.annoteSchema("FaceReason", { description: "The cause of an unsuccessful face search in one file." })
+);
+/**
+ * Decoded data for {@link FaceReason}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type FaceReason = typeof FaceReason.Type;
+
+/**
+ * A page of moments plus durable queue counts. Only the list action fills the rows.
  *
  * **Example** (Read progress from a decoded page)
  *
@@ -116,14 +146,20 @@ export type FaceRow = typeof FaceRow.Type;
 export const FacePage = S.Struct({
   enabled: S.Boolean,
   paused: S.Boolean,
+  /** Recognition paused itself, because its engine does not start on this computer. */
+  stopped: S.Boolean,
   pending: count,
+  /** Files that recognition can check once they are back on disk. */
+  waiting: count,
   completed: count,
   failed: count,
+  /** Up to twenty of the files behind the failed count. */
+  failures: S.Array(S.Struct({ id, file: S.String, reason: FaceReason })),
   total: count,
   rows: S.Array(FaceRow),
+  /** Changes with the reviewable faces, not with progress. */
   revision: count,
-  error: S.NullOr(S.String),
-}).pipe($I.annoteSchema("FacePage", { description: "A page of face observations and index progress." }));
+}).pipe($I.annoteSchema("FacePage", { description: "A page of reviewable moments and index progress." }));
 /**
  * Decoded data for {@link FacePage}.
  *

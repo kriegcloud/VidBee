@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 19;
+export const schemaVersion = 20;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -966,4 +966,52 @@ export const nineteenthSchema: ReadonlyArray<string> = [
     PRIMARY KEY(face_id,party_id)
   ) STRICT`,
   "PRAGMA user_version=19",
+];
+
+/**
+ * Give every uninterrupted visit in a video one lead face, so that a decision reaches all of its
+ * frames. Pictures and embeddings move out of the rows that every list and comparison reads.
+ *
+ * **Example** (Check the visit migration version)
+ *
+ * ```ts
+ * import { twentiethSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentiethSchema.at(-1) === "PRAGMA user_version=20"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentiethSchema: ReadonlyArray<string> = [
+  // An interrupted job runs again from the start and discards these anyway.
+  "DELETE FROM face_sample WHERE staging IS NOT NULL",
+  `CREATE TABLE face_crop (
+    face_id TEXT PRIMARY KEY REFERENCES face_sample ON DELETE CASCADE, value TEXT NOT NULL
+  ) STRICT`,
+  "INSERT INTO face_crop SELECT id,crop FROM face_sample",
+  "ALTER TABLE face_sample DROP COLUMN crop",
+  `CREATE TABLE face_vector (
+    face_id TEXT PRIMARY KEY REFERENCES face_sample ON DELETE CASCADE, value TEXT NOT NULL
+  ) STRICT`,
+  "INSERT INTO face_vector SELECT id,vector FROM face_sample",
+  "ALTER TABLE face_sample DROP COLUMN vector",
+  "ALTER TABLE face_sample ADD COLUMN moment TEXT NOT NULL DEFAULT ''",
+  `WITH steps AS (
+    SELECT id,item_id,cluster,party_id,seconds,score,approved,
+      coalesce(seconds-lag(seconds) OVER (PARTITION BY item_id,cluster,party_id ORDER BY seconds,id)>3.5,0) gap
+    FROM face_sample
+  ), visits AS (
+    SELECT *,sum(gap) OVER (PARTITION BY item_id,cluster,party_id ORDER BY seconds,id) visit FROM steps
+  ), leads AS (
+    SELECT id,first_value(id) OVER (
+      PARTITION BY item_id,cluster,party_id,visit ORDER BY approved DESC,score DESC,seconds,id) lead FROM visits
+  ) UPDATE face_sample SET moment=leads.lead FROM leads WHERE leads.id=face_sample.id`,
+  "CREATE INDEX face_moment ON face_sample(moment)",
+  "CREATE INDEX face_representative ON face_sample(id) WHERE id=cluster",
+  "CREATE INDEX face_reference ON face_sample(id) WHERE approved=1",
+  `ALTER TABLE face_job ADD COLUMN
+    reason TEXT CHECK(reason IN ('unreadable','large','changed','engine','unknown'))`,
+  "UPDATE face_job SET reason='unknown' WHERE state='failed'",
+  "CREATE INDEX face_reason ON face_job(item_id) WHERE reason IS NOT NULL",
+  "PRAGMA user_version=20",
 ];
