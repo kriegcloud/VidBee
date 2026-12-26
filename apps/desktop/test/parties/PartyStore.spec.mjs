@@ -1982,6 +1982,25 @@ it.effect(
   })
 )
 
+it.effect('replaying a retired alias cannot recreate a live profile or block restore', () =>
+  Effect.gen(function* () {
+    const { app, band, igId, posts, observations } = yield* fixture()
+    const url = 'https://www.instagram.com/northline_live/'
+    yield* change(app, { partyId: band, action: 'link', urls: [url] })
+    const [{ accountId }] = yield* app.directory.resolve([url])
+    yield* change(app, { partyId: band, action: 'join', accountId: igId, targetId: accountId })
+    yield* change(app, { partyId: band, action: 'retire', accountId })
+    yield* app.evidence.importInventory([instagram], posts)
+    yield* app.evidence.ingest(observations)
+    expect(yield* app.directory.resolve([instagram.url])).toMatchObject([{ accountId: null }])
+    yield* change(app, { partyId: band, action: 'restore', accountId })
+    expect(yield* app.directory.resolve([instagram.url, url])).toMatchObject([
+      { accountId, owner: { id: band } },
+      { accountId, owner: { id: band } }
+    ])
+  })
+)
+
 /** The Instagram account is retired, and its name is linked again as a new profile. */
 const reusedName = Effect.fnUntraced(function* () {
   const base = yield* fixture()

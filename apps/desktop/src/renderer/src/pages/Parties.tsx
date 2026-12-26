@@ -1131,7 +1131,7 @@ function PartyDetail({
                   name={data.name}
                   onRevision={index.acceptRevision}
                   partyId={partyId}
-                  profiles={accounts.filter((profile) => profile.standing === 'live')}
+                  profiles={accounts}
                   profilesError={profiles.error}
                   profilesLoading={profiles.loading}
                   retryProfiles={profiles.retry}

@@ -411,13 +411,20 @@ export const makeEvidence = (db: Store) => {
     if (first !== undefined) return { account: first, ambiguous: found.length > 1 };
     return yield* createAccount(profile, standing);
   });
+  // Retirement covers joined names too, even though only the primary name can be claimed as a footprint.
+  const hasFormerName = (profile: SourceProfile) =>
+    db.number(
+      "SELECT EXISTS(SELECT 1 FROM account WHERE site=? AND handle=? AND standing='historical') n",
+      profile.site,
+      locator(profile.account)
+    );
   // Cached maps and completed tasks survive retirement. Neither replaying nor checking them may
   // recreate a live row that would block restore. Explicit URL links still can.
   const observed = Effect.fnUntraced(function* (profile: SourceProfile) {
     const live = yield* accounts(profile);
     const first = live[0];
     if (first !== undefined) return { account: first, ambiguous: live.length > 1 };
-    if ((yield* accounts(profile, "historical")).length > 0) return;
+    if ((yield* hasFormerName(profile)) === 1) return;
     return yield* createAccount(profile, "live");
   });
   // The next owner of a reused name gets the same replay. What the former account already has stays there only,
@@ -532,7 +539,7 @@ export const makeEvidence = (db: Store) => {
         const found = yield* observed(profile);
         if (found === undefined || found.ambiguous) return;
         // A cached picture can be older than the account that has the name now. Only a fresh map shows that one.
-        if (!replace && (yield* accounts(profile, "historical")).length > 0) return;
+        if (!replace && (yield* hasFormerName(profile)) === 1) return;
         const { account } = found;
         yield* db.exec(
           `INSERT INTO account_picture(account_id,picture) VALUES(?,?)
@@ -728,6 +735,7 @@ export const makeEvidence = (db: Store) => {
           (yield* db.number(
             `SELECT EXISTS(SELECT 1 FROM social_source ss JOIN social_run r ON r.id=ss.run_id
            JOIN social_member m ON m.id=ss.member_id JOIN social_post p ON p.id=m.post_id
+           JOIN social_actor x ON x.site=r.site AND x.locator='handle:'||r.handle AND x.account_id=r.account_id
            WHERE r.request_id=? AND r.listing='tagged' AND m.occurrence_id=? AND p.site=? AND (p.post=? OR p.native=?)) n`,
             `download:${source.taskId}:${source.savedAt}:${account.id}`,
             file.id,

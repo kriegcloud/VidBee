@@ -179,17 +179,19 @@ export const makeSocial = (db: Store) => {
       code
     );
   });
-  const link = Effect.fnUntraced(function* (
+  // A handle-only actor can still belong to a previous owner of the name.
+  const listingActor = Effect.fnUntraced(function* (site: string, handle: string, accountId: string) {
+    const identity = yield* actor(site, { handle, native: null }, true);
+    return identity?.accountId === accountId ? identity : null;
+  });
+  const insertTag = Effect.fnUntraced(function* (
     postId: string,
     memberId: string,
     runId: string,
     time: number,
-    site: string,
-    who: Person,
+    identity: typeof Binding.Type,
     scope: "file" | "post" | "listing" | "coauthor"
   ) {
-    const identity = yield* actor(site, who, scope !== "coauthor");
-    if (identity === null) return;
     yield* db.exec(
       `INSERT OR IGNORE INTO social_tag(id,post_id,member_id,actor_id,run_id,observed,scope)
       VALUES(?,?,?,?,?,?,?)`,
@@ -256,6 +258,8 @@ export const makeSocial = (db: Store) => {
       member.native
     );
     for (const row of rows) {
+      const identity = yield* listingActor(site, row.handle, row.account);
+      if (identity === null) continue;
       const saved = current?.taskId === row.task ? current.savedAt : row.saved;
       const request = `download:${row.task}:${saved}:${row.account}`;
       yield* db.exec(
@@ -277,7 +281,7 @@ export const makeSocial = (db: Store) => {
         run.id,
         run.id
       );
-      yield* link(member.postId, member.memberId, run.id, saved, site, { handle: row.handle, native: null }, "listing");
+      yield* insertTag(member.postId, member.memberId, run.id, saved, identity, "listing");
       yield* db.exec("DELETE FROM observation WHERE id=?", row.id);
     }
     if (rows.length > 0) yield* project(member.postId);
@@ -372,16 +376,18 @@ export const makeSocial = (db: Store) => {
         runId
       );
     }
-    const tagged = source.listing === "tagged";
-    if (tagged) {
-      yield* link(postId, memberId, runId, source.savedAt, site, { handle: account.handle, native: null }, "listing");
-    }
-    for (const who of data.coauthors) yield* link(postId, memberId, runId, source.savedAt, site, who, "coauthor");
-    for (const who of data.postTags) yield* link(postId, memberId, runId, source.savedAt, site, who, "post");
-    for (const who of data.fileTags) yield* link(postId, memberId, runId, source.savedAt, site, who, "file");
+    const listing = source.listing === "tagged" ? yield* listingActor(site, account.handle, account.id) : null;
+    if (listing !== null) yield* insertTag(postId, memberId, runId, source.savedAt, listing, "listing");
+    const link = Effect.fnUntraced(function* (who: Person, scope: "file" | "post" | "coauthor") {
+      const identity = yield* actor(site, who, scope !== "coauthor");
+      if (identity !== null) yield* insertTag(postId, memberId, runId, source.savedAt, identity, scope);
+    });
+    for (const who of data.coauthors) yield* link(who, "coauthor");
+    for (const who of data.postTags) yield* link(who, "post");
+    for (const who of data.fileTags) yield* link(who, "file");
     yield* refine(occurrenceId, site, post);
     yield* project(postId);
-    return tagged;
+    return listing !== null;
   });
   const note = Effect.fnUntraced(function* (
     job: CollectionJob,
