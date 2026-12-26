@@ -22,7 +22,13 @@ export async function packagedControls(owned,cdp) {
         assert(target,`Missing option for ${key}`)
         await view(`(()=>{const n=[...document.querySelectorAll('[role="option"]')].find(n=>n.textContent===${JSON.stringify(target)});n.dispatchEvent(new MouseEvent('click',{bubbles:true}));return true})()`)
       } else if(kind==='switch')await view(`(()=>{const row=${row(key)};row.querySelector('[role="switch"]').click();return true})()`)
-      else await view(`(()=>{const n=${row(key)}.querySelector('input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,${JSON.stringify(value)});n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`)
+      else {
+        // DraftInput saves on blur. Typing alone must leave the stored setting untouched.
+        await view(`(()=>{const n=${row(key)}.querySelector('input');n.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(n,${JSON.stringify(value)});n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`)
+        assert.equal((await snapshot())[key],before[key])
+        assert.equal(await run('__foundationWrites.length'),start)
+        await view(`${row(key)}.querySelector('input').blur();true`)
+      }
       await delay(200)
       const after=await snapshot(),writes=await run(`__foundationWrites.slice(${start})`)
       const visible=await view(`${row(key)}.${kind==='input'?'querySelector("input").value':'innerText'}`)

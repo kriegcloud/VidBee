@@ -448,13 +448,35 @@ else if(args.includes('--bindings')) {const proof=observations.fresh;if(proof?.f
 else if(!args.includes('--downloads-characterization') && option('--only-profile')!=='loggingEnabled') {
   const oracle = JSON.parse(await fs.readFile(expected, 'utf8'))
   if (args.includes('--parties')) {
-    // Assert the rail row and the reset broadcast introduced after the
-    // foundation recordings. Keep every other observation frozen.
+    // Apply the known UI and reset changes to the historical expectation.
+    // Never trim or otherwise normalize the captured text.
     let changes = 0
     let resets = 0
+    let about = 0
+    let descriptions = 0
+    const localOnly = 'When a download finishes, VidBeep automatically generates a transcript for the video on this computer. Nothing is uploaded.'
+    const aboutBoundaries = [
+      'Follow @nexmoe\n\nFeedback & issues',
+      'Email feedback\n\nEmail support',
+      'team@vidbee.org\n\nOfficial website'
+    ]
     const withParties = text => {
       assert.equal(text.split('Subscribe\nTools').length, 2)
       changes++
+      // b7be686d corrected the local-only claim for cloud transcription.
+      if (text.includes(localOnly)) {
+        assert.equal(text.split(localOnly).length, 2)
+        text = text.replace(localOnly, localOnly.slice(0, -1) + ' unless you choose a cloud model.')
+        descriptions++
+      }
+      // b8992240 grouped the About actions into adjacent settings rows.
+      if (text.includes(aboutBoundaries[0])) {
+        for (const boundary of aboutBoundaries) {
+          assert.equal(text.split(boundary).length, 2)
+          text = text.replace(boundary, boundary.replace('\n\n', '\n'))
+        }
+        about++
+      }
       return text.replace('Subscribe\nTools', 'Subscribe\nParties\nTools')
     }
     for (const profile of Object.values(oracle)) {
@@ -472,6 +494,8 @@ else if(!args.includes('--downloads-characterization') && option('--only-profile
       }
     }
     assert.equal(changes, 27)
+    assert.equal(descriptions, 14)
+    assert.equal(about, 14)
     assert.equal(resets, 13)
   }
   assert.deepEqual(observations, option('--only-profile') ? { [option('--only-profile')]: oracle[option('--only-profile')] } : oracle)
