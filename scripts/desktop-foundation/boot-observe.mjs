@@ -23,8 +23,11 @@ export async function bootObservations(onlyMode) {
       isDestroyed=()=>this.destroyed;isVisible=()=>this.visible;isMinimized=()=>false
       show=()=>{this.visible=true;trace.push(['show']);this.emit('show')};hide=()=>{this.visible=false;trace.push(['hide']);this.emit('hide')}
       focus=record('focus');moveTop=record('moveTop')
+      // Like Electron: a 'close' that nothing prevents destroys the window and reports 'closed'.
+      close=()=>{let kept=false;this.emit('close',{preventDefault:()=>{kept=true;trace.push(['preventDefault'])}})
+        if(!kept){this.destroyed=true;this.emit('closed')}}
     }
-    Window.getAllWindows=()=>windows
+    Window.getAllWindows=()=>windows.filter(window=>!window.destroyed)
     const log=Object.fromEntries(['info','warn','error','initialize'].map(k=>[k,record(`log:${k}`)]));log.scope=()=>log
     const noop=()=>{}
     const overrides={
@@ -98,7 +101,7 @@ export async function bootObservations(onlyMode) {
     window.emit('close',event());visibility.push(window.visible)
     closeToTray=false;confirm=true;window.emit('close',event())
     app.emit('before-quit',event());confirm=false;app.emit('before-quit',event());await turns()
-    window.emit('close',event());assert(!quitHost.isAppQuitPrepared());trace.push(['shutdown:pending',quitHost.isAppQuitting()]);shutdown[2].resolve();shutdown[0].resolve();await turns();assert(!quitHost.isAppQuitPrepared());trace.push(['shutdown:lastPending']);shutdown[1].reject(Error('stop agents'));await turns();assert(quitHost.isAppQuitPrepared());app.emit('before-quit',event());app.emit('window-all-closed');window.emit('closed');app.emit('will-quit');await turns()
+    window.emit('close',event());assert(!quitHost.isAppQuitPrepared());if(window.destroyed){app.emit('activate');assert.equal(windows.length,1)}trace.push(['shutdown:pending',quitHost.isAppQuitting()]);shutdown[2].resolve();shutdown[0].resolve();await turns();assert(!quitHost.isAppQuitPrepared());trace.push(['shutdown:lastPending']);shutdown[1].reject(Error('stop agents'));await turns();assert(quitHost.isAppQuitPrepared());app.emit('before-quit',event());app.emit('window-all-closed');if(!window.destroyed)window.emit('closed');app.emit('will-quit');await turns()
     // Preserve full vectors, replacing only host objects/functions that are not wire values.
     const safe=(value,seen=[])=>{if(typeof value==='function')return '<function>';if(value instanceof Error)return{name:value.name,message:value.message};if(seen.includes(value))return'<reference>';if(Array.isArray(value))return value.map(v=>safe(v,[...seen,value]));if(value&&typeof value==='object'){if(value===window)return'<window>';return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,safe(v,[...seen,value])]))}return value}
     out.push({mode,beforeTools,visibility,trace:safe(trace)})

@@ -101258,6 +101258,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -101287,12 +101293,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -101724,6 +101724,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -101753,12 +101759,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -102190,6 +102190,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -102219,12 +102225,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -102652,6 +102652,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -102681,12 +102687,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -103137,6 +103137,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -103166,12 +103172,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -103594,6 +103594,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -103623,12 +103629,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -104059,6 +104059,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -104088,12 +104094,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -104991,6 +104991,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -105020,12 +105026,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -105452,6 +105452,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -105481,12 +105487,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -105922,6 +105922,12 @@
           []
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -105951,12 +105957,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -106369,6 +106369,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -106398,12 +106404,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"
@@ -106840,6 +106840,12 @@
           "stop:mappings"
         ],
         [
+          "console:flush"
+        ],
+        [
+          "capture:destroy"
+        ],
+        [
           "shutdown:pending",
           true
         ],
@@ -106869,12 +106875,6 @@
         ],
         [
           "player:stop"
-        ],
-        [
-          "console:flush"
-        ],
-        [
-          "capture:destroy"
         ],
         [
           "capture:destroy"

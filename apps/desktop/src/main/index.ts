@@ -570,6 +570,11 @@ getDesktopSubscriptions().on('changed', () => {
  * Create and load the main desktop window.
  */
 export function createWindow(): void {
+  // The window closes before the services end, so a click on the tray or Dock icon can find none.
+  if (isAppQuitting()) {
+    return
+  }
+
   const isMac = process.platform === 'darwin'
   const isWindows = process.platform === 'win32'
   shouldKeepMainWindowHiddenAtStartup =

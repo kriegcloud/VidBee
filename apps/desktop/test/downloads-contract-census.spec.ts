@@ -1229,10 +1229,12 @@ const shiftSharedQueueSite = shiftSite([
 const cookiesPanelSite = `${rendererRoot}components/settings/CookiesSetupPanel.tsx`;
 // 2026-12-25 (fix/ui-qa-shell): the window state events in the main process and the scroll
 // container ids in the layout and on the Settings page. The existing calls did not change.
+// No window opens while the app quits, which is a check at the start of `createWindow`.
 // 2026-12-25 (fix/ui-qa-settings): the shared settings rows and the reported save result.
 const shiftUiSweepSite = shiftSite([
-  [mainSite, 1, 589, 5],
-  [mainSite, 590, 99_999, 7],
+  [mainSite, 1, 567, 5],
+  [mainSite, 568, 589, 10],
+  [mainSite, 590, 99_999, 12],
   [layoutSite, 1, 99_999, 1],
   [`${rendererRoot}pages/SettingsScreen.tsx`, 129, 141, 5],
   [`${rendererRoot}components/settings/AccountPanel.tsx`, 450, 569, 22],
