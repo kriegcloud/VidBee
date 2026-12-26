@@ -64,7 +64,9 @@ function checkDecision(file, data, body) {
   if ("reversal" in data && !text(data.reversal)) fail(file, "invalid reversal");
   const sections = open ? ["Question"] : ["Question", "Answer", "Rationale", "Reverse|Reversal|How to reverse"];
   for (const section of sections) {
-    const label = new RegExp("^(?:#+ |[-*] )?(?:\\*\\*)?(?:" + section + ")(?:\\*\\*)?:?(?:\\*\\*)?\\s+\\S", "im");
+    // The heading of the next section is not the text of this one.
+    const next = "(?!#+ (?:" + sections.join("|") + ")\\b)";
+    const label = new RegExp("^(?:#+ |[-*] )?(?:\\*\\*)?(?:" + section + ")(?:\\*\\*)?:?(?:\\*\\*)?\\s+" + next + "\\S", "im");
     if (!label.test(body)) fail(file, "missing decision section " + section.split("|")[0]);
   }
 }
@@ -112,7 +114,7 @@ function checkFile(file, type) {
       if (!new RegExp("^## " + section + "[ \t]*$", "im").test(prose)) fail(file, "missing " + section);
     }
   }
-  if (type === "Decision") checkDecision(file, data, prose);
+  if (type === "Decision") checkDecision(file, data, body);
   if (type === "Plan") checkPlan(file, prose);
   if (type === "History" && "date" in data && !date(data.date)) fail(file, "invalid date");
   if (type === "Exploration") {
@@ -208,7 +210,7 @@ function checkAgainstMain() {
   const ref = mainRef();
   const base = ref && attempt("git", ["merge-base", "HEAD", ref]);
   if (!base) {
-    const reason = ref ? "this checkout has no common commit with " + ref + " (a shallow clone?)" : "no main branch was found";
+    const reason = ref ? "this checkout has no common commit with " + ref + " (a shallow clone?)" : "no main branch was found, or the project's main was never fetched";
     // Hosted runs check out the full history, so there a missing main is a mistake.
     if (process.env.CI) return fail("main", reason);
     return console.log("Settled decisions and step numbers were not compared with main: " + reason);

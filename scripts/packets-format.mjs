@@ -6,7 +6,7 @@ const blank = (value) => value.replace(/[^\n]/g, " ")
 
 /**
  * Splits a document into its frontmatter (`data`) and its text (`body`). `prose` is the whole file with
- * the frontmatter and the fenced examples blanked, so its line numbers are those of the file.
+ * the frontmatter, the fenced examples and the comments blanked, so its line numbers are those of the file.
  */
 export const parseDocument = (raw) => {
   const source = raw.replaceAll("\r\n", "\n")
@@ -15,9 +15,10 @@ export const parseDocument = (raw) => {
   try {
     const data = Bun.YAML.parse(match[1])
     const body = source.slice(match[0].length)
-    const prose =
-      blank(match[0]) + body.replace(/^ {0,3}(`{3,}|~{3,}).*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, blank)
-    return { data, body, prose }
+    const prose = body
+      .replace(/^ {0,3}(`{3,}(?!.*`)|~{3,}).*\n[\s\S]*?^ {0,3}\1[`~]*[ \t]*$/gm, blank)
+      .replace(/<!--[\s\S]*?-->/g, blank)
+    return { data, body, prose: blank(match[0]) + prose }
   } catch (error) {
     return { error: error.message }
   }
@@ -57,34 +58,39 @@ export const planRows = (prose) => {
   return rows
 }
 
-/** The checkboxes under the Acceptance heading. Comments and quotations are not acceptance. */
+/** The checkboxes under the Acceptance heading. Any mark but an x is open. Quotations are not acceptance. */
 export const acceptanceBoxes = (prose) => {
   const boxes = []
   let level = 0
-  for (const [index, line] of prose.replace(/<!--[\s\S]*?-->/g, blank).split("\n").entries()) {
+  for (const [index, line] of prose.split("\n").entries()) {
     const heading = /^ {0,3}(#{1,6})[ \t]+(.*)$/.exec(line)
     if (heading) {
       if (level && heading[1].length <= level) level = 0
       if (!level && /^acceptance\b/i.test(heading[2])) level = heading[1].length
       continue
     }
-    const box = level ? /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+(.*)$/.exec(line) : null
-    if (box) boxes.push({ line: index + 1, checked: box[1] !== " ", text: box[2].trim() })
+    const box = level ? /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[([^\]]?)\](?:[ \t]+(.*))?$/.exec(line) : null
+    if (box) boxes.push({ line: index + 1, checked: /x/i.test(box[1]), text: box[2]?.trim() ?? "" })
   }
   return boxes
 }
 
-/** What a goal's own documents still leave open. Empty for a goal that may be called done. */
+export const isClosed = (row) => /^(done|dropped)\b/.test(row.status)
+
+/**
+ * What a goal's own documents still leave open. Empty for a goal that may be called done. Every row with a
+ * status counts, so a step labelled `2a` or a second table cannot hide open work.
+ */
 export const openWork = (spec, plan) => {
   const boxes = acceptanceBoxes(spec.prose)
-  const steps = planRows(plan.prose).filter((row) => row.step)
+  const rows = planRows(plan.prose)
   return [
     ...(boxes.length ? [] : ["SPEC.md has no checkbox under Acceptance"]),
     ...boxes.filter((box) => !box.checked).map((box) => `unchecked, SPEC.md:${box.line}: ${box.text}`),
-    ...(steps.length ? [] : ["PLAN.md has no numbered step"]),
-    ...steps
-      .filter((row) => !/^(done|dropped)\b/.test(row.status))
-      .map((row) => `step ${row.step} is ${row.status || "without a status"}`)
+    ...(rows.some((row) => row.step) ? [] : ["PLAN.md has no numbered step"]),
+    ...rows
+      .filter((row) => !isClosed(row))
+      .map((row) => `step ${row.step ?? row.cells[0]} is ${row.status || "without a status"}, PLAN.md:${row.line}`)
   ]
 }
 

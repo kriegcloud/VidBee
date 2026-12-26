@@ -118,9 +118,29 @@ describe("packets:check", () => {
     repository.write({ "goals/paint/SPEC.md": spec("done") })
     const { errors } = check()
     assert.match(errors, /^goals\/paint: status is done, but unchecked, SPEC\.md:12: The wall is green\.$/m)
-    assert.match(errors, /^goals\/paint: status is done, but step 2 is todo$/m)
+    assert.match(errors, /^goals\/paint: status is done, but step 2 is todo, PLAN\.md:10$/m)
     repository.write({ "goals/paint/SPEC.md": spec("done", "x"), "goals/paint/PLAN.md": plan("done", "done") })
     assert.strictEqual(check().status, 0)
+  })
+
+  it("counts open steps without a whole number and those of a second table", () => {
+    const later = "\n| Step | Status |\n| --- | --- |\n| Clean up | doing |\n"
+    const rows = "| 2a | Sand | todo |\n| **3** | Prime | todo |\n"
+    repository.write({ "goals/paint/SPEC.md": spec("done", "x"), "goals/paint/PLAN.md": `${plan("done", "done")}${rows}${later}` })
+    const { errors } = check()
+    assert.match(errors, /step 2a is todo, PLAN\.md:11$/m)
+    assert.match(errors, /step \*\*3\*\* is todo, PLAN\.md:12$/m)
+    assert.match(errors, /step Clean up is doing, PLAN\.md:16$/m)
+    assert.match(packet().stdout, /^goals\/paint: done, steps 2\/5, acceptance 2\/2$/m)
+  })
+
+  it("refuses a decision section that has only the next heading after it", () => {
+    const file = `${DECISIONS}/2026-01-03-blue.md`
+    const text = decision({ date: "2026-01-03" }, "### Short\n\nIt is calm.")
+    repository.write({ [file]: text })
+    assert.strictEqual(check().status, 0)
+    repository.write({ [file]: text.replace("Green.\n\n", "") })
+    assert.strictEqual(check().errors, `${file}: missing decision section Answer`)
   })
 
   it("says so when there is no main to compare with, and fails on a hosted run", () => {
@@ -128,7 +148,7 @@ describe("packets:check", () => {
     const local = check()
     assert.strictEqual(local.status, 0)
     assert.match(local.stdout, /were not compared with main: no main branch was found/)
-    assert.match(check({ CI: "true" }).errors, /^main: no main branch was found$/m)
+    assert.match(check({ CI: "true" }).errors, /^main: no main branch was found, or /m)
   })
 
   it("compares with the project's main when origin is the upstream project", () => {
@@ -169,13 +189,25 @@ describe("packets supersede", () => {
     assert.strictEqual(check().status, 0)
   })
 
-  it("changes nothing when one of the replaced files does not exist", () => {
-    const both = decision({ date: "2026-01-03", supersedes: JSON.stringify([old, `${DECISIONS}/2026-01-01-red`]) })
-    repository.write({ [`${DECISIONS}/2026-01-03-blue.md`]: both })
-    const { status, stderr } = packet("supersede", `${DECISIONS}/2026-01-03-blue`)
-    assert.strictEqual(status, 1)
-    assert.match(stderr, /files that do not exist: .*2026-01-01-red/)
-    assert.strictEqual(read(), decision())
+  it("changes nothing when one of the replaced files is not another answered decision", () => {
+    const open = page({ type: "Decision", title: "Which trim?", state: "open" }, "Question: Which trim?")
+    repository.write({ [`${DECISIONS}/2026-01-04-trim.md`]: open, [`${DECISIONS}/2026-01-05-loose.md`]: "Loose notes" })
+    const refusals = {
+      [`${DECISIONS}/2026-01-01-red`]: /is not another decision: .*2026-01-01-red$/m,
+      [`${DECISIONS}/2026-01-03-blue`]: /is not another decision: .*2026-01-03-blue$/m,
+      "goals/paint/SPEC": /is not another decision: goals\/paint\/SPEC$/m,
+      "explorations/colors/README": /is not another decision: explorations\/colors\/README$/m,
+      [`${DECISIONS}/2026-01-04-trim`]: /2026-01-04-trim is open\./,
+      [`${DECISIONS}/2026-01-05-loose`]: /2026-01-05-loose\.md: missing YAML frontmatter/
+    }
+    for (const [reference, message] of Object.entries(refusals)) {
+      const both = decision({ date: "2026-01-03", supersedes: JSON.stringify([old, reference]) })
+      repository.write({ [`${DECISIONS}/2026-01-03-blue.md`]: both })
+      const { status, stderr } = packet("supersede", `${DECISIONS}/2026-01-03-blue`)
+      assert.strictEqual(status, 1)
+      assert.match(stderr, message)
+      assert.strictEqual(read(), decision())
+    }
   })
 })
 
@@ -212,6 +244,10 @@ describe("packets lists", () => {
     assert.deepStrictEqual(ids("--unconfirmed"), ["2026-01-05-brush"])
     assert.lengthOf(ids("explorations/colors"), 5)
     assert.lengthOf(ids("goals/paint"), 0)
+    // A ruling that was replaced needs no confirmation any more.
+    const replaced = { ...delegated, date: "2026-01-05", state: "superseded", superseded_by: '["x"]' }
+    repository.write({ [`${DECISIONS}/2026-01-05-brush.md`]: decision(replaced) })
+    assert.deepStrictEqual(ids("--unconfirmed"), [])
   })
 
   it("refuses an unknown command, packet or option", () => {
@@ -233,7 +269,7 @@ describe("packets done", () => {
     assert.deepStrictEqual(leftovers(), [
       "SPEC.md has status active, not done",
       "unchecked, SPEC.md:12: The wall is green.",
-      "step 2 is todo"
+      "step 2 is todo, PLAN.md:10"
     ])
     repository.git("branch", "--force", "main", "work")
     assert.deepStrictEqual(leftovers(), [])
@@ -257,25 +293,48 @@ describe("packets done", () => {
 })
 
 describe("the document reader", () => {
-  it("reads boxes only from the acceptance section", () => {
-    const text = "## Acceptance\n- [ ] a\n<!-- - [ ] hidden -->\n> - [ ] quoted\n### More\n1. [X] b\n## Later\n- [ ] c"
-    assert.deepStrictEqual(
-      acceptanceBoxes(text).map(({ line, checked, text: words }) => [line, checked, words]),
-      [
-        [2, false, "a"],
-        [6, true, "b"]
-      ]
+  const boxes = (body) =>
+    acceptanceBoxes(parseDocument(`---\ntype: Goal\n---\n## Acceptance\n${body}`).prose).map(
+      ({ line, checked, text }) => [line, checked, text]
     )
+
+  it("reads boxes only from the acceptance section", () => {
+    const body = "- [ ] a\n<!-- - [ ] hidden -->\n> - [ ] quoted\n### More\n1. [X] b\n## Later\n- [ ] c"
+    assert.deepStrictEqual(boxes(body), [
+      [5, false, "a"],
+      [9, true, "b"]
+    ])
   })
 
-  it("numbers steps from the first numbered table and ignores fenced examples", () => {
+  it("counts a box with any mark but an x as open", () => {
+    assert.deepStrictEqual(boxes("- [~] a\n- [-] b\n- [] c\n- [ ]\n- [x](link.md)"), [
+      [5, false, "a"],
+      [6, false, "b"],
+      [7, false, "c"],
+      [8, false, ""]
+    ])
+  })
+
+  it("does not take text for an example when a fence is longer or only inline code", () => {
+    const fence = "```"
+    assert.deepStrictEqual(boxes(`${fence}md\n- [ ] example\n${fence}\`\n- [ ] a\n${fence}\n- [ ] example\n${fence}`), [
+      [8, false, "a"]
+    ])
+    assert.deepStrictEqual(boxes(`${fence}code${fence} is inline\n- [ ] a\n${fence}\n- [ ] example\n${fence}`), [
+      [6, false, "a"]
+    ])
+  })
+
+  it("numbers steps from the first numbered table and ignores examples and comments", () => {
     const table = (step, status) => `| # | Status |\n| - | - |\n| ${step} | ${status} |\n`
-    const { prose } = parseDocument(`---\ntype: Plan\n---\n\`\`\`\n${table(9, "todo")}\`\`\`\n${table(1, "done")}\n${table(2, "todo")}`)
+    const example = `\`\`\`\n${table(9, "todo")}\`\`\`\n`
+    const comment = `<!--\n${table(8, "todo")}-->\n`
+    const { prose } = parseDocument(`---\ntype: Plan\n---\n${example}${comment}${table(1, "done")}\n${table(2, "todo")}`)
     assert.deepStrictEqual(
       planRows(prose).map(({ line, step, status }) => [line, step, status]),
       [
-        [11, "1", "done"],
-        [15, undefined, "todo"]
+        [16, "1", "done"],
+        [20, undefined, "todo"]
       ]
     )
   })
@@ -297,5 +356,6 @@ describe("the document reader", () => {
     const text = "---\na: 1\nsuperseded_by:\n  - x\n  - y\nb: 2\n---\nsuperseded_by: text\n"
     assert.strictEqual(setField(text, "superseded_by", '["z"]'), '---\na: 1\nsuperseded_by: ["z"]\nb: 2\n---\nsuperseded_by: text\n')
     assert.strictEqual(setField("---\na: 1\n---\n", "b", "$&"), "---\na: 1\nb: $&\n---\n")
+    assert.strictEqual(setField("---\r\na: 1\r\n---\r\n", "a", "2"), "---\r\na: 2\n---\r\n")
   })
 })

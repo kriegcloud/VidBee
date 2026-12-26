@@ -43,7 +43,7 @@ remain outside the packet check.
 
 ```sh
 bun run packets                    # where every exploration and goal stands
-bun run packets show goals/<slug>  # its files, its steps and the decisions that name it
+bun run packets show goals/<slug>  # its progress, its files and the decisions that name it
 bun run packets done <slug>        # whether the goal is complete on GitHub's main
 ```
 

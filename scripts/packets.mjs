@@ -13,7 +13,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { basename } from "node:path"
 import { parseArgs } from "node:util"
-import { acceptanceBoxes, openWork, parseDocument, planRows, readDocument } from "./packets-format.mjs"
+import { acceptanceBoxes, isClosed, openWork, parseDocument, planRows, readDocument } from "./packets-format.mjs"
 import { attempt, capture, fetchMain, REPOSITORY } from "./repository.mjs"
 
 const folders = (root) =>
@@ -63,9 +63,9 @@ const standing = (packet) => {
     return `${packet}: ${data.status}, ${data.stage}${waiting}. Next: ${data.next}`
   }
   const { data, prose } = read(`${packet}/SPEC.md`)
-  const steps = planRows(read(`${packet}/PLAN.md`).prose).filter((row) => row.step)
+  const steps = planRows(read(`${packet}/PLAN.md`).prose)
   const boxes = acceptanceBoxes(prose)
-  const closed = steps.filter((row) => /^(done|dropped)\b/.test(row.status)).length
+  const closed = steps.filter(isClosed).length
   const checked = boxes.filter((box) => box.checked).length
   return `${packet}: ${data.status}, steps ${closed}/${steps.length}, acceptance ${checked}/${boxes.length}`
 }
@@ -97,7 +97,8 @@ const listDecisions = (packet, { open, against, unconfirmed }) => {
     .filter((decision) => !packet || names(decision, packet))
     .filter(({ data }) => !open || data.state === "open")
     .filter(({ data }) => !against || (data.state !== "open" && data.answer !== data.recommended))
-    .filter(({ id, data }) => !unconfirmed || (data.chose === "orchestrator" && !confirmed.has(id)))
+    .filter(({ data }) => !unconfirmed || (data.state === "answered" && data.chose === "orchestrator"))
+    .filter(({ id }) => !unconfirmed || !confirmed.has(id))
     .map(decisionLine)
 }
 
@@ -105,31 +106,37 @@ const listDecisions = (packet, { open, against, unconfirmed }) => {
 export const setField = (source, key, value) => {
   const [, head, rest] = /^(---\r?\n[\s\S]*?\n)(---(?:\r?\n|$)[\s\S]*)$/.exec(source)
   const line = `${key}: ${value}\n`
-  const field = new RegExp(`^${key}:.*\\n(?:(?:[ \\t]+|- ).*\\n)*`, "m")
+  const field = new RegExp(`^${key}:[^\\n]*\\n(?:(?:[ \\t]+|- )[^\\n]*\\n)*`, "m")
   return (field.test(head) ? head.replace(field, () => line) : head + line) + rest
 }
 
+const isDecision = (id) => /^explorations\/[^/]+\/decisions\/[^/]+$/.test(id) && existsSync(`${id}.md`)
+
 const supersede = (value) => {
   const id = value.replace(/^\.\//, "").replace(/\.md$/, "")
-  if (!/^explorations\/[^/]+\/decisions\/[^/]+$/.test(id) || !existsSync(`${id}.md`)) {
+  if (!isDecision(id)) {
     throw new Error(`No decision ${value}. Name the new file under explorations/<slug>/decisions/`)
   }
   const { data } = read(`${id}.md`)
   const replaced = list(data.supersedes)
   if (data.state !== "answered") throw new Error(`${id} is ${data.state}. Only an answered decision replaces another`)
   if (!replaced.length) throw new Error(`${id} lists nothing under supersedes`)
-  const missing = replaced.filter((reference) => !existsSync(`${target(reference)}.md`))
-  if (missing.length) throw new Error(`${id} supersedes files that do not exist: ${missing.join(", ")}`)
-  return [...new Set(replaced.map(target))].map((old) => {
+  const olds = [...new Set(replaced.map(target))]
+  const others = olds.filter((old) => old === id || !isDecision(old))
+  if (others.length) throw new Error(`${id} supersedes what is not another decision: ${others.join(", ")}`)
+  // Every file is read before the first one is written, so a mistake changes nothing.
+  const changes = olds.map((old) => {
     const file = `${old}.md`
-    const marks = [...new Set([...list(read(file).data.superseded_by), id])]
-    let source = setField(readFileSync(file, "utf8"), "superseded_by", JSON.stringify(marks))
+    const { state, superseded_by } = read(file).data
+    if (state === "open") throw new Error(`${old} is open. Answer it, only an answered decision can be replaced`)
+    const marks = [...new Set([...list(superseded_by), id])]
+    const marked = setField(readFileSync(file, "utf8"), "superseded_by", JSON.stringify(marks))
     // A reference with a #part replaces only that part, so the rest of the old decision still holds.
     const full = replaced.includes(old)
-    if (full) source = setField(source, "state", "superseded")
-    writeFileSync(file, source)
-    return `${file}: ${full ? "superseded" : "superseded in part"}`
+    return { file, full, source: full ? setField(marked, "state", "superseded") : marked }
   })
+  for (const { file, source } of changes) writeFileSync(file, source)
+  return changes.map(({ file, full }) => `${file}: ${full ? "superseded" : "superseded in part"}`)
 }
 
 /** A pull request is a goal's when a part of its branch is the slug, or its title or body names the goal. */
