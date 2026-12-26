@@ -1783,11 +1783,10 @@ function subscribeRunSession(ctx: AgentRunContext): () => void {
       }
       persist(entry, 'tool.completed', true)
       void ctx.appendAppState('tools')
-    } else if (
-      ['turn_start', 'turn_end', 'agent_start', 'agent_end', 'tool_execution_update'].includes(
-        event.type
-      )
-    ) {
+    } else if (event.type === 'tool_execution_update') {
+      // Carries no output, so nothing is stored: it only shows that the tool still works.
+      entry.timers?.activity()
+    } else if (['turn_start', 'turn_end', 'agent_start', 'agent_end'].includes(event.type)) {
       persist(entry, event.type.replace('_', '.'), true)
     }
   })

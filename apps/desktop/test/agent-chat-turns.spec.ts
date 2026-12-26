@@ -51,8 +51,8 @@ vi.mock('../src/main/lib/queue-ref', () => ({
 vi.mock('../src/main/lib/video-library-host', () => ({ saveVideoAgentResults: vi.fn() }))
 vi.mock('../src/main/lib/agent-session', () => ({
   createVideoAgentSession: createSession,
-  disposeAgentSession: vi.fn(),
-  runUntilAborted: vi.fn(),
+  disposeAgentSession: async () => undefined,
+  runUntilAborted: (_signal: AbortSignal, work: Promise<unknown>) => work,
   streamAgentCompletion: vi.fn()
 }))
 
@@ -64,6 +64,7 @@ import {
 } from '../src/main/lib/agent-chat-runner'
 import { getAgentChatStore, publicAgentThread } from '../src/main/lib/agent-chat-store'
 import { restoreVideoAgentEntries } from '../src/main/lib/agent-durable-session'
+import { AgentRunTimers } from '../src/main/lib/agent-run-timers'
 
 const db = new Database(':memory:')
 connection.mockReturnValue({ sqlite: db })
@@ -208,6 +209,61 @@ describe('Agent chat turns', () => {
 
     const retry = await sent({ threadId: thread.id, retryMessageId: `${thread.id}-a2` })
     expect(restoreVideoAgentEntries(retry)).toHaveLength(3)
+    // Each run gets its own journal folder, also a retry: no run opens an older one.
+    const nextRun = next.thread.runs.at(-1).id
+    const retryRun = retry.thread.runs.at(-1).id
+    expect(next.storageDirectory.endsWith(nextRun)).toBe(true)
+    expect(retry.storageDirectory.endsWith(retryRun)).toBe(true)
+    expect(retryRun).not.toBe(nextRun)
     expect(db.prepare('SELECT * FROM agent_run_entries ORDER BY run_id, seq').all()).toEqual(stored)
+  })
+
+  it('tool progress keeps the run alive without saving the conversation again', async () => {
+    const thread = getAgentChatStore().create('agent-workspace', 'chat')
+    const types = (): string[] =>
+      readAgentEvents(thread.id, 0).events.map((event: { type: string }) => event.type)
+    const activity = vi.spyOn(AgentRunTimers.prototype, 'activity')
+    let emit: (event: Record<string, unknown>) => void = () => undefined
+    const seen = { saved: -1, alive: -1 }
+    createSession.mockReset()
+    createSession.mockResolvedValue({
+      agent: {
+        state: { messages: [], tools: [] },
+        subscribe: () => () => undefined,
+        abort: () => undefined
+      },
+      sessionManager: { getBranch: () => [] },
+      sendCustomMessage: async () => undefined,
+      setThinkingLevel: () => undefined,
+      abortCompaction: () => undefined,
+      subscribe: (listener: typeof emit) => {
+        emit = listener
+        return () => undefined
+      },
+      prompt: async () => {
+        const tool = { toolCallId: 'call', toolName: 'run_task' }
+        emit({ type: 'tool_execution_start', ...tool })
+        const before = { saved: types().length, alive: activity.mock.calls.length }
+        for (let step = 0; step < 10; step += 1) {
+          emit({ type: 'tool_execution_update', ...tool })
+        }
+        seen.saved = types().length - before.saved
+        seen.alive = activity.mock.calls.length - before.alive
+        emit({ type: 'tool_execution_end', ...tool, isError: false })
+        throw new Error('No model in this test')
+      }
+    })
+    sendAgentMessage({
+      downloadId: 'agent-workspace',
+      promptId: 'chat',
+      threadId: thread.id,
+      text: 'start a task'
+    })
+    await vi.waitFor(() => {
+      expect(getAgentChatStore().get(thread.id)?.runs.at(-1)?.status).toBe('error')
+    })
+    activity.mockRestore()
+    expect(seen).toEqual({ saved: 0, alive: 10 })
+    expect(types()).toEqual(expect.arrayContaining(['tool.started', 'tool.completed']))
   })
 })
