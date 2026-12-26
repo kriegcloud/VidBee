@@ -359,3 +359,41 @@ it.effect('adds an empty face index to a v15 historical account database', () =>
     yield* db.validate()
   })
 )
+
+it.effect('keeps uncertain and competing identities manual-only, including person pages', () =>
+  Effect.gen(function* () {
+    const { db, command, photo, visits } = yield* fixture()
+    yield* command('approve', { ids: [photo.id], partyId: 'p' })
+    yield* db.exec('UPDATE face_suggestion SET similarity=0.59 WHERE face_id=?', visits[0].id)
+    expect((yield* command('list', { partyId: 'p' })).total).toBe(2)
+    const manual = yield* command('list', { unnamedOnly: true })
+    expect(manual.rows.find((row) => row.id === visits[0].id)).toMatchObject({
+      partyId: null,
+      suggested: false
+    })
+    yield* db.exec("INSERT INTO party VALUES('other','Other guest','person','r3')")
+    yield* command('approve', { ids: [visits[0].id], partyId: 'other' })
+    expect((yield* command('list', { partyId: 'p' })).total).toBe(1)
+    expect((yield* command('list', { partyId: 'other' })).total).toBe(1)
+    expect(
+      (yield* command('list', { unnamedOnly: true })).rows.some((row) => row.id === visits[1].id)
+    ).toBe(true)
+  })
+)
+
+it.effect('never groups or proposes two lookalikes in one frame as the same person', () =>
+  Effect.gen(function* () {
+    const { db, command, photo } = yield* fixture()
+    yield* command('approve', { ids: [photo.id], partyId: 'p' })
+    yield* command('deep', { itemId: 'b' })
+    const twin = { ...detection(0, 2), box: [0.65, 0.2, 0.25, 0.5] }
+    yield* processFaceJob(db, { ...driver, detect: () => Stream.make(twin) }, inspect)
+    const pair = (yield* command('list')).rows.filter((row) => row.seconds === 2)
+    expect(pair).toHaveLength(2)
+    expect(pair[0].groupId).not.toBe(pair[1].groupId)
+    expect(pair.every((row) => row.partyId === null && !row.suggested)).toBe(true)
+    expect((yield* command('list', { partyId: 'p' })).rows.some((row) => row.seconds === 2)).toBe(
+      false
+    )
+  })
+)

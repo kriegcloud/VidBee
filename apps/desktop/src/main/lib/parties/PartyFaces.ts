@@ -37,43 +37,49 @@ export interface FaceDriver {
 const Settings = S.Struct({ enabled: bit, paused: bit, revision: S.Int });
 const Entry = S.Struct({ ...FaceRow.fields, reference: bit, confirmed: bit, suggested: bit });
 const current = "o.available=1 AND o.current=1";
+// Keep weak comparisons only as evidence of ambiguity. A competing person or a
+// second plausible face in the same frame makes the observation manual-only.
+const candidates = `WITH candidates AS (
+  SELECT face_id, min(party_id) party_id FROM face_suggestion
+  GROUP BY face_id HAVING min(party_id)=max(party_id) AND max(similarity)>=0.60
+), suggestions AS (
+  SELECT c.face_id,c.party_id FROM candidates c JOIN face_sample sample ON sample.id=c.face_id
+  WHERE sample.staging IS NULL AND NOT EXISTS (
+    SELECT 1 FROM face_sample peer
+    WHERE peer.item_id=sample.item_id AND peer.seconds=sample.seconds AND peer.id<>sample.id
+      AND peer.staging IS NULL AND (peer.party_id=c.party_id OR EXISTS(
+        SELECT 1 FROM face_suggestion other WHERE other.face_id=peer.id AND other.party_id=c.party_id))
+  )
+)`;
 const available = `FROM face_sample f JOIN content i ON i.id=f.item_id
-  WHERE f.staging IS NULL AND EXISTS(SELECT 1 FROM occurrence o WHERE o.item_id=f.item_id AND ${current})`;
-const scoped = `${available} AND (? IS NULL OR f.party_id=? OR (f.party_id IS NULL AND f.dismissed=0 AND EXISTS(
-    SELECT 1 FROM face_suggestion s WHERE s.face_id=f.id AND s.party_id=?)))`;
+  LEFT JOIN suggestions s ON s.face_id=f.id
+  WHERE f.staging IS NULL AND f.dismissed=0 AND EXISTS(SELECT 1 FROM occurrence o WHERE o.item_id=f.item_id AND ${current})`;
+const scoped = `${available} AND (? IS NULL OR coalesce(f.party_id,s.party_id)=?)`;
 const changed = "UPDATE face_settings SET revision=revision+1";
 const settings = (db: Store) => db.one(Settings, "SELECT enabled,paused,revision FROM face_settings");
 
 const page = Effect.fnUntraced(function* (db: Store, input: FaceCommand): Effect.fn.Return<FacePage, PartyFailure> {
   const state = yield* settings(db);
   const party = input.partyId ?? null;
-  const source =
-    input.unnamedOnly === true
-      ? `${available} AND f.party_id IS NULL AND NOT EXISTS(SELECT 1 FROM face_suggestion s WHERE s.face_id=f.id)`
-      : scoped;
-  const filter = input.unnamedOnly === true ? [] : [party, party, party];
+  const source = input.unnamedOnly === true ? `${available} AND f.party_id IS NULL AND s.party_id IS NULL` : scoped;
+  const filter = input.unnamedOnly === true ? [] : [party, party];
   const counts = yield* db.one(
     S.Struct({ completed: S.Int, pending: S.Int, failed: S.Int }),
     "SELECT count(*) FILTER(WHERE state='complete') completed,count(*) FILTER(WHERE state='pending') pending,count(*) FILTER(WHERE state='failed') failed FROM face_job"
   );
   const rows = yield* db.rows(
     Entry,
-    `SELECT f.id,f.item_id itemId,f.cluster groupId,
-    coalesce(f.party_id,(SELECT s.party_id FROM face_suggestion s WHERE s.face_id=f.id
-      AND (? IS NULL OR s.party_id=?) ORDER BY s.similarity DESC,s.party_id LIMIT 1)) partyId,i.kind,f.seconds,
+    `${candidates} SELECT f.id,f.item_id itemId,f.cluster groupId,
+    coalesce(f.party_id,s.party_id) partyId,i.kind,f.seconds,
     f.score,f.crop,f.approved reference,
     EXISTS(SELECT 1 FROM appearance a WHERE a.party_id=f.party_id AND a.item_id=f.item_id AND a.verdict='appears') confirmed,
-    (f.party_id IS NULL AND f.dismissed=0 AND EXISTS(SELECT 1 FROM face_suggestion s WHERE s.face_id=f.id AND (? IS NULL OR s.party_id=?))) suggested
-    ${source} AND f.dismissed=0 ORDER BY f.cluster,f.item_id,f.seconds,f.id LIMIT ? OFFSET ?`,
-    party,
-    party,
-    party,
-    party,
+    (f.party_id IS NULL AND s.party_id IS NOT NULL) suggested
+    ${source} ORDER BY f.cluster,f.item_id,f.seconds,f.id LIMIT ? OFFSET ?`,
     ...filter,
     input.limit ?? 48,
     input.offset ?? 0
   );
-  const total = yield* db.number(`SELECT count(*) n ${source} AND f.dismissed=0`, ...filter);
+  const total = yield* db.number(`${candidates} SELECT count(*) n ${source}`, ...filter);
   return { ...state, ...counts, total, rows, error: counts.failed > 0 ? "inference" : null };
 });
 
@@ -298,7 +304,9 @@ const insert = Effect.fnUntraced(function* (db: Store, job: typeof Job.Type, fac
     TextId,
     `SELECT b.cluster id,${similarity} cosine FROM face_sample a
     JOIN face_sample b ON b.id=b.cluster AND (b.staging IS NULL OR b.staging=a.staging) AND b.dismissed=0 AND b.id<>a.id
-    WHERE a.id=? AND cosine>=0.5 ORDER BY cosine DESC LIMIT 1`,
+    WHERE a.id=? AND cosine>=0.60 AND NOT EXISTS(
+      SELECT 1 FROM face_sample peer WHERE peer.item_id=a.item_id AND peer.seconds=a.seconds AND peer.cluster=b.cluster
+    ) ORDER BY cosine DESC LIMIT 1`,
     id
   );
   if (group !== undefined) yield* db.exec("UPDATE face_sample SET cluster=? WHERE id=?", group.id, id);
