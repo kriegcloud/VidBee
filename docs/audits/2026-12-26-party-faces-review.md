@@ -84,6 +84,28 @@ scans all 100 frames of a rejected visit were still rejected, and another visit 
 still suggested. A model that could not be read paused the scan with the message about the engine, and
 "Resume" finished it. All 185 controls of a fully loaded page had different names.
 
+## Findings of the pull request review
+
+CodeRabbit reviewed the finished branch. Its ten findings came from reading the code, not from the
+packaged app. Eight were faults and are fixed. Seven of them have a test that fails without the fix. The
+last one in the table is a style rule and has none. The ninth finding was about a test fixture, which now
+pages like the library does.
+
+| What could happen | What it does now |
+| --- | --- |
+| The answer to "Keep the appearance or return it to review?" was also taken when other appearances had lost their support in the meantime | The answer counts only for the appearances that the question named. Otherwise nothing is saved, and the page asks to look again |
+| An engine error of a scan that had been replaced paused the new scan | It pauses only the scan it belongs to |
+| The upgrade put single frames with different rejections into one visit, so a frame could take over the answer of another | Only frames with the same answers become one visit |
+| Two websites could still get one name when the longer name was already in use | The names are compared again until all differ |
+| A pasted website was compared only with the websites already on screen | It is compared with all saved ones |
+| A renamed person kept the old name on the page of faces | Each new list asks for the names again. "Load more" does not |
+| "Clear" left the group open for naming without a selected face | There is nothing to name until faces are selected or the group is reset |
+| Messages had no visible border in forced colours | They have one |
+
+The tenth finding was declined. It asked to keep the approval of each single frame after the upgrade. The visit
+is the unit of a decision now: it shows under "References" when one of its frames was approved, and
+removing the name clears the approval of all of them. A test covers both.
+
 ## Together with the review queues
 
 While the fixes were being made, another branch added review queues, exclusions and hidden faces

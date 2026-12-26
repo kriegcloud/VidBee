@@ -12,6 +12,8 @@ import {
   faceLabels,
   groupFaces
 } from '../../src/renderer/src/pages/parties/PartyFaces.model.js'
+import { PartyFailure } from '../../src/shared/Parties.model.js'
+import { faceLimit } from '../../src/shared/PartyFaces.model.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
 const fixture = vi.hoisted(() => {
@@ -118,6 +120,15 @@ const page = () => document
 const names = (root) => all('tile', root).map((tile) => tile.getAttribute('aria-label'))
 const section = (kind) => () => group(kind) ?? undefined
 
+/** Like the host: a page ends with a complete group, unless that group is over the limit. */
+const hostPage = (list, offset, limit) => {
+  let end = offset + limit
+  while (end < list.length && groupFaces(list.slice(end - 1, end + 1)).length === 1) {
+    end += 1
+  }
+  return list.slice(offset, Math.min(end, offset + faceLimit))
+}
+
 const scenario = (report, props, test) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -149,7 +160,7 @@ const scenario = (report, props, test) =>
         ...state,
         total: state.rows.length,
         totalFiles: faceCounts(state.rows).files,
-        rows: action === 'list' ? state.rows.slice(offset, offset + limit) : []
+        rows: action === 'list' ? hostPage(state.rows, offset, limit) : []
       })
       const faces = vi.fn(async (input) => answer(input))
       fixture.client = {
@@ -339,9 +350,13 @@ it.live('keeps confirming, rejecting and approving references apart', () =>
 
 it.live('asks what happens to the last supporting appearance, then resubmits the batch', () =>
   scenario({}, {}, async ({ answer, edits, faces }) => {
+    let answers = 'first'
     faces.mockImplementation(async (input) => {
       if (input.action === 'correct' && !input.decision) {
-        throw Object.assign(new Error('conflict'), { code: 'conflict' })
+        throw PartyFailure.make({ code: 'conflict', answers })
+      }
+      if (input.action === 'correct' && input.answers !== answers) {
+        throw PartyFailure.make({ code: 'changed' })
       }
       return answer(input)
     })
@@ -351,7 +366,14 @@ it.live('asks what happens to the last supporting appearance, then resubmits the
     await wait(() =>
       expect(edits()).toEqual([
         { action: 'correct', ids: ['n1', 'n2'], from: 'rei' },
-        { action: 'correct', ids: ['n1', 'n2'], from: 'rei', decision: 'review' }
+        // The choice names the answers that the question was about.
+        {
+          action: 'correct',
+          ids: ['n1', 'n2'],
+          from: 'rei',
+          decision: 'review',
+          answers: 'first'
+        }
       ])
     )
     await wait(() => expect(get('review')).toBeUndefined())
@@ -367,11 +389,26 @@ it.live('asks what happens to the last supporting appearance, then resubmits the
         ids: ['n1'],
         from: 'rei',
         partyId: 'mio',
-        decision: 'keep'
+        decision: 'keep',
+        answers: 'first'
       })
     )
     // The question in between does not lose who the faces went to.
     await wait(() => expect(linkedPerson()?.textContent).toContain('Mio'))
+    await click('select', section('named'))
+    await click('remove', section('named'))
+    await wait(() => expect(get('keep')).toBeTruthy())
+    // Someone answers for the file while the question is open, so the choice no longer fits.
+    answers = 'second'
+    await click('keep', page)
+    await wait(() =>
+      expect(document.querySelector('[role="alert"]')?.textContent).toBe('partyFaces.error_changed')
+    )
+    expect(get('keep')).toBeUndefined()
+    await click('remove', section('named'))
+    await click('keep', page)
+    await wait(() => expect(edits().at(-1)).toMatchObject({ decision: 'keep', answers: 'second' }))
+    await wait(() => expect(get('notice')?.textContent).toBe('partyFaces.done_correct · 1'))
   })
 )
 
@@ -546,24 +583,69 @@ it.live('limits the list to one person and leaves deleting to the directory', ()
   })
 )
 
-it.live('says how much of a large group is on screen, and selects only that', () =>
+it.live('says how much of a very large group is on screen, and selects only that', () =>
+  scenario(
+    { rows: Array.from({ length: 510 }, (_, index) => face(`f${index}`, { groupTotal: 510 })) },
+    {},
+    async () => {
+      await wait(() => expect(all('tile')).toHaveLength(500))
+      expect(get('counts').textContent).toContain('partyFaces.total · partyFaces.counts 510 510')
+      expect(get('counts').textContent).toContain('partyFaces.loaded · partyFaces.counts 500 500')
+      expect(get('group').querySelector('h3').textContent).toContain('partyFaces.shown 500 510')
+      expect(get('select-all').getAttribute('aria-label')).toContain('partyFaces.selectShown 500')
+      await click('select-all', page)
+      await wait(() => expect(checkedBoxes()).toHaveLength(500))
+      document.querySelector('.party-page-footer button').click()
+      await wait(() => expect(all('tile')).toHaveLength(510))
+      expect(checkedBoxes()).toHaveLength(500)
+      expect(document.querySelector('.party-page-footer')).toBeNull()
+      expect(get('select-all').getAttribute('aria-label')).toContain('partyFaces.selectAll')
+    }
+  )
+)
+
+it.live('shows a group that is larger than a page in one piece', () =>
   scenario(
     { rows: Array.from({ length: 50 }, (_, index) => face(`f${index}`, { groupTotal: 50 })) },
     {},
     async ({ edits }) => {
-      await wait(() => expect(all('tile')).toHaveLength(48))
-      expect(get('counts').textContent).toContain('partyFaces.total · partyFaces.counts 50 50')
-      expect(get('counts').textContent).toContain('partyFaces.loaded · partyFaces.counts 48 48')
-      expect(get('group').querySelector('h3').textContent).toContain('partyFaces.shown 48 50')
-      expect(get('select-all').getAttribute('aria-label')).toContain('partyFaces.selectShown 48')
-      document.querySelector('.party-page-footer button').click()
       await wait(() => expect(all('tile')).toHaveLength(50))
       expect(document.querySelector('.party-page-footer')).toBeNull()
+      expect(get('group').querySelector('h3').textContent).not.toContain('partyFaces.shown')
       expect(get('select-all').getAttribute('aria-label')).toContain('partyFaces.selectAll')
       await click('assign', section('unnamed'))
       await wait(() => expect(get('person')).toBeTruthy())
       get('person').click()
       await wait(() => expect(edits().at(-1)?.ids).toHaveLength(50))
+    }
+  )
+)
+
+it.live('asks for names again with every new list, but not for the next page', () =>
+  scenario(
+    {
+      rows: [
+        face('n1', { partyId: 'rei', confirmed: true }),
+        ...Array.from({ length: 60 }, (_, index) => face(`f${index}`, { groupId: `g${index}` }))
+      ]
+    },
+    {},
+    async ({ state }) => {
+      const title = () => group('named').querySelector('h3').textContent
+      const reads = fixture.client['Parties.Get']
+      await wait(() => expect(title()).toContain('Rei'))
+      expect(all('tile')).toHaveLength(48)
+      document.querySelector('.party-page-footer button').click()
+      await wait(() => expect(all('tile')).toHaveLength(61))
+      expect(title()).toContain('Rei')
+      expect(reads).toHaveBeenCalledExactlyOnceWith({ partyId: 'rei' })
+      // Someone renames the person in another window.
+      reads.mockImplementation(async ({ partyId }) => ({ id: partyId, name: 'Kaya' }))
+      state.revision = 10
+      await click('scan', page)
+      await click('latest', page)
+      await wait(() => expect(title()).toContain('Kaya'))
+      expect(reads).toHaveBeenCalledTimes(2)
     }
   )
 )
@@ -654,6 +736,25 @@ it.live('trims a group by detection, resets it, and never assigns an emptied dra
   })
 )
 
+it.live('leaves nothing to name after a cleared selection until the group is reset', () =>
+  scenario({ rows: [...mixed, face('other', { groupId: 'other' })] }, {}, async ({ edits }) => {
+    const drafts = () => all('included').map((node) => node.textContent)
+    await openQueue('groups')
+    await click('select-loaded', page)
+    await wait(() => expect(checkedBoxes()).toHaveLength(13))
+    await click('clear', page)
+    await wait(() => expect(drafts()).toEqual([included(0, 0), included(0, 0)]))
+    expect(all('assign').map((node) => node.disabled)).toEqual([true, true])
+    all('reset')[1].click()
+    await wait(() => expect(all('assign').map((node) => node.disabled)).toEqual([true, false]))
+    all('assign')[1].click()
+    await click('person', page)
+    await wait(() =>
+      expect(edits()).toEqual([{ action: 'assign', ids: ['other'], partyId: 'rei' }])
+    )
+  })
+)
+
 it.live('keeps what was left out when a scan adds a face to the group', () =>
   scenario({ rows: mixed }, {}, async ({ edits, state }) => {
     await click('exclude', page)
@@ -691,7 +792,7 @@ it.live('keeps the exclusions of one group after a decision about another', () =
 
 it.live('keeps a selection of 48 faces across pages and clears it with the queue', () =>
   scenario(
-    { rows: Array.from({ length: 1308 }, (_, i) => face(String(i), { groupTotal: 1308 })) },
+    { rows: Array.from({ length: 1308 }, (_, i) => face(String(i), { groupId: `g${i}` })) },
     {},
     async ({ edits }) => {
       await openQueue('unassigned')
@@ -850,19 +951,14 @@ it.live('names every control apart and keeps the focus on the selection buttons'
   )
 )
 
+/** Opens a group that fills the largest possible page, then the rest of the list. */
 const loadAll = async (count) => {
+  const more = () => document.querySelector('.party-page-footer button')
   await openQueue('unassigned')
-  await wait(() => expect(all('select')).toHaveLength(48))
-  while (all('select').length < count) {
-    const loaded = all('select').length
-    await wait(() =>
-      expect(
-        document.querySelector('.party-page-footer button').getAttribute('aria-disabled')
-      ).toBe('false')
-    )
-    document.querySelector('.party-page-footer button').click()
-    await wait(() => expect(all('select')).toHaveLength(Math.min(count, loaded + 48)))
-  }
+  await wait(() => expect(all('select')).toHaveLength(faceLimit))
+  await wait(() => expect(more().getAttribute('aria-disabled')).toBe('false'))
+  more().click()
+  await wait(() => expect(all('select')).toHaveLength(count))
 }
 
 it.live('refuses more than 500 selected faces and says so until the selection changes', () =>

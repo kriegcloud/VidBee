@@ -2223,6 +2223,10 @@ button.party-link-option {
   }
 }
 @media (forced-colors: active) {
+  /* These colors remove the background that sets a notice apart. */
+  .party-notice {
+    border: 1px solid;
+  }
   .party-health-progress progress,
   .party-preflight progress,
   .party-download-card progress {

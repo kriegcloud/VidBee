@@ -27,7 +27,7 @@ import {
   partySite
 } from '../../src/renderer/src/pages/parties/PartyUI.js'
 import { DetailRow } from '../../src/renderer/src/pages/parties/PartyViewer.js'
-import { requests } from '../../src/shared/Parties.model.js'
+import { PartyFailure, requests } from '../../src/shared/Parties.model.js'
 import { textLimits } from '../../src/shared/PartyCuration.model.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
@@ -2758,6 +2758,52 @@ it.live('saves websites without asking the library for an account preview', () =
     await saveAddresses()
     await wait(() => expect(find('[role="dialog"]').textContent).toContain(a.allSaved))
     expect(find('[role="dialog"]').textContent).not.toContain('Links saved')
+  })
+)
+
+it.live('compares pasted websites with every saved one, not only with those on screen', () =>
+  workspace('many-websites', async ({ client, render }) => {
+    const a = en.partyAccounts
+    const partyId = 'many-websites'
+    const website = (id) => ({ id, partyId, url: `https://${id}.example.org/`, label: null })
+    const first = { ...page([website('one'), website('two')]), total: 3, next: 'more' }
+    const failure = PartyFailure.make({ code: 'staleCursor' })
+    let stale = true
+    client['Parties.Websites'].mockImplementation(async ({ cursor }) => {
+      if (!cursor) {
+        return first
+      }
+      if (stale) {
+        throw failure
+      }
+      return { ...page([website('three')]), total: 3 }
+    })
+    client['Parties.AddWebsites'] = vi.fn(async () => ({
+      added: [{ id: 'w4' }],
+      existing: [],
+      refused: []
+    }))
+    render()
+    await previewAddresses('three.example.org four.example.org')
+    // Another window saved a website between the two pages, so the counts would be wrong.
+    await wait(() => expect(find('[role="alert"]')?.textContent).toBe(a.refreshPreview))
+    expect(review()).toBeNull()
+    stale = false
+    await wait(() => expect(button(a.previewAgain)?.disabled).toBe(false))
+    button(a.previewAgain).click()
+    await wait(() => expect(review()?.textContent).toContain(a.websiteSaved))
+    expect(review().querySelector('.party-metrics').textContent).toBe(`${a.newWebsites}1`)
+    expect(client['Parties.Websites']).toHaveBeenLastCalledWith({
+      partyId,
+      limit: 100,
+      cursor: 'more'
+    })
+    await saveAddresses()
+    await wait(() => expect(find('[role="dialog"]').textContent).toContain('Links saved · 1'))
+    expect(client['Parties.AddWebsites']).toHaveBeenCalledExactlyOnceWith({
+      partyId,
+      urls: ['https://four.example.org/']
+    })
   })
 )
 

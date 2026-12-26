@@ -88,6 +88,8 @@ interface Batch {
   partyId?: string
   from?: string
   decision?: 'keep' | 'review'
+  /** The mark of the file answers that the decision is about. */
+  answers?: string
 }
 
 /** Review recognized faces for the whole library, or for one person. */
@@ -317,8 +319,11 @@ interface ViewProps {
 /** Read as many faces as are on screen, plus the names of the people in them. */
 function useFaces({ choosing, name, partyId, view }: ViewProps) {
   const wanted = useRef(pageSize)
-  const names = useRef(HashMap.empty<string, string>())
+  // Only the next page reuses names. Every other read asks again, because a person can have a new name.
+  const reused = useRef(HashMap.empty<string, string>())
   const query = usePartyQuery('faces', 0, async (active) => {
+    let names = reused.current
+    reused.current = HashMap.empty()
     const client = await faceClient()
     const read = (offset: number, limit: number) =>
       client['Parties.Faces']({
@@ -345,10 +350,11 @@ function useFaces({ choosing, name, partyId, view }: ViewProps) {
       totalFiles = next.totalFiles
     }
     if (partyId && name) {
-      names.current = HashMap.set(names.current, partyId, name)
+      names = HashMap.set(names, partyId, name)
     }
+    const known = names
     const unknown = Arr.dedupe(rows.flatMap((face) => face.partyId ?? [])).filter(
-      (id) => !HashMap.has(names.current, id)
+      (id) => !HashMap.has(known, id)
     )
     if (unknown.length > 0) {
       const parties = await partyClient()
@@ -358,14 +364,14 @@ function useFaces({ choosing, name, partyId, view }: ViewProps) {
       )
       for (const party of found) {
         if (party) {
-          names.current = HashMap.set(names.current, party.id, party.name)
+          names = HashMap.set(names, party.id, party.name)
         }
       }
     }
     const faces = Arr.dedupeWith(rows, (left, right) => left.id === right.id)
     return {
       faces,
-      names: names.current,
+      names,
       revision,
       total: Math.max(total, faces.length),
       totalFiles: Math.max(totalFiles, faceCounts(faces).files)
@@ -376,6 +382,7 @@ function useFaces({ choosing, name, partyId, view }: ViewProps) {
     ...query,
     more: () => {
       wanted.current = (data?.faces.length ?? 0) + pageSize
+      reused.current = data?.names ?? HashMap.empty()
       retry()
     }
   }
@@ -447,8 +454,9 @@ function FaceReview({
         try {
           await (await faceClient())['Parties.Faces'](batch)
         } catch (reason) {
-          if (batch.action === 'correct' && !batch.decision && failureCode(reason) === 'conflict') {
-            setConflict({ batch, person })
+          // Only the question about the last appearance names the answers that it is about.
+          if (reason instanceof PartyFailure && reason.answers) {
+            setConflict({ batch: { ...batch, answers: reason.answers }, person })
             return
           }
           setConflict(undefined)
@@ -548,7 +556,7 @@ function FaceReview({
                   () => select(HashSet.fromIterable(rows.map((face) => face.id)))
                 )}
                 {soft('clear', t('partyFaces.clearSelection'), selected.length > 0, () =>
-                  select(HashSet.empty())
+                  select(HashSet.empty(), rows)
                 )}
                 {hidingViews.includes(view) && !choosing && (
                   <Button

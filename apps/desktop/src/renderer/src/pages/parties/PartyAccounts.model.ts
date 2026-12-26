@@ -80,18 +80,30 @@ export const savedWebsiteKey = (url: string): string => {
 
 type NamedWebsite = Pick<PartyWebsite, 'id' | 'label' | 'url'>
 const websiteName = ({ label, url }: NamedWebsite) => label ?? websiteHost(url)
+const fullWebsiteName = ({ label, url }: NamedWebsite) => {
+  const page = savedWebsiteKey(url)
+  return label ? `${label} · ${page}` : page
+}
 
 /** One name per website. Websites that would get the same name also show the page they open. */
-export const websiteNames = (websites: readonly NamedWebsite[]): HashMap.HashMap<string, string> =>
-  HashMap.fromIterable(
-    Object.values(A.groupBy(websites, websiteName)).flatMap((same) =>
-      same.map((website) => {
-        const page = savedWebsiteKey(website.url)
-        const full = website.label ? `${website.label} · ${page}` : page
-        return [website.id, same.length > 1 ? full : websiteName(website)] as const
-      })
-    )
-  )
+export const websiteNames = (
+  websites: readonly NamedWebsite[]
+): HashMap.HashMap<string, string> => {
+  let named = websites.map((website) => ({ website, name: websiteName(website) }))
+  // The page of one website can be the label of another, which then needs its full name too. A party has
+  // each page only once, so full names differ and this ends.
+  while (true) {
+    const same = A.groupBy(named, ({ name }) => name)
+    const next = named.map(({ name, website }) => ({
+      website,
+      name: (same[name]?.length ?? 0) > 1 ? fullWebsiteName(website) : name
+    }))
+    if (next.every(({ name }, index) => name === named[index]?.name)) {
+      return HashMap.fromIterable(next.map(({ name, website }) => [website.id, name] as const))
+    }
+    named = next
+  }
+}
 
 /** A profile that a link never takes: it stands for no account, or another party holds it. */
 export const isRefusedProfile = (row: Pick<Profile, 'owner' | 'state'>, partyId: string): boolean =>

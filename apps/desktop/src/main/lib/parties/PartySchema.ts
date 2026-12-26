@@ -1180,18 +1180,20 @@ export const twentyThirdSchema: ReadonlyArray<string> = [
   "INSERT INTO face_vector SELECT id,vector FROM face_sample",
   "ALTER TABLE face_sample DROP COLUMN vector",
   "ALTER TABLE face_sample ADD COLUMN moment TEXT NOT NULL DEFAULT ''",
-  // Ignored and visible frames never share a visit, so the upgrade neither hides nor shows a face.
+  // Frames share a visit only when they had the same answers. Then the upgrade neither hides nor shows a
+  // face, and nobody is suggested again for a frame that was already said to show someone else.
   `WITH frames AS (
-    SELECT f.*,EXISTS(SELECT 1 FROM face_ignore g WHERE g.face_id=f.id) ignored FROM face_sample f
+    SELECT f.*,EXISTS(SELECT 1 FROM face_ignore g WHERE g.face_id=f.id) ignored,coalesce((
+      SELECT group_concat(party_id) FROM (SELECT party_id FROM face_rejection WHERE face_id=f.id ORDER BY party_id)
+    ),'') rejected FROM face_sample f
   ), steps AS (
-    SELECT *,coalesce(
-      seconds-lag(seconds) OVER (PARTITION BY item_id,cluster,party_id,ignored ORDER BY seconds,id)>3.5,0) gap
-    FROM frames
+    SELECT *,coalesce(seconds-lag(seconds) OVER (
+      PARTITION BY item_id,cluster,party_id,ignored,rejected ORDER BY seconds,id)>3.5,0) gap FROM frames
   ), visits AS (
-    SELECT *,sum(gap) OVER (PARTITION BY item_id,cluster,party_id,ignored ORDER BY seconds,id) visit FROM steps
+    SELECT *,sum(gap) OVER (PARTITION BY item_id,cluster,party_id,ignored,rejected ORDER BY seconds,id) visit FROM steps
   ), leads AS (
-    SELECT id,first_value(id) OVER (
-      PARTITION BY item_id,cluster,party_id,ignored,visit ORDER BY approved DESC,score DESC,seconds,id) lead FROM visits
+    SELECT id,first_value(id) OVER (PARTITION BY item_id,cluster,party_id,ignored,rejected,visit
+      ORDER BY approved DESC,score DESC,seconds,id) lead FROM visits
   ) UPDATE face_sample SET moment=leads.lead FROM leads WHERE leads.id=face_sample.id`,
   "DELETE FROM face_ignore WHERE face_id NOT IN (SELECT moment FROM face_sample)",
   "CREATE INDEX face_moment ON face_sample(moment)",

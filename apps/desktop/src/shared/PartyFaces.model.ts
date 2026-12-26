@@ -101,6 +101,8 @@ export const FaceCommand = S.Struct({
   offset: S.optionalKey(count),
   limit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: faceLimit }))),
   decision: S.optionalKey(LiteralKit(["keep", "review"])),
+  /** The mark of the answers that the decision is about, so a choice never reaches an answer given meanwhile. */
+  answers: S.optionalKey(id),
   confirmed: S.optionalKey(S.Boolean),
 }).pipe($I.annoteSchema("FaceCommand", { description: "A desktop face review, query or scan control." }));
 /**

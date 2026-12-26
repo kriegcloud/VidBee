@@ -6,9 +6,9 @@ import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
+import { PartyFailure } from "../../../shared/Parties.model.js";
 import { FaceReason, FaceRow, faceLimit } from "../../../shared/PartyFaces.model.js";
-import { fail, key, TextId } from "./PartyStore.js";
-import type { PartyFailure } from "../../../shared/Parties.model.js";
+import { encodePartyJson, fail, key, TextId } from "./PartyStore.js";
 import type { FaceCommand, FacePage, FaceQueue } from "../../../shared/PartyFaces.model.js";
 import type { Store } from "./PartyStore.js";
 
@@ -209,18 +209,19 @@ const page = Effect.fnUntraced(function* (db: Store, input: FaceCommand): Effect
 });
 
 const Verdict = S.Struct({ party: S.String, item: S.String, version: S.Int });
-const withdraw = Effect.fnUntraced(function* (db: Store, visits: string, decision: FaceCommand["decision"]) {
+const withdraw = Effect.fnUntraced(function* (db: Store, visits: string, { decision, answers }: FaceCommand) {
   const supported = yield* db.rows(
     Verdict,
     `SELECT DISTINCT s.party_id party,f.item_id item,s.answer_version version
-    FROM face_support s JOIN face_sample f ON f.id=s.face_id WHERE s.face_id IN ${inVisits}`,
+    FROM face_support s JOIN face_sample f ON f.id=s.face_id WHERE s.face_id IN ${inVisits} ORDER BY 1,2,3`,
     visits
   );
   yield* db.exec(`DELETE FROM face_suggestion WHERE source_id IN ${inVisits}`, visits);
   yield* db.exec(`DELETE FROM face_suggestion WHERE face_id IN ${inVisits}`, visits);
   yield* db.exec(`DELETE FROM face_support WHERE face_id IN ${inVisits}`, visits);
-  let withdrawn = false;
-  for (const { party, item, version } of supported) {
+  const unsupported: (typeof Verdict.Type)[] = [];
+  for (const verdict of supported) {
+    const { party, item, version } = verdict;
     const last = yield* db.number(
       `SELECT EXISTS(SELECT 1 FROM answer_version WHERE party_id=? AND item_id=? AND version=?)
         AND NOT EXISTS(SELECT 1 FROM face_support s JOIN face_sample f ON f.id=s.face_id
@@ -232,14 +233,20 @@ const withdraw = Effect.fnUntraced(function* (db: Store, visits: string, decisio
       item,
       version
     );
-    if (last === 0) continue;
-    if (decision === undefined) return yield* fail("conflict");
-    if (decision === "keep") continue;
+    if (last === 1) unsupported.push(verdict);
+  }
+  const present =
+    unsupported.length > 0 ? yield* encodePartyJson(unsupported).pipe(Effect.flatMap(db.digest)) : undefined;
+  if (present !== undefined && decision === undefined)
+    return yield* PartyFailure.make({ code: "conflict", answers: present });
+  // Versions only grow, so a choice that was made for older answers never fits the present ones.
+  if (answers !== present) return yield* fail("changed");
+  if (present === undefined || decision === "keep") return;
+  for (const { party, item } of unsupported) {
     yield* db.exec("DELETE FROM appearance WHERE party_id=? AND item_id=?", party, item);
     yield* db.exec("UPDATE answer_version SET version=version+1 WHERE party_id=? AND item_id=?", party, item);
-    withdrawn = true;
   }
-  if (withdrawn) yield* db.advance();
+  yield* db.advance();
 });
 
 const confirm = Effect.fnUntraced(function* (db: Store, id: string, item: string, party: string) {
@@ -350,7 +357,7 @@ const deepen = Effect.fnUntraced(function* (db: Store, input: FaceCommand) {
 
 const Visit = S.Struct({ id: S.String, item: S.String, party: S.NullOr(S.String) });
 const decide = Effect.fnUntraced(function* (db: Store, input: FaceCommand) {
-  const { action, decision, from, partyId: target } = input;
+  const { action, from, partyId: target } = input;
   const ids = input.ids ?? [];
   if (ids.length === 0) return yield* fail("invalid");
   const chosen = yield* idList(ids);
@@ -389,7 +396,7 @@ const decide = Effect.fnUntraced(function* (db: Store, input: FaceCommand) {
   }
   if (action === "correct") {
     if (from !== undefined && A.some(found, (visit) => visit.party !== from)) return yield* fail("changed");
-    yield* withdraw(db, visits, decision);
+    yield* withdraw(db, visits, input);
     if (target === undefined)
       yield* db.exec(`${remember},party_id FROM face_sample WHERE party_id IS NOT NULL AND id IN ${inVisits}`, visits);
     else yield* db.exec(clear, target, visits);
@@ -722,12 +729,16 @@ export const processFaceJob = Effect.fnUntraced(function* (
     Effect.onError(() => discard.pipe(Effect.ignore)),
     Effect.catch((problem) => {
       if (problem._tag === "FaceProblem") {
-        // Without a working engine every file would fail. Wait for a person to repair it and resume.
+        // Without a working engine every file would fail. Wait for a person to repair it and resume. When this
+        // attempt was replaced while it ran, the new one finds out by itself.
         return problem.reason === "engine"
           ? db.write(
               Effect.andThen(
                 db.exec("UPDATE face_job SET reason='engine' WHERE ticket=?", job.ticket),
-                db.exec("UPDATE face_settings SET paused=1")
+                db.exec(
+                  "UPDATE face_settings SET paused=1 WHERE EXISTS(SELECT 1 FROM face_job WHERE ticket=?)",
+                  job.ticket
+                )
               )
             )
           : failed(problem.reason);

@@ -150,6 +150,22 @@ describe('Parties account controls', () => {
       'example.org/press',
       'other.example.org'
     ])
+    // The page of one website is the label that someone gave to another.
+    expect(
+      named([
+        ['https://example.org/about', null],
+        ['https://example.org/press', null],
+        ['https://other.example.org/', 'example.org/about'],
+        ['https://last.example.org/', 'example.org/press'],
+        ['https://last.example.org/cart', 'example.org/press · last.example.org']
+      ])
+    ).toEqual([
+      'example.org/about',
+      'example.org/about · other.example.org',
+      'example.org/press',
+      'example.org/press · last.example.org',
+      'example.org/press · last.example.org · last.example.org/cart'
+    ])
   })
 
   it('lets one address that is too long block nothing', () => {
