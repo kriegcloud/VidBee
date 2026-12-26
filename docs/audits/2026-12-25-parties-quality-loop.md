@@ -104,8 +104,18 @@ Its fixture named the schema versions one by one up to 17, and the app opens ver
 the measuring run had the same kind of list. Both now take the migrations from the app's own schema
 module, and a test that runs with every change fails if a version has none.
 
-A last pull request corrects all of these. It changes no application code and has the receipts of the
-complete gate.
+That fixture had also kept the measuring run from starting. Once it ran again, it failed for a reason
+that is the application's fault and came from this work. A page of the gallery took 2.3 seconds to appear
+in a library of 100,000 files, where the limit is 250 ms. A commit of #86 had added a mark to each tile
+that says whether the file belongs to the party directly or only through an appearance. SQLite answered
+that from the accounts of the party and read all their 250,000 matches for every tile. It now starts from
+the file of the tile. In the benchmark of the library store the first page went from 2,560 ms to 14 ms. A
+test reads the query plan of every gallery request and fails if one goes through the accounts again. The
+fix has its own pull request. The testers' libraries were too small to show this, and the reviewers did not
+see it.
+
+A last pull request corrects the outdated tests, fixtures and checks. It changes no application code and
+has the receipts of the complete gate.
 
 On r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
 player of the viewer. The cause was a focus fix from #86. It is repaired and has its own test.
