@@ -91,7 +91,11 @@ export class ErrorBoundary extends Component<Props, State> {
       this.props.onError(error, errorInfo)
     }
 
-    reportRendererError(error, errorInfo.componentStack, appVersion)
+    reportRendererError({
+      componentStack: errorInfo.componentStack,
+      error,
+      version: appVersion
+    })
   }
 
   handleReload = (): void => {

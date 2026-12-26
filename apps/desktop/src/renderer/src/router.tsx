@@ -199,10 +199,10 @@ export const desktopRouter = createRouter({
   defaultErrorComponent: RouteErrorPage,
   defaultOnCatch: (error, errorInfo) => {
     logger.error('A page failed to render:', error)
-    reportRendererError(
-      error instanceof Error ? error : new Error(String(error)),
-      errorInfo.componentStack
-    )
+    reportRendererError({
+      componentStack: errorInfo.componentStack,
+      error: error instanceof Error ? error : new Error(String(error))
+    })
   },
   // Leave errors of the root error page to the boundary in App, not to the
   // router's untranslated fallback.

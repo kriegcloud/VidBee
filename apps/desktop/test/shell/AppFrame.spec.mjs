@@ -171,6 +171,10 @@ it.live(
   'keeps the window frame around a failed page and clears the error',
   () =>
     app(async ({ host, i18n, router }) => {
+      const { rememberAppVersion } = await import(
+        '../../src/renderer/src/components/error/report-renderer-error.ts'
+      )
+      rememberAppVersion('1.2.3')
       state.broken.add('About page')
       await router.navigate({ to: '/about' })
       await wait(() => expect(host.textContent).toContain(en.error.title))
@@ -181,8 +185,13 @@ it.live(
       expect(button(en.transcript.export.close)).toBeTruthy()
       expect(area('main').textContent).toContain(en.error.title)
       expect(
-        state.sent.filter(([channel]) => channel === 'error:renderer').map(([, data]) => data.error)
-      ).toEqual([expect.objectContaining({ message: 'About page is broken' })])
+        state.sent.filter(([channel]) => channel === 'error:renderer').map(([, data]) => data)
+      ).toEqual([
+        expect.objectContaining({
+          context: expect.objectContaining({ version: '1.2.3' }),
+          error: expect.objectContaining({ message: 'About page is broken' })
+        })
+      ])
 
       await i18n.changeLanguage('ar')
       await wait(() => expect(host.textContent).toContain(ar.error.title))
