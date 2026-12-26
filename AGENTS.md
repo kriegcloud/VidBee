@@ -31,6 +31,10 @@
     complete actual translations in every affected locale. Use English comments
     and console output. Keep code simple and accessible (KISS/YAGNI).
 11. Use Conventional Commits (`type(scope): subject`) for commits and PR titles.
+12. After your pull request has merged, remove your own worktree and its branch
+    with `git worktree remove`, never with `--force`, and only when it is clean.
+    Leave T3-managed worktrees (`~/.t3/worktrees`) to T3, and never touch the
+    worktree of another task.
 
 ## Planning and decisions
 
