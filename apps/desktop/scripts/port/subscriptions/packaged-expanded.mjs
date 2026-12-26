@@ -140,7 +140,7 @@ export async function observeExpandedPackage(runDir) {
       'route'
     )
     const edit = await evaluate(
-      `(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Flow');if(!button)return false;button.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}));return true})()`
+      `(()=>{const button=document.querySelector('button[data-subscription-id="${made.id}"]');if(!button)return false;button.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}));return true})()`
     )
     assert(edit, 'Packaged subscription selector missing')
     await wait(
@@ -171,7 +171,7 @@ export async function observeExpandedPackage(runDir) {
       'edit save closes'
     )
     await evaluate(
-      `(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Flow');b.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}))})()`
+      `(()=>{const b=document.querySelector('button[data-subscription-id="${made.id}"]');b.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}))})()`
     )
     await wait(
       () =>
