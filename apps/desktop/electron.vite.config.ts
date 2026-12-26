@@ -9,6 +9,7 @@ import { defineConfig } from 'electron-vite'
 import { build as bundle } from 'esbuild'
 import { FileSystemIconLoader } from 'unplugin-icons/loaders'
 import Icons from 'unplugin-icons/vite'
+import { minifySync, type Plugin, parseSync } from 'vite'
 import { createRendererResolve } from './renderer-react-resolve'
 
 const require = createRequire(import.meta.url)
@@ -98,6 +99,90 @@ const buildCommit = (): string => {
   }
 }
 
+/** V8 stores a script with one such character as two bytes per character. */
+const twoByteCharacter = /[\u0100-\uffff]/
+const heapBytes = (code: string): number => code.length * (twoByteCharacter.test(code) ? 2 : 1)
+
+/** Text of mostly Chinese characters is shorter raw than escaped. */
+const nonLatinModule = /\/opencc-js\//
+
+/**
+ * Drops the comments and escapes other than Latin characters. Lines, names and syntax
+ * stay, so stacks remain readable. The licence comments move to a text file.
+ */
+const compactScripts = (): Plugin => ({
+  name: 'compact-scripts',
+  apply: 'build',
+  generateBundle: {
+    // Rolldown prints a chunk again after renderChunk, without the escapes.
+    order: 'post',
+    handler(_options, output) {
+      const licenses = new Set<string>()
+      for (const item of Object.values(output)) {
+        const map = output[`${item.fileName}.map`]
+        if (item.type !== 'chunk' || !item.map || map?.type !== 'asset') {
+          continue
+        }
+        const { code, fileName, map: inputMap } = item
+        for (const { type, value } of parseSync(fileName, code).comments) {
+          if (/copyright|licen[sc]e|\(c\)|@preserve/i.test(value)) {
+            licenses.add(type === 'Block' ? `/*${value}*/` : `//${value}`)
+          }
+        }
+        const print = (asciiOnly: boolean) => {
+          const result = minifySync(fileName, code, {
+            codegen: { asciiOnly, legalComments: 'none', removeWhitespace: false },
+            compress: false,
+            inputMap,
+            mangle: false,
+            sourcemap: true
+          })
+          if (result.errors.length) {
+            throw result.errors[0]
+          }
+          return result
+        }
+        let result = print(true)
+        if (twoByteCharacter.test(code)) {
+          const raw = print(false)
+          if (heapBytes(raw.code) < heapBytes(result.code)) {
+            result = raw
+          }
+        }
+        item.code = `${result.code}//# sourceMappingURL=${basename(map.fileName)}\n`
+        map.source = JSON.stringify(result.map)
+      }
+      if (licenses.size) {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'third-party-licenses.txt',
+          source: `${[...licenses].join('\n\n')}\n`
+        })
+      }
+    }
+  }
+})
+
+const assertOneByteScripts = (): Plugin => ({
+  name: 'assert-one-byte-scripts',
+  apply: 'build',
+  generateBundle: {
+    order: 'post',
+    handler(_options, output) {
+      for (const item of Object.values(output)) {
+        if (
+          item.type === 'chunk' &&
+          item.code.length > 200_000 &&
+          twoByteCharacter.test(item.code) &&
+          !item.moduleIds.some((id) => nonLatinModule.test(id))
+        ) {
+          this.error(`${item.fileName} takes two bytes per character in memory`)
+        }
+      }
+    }
+  }
+})
+
 export default defineConfig(({ mode }) => {
   const define: Record<string, string> = {}
   const portlessUrl = mode === 'development' ? process.env.PORTLESS_URL : undefined
@@ -107,6 +192,7 @@ export default defineConfig(({ mode }) => {
     )
   }
   const rendererResolve = createRendererResolve(import.meta.dirname)
+  const compact = () => (mode === 'development' ? [] : [compactScripts(), assertOneByteScripts()])
 
   return {
     main: {
@@ -236,7 +322,9 @@ export default defineConfig(({ mode }) => {
               throw new Error('main process bundle must emit index.js and main.js')
             }
             const loadedAtStart = new Set<string>()
-            const pending = ['index.js']
+            // index.js only takes the single-instance lock and then loads main.js.
+            const pending = ['index.js', 'main.js']
+            let startCode = ''
             while (pending.length) {
               const file = pending.pop()
               if (!file || loadedAtStart.has(file)) {
@@ -246,6 +334,7 @@ export default defineConfig(({ mode }) => {
               const chunk = bundle[file]
               if (chunk?.type === 'chunk') {
                 pending.push(...chunk.imports)
+                startCode += chunk.code
               }
             }
             // One Effect copy, and no tracing SDK while tracing is off.
@@ -255,11 +344,10 @@ export default defineConfig(({ mode }) => {
             if (unwanted) {
               throw new Error(`main process must not load ${unwanted} from node_modules at start`)
             }
-            const mainCode = 'code' in main ? main.code : ''
             if (
-              mainCode.includes('getElectronPath') ||
-              mainCode.includes('npx install-electron') ||
-              mainCode.includes('better_sqlite3.node')
+              startCode.includes('getElectronPath') ||
+              startCode.includes('npx install-electron') ||
+              startCode.includes('better_sqlite3.node')
             ) {
               throw new Error(
                 'main process must not bundle electron or better-sqlite3; keep them on rollupOptions.external'
@@ -276,8 +364,7 @@ export default defineConfig(({ mode }) => {
                 throw new Error(`${name} bundle is missing`)
               }
               if (
-                code.includes('require("./index.js")') ||
-                code.includes('require("./main.js")') ||
+                /require\("\.\/(?:index|main)\.js"\)/.test(code) ||
                 code.includes('@electron-toolkit/utils')
               ) {
                 throw new Error(
@@ -286,7 +373,8 @@ export default defineConfig(({ mode }) => {
               }
             }
           }
-        }
+        },
+        ...compact()
       ],
       resolve: {
         alias: {
@@ -304,7 +392,8 @@ export default defineConfig(({ mode }) => {
         externalizeDeps: {
           exclude: bundledWorkspacePackages
         }
-      }
+      },
+      plugins: compact()
     },
     renderer: {
       server: portlessUrl
@@ -321,6 +410,7 @@ export default defineConfig(({ mode }) => {
             keepNames: true,
             minify: {
               compress: true,
+              codegen: { asciiOnly: true },
               mangle: { reserved: rendererHarnessNames }
             },
             comments: { legal: true }
@@ -485,7 +575,8 @@ export default defineConfig(({ mode }) => {
           },
           jsx: 'react'
         }),
-        tailwindcss()
+        tailwindcss(),
+        assertOneByteScripts()
       ]
     }
   }
