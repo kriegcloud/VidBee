@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { beforeRetry } from './before-retry.mjs'
 import { startLoopback } from './loopback.mjs'
 
 const root = fileURLToPath(new URL('../../../../../', import.meta.url))
@@ -85,7 +86,7 @@ export async function runLoopbackCases({ client, runDir, build, record, roots, c
       ids.push(id)
       return { id, args, admission: result }
     }
-    const finish = async (label, admitted) => {
+    const observe = async (label, admitted) => {
       const task = await wait(admitted.id)
       // An SSE fence: wait for the transition corresponding to the snapshot.
       const deadline = Date.now() + 2000
@@ -130,7 +131,7 @@ export async function runLoopbackCases({ client, runDir, build, record, roots, c
           throw new Error(`Inconsistent ${label} file sizes: ${JSON.stringify(sizes)}`)
         }
       }
-      await record(`loopback/${label}`, {
+      const value = {
         task: snapshot(task),
         statuses: statuses(task.id),
         history: ownHistory,
@@ -138,7 +139,12 @@ export async function runLoopbackCases({ client, runDir, build, record, roots, c
         ...(['video', 'remux', 'audio', 'image'].includes(label)
           ? { queue: queueDelta(before, await call('get_queue_stats'), new URL(server.url).host) }
           : {})
-      })
+      }
+      return { task, value }
+    }
+    const finish = async (label, admitted) => {
+      const { task, value } = await observe(label, admitted)
+      await record(`loopback/${label}`, value)
       return task
     }
     for (const id of ['golden-queued', 'golden-running', 'golden-processing']) {
@@ -170,14 +176,20 @@ export async function runLoopbackCases({ client, runDir, build, record, roots, c
       await admit('loopback-audio', 'audio.wav', { type: 'audio', audioFormat: 'mp3' })
     )
     await finish('image', await admit('loopback-image', 'image.png'))
-    for (const code of [404, 500]) {
-      const admitted = await admit(`loopback-${code}`, `${code}.mp4`)
-      await finish(`http-${code}`, admitted)
-      if (code === 500) {
+    await finish('http-404', await admit('loopback-404', '404.mp4'))
+    const { failed, cancelled } = await beforeRetry({
+      call,
+      stream,
+      observe: async () => {
+        const admitted = await admit('loopback-500', '500.mp4')
+        const failed = await observe('http-500', admitted)
         await call('manage_task', { id: admitted.id, action: 'cancel' })
-        await finish('http-500-cancelled', admitted)
+        const cancelled = await observe('http-500-cancelled', admitted)
+        return { id: admitted.id, task: cancelled.task, failed, cancelled }
       }
-    }
+    })
+    await record('loopback/http-500', failed.value)
+    await record('loopback/http-500-cancelled', cancelled.value)
     const retry = await admit('loopback-retry', 'recover.mp4')
     await finish('retry-failed', retry)
     server.recover()

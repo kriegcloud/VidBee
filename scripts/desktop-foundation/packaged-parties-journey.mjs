@@ -454,6 +454,8 @@ function keyboard(u) {
   const tabTo = async (selector) => {
     for (let i = 0; i < 32; i++) {
       await u.key('Tab', 9)
+      // An open dialog takes the focus back in the next frame. Pressing Tab before that walks through the page behind.
+      await u.view('new Promise((resolve) => requestAnimationFrame(() => resolve(true)))')
       if (await focused(selector)) return
     }
     throw Error('Keyboard focus did not reach ' + selector)
@@ -700,17 +702,17 @@ async function observe(run, owned) {
     const e = process.mainModule.require('electron')
     const methods = []
     const remote = []
-    // The transcript composer asks for the Cloud user and model availability.
-    // Better Auth holds its own fetch reference, so answer its exact bridge
-    // as signed out here. Calls outside the transcript still fail the journey.
-    const observe = { methods, remote, transcript: false, capabilities: 0 }
-    const account = 'vidbee-auth:getUser'
-    if (e.ipcMain._invokeHandlers.has(account)) {
-      e.ipcMain._invokeHandlers.set(account, () => {
-        if (!observe.transcript) remote.push(account)
-        return null
-      })
-    }
+    // The existing transcript composer looks up Cloud model availability
+    // when a prompt tab opens, and asks who is signed in. Fail closed offline
+    // and allow those two requests only during the explicit detour away from Parties.
+    const observe = { methods, remote, transcript: false, capabilities: 0, accounts: 0 }
+    // The login library keeps the fetch it found at the start, so answer for it here.
+    if (!e.ipcMain._invokeHandlers.has('vidbee-auth:getUser')) throw Error('Missing account handler')
+    e.ipcMain._invokeHandlers.set('vidbee-auth:getUser', () => {
+      if (observe.transcript) observe.accounts++
+      else remote.push('vidbee-auth:getUser')
+      return Promise.resolve(null)
+    })
     const fetch = globalThis.fetch
     globalThis.fetch = (input, init) => {
       const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -869,6 +871,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await u.expectText('body', 'This is a synthetic soundcheck.')
   await u.click(null, { selector: '[data-tab-id="overview"] button' })
   await until('transcript tab selection', () => u.view("location.hash.includes('tab=overview')"))
+  await until('account request of the composer', () => run('__partyObserver.accounts > 0'))
   await u.click(a.nav, { selector: 'button:has(svg.lucide-chevron-left)' })
   await run('__partyObserver.transcript = false')
   await galleryNames(u, [names.video])
