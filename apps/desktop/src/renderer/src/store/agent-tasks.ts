@@ -57,8 +57,21 @@ function rowActivity(row: AgentThreadSummary): AgentTaskActivity | null {
   }
 }
 
+const sameActivity = (left: AgentTaskActivity, right: AgentTaskActivity | undefined): boolean =>
+  left === right ||
+  (right !== undefined &&
+    left.threadId === right.threadId &&
+    left.downloadId === right.downloadId &&
+    left.promptId === right.promptId &&
+    left.title === right.title &&
+    left.status === right.status &&
+    left.approvalPending === right.approvalPending &&
+    left.model === right.model &&
+    left.updatedAt === right.updatedAt)
+
 /**
  * Apply a catalog notice. Main sends one on run start, every terminal state, rename and deletion.
+ * Returns the same map when nothing changed, so its readers do not render.
  *
  * @param map Current activity map.
  * @param notice Directory notice from `ai:agent-event`.
@@ -74,20 +87,10 @@ export function applyAgentCatalogActivity(
   if (!activity) {
     return withoutKey(map, notice.summary.id)
   }
-  return { ...map, [activity.threadId]: activity }
+  return sameActivity(activity, map[activity.threadId])
+    ? map
+    : { ...map, [activity.threadId]: activity }
 }
-
-const sameActivity = (left: AgentTaskActivity, right: AgentTaskActivity | undefined): boolean =>
-  left === right ||
-  (right !== undefined &&
-    left.threadId === right.threadId &&
-    left.downloadId === right.downloadId &&
-    left.promptId === right.promptId &&
-    left.title === right.title &&
-    left.status === right.status &&
-    left.approvalPending === right.approvalPending &&
-    left.model === right.model &&
-    left.updatedAt === right.updatedAt)
 
 /**
  * Replace the map with a fresh directory list. Threads changed by live events

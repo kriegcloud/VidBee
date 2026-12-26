@@ -5,7 +5,10 @@ import { atom, createStore, Provider } from 'jotai'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, vi } from 'vitest'
-import { mergeAgentHistoryActivity } from '../src/renderer/src/store/agent-tasks.js'
+import {
+  applyAgentCatalogActivity,
+  mergeAgentHistoryActivity
+} from '../src/renderer/src/store/agent-tasks.js'
 import { fromPromise } from './LegacyRejectionTest.driver.js'
 
 it.live('the subscriptions page asks for the list only while it is visible', () =>
@@ -81,7 +84,7 @@ it.live('the subscriptions page asks for the list only while it is visible', () 
   )
 )
 
-it('a repair that finds the same agent results keeps the same map', () => {
+it('a repair or notice with the same agent results keeps the same map', () => {
   const row = (id, extra = {}) => ({
     id,
     downloadId: 'video',
@@ -98,6 +101,8 @@ it('a repair that finds the same agent results keeps the same map', () => {
   const map = mergeAgentHistoryActivity({}, rows, none)
   expect(mergeAgentHistoryActivity(map, structuredClone(rows), none)).toBe(map)
   expect(mergeAgentHistoryActivity(map, rows, new Set(['a']))).toBe(map)
+  const notice = (summary) => applyAgentCatalogActivity(map, { kind: 'upsert', summary })
+  expect(notice(structuredClone(rows[1]))).toBe(map)
 
   for (const change of [
     { downloadId: 'other' },
@@ -110,6 +115,7 @@ it('a repair that finds the same agent results keeps the same map', () => {
     const next = mergeAgentHistoryActivity(map, [row('a', change), rows[1]], none)
     expect(next).not.toBe(map)
     expect(next.a).toMatchObject(change)
+    expect(notice(row('a', change))).toEqual(next)
   }
   const answered = mergeAgentHistoryActivity(map, [rows[0], row('b', { running: true })], none)
   expect(answered.b.approvalPending).toBe(false)

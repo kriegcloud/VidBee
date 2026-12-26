@@ -27,7 +27,17 @@ const segments = A.makeBy(12, (line) => ({
 const snapshot = {
   listState: 'completed',
   sourceKind: 'asr',
-  sources: [],
+  sources: [
+    { key: 'asr', kind: 'asr', selected: true },
+    {
+      key: 'en',
+      kind: 'captions',
+      language: 'en',
+      languageCode: 'en',
+      auto: false,
+      selected: false
+    }
+  ],
   record: {
     id: 'record',
     speakers: [{ id: 'a', speakerKey: 'a', displayName: 'A', sortIndex: 0 }],
@@ -43,6 +53,7 @@ it.live(
         const renders = { page: 0, captions: 0, rows: 0 }
         const reset = () => Object.assign(renders, { page: 0, captions: 0, rows: 0 })
         const follow = vi.fn()
+        const setTitleBar = vi.fn()
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
         vi.stubGlobal('electron', {
           ipcRenderer: {
@@ -119,11 +130,12 @@ it.live(
             vi.unstubAllGlobals()
           })
         )
-        const [router, page, playback] = yield* fromPromise(() =>
+        const [router, page, playback, chrome] = yield* fromPromise(() =>
           Promise.all([
             import('@tanstack/react-router'),
             import('../../src/renderer/src/composition/TranscriptRoute.js'),
             import('../../src/renderer/src/store/transcript-playback.js'),
+            import('../../src/renderer/src/desktop-chrome.js'),
             import('../../src/renderer/src/i18n.js')
           ])
         )
@@ -156,7 +168,11 @@ it.live(
               createElement(
                 Provider,
                 { store },
-                createElement(router.RouterProvider, { router: app })
+                createElement(
+                  chrome.DesktopChromeContext.Provider,
+                  { value: { setTitleBar } },
+                  createElement(router.RouterProvider, { router: app })
+                )
               )
             )
             await app.load()
@@ -191,9 +207,12 @@ it.live(
         expect(track()?.lastElementChild?.getAttribute('style')).toContain('2.58')
 
         reset()
+        expect(setTitleBar).toHaveBeenCalled()
+        setTitleBar.mockClear()
         at(10)
         expect([line(), word()]).toEqual(['s1', 'w1-0'])
         expect(renders).toMatchObject({ page: 1, rows: 2 })
+        expect(setTitleBar).not.toHaveBeenCalled()
 
         act(() =>
           store.set(playback.playbackSessionAtom, (session) => ({ ...session, downloadId: 'b' }))
