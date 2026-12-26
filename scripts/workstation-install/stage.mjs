@@ -15,6 +15,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { basename, dirname, join } from "node:path"
+import { parse } from "yaml"
 import { listen } from "../test-slot.mjs"
 import {
   buildFiles,
@@ -120,7 +121,11 @@ const findMain = async () => {
   const { version } = JSON.parse(
     await run("git", ["show", `${commit}:apps/desktop/package.json`], { cwd: ROOT })
   )
-  return { commit, tree, version }
+  const { linux } = parse(
+    await run("git", ["show", `${commit}:apps/desktop/electron-builder.yml`], { cwd: ROOT })
+  )
+  // The switch writes these into the launcher, so a file manager offers the app for what this build opens.
+  return { commit, tree, version, mimeTypes: linux.mimeTypes ?? [] }
 }
 
 /** A finished stage writes this last, so --switch takes only builds that passed everything before it. */

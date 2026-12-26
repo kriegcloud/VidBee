@@ -15,7 +15,7 @@ import {
   symlinkSync,
   writeFileSync
 } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import {
   buildFiles,
   changedHashes,
@@ -119,7 +119,9 @@ const writeDurably = (path, text, mode) => {
 }
 
 const rollback = (paths, changed, receipt) => {
-  const links = "quit VidBeep and point every path in links at its previous target"
+  const links =
+    `quit VidBeep, point every path in links at its previous target, copy ${receipt.desktopFileBackup} to ` +
+    `${paths.desktopFile} and run update-desktop-database ${dirname(paths.desktopFile)}`
   if (changed.length === 0) return `No database schema changes. To go back: ${links}.`
   const list = changed
     .map(({ name, before, after }) => `${name} (${describe(before)} to ${describe(after)})`)
@@ -137,6 +139,19 @@ const rollback = (paths, changed, receipt) => {
     `The first start upgrades ${list}. The previous build may refuse the upgraded data. To go back: ${links}, then ` +
     `${restore.join(", then ")}. Changes made after ${receipt.databaseBackupsTakenAt} are not in the backups.`
   )
+}
+
+/**
+ * The owner's launcher for a build: its version and the file types it opens. The link schemes stay as they are.
+ * Which app opens a type by default is set in `mimeapps.list`, and the switch never touches that file.
+ */
+const renderDesktopFile = (desktop, versionLine, { version, commit, mimeTypes = [] }) => {
+  const line = `X-AppImage-Version=${version}-main.${commit.slice(0, 8)}`
+  if (mimeTypes.length === 0) return desktop.replace(versionLine, line)
+  const typeLine = /^MimeType=(.*)\n/m
+  const present = desktop.match(typeLine)?.[1].split(";") ?? []
+  const types = [...mimeTypes, ...present.filter((type) => type.startsWith("x-scheme-handler/"))]
+  return desktop.replace(typeLine, "").replace(versionLine, `MimeType=${types.join(";")};\n${line}`)
 }
 
 export const switchBuild = async (paths, { dryRun = false, allowUpgrade = false } = {}) => {
@@ -203,6 +218,7 @@ export const switchBuild = async (paths, { dryRun = false, allowUpgrade = false 
     appImage: files.AppImage,
     launcher: files.launch,
     desktopFile: paths.desktopFile,
+    desktopFileBackup: join(folder, "vidbee.desktop"),
     ...hashes,
     previousLaunchers: join(folder, "launch-links.json"),
     databaseBackup: join(folder, "vidbee.db"),
@@ -225,11 +241,7 @@ export const switchBuild = async (paths, { dryRun = false, allowUpgrade = false 
       replaceLink(path, current)
       undo.unshift(() => replaceLink(path, previous))
     }
-    writeDurably(
-      paths.desktopFile,
-      desktop.replace(versionLine, `X-AppImage-Version=${staged.version}-main.${staged.commit.slice(0, 8)}`),
-      0o644
-    )
+    writeDurably(paths.desktopFile, renderDesktopFile(desktop, versionLine, staged), 0o644)
     undo.unshift(() => writeDurably(paths.desktopFile, desktop, 0o644))
     receipt.desktopSha256 = await sha256(paths.desktopFile)
     receipt.installedAt = new Date().toISOString()
@@ -239,5 +251,9 @@ export const switchBuild = async (paths, { dryRun = false, allowUpgrade = false 
     for (const step of undo) step()
     throw new Error(`The switch failed and the previous build is installed again: ${error.message}`)
   }
+  // GTK file managers read the file types from a cache in this folder. The new build is good without it.
+  await run("update-desktop-database", [dirname(paths.desktopFile)]).catch((error) =>
+    console.log(`[switch] The file managers' list of apps was not refreshed: ${error.message}`)
+  )
   console.log(`[switch] ${staged.name} is installed. Receipt: ${receiptPath}\n[switch] ${receipt.note}`)
 }

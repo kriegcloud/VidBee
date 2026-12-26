@@ -124,6 +124,20 @@ linux:
     - deb
   maintainer: team@vidbee.org
   category: Utility
+  # A file manager then offers the app for videos and for folders of videos. The link scheme comes from `protocols`.
+  # Matroska and AVI have only their older names here. Few players list the newer ones, so naming them would make the
+  # app the default of programs that compare names, such as xdg-mime. File managers know both names.
+  mimeTypes:
+    - video/mp4
+    - video/x-m4v
+    - video/quicktime
+    - video/webm
+    - video/x-matroska
+    - video/x-msvideo
+    - video/mpeg
+    - video/3gpp
+    - video/x-ms-wmv
+    - inode/directory
 deb:
   # Issue #378: fix chrome-sandbox SUID perms so the .deb launches.
   afterInstall: build/after-install.sh
