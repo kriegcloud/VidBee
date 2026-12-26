@@ -88,6 +88,7 @@ it.live('reads as many files as before when it returns from a transcript', () =>
       'Parties.Status': async () => ({ revision: 1, pending: 0 }),
       'Parties.Get': async () => owner,
       'Parties.Profiles': async () => ({ ...page([]), total: 0 }),
+      'Parties.Websites': async () => ({ ...page([]), total: 0 }),
       'Parties.Library': async ({ cursor }) => {
         const start = Number(cursor ?? 0)
         return page(files.slice(start, start + 2), start + 2 < files.length ? `${start + 2}` : null)

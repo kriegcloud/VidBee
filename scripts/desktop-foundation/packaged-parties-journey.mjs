@@ -256,29 +256,30 @@ async function renameJourney(u, file) {
 
 async function link(u, { saved, paste }, { parties: p, partyAccounts: a } = l) {
   await u.click(p.accounts, { scope: '.party-heading', prefix: true })
-  await u.click(a.link, { scope: dialog, selector: 'nav button' })
+  await u.click(a.addLinks, { scope: dialog, selector: 'nav button' })
   await u.first('textarea', dialog)
   if (saved) await u.click(saved, { scope: dialog, selector: 'input[type="checkbox"]' })
   if (paste) await u.field(`${dialog} textarea`, paste)
+  const done = a.linksSaved.split('{{')[0]
   await u.click(a.previewLink, { scope: dialog })
-  await u.expectText(dialog, a.preview)
+  await u.expectText(dialog, a.previewPasted)
   // A preceding link can finish verification while this preview is open.
   // Re-read the displayed impact when the application rejects that stale revision.
   for (let attempt = 0; attempt < 3; attempt++) {
     const scope = dialog + ' section[aria-label]'
     await until('applicable link or stale preview', async () =>
-      await u.count(scope, 'button:enabled', a.applyLink) || await u.count(dialog, control, a.previewAgain))
-    if (!await u.count(dialog, control, a.previewAgain)) await u.click(a.applyLink, { scope })
+      await u.count(scope, 'button:enabled', a.saveLinks) || await u.count(dialog, control, a.previewAgain))
+    if (!await u.count(dialog, control, a.previewAgain)) await u.click(a.saveLinks, { scope })
     const state = await until('link result', async () => {
-      if ((await u.text(dialog)).includes(a.accountChanged)) return 'saved'
+      if ((await u.text(dialog)).includes(done)) return 'saved'
       if (await u.count(dialog, control, a.previewAgain)) return 'stale'
     })
     if (state === 'saved') break
     await u.expectText(dialog, a.refreshPreview)
     await u.click(a.previewAgain, { scope: dialog })
-    await u.expectText(dialog, a.preview)
+    await u.expectText(dialog, a.previewPasted)
   }
-  await u.expectText(dialog, a.accountChanged)
+  await u.expectText(dialog, done)
   await dismiss(u)
 }
 

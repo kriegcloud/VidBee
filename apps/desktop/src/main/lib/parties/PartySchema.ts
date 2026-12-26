@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 19;
+export const schemaVersion = 20;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -966,4 +966,28 @@ export const nineteenthSchema: ReadonlyArray<string> = [
     PRIMARY KEY(face_id,party_id)
   ) STRICT`,
   "PRAGMA user_version=19",
+];
+
+/**
+ * Keep web pages with a party and list them in its graph. The key makes a page unique within one party, so other parties
+ * may save it too.
+ *
+ * **Example** (Check the website migration version)
+ *
+ * ```ts
+ * import { twentiethSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentiethSchema.at(-1) === "PRAGMA user_version=20"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentiethSchema: ReadonlyArray<string> = [
+  `CREATE TABLE party_website (
+    id TEXT PRIMARY KEY, party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    url TEXT NOT NULL, key TEXT NOT NULL, label TEXT, UNIQUE(party_id,key)
+  ) STRICT`,
+  "DROP VIEW IF EXISTS party_graph",
+  ...graphSchema,
+  "PRAGMA user_version=20",
 ];

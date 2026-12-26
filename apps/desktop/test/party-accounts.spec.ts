@@ -1,8 +1,11 @@
 import { describe, expect, it } from '@effect/vitest'
 import {
   accountDraftUrls,
-  canApplyAccountPreview,
-  canPreviewAccountUrls
+  accountPreviewToken,
+  canPreviewAccountUrls,
+  isRefusedProfile,
+  savedWebsiteKey,
+  sortPastedAddresses
 } from '../src/renderer/src/pages/parties/PartyAccounts.model.js'
 import {
   historyPartyProfile,
@@ -10,7 +13,7 @@ import {
   subscriptionPartyProfile,
   validatePartyLinkSearch
 } from '../src/renderer/src/pages/parties/PartyShortcuts.model.js'
-import type { AccountDraft, AccountPreview, Profile } from '../src/shared/Parties.model.js'
+import type { Profile } from '../src/shared/Parties.model.js'
 
 const instagram = 'https://www.instagram.com/northline/'
 const holder = { id: 'other', name: 'Northline', kind: 'collective' } as const
@@ -24,21 +27,6 @@ const profile: Profile = {
   owner: null,
   files: 2,
   posts: 1
-}
-const link: AccountDraft = { action: 'link', partyId: 'rei', urls: [instagram] }
-const preview: AccountPreview = {
-  token: 'preview',
-  revision: 3,
-  rows: [profile],
-  files: 2,
-  posts: 1,
-  uncertain: 1,
-  gained: 2,
-  existing: 0,
-  lost: 0,
-  retainedByAccount: 0,
-  retainedByAppearance: 0,
-  changes: 1
 }
 
 describe('Parties account controls', () => {
@@ -55,30 +43,53 @@ describe('Parties account controls', () => {
     )
   })
 
-  it('requires a fresh token and an explicit transfer for claims held by another party', () => {
-    const claimed = { ...preview, rows: [{ ...profile, state: 'claimed' as const, owner: holder }] }
-    expect(canApplyAccountPreview(link, preview, 2)).toBe(true)
-    expect(canApplyAccountPreview(link, preview, 3)).toBe(true)
-    expect(canApplyAccountPreview(link, preview, 4)).toBe(false)
-    expect(canApplyAccountPreview(link, { ...preview, token: null }, 3)).toBe(false)
-    expect(canApplyAccountPreview(link, claimed, 3)).toBe(false)
+  it('takes addresses out of a sentence without cutting a bracket of their own', () => {
     expect(
-      canApplyAccountPreview(
-        link,
-        {
-          ...claimed,
-          rows: [{ ...profile, state: 'duplicate', owner: holder }]
-        },
-        3
+      accountDraftUrls(
+        '(https://example.org/about), "https://example.org/a_(film)". <https://example.org/>;'
       )
-    ).toBe(false)
-    expect(
-      canApplyAccountPreview(
-        { action: 'transfer', partyId: 'rei', accountId: 'instagram:northline' },
-        claimed,
-        3
-      )
-    ).toBe(true)
+    ).toEqual(['https://example.org/about', 'https://example.org/a_(film)', 'https://example.org/'])
+  })
+
+  it('sorts a mixed paste into accounts, websites and problems', () => {
+    const pasted = sortPastedAddresses([
+      'instagram.com/northline',
+      'www.imdb.com/name/nm0000001/?ref_=nv_sr_1',
+      'http://imdb.com/name/nm0000001',
+      'https://www.instagram.com/p/C123/',
+      'https://t.co/abc',
+      'not-an-address'
+    ])
+    expect(pasted.accounts).toEqual([{ input: 'instagram.com/northline', url: instagram }])
+    // Two spellings of one page are one website.
+    expect(pasted.websites).toHaveLength(1)
+    expect(pasted.websites[0].input).toBe('www.imdb.com/name/nm0000001/?ref_=nv_sr_1')
+    expect(savedWebsiteKey('https://imdb.com/name/nm0000001/')).toBe(pasted.websites[0].key)
+    expect(pasted.problems).toEqual([
+      { input: 'https://www.instagram.com/p/C123/', reason: 'post' },
+      { input: 'https://t.co/abc', reason: 'short' },
+      { input: 'not-an-address', reason: 'invalid' }
+    ])
+  })
+
+  it('uses the token of a preview until the library is newer', () => {
+    const preview = { token: 'preview', revision: 3 }
+    expect(accountPreviewToken(preview, 2)).toBe('preview')
+    expect(accountPreviewToken(preview, 3)).toBe('preview')
+    expect(accountPreviewToken(preview, 4)).toBeNull()
+    expect(accountPreviewToken({ ...preview, token: null }, 3)).toBeNull()
+    expect(accountPreviewToken(undefined, 3)).toBeNull()
+  })
+
+  it('refuses only the rows that a link never takes', () => {
+    const own = { ...holder, id: 'rei' }
+    expect(isRefusedProfile(profile, 'rei')).toBe(false)
+    expect(isRefusedProfile({ state: 'claimed', owner: own }, 'rei')).toBe(false)
+    expect(isRefusedProfile({ state: 'duplicate', owner: null }, 'rei')).toBe(false)
+    expect(isRefusedProfile({ state: 'claimed', owner: holder }, 'rei')).toBe(true)
+    expect(isRefusedProfile({ state: 'duplicate', owner: holder }, 'rei')).toBe(true)
+    expect(isRefusedProfile({ state: 'ambiguous', owner: null }, 'rei')).toBe(true)
+    expect(isRefusedProfile({ state: 'invalid', owner: null }, 'rei')).toBe(true)
   })
 })
 

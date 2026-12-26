@@ -1,35 +1,62 @@
 import * as A from 'effect/Array'
-import type { AccountDraft, AccountPreview, Profile } from '../../../../shared/Parties.model'
+import type { AccountPreview, Profile } from '../../../../shared/Parties.model'
+import { type AddressProblem, classifyPartyAddress } from '../../../../shared/PartyAddresses.model'
 
 export const isLiveProfile = (profile: Pick<Profile, 'standing'>) => profile.standing === 'live'
 
 export const partyAccountBatchLimit = 100
 
+/** Take an address out of the sentence around it. A bracket that the address itself opened stays. */
+const withoutPunctuation = (word: string) => {
+  const address = word.replace(/^[<("']+/u, '')
+  return address.replace(address.includes('(') ? /[>"',;.]+$/u : /[)>"',;.]+$/u, '')
+}
+
 export const accountDraftUrls = (input: string): string[] =>
-  A.dedupe(input.split(/\s+/u).filter(Boolean))
+  A.dedupe(input.split(/\s+/u).map(withoutPunctuation).filter(Boolean))
 
 export const canPreviewAccountUrls = (urls: readonly string[]): boolean =>
   urls.length > 0 &&
   urls.length <= partyAccountBatchLimit &&
   urls.every((url) => url.length <= 2048)
 
-/** Link never grants authority to replace another party's claim. */
-export function canApplyAccountPreview(
-  draft: AccountDraft,
-  preview: AccountPreview,
-  revision: number
-): boolean {
-  return (
-    // A preview can be newer than the last status poll in this window.
-    preview.revision >= revision &&
-    preview.token !== null &&
-    (draft.action !== 'link' ||
-      preview.rows.every(
-        (row) =>
-          (row.owner === null || row.owner.id === draft.partyId) &&
-          (row.state === 'unclaimed' ||
-            row.state === 'duplicate' ||
-            (row.state === 'claimed' && row.owner !== null))
-      ))
-  )
+/** Pasted addresses by what they are. Each one keeps its input, so what is not saved can stay in the box. */
+export interface PastedAddresses {
+  accounts: { input: string; url: string }[]
+  websites: { input: string; url: string; key: string }[]
+  problems: { input: string; reason: AddressProblem }[]
 }
+
+export const sortPastedAddresses = (inputs: readonly string[]): PastedAddresses => {
+  const sorted: PastedAddresses = { accounts: [], websites: [], problems: [] }
+  // A longer batch cannot be sent, so nothing needs the rest.
+  for (const input of inputs.slice(0, partyAccountBatchLimit)) {
+    const address = classifyPartyAddress(input)
+    if (address.kind === 'account') {
+      sorted.accounts.push({ input, url: address.profile.url })
+    } else if (address.kind === 'problem') {
+      sorted.problems.push({ input, reason: address.reason })
+    } else if (!sorted.websites.some(({ key }) => key === address.key)) {
+      sorted.websites.push({ input, url: address.url, key: address.key })
+    }
+  }
+  return sorted
+}
+
+/** The key that a saved website shares with every other spelling of its address. */
+export const savedWebsiteKey = (url: string): string => {
+  const address = classifyPartyAddress(url)
+  return address.kind === 'website' ? address.key : url
+}
+
+/** A profile that a link never takes: it stands for no account, or another party holds it. */
+export const isRefusedProfile = (row: Pick<Profile, 'owner' | 'state'>, partyId: string): boolean =>
+  row.state === 'invalid' ||
+  row.state === 'ambiguous' ||
+  (row.owner !== null && row.owner.id !== partyId)
+
+/** A preview can be newer than the last status poll in this window. Without a token it changes nothing. */
+export const accountPreviewToken = (
+  preview: Pick<AccountPreview, 'revision' | 'token'> | undefined,
+  revision: number
+): string | null => (preview && preview.revision >= revision ? preview.token : null)

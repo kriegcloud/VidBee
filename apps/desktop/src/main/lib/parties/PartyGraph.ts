@@ -260,13 +260,16 @@ export const graphSchema: ReadonlyArray<string> = [
     UNION SELECT source_page FROM live_run
     UNION SELECT source_page FROM live_post
     UNION SELECT source_page FROM live_mapping
+    UNION SELECT url FROM party_website
   ),
   nodes(node) AS (
     SELECT json_object('id',${identity("party", "p.id")},
       'type',CASE p.kind WHEN 'person' THEN 'foaf:Person' WHEN 'organization' THEN 'foaf:Organization'
         WHEN 'collective' THEN 'foaf:Group' END,
       'name',p.name,'accounts',json((SELECT json_group_array(${identity("account", "c.account_id")})
-        FROM claim c WHERE c.party_id=p.id)))
+        FROM claim c WHERE c.party_id=p.id)),
+      -- A website is about the party, which need not own it. So this is foaf:page, never foaf:homepage.
+      'page',json((SELECT json_group_array(w.url) FROM party_website w WHERE w.party_id=p.id HAVING count(*)>0)))
     FROM party p
     UNION ALL
     SELECT json_object('id',${identity("account", "a.id")},'type','foaf:OnlineAccount',

@@ -6,6 +6,7 @@ import { createInstance } from 'i18next'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
+import { toast } from 'sonner'
 import { vi } from 'vitest'
 import de from '../../../../packages/i18n/src/locales/de.json' with { type: 'json' }
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
@@ -31,12 +32,13 @@ import { fromPromise } from '../LegacyRejectionTest.driver.js'
 const fixture = vi.hoisted(() => ({
   client: {},
   navigate: vi.fn(),
+  openExternal: vi.fn(async () => true),
   openFolder: vi.fn(),
   poster: vi.fn()
 }))
 vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
   ipcServices: {
-    fs: { openFileLocation: fixture.openFolder },
+    fs: { openExternal: fixture.openExternal, openFileLocation: fixture.openFolder },
     thumbnail: { getLocalPoster: fixture.poster }
   },
   ipcEvents: { on: vi.fn(), removeListener: vi.fn() }
@@ -155,6 +157,7 @@ const workspace = (id, check) =>
         'Parties.Find': async () => page([guest]),
         'Parties.Profiles': async () =>
           page([{ accountId: 'one', owner, ...source, url, standing: 'live' }]),
+        'Parties.Websites': vi.fn(async () => page([])),
         'Parties.Library': vi.fn(async (query) => page(query.confirmed ? [] : photos)),
         'Parties.Appearances': async (query) =>
           page(!query.verdict || query.verdict === 'unjudged' ? photos : [], 2),
@@ -1256,8 +1259,8 @@ it.live('shows the empty saved list when only historical profiles match', () =>
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(en.partyAccounts.link)).toBeTruthy())
-    button(en.partyAccounts.link).click()
+    await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
+    button(en.partyAccounts.addLinks).click()
     await wait(() =>
       expect(find('[role="dialog"]').textContent).toContain(en.partyAccounts.noSaved)
     )
@@ -1283,8 +1286,8 @@ it.live('selects a saved profile from anywhere in its row', () =>
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(en.partyAccounts.link)).toBeTruthy())
-    button(en.partyAccounts.link).click()
+    await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
+    button(en.partyAccounts.addLinks).click()
     const dialog = find('[role="dialog"]')
     const rows = () => dialog.querySelectorAll('.party-account-list > li')
     await wait(() => expect(rows()).toHaveLength(2))
@@ -2252,8 +2255,8 @@ it.live('keeps the loaded party and typed addresses after a reload that fails fo
     render()
     await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(en.partyAccounts.link)).toBeTruthy())
-    button(en.partyAccounts.link).click()
+    await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
+    button(en.partyAccounts.addLinks).click()
     await wait(() => expect(find('[role="dialog"] textarea')).toBeTruthy())
     const field = find('[role="dialog"] textarea')
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(
@@ -2566,45 +2569,245 @@ it.live('keeps a long party name and says why it cannot be saved', () =>
   })
 )
 
+const accountDraft = (rows, { changes = 0, revision = 1, token = null } = {}) => ({
+  ...page([], revision),
+  rows,
+  token,
+  changes,
+  files: 0,
+  posts: 0,
+  uncertain: 0,
+  gained: 0,
+  existing: 0,
+  lost: 0,
+  retainedByAccount: 0,
+  retainedByAppearance: 0
+})
+
+const typeAddresses = (text) => {
+  const field = find('[role="dialog"] textarea')
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, text)
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** Opens the account dialog, pastes the addresses and asks for their preview. */
+const previewAddresses = async (text) => {
+  await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+  find('.party-accounts-trigger').click()
+  await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
+  button(en.partyAccounts.addLinks).click()
+  await wait(() => expect(find('[role="dialog"] textarea')).toBeTruthy())
+  typeAddresses(text)
+  await wait(() => expect(button(en.partyAccounts.previewLink)?.disabled).toBe(false))
+  button(en.partyAccounts.previewLink).click()
+}
+
+const review = () => find(`section[aria-label="${en.partyAccounts.previewPasted}"]`)
+const saveAddresses = async () => {
+  await wait(() => expect(button(en.partyAccounts.saveLinks, review())?.disabled).toBe(false))
+  button(en.partyAccounts.saveLinks, review()).click()
+}
+
 it.live('says that pasted accounts are already linked and offers the way back', () =>
   workspace('linked', async ({ client, render }) => {
+    const a = en.partyAccounts
     const owner = await client['Parties.Get']()
     const url = 'https://www.instagram.com/publisher/'
     const row = { ...source, url, accountId: 'one', owner, state: 'claimed', files: 1, posts: 1 }
-    const draft = (rows) => ({
-      ...page([]),
-      rows,
-      token: null,
-      changes: 0,
-      files: 0,
-      posts: 0,
-      uncertain: 0,
-      gained: 0,
-      existing: 0,
-      lost: 0,
-      retainedByAccount: 0,
-      retainedByAppearance: 0
-    })
     fixture.link = url
     client['Parties.PreviewAccounts'] = vi
       .fn()
-      .mockResolvedValueOnce(draft([{ ...row, owner: null, state: 'invalid' }]))
-      .mockResolvedValue(draft([row, { ...row, owner: null, state: 'duplicate' }]))
+      .mockResolvedValueOnce(accountDraft([{ ...row, owner: null, state: 'invalid' }]))
+      .mockResolvedValue(accountDraft([row, { ...row, owner: null, state: 'duplicate' }]))
     render()
-    const preview = () => button(en.partyAccounts.previewLink)
+    const preview = () => button(a.previewLink)
     await wait(() => expect(preview()?.disabled).toBe(false))
     preview().click()
-    await wait(() => expect(document.body.textContent).toContain(en.partyAccounts.previewBlocked))
-    expect(button(en.partyAccounts.backToLinked)).toBeUndefined()
-    button(en.partyAccounts.cancelPreview).click()
+    await wait(() => expect(review()?.textContent).toContain(a.previewNothing))
+    expect(button(a.saveLinks, review()).disabled).toBe(true)
+    expect(button(a.backToLinked)).toBeUndefined()
+    button(a.cancelPreview).click()
     await wait(() => expect(preview()?.disabled).toBe(false))
     preview().click()
-    await wait(() => expect(document.body.textContent).toContain(en.partyAccounts.allLinked))
-    expect(document.body.textContent).not.toContain(en.partyAccounts.previewBlocked)
-    const review = find(`section[aria-label="${en.partyAccounts.preview}"]`)
-    expect(button(en.partyAccounts.applyLink, review)).toBeUndefined()
-    button(en.partyAccounts.backToLinked).click()
-    await wait(() => expect(button(en.partyAccounts.openProfile)).toBeTruthy())
+    await wait(() => expect(review()?.textContent).toContain(a.allSaved))
+    expect(review().textContent).not.toContain(a.previewNothing)
+    expect(button(a.saveLinks, review())).toBeUndefined()
+    button(a.backToLinked).click()
+    await wait(() => expect(button(a.openProfile)).toBeTruthy())
+  })
+)
+
+it.live('saves what a mixed paste allows and keeps the rest in the address box', () =>
+  workspace('mixed', async ({ client, render }) => {
+    const a = en.partyAccounts
+    const url = (name) => `https://www.instagram.com/${name}/`
+    const row = (name, owner) => ({
+      ...source,
+      account: name,
+      url: url(name),
+      accountId: name,
+      owner,
+      state: owner ? 'claimed' : 'unclaimed',
+      files: 0,
+      posts: 0
+    })
+    let revision = 1
+    const calls = []
+    client['Parties.Status'] = async () => ({ revision, pending: 0 })
+    client['Parties.PreviewAccounts'] = vi.fn(async () =>
+      accountDraft([row('free', null), row('held', guest)], { changes: 1, token: 'preview' })
+    )
+    client['Parties.ApplyAccounts'] = vi.fn(async () => {
+      calls.push('accounts')
+      revision += 1
+      return { revision }
+    })
+    client['Parties.AddWebsites'] = vi.fn(async () => {
+      calls.push('websites')
+      revision += 1
+      return { added: 2, existing: 0, refused: [] }
+    })
+    render()
+    await previewAddresses(
+      `${url('free')} instagram.com/held imdb.com/name/nm0000001\nhttps://example.org/about https://www.instagram.com/p/C123/`
+    )
+    await wait(() => expect(review()?.textContent).toContain(a.previewPartly))
+    // Only the accounts are part of the draft. The library knows nothing about the other addresses yet.
+    expect(client['Parties.PreviewAccounts']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'mixed',
+      action: 'link',
+      urls: [url('free'), url('held')]
+    })
+    expect(review().textContent).toContain('https://example.org/about')
+    expect(review().textContent).toContain(a.problem_post)
+    await saveAddresses()
+    await wait(() => expect(find('[role="dialog"]').textContent).toContain('Links saved · 3'))
+    expect(find('[role="dialog"]').textContent).toContain('Left in the address box · 2.')
+    // Saving a website makes the token of the accounts stale, so the accounts go first.
+    expect(calls).toEqual(['accounts', 'websites'])
+    expect(client['Parties.ApplyAccounts']).toHaveBeenCalledExactlyOnceWith({ token: 'preview' })
+    const saved = client['Parties.AddWebsites'].mock.calls[0][0]
+    expect(saved.partyId).toBe('mixed')
+    expect(saved.urls).toHaveLength(2)
+    expect(saved.urls[0]).toContain('imdb.com/name/nm0000001')
+    expect(find('[role="dialog"] textarea').value).toBe(
+      'instagram.com/held\nhttps://www.instagram.com/p/C123/'
+    )
+  })
+)
+
+it.live('saves websites without asking the library for an account preview', () =>
+  workspace('websites-only', async ({ client, render }) => {
+    const a = en.partyAccounts
+    client['Parties.Websites'].mockResolvedValue(
+      page([{ id: 'w', partyId: 'websites-only', url: 'https://example.org/', label: null }])
+    )
+    client['Parties.PreviewAccounts'] = vi.fn()
+    client['Parties.AddWebsites'] = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValue({ added: 1, existing: 0, refused: [] })
+    render()
+    await previewAddresses('http://www.example.org https://example.org/about')
+    await wait(() => expect(review()?.textContent).toContain(a.websiteSaved))
+    expect(client['Parties.PreviewAccounts']).not.toHaveBeenCalled()
+    await saveAddresses()
+    // Nothing is lost when the write fails.
+    await wait(() => expect(find('[role="alert"]')?.textContent).toBe(a.writeFailed))
+    expect(find('[role="dialog"] textarea').value).toBe('https://example.org/about')
+    button(a.previewLink).click()
+    await saveAddresses()
+    await wait(() => expect(find('[role="dialog"]').textContent).toContain('Links saved · 1'))
+    expect(client['Parties.AddWebsites']).toHaveBeenLastCalledWith({
+      partyId: 'websites-only',
+      urls: ['https://example.org/about']
+    })
+    expect(find('[role="dialog"] textarea')).toBeNull()
+  })
+)
+
+it.live('opens, renames and removes a website of the party', () =>
+  workspace('manage-websites', async ({ client, render }) => {
+    const a = en.partyAccounts
+    const partyId = 'manage-websites'
+    let revision = 1
+    let rows = [{ id: 'w', partyId, url: 'https://www.example.org/about', label: null }]
+    const commit = (next) => {
+      rows = next
+      revision += 1
+      return { revision }
+    }
+    client['Parties.Status'] = async () => ({ revision, pending: 0 })
+    client['Parties.Websites'].mockImplementation(async () => page(rows, revision))
+    client['Parties.RenameWebsite'] = vi.fn(async ({ label }) =>
+      commit([{ ...rows[0], label: label || null }])
+    )
+    client['Parties.RemoveWebsite'] = vi.fn(async () => commit([]))
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    const dialog = () => find('[role="dialog"]')
+    await wait(() => expect(button(a.websiteRename, dialog())).toBeTruthy())
+    button(a.websiteOpen, dialog()).click()
+    expect(fixture.openExternal).toHaveBeenLastCalledWith('https://www.example.org/about')
+    button(a.websiteRename, dialog()).click()
+    await wait(() => expect(dialog().querySelector('form input')).toBeTruthy())
+    const field = dialog().querySelector('form input')
+    expect(field.placeholder).toBe('example.org')
+    input(field, 'Portfolio')
+    await wait(() => expect(field.value).toBe('Portfolio'))
+    button(p.renameSave, dialog()).click()
+    await wait(() => expect(dialog().textContent).toContain(a.websiteRenamed))
+    expect(client['Parties.RenameWebsite']).toHaveBeenCalledExactlyOnceWith({
+      partyId,
+      id: 'w',
+      label: 'Portfolio'
+    })
+    await wait(() => expect(dialog().querySelector('form')).toBeNull())
+    await wait(() => expect(dialog().textContent).toContain('Portfolio'))
+    button(a.websiteRemove, dialog()).click()
+    // The address stays in the notice, so a wrong click can be taken back with a paste.
+    await wait(() =>
+      expect(dialog().textContent).toContain('Website removed · https://www.example.org/about')
+    )
+    expect(client['Parties.RemoveWebsite']).toHaveBeenCalledExactlyOnceWith({ partyId, id: 'w' })
+    await wait(() => expect(button(a.websiteRemove, dialog())).toBeUndefined())
+  })
+)
+
+it.live('shows the first websites below the name and the others in the dialog', () =>
+  workspace('header-websites', async ({ client, render }) => {
+    const row = (id, label) => ({
+      id,
+      partyId: 'header-websites',
+      url: `https://www.${id}.example.org/`,
+      label
+    })
+    client['Parties.Websites'].mockImplementation(async ({ limit }) => ({
+      ...page([row('one', 'Portfolio'), row('two', null), row('three', null)].slice(0, limit)),
+      total: 5
+    }))
+    render()
+    await wait(() => expect(find('.party-websites')).toBeTruthy())
+    const links = [...find('.party-websites').querySelectorAll('button')]
+    expect(links.map((node) => node.textContent)).toEqual([
+      'Portfolio',
+      'two.example.org',
+      'three.example.org',
+      '2 more'
+    ])
+    const failed = vi.spyOn(toast, 'error')
+    fixture.openExternal.mockResolvedValueOnce(false)
+    links[0].click()
+    expect(fixture.openExternal).toHaveBeenLastCalledWith('https://www.one.example.org/')
+    await wait(() =>
+      expect(failed).toHaveBeenCalledExactlyOnceWith(en.notifications.openInBrowserFailed)
+    )
+    failed.mockRestore()
+    links[3].click()
+    await wait(() =>
+      expect(find('[role="dialog"]')?.textContent).toContain(en.partyAccounts.websitesHelp)
+    )
   })
 )
 

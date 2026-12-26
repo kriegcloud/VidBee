@@ -21,18 +21,23 @@ import type { PartyFolders } from '../../../../shared/PartyFolders.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import {
   accountDraftUrls,
-  canApplyAccountPreview,
+  accountPreviewToken,
   canPreviewAccountUrls,
   isLiveProfile,
-  partyAccountBatchLimit
+  isRefusedProfile,
+  type PastedAddresses,
+  partyAccountBatchLimit,
+  savedWebsiteKey,
+  sortPastedAddresses
 } from './PartyAccounts.model'
 import { PartyAccountsSources } from './PartyAccountsSources'
 import { PartyFolder } from './PartyFolder'
 import { openPartyProfile } from './PartyLauncher'
 import { PartyMapAccounts } from './PartyMapAccounts'
 import { failureCode, usePartyPages, usePartyQuery, usePartySearchField } from './PartyQueries'
-import { partyProfileLink, partyProfileLinks } from './PartyShortcuts.model'
+import { partyProfileLinks } from './PartyShortcuts.model'
 import { PartyDialogContent, partySite } from './PartyUI'
+import { PartyWebsiteList } from './PartyWebsites'
 
 interface PartyAccountsProps {
   /** Absent until the folders of the party are read. */
@@ -56,9 +61,14 @@ interface Correction {
   profile: Profile
   accountId: string
 }
-interface Preview {
+interface PreviewRequest {
   draft: AccountDraft
-  data: AccountPreview
+  /** Everything that was in the address box. Only its accounts are part of the draft. */
+  pasted?: PastedAddresses
+}
+interface Preview extends PreviewRequest {
+  /** Absent when only websites were pasted. They need no preview of the library. */
+  data?: AccountPreview
 }
 
 const actionLabels = {
@@ -113,7 +123,7 @@ function AccountDialog({
       previewTitle.current?.focus()
     }
   }, [preview])
-  const [draft, setDraft] = useState<AccountDraft>()
+  const [request, setRequest] = useState<PreviewRequest>()
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
   const [reviewResult, setReviewResult] = useState<CorrectionResult>()
@@ -142,13 +152,18 @@ function AccountDialog({
     },
     section === 'link'
   )
+  const websites = usePartyPages(scope, revision, async (cursor) => {
+    const client = await partyClient()
+    return client['Parties.Websites']({ partyId, limit: 100, ...(cursor ? { cursor } : {}) })
+  })
   const membership = usePartyQuery(scope, revision, async () => {
     const client = await partyClient()
     return { party: await client['Parties.Get']({ partyId }) }
   })
   const urls = accountDraftUrls(paste)
   const validUrls = canPreviewAccountUrls(urls)
-  const selectedProfileUrls = HashSet.fromIterable(urls.map((url) => partyProfileLink(url) ?? url))
+  const pasted = sortPastedAddresses(urls)
+  const selectedProfileUrls = HashSet.fromIterable(pasted.accounts.map(({ url }) => url))
 
   const describeError = (reason: unknown) => {
     switch (failureCode(reason)) {
@@ -173,34 +188,41 @@ function AccountDialog({
     pending.current = saving
     setBusy(saving)
   }
-  const run = async (work: () => Promise<void>) => {
+  /** Tells whether the work was done. A failure is shown in the dialog. */
+  const run = async (work: () => Promise<void>): Promise<boolean> => {
     if (pending.current) {
-      return
+      return false
     }
     hold(true)
     setError(undefined)
     setNotice(undefined)
     try {
       await work()
+      return true
     } catch (reason) {
       setError(describeError(reason))
+      return false
     } finally {
       hold(false)
     }
   }
 
-  const askPreview = (next: AccountDraft) => {
+  const askPreview = (draft: AccountDraft, addresses?: PastedAddresses) => {
     void run(async () => {
-      setDraft(next)
+      const next = { draft, pasted: addresses }
+      setRequest(next)
       setPreview(undefined)
+      if (addresses?.accounts.length === 0) {
+        setPreview(next)
+        return
+      }
       const client = await partyClient()
-      const data = await client['Parties.PreviewAccounts'](next)
-      setPreview({ draft: next, data })
+      setPreview({ ...next, data: await client['Parties.PreviewAccounts'](draft) })
     })
   }
 
   const clearPreview = () => {
-    setDraft(undefined)
+    setRequest(undefined)
     setPreview(undefined)
     setError(undefined)
   }
@@ -210,12 +232,12 @@ function AccountDialog({
     clearPreview()
   }
 
-  const removePastedProfile = (url: string) =>
-    changePaste(urls.filter((value) => (partyProfileLink(value) ?? value) !== url).join('\n'))
-
   const toggleSavedProfile = (profile: Profile) => {
     if (HashSet.has(selectedProfileUrls, profile.url)) {
-      removePastedProfile(profile.url)
+      const inputs = HashSet.fromIterable(
+        pasted.accounts.filter(({ url }) => url === profile.url).map(({ input }) => input)
+      )
+      changePaste(urls.filter((input) => !HashSet.has(inputs, input)).join('\n'))
     } else {
       changePaste([...urls, profile.url].join('\n'))
     }
@@ -234,28 +256,65 @@ function AccountDialog({
     onChanged()
   }
 
+  const token = accountPreviewToken(preview?.data, revision)
+  const isStale = !!preview?.data && preview.data.revision < revision
+  const isLink = preview?.draft.action === 'link'
+  const isRefused = (row?: Profile) => isLink && !!row && isRefusedProfile(row, partyId)
+  const savedWebsites = HashSet.fromIterable(
+    preview?.pasted ? (websites.data?.rows ?? []).map(({ url }) => savedWebsiteKey(url)) : []
+  )
+  const newWebsites = (preview?.pasted?.websites ?? []).filter(
+    ({ key }) => !HashSet.has(savedWebsites, key)
+  )
+  const canSave = !isStale && (token !== null || newWebsites.length > 0)
+  const refused =
+    (preview?.data?.rows.filter(isRefused).length ?? 0) + (preview?.pasted?.problems.length ?? 0)
+  const allSaved = isLink && !(isStale || canSave) && refused === 0
+  const previewHeading = t(
+    preview?.pasted ? 'partyAccounts.previewPasted' : 'partyAccounts.preview'
+  )
+
   const apply = () => {
-    if (!(preview && canApplyAccountPreview(preview.draft, preview.data, revision))) {
+    if (!(preview && canSave)) {
       return
     }
-    const token = preview.data.token
-    if (!token) {
-      return
-    }
+    const { data, pasted: addresses } = preview
     void run(async () => {
       // A token is single-use. Keep the draft available if the server rejects it.
       setPreview(undefined)
       const client = await partyClient()
-      await client['Parties.ApplyAccounts']({ token })
-      if (preview.draft.action === 'link' && preview.draft.urls) {
-        setPaste('')
+      if (token) {
+        // Before the websites, because saving those makes the token stale.
+        await client['Parties.ApplyAccounts']({ token })
+        updateAfterCommit()
       }
-      setSection('linked')
-      setCorrection(undefined)
-      setTarget('')
-      setDraft(undefined)
-      setNotice('partyAccounts.accountChanged')
-      updateAfterCommit()
+      setRequest(undefined)
+      if (!addresses) {
+        setSection('linked')
+        setCorrection(undefined)
+        setTarget('')
+        setNotice(t('partyAccounts.accountChanged'))
+        return
+      }
+      const kept = [
+        // The preview has one row for each address of its draft, in the same order.
+        ...addresses.accounts.filter((_, index) => isRefused(data?.rows[index])),
+        ...addresses.problems
+      ].map(({ input }) => input)
+      if (newWebsites.length > 0) {
+        // If this fails, the box holds everything that is not saved yet.
+        setPaste([...kept, ...newWebsites.map(({ input }) => input)].join('\n'))
+        await client['Parties.AddWebsites']({ partyId, urls: newWebsites.map(({ url }) => url) })
+        updateAfterCommit()
+      }
+      setPaste(kept.join('\n'))
+      const saved = (token ? (data?.changes ?? 0) : 0) + newWebsites.length
+      if (kept.length > 0) {
+        setNotice(t('partyAccounts.linksPartlySaved', { saved, kept: kept.length }))
+      } else {
+        setSection('linked')
+        setNotice(t('partyAccounts.linksSaved', { saved }))
+      }
     })
   }
 
@@ -355,22 +414,6 @@ function AccountDialog({
       row.site === correction?.profile.site &&
       row.owner?.id === partyId
   )
-  const blocked = preview && !canApplyAccountPreview(preview.draft, preview.data, revision)
-  const excludedPreviewRows =
-    preview?.draft.action === 'link'
-      ? preview.data.rows.filter(
-          (row) =>
-            row.state === 'invalid' ||
-            row.state === 'ambiguous' ||
-            (row.owner !== null && row.owner.id !== partyId)
-        )
-      : []
-  const allLinked =
-    preview?.draft.action === 'link' &&
-    preview.data.revision >= revision &&
-    preview.data.rows.length > 0 &&
-    excludedPreviewRows.length === 0 &&
-    preview.data.rows.every((row) => row.owner?.id === partyId || row.state === 'duplicate')
 
   return (
     <Dialog
@@ -395,13 +438,13 @@ function AccountDialog({
               </>
             )}
           </DialogTitle>
-          <DialogDescription>{t('partyAccounts.description')}</DialogDescription>
+          <DialogDescription>{t('partyAccounts.help')}</DialogDescription>
         </DialogHeader>
         <nav aria-label={t('partyAccounts.sections')} className="party-segments">
           {(
             [
               ['linked', 'partyAccounts.linked'],
-              ['link', 'partyAccounts.link'],
+              ['link', 'partyAccounts.addLinks'],
               ['review', 'partyAccounts.review']
             ] as const
           ).map(([id, label]) => (
@@ -420,7 +463,7 @@ function AccountDialog({
         <div aria-busy={busy} className="party-account-blocks party-break">
           {notice && (
             <p className="party-notice" role="status">
-              {t(notice)}
+              {notice}
             </p>
           )}
           {error && (
@@ -433,7 +476,7 @@ function AccountDialog({
             <p className="text-muted-foreground text-sm">{t('partyAccounts.gaps')}</p>
           )}
 
-          {!draft && section === 'linked' && !correction && (
+          {!request && section === 'linked' && !correction && (
             <>
               {readMessage(linked)}
               <PartyMapAccounts
@@ -586,10 +629,22 @@ function AccountDialog({
                   )}
                 </div>
               )}
+              {websites.error && readMessage(websites)}
+              <PartyWebsiteList
+                busy={busy}
+                change={(save, text) =>
+                  run(async () => {
+                    await save(await partyClient())
+                    setNotice(text)
+                    updateAfterCommit()
+                  })
+                }
+                websites={websites}
+              />
             </>
           )}
 
-          {!draft && section === 'linked' && correction && (
+          {!request && section === 'linked' && correction && (
             <section className="party-account-blocks">
               <Button
                 disabled={busy}
@@ -670,11 +725,11 @@ function AccountDialog({
             </section>
           )}
 
-          {!draft && section === 'link' && (
+          {!request && section === 'link' && (
             <section className="party-account-blocks">
               <div className="space-y-2">
                 <label className="font-medium text-sm" htmlFor={pasteId}>
-                  {t('partyAccounts.paste')}
+                  {t('partyAccounts.addresses')}
                 </label>
                 <Textarea
                   aria-describedby={`${pasteId}-help`}
@@ -687,7 +742,7 @@ function AccountDialog({
                   value={paste}
                 />
                 <p className="party-muted" id={`${pasteId}-help`}>
-                  {t('partyAccounts.pasteHelp')}
+                  {t('partyAccounts.addressesHelp')}
                 </p>
               </div>
               {urls.length > 0 && !validUrls && (
@@ -697,7 +752,12 @@ function AccountDialog({
               )}
               <Button
                 disabled={busy || !validUrls}
-                onClick={() => askPreview({ partyId, action: 'link', urls })}
+                onClick={() =>
+                  askPreview(
+                    { partyId, action: 'link', urls: pasted.accounts.map(({ url }) => url) },
+                    pasted
+                  )
+                }
                 size="sm"
               >
                 {t('partyAccounts.previewLink')}
@@ -808,32 +868,37 @@ function AccountDialog({
           )}
 
           {preview ? (
-            <section aria-label={t('partyAccounts.preview')} className="party-account-blocks">
+            <section aria-label={previewHeading} className="party-account-blocks">
               <h3 className="font-semibold text-sm" ref={previewTitle} tabIndex={-1}>
-                {t('partyAccounts.preview')}
+                {previewHeading}
               </h3>
-              <dl className="party-metrics">
-                <div>
-                  <dt>{t('partyAccounts.changes')}</dt>
-                  <dd>{preview.data.changes}</dd>
-                </div>
-                <div>
-                  <dt>{t('parties.localMedia')}</dt>
-                  <dd>{preview.data.files}</dd>
-                </div>
-                <div>
-                  <dt>{t('parties.mapped')}</dt>
-                  <dd>{preview.data.posts}</dd>
-                </div>
-                <div>
-                  <dt>{t('partyAccounts.uncertain')}</dt>
-                  <dd>{preview.data.uncertain}</dd>
-                </div>
-              </dl>
-              {preview.data.rows.length > 0 && (
+              {preview.data && (
+                <dl className="party-metrics">
+                  <div>
+                    <dt>{t('partyAccounts.changes')}</dt>
+                    <dd>{preview.data.changes}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('parties.localMedia')}</dt>
+                    <dd>{preview.data.files}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('parties.mapped')}</dt>
+                    <dd>{preview.data.posts}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('partyAccounts.uncertain')}</dt>
+                    <dd>{preview.data.uncertain}</dd>
+                  </div>
+                </dl>
+              )}
+              {!!preview.data?.rows.length && (
                 <ul className="party-account-list">
                   {preview.data.rows.map((profile, index) => (
-                    <li className="space-y-1" key={preview.draft.urls?.[index] ?? profile.url}>
+                    <li
+                      className="space-y-1"
+                      key={preview.pasted?.accounts[index]?.input ?? profile.url}
+                    >
                       {renderProfile(profile)}
                       {preview.draft.action === 'join' &&
                         profile.accountId === preview.draft.targetId && (
@@ -842,49 +907,47 @@ function AccountDialog({
                       {(!profile.owner || profile.state !== 'claimed') && (
                         <p className="party-muted">{t(profileStates[profile.state])}</p>
                       )}
-                      {excludedPreviewRows.includes(profile) && (
-                        <div className="party-row">
+                      {isLink &&
+                        profile.owner &&
+                        profile.owner.id !== partyId &&
+                        profile.accountId && (
                           <Button
                             disabled={busy}
-                            onClick={() => removePastedProfile(profile.url)}
+                            onClick={() => {
+                              if (profile.accountId) {
+                                askPreview({
+                                  partyId,
+                                  action: 'transfer',
+                                  accountId: profile.accountId
+                                })
+                              }
+                            }}
                             size="sm"
-                            variant="ghost"
+                            variant="outline"
                           >
-                            {t('partyAccounts.removeInput')}
+                            {t('partyAccounts.previewTransfer')}
                           </Button>
-                          {profile.owner && profile.owner.id !== partyId && profile.accountId && (
-                            <Button
-                              disabled={busy}
-                              onClick={() => {
-                                if (profile.accountId) {
-                                  askPreview({
-                                    partyId,
-                                    action: 'transfer',
-                                    accountId: profile.accountId
-                                  })
-                                }
-                              }}
-                              size="sm"
-                              variant="outline"
-                            >
-                              {t('partyAccounts.previewTransfer')}
-                            </Button>
-                          )}
-                        </div>
-                      )}
+                        )}
                     </li>
                   ))}
                 </ul>
               )}
-              {preview.data.changes > 0 && <AccountImpact name={name} preview={preview} />}
-              {blocked && (
+              {!!preview.data?.changes && (
+                <AccountImpact data={preview.data} draft={preview.draft} name={name} />
+              )}
+              {preview.pasted && (
+                <PastedLinks pasted={preview.pasted} savedWebsites={savedWebsites} />
+              )}
+              {(!canSave || refused > 0) && (
                 <p className="text-muted-foreground text-sm" role="status">
                   {t(
-                    allLinked
-                      ? 'partyAccounts.allLinked'
-                      : preview.data.revision >= revision
-                        ? 'partyAccounts.previewBlocked'
-                        : 'partyAccounts.refreshPreview'
+                    isStale
+                      ? 'partyAccounts.refreshPreview'
+                      : canSave
+                        ? 'partyAccounts.previewPartly'
+                        : allSaved
+                          ? 'partyAccounts.allSaved'
+                          : 'partyAccounts.previewNothing'
                   )}
                 </p>
               )}
@@ -892,16 +955,16 @@ function AccountDialog({
                 <Button disabled={busy} onClick={clearPreview} variant="outline">
                   {t('partyAccounts.cancelPreview')}
                 </Button>
-                {preview.data.revision < revision && (
+                {isStale && (
                   <Button
                     disabled={busy}
-                    onClick={() => askPreview(preview.draft)}
+                    onClick={() => askPreview(preview.draft, preview.pasted)}
                     variant="outline"
                   >
                     {t('partyAccounts.previewAgain')}
                   </Button>
                 )}
-                {allLinked ? (
+                {allSaved ? (
                   <Button
                     disabled={busy}
                     onClick={() => {
@@ -913,23 +976,31 @@ function AccountDialog({
                   </Button>
                 ) : (
                   <Button
-                    disabled={busy || Boolean(blocked)}
+                    disabled={busy || !canSave}
                     onClick={apply}
                     variant={preview.draft.action === 'unlink' ? 'destructive' : 'default'}
                   >
-                    {t(actionLabels[preview.draft.action])}
+                    {t(
+                      preview.pasted
+                        ? 'partyAccounts.saveLinks'
+                        : actionLabels[preview.draft.action]
+                    )}
                   </Button>
                 )}
               </div>
             </section>
           ) : (
-            draft &&
+            request &&
             error && (
               <div className="party-actions">
                 <Button disabled={busy} onClick={clearPreview} variant="outline">
                   {t('partyAccounts.cancelPreview')}
                 </Button>
-                <Button disabled={busy} onClick={() => askPreview(draft)} variant="outline">
+                <Button
+                  disabled={busy}
+                  onClick={() => askPreview(request.draft, request.pasted)}
+                  variant="outline"
+                >
                   {t('partyAccounts.previewAgain')}
                 </Button>
               </div>
@@ -946,7 +1017,63 @@ function AccountDialog({
   )
 }
 
-function AccountImpact({ name, preview: { draft, data } }: { name?: string; preview: Preview }) {
+/** The websites of a pasted text and the addresses that cannot be saved, each with its reason. */
+function PastedLinks({
+  pasted: { problems, websites },
+  savedWebsites
+}: {
+  pasted: PastedAddresses
+  savedWebsites: HashSet.HashSet<string>
+}) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {websites.length > 0 && (
+        <div>
+          <h4 className="font-semibold text-sm">{t('partyAccounts.websites')}</h4>
+          <p className="party-muted">{t('partyAccounts.websitesHelp')}</p>
+          <ul className="party-account-list mt-4">
+            {websites.map(({ key, url }) => (
+              <li className="space-y-1" key={key}>
+                <p className="font-medium text-sm">
+                  <bdi dir="ltr">{url}</bdi>
+                </p>
+                {HashSet.has(savedWebsites, key) && (
+                  <p className="party-muted">{t('partyAccounts.websiteSaved')}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {problems.length > 0 && (
+        <div>
+          <h4 className="font-semibold text-sm">{t('partyAccounts.problems')}</h4>
+          <ul className="party-account-list mt-4">
+            {problems.map(({ input, reason }) => (
+              <li className="space-y-1" key={input}>
+                <p className="font-medium text-sm">
+                  <bdi dir="ltr">{input}</bdi>
+                </p>
+                <p className="party-muted">{t(`partyAccounts.problem_${reason}`)}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
+function AccountImpact({
+  data,
+  draft,
+  name
+}: {
+  data: AccountPreview
+  draft: AccountDraft
+  name?: string
+}) {
   const { t } = useTranslation()
   const previous = data.rows[0]?.owner
   const incoming =
