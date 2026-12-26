@@ -6,6 +6,7 @@ import { expect, it } from '@effect/vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import * as Effect from 'effect/Effect'
+import * as Redacted from 'effect/Redacted'
 import * as TestClock from 'effect/testing/TestClock'
 import { makeFriendPort } from '../../src/main/lib/legacy/PartyFriend.driver.js'
 import { namedStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
@@ -152,6 +153,8 @@ it.effect(
     const empty = yield* connections.preview(1, { partyId: 'p', name: 'Friend', records: [reason] })
     expect(empty.omitted).toEqual([reason])
     const friend = yield* share(['account/a', reason, 'media/i'])
+    expect(Redacted.isRedacted(friend.token)).toBe(true)
+    expect(JSON.stringify(friend.token)).not.toContain(Redacted.value(friend.token))
     const raw = JSON.stringify(friend.view)
     for (const text of [
       'Sol',
@@ -162,7 +165,7 @@ it.effect(
       'account/a',
       'hidden',
       '0'.repeat(64),
-      friend.token
+      Redacted.value(friend.token)
     ]) {
       expect(raw).not.toContain(text)
     }
@@ -418,6 +421,7 @@ it.effect(
       'Bearer token',
       'see C:\\private',
       `vbf_${'a'.repeat(72)}`,
+      `Label VBF_${'a-b-c-'.repeat(12)} end`,
       'a'.repeat(64)
     ]) {
       yield* db.exec("UPDATE party SET name=? WHERE id='p'", value)

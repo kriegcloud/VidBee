@@ -70,8 +70,8 @@ observations and suggestions without moving any accounts or fetching media.
 | Discord | A public Discord application ID with the loopback redirect shown in the window. A configured `VIDBEE_DISCORD_CLIENT_ID` also works. | The system browser handles sign-in. The app reads the profile and declared connections once. Discord supplies no friends list here. |
 | GitHub | One login | The app reads the public profile and its declared social links. |
 | Saved page | Original page URL and local HTML | The app reads explicit `rel=me` and h-card links offline. |
-| Maigret | One handle and one or more listed sites | Each chosen site gets one request with an eight-second timeout and a 512 KiB response limit. |
-| socid-extractor | Original profile URL and a saved response | The parser works offline. For GitHub, use the saved user API JSON. |
+| Maigret | One handle and your choice of GitHub, Pinterest, TikTok or VSCO | Each chosen site gets one request with an eight-second timeout and a 512 KiB response limit. |
+| socid-extractor | Original profile URL and a saved response from GitHub, Pinterest, TikTok or Instagram | The parser works offline. For GitHub, use the saved user API JSON. Unsupported sites are identified before the file picker opens. |
 
 The last two checks use the optional Python readers. To cancel a running
 check, open **Sources → View batch** on the Party that started it and choose

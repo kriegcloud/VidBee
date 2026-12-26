@@ -6,6 +6,7 @@ import {
   McpError
 } from '@modelcontextprotocol/sdk/types.js'
 import * as Effect from 'effect/Effect'
+import * as Redacted from 'effect/Redacted'
 import { z } from 'zod'
 import {
   isFriendToken,
@@ -137,11 +138,12 @@ export async function friendClient(authorization: string | undefined): Promise<n
   if (!isFriendToken(token)) {
     return
   }
+  const credential = Redacted.make(token)
   try {
     return await run(
       withPartyHost((host) =>
         host.friendRead((app) =>
-          app.connections.identify(token).pipe(Effect.map((found) => found.client))
+          app.connections.identify(credential).pipe(Effect.map((found) => found.client))
         )
       ),
       AbortSignal.timeout(4000)
@@ -151,10 +153,10 @@ export async function friendClient(authorization: string | undefined): Promise<n
   }
 }
 
-export const readFriend = (authorization: string, client: number, signal: AbortSignal) =>
-  run(
-    withPartyHost((host) =>
-      host.friendRead((app) => app.connections.friend(authorization.slice(7), client))
-    ),
+export const readFriend = (authorization: string, client: number, signal: AbortSignal) => {
+  const credential = Redacted.make(authorization.slice(7))
+  return run(
+    withPartyHost((host) => host.friendRead((app) => app.connections.friend(credential, client))),
     signal
   )
+}

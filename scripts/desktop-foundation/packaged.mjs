@@ -235,14 +235,22 @@ if (args.includes('--worker')) {
     })()`)
     assert(!controls.exceptionDetails, JSON.stringify(controls.exceptionDetails))
     observations.controls = controls.result.value
+    assert.equal(observations.controls.after, String(observations.controls.settings.oneClickDownload))
     const reload = await cdp.evaluate('location.reload(); true')
     assert(!reload.exceptionDetails)
     await delay(1500)
+    // Switches first render with defaults. Wait for this control to reflect the saved
+    // setting, then compare both the actual DOM state and the complete settings again.
     const reloaded = await cdp.evaluate(`(async () => {
       const until = Date.now()+10000
-      while (!document.querySelector('[role="switch"]')) { if(Date.now()>until)throw Error('reload deadline');await new Promise(r=>setTimeout(r,50)) }
-      const target = [...document.querySelectorAll('[role="switch"]')].find(node=>node.closest('[data-slot="item"]')?.innerText.includes('One-Click Download'))
-      return { checked: target.getAttribute('aria-checked'), settings: await window.electron.ipcRenderer.invoke('settings.getAll') }
+      const saved = ${JSON.stringify(observations.controls.after)}
+      while (Date.now() < until) {
+        const target = [...document.querySelectorAll('[role="switch"]')].find(node=>node.closest('[data-slot="item"]')?.innerText.includes('One-Click Download'))
+        const checked = target?.getAttribute('aria-checked')
+        if (checked === saved) return { checked, settings: await window.electron.ipcRenderer.invoke('settings.getAll') }
+        await new Promise(r=>setTimeout(r,50))
+      }
+      throw Error('One-Click Download did not reflect the saved setting after reload')
     })()`)
     assert(!reloaded.exceptionDetails, JSON.stringify(reloaded.exceptionDetails))
     observations.reloaded = reloaded.result.value

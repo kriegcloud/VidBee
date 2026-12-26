@@ -317,6 +317,61 @@ it.live(
 )
 
 it.live(
+  'refuses unsupported sites before selecting a file or fetching a handle',
+  Effect.fnUntraced(function* () {
+    const { driver, calls } = setup([], { sidecar: { ready: () => true, parse: never } })
+    const url = 'https://vsco.co/rei/gallery'
+    expect(parsePartyProfile(url)?.site).toBe('vsco')
+    expect((yield* driver.tools).sites).toEqual(['github', 'pinterest', 'tiktok', 'vsco'])
+    const unsupported = { status: 'unsupported', requests: 0, bytes: 0, observations: [] }
+    expect(yield* driver.read(job('socid', { url }), 'socid')).toEqual(unsupported)
+    expect(
+      yield* driver.read(job('maigret', { handle: 'rei', sites: ['github'] }), 'instagram')
+    ).toEqual(unsupported)
+    expect(calls).toHaveLength(0)
+  })
+)
+
+it.live(
+  'sends only saved responses to the four supported socid-extractor sites without fetching them',
+  Effect.fnUntraced(function* () {
+    const dir = mkdtempSync(join(tmpdir(), 'party-saved-response-'))
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => rmSync(dir, { recursive: true, force: true }))
+    )
+    const file = join(dir, 'page.json')
+    const body = '{"username":"rei"}'
+    writeFileSync(file, body)
+    const parsed = []
+    const { driver, calls } = setup([], {
+      sidecar: {
+        ready: () => true,
+        parse: async (input) => {
+          parsed.push(input)
+          return { status: 'complete', handle: 'rei', native: '951' }
+        }
+      }
+    })
+    for (const [site, url] of [
+      ['github', 'https://github.com/rei'],
+      ['pinterest', 'https://www.pinterest.com/rei/'],
+      ['tiktok', 'https://www.tiktok.com/@rei'],
+      ['instagram', 'https://www.instagram.com/rei/']
+    ]) {
+      const result = yield* driver.read(job('socid', { file, url }), 'socid')
+      expect(result).toMatchObject({
+        status: 'complete',
+        requests: 0,
+        observations: [{ namespace: site, native: '951' }]
+      })
+      expect(parsed.at(-1)).toMatchObject({ tool: 'socid', site, body, handle: 'rei' })
+    }
+    expect(parsed).toHaveLength(4)
+    expect(calls).toHaveLength(0)
+  })
+)
+
+it.live(
   'bounds a handle check to one site and rejects a mismatched result',
   Effect.fnUntraced(function* () {
     const inputs = []

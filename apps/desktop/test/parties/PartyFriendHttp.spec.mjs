@@ -7,6 +7,7 @@ import { PassThrough } from 'node:stream'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { vi } from 'vitest'
+import { makeFriendPort } from '../../src/main/lib/legacy/PartyFriend.driver.js'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import {
   startPartyHost,
@@ -76,14 +77,15 @@ it.live(
         verify: () => Effect.never,
         close: Effect.void
       },
-      friend: {
-        generation: friendMcpGeneration,
-        copy: (token) =>
-          Effect.sync(() => {
-            config = JSON.parse(friendMcpConfiguration(token)).mcpServers['vidbeep-friend']
-          }),
-        thumbnail: () => Effect.die('No file selected')
-      }
+      friend: makeFriendPort(
+        async () => {
+          throw new Error('No file selected')
+        },
+        (token) => {
+          config = JSON.parse(friendMcpConfiguration(token)).mcpServers['vidbeep-friend']
+        },
+        friendMcpGeneration
+      )
     })
     yield* Effect.promise(() => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)))
     publishMcpEndpoint('127.0.0.1', server.address().port)

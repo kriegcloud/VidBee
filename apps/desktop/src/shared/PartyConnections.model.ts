@@ -3,6 +3,8 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
 
 const $I = $DesktopId.create("shared/PartyConnections.model");
+const embeddedToken = /vbf_[0-9a-f-]{72}/i;
+const exactToken = new RegExp(`^${embeddedToken.source}$`);
 
 /**
  * Check a friend token's format before looking up its live selection. Only
@@ -17,8 +19,23 @@ const $I = $DesktopId.create("shared/PartyConnections.model");
  * @category predicates
  * @since 0.0.0
  */
-export const isFriendToken = (token: string): boolean => /^vbf_[0-9a-f-]{72}$/.test(token);
+export const isFriendToken = (token: string): boolean => exactToken.test(token);
 
+/**
+ * Detect a credential in a longer label even after a case change.
+ *
+ * **Example** (Check a candidate label before sharing)
+ * ```ts
+ * import { containsFriendToken } from "./PartyConnections.model.js"
+ * export const privateLabel = containsFriendToken("Studio")
+ * ```
+ *
+ * @category predicates
+ * @since 0.0.0
+ */
+export const containsFriendToken = (text: string): boolean => embeddedToken.test(text);
+
+// A graph key can prefix a 160-character library ID with its record kind, such as "account/".
 const Id = S.NonEmptyString.check(S.isMaxLength(256)).pipe(
   $I.annoteSchema("Id", { description: "An owner or selected record identifier, cursor or preview token." })
 );

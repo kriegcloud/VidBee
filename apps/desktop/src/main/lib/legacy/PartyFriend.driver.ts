@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 import * as Effect from 'effect/Effect'
+import * as Redacted from 'effect/Redacted'
 import * as Semaphore from 'effect/Semaphore'
 import { PartyFailure } from '../../../shared/Parties.model'
 import type { FriendPort } from '../parties/PartyConnections'
@@ -34,7 +35,7 @@ export const makeFriendPort = (
   generation: () => number
 ): FriendPort => ({
   generation,
-  copy: (token) => Effect.try({ try: () => copy(token), catch: failed }),
+  copy: (token) => Effect.try({ try: () => copy(Redacted.value(token)), catch: failed }),
   thumbnail: (file) =>
     gate.withPermit(
       Effect.tryPromise({

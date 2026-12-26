@@ -339,6 +339,46 @@ other ten cases. The note says that no yt-dlp command was recorded.
 The unchanged comparator then passed 18 initial and three restart cases
 on the feature build. No speech data, normalizer or runtime task code changed.
 
+## Final review and verification
+
+The independent review of `c97c886b` cleared both remaining integrity
+findings. In a disposable packaged library, all nine decisions referred
+to evidence from the recorded run for the right Party and candidate. The
+unselected contact email was absent. The architecture and sharing reviews
+reported no required findings. No issue required a waiver.
+
+Two focused checks reproduced issues behind the architecture suggestions.
+The clipboard port received a plain string, and the saved-response driver
+could ask for a VSCO file even though the Python reader cannot use it.
+The [friend service](../../../apps/desktop/src/main/lib/parties/PartyConnections.ts)
+now keeps credentials redacted through the service and port. Validation
+and the filter for embedded credentials use the same pattern. Graph keys
+allow room for a record prefix in addition to the library ID.
+The [endpoint test](../../../apps/desktop/test/parties/PartyFriendHttp.spec.mjs)
+uses the actual clipboard adapter with a private destination. The
+[acquisition tests](../../../apps/desktop/test/parties/PartyAcquisition.spec.mjs)
+check both readers' site lists and the four allowed offline inputs.
+Maigret's site choices come from the job schema. Unsupported saved sites
+return before a file is opened. All 315 tests across the eight affected
+files passed.
+
+The packaged settings observer once read the default switch before the
+returning profile's saved setting appeared. The complete settings before
+and after reload agreed, and the disposable configuration held the new
+value. The [observer](../../../scripts/desktop-foundation/packaged.mjs)
+now checks the saved value before reloading, waits for the specific switch
+within the same deadline and compares the full settings again. The
+returning profile produced byte-identical observations with the packages
+from `eb3348a8` and `c97c886b`. The recorded expectations did not change.
+
+Five legacy browser tests require Chromium 157. The host's Chromium 159
+skips them. With Chromium 157 the host and bundled FFmpeg both rejected
+the recorder's input option `thread_queue_size` on main and the feature.
+The two recording cases and three page cases passed with signature-checked
+Chromium 157 and FFmpeg 9.0.2 in an isolated filesystem and network
+namespace. This checks the historical recordings. The installed FFmpeg
+and the browser capture code are unchanged.
+
 ## Proof boundary
 
 Use the package's own parser files with the developer environment absent.

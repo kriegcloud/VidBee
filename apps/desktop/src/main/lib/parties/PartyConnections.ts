@@ -22,7 +22,7 @@ import type { Store } from "./PartyStore.js";
  * @since 0.0.0
  */
 export interface FriendPort {
-  readonly copy: (token: string) => Effect.Effect<void, PartyFailure>;
+  readonly copy: (token: Redacted.Redacted<string>) => Effect.Effect<void, PartyFailure>;
   readonly generation: () => number;
   readonly thumbnail: (file: {
     readonly path: string;
@@ -128,7 +128,8 @@ type Preview = {
 };
 const selection = "SELECT client,id,party_id partyId,name,version,records FROM friend_selection";
 const clean = (value: string) =>
-  !/(?:file:|(?:^|[\s"'(=,:[])\/[^/]|[A-Z]:[\\/](?!\/)|[\\]{2}|https?:\/\/[^/\s]+@|https?:\/\/\S*[?#]|(?:password|api[_-]?key|token|secret|authorization)\s*[:=]|bearer\s+|vbf_[0-9a-f-]{72}|[a-f0-9]{64})/i.test(
+  !C.containsFriendToken(value) &&
+  !/(?:file:|(?:^|[\s"'(=,:[])\/[^/]|[A-Z]:[\\/](?!\/)|[\\]{2}|https?:\/\/[^/\s]+@|https?:\/\/\S*[?#]|(?:password|api[_-]?key|token|secret|authorization)\s*[:=]|bearer\s+|[a-f0-9]{64})/i.test(
     value
   );
 const publicRow = (row: C.Connection) =>
@@ -384,7 +385,7 @@ export const makeConnections = ({
     const token = Redacted.make(`vbf_${key()}${key()}`);
     const hash = yield* db.digest(Redacted.value(token));
     const generation = port.generation();
-    yield* port.copy(Redacted.value(token));
+    yield* port.copy(token);
     yield* check(input);
     if (port.generation() !== generation) return yield* fail("changed");
     MutableHashMap.set(live, row.id, { hash, generation });
@@ -401,9 +402,9 @@ export const makeConnections = ({
     MutableHashMap.remove(live, input.id);
     return result;
   });
-  const identify = Effect.fnUntraced(function* (token: string) {
-    if (!C.isFriendToken(token)) return yield* fail("missing");
-    const digest = yield* db.digest(token);
+  const identify = Effect.fnUntraced(function* (token: Redacted.Redacted<string>) {
+    if (!token.pipe(Redacted.value, C.isFriendToken)) return yield* fail("missing");
+    const digest = yield* db.digest(Redacted.value(token));
     for (const [id, current] of live) {
       if (current.hash === digest && current.generation === port?.generation()) {
         const row = yield* db.one(saved, `${selection} WHERE id=?`, id);
@@ -412,7 +413,7 @@ export const makeConnections = ({
     }
     return yield* fail("missing");
   });
-  const friend = Effect.fnUntraced(function* (token: string, client: number) {
+  const friend = Effect.fnUntraced(function* (token: Redacted.Redacted<string>, client: number) {
     const found = yield* identify(token);
     if (found.client !== client) return yield* fail("missing");
     const { row } = found;

@@ -94,6 +94,21 @@ const jobSource = LiteralKit(["discord", "github", "maigret", "socid", "profile"
 const jobSite = LiteralKit(["github", "pinterest", "tiktok", "vsco"]).pipe(
   $I.annoteSchema("jobSite", { description: "A site supported by the pinned handle checker." })
 );
+
+/**
+ * Sites offered by Maigret in the request schema and the desktop picker.
+ *
+ * **Example** (Read the supported sites)
+ * ```ts
+ * import { maigretSites } from "./PartyDiscovery.model.js"
+ * export const numberOfSites = maigretSites.length
+ * ```
+ *
+ * @category constants
+ * @since 0.0.0
+ */
+export const maigretSites = jobSite.literals;
+
 const party = { partyId: Id };
 const paging = {
   ...party,

@@ -4,6 +4,7 @@ import { PartyFailure, type Request } from '../../../shared/Parties.model'
 import {
   DiscoveryPage,
   discordClientIdPattern,
+  maigretSites,
   discoveryResponseByteLimit as maxBytes,
   type Observation
 } from '../../../shared/PartyDiscovery.model'
@@ -30,7 +31,8 @@ interface Options {
   declarations?: typeof readDeclarations
 }
 
-const sites = ['github', 'pinterest', 'tiktok', 'vsco'] as const
+// Match the saved-response schemes in party-sidecars/worker.py before asking for a file.
+const socidSites = ['github', 'pinterest', 'tiktok', 'instagram'] as const
 const versions = {
   github: 'github-rest/1',
   discord: 'discord-v10/1',
@@ -308,10 +310,8 @@ async function acquire(
       const account = remote
         ? profileForAccount({ site, account: input.handle ?? '' })
         : parsePartyProfile(input.url ?? '')
-      if (
-        source !== 'profile' &&
-        !(account && ['github', 'pinterest', 'tiktok', 'vsco', 'instagram'].includes(account.site))
-      ) {
+      const supported: readonly string[] = remote ? maigretSites : socidSites
+      if (source !== 'profile' && !(account && supported.includes(account.site))) {
         return result('unsupported')
       }
       let body = ''
@@ -385,7 +385,7 @@ export function makeAcquisition(options: Options): NonNullable<PartyDesktop['dis
     tools: Effect.sync(() => ({
       discord: discordClientIdPattern.test(options.clientId ?? ''),
       sidecars: options.sidecar.ready(),
-      sites
+      sites: maigretSites
     })),
     version: (source) => versions[source],
     read: (input, site) =>
