@@ -41,7 +41,10 @@ const bundledWorkspacePackages = [
   '@earendil-works/pi-agent-core',
   '@earendil-works/pi-telemetry',
   'zod',
-  'effect'
+  'effect',
+  // These import Effect. Left outside, they load a second copy of it from node_modules.
+  '@effect/opentelemetry',
+  'drizzle-orm'
 ]
 const nativeRuntimeExternals = [
   'electron',
@@ -205,6 +208,26 @@ export default defineConfig(({ mode }) => {
             )
             if (!(entry && main)) {
               throw new Error('main process bundle must emit index.js and main.js')
+            }
+            const loadedAtStart = new Set<string>()
+            const pending = ['index.js']
+            while (pending.length) {
+              const file = pending.pop()
+              if (!file || loadedAtStart.has(file)) {
+                continue
+              }
+              loadedAtStart.add(file)
+              const chunk = bundle[file]
+              if (chunk?.type === 'chunk') {
+                pending.push(...chunk.imports)
+              }
+            }
+            // One Effect copy, and no tracing SDK while tracing is off.
+            const unwanted = [...loadedAtStart].find((file) =>
+              /^(?:effect|drizzle-orm|@effect\/[^/]+|@opentelemetry\/[^/]+)(?:\/|$)/.test(file)
+            )
+            if (unwanted) {
+              throw new Error(`main process must not load ${unwanted} from node_modules at start`)
             }
             const mainCode = 'code' in main ? main.code : ''
             if (
