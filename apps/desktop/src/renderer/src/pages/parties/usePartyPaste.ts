@@ -34,20 +34,22 @@ const takesText = (target: EventTarget | null): boolean =>
 const inFlight = MutableHashSet.empty<string>()
 const flightKey = (partyId: string, url: string) => JSON.stringify([partyId, url])
 
-/** Messages about links that could not be added, until the same links are pasted again. */
+/** Messages about links that could not be added, with those that no later paste has settled. */
 let warnings: readonly {
   readonly id: number | string
   readonly partyId: string
   readonly urls: readonly string[]
 }[] = []
 
-/** A new answer for the same links takes the place of what an earlier paste said about them. */
+/** A new answer for a link replaces the earlier one. A message goes with the last of its links. */
 const settleWarnings = (partyId: string, urls: readonly string[]) => {
-  const settled = warnings.filter(
-    (warning) => warning.partyId === partyId && warning.urls.every((url) => urls.includes(url))
+  const answered = warnings.map((warning) =>
+    warning.partyId === partyId
+      ? { ...warning, urls: warning.urls.filter((url) => !urls.includes(url)) }
+      : warning
   )
-  warnings = warnings.filter((warning) => !settled.includes(warning))
-  for (const { id } of settled) {
+  warnings = answered.filter((warning) => warning.urls.length > 0)
+  for (const { id } of answered.filter((warning) => warning.urls.length === 0)) {
     toast.dismiss(id)
   }
 }

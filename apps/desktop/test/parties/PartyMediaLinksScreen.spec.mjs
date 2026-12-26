@@ -517,24 +517,39 @@ it.live('gives the reason of a failed download, or says that the reasons differ'
   })
 )
 
-it.live('takes back what an earlier paste said about the same links', () =>
-  screen(createElement(Page), async () => {
-    const answer = fixture.client['Parties.AddLinks']
-    fixture.toast.error.mockReturnValueOnce('first').mockReturnValueOnce('second')
-    answer.mockRejectedValueOnce({ code: 'unavailable' })
-    paste(`${talk}\n${post}`)
-    await wait(() => expect(fixture.toast.error).toHaveBeenCalledTimes(1))
-    // One of the two links says nothing about the other.
-    answer.mockRejectedValueOnce({ code: 'unavailable' })
-    paste(post)
-    await wait(() => expect(fixture.toast.error).toHaveBeenCalledTimes(2))
-    expect(fixture.toast.dismiss).not.toHaveBeenCalled()
-    answer.mockResolvedValueOnce(added(['one', 'two']))
-    paste(`${talk}\n${post}`)
-    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
-    expect(fixture.toast.dismiss.mock.calls).toEqual([['first'], ['second']])
-  })
-)
+for (const [retry, gone] of [
+  [[`${talk}\n${post}`], ['first', 'second']],
+  [
+    [post, talk],
+    ['second', 'first']
+  ],
+  [
+    [talk, post],
+    ['first', 'second']
+  ]
+]) {
+  it.live(`takes back what an earlier paste said about the same links (${retry.join(', ')})`, () =>
+    screen(createElement(Page), async () => {
+      const answer = fixture.client['Parties.AddLinks']
+      fixture.toast.error.mockReturnValueOnce('first').mockReturnValueOnce('second')
+      answer.mockRejectedValueOnce({ code: 'unavailable' })
+      paste(`${talk}\n${post}`)
+      await wait(() => expect(fixture.toast.error).toHaveBeenCalledTimes(1))
+      // One of the two links says nothing about the other.
+      answer.mockRejectedValueOnce({ code: 'unavailable' })
+      paste(post)
+      await wait(() => expect(fixture.toast.error).toHaveBeenCalledTimes(2))
+      expect(fixture.toast.dismiss).not.toHaveBeenCalled()
+      for (const [index, links] of retry.entries()) {
+        answer.mockResolvedValueOnce(added([`file-${index}`]))
+        paste(links)
+        await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(index + 1))
+        expect(fixture.toast.dismiss).toHaveBeenCalledTimes(retry.length === 1 ? 2 : index + 1)
+      }
+      expect(fixture.toast.dismiss.mock.calls).toEqual(gone.map((id) => [id]))
+    })
+  )
+}
 
 for (const end of ['onAutoClose', 'onDismiss']) {
   it.live(`follows the downloads of a paste only until its message is gone (${end})`, () =>
