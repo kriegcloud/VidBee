@@ -38,6 +38,8 @@ import type {
   Portrait,
   Request,
   Status,
+  TilePicture,
+  TileRequest,
 } from "../../../shared/Parties.model.js";
 import type { FaceCommand } from "../../../shared/PartyFaces.model.js";
 import type { FolderResult, PartyFolders } from "../../../shared/PartyFolders.model.js";
@@ -162,6 +164,8 @@ export interface PartyDesktop {
     paths: ReadonlyArray<{ readonly path: string; readonly stamp: string | null }>
   ) => Effect.Effect<boolean, PartyFailure>;
   readonly storage: StorageOwner;
+  /** Find or make a smaller copy of a saved picture. */
+  readonly tilePicture?: (input: TileRequest) => Effect.Effect<TilePicture, PartyFailure>;
   readonly userData: string;
 }
 
@@ -1033,6 +1037,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       read((app) =>
         desktop.faces === undefined ? fail("unavailable") : faceMedia(app.db, id, desktop.faces, files.inspect)
       ),
+    // It reads only the picture itself, so it does not wait for the library.
+    tilePicture: (input: TileRequest) => desktop.tilePicture?.(input) ?? fail("unavailable"),
     scanHealth,
     previewRecovery: (input: Request<"PreviewRecovery">, clientId: number) =>
       read((app) => healthRecovery.preview(app, input, clientId)),

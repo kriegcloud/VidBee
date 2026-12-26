@@ -1124,6 +1124,18 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/local-poster-tiles.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/local-poster-limit.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/local-speech-catalog.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -7509,6 +7521,12 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyUI.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyPicture.tsx",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["web"]
