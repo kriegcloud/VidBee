@@ -29997,6 +29997,13 @@
       "executable": true
     },
     {
+      "file": "scripts/desktop-foundation/renderer-entry.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable new-path packaged foundation probes under the existing owned isolation and build-admission harness.",
+      "executable": true
+    },
+    {
       "file": "scripts/desktop-foundation/packaged.expected.json",
       "package": "vidbee-workspace",
       "classification": "data",

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import fs from 'node:fs/promises'
-import * as asar from '@electron/asar'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mainInspector, captureFoundationMain } from './inspector.mjs'
+import { rendererEntry } from './renderer-entry.mjs'
 
 /** Acquires the real document clients from an admitted renderer without adding a production debug global.
  * **Example** (Read preferences after a process restart)
@@ -20,14 +20,11 @@ import { mainInspector, captureFoundationMain } from './inspector.mjs'
  */
 export async function captureRendererFoundation(owned,cdp,command) {
  const view=async expression=>{const result=await cdp.evaluate(expression);assert(!result.exceptionDetails,JSON.stringify(result.exceptionDetails));return result.result.value}
- const archive=path.join(owned.build,'resources/app.asar')
- const entry=asar.listPackage(archive).find(file=>file.includes('/renderer/assets/index-')&&file.endsWith('.js')&&asar.extractFile(archive,file.slice(1)).toString().includes('(0, import_client.createRoot)(rootElement)'))
+ const entry=rendererEntry(path.join(owned.build,'resources/app.asar'))
  assert(entry,'Services adapter needs the renderer root binding')
- const code=asar.extractFile(archive,entry.slice(1)).toString()
- const line=code.slice(0,code.indexOf('(0, import_client.createRoot)(rootElement)')).split('\n').length-1
  await (async()=>{
   await command('Debugger.enable')
-  const breakpoint=await command('Debugger.setBreakpointByUrl',{url:'vidbee://renderer/assets/'+path.basename(entry),lineNumber:line})
+  const breakpoint=await command('Debugger.setBreakpointByUrl',entry.breakpoint)
   const paused=command('$paused')
   await view('location.reload();true')
   const frame=await Promise.race([paused,delay(10000).then(()=>{throw Error('Services renderer capture deadline')})])

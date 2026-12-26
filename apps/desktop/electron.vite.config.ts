@@ -1,6 +1,8 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
@@ -71,6 +73,30 @@ const shouldExternalizeNativeRuntime = (id: string): boolean =>
   nativeRuntimeExternals.some((name) => id === name || id.startsWith(`${name}/`)) ||
   id.startsWith('electron/') ||
   id.startsWith('sherpa-onnx-')
+
+/** Names that scripts/desktop-foundation/renderer-entry.mjs reads in the compiled renderer. */
+const rendererHarnessNames = [
+  'APP_ICON_SHOW_HOME_CHANNEL',
+  'encodeDesktopLog',
+  'foundationClients',
+  'foundationEvents',
+  'getDesktopDocument',
+  'import_client',
+  'makeDesktopDocument'
+]
+
+/** Names the folder that keeps the source maps of one build. */
+const buildCommit = (): string => {
+  try {
+    return execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], {
+      cwd: import.meta.dirname,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim()
+  } catch {
+    return 'unknown'
+  }
+}
 
 export default defineConfig(({ mode }) => {
   const define: Record<string, string> = {}
@@ -287,7 +313,19 @@ export default defineConfig(({ mode }) => {
       base: './',
       define,
       build: {
-        sourcemap: true
+        sourcemap: true,
+        minify: 'oxc',
+        cssMinify: false,
+        rollupOptions: {
+          output: {
+            keepNames: true,
+            minify: {
+              compress: true,
+              mangle: { reserved: rendererHarnessNames }
+            },
+            comments: { legal: true }
+          }
+        }
       },
       legacy: {
         inconsistentCjsInterop: true
@@ -407,6 +445,24 @@ export default defineConfig(({ mode }) => {
               ),
               { flag: 'wx' }
             )
+          }
+        },
+        {
+          // Packaging deletes the maps under out/. Logged stacks of the minified
+          // renderer need them, so a copy stays beside the packages.
+          name: 'archive-renderer-maps',
+          apply: 'build',
+          writeBundle(_options, bundle) {
+            const directory = join(import.meta.dirname, 'dist/renderer-maps', buildCommit())
+            mkdirSync(directory, { recursive: true })
+            for (const item of Object.values(bundle)) {
+              if (item.type === 'asset' && item.fileName.endsWith('.js.map')) {
+                writeFileSync(
+                  join(directory, `${basename(item.fileName)}.gz`),
+                  gzipSync(item.source)
+                )
+              }
+            }
           }
         },
         {
