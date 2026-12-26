@@ -1,4 +1,5 @@
 import { Input } from '@renderer/components/ui/input'
+import { beforeDocumentCloses } from '@renderer/legacy/document'
 import { type ComponentProps, useCallback, useEffect, useId, useRef, useState } from 'react'
 
 interface DraftInputProps
@@ -79,7 +80,14 @@ export function DraftInput({
       }
     }
   }, [commit, onRefused])
-  useEffect(() => () => leave.current(), [])
+  useEffect(() => {
+    // Neither a blur nor an unmount happens when the window itself closes.
+    const stay = beforeDocumentCloses(() => leave.current())
+    return () => {
+      stay()
+      leave.current()
+    }
+  }, [])
 
   const describedBy = [props['aria-describedby'], error === null ? undefined : errorId]
     .filter(Boolean)

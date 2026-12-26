@@ -17,6 +17,7 @@ import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'jso
 const main = vi.hoisted(() => ({
   settings: {},
   saves: [],
+  farewells: [],
   answer: null,
   tab: 'advanced',
   navigate: () => undefined,
@@ -52,6 +53,12 @@ vi.mock('../../src/renderer/src/lib/transcript-routes.js', () => ({
   })
 }))
 vi.mock('../../src/renderer/src/legacy/document.js', () => ({
+  beforeDocumentCloses: (farewell) => {
+    main.farewells.push(farewell)
+    return () => {
+      main.farewells = main.farewells.filter((other) => other !== farewell)
+    }
+  },
   getDesktopDocument: () => ({
     atoms: main.atoms,
     registry: main.registry,
@@ -295,6 +302,18 @@ describe('proxy field', () => {
       .find((tab) => tab.textContent === en.settings.general)
       .click()
     await until(() => expect(main.saves).toEqual([['proxy', 'socks4://host:1']]))
+  })
+
+  it('saves text that is still being edited when the window closes', async () => {
+    await show('advanced')
+    type(field(en.settings.proxy), 'http://host:1')
+    for (const farewell of main.farewells) {
+      farewell()
+    }
+    await until(() => expect(main.saves).toEqual([['proxy', 'http://host:1']]))
+    screen.close()
+    expect(main.farewells).toEqual([])
+    expect(main.saves).toHaveLength(1)
   })
 
   it('keeps the text and shows an error when the save fails', async () => {

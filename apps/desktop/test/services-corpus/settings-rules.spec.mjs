@@ -22,6 +22,14 @@ import {
 import { errorDetail } from '../../src/renderer/src/lib/error-detail.js'
 import { completeProxyAddress, isProxyAddress } from '../../src/shared/proxy-address.js'
 
+const closing = vi.hoisted(() => [])
+vi.mock('../../src/renderer/src/runtime/DesktopAtomRuntime.entry.js', () => ({
+  makeDesktopDocument: () => ({ close: () => closing.push('connection') })
+}))
+vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
+  bindPartyDocument: () => () => closing.push('party')
+}))
+
 const catalog = {
   allowDisableThinking: false,
   contextWindow: 200_000,
@@ -68,6 +76,20 @@ it('reads a bare host and port as an HTTP proxy, and changes no other text', () 
     expect(completeProxyAddress(value)).toBe(value)
   }
   expect(isProxyAddress(completeProxyAddress('host:99999'))).toBe(false)
+})
+
+it('lets the page finish its work before the connection to the main process ends', async () => {
+  window.electron = { ipcRenderer: { send: () => undefined } }
+  const { beforeDocumentCloses, getDesktopDocument } = await import(
+    '../../src/renderer/src/legacy/document.js'
+  )
+  getDesktopDocument()
+  const withdraw = beforeDocumentCloses(() => closing.push('gone'))
+  beforeDocumentCloses(() => closing.push('draft'))
+  withdraw()
+  window.dispatchEvent(new Event('beforeunload'))
+  window.dispatchEvent(new Event('beforeunload'))
+  expect(closing).toEqual(['draft', 'party', 'connection'])
 })
 
 it('removes the transport prefix from technical error text', () => {
