@@ -3,7 +3,15 @@ import assert from 'node:assert/strict'
 // Exercise the installed worker via the renderer, using only the isolated synthetic fixture.
 export async function faceJourney(u, observer, owned, { readDb, until, createParty, party, rail, locale, variant, long }) {
   const selector = key => `[data-testid="faces-${key}"]`
-  const click = key => u.click(null, { selector: selector(key) })
+  const click = async key => {
+    if (key === 'scan') {
+      await until('recognition enabled', () => u.view('!!document.querySelector("[data-testid=faces-scan]")'))
+      if (await u.count(null, '.party-face-settings:not([open])')) {
+        await u.click(null, { selector: '.party-face-settings summary' })
+      }
+    }
+    await u.click(null, { selector: selector(key) })
+  }
   const count = table => readDb(owned, 'parties.db', db => db.prepare(`SELECT count(*) n FROM ${table}`).get().n)
   // A running scan never moves the faces on screen. Ask for the new ones, as a person does.
   const refresh = (name, done) => until(name, async () => {
@@ -175,6 +183,7 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
     await click('delete-confirm')
     await until('cleared index', () => count('face_job') === 0)
     assert.equal(count('face_sample'), 0)
+    assert.equal(count('face_ignore'), 0)
     assert.equal(count('appearance'), confirmed)
   }
   observer.check(await observer.read())
