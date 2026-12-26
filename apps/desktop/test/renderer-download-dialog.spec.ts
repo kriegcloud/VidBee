@@ -122,6 +122,42 @@ it("a batch keeps only the links that did not start", async () => {
   );
 }, 180_000);
 
+it("a link that arrives while another one starts is started after it, and none starts twice", async () => {
+  const pin = "https://www.pinterest.com/pin/12345/";
+  const waiting: Array<(started: boolean) => void> = [];
+  const trace = await mountDialog(
+    { "download.startDownload": () => new Promise<boolean>((resolve) => waiting.push(resolve)) },
+    { oneClickDownload: true },
+    async (document) => {
+      const paste = (text: string) =>
+        settle(() => {
+          const event = new Event("paste", { bubbles: true });
+          const getData = (kind: string) => (kind === "text/plain" ? text : "");
+          Object.defineProperty(event, "clipboardData", { value: { files: [], getData } });
+          document.dispatchEvent(event);
+        });
+      await openPopover(document);
+      await type(addressField(document), video);
+      await settle(() => button(document, "download.fetch").click());
+      await paste(pin);
+      await paste(video);
+      assert.equal(waiting.length, 1, "one link at a time");
+      await settle(() => waiting[0]?.(true));
+      assert.equal(waiting.length, 2);
+      assert.equal(popoverOpen(document), true);
+      await settle(() => waiting[1]?.(true));
+      assert.equal(waiting.length, 2);
+      assert.equal(popoverOpen(document), false);
+      await openPopover(document);
+      assert.equal(addressField(document).value, "");
+    }
+  );
+  const started = events(trace, "ipc-call").flatMap((call) =>
+    Array.isArray(call) && call[1] === "startDownload" ? [Reflect.get(call[2][1], "url")] : []
+  );
+  assert.deepEqual(started, [video, pin]);
+}, 180_000);
+
 it("an address that is not a link gets a text about the address", async () => {
   await mountDialog({}, {}, async (document) => {
     await type(addressField(document), "not a link");

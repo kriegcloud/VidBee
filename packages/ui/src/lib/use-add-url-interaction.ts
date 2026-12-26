@@ -93,7 +93,8 @@ export const useAddUrlInteraction = ({
   const [addUrlPopoverOpen, setAddUrlPopoverOpen] = useState(false)
   const [addUrlValue, setAddUrlValue] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const submittingRef = useRef(false)
+  /** The links of the running submission, or null while none runs. */
+  const submittingRef = useRef<string[] | null>(null)
 
   const trimmedAddUrlValue = addUrlValue.trim()
   const hasAddUrlValue = trimmedAddUrlValue.length > 0
@@ -135,30 +136,34 @@ export const useAddUrlInteraction = ({
 
   /**
    * Submit the links one by one. Accepted tasks fly from the open popover, which stays open with
-   * the links that did not start.
+   * the links that did not start. Links that arrive meanwhile, as from a paste, wait their turn.
    */
   const submitOneClickUrls = useCallback(
     async (urls: string[]) => {
-      if (submittingRef.current) {
+      const running = submittingRef.current
+      if (running) {
+        running.push(...urls.filter((nextUrl) => !running.includes(nextUrl)))
         return
       }
-      submittingRef.current = true
+      const links = [...urls]
+      submittingRef.current = links
       setIsSubmitting(true)
       const notStarted: string[] = []
       try {
-        for (const nextUrl of urls) {
+        // The loop also reaches the links that are added while it runs.
+        for (const nextUrl of links) {
           if ((await onOneClickDownload(nextUrl)) === false) {
             notStarted.push(nextUrl)
           }
         }
-        if (urls.length > 1 || notStarted.length > 0) {
+        if (links.length > 1 || notStarted.length > 0) {
           setAddUrlValue(notStarted.join('\n'))
         }
       } finally {
         if (notStarted.length === 0) {
           setAddUrlPopoverOpen(false)
         }
-        submittingRef.current = false
+        submittingRef.current = null
         setIsSubmitting(false)
       }
     },
