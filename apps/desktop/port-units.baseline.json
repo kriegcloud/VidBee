@@ -50,6 +50,24 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyFaces.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyFaceDialogs.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyFaces.model.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyDownloads.tsx",
       "partition": "legacy",
       "capability": "parties",
@@ -7304,6 +7322,12 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/parties/PartyFaces.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/parties/PartyHealthScan.ts",
       "partition": "strict",
       "capability": "parties",
@@ -7544,6 +7568,12 @@
       "environments": ["node", "web", "test"]
     },
     {
+      "file": "apps/desktop/src/shared/PartyFaces.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
       "file": "apps/desktop/src/shared/PartyFolders.model.ts",
       "partition": "strict",
       "capability": "parties",
@@ -7620,6 +7650,12 @@
       "partition": "legacy",
       "capability": "parties",
       "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/PartyFaces.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
     },
     {
       "file": "apps/desktop/src/main/lib/legacy/PartyCollection.driver.ts",

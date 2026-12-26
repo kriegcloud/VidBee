@@ -338,6 +338,16 @@ for (const order of ['author first', 'author last']) {
           yield* app.db.exec('DROP TABLE mapped_member')
           yield* app.db.exec('DROP TABLE account_picture')
           yield* app.db.exec('DROP TABLE party_portrait_removed')
+          for (const table of [
+            'face_rejection',
+            'face_support',
+            'face_suggestion',
+            'face_sample',
+            'face_job',
+            'face_settings'
+          ]) {
+            yield* app.db.exec(`DROP TABLE ${table}`)
+          }
           yield* app.db.exec('DROP TABLE account_gap')
           yield* app.db.exec('DROP TABLE forgotten_file')
           yield* app.db.exec('DROP INDEX occurrence_gone')
@@ -430,6 +440,55 @@ it.effect(
         { scope: 'post', superseded: 1 }
       ])
     })
+)
+
+it.effect('keeps tagged receipts when a recycled name still identifies the former actor', () =>
+  Effect.gen(function* () {
+    const { app, file, member, publisher, partner, mentioned } = yield* fixture()
+    const original = member('Original', 1, quartz)
+    yield* collect(app, partner, 'tagged', 'original', [original])
+    const change = Effect.fnUntraced(function* (draft) {
+      const preview = yield* app.directory.preview(client, draft)
+      yield* app.directory.apply(client, preview.token)
+    })
+    yield* change({ ...partner, action: 'retire' })
+    const url = profileUrl(basalt)
+    yield* change({ partyId: mentioned.partyId, action: 'link', urls: [url] })
+    const [{ accountId }] = yield* app.directory.resolve([url])
+    const fresh = { partyId: mentioned.partyId, accountId }
+    const first = member('NewListing', 1, quartz)
+    yield* collect(app, fresh, 'tagged', 'recycled', [first])
+    const second = member('NewReceipt', 1, quartz)
+    yield* collect(app, publisher, 'posts', 'published', [second])
+    const receipt = {
+      stamp: second.stamp,
+      digest: second.sha256,
+      source: {
+        profile: { site: 'instagram', account: basalt.handle, url },
+        listing: 'tagged',
+        member: '1',
+        post: second.metadata.post,
+        path: second.path,
+        savedAt: second.savedAt,
+        taskId: 'new-tagged',
+        reason: 'listing-discovery:task-output',
+        uncertain: false
+      }
+    }
+    yield* app.evidence.ingest([receipt, receipt])
+    const saved = yield* gallery(app, publisher)
+    expect(ids(yield* gallery(app, fresh))).toEqual(
+      [tileFor(saved, first).id, tileFor(saved, second).id].sort()
+    )
+    expect(ids(yield* gallery(app, partner))).toEqual([tileFor(saved, original).id])
+    expect(
+      readRows(
+        file,
+        'SELECT account_id FROM social_actor WHERE locator=?',
+        `handle:${basalt.handle}`
+      )
+    ).toEqual([{ account_id: partner.accountId }])
+  })
 )
 
 it.effect('keeps a refined Tagged listing narrow through legacy replay, forget and restore', () =>

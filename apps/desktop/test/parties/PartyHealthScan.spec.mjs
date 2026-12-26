@@ -221,10 +221,20 @@ it.effect(
       yield* app.db.exec('ALTER TABLE pending_gap DROP COLUMN unreadable')
       yield* app.db.exec('DROP TABLE party_item')
       yield* app.db.exec('DROP TABLE party_link')
+      for (const table of [
+        'face_rejection',
+        'face_support',
+        'face_suggestion',
+        'face_sample',
+        'face_job',
+        'face_settings'
+      ]) {
+        yield* app.db.exec(`DROP TABLE ${table}`)
+      }
       yield* app.db.exec('PRAGMA user_version=8')
       storage.close()
       const db = yield* storage.open
-      expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(17)
+      expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(19)
       expect(yield* db.number('SELECT count(*) n FROM observation')).toBe(19)
       expect(yield* db.number('SELECT count(*) n FROM health_probe')).toBe(0)
       expect(yield* db.number('SELECT count(*) n FROM health_scan')).toBe(0)

@@ -247,6 +247,15 @@ export const parityTable: Record<string, Route> = {
   'Parties.PreviewAccounts': tool('preview_party_accounts'),
   'Parties.ApplyAccounts': tool('apply_party_accounts'),
   'Parties.Library': tool('list_party_library'),
+  // The confirmed party-face-recognition brief defers agent access to face data.
+  'Parties.Faces': windowOnly(
+    'local face review',
+    'Review crops and decide identities in Parties.'
+  ),
+  'Parties.FaceMedia': windowOnly(
+    'playback surface',
+    'Seek to a reviewed face in the local viewer.'
+  ),
   'Parties.Appearances': tool('list_party_appearances'),
   'Parties.Mapped': tool('list_party_mapped_posts'),
   'Parties.Health': tool('get_party_health'),

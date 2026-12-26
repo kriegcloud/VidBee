@@ -5,7 +5,7 @@ import * as HashSet from 'effect/HashSet'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import * as Semaphore from 'effect/Semaphore'
-import { PartyFailure } from '../../../shared/Parties.model'
+import { PartyFailure, Profile } from '../../../shared/Parties.model'
 import type { PartyFolders } from '../../../shared/PartyFolders.model'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
@@ -36,6 +36,7 @@ import {
   type RouteHost,
   type Routes,
   readRoutes,
+  routeOwnerKey,
   routeTask,
   saveRoutes,
   sharedKey,
@@ -49,6 +50,36 @@ const Member = S.Struct({ site: S.String, handle: S.String, party: S.String })
 const Linked = S.Struct({ id: S.String, site: S.String, handle: S.String })
 /** An own name of an account. It is common when another account has it too. */
 const Named = S.Struct({ ...Linked.fields, common: S.Int })
+const FolderName = S.Struct({
+  ...Linked.fields,
+  standing: Profile.fields.standing,
+  active: S.Int
+})
+const retiredKey = (id: string) => `retired:${id}`
+
+// Dispatch knows only a name. Park its direct route under the row that retired,
+// and give it back only when that same row returns. Exact file routes stay put.
+const reconcileFolders = (saved: Routes, names: readonly (typeof FolderName.Type)[]): Routes => {
+  const next: Record<string, string> = { ...saved }
+  for (const { id, site, handle, standing, active } of names) {
+    const key = accountKey(site, handle)
+    const parked = retiredKey(id)
+    const owner = routeOwnerKey(key)
+    // Older routes have no owner. Only infer one when no live account has the name.
+    const belongs = next[owner] === id || (next[owner] === undefined && !active)
+    if (standing === 'historical' && belongs && next[key] !== undefined) {
+      next[parked] = next[key]
+      delete next[key]
+      delete next[owner]
+    } else if (standing === 'live' && next[parked] !== undefined && next[key] === undefined) {
+      next[key] = next[parked]
+      next[owner] = id
+      delete next[parked]
+    }
+  }
+  return next
+}
+
 const OwnedFile = S.Struct({ ...File.fields, item: S.String, owner: S.NullOr(S.String) })
 const Hand = S.Struct({ item: S.String, party: S.String })
 
@@ -102,6 +133,14 @@ const readMembers = Effect.fnUntraced(function* (
             SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle AND b.standing='live' AND b.canonical IS NULL))`
       )
     : []
+  const names = known
+    ? yield* db.rows(
+        FolderName,
+        `SELECT a.id,a.site,a.handle,a.standing,EXISTS(
+          SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle AND b.standing='live'
+        ) active FROM account a ORDER BY a.standing,a.rowid DESC`
+      )
+    : []
   const merged = known
     ? yield* db.rows(
         Named,
@@ -128,7 +167,7 @@ const readMembers = Effect.fnUntraced(function* (
     // Waiting downloads of an account also follow its party back to the general folder.
     const housed = HashSet.fromIterable(Object.keys(kept).map(folderParty))
     const listed = Object.entries(owners).filter(([, party]) => party && HashSet.has(housed, party))
-    return { ...shareFolders(kept, merged), ...Object.fromEntries(listed) }
+    return { ...shareFolders(reconcileFolders(kept, names), merged), ...Object.fromEntries(listed) }
   })
 })
 const refreshing = Semaphore.makeUnsafe(1)
@@ -173,6 +212,24 @@ export function makePartyFolders(host: {
       accounts
     }
     return folders
+  })
+
+  // Former names no longer route downloads, but their files still belong in their own folders.
+  const fileFolders = Effect.fnUntraced(function* (db: Store, partyId: string) {
+    const { accounts } = yield* read(db, partyId)
+    const saved = yield* readRoutes(root)
+    const former = yield* db.rows(
+      S.Struct({ id: S.String, owner: S.String }),
+      `SELECT a.id,c.account_id owner FROM account a JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+        WHERE c.party_id=? AND a.standing='historical' ORDER BY a.canonical IS NOT NULL`,
+      partyId
+    )
+    return accounts.concat(
+      former.flatMap(({ id, owner }) => {
+        const directory = saved[retiredKey(id)]
+        return directory ? [{ accountId: owner, directory }] : []
+      })
+    )
   })
 
   /** An account's folder takes its files directly, exactly as Move files does. */
@@ -232,15 +289,17 @@ export function makePartyFolders(host: {
     if (former.length === 0) {
       return
     }
-    const { accounts } = yield* read(db, partyId)
+    const accounts = yield* fileFolders(db, partyId)
     const files = yield* partyFiles(db, partyId, listedFiles)
     const saved = yield* readRoutes(root)
     const followed = yield* mover.downloads(db, files)
     const settled = HashSet.fromIterable(
       followed
         .filter(({ accountId, input }) => {
-          const own = accounts.find((account) => account.accountId === accountId)
-          return own !== undefined && own.directory === saved[assetKey(input)]
+          return accounts.some(
+            (account) =>
+              account.accountId === accountId && account.directory === saved[assetKey(input)]
+          )
         })
         .map(({ taskId }) => taskId)
     )
@@ -273,7 +332,7 @@ export function makePartyFolders(host: {
   ) {
     const files = yield* partyFiles(db, partyId)
     const accounts = yield* Effect.forEach(
-      (yield* read(db, partyId)).accounts,
+      yield* fileFolders(db, partyId),
       Effect.fnUntraced(function* (own) {
         return { accountId: own.accountId, real: yield* physical(own.directory) }
       })

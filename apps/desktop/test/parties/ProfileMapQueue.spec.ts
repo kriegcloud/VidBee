@@ -175,6 +175,30 @@ describe('one shared mapping queue', () => {
     expect(download).not.toHaveBeenCalled()
   })
 
+  it.each(['inline', 'pending'])('retries a failed %s eligibility check', async (phase) => {
+    let fail = true
+    let mapped = false
+    const download = vi.fn(() => Effect.succeed(true))
+    const map = vi.fn(async (_account: MapAccount, wanted: () => Promise<boolean>) => {
+      mapped = true
+      return phase === 'pending' || (await wanted())
+    })
+    const queue = open([step('posts', map)], {
+      canMap: () => (fail && mapped ? Effect.fail(failed('library busy')) : Effect.succeed(true)),
+      download
+    })
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect((await view(queue))?.errorCount).toBe(1)
+    expect(download).not.toHaveBeenCalled()
+    fail = false
+    await send(queue, { action: 'retry' })
+    await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(1))
+    await reaches(queue, 'finished')
+    expect((await view(queue))?.errorCount).toBe(0)
+    expect(map).toHaveBeenCalledTimes(phase === 'pending' ? 1 : 2)
+  })
+
   it('maps a large party one source at a time and keeps going after a failure', async () => {
     let active = 0
     let peak = 0
@@ -1165,13 +1189,13 @@ describe('the sites of the queue', () => {
     startInstagramProfileDownload: vi.fn()
   }
   const history = vi.fn((): { url: string; status: string }[] => [])
-  const openDesktop = async () => {
+  const openDesktop = async (canMap: MapQueuePort['canMap'] = () => Effect.succeed(true)) => {
     const folder = await mkdtemp(join(tmpdir(), 'vidbee-map-queue-'))
     folders.push(folder)
     const file = join(folder, 'map-queue.json')
     const queue = makePartyMapQueue(
       makeMapQueuePort({
-        canMap: () => Effect.succeed(true),
+        canMap,
         accounts: () => Effect.succeed([]),
         closing: () => false,
         engine: engine as unknown as MapEngine,
@@ -1404,6 +1428,41 @@ describe('the sites of the queue', () => {
     expect(others.every(({ code }) => code === 'incomplete')).toBe(true)
     expect(await downloadsOf(queue)).toEqual([[url, 'media', 'The folder is gone']])
   })
+
+  it.each([false, true])(
+    'checks a creator discovered from a chat (initially live %s)',
+    async (initiallyLive) => {
+      let live = initiallyLive
+      const url = 'https://onlyfans.com/my/chats/chat/123'
+      const creator = 'https://onlyfans.com/sample'
+      const mapped: string[] = []
+      engine.onlyFansProfileCommand.mockImplementation(async (input: OnlyFansCommand) => {
+        if (input.action === 'map') {
+          mapped.push(input.url)
+          if (input.url === creator) {
+            live = false
+          }
+        }
+        return {
+          state: 'complete',
+          creatorUsername: input.action === 'map' ? 'sample' : undefined,
+          items: [{ id: '1', state: 'available' }]
+        }
+      })
+      engine.downloadOnlyFansProfile.mockResolvedValue({ count: 1 })
+      const { queue } = await openDesktop((_party, profile) =>
+        Effect.succeed(profile !== creator || live)
+      )
+      await send(queue, { action: 'start', url })
+      await reaches(queue, 'finished')
+      expect(mapped).toContain(url)
+      expect(mapped.includes(creator)).toBe(initiallyLive)
+      expect(
+        engine.downloadOnlyFansProfile.mock.calls.some(([input]) => input.url === creator)
+      ).toBe(false)
+      expect((await view(queue))?.errors).toEqual([])
+    }
+  )
 
   it('maps OnlyFans posts and six linked chat routes before admitting browser downloads', async () => {
     const url = 'https://onlyfans.com/sample'

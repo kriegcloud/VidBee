@@ -141,11 +141,19 @@ beforeEach(() => {
 })
 
 describe('Party MCP parity', () => {
-  it('reaches every Parties RPC procedure through a tool', async () => {
-    expect(Object.keys(calls).sort()).toEqual(Object.keys(requests).sort())
+  it('keeps face review and playback desktop-only', () => {
+    // The desktop recognition brief defers agent access to face data and decisions.
+    const desktopOnly = ['Faces', 'FaceMedia']
+    for (const method of desktopOnly) {
+      expect(requests).not.toHaveProperty(method)
+    }
     expect([...PartyRpcs.requests.keys()].map((tag) => tag.replace('Parties.', '')).sort()).toEqual(
-      Object.keys(requests).sort()
+      [...Object.keys(requests), ...desktopOnly].sort()
     )
+  })
+
+  it('reaches every agent-facing Parties procedure through a tool', async () => {
+    expect(Object.keys(calls).sort()).toEqual(Object.keys(requests).sort())
     for (const [method, [tool, input]] of Object.entries(calls)) {
       await invoke(tool, input)
       expect(mocks.operations[method], `${tool} -> ${method}`).toHaveBeenCalledTimes(1)

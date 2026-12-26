@@ -49,6 +49,8 @@ export const accountKey = (site: string, handle: string) =>
  * members, so it ends when the accounts are separated.
  */
 export const sharedKey = (key: string) => `shared:${key}`
+/** The account row that chose a direct route, even when its handle is later reused. */
+export const routeOwnerKey = (key: string) => `owner:${key}`
 /** The own folder of an account, also when it was saved under another of its names. */
 export const accountFolder = (saved: Routes, site: string, handle: string): string | undefined => {
   const key = accountKey(site, handle)
@@ -839,9 +841,9 @@ export const accountKeys = Effect.fnUntraced(function* (
   accountId: string
 ) {
   const handles = yield* db.rows(
-    Handle,
-    `SELECT DISTINCT a.site,a.handle FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
-      WHERE c.account_id=? AND c.party_id=? AND ${ownName}`,
+    S.Struct({ ...Handle.fields, rowId: S.String }),
+    `SELECT a.id rowId,a.site,a.handle FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
+      WHERE c.account_id=? AND c.party_id=? AND ${ownName} ORDER BY a.canonical IS NULL,a.id`,
     accountId,
     partyId
   )
@@ -859,7 +861,8 @@ export const accountKeys = Effect.fnUntraced(function* (
   if (holder) {
     return yield* PartyFailure.make({ code: 'claimed', holder })
   }
-  return handles.map(({ site, handle }) => accountKey(site, handle))
+  // Keep the selected account's row with each route. Its primary name wins over an identical alias.
+  return handles.map(({ site, handle, rowId }) => ({ key: accountKey(site, handle), rowId }))
 })
 
 /**
@@ -873,16 +876,18 @@ export const leaveFolder = Effect.fnUntraced(function* (
   db: Store,
   { downloads }: Pick<FileMover, 'downloads'>,
   partyId: string,
-  keys: readonly string[],
+  selected: readonly { readonly key: string; readonly rowId: string }[],
   next: string | null
 ) {
+  const keys = selected.map(({ key }) => key)
   const before = yield* readRoutes(root)
   const former = keys.flatMap((key) => before[key] ?? before[sharedKey(key)] ?? [])
   const rows = keys.length
     ? yield* db.rows(
         S.Struct({ id: S.String, ...Handle.fields, present: S.Int, common: S.Int }),
         `SELECT c.account_id id,a.site,a.handle,a.canonical IS NULL present,${commonName} common
-          FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id WHERE c.party_id=?`,
+          FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
+          WHERE c.party_id=? AND a.standing='live'`,
         partyId
       )
     : []
@@ -939,12 +944,22 @@ export const leaveFolder = Effect.fnUntraced(function* (
       }
     }
   }
-  const changed = HashSet.fromIterable([...following, ...ending])
+  const owners = selected.map(({ key, rowId }) => [routeOwnerKey(key), rowId])
+  const changed = HashSet.fromIterable([
+    ...following,
+    ...ending,
+    ...keys.map(routeOwnerKey),
+    ...ending.map(routeOwnerKey)
+  ])
   return (saved: Routes): Routes => {
     const rest = without(saved, (key) => HashSet.has(changed, key))
     return next === null
       ? rest
-      : { ...rest, ...Object.fromEntries(following.map((key) => [key, next])) }
+      : {
+          ...rest,
+          ...Object.fromEntries(owners),
+          ...Object.fromEntries(following.map((key) => [key, next]))
+        }
   }
 })
 

@@ -477,9 +477,13 @@ it.live(
       button(p.retry).click()
       await wait(() => expect(find('.party-entry strong')?.textContent).toBe(guest.name))
       button(p.refresh).click()
-      await wait(() => expect(find('[role="alert"]')).toBeNull())
-      expect(find('.party-page-footer').textContent).toBe('')
-      expect(find('.party-gaps')).toBeNull()
+      // The alert clears before the refreshed directory finishes loading.
+      await wait(() => {
+        expect(client['Parties.Refresh']).toHaveBeenCalled()
+        expect(find('[role="alert"]')).toBeNull()
+        expect(find('.party-page-footer').textContent).toBe('')
+        expect(find('.party-gaps')).toBeNull()
+      })
     })
 )
 
@@ -1244,6 +1248,21 @@ it.live('puts the way back first and the unlink last, marked as a removal', () =
     const actions = [...button(a.applyUnlink).parentElement.children]
     expect(actions.map((node) => node.textContent)).toEqual([a.cancelPreview, a.applyUnlink])
     expect(actions[1].className).toContain('bg-destructive')
+  })
+)
+
+it.live('shows the empty saved list when only historical profiles match', () =>
+  workspace('saved-former', async ({ client, render }) => {
+    client['Parties.Profiles'] = async ({ partyId }) =>
+      page(partyId ? [] : [{ ...source, accountId: 'old', standing: 'historical', owner: guest }])
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(button(en.partyAccounts.link)).toBeTruthy())
+    button(en.partyAccounts.link).click()
+    await wait(() =>
+      expect(find('[role="dialog"]').textContent).toContain(en.partyAccounts.noSaved)
+    )
   })
 )
 
@@ -2781,6 +2800,39 @@ it.live('finds a chosen account past the first page and gives up only when it is
     render()
     await wait(() => expect(option()).toBe(p.accountUnavailable))
     expect(button(p.moveAccount).disabled).toBe(true)
+  })
+)
+
+it.live('offers a former account only in the saved evidence filter', () =>
+  workspace('former-records', async ({ client, render }) => {
+    const owner = await client['Parties.Get']()
+    client['Parties.Profiles'] = async () =>
+      page([
+        {
+          ...source,
+          owner,
+          accountId: 'old',
+          standing: 'historical',
+          url: 'https://www.instagram.com/publisher/'
+        }
+      ])
+    client['Parties.SocialEvidence'] = vi.fn(async () => page([]))
+    render()
+    await wait(() => expect(find('.party-social-trigger')).toBeTruthy())
+    find('.party-social-trigger').click()
+    await wait(() => expect(find('.party-social-panel select')).toBeTruthy())
+    const former = () => find('.party-social-panel option[value="old"]')
+    expect(former()).toBeNull()
+    button(en.partySocial.evidence).click()
+    await wait(() => expect(former()?.textContent).toContain(en.partyAccounts.former))
+    const select = former().parentElement
+    select.value = 'old'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await wait(() =>
+      expect(client['Parties.SocialEvidence']).toHaveBeenCalledWith(
+        expect.objectContaining({ accountId: 'old' })
+      )
+    )
   })
 )
 
