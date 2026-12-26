@@ -3,8 +3,9 @@ import { ASR_TIERS, DEFAULT_ASR_TIER, parseAsrTier } from "@vidbee/transcription
 import * as A from "effect/Array";
 import * as O from "effect/Option";
 import { Loader2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import type { AsrTierId } from "@vidbee/transcription/asr";
 import type { TranscriptSnapshotView } from "../../store/TranscriptLibrary.model.js";
 import type { TranscriptWidgetPorts } from "./TranscriptWidgets.props.js";
@@ -59,6 +60,14 @@ export function AsrUpgradeDialog({
   const [statusFailed, setStatusFailed] = useState(false);
   const [upgradeFailed, setUpgradeFailed] = useState(false);
   const [busyTier, setBusyTier] = useState<AsrTierId | null>(null);
+  // An error can arrive after the person closed the dialog, and a closed dialog shows nothing.
+  const openRef = useRef(false);
+  useEffect(() => {
+    openRef.current = open;
+    return () => {
+      openRef.current = false;
+    };
+  }, [open]);
   const activeTier = parseAsrTier(currentTier, DEFAULT_ASR_TIER);
   const refresh = useCallback(() => {
     run(
@@ -117,7 +126,11 @@ export function AsrUpgradeDialog({
       },
       (error) => {
         logError("Failed to upgrade transcript model", error);
-        setUpgradeFailed(true);
+        if (openRef.current) {
+          setUpgradeFailed(true);
+        } else {
+          toast.error(t("transcript.changeModelFailed"));
+        }
       },
       () => setBusyTier(null)
     );

@@ -1,8 +1,9 @@
 import { DEFAULT_SPEAKER_COUNT, parseSpeakerCount, SPEAKER_COUNT_CHOICES } from "@vidbee/transcription/asr";
 import * as A from "effect/Array";
 import { Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import type { SpeakerCount } from "@vidbee/transcription/asr";
 import type { TranscriptSnapshotView } from "../../store/TranscriptLibrary.model.js";
 import type { TranscriptWidgetPorts } from "./TranscriptWidgets.props.js";
@@ -64,6 +65,15 @@ export function SpeakerCountDialog({
     }
   }, [currentCount, open]);
 
+  // An error can arrive after the person closed the dialog, and a closed dialog shows nothing.
+  const openRef = useRef(false);
+  useEffect(() => {
+    openRef.current = open;
+    return () => {
+      openRef.current = false;
+    };
+  }, [open]);
+
   /**
    * Queue a speaker re-label with the chosen count. Caption or ASR text is kept.
    */
@@ -78,7 +88,11 @@ export function SpeakerCountDialog({
       },
       (error) => {
         logError("Failed to rediarize transcript", error);
-        setFailed(true);
+        if (openRef.current) {
+          setFailed(true);
+        } else {
+          toast.error(t("transcript.speakerCount.failed"));
+        }
       },
       () => setBusy(false)
     );

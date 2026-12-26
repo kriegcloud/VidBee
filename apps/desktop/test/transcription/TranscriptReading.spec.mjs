@@ -420,6 +420,64 @@ it.live('keeps the speaker dialog open with a translated error', () =>
   })
 )
 
+it.live('says that a model or speaker change failed after its dialog closed', () =>
+  mounted(async ({ render }) => {
+    const { toast } = await import('sonner')
+    const toastError = vi.spyOn(toast, 'error').mockReturnValue('')
+    let fail
+    const pending = () =>
+      new Promise((_, reject) => {
+        fail = reject
+      })
+    const dialogs = [
+      [
+        SpeakerCountDialog,
+        {
+          currentCount: null,
+          onUpdated: noop,
+          ports: { ...transcriptWidgetPorts.speakerCount, rediarize: pending, run }
+        },
+        transcript.speakerCount.apply,
+        transcript.speakerCount.failed
+      ],
+      [
+        AsrUpgradeDialog,
+        {
+          currentTier: null,
+          onUpgraded: noop,
+          ports: {
+            ...transcriptWidgetPorts.upgrade,
+            AsrModelRow: ({ onSelect, tier }) =>
+              createElement('button', { onClick: () => onSelect(tier), type: 'button' }, tier),
+            run,
+            status: async () => ({ downloads: [], recommended: [], tiers: [] }),
+            upgrade: pending
+          }
+        },
+        undefined,
+        transcript.changeModelFailed
+      ]
+    ]
+    for (const [Dialog, props, start, message] of dialogs) {
+      const show = (open) =>
+        render(Dialog, { ...props, downloadId: 'video', onOpenChange: noop, open })
+      await show(true)
+      const first = () => find('[role="dialog"] button')
+      await vi.waitFor(() => expect(start ? button(start) : first()).toBeTruthy())
+      await click(start ? button(start) : first())
+      await show(false)
+      await act(async () => fail(new Error('raw text')))
+      expect(toastError.mock.calls).toEqual([[message]])
+      toastError.mockClear()
+      // The next look at the dialog starts without the old message.
+      await show(true)
+      expect(alerts()).toEqual([])
+      await show(false)
+    }
+    toastError.mockRestore()
+  })
+)
+
 const input = (field, value) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, value)
   field.dispatchEvent(new Event('input', { bubbles: true }))
