@@ -96,8 +96,8 @@ Two reds of `test:golden` had other causes:
 - Every comparison matched, and then the DNS audit stopped at `static.ads.brave.com`, also on an
   untouched `main` `de5566f9`. The browser capture opens the installed Brave, and version 1.101.68,
   installed here on 23 December, asks for that name at every start. The suite runs without a network, so
-  nothing left the machine. The run now tells Brave not to look up its own names. The audit allows no
-  additional name.
+  nothing left the machine. #106 added that one name to the list of the audit. The next version of Brave
+  can bring another, so the run now also tells Brave not to look up its own names.
 
 Then #90 and #92 reached `main`, and the packaged `curation` journey stopped before it started the app.
 Its fixture named the schema versions one by one up to 17, and the app opens version 19. The fixture of
@@ -111,8 +111,8 @@ that says whether the file belongs to the party directly or only through an appe
 that from the accounts of the party and read all their 250,000 matches for every tile. It now starts from
 the file of the tile. In the benchmark of the library store the first page went from 2,560 ms to 14 ms. A
 test reads the query plan of every gallery request and fails if one goes through the accounts again. The
-fix has its own pull request. The testers' libraries were too small to show this, and the reviewers did not
-see it.
+runtime audit had found the same fault and made the same change, so it is on `main` since #111. The
+testers' libraries were too small to show this, and the reviewers did not see it.
 
 A last pull request corrects the outdated tests, fixtures and checks. It changes no application code and
 has the receipts of the complete gate.

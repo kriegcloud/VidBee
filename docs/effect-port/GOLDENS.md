@@ -418,12 +418,13 @@ The original five-argument launch contract is unchanged.
 
 The capture opens the first browser it finds, which can be the host's Brave. Brave
 asks its own servers for news at every start, and the names change with its
-version: 1.101.68 added `static.ads.brave.com` and failed the DNS audit. The
-display script therefore writes `brave-flags.conf` into the configuration folder
-of the run, with a rule that `*.brave.com` does not resolve. The browser then does
-not look these names up, and the audit still sees everything the app asks for.
-Arch's launcher `/usr/bin/brave` reads that file. A Brave whose launcher does not
-read it can still fail the audit with a new name.
+version: 1.101.68 added `static.ads.brave.com` and failed the DNS audit, which now
+accepts that name. So that the next one does not fail it again, the display
+script writes `brave-flags.conf` into the configuration folder of the run, with a
+rule that `*.brave.com` does not resolve. The browser then does not look these
+names up, and the audit still sees everything the app asks for. Arch's
+launcher `/usr/bin/brave` reads that file. A Brave whose launcher does not read it
+can still fail the audit with a new name.
 
 The fixture builder writes thirteen synthetic saved inventories: one creator,
 six chat/gallery routes, five purchased routes and one Fansly creator. It also
