@@ -72,7 +72,7 @@ export const partyOperations = {
   Details: (input: Request<"Details">, client: number) => library((app) => app.library.details(client, input)),
   OpenMedia: (input: Request<"OpenMedia">, _client: number) => library((app) => app.media.open(input)),
   ResolveSources: (input: Request<"ResolveSources">, _client: number) =>
-    library((app) => app.library.resolveSources(input)),
+    edit((app) => app.library.resolveSources(input)),
   LinkMedia: (input: Request<"LinkMedia">, _client: number) => withPartyHost((host) => host.linkMedia(input)),
   UnlinkMedia: (input: Request<"UnlinkMedia">, _client: number) => edit((app) => app.links.unlink(input)),
   Verify: (input: Request<"Verify">, _client: number) => edit((app) => app.media.verify(input)),
