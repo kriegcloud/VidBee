@@ -37,8 +37,8 @@ const split = (specifier) => {
 }
 
 /**
- * None of these makes an installation fail. For a patch without a package Bun only prints a warning, and for an
- * override that differs from the catalog it prints nothing.
+ * None of these makes an installation fail. For a patch without a package Bun only prints a warning, and an
+ * override replaces the version of the catalog without a word.
  */
 export const findProblems = ({ catalog, overrides, patches, holds, installed }) => [
   ...holds
@@ -52,12 +52,8 @@ export const findProblems = ({ catalog, overrides, patches, holds, installed }) 
     return [`${file} is for ${specifier}, but bun.lock has ${others.join(" and ") || "no such package"}.`]
   }),
   ...Object.entries(overrides)
-    .filter(([name, version]) => /^\d/.test(version) && name in catalog)
-    .filter(([name, version]) => catalog[name].replace(/^[\^~]/, "") !== version)
-    .map(
-      ([name, version]) =>
-        `The catalog asks for ${name} ${catalog[name]}, but overrides installs ${version}. Give both the same version.`
-    )
+    .filter(([name, version]) => name in catalog && version !== "catalog:")
+    .map(([name, version]) => `overrides has ${name} ${version}. The catalog has ${name} too, so write "catalog:".`)
 ]
 
 /** The highest of npm's `latest` and the tag of the prerelease channel that the current version is on. */

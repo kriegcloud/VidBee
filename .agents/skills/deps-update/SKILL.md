@@ -24,7 +24,7 @@ Use the thread's T3 worktree. If it has none, make no edits and call
 day=$(date +%m-%d-%y)
 branch="@chore/deps-update-$day"
 remote=$(git remote -v | awk '/kriegcloud\/VidBee(\.git)? \(push\)/ { print $1; exit }')
-git fetch "$remote" main
+git fetch "$remote"
 git status --porcelain
 git branch --all --list "*$branch"
 gh pr list -R kriegcloud/VidBee --head "$branch" --state all
@@ -53,10 +53,11 @@ bun run deps:holds
 ```
 
 This prints each hold with its reason, the version VidBee has and the newest one.
-End a hold when its reason is gone, or when its "To move" steps are small enough
-for this pull request. Then remove its group from `syncpack.config.ts`. Report
-the other holds in the pull request. For the toolchain hold, only report that
-beep-effect has moved.
+Follow the "To move" steps of a hold when they are small enough for this pull
+request. Remove its group from `syncpack.config.ts` only when the reason is gone.
+Keep the group when the new version still has that reason, such as a newer release
+candidate of Drizzle. Report the other holds in the pull request. For the
+toolchain hold, only report that beep-effect has moved.
 
 ```sh
 bun run deps:update    # changes the catalog
@@ -70,10 +71,9 @@ are Python packages, so this is expected.
 
 Then finish what the command does not do:
 
-- **Exact entries in `overrides`**, such as `react` and `react-dom`, stay behind.
-  Give them the catalog's version and run `bun install` again. `deps:check`
-  names each one. The other entries are limits for indirect dependencies. Remove
-  one when `bun why <package>` shows that nothing needs it any more.
+- **`overrides`** limits the versions of indirect dependencies. Remove an entry
+  when `bun why <package>` shows that nothing needs it any more. Entries for
+  packages that are also in the catalog say `catalog:` and follow by themselves.
 - **Packages that belong together** need matching versions: `better-auth` with
   `@better-auth/electron`, all `sherpa-onnx-*`, `@json-render/*`, `react` with
   `react-dom`, and `@opentelemetry/*`. The last must also fit the
@@ -131,11 +131,14 @@ Change these together:
 | File | What it states |
 | --- | --- |
 | `package.json` | the catalog: `effect` and every `@effect/*`, `typescript`, `tsrs`, `vitest`, `@biomejs/biome` |
+| `tsconfig.base.json` | the diagnostic rules of beep-effect's `tsconfig.base.json` |
 | `tooling/standards/src/Toolchain.service.ts` | the versions the standards tool accepts |
 | `tooling/standards/test/Policy.test.ts` | the `effect` version in an expected message |
-| `standards/tsgo-policy.json` | `typescript`, `tsrs` and `effectTsgo` |
+| `standards/tsgo-policy.json` | `typescript`, `tsrs`, `effectTsgo`, `referenceRevision` (the beep-effect commit), and the `compilerOptions` and `sourceDigest` (SHA-256) of `tsconfig.base.json` |
 | `biome.jsonc` | the version in `$schema` |
-| `docs/effect-port/PORT-GUIDE.md`, `standards/effect-first-development.md`, `standards/references/` | versions in the text |
+| `docs/effect-port/PORT-GUIDE.md` | versions and the number of rules in the text |
+| `standards/effect-first-development.md`, `standards/references/` | versions in the text |
+| `standards/sources.json` | the `localDigest` (SHA-256) of each changed file in `standards/` |
 
 beep-effect's catalog has no `@effect/opentelemetry`. Give it the version of
 `effect`. Leave `docs/effect-port/design/`, `reports/` and settled decisions as

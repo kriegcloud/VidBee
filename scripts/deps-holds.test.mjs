@@ -4,7 +4,7 @@ import { describeHolds, findProblems, readProject } from "./deps-holds.mjs"
 
 const project = {
   catalog: { react: "^19.3.1", effect: "4.1.4", "@effect/vitest": "4.1.4", streamdown: "^2.7.1" },
-  overrides: { react: "19.3.1", tar: ">=7.5.22 <8", ws: "8.21.0" },
+  overrides: { react: "catalog:", tar: ">=7.5.22 <8", ws: "8.21.0" },
   patches: { "streamdown@2.7.1": "patches/streamdown.patch" },
   holds: [{ label: "The toolchain.", dependencies: ["effect", "@effect/**"], isIgnored: true }],
   installed: ["react@19.3.1", "effect@4.1.4", "@effect/vitest@4.1.4", "streamdown@2.7.1"],
@@ -48,10 +48,11 @@ describe("findProblems", () => {
     ])
   })
 
-  it("names an exact override that differs from the catalog, and leaves ranges alone", () => {
-    const catalog = { ...project.catalog, react: "^19.4.0", tar: "^7.6.0" }
-    assert.deepStrictEqual(findProblems({ ...project, catalog }), [
-      "The catalog asks for react ^19.4.0, but overrides installs 19.3.1. Give both the same version."
+  it("names an override that replaces the version of the catalog", () => {
+    const overrides = { ...project.overrides, react: "19.3.1", effect: ">=4.0.0" }
+    assert.deepStrictEqual(findProblems({ ...project, overrides }), [
+      'overrides has react 19.3.1. The catalog has react too, so write "catalog:".',
+      'overrides has effect >=4.0.0. The catalog has effect too, so write "catalog:".'
     ])
   })
 })

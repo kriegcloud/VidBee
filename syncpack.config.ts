@@ -30,7 +30,7 @@ const config = {
     },
     {
       label:
-        'Updates stay within Electron 43. Electron 44 replaced the clipboard module that copies files and images, and removed openAsHidden. To move: port file-system-service.ts, share-capture-window.ts and auto-launch.ts, then test copy and paste on Linux, macOS and Windows.',
+        'Updates stay within Electron 43. Electron 44 replaced the clipboard module that copies files and images, and removed openAsHidden. To move: port every use of the clipboard module of Electron and of openAsHidden, then test copy and paste on Linux, macOS and Windows.',
       dependencies: ['electron'],
       target: 'minor'
     },
@@ -71,8 +71,14 @@ const config = {
     },
     {
       label:
-        'Python packages from PyPI, which syncpack cannot look up. To move: change the version here and in apps/desktop/party-sidecars/uv.lock together, then run setup-party-sidecars.js.',
-      dependencies: ['maigret', 'socid-extractor', 'certifi'],
+        'maigret 0.6 requires curl_cffi, which the sidecar excludes, and maigret 0.5.0 needs exactly this socid-extractor (docs/plans/parties-social-footprint.md). To move: when a maigret release works without curl_cffi, change the catalog and apps/desktop/party-sidecars/uv.lock together, then run setup-party-sidecars.js.',
+      dependencies: ['maigret', 'socid-extractor'],
+      isIgnored: true
+    },
+    {
+      label:
+        'certifi is a Python package, and syncpack cannot look those up on PyPI. To move: change the catalog and apps/desktop/party-sidecars/uv.lock together, then run setup-party-sidecars.js.',
+      dependencies: ['certifi'],
       isIgnored: true
     },
     {
