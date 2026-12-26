@@ -1,7 +1,7 @@
 import * as A from "effect/Array";
 import * as O from "effect/Option";
 import { Info, Users } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   buildSpeakerTimelines,
@@ -11,9 +11,10 @@ import {
   speakingSharePercent,
 } from "../../lib/transcript-speakers.js";
 import { hasTranscriptInfo, TranscriptInfoPane } from "./TranscriptInfoPane.js";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { SpeakerTimelineRow } from "../../lib/transcript-speakers.js";
 import type { TranscriptInfoFields } from "../../pages/TranscriptInfo.model.js";
+import type { TranscriptPlaybackTime } from "../../pages/TranscriptRoute.props.js";
 import type { TranscriptSegmentView, TranscriptSpeakerView } from "../../store/TranscriptLibrary.model.js";
 import type { TranscriptWidgetPorts } from "./TranscriptWidgets.props.js";
 
@@ -21,7 +22,6 @@ interface TranscriptSpeakersPaneProps {
   canAdjustSpeakers?: boolean;
   compact?: boolean;
   currentSpeakerId: string | null;
-  currentTimeMs: number;
   durationMs: number;
   info?: TranscriptInfoFields | undefined;
   onAdjustSpeakers?: (() => void) | undefined;
@@ -31,6 +31,7 @@ interface TranscriptSpeakersPaneProps {
   segments: TranscriptSegmentView[];
   showTopBorder?: boolean;
   speakers: TranscriptSpeakerView[];
+  time: TranscriptPlaybackTime;
 }
 
 /**
@@ -52,7 +53,6 @@ export function TranscriptSpeakersPane({
   canAdjustSpeakers = false,
   compact = false,
   currentSpeakerId,
-  currentTimeMs,
   durationMs,
   info,
   onAdjustSpeakers,
@@ -62,6 +62,7 @@ export function TranscriptSpeakersPane({
   segments,
   showTopBorder = true,
   speakers,
+  time,
 }: TranscriptSpeakersPaneProps) {
   const { t } = useTranslation();
   const { Button, TabUnderline, cn } = ports;
@@ -160,12 +161,12 @@ export function TranscriptSpeakersPane({
       ) : (
         <SpeakerTimelineList
           currentSpeakerId={currentSpeakerId}
-          currentTimeMs={currentTimeMs}
           durationMs={durationMs}
           onSeek={onSeek}
           ports={ports}
           resolveSpeaker={resolveSpeaker}
           rows={rows}
+          time={time}
         />
       )}
     </section>
@@ -292,12 +293,12 @@ function CompactSpeakerStrip({
 
 interface SpeakerTimelineListProps {
   currentSpeakerId: string | null;
-  currentTimeMs: number;
   durationMs: number;
   onSeek: (seconds: number) => void;
   ports: TranscriptWidgetPorts["speakers"];
   resolveSpeaker: (speakerId: string | null) => string;
   rows: SpeakerTimelineRow[];
+  time: TranscriptPlaybackTime;
 }
 
 /**
@@ -305,16 +306,15 @@ interface SpeakerTimelineListProps {
  */
 function SpeakerTimelineList({
   currentSpeakerId,
-  currentTimeMs,
   durationMs,
   onSeek,
   ports,
   resolveSpeaker,
   rows,
+  time,
 }: SpeakerTimelineListProps) {
   const { t } = useTranslation();
   const { SpeakerAvatar, cn } = ports;
-  const playhead = playheadPercent(currentTimeMs, durationMs);
   return (
     <ul className="divide-y divide-border/50">
       {A.map(rows, (row) => {
@@ -336,19 +336,7 @@ function SpeakerTimelineList({
                 {t("transcript.speakingShare", { percent: speakingSharePercent(row.share) })}
               </span>
             </button>
-            <button
-              aria-label={t("transcript.seekSpeakerNext", { name })}
-              className="relative mt-2 block h-6 w-full cursor-pointer"
-              onClick={(event) => {
-                // A key press has no position on the track.
-                if (event.detail === 0) {
-                  onSeek(nextRangeStart(row, currentTimeMs) / 1000);
-                  return;
-                }
-                handleTrackSeek(event, durationMs, onSeek);
-              }}
-              type="button"
-            >
+            <SpeakerTrack durationMs={durationMs} name={name} onSeek={onSeek} row={row} time={time}>
               <span className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-muted" />
               {A.map(row.ranges, (range) => {
                 const position = rangePosition(range, durationMs);
@@ -360,15 +348,46 @@ function SpeakerTimelineList({
                   />
                 );
               })}
-              <span
-                className="absolute top-1 bottom-1 w-0.5 rounded-full bg-foreground/70"
-                style={{ left: `${playhead}%` }}
-              />
-            </button>
+            </SpeakerTrack>
           </li>
         );
       })}
     </ul>
+  );
+}
+
+interface SpeakerTrackProps extends Pick<SpeakerTimelineListProps, "durationMs" | "onSeek" | "time"> {
+  children: ReactNode;
+  name: string;
+  row: SpeakerTimelineRow;
+}
+
+/**
+ * Move the playhead of one track; the speech ranges come in as children and stay as they are.
+ */
+function SpeakerTrack({ children, durationMs, name, onSeek, row, time }: SpeakerTrackProps) {
+  const { t } = useTranslation();
+  const currentTimeMs = useSyncExternalStore(time.subscribe, time.read);
+  return (
+    <button
+      aria-label={t("transcript.seekSpeakerNext", { name })}
+      className="relative mt-2 block h-6 w-full cursor-pointer"
+      onClick={(event) => {
+        // A key press has no position on the track.
+        if (event.detail === 0) {
+          onSeek(nextRangeStart(row, time.read()) / 1000);
+          return;
+        }
+        handleTrackSeek(event, durationMs, onSeek);
+      }}
+      type="button"
+    >
+      {children}
+      <span
+        className="absolute top-1 bottom-1 w-0.5 rounded-full bg-foreground/70"
+        style={{ left: `${playheadPercent(currentTimeMs, durationMs)}%` }}
+      />
+    </button>
   );
 }
 

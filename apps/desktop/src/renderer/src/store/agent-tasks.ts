@@ -57,8 +57,21 @@ function rowActivity(row: AgentThreadSummary): AgentTaskActivity | null {
   }
 }
 
+const sameActivity = (left: AgentTaskActivity, right: AgentTaskActivity | undefined): boolean =>
+  left === right ||
+  (right !== undefined &&
+    left.threadId === right.threadId &&
+    left.downloadId === right.downloadId &&
+    left.promptId === right.promptId &&
+    left.title === right.title &&
+    left.status === right.status &&
+    left.approvalPending === right.approvalPending &&
+    left.model === right.model &&
+    left.updatedAt === right.updatedAt)
+
 /**
  * Apply a catalog notice. Main sends one on run start, every terminal state, rename and deletion.
+ * Returns the same map when nothing changed, so its readers do not render.
  *
  * @param map Current activity map.
  * @param notice Directory notice from `ai:agent-event`.
@@ -74,12 +87,15 @@ export function applyAgentCatalogActivity(
   if (!activity) {
     return withoutKey(map, notice.summary.id)
   }
-  return { ...map, [activity.threadId]: activity }
+  return sameActivity(activity, map[activity.threadId])
+    ? map
+    : { ...map, [activity.threadId]: activity }
 }
 
 /**
  * Replace the map with a fresh directory list. Threads changed by live events
- * while the list was in flight keep their newer state.
+ * while the list was in flight keep their newer state. Returns the same map when
+ * nothing changed, so a repair on focus does not render its readers.
  *
  * @param map Current activity map.
  * @param rows Directory rows from `ai.listAgentHistory`.
@@ -106,7 +122,12 @@ export function mergeAgentHistoryActivity(
       next[row.id] = activity
     }
   }
-  return next
+  const ids = Object.keys(next)
+  const current = Object.keys(map)
+  return ids.length === current.length &&
+    ids.every((id, index) => id === current[index] && sameActivity(next[id], map[id]))
+    ? map
+    : next
 }
 
 /**

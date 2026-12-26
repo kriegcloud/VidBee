@@ -52,16 +52,18 @@ export const makeDesktopTranscriptHandlers = () => {
     models: (id, status) => foundationEvents.transcriptModels.publish(String(id), status),
     change: (id, channel, value) => {
       if (channel === 'transcript:partial') {
-        foundationEvents.transcriptChanges.publishObserved(String(id), () => ({
+        return foundationEvents.transcriptChanges.publishObserved(String(id), () => ({
           kind: 'partial',
           value: S.decodeUnknownSync(S.toType(Partial))(value)
         }))
-      } else if (channel === 'transcript:updated') {
-        foundationEvents.transcriptChanges.publishObserved(String(id), () => ({
+      }
+      if (channel === 'transcript:updated') {
+        return foundationEvents.transcriptChanges.publishObserved(String(id), () => ({
           kind: 'updated',
           value: S.decodeUnknownSync(S.toType(Updated))(value)
         }))
       }
+      return false
     }
   })
   installRecipientAgentEvent((id, event) =>

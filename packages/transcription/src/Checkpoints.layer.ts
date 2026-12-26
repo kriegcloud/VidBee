@@ -75,6 +75,10 @@ export const CheckpointsLive = Layer.effect(
       stagesPath,
       load,
       save,
+      rewrite: Effect.fn("Checkpoints.rewrite")(function* (target, manifest) {
+        if (!(yield* files.exists(target))) return yield* missing(target);
+        yield* save(target, manifest);
+      }),
       chunks,
       turns,
       speakers,

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -11,12 +12,14 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
+import * as Clock from 'effect/Clock'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
 import * as HashSet from 'effect/HashSet'
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
+import * as TestClock from 'effect/testing/TestClock'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makeEvidence } from '../../src/main/lib/parties/PartyEvidence.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
@@ -44,6 +47,10 @@ import {
   twelfthSchema
 } from '../../src/main/lib/parties/PartySchema.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import {
+  partySourceInventory,
+  recentPartySourceIndex
+} from '../../src/main/lib/parties/PartySources.driver.js'
 import * as M from '../../src/shared/Parties.model.js'
 
 const instagram = (account) => ({
@@ -767,6 +774,51 @@ it.effect('answers for a short download through indexes that lead to its own fil
   })
 )
 
+it.effect('reads the matches of each tile from its file, not from the linked accounts', () =>
+  Effect.gen(function* () {
+    const { app, storage, party, save } = yield* fixture()
+    const profile = x('quartz_demo')
+    const partyId = yield* party('Quartz', profile)
+    const file = yield* save('1.jpg', [{ profile }])
+    const issued = []
+    const record =
+      (read) =>
+      (schema, text, ...args) => {
+        issued.push([text, args])
+        return read(schema, text, ...args)
+      }
+    const { library } = makePartyServices({
+      db: { ...app.db, rows: record(app.db.rows), one: record(app.db.one) },
+      storage,
+      files: {},
+      liveTask: () => false
+    })
+    const { account_id: accountId } = yield* app.db.one(
+      S.Struct({ account_id: S.String }),
+      'SELECT account_id FROM claim WHERE party_id=?',
+      partyId
+    )
+    expect(yield* library.tile(partyId, file.itemId)).toMatchObject({ direct: true })
+    for (const view of ['library', 'appearances', 'exclusions', 'unavailable']) {
+      yield* library.gallery(1, { partyId }, view)
+    }
+    yield* library.gallery(1, { partyId, accountId }, 'library')
+    const tiles = issued.filter(([text]) => text.includes(' direct,'))
+    expect(tiles).toHaveLength(6)
+    for (const [text, args] of tiles) {
+      const steps = yield* app.db.rows(
+        S.Struct({ detail: S.String }),
+        `EXPLAIN QUERY PLAN ${text}`,
+        ...args
+      )
+      const plan = steps.map(({ detail }) => detail).join('\n')
+      // An account can have hundreds of thousands of matches, and a page has 48 tiles.
+      expect(plan).toContain('observed_file (occurrence_id=? AND state=?)')
+      expect(plan).not.toContain('resolved_account')
+    }
+  })
+)
+
 it.effect('lets an answer change in a version 16 library that is opened again', () =>
   Effect.gen(function* () {
     const { root, db, storage } = yield* fixture()
@@ -791,5 +843,293 @@ it.effect('lets an answer change in a version 16 library that is opened again', 
       )
       expect(yield* app.library.tile('p', 'i')).toMatchObject({ verdict })
     }
+  })
+)
+
+it.effect('starts from the receipts of one download, not from every current file', () =>
+  Effect.gen(function* () {
+    const { app, party, save } = yield* fixture()
+    yield* party('Quartz', x('quartz_demo'))
+    const { id } = yield* save('1.jpg', [{ profile: x('quartz_demo') }])
+    yield* app.db.exec('INSERT INTO promoted_member VALUES(?,?,?,?)', 'task', 1, 10, id)
+    const issued = []
+    const evidence = makeEvidence({
+      ...app.db,
+      rows: (schema, text, ...args) => {
+        issued.push([text, args])
+        return app.db.rows(schema, text, ...args)
+      }
+    })
+    expect(yield* evidence.promoted('task', 1, 10)).toEqual([
+      yield* app.evidence.location(`${(yield* app.evidence.current(id)).path}`)
+    ])
+    const [text, args] = issued.at(-1)
+    const steps = yield* app.db.rows(
+      S.Struct({ detail: S.String }),
+      `EXPLAIN QUERY PLAN ${text}`,
+      ...args
+    )
+    expect(steps[0].detail).toMatch(/SEARCH m USING .*\(task_id=\?/)
+    expect(steps[1].detail).toMatch(/SEARCH o USING .*[( ]id=\?/)
+    expect(steps.map(({ detail }) => detail).join('\n')).not.toContain('SCAN')
+  })
+)
+
+it.effect('finds a party and its portrait through an account that was joined to it', () =>
+  Effect.gen(function* () {
+    const { app, db, party } = yield* fixture()
+    const [present, former] = [x('quartz_demo'), x('older_name')]
+    const id = yield* party('Quartz', present)
+    yield* party('Opal', x('opal_demo'))
+    const target = (yield* app.evidence.ensure(present)).account.id
+    const source = (yield* app.evidence.ensure(former)).account.id
+    yield* db.write(db.exec('UPDATE account SET canonical=? WHERE id=?', target, source))
+    const find = (search) =>
+      app.directory
+        .find(1, { search })
+        .pipe(Effect.map(({ rows }) => rows.map((row) => [row.name, row.portrait])))
+    expect(yield* find('older_name')).toEqual([['Quartz', null]])
+    const picture = (name) => `data:image/jpeg;base64,${Buffer.from(name).toString('base64')}`
+    yield* app.evidence.savePicture(former, picture('former'))
+    expect(yield* find('older_name')).toEqual([['Quartz', picture('former')]])
+    expect((yield* app.directory.get(id)).portrait).toBe(picture('former'))
+    // The claimed account comes first.
+    yield* app.evidence.savePicture(present, picture('present'))
+    expect(yield* find('quartz_demo')).toEqual([['Quartz', picture('present')]])
+    expect(yield* find('opal')).toEqual([['Opal', null]])
+  })
+)
+
+it.live('writes the answer of a file check only when it is a new one', () =>
+  Effect.gen(function* () {
+    const { app, db, storage, files, party, save } = yield* fixture()
+    yield* party('Quartz', x('quartz_demo'))
+    for (const name of ['1.jpg', '2.jpg']) {
+      yield* save(name, [{ profile: x('quartz_demo') }])
+    }
+    let away = false
+    const stamped = (path) => physicalStamp(lstatSync(path, { bigint: true }))
+    const { media } = makePartyServices({
+      db,
+      storage,
+      liveTask: () => false,
+      files: {
+        ...files,
+        probe: (path) =>
+          Effect.sync(() =>
+            away ? { state: 'unavailable' } : { state: 'present', stamp: stamped(path) }
+          )
+      }
+    })
+    const total = db.number('SELECT total_changes() n')
+    const check = Effect.fnUntraced(function* () {
+      const before = yield* total
+      for (const row of yield* app.evidence.liveBatch('')) {
+        yield* Effect.exit(media.reconcile(row))
+      }
+      const states = yield* db.rows(S.Struct({ state: S.String }), 'SELECT state FROM health_probe')
+      return { changes: (yield* total) - before, states: states.map(({ state }) => state) }
+    })
+    expect(yield* check()).toEqual({ changes: 0, states: [] })
+    away = true
+    expect(yield* check()).toEqual({ changes: 2, states: ['unavailable', 'unavailable'] })
+    let saved = 0
+    const counted = makePartyServices({
+      db: {
+        ...db,
+        exec: (...args) =>
+          Effect.suspend(() => {
+            saved += 1
+            return db.exec(...args)
+          })
+      },
+      storage,
+      liveTask: () => false,
+      files: { ...files, probe: () => Effect.succeed({ state: 'unavailable' }) }
+    })
+    for (const row of yield* app.evidence.liveBatch('')) {
+      expect((yield* Effect.exit(counted.media.reconcile(row)))._tag).toBe('Failure')
+    }
+    expect(saved).toBe(0)
+    away = false
+    expect(yield* check()).toEqual({ changes: 2, states: [] })
+  })
+)
+
+it.live('a second scan of the same maps writes no post, member or account', () =>
+  Effect.gen(function* () {
+    const { app, db, storage, files, party, map, scan } = yield* fixture()
+    yield* party('Quartz', x('quartz_demo'))
+    const posts = ['1', '2'].map((id) => ({
+      id,
+      url: `https://x.com/quartz_demo/status/${id}`,
+      author: 'quartz_demo',
+      images: 1,
+      videos: 0
+    }))
+    map(x('quartz_demo'), { media: 'complete' }, 'quartz_demo', posts)
+    map(instagram('opal.demo'), { posts: 'complete' }, 'opal')
+    yield* scan()
+    const { revision } = yield* db.metadata
+    expect(yield* db.number('SELECT count(*) n FROM mapped_post')).toBe(2)
+    const writes = []
+    const watched = makePartyServices({
+      db: {
+        ...db,
+        exec: (text, ...args) =>
+          Effect.suspend(() => {
+            writes.push(text)
+            return db.exec(text, ...args)
+          })
+      },
+      storage,
+      files,
+      liveTask: () => false
+    })
+    yield* scan({ services: watched })
+    expect(writes.filter((text) => /mapped_|INTO account\b/.test(text))).toEqual([])
+    expect((yield* app.db.metadata).revision).toBe(revision)
+    map(x('quartz_demo'), { media: 'complete' }, 'quartz_demo', [
+      { ...posts[0], images: 3 },
+      posts[1]
+    ])
+    yield* scan({ services: watched })
+    expect(writes.filter((text) => text.includes('INTO mapped_post'))).toHaveLength(1)
+    expect(yield* db.number("SELECT expected n FROM mapped_post WHERE post='1'")).toBe(3)
+  })
+)
+
+it.live('a scan looks again only at files whose record differs from what it saw', () =>
+  Effect.gen(function* () {
+    const { app, db, files, party, save, scan } = yield* fixture()
+    const one = x('quartz_demo')
+    yield* party('Quartz', one)
+    const [kept, marked, away, gone, back] = [
+      yield* save('kept.jpg', [{ profile: one }]),
+      yield* save('marked.jpg', [{ profile: one }]),
+      yield* save('away.jpg', [{ profile: one }]),
+      yield* save('gone.jpg', [{ profile: one }]),
+      yield* save('back.jpg', [{ profile: one }])
+    ]
+    yield* scan()
+    yield* app.evidence.probeState(marked, 'unavailable')
+    yield* app.evidence.replace(back, null)
+    rmSync(gone.path)
+    let looks = []
+    const probe = (path) =>
+      Effect.gen(function* () {
+        looks.push(path)
+        if (path === away.path) {
+          return { state: 'unavailable' }
+        }
+        const stamp = yield* files.inspect(path)
+        return stamp === null ? { state: 'missing' } : { state: 'present', stamp }
+      })
+    const services = makePartyServices({
+      db,
+      storage: undefined,
+      files: { ...files, probe },
+      liveTask: () => false
+    })
+    yield* scan({ services, files: { ...files, probe } })
+    const count = ({ path }) => looks.filter((look) => look === path).length
+    const all = [kept, marked, away, gone, back]
+    expect(all.map(count)).toEqual([1, 2, 2, 2, 2])
+    looks = []
+    yield* scan({ services, files: { ...files, probe } })
+    expect(all.map(count)).toEqual([1, 1, 1, 1, 1])
+    const Held = S.Struct({ path: S.String, available: S.Int })
+    const held = yield* db.rows(Held, 'SELECT path,available FROM occurrence WHERE current=1')
+    expect(held.filter(({ available }) => available === 0)).toEqual([
+      { path: gone.path, available: 0 }
+    ])
+    const states = S.Struct({ path: S.String, state: S.String })
+    expect(
+      yield* db.rows(
+        states,
+        'SELECT o.path,h.state FROM health_probe h JOIN occurrence o ON o.id=h.occurrence_id'
+      )
+    ).toEqual([{ path: away.path, state: 'unavailable' }])
+    // A drive that is away leaves the scan incomplete.
+    expect((yield* db.metadata).partial).toBe(1)
+  })
+)
+
+it.live('a scan that took long looks again at every file before it ends', () =>
+  Effect.gen(function* () {
+    const { db, files, queue, party, save, scan } = yield* fixture()
+    const one = x('quartz_demo')
+    yield* party('Quartz', one)
+    yield* save('kept.jpg', [{ profile: one }])
+    const gone = yield* save('gone.jpg', [{ profile: one }])
+    yield* scan()
+    const clock = yield* Clock.Clock
+    let late = 0
+    const slow = {
+      currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe() + late,
+      currentTimeMillis: Effect.sync(() => clock.currentTimeMillisUnsafe() + late),
+      currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+      currentTimeNanos: clock.currentTimeNanos,
+      monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+      monotonicTimeNanos: clock.monotonicTimeNanos,
+      sleep: (duration) => clock.sleep(duration)
+    }
+    // The file goes away while completed downloads are compared, which takes six seconds here.
+    const list = (cursor) => {
+      late = 6000
+      rmSync(gone.path, { force: true })
+      return queue.list(cursor)
+    }
+    yield* scan({ files, queue: { ...queue, list } }).pipe(Effect.provideService(Clock.Clock, slow))
+    expect(late).toBe(6000)
+    expect(yield* db.number('SELECT count(*) n FROM occurrence WHERE available=0')).toBe(1)
+  })
+)
+
+it.effect('reads unchanged maps only once a minute and notices a file of the same size', () =>
+  Effect.gen(function* () {
+    const { root, files, map } = yield* fixture()
+    const load = recentPartySourceIndex({ userData: root, inspect: files.inspect })
+    const posts = (index) => partySourceInventory({ index }).posts.map(({ post }) => post)
+    const save = (id) =>
+      map(x('quartz_demo'), { media: 'complete' }, 'quartz_demo', [
+        {
+          id,
+          url: `https://x.com/quartz_demo/status/${id}`,
+          author: 'quartz_demo',
+          images: 1,
+          videos: 0
+        }
+      ])
+    save('123')
+    const first = yield* load
+    expect(posts(first)).toEqual(['123'])
+    expect(yield* load).toBe(first)
+    save('456')
+    const second = yield* load
+    expect(posts(second)).toEqual(['456'])
+    // Each use starts the minute again.
+    yield* TestClock.adjust('40 seconds')
+    expect(yield* load).toBe(second)
+    yield* TestClock.adjust('40 seconds')
+    expect(yield* load).toBe(second)
+    yield* TestClock.adjust('61 seconds')
+    expect(yield* load).not.toBe(second)
+    // Every scan reports a file that it cannot read, and tries it again.
+    const issues = [{ kind: 'inventory', reference: 'social-profiles/quartz_demo.json' }]
+    const path = join(root, issues[0].reference)
+    chmodSync(path, 0o000)
+    const blocked = yield* load
+    expect(blocked.issues).toEqual(issues)
+    const again = yield* load
+    expect(again).not.toBe(blocked)
+    expect(again.issues).toEqual(issues)
+    chmodSync(path, 0o600)
+    expect(posts(yield* load)).toEqual(['456'])
+    // A broken file stays reported while its content is the same.
+    writeFileSync(path, '{')
+    const broken = yield* load
+    expect(yield* load).toBe(broken)
+    expect(broken.issues).toEqual(issues)
   })
 )

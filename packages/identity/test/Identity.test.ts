@@ -1,8 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as HashSet from "effect/HashSet";
 import * as S from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
+import * as Str from "effect/String";
 import { IdentityInvariantError } from "../src/Identity.errors.js";
+import { compatibility } from "../src/internal/compat.generated.js";
 import { composer, defaultKey, locationKey, preserve } from "../src/internal/composer.js";
 import { $ExtensionId, $IdentityId, $LoggerId } from "../src/packages.js";
 
@@ -46,6 +50,45 @@ describe("deterministic composers", () => {
       expect(
         SchemaAST.resolveIdentifier(S.String.pipe($I.annoteSchema("Fresh", { description: "New schema." })).ast)
       ).toBe("@vidbee/identity/test/Identity.test/Fresh");
+    })
+  );
+  it.effect("resolve every frozen entry like a first-match scan of the table", () =>
+    Effect.sync(() => {
+      expect(HashSet.size(HashSet.fromIterable(A.map(compatibility, (entry) => entry.logical)))).toBe(
+        compatibility.length
+      );
+      for (const entry of compatibility) {
+        const parts = Str.split(entry.logical, "/");
+        const root = Str.startsWith("@")(entry.logical) ? 2 : 1;
+        const packageName = A.join(A.take(parts, root), "/");
+        const path = A.drop(parts, root);
+        const name = path[path.length - 1] ?? "";
+        const file = path.length === 1 ? name : A.join(A.dropRight(path, 1), "/");
+        expect(locationKey(packageName, file, name)).toBe(entry.logical);
+        const $I = composer(packageName, file);
+        const annotation = $I.annote(name, { description: "Frozen entry." });
+        const identifier = entry.identifierMode === "preserve-effective" ? {} : { identifier: entry.value };
+        expect(annotation).toStrictEqual({
+          ...identifier,
+          schemaId: Symbol.for(entry.value),
+          title: name,
+          description: "Frozen entry.",
+        });
+        expect(Reflect.apply($I, undefined, [Object.assign([name], { raw: [name] })])).toBe(entry.value);
+      }
+    })
+  );
+  it.effect("compute unknown names and refuse invalid ones after the metadata checks", () =>
+    Effect.sync(() => {
+      const $I = composer("@vidbee/logger", "Logger.service");
+      expect($I.annote("NotFrozen", { description: "Unknown." })).toStrictEqual({
+        identifier: "@vidbee/logger/Logger.service/NotFrozen",
+        schemaId: Symbol.for("@vidbee/logger/Logger.service/NotFrozen"),
+        title: "NotFrozen",
+        description: "Unknown.",
+      });
+      expect(() => $I.annote("", { description: "Unknown." })).toThrow("Invalid identity segment.");
+      expect(() => $I.annote("", { description: "" })).toThrow("Identity descriptions must be nonempty.");
     })
   );
   it.effect("refuse a failed descriptor installation", () =>

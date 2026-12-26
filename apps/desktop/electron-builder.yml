@@ -38,61 +38,28 @@ files:
   - '!drizzle.config.ts'
   - '!components.json'
   - '!renderer-react-resolve.ts'
+  - '!third-party-licenses.ts'
   # Issue #103: keep desktop binaries out of app.asar to avoid duplicated resource packaging.
   - '!resources{,/**}'
   - '!docs{,/**}'
   - '!scripts{,/**}'
   # Sourcemaps stay in `out/`; do not ship them.
   - '!**/*.map'
-  # Build-only tooling that electron-builder would otherwise unpack as natives.
-  - '!node_modules/lightningcss{,/**}'
-  - '!node_modules/lightningcss-*{,/**}'
-  - '!node_modules/@tailwindcss{,/**}'
-  - '!node_modules/tailwindcss{,/**}'
-  # Bun also installs Tailwind's WASM oxide fallback; its runtime is build-only too.
-  - '!node_modules/@emnapi{,/**}'
-  - '!node_modules/@napi-rs/wasm-runtime{,/**}'
-  - '!node_modules/@tybys{,/**}'
-  - '!node_modules/@svgr{,/**}'
-  - '!node_modules/caniuse-lite{,/**}'
-  # Renderer-only packages are already bundled into out/renderer.
-  - '!node_modules/lucide-react{,/**}'
-  - '!node_modules/mermaid{,/**}'
-  - '!node_modules/@mermaid-js{,/**}'
-  - '!node_modules/dashjs{,/**}'
-  - '!node_modules/hls.js{,/**}'
-  - '!node_modules/cytoscape{,/**}'
-  - '!node_modules/cytoscape-*{,/**}'
-  - '!node_modules/elkjs{,/**}'
-  - '!node_modules/@videojs{,/**}'
-  - '!node_modules/video.js{,/**}'
-  - '!node_modules/katex{,/**}'
-  - '!node_modules/streamdown{,/**}'
-  - '!node_modules/@streamdown{,/**}'
-  - '!node_modules/pele{,/**}'
-  - '!node_modules/@shikijs{,/**}'
-  - '!node_modules/shiki{,/**}'
-  - '!node_modules/@radix-ui{,/**}'
-  - '!node_modules/jotai{,/**}'
-  - '!node_modules/@tanstack{,/**}'
-  - '!node_modules/@lobehub{,/**}'
-  - '!node_modules/sonner{,/**}'
-  - '!node_modules/next-themes{,/**}'
-  - '!node_modules/cmdk{,/**}'
-  - '!node_modules/tailwind-merge{,/**}'
-  - '!node_modules/class-variance-authority{,/**}'
-  - '!node_modules/clsx{,/**}'
-  - '!node_modules/@shadcn{,/**}'
-  - '!node_modules/tw-animate-css{,/**}'
-  - '!node_modules/@zumer{,/**}'
-  - '!node_modules/react-resizable-panels{,/**}'
-  - '!node_modules/dayjs{,/**}'
-  # Main/renderer already bundle these; keep them out of app.asar.
-  # Legacy plugins load through jiti; model providers are bundled with Durable.
-  - '!node_modules/opencc-js{,/**}'
-  # better-auth 1.7.12 (@better-auth/core db schema) imports zod at runtime from the
-  # asar, so zod must ship alongside drizzle-orm.
-  - '!node_modules/es-toolkit{,/**}'
+  # Packages: only `dependencies` in package.json and what those need are packed, so a package that
+  # the build bundles, or only a build step uses, belongs in `devDependencies`. The rules below drop
+  # files that no program loads from the remaining ones. Electron keeps an entry for each file in
+  # memory in every process, so build/after-pack.cjs limits their number.
+  - '!node_modules/**/*.d.{mts,cts}'
+  - '!node_modules/**/.{nycrc,editorconfig}'
+  - '!node_modules/**/{README,HISTORY,History,SECURITY,CONTRIBUTING}.md'
+  - '!node_modules/{undici,@gotgenes/pi-permission-system}/docs{,/**}'
+  # TypeScript sources beside the compiled files; their licence texts stay. Agent plugins do load
+  # their own .ts files.
+  - '!node_modules/{openai,@anthropic-ai/sdk,@better-auth/core}/src/**/*.ts'
+  - '!node_modules/ajv/lib{,/**}'
+  # es-abstract has a copy of every function for each ECMAScript edition; only the last two are
+  # used, and they load a few functions of edition 5.
+  - '!node_modules/es-abstract/{201?,202[0-3]}{,/**}'
   # better-sqlite3 ships its C sources and every platform prebuild.
   - '!node_modules/better-sqlite3/deps{,/**}'
   - '!node_modules/better-sqlite3/src{,/**}'

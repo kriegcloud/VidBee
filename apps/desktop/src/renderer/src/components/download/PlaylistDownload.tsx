@@ -226,6 +226,8 @@ export function PlaylistDownload({
                       <img
                         alt=""
                         className="h-10 w-10 shrink-0 rounded-md object-cover"
+                        decoding="async"
+                        loading="lazy"
                         src={entry.thumbnail}
                       />
                     ) : null}

@@ -4,7 +4,15 @@ import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { vi } from 'vitest'
 
-const page = vi.hoisted(() => ({ windows: [], legacy: [], frameColor: 0 }))
+const page = vi.hoisted(() => ({
+  windows: [],
+  legacy: [],
+  frameColor: 0,
+  height: 1,
+  copied: [],
+  encoded: [],
+  decoded: 0
+}))
 
 vi.mock('electron', () => {
   class BrowserWindow {
@@ -23,18 +31,22 @@ vi.mock('electron', () => {
           return script === 'window.devicePixelRatio' ? 1 : undefined
         },
         invalidate: () => {
-          // One fresh 3x1 frame carrying the requested marker in its last pixel.
+          // One fresh frame, 3 wide, carrying the requested marker at the end of its first row.
           queueMicrotask(() => {
-            const bitmap = Buffer.alloc(12)
+            const bitmap = Buffer.alloc(12 * page.height)
             bitmap.writeUIntLE(page.frameColor, 8, 3)
             const frame = {
-              getSize: () => ({ width: 3, height: 1 }),
+              getSize: () => ({ width: 3, height: page.height }),
               toBitmap: () => bitmap,
               isEmpty: () => false,
               crop: (rect) => ({
                 isEmpty: () => false,
                 getSize: () => ({ width: rect.width, height: rect.height }),
-                toPNG: () => Buffer.from(`png:${rect.width}x${rect.height}`)
+                toBitmap: () => page.cardBitmap,
+                toPNG: () => {
+                  page.encoded.push('card')
+                  return Buffer.from(`png:${rect.width}x${rect.height}`)
+                }
               })
             }
             for (const listener of [...listeners]) {
@@ -64,7 +76,34 @@ vi.mock('electron', () => {
     on() {}
     setContentSize() {}
   }
-  return { BrowserWindow, clipboard: {}, ipcMain: { on() {} }, nativeImage: {} }
+  // A stand-in PNG: the size in eight bytes, then the pixels.
+  const image = (bitmap, { width, height }) => ({
+    getSize: () => ({ width, height }),
+    isEmpty: () => bitmap.length === 0,
+    toBitmap: () => bitmap,
+    toPNG: () => {
+      page.encoded.push('page')
+      const head = Buffer.alloc(8)
+      head.writeUInt32LE(width, 0)
+      head.writeUInt32LE(height, 4)
+      return Buffer.concat([head, bitmap])
+    }
+  })
+  return {
+    BrowserWindow,
+    clipboard: { writeImage: (value) => page.copied.push(value) },
+    ipcMain: { on() {} },
+    nativeImage: {
+      createFromBitmap: image,
+      createFromBuffer: (png) => {
+        page.decoded += 1
+        return image(png.subarray(8), {
+          width: png.readUInt32LE(0),
+          height: png.readUInt32LE(4)
+        })
+      }
+    }
+  }
 })
 vi.mock('../src/main/legacy/foundation-windows', () => ({ registerFoundationWindow() {} }))
 vi.mock('../src/main/utils/logger', () => ({ scopedLoggers: { window: { warn() {} } } }))
@@ -75,7 +114,9 @@ const withSelectedCapture = async (test) => {
   page.legacy.length = 0
   let release
   try {
-    const { captureShareCardPng } = await import('../src/main/lib/share-capture-window.ts')
+    const { captureShareCardPages, captureShareCardPng } = await import(
+      '../src/main/lib/share-capture-window.ts'
+    )
     const { capabilityDeliveryLayer } = await import(
       '../src/main/ipc/legacy/CapabilityDelivery.entry.ts'
     )
@@ -94,12 +135,21 @@ const withSelectedCapture = async (test) => {
     release = delivery.listenCard(document, (command) => {
       cards.push(command)
       // The selected page paints the card and reports its box over RPC.
-      queueMicrotask(() => page.ready({ requestId: command.requestId, width: 2, height: 1 }))
+      queueMicrotask(() =>
+        page.ready({
+          requestId: command.requestId,
+          width: 2,
+          height: page.height,
+          ...(page.layout ? { layout: page.layout } : {})
+        })
+      )
     })
-    await test({ captureShareCardPng, cards })
+    await test({ captureShareCardPages, captureShareCardPng, cards })
   } finally {
     release?.()
     page.ready = undefined
+    page.height = 1
+    page.layout = undefined
     vi.useRealTimers()
   }
 }
@@ -166,4 +216,74 @@ it.each([null, undefined])('times out once for legacy payload %s', async (payloa
       process.off('unhandledRejection', onRejection)
     }
   })
+})
+
+it.each([undefined, 1, 2, 3])(
+  'cuts the captured pixels into %s pages without a PNG in between',
+  async (count) => {
+    page.height = 12
+    page.layout = {
+      footerTop: 11,
+      height: 12,
+      padding: 1,
+      preferredBreaks: [4, 8],
+      safeBreaks: [2, 4, 6, 8],
+      width: 2
+    }
+    page.cardBitmap = Buffer.from({ length: 12 * 2 * 4 }, (_, index) => (index * 37) % 256)
+    const layout = page.layout
+    const head = Buffer.alloc(8)
+    head.writeUInt32LE(2, 0)
+    head.writeUInt32LE(12, 4)
+    await withSelectedCapture(async ({ captureShareCardPages }) => {
+      page.encoded.length = 0
+      page.decoded = 0
+      const pages = captureShareCardPages(caption, count)
+      await vi.advanceTimersByTimeAsync(20_000)
+      const images = await pages
+      // The Effect port still splits a decoded PNG, as this code did before.
+      const { splitShareImage } = await import('../src/main/lib/ShareImage.model.ts')
+      const { nativeImage } = await import('electron')
+      const wrap = (image) => ({
+        empty: image.isEmpty(),
+        ...image.getSize(),
+        toBitmap: image.toBitmap,
+        toPng: image.toPNG
+      })
+      const counted = { decoded: page.decoded, encoded: [...page.encoded] }
+      const expected = splitShareImage(
+        Buffer.concat([head, page.cardBitmap]),
+        layout,
+        {
+          fromBitmap: (bitmap, width, height) =>
+            wrap(nativeImage.createFromBitmap(Buffer.from(bitmap), { width, height })),
+          fromPng: (png) => wrap(nativeImage.createFromBuffer(png))
+        },
+        count
+      )
+      if (count === 1) {
+        // One page is the captured picture itself, encoded once.
+        expect(images.map(String)).toEqual(['png:2x12'])
+        expect(expected).toHaveLength(1)
+        expect(counted).toEqual({ decoded: 0, encoded: ['card'] })
+        return
+      }
+      expect(images.length).toBeGreaterThan(1)
+      expect(images).toEqual(expected)
+      expect(counted).toEqual({ decoded: 0, encoded: images.map(() => 'page') })
+    })
+  }
+)
+
+it('copies a share picture without encoding it again', async () => {
+  const { writeShareImagePng } = await import('../src/main/lib/share-capture-window.ts')
+  const head = Buffer.alloc(8)
+  head.writeUInt32LE(1, 0)
+  head.writeUInt32LE(1, 4)
+  page.encoded.length = 0
+  page.copied.length = 0
+  page.decoded = 0
+  writeShareImagePng(Buffer.concat([head, Buffer.from([1, 2, 3, 255])]))
+  expect(page.copied.map((image) => [...image.toBitmap()])).toEqual([[1, 2, 3, 255]])
+  expect({ decoded: page.decoded, encoded: page.encoded }).toEqual({ decoded: 1, encoded: [] })
 })

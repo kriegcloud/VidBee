@@ -19,6 +19,8 @@ export class Checkpoints extends Context.Service<
     readonly stagesPath: (workDir: string) => string;
     readonly load: (path: string) => Effect.Effect<ManifestEnvelope | null, HostFailure>;
     readonly save: (path: string, manifest: ManifestEnvelope) => Effect.Effect<void, HostFailure | CheckpointFailure>;
+    /** Replaces an existing manifest and fails when it is gone, as `append` does. */
+    readonly rewrite: (path: string, manifest: ManifestEnvelope) => Effect.Effect<void, CheckpointError>;
     readonly ensure: (
       input: EnsureManifestInput
     ) => Effect.Effect<{ path: string; manifest: ManifestEnvelope }, CheckpointError>;

@@ -6,6 +6,7 @@ import type {
   AgentThread
 } from '@shared/agent-chat'
 import { memo, useCallback, useRef } from 'react'
+import type { TranscriptPlaybackTime } from '../../pages/TranscriptRoute.props'
 import { AgentChatMessageView } from './AgentChatMessageView'
 
 /** Tool decision forwarded from the active conversation. */
@@ -39,7 +40,7 @@ interface AgentMessageRowProps {
   deps: AgentMessageDeps
   busy: boolean
   overview: boolean
-  currentTimeMs: number
+  time?: TranscriptPlaybackTime
   durationMs: number
   sourceTitle?: string | null
   sourceUrl?: string | null
@@ -200,10 +201,7 @@ export function sameAgentMessageRow(
   if (previous.onBranch !== next.onBranch || previous.deps !== next.deps) {
     return false
   }
-  if ((previous.overview || next.overview) && previous.currentTimeMs !== next.currentTimeMs) {
-    return false
-  }
-  return true
+  return previous.time === next.time
 }
 
 /**
@@ -215,7 +213,7 @@ function AgentMessageRow({
   thread,
   busy,
   overview,
-  currentTimeMs,
+  time,
   durationMs,
   sourceTitle,
   sourceUrl,
@@ -229,7 +227,6 @@ function AgentMessageRow({
   return (
     <AgentChatMessageView
       busy={busy}
-      currentTimeMs={currentTimeMs}
       durationMs={durationMs}
       message={message}
       onBranch={onBranch}
@@ -241,6 +238,7 @@ function AgentMessageRow({
       sourceTitle={sourceTitle}
       sourceUrl={sourceUrl}
       thread={thread}
+      time={time}
     />
   )
 }
@@ -255,7 +253,7 @@ interface TranscriptAgentMessagesProps {
   sendContinuity?: { id: string; key: string }
   busy: boolean
   overviewPrompt: boolean
-  currentTimeMs: number
+  time?: TranscriptPlaybackTime
   durationMs: number
   sourceTitle?: string | null
   sourceUrl?: string | null
@@ -277,7 +275,7 @@ export function TranscriptAgentMessages({
   sendContinuity,
   busy,
   overviewPrompt,
-  currentTimeMs,
+  time,
   durationMs,
   sourceTitle,
   sourceUrl,
@@ -333,7 +331,6 @@ export function TranscriptAgentMessages({
       >
         <TranscriptAgentMessageRow
           busy={busy}
-          currentTimeMs={currentTimeMs}
           deps={rowDeps}
           durationMs={durationMs}
           message={message}
@@ -346,6 +343,7 @@ export function TranscriptAgentMessages({
           sourceTitle={sourceTitle}
           sourceUrl={sourceUrl}
           thread={thread}
+          time={time}
         />
       </MessageScrollerItem>
     )

@@ -4,6 +4,7 @@ import fsPromises from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { APP_PROTOCOL_SCHEME } from '@shared/constants'
+import * as MutableHashSet from 'effect/MutableHashSet'
 import { app } from 'electron'
 import { scopedLoggers } from '../utils/logger'
 import { createLimiter, type Limiter } from './concurrency-limiter'
@@ -13,8 +14,17 @@ import {
   type LocalPosterRequest,
   type PosterSource,
   posterSeekPlan,
+  posterSourceKey,
   resolvePosterSource
 } from './local-poster-args'
+import { PosterLimit } from './local-poster-limit'
+import {
+  buildTileArgs,
+  isWorthCopying,
+  makeTileCopy,
+  readTileSource,
+  type TileWidth
+} from './local-poster-tiles'
 
 export type { LocalPosterRequest } from './local-poster-args'
 
@@ -29,14 +39,40 @@ const POSTER_TIMEOUT_MS = 20_000
  */
 const MAX_CONCURRENT_RENDERS = 2
 
+export interface TilePictureRequest {
+  /** Make the copy when there is none. Without it the answer only says whether one could be made. */
+  readonly make: boolean
+  readonly path: string
+  readonly width: TileWidth
+}
+
+export interface TilePicture {
+  /** No copy exists yet, but this picture can have one. */
+  readonly missing: boolean
+  /** The copy, or null when the original has to be shown. */
+  readonly url: string | null
+}
+
+const ORIGINAL: TilePicture = { missing: false, url: null }
+
 export class LocalPosterCache {
   private cacheDir?: string
   private readonly pending: Map<string, Promise<string | null>> = new Map()
   private readonly userDataOverride?: string
   private readonly limit: Limiter
+  private readonly store: PosterLimit
+  // One copy at a time. The tile shows the original meanwhile, so nobody waits for it.
+  private readonly tileLimit = createLimiter(1)
+  /** Pictures that ffmpeg could not copy in this session. */
+  private readonly failedTiles = MutableHashSet.empty<string>()
 
-  constructor(userDataOverride?: string, maxConcurrentRenders = MAX_CONCURRENT_RENDERS) {
+  constructor(
+    userDataOverride?: string,
+    maxConcurrentRenders = MAX_CONCURRENT_RENDERS,
+    store = new PosterLimit()
+  ) {
     this.userDataOverride = userDataOverride
+    this.store = store
     this.limit = createLimiter(maxConcurrentRenders)
   }
 
@@ -84,11 +120,24 @@ export class LocalPosterCache {
   /** Serve a cached poster immediately; only real renders wait for a slot. */
   private async produce(source: PosterSource): Promise<string | null> {
     const target = path.join(this.ensureCacheDir(), `poster-${source.key}.jpg`)
+    this.store.hold(target)
     const existing = await fsPromises.stat(target).catch(() => null)
     if (existing?.isFile() && existing.size > 0) {
+      void this.store.touch(target, existing.mtimeMs)
       return this.toAppProtocolUrl(target)
     }
     return this.limit(() => this.render(source.path, target))
+  }
+
+  /** URL of a finished copy. It then counts as in use, so the size limit leaves it. */
+  private async findCached(target: string): Promise<string | null> {
+    this.store.hold(target)
+    const existing = await fsPromises.stat(target).catch(() => null)
+    if (!(existing?.isFile() && existing.size > 0)) {
+      return null
+    }
+    void this.store.touch(target, existing.mtimeMs)
+    return this.toAppProtocolUrl(target)
   }
 
   private async render(sourcePath: string, target: string): Promise<string | null> {
@@ -109,6 +158,7 @@ export class LocalPosterCache {
         const written = await fsPromises.stat(temporary).catch(() => null)
         if (written?.isFile() && written.size > 0) {
           await fsPromises.rename(temporary, target)
+          void this.store.added(path.dirname(target), written.size)
           return this.toAppProtocolUrl(target)
         }
       }
@@ -118,6 +168,67 @@ export class LocalPosterCache {
       scopedLoggers.thumbnail.debug('Failed to render local poster:', error)
       await fsPromises.rm(temporary, { force: true }).catch(() => undefined)
       return null
+    }
+  }
+
+  /**
+   * A smaller copy of a saved picture for a gallery tile. The original stays the answer for
+   * animations, for pictures that are small already and for every failure.
+   */
+  async getTilePicture({ make, path: source, width }: TilePictureRequest): Promise<TilePicture> {
+    const file = await fsPromises.open(source, 'r').catch(() => null)
+    if (!file) {
+      return ORIGINAL
+    }
+    try {
+      const info = await file.stat()
+      if (!info.isFile()) {
+        return ORIGINAL
+      }
+      const picture = await readTileSource(file)
+      if (!(picture && isWorthCopying(picture, width))) {
+        return ORIGINAL
+      }
+      const name = `tile-${width}-${posterSourceKey(source, info)}.${picture.alpha ? 'png' : 'jpg'}`
+      const target = path.join(this.ensureCacheDir(), name)
+      const found = await this.findCached(target)
+      if (found) {
+        return { missing: false, url: found }
+      }
+      if (MutableHashSet.has(this.failedTiles, name)) {
+        return ORIGINAL
+      }
+      if (!make) {
+        return { missing: true, url: null }
+      }
+      return await this.tileLimit(async () => {
+        // Another window may have asked for the same copy while this request waited.
+        const made = await this.findCached(target)
+        if (made) {
+          return { missing: false, url: made }
+        }
+        const temporary = `${target}.${process.pid}.tmp`
+        try {
+          const ffmpeg = await ffmpegManager.ensureInitialized()
+          const done = await makeTileCopy(ffmpeg, file, buildTileArgs(picture, width, temporary))
+          const written = done ? await fsPromises.stat(temporary).catch(() => null) : null
+          if (written?.isFile() && written.size > 0) {
+            await fsPromises.rename(temporary, target)
+            void this.store.added(path.dirname(target), written.size)
+            return { missing: false, url: this.toAppProtocolUrl(target) }
+          }
+        } catch (error) {
+          scopedLoggers.thumbnail.debug('Failed to make a gallery copy:', error)
+        }
+        MutableHashSet.add(this.failedTiles, name)
+        await fsPromises.rm(temporary, { force: true }).catch(() => undefined)
+        return ORIGINAL
+      })
+    } catch (error) {
+      scopedLoggers.thumbnail.debug('Failed to read a picture for the gallery:', error)
+      return ORIGINAL
+    } finally {
+      await file.close().catch(() => undefined)
     }
   }
 }

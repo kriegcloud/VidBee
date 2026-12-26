@@ -33,6 +33,7 @@ import type {
   SourceScan,
 } from "../../../shared/PartySources.model.js";
 import type { Shortage } from "./PartyEvidence.js";
+import type { PartyFiles } from "./PartyMedia.js";
 import type { Publication } from "./PartySocial.js";
 
 export { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
@@ -46,6 +47,8 @@ export type {
 
 const maxInventoryBytes = 16 * 1024 * 1024;
 const maxManifestMembers = 1024;
+const inventoryDirectories = ["instagram-profiles", "social-profiles", "onlyfans-profiles", "fansly-profiles"];
+const keepIndex = "1 minute";
 const browserJson = S.fromJsonString(OnlyFansProfileSchema);
 const decodeContext = S.decodeUnknownResult(SourceContext);
 const decodeSocialOptions = S.decodeUnknownResult(SocialMediaOptionsSchema);
@@ -119,6 +122,8 @@ const createIndex = () => ({
   byInstagramMember: M.empty<string, string[]>(),
   byBrowserMember: M.empty<string, BrowserMember[]>(),
   issues: [] as SourceIssue[],
+  // A folder or file could not be read. The next scan has to try again.
+  unreadable: false,
 });
 /**
  * Read-only inventory snapshot reused across completed-task batches in the same refresh.
@@ -410,17 +415,21 @@ export const loadPartySourceIndex = Effect.fnUntraced(function* (input: ProfileI
     const profile = validatedProfile(hint);
     if (profile !== null) rememberProfile(index, profile);
   }
-  for (const directory of ["instagram-profiles", "social-profiles", "onlyfans-profiles", "fansly-profiles"]) {
+  for (const directory of inventoryDirectories) {
     const root = paths.join(input.userData, directory);
     const found = yield* Effect.result(files.readDirectoryEntries(root));
     if (Result.isFailure(found)) {
-      if (found.failure.reason._tag !== "NotFound") index.issues.push({ kind: "inventory", reference: directory });
+      if (found.failure.reason._tag !== "NotFound") {
+        index.unreadable = true;
+        index.issues.push({ kind: "inventory", reference: directory });
+      }
       continue;
     }
     for (const file of found.success) {
       if (file.type !== "File" || !Str.endsWith(".json")(file.name)) continue;
       const reference = `${directory}/${file.name}`;
       const text = yield* Effect.result(readText(files, paths.join(root, file.name), maxInventoryBytes));
+      if (Result.isFailure(text)) index.unreadable = true;
       if (Result.isFailure(text) || text.success === null) {
         index.issues.push({ kind: "inventory", reference });
         continue;
@@ -458,6 +467,75 @@ export const loadPartySourceIndex = Effect.fnUntraced(function* (input: ProfileI
   }
   return index;
 }, onNode);
+
+// Names every inventory file with its version, in the order in which a load reads them.
+// Without a version for each file there is no answer, because a change would go unnoticed.
+const inventoryVersions = Effect.fnUntraced(function* (userData: string, inspect: PartyFiles["inspect"]) {
+  const files = yield* FileSystem;
+  const paths = yield* Path;
+  const versions: string[] = [];
+  for (const directory of inventoryDirectories) {
+    const root = paths.join(userData, directory);
+    const found = yield* Effect.result(files.readDirectoryEntries(root));
+    if (Result.isFailure(found)) continue;
+    for (const { name } of found.success) {
+      if (!Str.endsWith(".json")(name)) continue;
+      const stamp = yield* inspect(paths.join(root, name));
+      if (stamp === null) return undefined;
+      versions.push(`${directory}/${name}`, stamp);
+    }
+  }
+  return versions;
+}, onNode);
+
+interface KeptIndex {
+  readonly index: PartySourceIndex;
+  readonly key: string;
+}
+let kept: KeptIndex | undefined;
+let uses = 0;
+
+/**
+ * Load the saved inventories, or reuse the last result while every file is still the same. The result is
+ * large, so it is dropped one minute after its last use.
+ *
+ * **Example** (Read the same inventories for two scans)
+ *
+ * ```ts
+ * import { recentPartySourceIndex } from "./PartySources.driver.js"
+ * type Input = Parameters<typeof recentPartySourceIndex>[0]
+ * export const load = (input: Input): ReturnType<typeof recentPartySourceIndex> => recentPartySourceIndex(input)
+ * ```
+ *
+ * @category sources
+ * @since 0.0.0
+ */
+export const recentPartySourceIndex = Effect.fnUntraced(function* (
+  input: ProfileInputs & { readonly inspect: PartyFiles["inspect"]; readonly userData: string }
+) {
+  // The versions come first, so a file that changes during the load is read again by the next scan.
+  const versions = yield* inventoryVersions(input.userData, input.inspect);
+  const known = A.flatMap(input.knownProfiles ?? [], ({ site, account, url }) => [site, account, url]);
+  const key =
+    versions === undefined ? undefined : A.join([input.userData, `${versions.length}`, ...versions, ...known], "\0");
+  const index = key !== undefined && kept?.key === key ? kept.index : yield* loadPartySourceIndex(input);
+  if (key === undefined || index.unreadable) {
+    kept = undefined;
+    return index;
+  }
+  kept = { index, key };
+  uses += 1;
+  const use = uses;
+  yield* Effect.sleep(keepIndex).pipe(
+    Effect.andThen(
+      Effect.sync(() => {
+        if (uses === use) kept = undefined;
+      })
+    ),
+    Effect.forkDetach
+  );
+  return index;
+});
 
 const selectedProfiles = (input: ProfileInputs) =>
   input.profiles === undefined

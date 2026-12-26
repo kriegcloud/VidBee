@@ -53,6 +53,8 @@ type Execution =
   | { readonly _tag: "Inline"; readonly output: ExecutionResult }
   | { readonly _tag: "CloudObserved"; readonly output: ObservedExecutionResult };
 type Failure = TranscriptionError | WorkerExitFailure | StoreError;
+// The same limit as the log tails of the download executors.
+const TAIL_LENGTH = 8192;
 const active = HashSet.make("preparing-models", "preparing-audio", "detecting-speech", "diarizing", "recognizing");
 const original = (error: unknown): unknown => {
   if (S.is(HostFailure)(error) && error.cause !== undefined) return error.cause;
@@ -308,6 +310,9 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
         let persistDir: string | null = null;
         let lastStage: TranscriptionStage | null = null;
         const tails = { stdout: "", stderr: "" };
+        const keep = (stream: "stdout" | "stderr", text: string) => {
+          tails[stream] = Str.slice(-TAIL_LENGTH)(tails[stream] + text);
+        };
         const progress = Effect.fnUntraced(function* (
           stage: TranscriptionStage,
           percent: number | null,
@@ -419,7 +424,7 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
             }
             const candidate = yield* awaitAt(resolve(ctx, sink), "executor.resolveRuntime");
             for (const line of formatRuntimeLog(candidate, 0)) {
-              tails.stdout += `${line}\n`;
+              keep("stdout", `${line}\n`);
               yield* emitStd(ctx, sink, "stdout", line);
             }
             const selected = yield* awaitAt(compute(candidate, asrTier, ctx, sink), "executor.resolveCompute");
@@ -464,11 +469,11 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
                   partial,
                   log: (stream, line) =>
                     Effect.sync(() => {
-                      tails[stream] += `${line}\n`;
+                      keep(stream, `${line}\n`);
                     }).pipe(Effect.andThen(emitStd(ctx, sink, stream, line))),
                   stderr: (text) =>
                     Effect.sync(() => {
-                      tails.stderr += text;
+                      keep("stderr", text);
                     }),
                   stderrTail: () => tails.stderr,
                   attach: (next, expected) =>
@@ -486,7 +491,7 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
                     if (signal.aborted) return yield* error;
                     const detail = message(error);
                     const line = `compute.fallback=cpu from=${selected.selection.provider} error=${Str.trim(Str.replace(/\s+/g, " ")(detail))}`;
-                    tails.stderr += `${line}\n`;
+                    keep("stderr", `${line}\n`);
                     yield* emitStd(ctx, sink, "stderr", line);
                     selections = HashMap.set(selections, selected.cacheKey, {
                       ...selected.selection,
@@ -511,7 +516,7 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
                       return yield* error;
                     restarts += 1;
                     const line = `runtime.restarts=${restarts}`;
-                    tails.stdout += `${line}\n`;
+                    keep("stdout", `${line}\n`);
                     yield* emitStd(ctx, sink, "stdout", line);
                     return undefined;
                   })

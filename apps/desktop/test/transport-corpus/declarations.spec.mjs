@@ -11,8 +11,19 @@ import { AccountRpcs, McpRpcs } from '../../src/renderer/src/transport/census/In
 import { SubscriptionRpcs } from '../../src/renderer/src/transport/census/Subscription.rpc.js'
 import { TranscriptRpcs } from '../../src/renderer/src/transport/census/Transcript.rpc.js'
 
+// `WireTree` is the `WireValue` union with a faster check, so the frozen digests name the union.
+const wire = 'vidbee/renderer/src/transport/RpcObservation.model/'
 const representation = (schema, original) => {
-  const value = S.toRepresentation(schema)
+  const written = S.toRepresentation(schema)
+  const tree = written.references[`${wire}WireTree`]
+  if (tree !== undefined) {
+    assert.equal(tree._tag, 'Declaration')
+    assert.deepEqual(tree.typeParameters, [{ _tag: 'Reference', $ref: `${wire}WireValue` }])
+    delete written.references[`${wire}WireTree`]
+  }
+  const value = JSON.parse(
+    JSON.stringify(written).replaceAll(`"$ref":"${wire}WireTree"`, `"$ref":"${wire}WireValue"`)
+  )
   const failure = value.references['vidbee/shared/Downloads.model/DownloadsFailureEncoded']
   if (failure !== undefined) {
     const properties = failure.propertySignatures

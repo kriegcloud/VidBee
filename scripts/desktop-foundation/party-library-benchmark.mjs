@@ -86,10 +86,10 @@ const measurePager = async (app, gallery) => {
     return JSON.stringify([directory, header, profiles, { ...page, next: Boolean(page.next) }])
   }
   const active = await run(app.db.number('SELECT cache_size n FROM pragma_cache_size'))
-  assert.equal(active, -20480)
+  assert.equal(active, -4096)
   const expected = await visit()
   report.pager = []
-  for (const cache of [-16000, active, -16000, active]) {
+  for (const cache of [-20480, active, -20480, active]) {
     await run(app.db.exec('PRAGMA main.cache_size=' + cache))
     for (let i = 0; i < 4; i++) assert.equal(await visit(), expected)
     const before = counters()

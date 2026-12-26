@@ -32,6 +32,18 @@ import { layer as cacheLayer } from '../src/main/lib/ThumbnailCache.layer'
 import { ThumbnailCache } from '../src/main/lib/ThumbnailCache.service'
 import { APP_PROTOCOL_SCHEME } from '../src/shared/constants'
 
+// These fixtures have no folder of converted copies.
+const idlePreviews = {
+  basename: (filePath: string) => path.basename(filePath),
+  isAbsolute: () => false,
+  join: (directory: string, name: string) => path.join(directory, name),
+  lstat: () => ({ isDirectory: () => false, isFile: () => false, mtimeMs: 1, size: 0 }),
+  now: () => 1,
+  readDirectory: () => [],
+  unlink: () => undefined,
+  utimes: () => undefined
+}
+
 // Extracted services must keep their Layer scope alive through all requests.
 const posterScopes = new Set<Scope.Closeable>()
 const livePoster = async (disk) => {
@@ -158,13 +170,13 @@ const makeCacheSide = (seed, fetchBody) => {
     logError: (message, error) => {
       note(['log', message, error instanceof Error ? error.message : String(error)])
     },
-    readFile: async (filePath) => {
+    readHead: async (filePath) => {
       note(['read', filePath])
       const bytes = files.get(filePath)
       if (!bytes) {
         throw new Error('missing')
       }
-      return Buffer.from(bytes)
+      return Buffer.from(bytes).subarray(0, 256)
     },
     rename,
     rm,
@@ -186,7 +198,13 @@ const makeCacheSide = (seed, fetchBody) => {
 const loadCache = (side, fetchThumbnail) => {
   const fsPromises = {
     stat: side.stat,
-    readFile: side.disk.readFile,
+    open: async (filePath) => {
+      const head = await side.disk.readHead(filePath)
+      return {
+        read: async (buffer) => ({ buffer, bytesRead: head.copy(buffer) }),
+        close: async () => undefined
+      }
+    },
     unlink: side.disk.unlink,
     writeFile: side.writeFile,
     rename: side.rename,
@@ -974,6 +992,26 @@ const spawnOptionsOf = (options) => {
   return recorded
 }
 
+// One ffprobe answer from `codec,type,pixels` rows, with or without the container facts.
+const probeAnswer = (rows, format = {}) =>
+  JSON.stringify({
+    format,
+    streams: rows
+      .split('\n')
+      .filter((row) => row.includes(','))
+      .map((row) => {
+        const [codec_name, codec_type, pix_fmt] = row.split(',')
+        return {
+          codec_name,
+          codec_type,
+          ...(pix_fmt ? { pix_fmt } : {}),
+          disposition: { default: 1, attached_pic: 0 }
+        }
+      })
+  })
+// A whole segment of four bytes, which names a Cues index.
+const cuesHead = Buffer.from([0x18, 0x53, 0x80, 0x67, 0x84, 0x1c, 0x53, 0xbb, 0x6b])
+
 const playableLoader = (platform, script, trace, host = {}) => {
   const exists = host.exists ?? (() => false)
   const stat = host.stat ?? (() => ({ mtimeMs: 5, size: 9, isFile: () => true }))
@@ -996,10 +1034,17 @@ const playableLoader = (platform, script, trace, host = {}) => {
       }
       if (id === 'node:fs') {
         return {
+          closeSync() {},
           existsSync: (filePath) => exists(filePath),
+          fstatSync: () => stat(),
           mkdirSync: (directory, options) => {
             trace.push(['mkdir', directory, options])
           },
+          openSync: (filePath) => {
+            trace.push(['head', filePath])
+            return 3
+          },
+          readSync: (_file, target) => (host.head ?? Buffer.alloc(0)).copy(target),
           renameSync() {},
           statSync: (filePath) => stat(filePath),
           unlinkSync() {}
@@ -1029,7 +1074,8 @@ const playableLoader = (platform, script, trace, host = {}) => {
   return load('apps/desktop/src/main/lib/playable-media.ts')
 }
 
-const runPlayable = async (filePath, platform, stdout, closes, host = {}) => {
+const runPlayable = async (filePath, platform, rows, closes, host = {}) => {
+  const stdout = probeAnswer(rows, host.format)
   const legacyTrace: unknown[] = []
   const portTrace: unknown[] = []
   const legacyCloses = closes.map((row) => ({ ...row }))
@@ -1040,7 +1086,7 @@ const runPlayable = async (filePath, platform, stdout, closes, host = {}) => {
     platform,
     { stdout, closes: legacyCloses, hold: host.hold },
     legacyTrace,
-    { exists, stat: (filePath) => ({ ...stat(filePath), isFile: () => true }) }
+    { exists, head: host.head, stat: (filePath) => ({ ...stat(filePath), isFile: () => true }) }
   )
   const legacyResult = await legacy
     .preparePlayableMedia('ffmpeg', filePath, { cacheDir: '/fixture/preview' })
@@ -1057,6 +1103,11 @@ const runPlayable = async (filePath, platform, stdout, closes, host = {}) => {
           playableLayer({
             platform,
             exists,
+            previews: idlePreviews,
+            readHead: (target) => {
+              portTrace.push(['head', target])
+              return host.head ?? new Uint8Array()
+            },
             mkdir: (directory, options) => {
               portTrace.push(['mkdir', directory, options])
             },
@@ -1127,9 +1178,9 @@ test('playable prepare matches probe argv, stderr, pixfmt, webm and win32 codecs
     '-v',
     'error',
     '-show_entries',
-    'stream=codec_name,codec_type,pix_fmt',
+    'format=format_name,duration,start_time:stream=codec_type,codec_name,pix_fmt,start_time:stream_disposition=default,attached_pic',
     '-of',
-    'csv=p=0',
+    'json',
     '/library/clip.mkv'
   ]
   const boom = await runPlayable('/library/clip.mkv', 'linux', 'mpeg2video,video,\nac3,audio,\n', [
@@ -1208,6 +1259,32 @@ test('playable prepare matches probe argv, stderr, pixfmt, webm and win32 codecs
   assert.equal(messageOf(spaced.error), 'boom')
 })
 
+test('playable originals are cleared by the same single probe in both versions', async () => {
+  const mkv = { format_name: 'matroska,webm', duration: '2.0' }
+  const rows = 'h264,video,yuv420p\naac,audio,\n'
+  const failed = [{ code: 0, signal: null, stderr: Buffer.alloc(0) }]
+  const direct = await runPlayable('/library/clip.mkv', 'linux', rows, failed, {
+    format: mkv,
+    head: cuesHead
+  })
+  assert.equal(direct.value.mode, 'original')
+  assert.equal(direct.value.playablePath, '/library/clip.mkv')
+  assert.deepEqual(
+    direct.trace.map((row) => row[0]),
+    ['execFile', 'head']
+  )
+  const unindexed = await runPlayable('/library/clip.mkv', 'linux', rows, failed, { format: mkv })
+  assert.equal(messageOf(unindexed.error), 'ffmpeg produced an empty preview file')
+  const mov = await runPlayable('/library/clip.mov', 'win32', rows, failed, {
+    format: { format_name: 'mov,mp4,m4a,3gp,3g2,mj2', duration: '2.0' }
+  })
+  assert.equal(mov.value.mode, 'original')
+  assert.deepEqual(
+    mov.trace.map((row) => row[0]),
+    ['execFile']
+  )
+})
+
 test('playable child error matches the legacy rejection', async () => {
   const boom = new Error('spawn failed')
   const failed = await runPlayable(
@@ -1231,7 +1308,7 @@ test('playable inflight key includes mtime and size', async () => {
   const portTrace: unknown[] = []
   const legacy = playableLoader(
     'linux',
-    { stdout: 'mpeg2video,video,\nac3,audio,\n', closes: [], hold },
+    { stdout: probeAnswer('mpeg2video,video,\nac3,audio,\n'), closes: [], hold },
     legacyTrace,
     {
       stat: () => ({ mtimeMs: legacyMtime++, size: 4, isFile: () => true })
@@ -1257,6 +1334,8 @@ test('playable inflight key includes mtime and size', async () => {
         playableLayer({
           platform: 'linux',
           exists: () => false,
+          previews: idlePreviews,
+          readHead: () => new Uint8Array(),
           mkdir: () => undefined,
           rename: () => undefined,
           unlink: () => undefined,
@@ -1265,7 +1344,7 @@ test('playable inflight key includes mtime and size', async () => {
           lowerChildPriority: () => undefined,
           execFile: (command, args) => {
             portTrace.push(['execFile', command, [...args]])
-            return hold.then(() => ({ stdout: 'mpeg2video,video,\nac3,audio,\n' }))
+            return hold.then(() => ({ stdout: probeAnswer('mpeg2video,video,\nac3,audio,\n') }))
           },
           spawn: () => {
             const next = portCloses[index] ?? { code: 0, signal: null }
@@ -1315,6 +1394,8 @@ test('playable probe with no codecs is transcode', async () => {
         playableLayer({
           platform: 'linux',
           exists: () => false,
+          previews: idlePreviews,
+          readHead: () => new Uint8Array(),
           mkdir: () => undefined,
           rename: () => undefined,
           unlink: () => undefined,

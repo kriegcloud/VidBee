@@ -260,6 +260,10 @@ export const parityTable: Record<string, Route> = {
     'playback surface',
     'Seek to a reviewed face in the local viewer.'
   ),
+  'Parties.TilePicture': windowOnly(
+    'playback surface',
+    'Smaller copies for the tiles of this window. get_party_picture returns a picture.'
+  ),
   'Parties.Appearances': tool('list_party_appearances'),
   'Parties.Mapped': tool('list_party_mapped_posts'),
   'Parties.Health': tool('get_party_health'),
@@ -437,7 +441,6 @@ export const parityTable: Record<string, Route> = {
   'auth:continue': windowOnly('sign-in or credentials'),
   'window-maximized': windowOnly('window chrome'),
   'window-unmaximized': windowOnly('window chrome'),
-  'ai:prompt-run': internal('no page listens; get_ai_prompt_run reads the same state'),
   'app:renderer-ready': internal('start of the window'),
   'error:renderer': internal('error report of the window'),
   'vidbee:log': internal('log of the window'),

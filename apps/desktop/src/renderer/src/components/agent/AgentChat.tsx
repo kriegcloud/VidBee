@@ -32,7 +32,7 @@ import * as HashMap from 'effect/HashMap'
 import * as O from 'effect/Option'
 import { useAtom, useAtomValue } from 'jotai'
 import { Loader2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { artifactsForMessage } from '../../../../compatibility/shared/agent-markdown'
@@ -43,6 +43,7 @@ import {
   aiPromptDescription
 } from '../../../../compatibility/shared/ai-prompts'
 import { sharePromptUserText } from '../../../../compatibility/shared/types/share-card'
+import type { TranscriptPlaybackTime } from '../../pages/TranscriptRoute.props'
 import { AgentUiProvider } from './AgentUiCards'
 import { ChatSuggestions } from './ChatSuggestions'
 
@@ -67,8 +68,8 @@ export interface AgentChatProps {
   sourceTitle?: string | null
   /** Seek the player when a prompt clock token is clicked. */
   onSeek?: (seconds: number) => void
-  /** Player current time so Overview can highlight the live chapter. */
-  currentTimeMs?: number
+  /** Player position so Overview can highlight the live chapter. */
+  time?: TranscriptPlaybackTime
   /** Media duration used as the last Overview chapter end. */
   sourceDurationMs?: number
   /** First-pass ASR is still running, so this prompt must wait. */
@@ -203,7 +204,7 @@ export function AgentChat({
   ready = true,
   settingsReady,
   onSeek,
-  currentTimeMs = 0,
+  time,
   sourceCover,
   sourceByline,
   sourceTitle,
@@ -216,6 +217,24 @@ export function AgentChat({
   const { t, i18n } = useTranslation()
   const downloads = useAtomValue(downloadsArrayAtom)
   const [aiSnapshot, setAiSnapshot] = useAtom(agentTaskAiSnapshotAtom)
+  const skills = useMemo(
+    () =>
+      aiSnapshot?.prompts
+        .filter((skill) => !skill.skillError)
+        .map((skill) => ({
+          name: skill.name,
+          label: aiPromptLabel(skill, t),
+          description: aiPromptDescription(skill, t)
+        })),
+    [aiSnapshot, t]
+  )
+  const videos = useMemo(
+    () =>
+      downloads
+        .filter((item) => item.type === 'video')
+        .map((item) => ({ id: item.id, title: item.title || item.url })),
+    [downloads]
+  )
   const {
     thread,
     hydrated,
@@ -516,19 +535,11 @@ export function AgentChat({
               running={running}
               sendDisabled={imagesUnsupported}
               sendLabel={t('agentChat.send')}
-              skills={aiSnapshot?.prompts
-                .filter((skill) => !skill.skillError)
-                .map((skill) => ({
-                  name: skill.name,
-                  label: aiPromptLabel(skill, t),
-                  description: aiPromptDescription(skill, t)
-                }))}
+              skills={skills}
               skillsLabel={`${t('settings.promptsTab')} / ${t('download.video')}`}
               stopLabel={t('transcript.promptStop')}
               value={draft}
-              videos={downloads
-                .filter((item) => item.type === 'video')
-                .map((item) => ({ id: item.id, title: item.title || item.url }))}
+              videos={videos}
             />
           }
           identity={thread?.id ?? identity}
@@ -571,7 +582,6 @@ export function AgentChat({
           {presentedThread ? (
             <TranscriptAgentMessages
               busy={busy || !ready || !transcriptReady}
-              currentTimeMs={currentTimeMs}
               durationMs={sourceDurationMs}
               messages={presentedMessages}
               onBranch={(id) => void selectBranch(id)}
@@ -588,6 +598,7 @@ export function AgentChat({
               sourceTitle={sourceTitle}
               sourceUrl={sourceUrl}
               thread={presentedThread}
+              time={time}
             />
           ) : null}
           {presentedMessages.length || isChat || error ? null : (

@@ -1,21 +1,18 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import * as asar from '@electron/asar'
 import { mainInspector, captureFoundationMain } from './inspector.mjs'
+import { rendererEntry } from './renderer-entry.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
 // All implementation-dependent adapter knowledge lives here. Locator failures are
 // setup failures, never evidence that the characterized behavior changed.
 function showHomeLocator(archive) {
   const missing = detail => {throw new Error(`Show Home adapter needs updating: ${detail}`)}
-  const rootBinding='(0, import_client.createRoot)(rootElement)'
-  const effectText='foundationEvents.on(APP_ICON_SHOW_HOME_CHANNEL'
-  for(const file of asar.listPackage(archive).filter(file=>file.includes('/renderer/assets/index-')&&file.endsWith('.js'))) {
-    const code=asar.extractFile(archive,file.slice(1)).toString(),offset=code.indexOf(rootBinding)
-    if(offset<0)continue
-    if(!code.includes(effectText))missing('consumer effect locator missing')
-    return {entry:file,line:code.slice(0,offset).split('\n').length-1,effectText,capture:'globalThis.__foundationClient=import_client;globalThis.__foundationClients=foundationClients;globalThis.__foundationDocument=getDesktopDocument();true',pause:pending=>Promise.race([pending,delay(10000).then(()=>missing('renderer breakpoint not reached'))]),missing}
-  }
-  return missing('renderer root binding missing')
+  // The minifier may inline the channel constant.
+  const effectPattern=/foundationEvents\.on\((?:APP_ICON_SHOW_HOME_CHANNEL|["'`]app:show-home["'`])/
+  const entry=rendererEntry(archive)
+  if(!entry)return missing('renderer root binding missing')
+  if(!effectPattern.test(entry.code))missing('consumer effect locator missing')
+  return {breakpoint:entry.breakpoint,effectPattern,capture:'globalThis.__foundationClient=import_client;globalThis.__foundationClients=foundationClients;globalThis.__foundationDocument=getDesktopDocument();true',pause:pending=>Promise.race([pending,delay(10000).then(()=>missing('renderer breakpoint not reached'))]),missing}
 }
 export async function packagedEvents(owned,cdp,command) {
   const main=await mainInspector(owned)
@@ -34,7 +31,7 @@ export async function packagedEvents(owned,cdp,command) {
       globalThis.__REACT_DEVTOOLS_GLOBAL_HOOK__={supportsFiber:true,inject:()=>1,onCommitFiberUnmount:()=>{},onCommitFiberRoot:(_id,root)=>{
         globalThis.__foundationFiberRoot=root;const visit=fiber=>{if(!fiber)return;
           const last=fiber.updateQueue?.lastEffect;
-          if(last){let effect=last.next;do{if(!globalThis.__foundationEffect&&effect.create?.toString().includes(${JSON.stringify(locator.effectText)})){
+          if(last){let effect=last.next;do{if(!globalThis.__foundationEffect&&${locator.effectPattern}.test(effect.create?.toString())){
             globalThis.__foundationEffect=effect;globalThis.__foundationCreate=effect.create;
             effect.create=()=>{globalThis.__foundationMountReady=true;return ()=>{}};
             let dep=fiber.dependencies?.firstContext;while(dep){if(typeof dep.memoizedValue?.navigate==='function')globalThis.__foundationRouter=dep.memoizedValue;dep=dep.next}
@@ -42,7 +39,7 @@ export async function packagedEvents(owned,cdp,command) {
       }};
     `})
     await command('Debugger.enable')
-    const breakpoint=await command('Debugger.setBreakpointByUrl',{url:'vidbee://renderer/assets/'+path.basename(locator.entry),lineNumber:locator.line})
+    const breakpoint=await command('Debugger.setBreakpointByUrl',locator.breakpoint)
     const paused=command('$paused')
     await renderer(`location.hash='/settings';location.reload();true`)
     const frame=await locator.pause(paused)
@@ -91,7 +88,7 @@ export async function packagedEvents(owned,cdp,command) {
     // Interpose only the owned main host's snapshot completion. The actual packaged
     // preload, IPC invocation, renderer hook, atom and KernelGate still execute.
     await command('Debugger.enable')
-    const kernelBreakpoint=await command('Debugger.setBreakpointByUrl',{url:'vidbee://renderer/assets/'+path.basename(locator.entry),lineNumber:locator.line})
+    const kernelBreakpoint=await command('Debugger.setBreakpointByUrl',locator.breakpoint)
     const kernelPaused=command('$paused')
     await renderer('location.reload();true')
     const kernelFrame=await locator.pause(kernelPaused)

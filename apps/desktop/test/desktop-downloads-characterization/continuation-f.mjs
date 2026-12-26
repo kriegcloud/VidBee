@@ -345,6 +345,16 @@ export const fCases = {
             },
             readFile: async () =>
               mode === 'cached-wrong-magic' ? png : Buffer.from('unknown-magic'),
+            open: async () => ({
+              read: async (buffer) => ({
+                buffer,
+                bytesRead: (mode === 'cached-wrong-magic'
+                  ? png
+                  : Buffer.from('unknown-magic')
+                ).copy(buffer)
+              }),
+              close: async () => undefined
+            }),
             unlink: async (p) => trace.push(['unlink', p])
           },
           '../utils/logger': {

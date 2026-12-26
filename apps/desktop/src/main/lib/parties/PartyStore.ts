@@ -199,6 +199,19 @@ const Metadata = S.Struct({
   partial: S.Int,
   cleanup: S.Int,
 });
+type RowsDecoder<A extends S.Constraint> = ReturnType<typeof S.decodeUnknownEffect<S.$Array<A>>>;
+// A schema that is still in use keeps its decoder. Building one costs more than most statements.
+const decoders: {
+  get<A extends S.Constraint>(schema: A): RowsDecoder<A> | undefined;
+  set<A extends S.Constraint>(schema: A, decoder: RowsDecoder<A>): unknown;
+} = new WeakMap<S.Constraint, never>();
+const decoderOf = <A extends S.Constraint>(schema: A): RowsDecoder<A> => {
+  const known = decoders.get(schema);
+  if (known !== undefined) return known;
+  const decoder = S.decodeUnknownEffect(S.Array(schema));
+  decoders.set(schema, decoder);
+  return decoder;
+};
 /**
  * The store revision, recovery generation, last scan and outstanding recovery work.
  *
@@ -226,9 +239,7 @@ export const makeStore = Effect.fnUntraced(function* () {
   const exec = (text: string, ...args: ReadonlyArray<unknown>) =>
     sql.unsafe(text, args).pipe(Effect.asVoid, Effect.catch(failUnexpected(statementFailed)));
   const rows = <A extends S.Constraint>(schema: A, text: string, ...args: ReadonlyArray<unknown>) =>
-    sql
-      .unsafe(text, args)
-      .pipe(Effect.flatMap(S.decodeUnknownEffect(S.Array(schema))), Effect.catch(failUnexpected(statementFailed)));
+    sql.unsafe(text, args).pipe(Effect.flatMap(decoderOf(schema)), Effect.catch(failUnexpected(statementFailed)));
   const first = <A extends S.Constraint>(schema: A, text: string, ...args: ReadonlyArray<unknown>) =>
     rows(schema, text, ...args).pipe(Effect.map((values) => values[0]));
   const one = <A extends S.Constraint>(schema: A, text: string, ...args: ReadonlyArray<unknown>) =>

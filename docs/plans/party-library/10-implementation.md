@@ -535,10 +535,15 @@ An old cursor was rejected after the ignore set changed. The process reached
 p95 and 26.90 ms at maximum.
 
 The [active library connection](../../../apps/desktop/src/main/lib/legacy/PartyStorage.driver.ts)
-uses a 20 MiB SQLite cache target. The [connection test](../../../apps/desktop/test/parties/PartyRecovery.spec.mjs)
+uses a 4 MiB SQLite cache target. The [connection test](../../../apps/desktop/test/parties/PartyRecovery.spec.mjs)
 checks that the setting survives reopening and restoring the library.
 The worker, backup and separate connections retain their own defaults.
-SQLite allocates the cache as needed.
+SQLite allocates the cache as needed and keeps it until the connection closes.
+
+The target was 20 MiB until 2026-12-26. With the current schema a visit to the
+same 100,000 files reads more than 20 MiB of pages, so the larger cache no longer
+saves time. Two rounds took 91.20 and 86.87 ms per visit with 4 MiB and 113.39
+and 84.35 ms with 20 MiB. The table below is the earlier comparison.
 
 The Linux `--pager` comparison alternated between two cache targets. Each
 round warmed the cache four times and measured 30 visits. A visit requested

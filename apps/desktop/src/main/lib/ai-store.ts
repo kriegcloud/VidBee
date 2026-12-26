@@ -286,13 +286,16 @@ class AiStore {
    */
   private readState(): StoredAiState {
     const now = Date.now()
-    const providers = Array.isArray(this.store.get('providers'))
-      ? (this.store.get('providers') as StoredProvider[]).filter(
+    // Every read of the store parses the whole settings file.
+    const savedProviders: unknown = this.store.get('providers')
+    const providers = Array.isArray(savedProviders)
+      ? (savedProviders as StoredProvider[]).filter(
           (provider) => !isAiProviderModelBlocked(provider.presetId, provider.modelId)
         )
       : []
-    const stored = Array.isArray(this.store.get('prompts'))
-      ? (this.store.get('prompts') as AiPrompt[])
+    const savedPrompts: unknown = this.store.get('prompts')
+    const stored = Array.isArray(savedPrompts)
+      ? (savedPrompts as AiPrompt[])
       : createDefaultAiPrompts(now)
     const prompts = this.synchronizePrompts(stored)
     const activeProviderId = this.store.get('activeProviderId')
@@ -668,6 +671,18 @@ class AiStore {
       throw new Error('Unknown skill')
     }
     return this.skillFiles.sourceDirectory(prompt)
+  }
+
+  /** Resolve several skill folders from one read of the library. */
+  getSkillDirectories(names: string[]): string[] {
+    const { prompts } = this.readState()
+    return names.map((name) => {
+      const prompt = prompts.find((item) => item.name === name)
+      if (!prompt) {
+        throw new Error('Unknown skill')
+      }
+      return this.skillFiles.sourceDirectory(prompt)
+    })
   }
 
   /** Export the actual file independently of invocation enablement. */

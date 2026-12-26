@@ -28,9 +28,11 @@ const unavailableCount = `SELECT count(*) FROM (
     AND NOT EXISTS(SELECT 1 FROM occurrence WHERE item_id=i.id AND available=1)
     AND NOT EXISTS(SELECT 1 FROM exclusion WHERE party_id=p.id AND item_id=i.id)
     AND NOT EXISTS(SELECT 1 FROM ignored WHERE sha=i.sha) AND ${visible}`;
+// Each account of claim c: the claimed one and those joined to it. Both sides of OR have an index, coalesce has none.
+const joinedAccount = "((a.id=c.account_id AND a.canonical IS NULL) OR a.canonical=c.account_id)";
 const summaryColumns = `p.id,p.name,p.kind,
   coalesce((SELECT picture FROM party_portrait WHERE party_id=p.id),
-    (SELECT t.picture FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
+    (SELECT t.picture FROM claim c CROSS JOIN account a ON ${joinedAccount}
       JOIN account_picture t ON t.account_id=a.id
       WHERE c.party_id=p.id AND NOT EXISTS(SELECT 1 FROM party_portrait_removed WHERE party_id=p.id)
       ORDER BY c.rowid,a.rowid LIMIT 1)) portrait,
@@ -184,7 +186,7 @@ export const makeDirectory = ({
       Effect.gen(function* () {
         const search = searchText(input.search);
         const from = `FROM party p WHERE (instr(lower(p.name),?)>0 OR EXISTS(
-      SELECT 1 FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
+      SELECT 1 FROM claim c CROSS JOIN account a ON ${joinedAccount}
         WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0))`;
         const total = yield* db.number(`SELECT count(*) n ${from}`, search, search);
         const meta = yield* pageMeta(db);

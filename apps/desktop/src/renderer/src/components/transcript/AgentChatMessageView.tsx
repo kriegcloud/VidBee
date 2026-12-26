@@ -15,6 +15,7 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { artifactsForMessage } from '../../../../compatibility/shared/agent-markdown'
+import type { TranscriptPlaybackTime } from '../../pages/TranscriptRoute.props'
 import { AgentChatRunFeedback } from './AgentChatRunFeedback'
 import { AgentEventStream } from './AgentEventStream'
 import { AgentResponseContent, agentArtifactUrl } from './AgentResponseContent'
@@ -28,7 +29,7 @@ export function AgentChatMessageView({
   thread,
   busy,
   overview,
-  currentTimeMs,
+  time,
   durationMs,
   sourceTitle,
   sourceUrl,
@@ -42,7 +43,8 @@ export function AgentChatMessageView({
   thread: AgentThread
   busy: boolean
   overview: boolean
-  currentTimeMs: number
+  /** Player position, so an Overview can follow the live chapter. */
+  time?: TranscriptPlaybackTime
   durationMs: number
   /** Media title used as the default PDF / Markdown file name. */
   sourceTitle?: string | null
@@ -256,11 +258,12 @@ export function AgentChatMessageView({
             overview && message.text ? (
               <TranscriptOverviewResult
                 artifacts={artifacts}
-                currentTimeMs={currentTimeMs + sourceOffset * 1000}
                 durationMs={durationMs + sourceOffset * 1000}
                 markdown={message.text}
                 onSeek={seekSource}
                 ownRunId={message.runId ?? undefined}
+                sourceOffsetMs={sourceOffset * 1000}
+                time={time}
               />
             ) : (
               <AgentResponseContent

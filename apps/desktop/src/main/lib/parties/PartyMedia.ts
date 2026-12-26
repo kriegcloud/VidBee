@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import * as M from "../../../shared/Parties.model.js";
 import { fail } from "./PartyStore.js";
-import type { Evidence, Location } from "./PartyEvidence.js";
+import type { CheckedLocation, Evidence, Location } from "./PartyEvidence.js";
 import type { Library } from "./PartyLibrary.js";
 import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
@@ -25,6 +25,34 @@ export interface PartyFiles {
 }
 
 /**
+ * Look for a file at its path. Only a file port with a probe can tell a missing file from an absent drive.
+ *
+ * **Example** (Look for one saved file)
+ *
+ * ```ts
+ * import { findFile } from "./PartyMedia.js"
+ * import type { PartyFiles } from "./PartyMedia.js"
+ * export const look = (files: PartyFiles) => findFile({ files, path: "/media/recap.mp4", stamp: "1:2:3:4:5:6" })
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
+export const findFile = ({
+  files,
+  path,
+  stamp,
+}: {
+  readonly files: PartyFiles;
+  readonly path: string;
+  readonly stamp: string;
+}): ReturnType<NonNullable<PartyFiles["probe"]>> =>
+  files.probe?.(path, stamp) ??
+  Effect.map(files.inspect(path), (found) =>
+    found === null ? { state: "missing" } : { state: "present", stamp: found }
+  );
+
+/**
  * Check an indexed version without treating an inaccessible volume as a deleted file. A new drive number alone is
  * saved first, so the returned file and stamp agree whenever the file itself did not change.
  *
@@ -45,16 +73,9 @@ export const probePartyLocation = Effect.fnUntraced(function* ({
 }: {
   readonly evidence: Evidence;
   readonly files: PartyFiles;
-  readonly file: Location;
+  readonly file: CheckedLocation;
 }) {
-  const found = yield* files.probe?.(file.path, file.stamp) ??
-    files
-      .inspect(file.path)
-      .pipe(
-        Effect.map((stamp) =>
-          stamp === null ? ({ state: "missing" } as const) : ({ state: "present", stamp } as const)
-        )
-      );
+  const found = yield* findFile({ files, path: file.path, stamp: file.stamp });
   if (found.state !== "present" || found.stamp === file.stamp) return { ...found, file };
   yield* evidence.renumber([{ path: file.path, stamp: file.stamp, found: found.stamp }]);
   const current = yield* evidence.current(file.id);
@@ -96,21 +117,24 @@ export const makeMedia = ({
   readonly files: PartyFiles;
   readonly liveTask: (id: string, path: string) => boolean;
 }) => {
+  // Most files answer as they did at the last check. Write only a new answer.
+  const saveProbe = (file: CheckedLocation, state: "unavailable" | "changed" | null) =>
+    file.probe === state ? Effect.void : evidence.probeState(file, state);
   // A manual check never hashes or imports replacement bytes. Background
   // reconciliation owns that work and uses the same volume-aware observation.
-  const checkHealth = Effect.fnUntraced(function* (saved: Location) {
+  const checkHealth = Effect.fnUntraced(function* (saved: CheckedLocation) {
     const current = yield* probePartyLocation({ evidence, files, file: saved });
     const { file } = current;
-    if (current.state === "unavailable") yield* evidence.probeState(file, "unavailable");
+    if (current.state === "unavailable") yield* saveProbe(file, "unavailable");
     else if (current.state === "missing") yield* evidence.replace(file, null);
     else if (current.state === "present") {
-      if (current.stamp !== file.stamp) yield* evidence.probeState(file, "changed");
-      else if (file.available === 1) yield* evidence.probeState(file, null);
+      if (current.stamp !== file.stamp) yield* saveProbe(file, "changed");
+      else if (file.available === 1) yield* saveProbe(file, null);
       else yield* evidence.replace(file, file.stamp);
     }
     return current;
   });
-  const reconcile = Effect.fnUntraced(function* (saved: Location) {
+  const reconcile = Effect.fnUntraced(function* (saved: CheckedLocation) {
     const current = yield* checkHealth(saved);
     if (current.state === "unavailable") return yield* fail("unavailable");
     if (current.state !== "present") return false;

@@ -5,6 +5,7 @@ import { TaskExecutor } from "@vidbee/task-queue/TaskExecutor.service";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Str from "effect/String";
 import { BrowserProfiles } from "../src/BrowserProfiles.service.js";
 import { MediaUnavailable, MediaWithheld, notMappedMessage, SiteRateLimited } from "../src/Capture.errors.js";
 import { CaptureFiles } from "../src/CaptureFiles.service.js";
@@ -30,10 +31,12 @@ const context: ExecutorContext = {
     options: { onlyFansProfile: "https://onlyfans.com/fixture", onlyFansMediaId: "1" },
   },
 };
-const makeFixture = (mode: "ordinary" | "finish-throw" | "cancel", failure?: CaptureError) => {
+type Mode = "ordinary" | "finish-throw" | "cancel" | "chunks" | "chunks-waiting" | "chunks-failed";
+const makeFixture = (mode: Mode, failure?: CaptureError) => {
   const events: Array<ExecutorEvent> = [];
   let observedAbort = false;
   let successThrown = false;
+  let clock = 1000;
   const files = Layer.succeed(CaptureFiles, {
     readText: Effect.fn("fixture.readText")(() => unused),
     readBytes: Effect.fn("fixture.readBytes")(() => unused),
@@ -63,7 +66,17 @@ const makeFixture = (mode: "ordinary" | "finish-throw" | "cancel", failure?: Cap
       sink: TransferSink
     ) {
       observedAbort = signal.aborted;
+      if (Str.startsWith("chunks")(mode)) {
+        // One hundred chunks, ten milliseconds apart.
+        for (const bytes of A.range(1, 100)) {
+          yield* sink.emit(bytes, 200);
+          if (mode === "chunks-waiting" && bytes === 10) yield* sink.waiting?.(5000, "waiting") ?? Effect.void;
+          clock += 10;
+        }
+        if (mode === "chunks") yield* sink.emit(200, 200);
+      }
       if (failure !== undefined) return yield* failure;
+      if (Str.startsWith("chunks")(mode)) return { filePath: "/fixture/result.mp4", size: 200 };
       yield* sink.emit(1, Number.POSITIVE_INFINITY);
       yield* sink.emit(-0, -1);
       return { filePath: "/fixture/result.mp4", size: 3 };
@@ -92,7 +105,7 @@ const makeFixture = (mode: "ordinary" | "finish-throw" | "cancel", failure?: Cap
     makeAbortController: () => new AbortController(),
   });
   const timers = Layer.succeed(CaptureTimers, {
-    now: Effect.succeed(1000),
+    now: Effect.sync(() => clock),
     sleep: Effect.fn("fixture.sleep")(() => unused),
     defer: Effect.fn("fixture.defer")(() => unused),
     after: Effect.fn("fixture.after")(() => unused),
@@ -131,6 +144,36 @@ const makeFixture = (mode: "ordinary" | "finish-throw" | "cancel", failure?: Cap
         expect(first?.type === "progress" && first.progress.percent).toBe(0);
         expect(second?.type === "progress" && Object.is(second.progress.bytesDownloaded, -0)).toBe(true);
         expect(second?.type === "progress" && Object.is(second.progress.percent, 0)).toBe(true);
+      })
+    );
+  });
+}
+const chunkCases = [
+  ["at most four times a second, with the first and the full value", "chunks", undefined, [1, 26, 51, 76, 200]],
+  ["up to the moment a wait begins", "chunks-waiting", undefined, [1, 10, "waiting", 35, 60, 85, 100]],
+  [
+    "with the last value before a failure",
+    "chunks-failed",
+    MediaUnavailable.make({ operation: "media", legacyMessage: "locked" }),
+    [1, 26, 51, 76, 100],
+  ],
+] as const;
+for (const [label, mode, failure, expected] of chunkCases) {
+  const h = makeFixture(mode, failure);
+  layer(h.layer)((it) => {
+    it.effect(`native profile executor reports progress ${label}`, () =>
+      Effect.gen(function* () {
+        const executor = yield* TaskExecutor;
+        const handle = yield* executor.run(context, { emit: h.emit });
+        yield* Effect.yieldNow;
+        yield* handle.pause;
+        const seen = A.flatMap(
+          h.events,
+          (event): ReadonlyArray<number | string | null> =>
+            event.type === "progress" ? [event.progress.bytesDownloaded] : event.type === "std" ? [event.line] : []
+        );
+        expect(seen).toEqual(expected);
+        expect(h.events.at(-1)?.type).toBe("finish");
       })
     );
   });

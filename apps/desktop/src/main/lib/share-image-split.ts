@@ -1,7 +1,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { nativeImage } from 'electron'
 import type { ShareImageLayout } from '../../compatibility/shared/types/share-card'
+import type { ShareCaptureImage } from './share-capture-window'
 
 /** Target a maximum page height of two widths, including padding and the footer. */
 export const SHARE_IMAGE_MAX_ASPECT_RATIO = 2
@@ -115,23 +117,26 @@ const marginRow = (bitmap: Buffer, width: number, y: number): Buffer => {
 }
 
 /** Preserve body pixels at safe page breaks and append the branded footer to every page. */
-export const splitShareImage = (
-  png: Buffer,
+export const splitShareImage = async (
+  image: ShareCaptureImage,
   layout: ShareImageLayout,
   imageCount?: number
-): Buffer[] => {
-  const image = nativeImage.createFromBuffer(png)
-  if (image.isEmpty()) {
+): Promise<Buffer[]> => {
+  const size = image.getSize?.()
+  if (image.isEmpty() || !(size && image.toBitmap && image.toPNG)) {
     throw new Error('Share image is empty')
   }
-  const { width, height } = image.getSize()
+  const { width, height } = size
   const slices = shareImageSlices(width, height, layout, imageCount)
   if (slices.length === 1) {
-    return [png]
+    return [image.toPNG()]
   }
   const bitmap = image.toBitmap()
   const stride = width * 4
-  return slices.map((slice) => {
+  const pages: Buffer[] = []
+  for (const slice of slices) {
+    // Encoding a page takes tens of milliseconds; let the app answer in between.
+    await nextTurn()
     const pageHeight = slice.height + slice.paddingTop + slice.paddingBottom + slice.footerHeight
     const page = Buffer.alloc(stride * pageHeight)
     const top = marginRow(bitmap, width, slice.y)
@@ -164,8 +169,9 @@ export const splitShareImage = (
       }
     }
     bitmap.copy(page, footerOffset * stride, (height - slice.footerHeight) * stride)
-    return nativeImage.createFromBitmap(page, { width, height: pageHeight }).toPNG()
-  })
+    pages.push(nativeImage.createFromBitmap(page, { width, height: pageHeight }).toPNG())
+  }
+  return pages
 }
 
 /** Save all numbered pages in a unique folder and remove partial output on failure. */

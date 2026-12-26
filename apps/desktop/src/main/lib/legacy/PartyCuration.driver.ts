@@ -210,7 +210,10 @@ export function freeze(snapshot: Snapshot, draft: Draft): Selection {
     return {
       source,
       assessment,
-      metrics: [original, rendered].filter((m) => m != null),
+      // An image without a crop has the same rendition twice.
+      metrics: (original?.sha256 === rendered?.sha256 ? [rendered] : [original, rendered]).filter(
+        (m) => m != null
+      ),
       duplicate: null as string | null
     }
   })

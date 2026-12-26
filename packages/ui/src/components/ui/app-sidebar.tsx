@@ -27,6 +27,8 @@ interface AppSidebarItem {
   showLabel?: boolean
   showTooltip?: boolean
   onClick?: () => void
+  /** Runs when the pointer goes down on the item. The click follows on release. */
+  onPress?: () => void
 }
 
 interface AppSidebarProps {
@@ -76,6 +78,7 @@ function SidebarNavItem({ item, index, hovered, registerItem }: SidebarNavItemPr
       data-proximity-index={index}
       disabled={item.disabled}
       onClick={item.onClick}
+      onPointerDown={item.onPress}
       ref={buttonRef}
       size="icon"
       variant="ghost"

@@ -3,6 +3,7 @@ import './transcript-player.css'
 import { useTranscriptMediaPlayer } from '@renderer/hooks/transcript-media-player-clients'
 import { useTranscriptPlaybackPosition } from '@renderer/hooks/transcript-playback-position.clients'
 import { useCachedThumbnail } from '@renderer/hooks/use-cached-thumbnail'
+import { useDownloadRecord, useTranscriptSnapshot } from '@renderer/hooks/use-playback-source'
 import { toLocalFileSrc } from '@renderer/lib/local-file-src'
 import {
   attachPlaybackPlayer,
@@ -12,12 +13,12 @@ import {
 import { planResumeSeek } from '@renderer/lib/transcript-playback-position'
 import {
   buildTranscriptPlaybackInput,
-  findDownloadRecord,
   resolveRestoredPlaybackInput
 } from '@renderer/lib/transcript-playback-source'
 import { buildVttText } from '@renderer/lib/transcript-vtt'
 import { downloadRecordsAtom } from '@renderer/store/downloads'
 import type {
+  EnsurePlaybackSessionInput,
   TranscriptPlaybackClock,
   TranscriptPlaybackVolume,
   TranscriptPlayerControls
@@ -47,10 +48,25 @@ import {
   updatePlaylistPlaybackProgressAtom
 } from '@renderer/store/transcript-playlist'
 import { transcriptMapAtom } from '@renderer/store/transcripts'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { atom, useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { selectAtom } from 'jotai/utils'
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+
+const sameInput = (
+  left: EnsurePlaybackSessionInput | null,
+  right: EnsurePlaybackSessionInput | null
+): boolean =>
+  left === right ||
+  (left !== null &&
+    right !== null &&
+    left.downloadId === right.downloadId &&
+    left.filePath === right.filePath &&
+    left.isAudio === right.isAudio &&
+    left.subtitle === right.subtitle &&
+    left.thumbnail === right.thumbnail &&
+    left.title === right.title)
 
 /**
  * Keep a single Video.js instance alive across routes and rehome it into page or bar slots.
@@ -69,9 +85,7 @@ export function TranscriptPlaybackHost(): ReactNode {
   const presentation = useAtomValue(playbackPresentationAtom)
   const slots = useAtomValue(playbackSlotsAtom)
   const onOwnPage = slots.page !== null
-  const records = useAtomValue(downloadRecordsAtom)
   const playlistIds = useAtomValue(playbackPlaylistAtom)
-  const transcriptMap = useAtomValue(transcriptMapAtom)
   const volumeState = useAtomValue(playbackVolumeAtom)
   const playbackRate = useAtomValue(playbackRateAtom)
   const setClock = useSetAtom(playbackClockAtom)
@@ -120,10 +134,8 @@ export function TranscriptPlaybackHost(): ReactNode {
   downloadIdRef.current = downloadId
   const filePath = session?.filePath ?? null
   const nextDownloadId = playlistIds.find((id) => id !== downloadId) ?? null
-  const nextDownload = useMemo(
-    () => (nextDownloadId ? findDownloadRecord(records, nextDownloadId) : null),
-    [nextDownloadId, records]
-  )
+  const nextDownload = useDownloadRecord(nextDownloadId)
+  const nextSnapshot = useTranscriptSnapshot(nextDownloadId)
   const nextCachedThumbnail = useCachedThumbnail(nextDownload?.thumbnail)
   const nextPlaybackInput = useMemo(
     () =>
@@ -133,20 +145,31 @@ export function TranscriptPlaybackHost(): ReactNode {
             download: nextDownload,
             downloadId: nextDownloadId,
             fallbackTitle: t('transcript.title'),
-            snapshot: transcriptMap[nextDownloadId] ?? null
+            snapshot: nextSnapshot
           })
         : null,
-    [nextCachedThumbnail, nextDownload, nextDownloadId, t, transcriptMap]
+    [nextCachedThumbnail, nextDownload, nextDownloadId, nextSnapshot, t]
   )
-  const restoredPlaybackInput = useMemo(
-    () =>
-      resolveRestoredPlaybackInput({
-        downloadIds: playlistIds,
-        fallbackTitle: t('transcript.title'),
-        records,
-        snapshots: transcriptMap
-      }),
-    [playlistIds, records, t, transcriptMap]
+  // Only an empty player restores an item, so a running one does not follow every record.
+  const restoredPlaybackInput = useAtomValue(
+    useMemo(
+      () =>
+        selectAtom(
+          atom((get) =>
+            get(playbackSessionAtom)?.started
+              ? null
+              : resolveRestoredPlaybackInput({
+                  downloadIds: get(playbackPlaylistAtom),
+                  fallbackTitle: t('transcript.title'),
+                  records: get(downloadRecordsAtom),
+                  snapshots: get(transcriptMapAtom)
+                })
+          ),
+          (input) => input,
+          sameInput
+        ),
+      [t]
+    )
   )
   const player = useTranscriptMediaPlayer({ filePath })
   const { error: playerError, playablePath, retry: retryPrepare } = player
@@ -412,14 +435,21 @@ export function TranscriptPlaybackHost(): ReactNode {
     controls.play()
   }, [controls, downloadId, mediaSrc, session?.playWhenReady, session?.seekTo])
 
+  // Keep this after the effect that resets resumeStateRef, or a new item would not resume.
   useEffect(() => {
+    if (!(downloadId && filePath)) {
+      return
+    }
     const id = window.setInterval(() => {
       tryRestore(clockRef.current.currentTime, clockRef.current.duration)
+      if (resumeStateRef.current.done) {
+        window.clearInterval(id)
+      }
     }, 250)
     return () => {
       window.clearInterval(id)
     }
-  }, [tryRestore])
+  }, [downloadId, filePath, tryRestore])
 
   const chrome = slots.page ? 'full' : 'mini'
   const liveVideoTarget = session && !session.isAudio ? slots.bar : null

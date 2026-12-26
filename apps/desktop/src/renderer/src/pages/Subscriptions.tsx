@@ -352,10 +352,17 @@ export function Subscriptions() {
   useEffect(() => {
     // Another host can update the shared database without a local IPC event.
     void loadSubscriptions()
-    const timer = window.setInterval(() => {
-      void loadSubscriptions()
-    }, POLL_INTERVAL_MS)
-    return () => window.clearInterval(timer)
+    const loadVisible = () => {
+      if (!document.hidden) {
+        void loadSubscriptions()
+      }
+    }
+    const timer = window.setInterval(loadVisible, POLL_INTERVAL_MS)
+    document.addEventListener('visibilitychange', loadVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', loadVisible)
+    }
   }, [loadSubscriptions])
 
   const sortedSubscriptions = useMemo(

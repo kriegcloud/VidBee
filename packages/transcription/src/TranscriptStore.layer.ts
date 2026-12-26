@@ -169,16 +169,32 @@ export const makeWith = Effect.fnUntraced(function* (nowMillis: Effect.Effect<nu
   const serializeWords = (words: TranscriptSegment["words"]) => writeWords(words).pipe(Effect.orDie);
   const replaceSegments = Effect.fnUntraced(function* (record: StoredTranscriptRecord, segments: TranscriptSegment[]) {
     const now = yield* nowMillis;
+    const savedById = HashMap.fromIterable(A.map(record.segments, (segment) => [segment.id, segment] as const));
     yield* transaction(
       Effect.gen(function* () {
-        yield* rows("DELETE FROM transcript_segments WHERE transcript_id = ?", [record.id]);
+        const kept = HashSet.fromIterable(A.map(segments, (segment) => segment.id));
+        for (const saved of record.segments)
+          if (!HashSet.has(kept, saved.id)) yield* rows("DELETE FROM transcript_segments WHERE id = ?", [saved.id]);
         for (const segment of segments) {
+          const saved = O.getOrNull(HashMap.get(savedById, segment.id));
+          // An edit hands on the words array of every segment whose words it leaves alone.
+          if (
+            saved !== null &&
+            saved.speakerId === segment.speakerId &&
+            saved.startMs === segment.startMs &&
+            saved.endMs === segment.endMs &&
+            saved.text === segment.text &&
+            saved.words === segment.words &&
+            saved.confidence === segment.confidence &&
+            saved.sortIndex === segment.sortIndex
+          )
+            continue;
           const json = yield* serializeWords(segment.words ?? []);
           yield* rows(
-            "INSERT INTO transcript_segments (id, transcript_id, speaker_id, start_ms, end_ms, text, words_json, confidence, sort_index) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            saved === null
+              ? "INSERT INTO transcript_segments (speaker_id, start_ms, end_ms, text, words_json, confidence, sort_index, id, transcript_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+              : "UPDATE transcript_segments SET speaker_id = ?, start_ms = ?, end_ms = ?, text = ?, words_json = ?, confidence = ?, sort_index = ? WHERE id = ? AND transcript_id = ?",
             [
-              segment.id,
-              record.id,
               segment.speakerId,
               segment.startMs,
               segment.endMs,
@@ -186,6 +202,8 @@ export const makeWith = Effect.fnUntraced(function* (nowMillis: Effect.Effect<nu
               json,
               segment.confidence,
               segment.sortIndex,
+              segment.id,
+              record.id,
             ]
           );
         }

@@ -5,7 +5,7 @@ import { app } from 'electron'
 import { isNativelyPlayableAudio } from '../../shared/utils/native-playable'
 import { scopedLoggers } from '../utils/logger'
 import { ffmpegManager } from './ffmpeg-manager'
-import { preparePlayableMedia } from './playable-media'
+import { preparePlayableMedia, trimPreviewCache } from './playable-media'
 
 const logger = scopedLoggers.player
 
@@ -89,3 +89,6 @@ export const stopPlayerHost = async (): Promise<void> => {
   playerHost = null
   await host?.dispose()
 }
+
+/** Bring the converted copies back under their limit. */
+export const trimPlayerPreviews = (): void => trimPreviewCache(previewCacheDir())

@@ -36,10 +36,10 @@ import {
   LOCAL_DOWNLOAD_PLATFORM_KEY,
   resolveDownloadPlatform
 } from '@vidbee/ui/lib/download-platform'
-import { formatDateTime } from '@vidbee/ui/lib/format-date-time'
 import { isListIgnoreTarget } from '@vidbee/ui/lib/list-marquee'
 import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
 import { useAtomValue, useSetAtom } from 'jotai'
+import { selectAtom } from 'jotai/utils'
 import {
   AlertCircle,
   Captions,
@@ -52,7 +52,7 @@ import {
   RotateCw,
   X
 } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
@@ -72,6 +72,7 @@ import { logger } from '../../lib/logger'
 import { opensImageDetail, resolveMediaKind } from '../../lib/MediaKind.model'
 import { queueFileCheck } from '../../lib/media-requests'
 import { openContextMenuFromClick } from '../../lib/open-context-menu'
+import { formatRowDate } from '../../lib/row-date-format'
 import { isNowPlayingLibraryItem } from '../../lib/transcript-playback'
 import { buildTranscriptPlaybackInput } from '../../lib/transcript-playback-source'
 import { flyCoverToPlaylistButton } from '../../lib/transcript-playlist-fly'
@@ -179,12 +180,22 @@ const formatFileSize = (bytes?: number) => {
   return `${(bytes / 1024 ** order).toFixed(1)} ${sizes[order]}`
 }
 
-const SHORT_DATE: Intl.DateTimeFormatOptions = {
-  month: 'numeric',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit'
-}
+/** Each row follows its own entry of the shared stores, so news about one download renders one row. */
+const rowAtoms = (id: string) => ({
+  agentTasksAtom: selectAtom(
+    agentTasksByDownloadAtom,
+    (tasks) => tasks[id],
+    // The groups are rebuilt on every change of any task.
+    (left, right) =>
+      left === right ||
+      (left?.length === right?.length &&
+        left?.every((task, index) => task === right?.[index]) === true)
+  ),
+  isNowPlayingAtom: selectAtom(playbackSessionAtom, (session) =>
+    isNowPlayingLibraryItem(session, id)
+  ),
+  transcriptAtom: selectAtom(transcriptMapAtom, (transcripts) => transcripts[id])
+})
 
 /** Render the shared library row, with a compact details link for Agent Chat cards. */
 export function DownloadItem({
@@ -203,15 +214,17 @@ export function DownloadItem({
   const settings = useAtomValue(settingsAtom)
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
   const navigate = useNavigate()
-  const transcriptMap = useAtomValue(transcriptMapAtom)
-  const transcript = transcriptMap[download.id]
-  const agentTasks = useAtomValue(agentTasksByDownloadAtom)[download.id]
+  const { agentTasksAtom, isNowPlayingAtom, transcriptAtom } = useMemo(
+    () => rowAtoms(download.id),
+    [download.id]
+  )
+  const transcript = useAtomValue(transcriptAtom)
+  const agentTasks = useAtomValue(agentTasksAtom)
   const agentTaskAiSnapshot = useAtomValue(agentTaskAiSnapshotAtom)
-  const playbackSession = useAtomValue(playbackSessionAtom)
   const takePlaybackSession = useSetAtom(takePlaybackSessionAtom)
   const addPlaylistItems = useSetAtom(addPlaybackPlaylistItemsAtom)
   const playbackPlaying = useAtomValue(playbackPlayingAtom)
-  const isNowPlaying = isNowPlayingLibraryItem(playbackSession, download.id)
+  const isNowPlaying = useAtomValue(isNowPlayingAtom)
   const addDownload = useSetAtom(addDownloadAtom)
   const removeDownload = useSetAtom(removeDownloadAtom)
   const removeHistory = useSetAtom(removeHistoryRecordAtom)
@@ -940,7 +953,7 @@ export function DownloadItem({
     })
   }
   if (timestamp && !showInlineProgress) {
-    metaItems.push({ key: 'date', node: formatDateTime(timestamp, i18n.language, SHORT_DATE) })
+    metaItems.push({ key: 'date', node: formatRowDate(new Date(timestamp), i18n.language) })
   }
   if (qualityLabel && !showInlineProgress) {
     metaItems.push({ key: 'quality', node: <bdi>{qualityLabel}</bdi> })

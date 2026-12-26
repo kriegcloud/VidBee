@@ -389,11 +389,16 @@ const downloadHistorySelectedRecordsBody = <T extends HistoryRecordShape>(
   historyRecords: readonly T[],
   selectableIds: readonly string[],
   selectedIds: ReadonlySet<string>
-): readonly T[] =>
-  Arr.flatMap(selectableIds, (id) => {
-    const record = Option.getOrUndefined(Arr.findFirst(historyRecords, (row) => row.id === id));
-    return record !== undefined && selectedIds.has(id) ? [record] : [];
-  });
+): readonly T[] => {
+  if (selectedIds.size === 0) return [];
+  const selected = MutableHashMap.empty<string, T>();
+  for (const record of historyRecords) {
+    if (selectedIds.has(record.id) && !MutableHashMap.has(selected, record.id)) {
+      MutableHashMap.set(selected, record.id, record);
+    }
+  }
+  return Arr.flatMap(selectableIds, (id) => Option.toArray(MutableHashMap.get(selected, id)));
+};
 
 /**
  * Selected history records in toolbar order.

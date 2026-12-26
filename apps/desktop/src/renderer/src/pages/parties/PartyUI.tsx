@@ -18,6 +18,8 @@ import { DialogClose, DialogContent } from '../../components/ui/dialog'
 import { useLocalPoster } from '../../hooks/use-local-poster'
 import { toLocalFileSrc } from '../../lib/local-file-src'
 import { partySite } from '../../lib/party-site'
+import { cn } from '../../lib/utils'
+import { PartyPicture } from './PartyPicture'
 import { fileName } from './PartyQueries'
 
 // Reflow can move the active control past the edge without changing focus.
@@ -466,7 +468,7 @@ export function PartyCover({
       {portrait && failedPortrait !== portrait ? (
         <img alt="" decoding="async" onError={() => setFailedPortrait(portrait)} src={portrait} />
       ) : cover && failedCover !== cover ? (
-        <img alt="" onError={() => setFailedCover(cover)} src={toLocalFileSrc(cover)} />
+        <PartyPicture key={cover} onError={() => setFailedCover(cover)} path={cover} />
       ) : (
         initials
       )}
@@ -519,19 +521,25 @@ function VideoPoster({ path }: { path: string }) {
   )
 }
 
-export function TilePreview({ item }: { item: Tile }) {
+/** `small` shows a smaller copy of a picture. Leave it out where the user judges the picture itself. */
+export function TilePreview({ item, small }: { item: Tile; small?: boolean }) {
   const [failed, setFailed] = useState<string>()
   const Icon = item.kind === 'video' ? Video : item.kind === 'audio' ? Music2 : Image
+  const fail = () => setFailed(item.path)
   return (
     <span aria-hidden="true" className="party-tile-media">
       {item.kind === 'image' && item.path && failed !== item.path ? (
-        <img
-          alt=""
-          decoding="async"
-          loading="lazy"
-          onError={() => setFailed(item.path)}
-          src={toLocalFileSrc(item.path)}
-        />
+        small ? (
+          <PartyPicture key={item.path} onError={fail} path={item.path} />
+        ) : (
+          <img
+            alt=""
+            decoding="async"
+            loading="lazy"
+            onError={fail}
+            src={toLocalFileSrc(item.path)}
+          />
+        )
       ) : item.kind === 'video' && item.path ? (
         <VideoPoster key={item.path} path={item.path} />
       ) : (
@@ -598,6 +606,7 @@ export function PartyGallery({
   shown,
   busy,
   stale,
+  kept,
   onOpen,
   selection,
   children
@@ -607,6 +616,8 @@ export function PartyGallery({
   busy?: boolean
   /** The items answer an earlier search or filter. Show them, but take no action on them. */
   stale?: boolean
+  /** The items answer this very question, only from an earlier visit. They are not dimmed. */
+  kept?: boolean
   onOpen: (item: Tile, trigger: HTMLButtonElement) => void
   selection?: FileSelection
   children: ReactNode
@@ -660,7 +671,7 @@ export function PartyGallery({
     <>
       <ul
         aria-busy={busy}
-        className={shown ? 'party-gallery party-gallery-compact' : 'party-gallery'}
+        className={cn('party-gallery', shown && 'party-gallery-compact', kept && 'party-kept')}
         inert={stale}
       >
         {items?.map((item) => {
@@ -689,7 +700,7 @@ export function PartyGallery({
                 onClick={(event) => onOpen(item, event.currentTarget)}
                 type="button"
               >
-                <TilePreview item={item} />
+                <TilePreview item={item} small />
                 <TileLabel item={item} />
               </button>
             </li>

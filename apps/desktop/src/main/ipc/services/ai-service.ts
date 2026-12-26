@@ -420,7 +420,7 @@ class AiService extends IpcService {
   }
 
   /**
-   * Start a prompt run in the main process. Returns immediately; tokens arrive on `ai:prompt-run`.
+   * Start a prompt run in the main process. Returns immediately; read its state with `getPromptRun`.
    *
    * @param input Transcript text plus ids.
    */

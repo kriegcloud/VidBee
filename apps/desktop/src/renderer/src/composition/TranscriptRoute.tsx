@@ -12,6 +12,7 @@ import { useTranscriptConversation } from '@renderer/composition/TranscriptConve
 import { transcriptWidgetPorts } from '@renderer/composition/TranscriptWidgets'
 import { DesktopChromeContext, useTitleBar } from '@renderer/desktop-chrome'
 import { useCachedThumbnail } from '@renderer/hooks/use-cached-thumbnail'
+import { useDownloadRecord } from '@renderer/hooks/use-playback-source'
 import i18n from '@renderer/i18n'
 import { ipcServices } from '@renderer/lib/ipc'
 import { queueFileCheck } from '@renderer/lib/media-requests'
@@ -42,7 +43,7 @@ import {
   downloadPlatformDisplayLabel,
   resolveDownloadPlatform
 } from '@vidbee/ui/lib/download-platform'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { atom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { shareCardSourceByline } from '../../../compatibility/shared/types/share-card'
 import {
@@ -56,7 +57,7 @@ import { canLinkToParty } from '../pages/parties/PartyShortcuts.model'
 import { TranscriptPage } from '../pages/Transcript'
 import type { TranscriptInfoFields } from '../pages/TranscriptInfo.model'
 import type { TranscriptRouteProps } from '../pages/TranscriptRoute.props'
-import { type DownloadRecord, downloadRecordsAtom } from '../store/downloads'
+import type { DownloadRecord } from '../store/downloads'
 import {
   transcriptViewportPorts,
   useTranscriptActions,
@@ -123,9 +124,29 @@ function useTranscriptDocumentWrites() {
   return { upsert, useTitleBar, hasTitleBar: chrome != null }
 }
 
-function useTranscriptRoutePlayback() {
+const playbackDurationAtom = atom((get) => get(playbackClockAtom).duration)
+
+const useTranscriptRoutePlayback: TranscriptRouteProps['usePlayback'] = (downloadId) => {
   const session = useAtomValue(playbackSessionAtom)
-  const clock = useAtomValue(playbackClockAtom)
+  const duration = useAtomValue(playbackDurationAtom)
+  const store = useStore()
+  const time = useMemo(
+    () => ({
+      read: () =>
+        store.get(playbackSessionAtom)?.downloadId === downloadId
+          ? Math.round(store.get(playbackClockAtom).currentTime * 1000)
+          : 0,
+      subscribe: (listener: () => void) => {
+        const stopSession = store.sub(playbackSessionAtom, listener)
+        const stopClock = store.sub(playbackClockAtom, listener)
+        return () => {
+          stopSession()
+          stopClock()
+        }
+      }
+    }),
+    [downloadId, store]
+  )
   const controls = useAtomValue(playbackControlsAtom)
   const ensureSession = useSetAtom(ensurePlaybackSessionAtom)
   const takeSession = useSetAtom(takePlaybackSessionAtom)
@@ -134,7 +155,8 @@ function useTranscriptRoutePlayback() {
   const seedCues = useSetAtom(seedPlaybackCuesAtom)
   return {
     session,
-    clock,
+    duration,
+    time,
     controls,
     ensureSession,
     takeSession,
@@ -201,15 +223,7 @@ const downloadFieldsForInfo = (
 }
 
 const useTranscriptDownload: TranscriptRouteProps['useDownload'] = (downloadId) => {
-  const records = useAtomValue(downloadRecordsAtom)
-  const download = useMemo(() => {
-    for (const record of records.values()) {
-      if (record.id === downloadId) {
-        return record
-      }
-    }
-    return null
-  }, [downloadId, records])
+  const download = useDownloadRecord(downloadId)
 
   return useMemo(
     () => ({
@@ -293,15 +307,8 @@ const sidePanelPorts = {
  * transcribe and opens the image detail instead.
  */
 const useIsSingleImage = (downloadId: string): boolean => {
-  const records = useAtomValue(downloadRecordsAtom)
-  return useMemo(() => {
-    for (const record of records.values()) {
-      if (record.id === downloadId) {
-        return opensImageDetail(record)
-      }
-    }
-    return false
-  }, [downloadId, records])
+  const record = useDownloadRecord(downloadId)
+  return record !== null && opensImageDetail(record)
 }
 
 /** Supply the existing playback and conversation views at the transcript route boundary. */
