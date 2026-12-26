@@ -106,7 +106,8 @@ class Faces:
                 raise WorkerError(f'Model file is missing: {name}')
         self.detector = cv2.FaceDetectorYN.create(
             str(models / DETECTOR), '', (640, 640), SCORE, OVERLAP, 5000)
-        self.recognizer = cv2.FaceRecognizerSF.create(str(models / RECOGNIZER), '')
+        self.model = str(models / RECOGNIZER)
+        self.recognizer = None
 
     def detect(self, image, sides):
         """Return detector rows in the pixels of the original image, best first."""
@@ -139,6 +140,9 @@ class Faces:
         row = row.copy()
         row[4:14:2] = (row[4:14:2] - left) * small.shape[1] / face.shape[1]
         row[5:14:2] = (row[5:14:2] - top) * small.shape[0] / face.shape[0]
+        # Most files show no face, so load these 100 MB only for the first one.
+        if self.recognizer is None:
+            self.recognizer = self.cv2.FaceRecognizerSF.create(self.model, '')
         aligned = self.recognizer.alignCrop(small, row.astype('float32'))
         vector = self.recognizer.feature(aligned).flatten().astype('float64')
         length = math.sqrt(float(vector @ vector))

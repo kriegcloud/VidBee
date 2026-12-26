@@ -234,6 +234,17 @@ finally: print('PEAK', resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, file=
             (broken / name).write_bytes(b'broken')
         self.assert_fails(photo, 'image', 'OpenCV failed', models=broken)
 
+    def test_recognizer_loads_with_the_first_face(self):
+        models = self.root / 'half'
+        models.mkdir()
+        save_detector(models / worker.DETECTOR)
+        none, face = self.photo('no.png', scene()), self.photo('yes.png', scene(face=(64, 96)))
+        self.assert_fails(none, 'image', worker.RECOGNIZER, models=models)
+        (models / worker.RECOGNIZER).write_bytes(b'broken')
+        result = self.run_worker(none, 'image', models=models)
+        self.assertEqual((result.returncode, result.stdout), (0, ''), result.stderr)
+        self.assert_fails(face, 'image', 'OpenCV failed', models=models)
+
     @unittest.skipUnless(sys.platform == 'linux', 'counts threads in /proc')
     def test_libraries_start_no_threads(self):
         probe = 'import os, worker; worker.load_cv2(); print(len(os.listdir("/proc/self/task")))'
