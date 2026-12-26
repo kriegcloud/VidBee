@@ -89,7 +89,9 @@ export default defineConfig(({ mode }) => {
         sourcemap: true,
         rollupOptions: {
           input: {
-            index: resolve(import.meta.dirname, 'src/main/index.ts'),
+            // boot.ts takes the single-instance lock, then loads main.js.
+            index: resolve(import.meta.dirname, 'src/main/boot.ts'),
+            main: resolve(import.meta.dirname, 'src/main/index.ts'),
             'transcription-worker': resolve(
               import.meta.dirname,
               '../../packages/transcription-legacy/src/worker/native-entry.ts'
@@ -169,11 +171,13 @@ export default defineConfig(({ mode }) => {
         {
           name: 'assert-native-worker-isolation',
           generateBundle(_options, bundle) {
-            const main = Object.values(bundle).find(
-              (item) => item.type === 'chunk' && item.fileName === 'index.js'
+            const [entry, main] = ['index.js', 'main.js'].map((fileName) =>
+              Object.values(bundle).find(
+                (item) => item.type === 'chunk' && item.fileName === fileName
+              )
             )
-            if (!main) {
-              throw new Error('main process bundle must emit index.js')
+            if (!(entry && main)) {
+              throw new Error('main process bundle must emit index.js and main.js')
             }
             const mainCode = 'code' in main ? main.code : ''
             if (
@@ -197,6 +201,7 @@ export default defineConfig(({ mode }) => {
               }
               if (
                 code.includes('require("./index.js")') ||
+                code.includes('require("./main.js")') ||
                 code.includes('@electron-toolkit/utils')
               ) {
                 throw new Error(
