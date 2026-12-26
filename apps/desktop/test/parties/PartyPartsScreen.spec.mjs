@@ -807,7 +807,7 @@ it.live('says on the page of a party which of its accounts have downloads that d
     const profile = (url, owner, accountId) => ({ url, owner, accountId })
     client['Parties.ResolveAccounts'] = vi.fn(async ({ urls }) =>
       urls.map((url) =>
-        url.endsWith('/northline_two')
+        url.includes('/northline_')
           ? profile(url, party, 'account-b')
           : profile(url, { ...party, id: 'other' }, 'account-c')
       )
@@ -834,8 +834,17 @@ it.live('says on the page of a party which of its accounts have downloads that d
       // One check runs at a time.
       fixture.setQueue({ partyId: 'stuck', phase: 'mapping', results: [] })
       await wait(() => expect(button(p.gapCheckAgain).disabled).toBe(true))
-      // Home and the party share the notice, so its end reaches both.
+      report('x:northline_three:media', '@northline_three')
+      await wait(() => expect(all('[data-download-notice]')).toHaveLength(2))
+      // The other notice stays while the accounts of a shorter list are looked up.
+      const resolve = vi.fn(() => new Promise(() => undefined))
+      client['Parties.ResolveAccounts'] = resolve
       clearStartFailures(['x:northline_two:media'])
+      await wait(() => expect(resolve).toHaveBeenCalled())
+      expect(all('[data-download-notice]')).toHaveLength(1)
+      expect(notice().textContent).toContain('@northline_three')
+      // Home and the party share the notice, so its end reaches both.
+      clearStartFailures(['x:northline_three:media'])
       await wait(() => expect(notice()).toBeNull())
     } finally {
       changeStartNotices(() => ({ failures: [], seen: 0 }))

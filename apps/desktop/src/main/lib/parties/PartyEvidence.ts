@@ -421,11 +421,13 @@ export const makeEvidence = (db: Store) => {
     return yield* createAccount(profile, "live");
   });
   // The next owner of a reused name gets the same replay. What the former account already has stays there only.
-  const mappedByFormer = (post: Pick<SourcePost, "profile" | "listing" | "post">, accountId: string) =>
-    db.number(
-      `SELECT EXISTS(SELECT 1 FROM account a JOIN mapped_post m ON m.observed_id=a.id
-        WHERE a.site=? AND a.handle=? AND a.standing='historical' AND m.listing=? AND m.post=?)
-        AND NOT EXISTS(SELECT 1 FROM mapped_post WHERE observed_id=? AND listing=? AND post=?) n`,
+  const formerOf = (post: Pick<SourcePost, "profile" | "listing" | "post">, accountId: string) =>
+    db.first(
+      Account,
+      `${accountQuery} WHERE a.site=? AND a.handle=? AND a.standing='historical'
+        AND EXISTS(SELECT 1 FROM mapped_post WHERE observed_id=a.id AND listing=? AND post=?)
+        AND NOT EXISTS(SELECT 1 FROM mapped_post WHERE observed_id=? AND listing=? AND post=?)
+        ORDER BY c.party_id IS NULL,a.rowid DESC LIMIT 1`,
       post.profile.site,
       locator(post.profile.account),
       post.listing,
@@ -448,7 +450,7 @@ export const makeEvidence = (db: Store) => {
     const found = yield* observed(post.profile);
     if (found === undefined) return;
     const { account } = found;
-    if ((yield* mappedByFormer(post, account.id)) === 1) return;
+    if ((yield* formerOf(post, account.id)) !== undefined) return;
     yield* db.exec(
       `INSERT INTO mapped_post(id,observed_id,listing,post,url,expected,author,published,media)
       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(observed_id,listing,post) DO UPDATE SET
@@ -650,9 +652,10 @@ export const makeEvidence = (db: Store) => {
   const record = Effect.fnUntraced(function* ({ source, stamp, digest, social: supplied }: ObservationInput) {
     const found = yield* observed(source.profile);
     if (found === undefined) return;
-    const { account, ambiguous } = found;
-    // A download of the former account can also end after that account was retired.
-    if ((yield* savedByFormer(source)) === 1 || (yield* mappedByFormer(source, account.id)) === 1) return;
+    if ((yield* savedByFormer(source)) === 1) return;
+    // A download of the former account can also end after that account was retired. Its file goes to the post.
+    const former = yield* formerOf(source, found.account.id);
+    const { account, ambiguous } = former === undefined ? found : { account: former, ambiguous: false };
     // A recycled locator can still be routed to source review after its original
     // account was unlinked. Retain the observed identity and never infer a claim.
     const reviewer =

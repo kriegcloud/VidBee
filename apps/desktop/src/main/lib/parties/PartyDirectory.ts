@@ -622,11 +622,13 @@ export const makeDirectory = ({
       );
     }
   });
-  // The account is exactly as it was before, so an earlier change of it can be undone too.
+  // The account has the version from before, so an earlier change of it can be undone too. A post that got
+  // files in the meantime stays with them. Without them it would count as missing.
   const returnName = Effect.fnUntraced(function* (correctionId: string) {
     yield* db.exec(
       `UPDATE OR IGNORE mapped_post SET observed_id=c.before_id FROM correction_post c
-      WHERE c.correction_id=? AND c.mapped_id=mapped_post.id`,
+      WHERE c.correction_id=? AND c.mapped_id=mapped_post.id AND NOT EXISTS(SELECT 1 FROM observation s
+        WHERE s.observed_id=mapped_post.observed_id AND s.listing=mapped_post.listing AND s.post=mapped_post.post)`,
       correctionId
     );
     yield* db.exec(

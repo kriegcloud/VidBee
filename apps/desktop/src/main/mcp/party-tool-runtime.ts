@@ -42,7 +42,7 @@ export const failureHints: Record<FailureCode, string> = {
   oversize: 'The selection is too large; narrow it.',
   cancelled: 'The operation was cancelled.',
   folder:
-    'The folder cannot be used. Give an absolute path to a folder that exists or can be created, on a connected drive that VidBeep may write to.',
+    'The folder cannot be used. Give an absolute path to a folder that exists or can be created, on a connected drive that VidBeep may write to. A folder that the library already used and that is gone now is not created again: connect its drive, or create the folder first.',
   collecting:
     'One of these lists of the account is already queued or running, so nothing new was started. Read list_party_collections, then wait for that collection or stop it with cancel_party_collection.',
   queueFull:

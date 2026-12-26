@@ -1,6 +1,7 @@
 import { Button } from '@vidbee/ui/components/ui/button'
 import * as A from 'effect/Array'
 import { useAtomValue } from 'jotai'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { StartFailureNotice } from '../../components/download/DownloadNotices'
 import { mapPartyAccount, profileMapBusy, useProfileMapQueue } from '../../lib/map-queue-client'
@@ -36,8 +37,16 @@ export function PartyStartFailures({ partyId, revision }: { partyId: string; rev
     },
     urls.length > 0
   )
+  // Another list of addresses asks again. The notices that are left stay in the meantime.
+  const [known, setKnown] = useState(holders.data)
+  useEffect(() => {
+    if (holders.data) {
+      setKnown(holders.data)
+    }
+  }, [holders.data])
+  const profiles = holders.data ?? known
   const own = failures.flatMap(({ failure, url }) => {
-    const profile = holders.data?.find(([address]) => address === url)?.[1]
+    const profile = profiles?.find(([address]) => address === url)?.[1]
     return profile?.owner?.id === partyId ? [{ failure, accountId: profile.accountId }] : []
   })
   if (own.length === 0) {

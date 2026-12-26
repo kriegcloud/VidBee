@@ -1935,9 +1935,9 @@ it.effect(
     expect(live).toMatchObject({ files: 0, posts: 0 })
     expect((yield* directory.get(band)).items).toBe(items)
     // A saved picture can still show the person before. A fresh check shows the new one.
-    yield* evidence.fillPicture(instagram, 'data:image/webp;base64,T0xE')
+    yield* evidence.fillPicture(instagram, 'data:image/jpeg;base64,T0xE')
     expect(yield* evidence.hasPicture(instagram)).toBe(0)
-    yield* evidence.savePicture(instagram, 'data:image/webp;base64,TkVX')
+    yield* evidence.savePicture(instagram, 'data:image/jpeg;base64,TkVX')
     expect(yield* evidence.hasPicture(instagram)).toBe(1)
 
     const path = join(root, 'fresh.jpg')
@@ -1947,13 +1947,16 @@ it.effect(
     yield* evidence.ingest([
       { source: { ...source, post: 'fresh', taskId: 'fresh', path }, stamp: stamp(path) }
     ])
-    // A download of the former account can end later. Its post stays with that account, so the file does not move.
+    // A download of the former account can end later. Its post is with that account, so the file goes there too.
     const added = join(root, 'added.jpg')
     writeFileSync(added, 'added')
-    yield* evidence.ingest([{ source: { ...source, path: added }, stamp: stamp(added) }])
+    const late = [{ source: { ...source, path: added }, stamp: stamp(added) }]
+    yield* evidence.ingest(late)
+    yield* evidence.ingest(late)
     const next = yield* profiles
-    expect(next.former).toEqual(former)
+    expect(next.former).toEqual({ ...former, files: former.files + 1 })
     expect(next.live).toMatchObject({ files: 1, posts: 1 })
+    expect((yield* directory.get(band)).items).toBe(items + 2)
   })
 )
 
@@ -2023,6 +2026,46 @@ it.effect(
     yield* db.exec('UPDATE account SET version=version+1 WHERE id=?', live.accountId)
     const { undoId } = yield* directory.get(band)
     yield* checkFailure(directory.preview(1, { partyId: band, action: 'undo', undoId }), 'conflict')
+  })
+)
+
+it.effect(
+  'leaves a post with the account that has its files when the name goes back',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, posts, observations, root, stamp, profiles } = yield* reusedName()
+    const { db, directory, evidence } = app
+    const undoLast = Effect.gen(function* () {
+      const { undoId } = yield* directory.get(band)
+      yield* change(app, { partyId: band, action: 'undo', undoId })
+    })
+    const found = ['later', 'other'].map((post) => ({ ...posts[0], post, expected: 1 }))
+    yield* evidence.importInventory([], found)
+    const { live } = yield* profiles
+    yield* change(app, { partyId: band, action: 'unlink', accountId: live.accountId })
+    yield* change(app, { partyId: band, action: 'restore', accountId: igId })
+    const path = join(root, 'later.jpg')
+    writeFileSync(path, 'later')
+    const [{ source }] = observations
+    const saved = [
+      { source: { ...source, post: 'later', taskId: 'later', path }, stamp: stamp(path) }
+    ]
+    yield* evidence.ingest(saved)
+    const pages = db.rows(
+      S.Struct({ post: S.String, holder: S.String, coverage: S.String }),
+      `SELECT m.post,m.observed_id holder,p.coverage FROM mapped_page p JOIN mapped_post m ON m.id=p.mapped_id
+      WHERE m.post IN ('later','other') AND p.party_id=? AND p.account_id='' ORDER BY m.post`,
+      band
+    )
+    const kept = { post: 'later', holder: igId, coverage: 'saved' }
+    expect(yield* pages).toEqual([kept, { post: 'other', holder: igId, coverage: 'missing' }])
+    yield* undoLast
+    yield* undoLast
+    const back = [kept, { post: 'other', holder: live.accountId, coverage: 'missing' }]
+    expect(yield* pages).toEqual(back)
+    // Another check of the new account does not bring the saved post back as a missing one.
+    yield* evidence.importInventory([], found)
+    yield* evidence.ingest(saved)
+    expect(yield* pages).toEqual(back)
   })
 )
 
