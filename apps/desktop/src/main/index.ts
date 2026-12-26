@@ -557,11 +557,38 @@ const handleMediaArgv = (argv: string[]): void => {
 subscriptionHost.installDesktopSubscriptionBinding?.(subscriptionApp.makeDesktopSubscriptionBinding)
 const { getDesktopSubscriptions, listDesktopSubscriptionsSnapshot } = subscriptionHost
 
+let listingSubscriptions = false
+let listSubscriptionsAgain = false
+let sentSubscriptions = { list: '', at: 0 }
+// Changes that arrive while the list is read share one more read, so the last state always arrives.
+const broadcastSubscriptions = (): void => {
+  if (listingSubscriptions) {
+    listSubscriptionsAgain = true
+    return
+  }
+  listingSubscriptions = true
+  void listDesktopSubscriptionsSnapshot()
+    .then((snapshot) => {
+      const list = JSON.stringify(snapshot)
+      // Only a recent copy counts: later the window may have read a newer list by itself.
+      if (list !== sentSubscriptions.list || Date.now() - sentSubscriptions.at > 1000) {
+        sentSubscriptions = { list, at: Date.now() }
+        sendToRenderer('subscriptions:updated', snapshot)
+      }
+    })
+    .catch((err) => log.warn('Failed to broadcast subscriptions:updated:', err))
+    .then(() => {
+      listingSubscriptions = false
+      if (listSubscriptionsAgain) {
+        listSubscriptionsAgain = false
+        broadcastSubscriptions()
+      }
+    })
+}
+
 getDesktopSubscriptions().on('changed', () => {
   recordDesktopEvent({ kind: 'subscriptionsChanged' })
-  void listDesktopSubscriptionsSnapshot()
-    .then((snapshot) => sendToRenderer('subscriptions:updated', snapshot))
-    .catch((err) => log.warn('Failed to broadcast subscriptions:updated:', err))
+  broadcastSubscriptions()
 })
 
 /**
