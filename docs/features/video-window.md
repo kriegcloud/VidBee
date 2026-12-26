@@ -6,9 +6,10 @@ own. Playing changes nothing in the library. The decisions behind it are in
 
 ## Opening
 
-- In a file manager, choose VidBeep under “Open With” for a video or a folder.
-  On Linux the entry appears after the next installation of a build that has the
-  file types. A default player that you have chosen stays.
+- On Linux, choose VidBeep in a file manager under “Open With” for a video or a
+  folder. The entry appears after the next installation of a build that has the
+  file types. A default player that you have chosen stays. The Windows and macOS
+  packages do not add the entry yet.
 - In VidBeep, use “Open video folder”.
 - In a terminal, pass files or folders: `vidbee ~/Videos/clip.mp4 ~/Videos`. Put
   `--` before a name that begins with a dash. The workstation installation puts
@@ -52,7 +53,8 @@ hidden video that was opened directly plays.
 
 Links to folders are not followed. A note counts them, and each one can be opened
 as a folder of its own. Another note counts the videos of kinds that VidBeep does
-not show, such as FLV, VOB, M2TS or a camera’s MTS.
+not show, such as FLV, VOB, M2TS or a camera’s MTS. Names that end in `.ts`, or in
+`.mts` in small letters, are not counted, because most of them are source code.
 
 ## The player
 
@@ -67,7 +69,8 @@ not show, such as FLV, VOB, M2TS or a camera’s MTS.
 | Escape | Leave full screen, then go back to the gallery if this window showed it before |
 
 “Add to VidBeep” puts the video into the library and leaves the file where it
-is. “Transcribe” is a separate action and leaves out files that cannot be read.
+is. “Transcribe” is a separate action and leaves out files that are empty, gone or
+without read permission.
 A video that cannot be played says so and offers the default player of the
 computer. If VidBeep itself is the default player, use “Show in folder” and choose
 another player there. An empty file, a file without read permission and a file that
