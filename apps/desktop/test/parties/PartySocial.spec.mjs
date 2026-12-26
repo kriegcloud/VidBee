@@ -339,6 +339,7 @@ for (const order of ['author first', 'author last']) {
           yield* app.db.exec('DROP TABLE account_picture')
           yield* app.db.exec('DROP TABLE party_portrait_removed')
           for (const table of [
+            'face_ignore',
             'face_rejection',
             'face_support',
             'face_suggestion',

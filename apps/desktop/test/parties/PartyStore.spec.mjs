@@ -1872,6 +1872,7 @@ it.effect(
     yield* db.exec('DROP VIEW party_graph')
     yield* db.exec('ALTER TABLE account DROP COLUMN standing')
     for (const table of [
+      'face_ignore',
       'face_rejection',
       'face_support',
       'face_suggestion',
