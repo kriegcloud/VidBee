@@ -464,9 +464,35 @@ it.live(
         yield* until(() => orientation() === before, 'split turned back')
         // Closing the player in the playback bar gives this page its own clip back.
         const player = () => store.get(playback.playbackSessionAtom)
-        store.set(playback.takePlaybackSessionAtom, { ...player(), downloadId: 'other' })
+        const playOther = () =>
+          store.set(playback.takePlaybackSessionAtom, { ...player(), downloadId: 'other' })
+        playOther()
         yield* tick
         expect(player().downloadId).toBe('other')
+        // A clip whose file is gone must not push the one that is playing out of the player.
+        const mediaText = () => host.querySelector('.transcript-player-host')?.textContent
+        const playButton = () => host.querySelector(`[aria-label="${en.transcript.player.play}"]`)
+        const setFile = (filePath) =>
+          store.set(downloads.updateDownloadAtom, { id: 'b', changes: { filePath } })
+        const captionTime = () => host.querySelector('[data-segment-id="s"] button')
+        const fileAnswer = Effect.fnUntraced(function* (index, exists) {
+          yield* until(() => count('Files.FileExists', index + 1), 'file looked up')
+          world.request('Files.FileExists', index).reply(completion({ value: exists }))
+        })
+        setFile('/gone.mp4')
+        yield* fileAnswer(0, false)
+        yield* until(() => mediaText() === en.transcript.mediaMissing, 'missing file named')
+        expect(playButton()).toBeNull()
+        captionTime().click()
+        yield* tick
+        expect(player().downloadId).toBe('other')
+        // The file is back when the user returns to the window.
+        window.dispatchEvent(new window.Event('focus'))
+        yield* fileAnswer(1, true)
+        yield* until(() => playButton() !== null, 'play offered again')
+        captionTime().click()
+        yield* until(() => player().downloadId === 'b', 'clip taken by its caption')
+        playOther()
         store.set(playback.closePlaybackSessionAtom)
         yield* until(() => player()?.downloadId === 'b', 'own clip in the player again')
         expect(player().started).toBe(false)
@@ -660,7 +686,8 @@ it.live(
         const creditsWatcher = world.request('Account.WatchCreditsUpdated')
         const agentToken = agentWatcher.register('ai.agent')
         const accountToken = creditsWatcher.register('account.credits')
-        yield* until(() => creditRefreshes === 1)
+        // Once with the page, and once when the window came back into focus.
+        yield* until(() => creditRefreshes === 2)
         store.set(tasks.agentTaskMapAtom, {
           thread: {
             threadId: 'thread',
@@ -707,7 +734,7 @@ it.live(
         expect(delivery).toBeUndefined()
         creditsWatcher.observe(accountToken, 1, undefined)
         yield* fromPromise(() => forced)
-        expect(delivery).toEqual({ creditRefreshes: 2, thread: undefined })
+        expect(delivery).toEqual({ creditRefreshes: 3, thread: undefined })
         // A download without a transcript says so. It never leaves the pane empty.
         const none = () => host.querySelector('[data-testid="transcript-none"]')
         const { noTranscript, mediaMissing, transcribe } = en.transcript

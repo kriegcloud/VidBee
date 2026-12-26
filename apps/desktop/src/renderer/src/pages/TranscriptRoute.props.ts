@@ -125,6 +125,8 @@ export interface TranscriptRouteProps {
   readonly PlaybackSlot: ComponentType<{ readonly className?: string; readonly slot: PlaybackSlotId }>;
   readonly PlaybackStandby: ComponentType<{
     readonly isAudio: boolean;
+    /** The file is gone, so the page says so instead of offering to play it. */
+    readonly missing: boolean;
     readonly onPlay: () => void;
     readonly subtitle: string | null;
     readonly thumbnail: string | null;
@@ -172,6 +174,8 @@ export interface TranscriptRouteProps {
       fallbackTitle: string
     ) => EnsurePlaybackSessionInput;
   };
+  /** True without a path, and once a check found no file there. A check that fails proves nothing. */
+  readonly useFileMissing: (filePath: string | null) => boolean;
   readonly useNavigation: () => {
     readonly downloadId: string;
     readonly fromParty?: boolean;

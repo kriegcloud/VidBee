@@ -1316,6 +1316,8 @@ const uiQaAddedSites: ReadonlyArray<{ readonly procedure: string; readonly site:
   { procedure: "History.GetHistoryById", site: anchor(deleteFileDialogSite, 57, "invoke") },
   // A selection adds only downloads whose file is still there.
   { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 432, "invoke") },
+  // A transcript page says that its file is gone before it offers to play it.
+  { procedure: "Files.FileExists", site: anchor(`${rendererRoot}composition/TranscriptRoute.tsx`, 265, "invoke") },
 ];
 // CENSUS-QA-END
 // 2026-12-25 (download-failure-notices): failed downloads show in the list and no longer raise a

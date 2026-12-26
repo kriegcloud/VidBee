@@ -350,6 +350,7 @@ export function TranscriptPage({
   useNavigation,
   useDocumentWrites,
   useDownload,
+  useFileMissing,
   useThumbnail,
   useRefresh,
   useActions,
@@ -470,6 +471,7 @@ export function TranscriptPage({
     [cachedThumbnail, download, snapshot, t]
   );
   const { filePath: mediaPath, isAudio, subtitle, thumbnail, title } = playbackInput;
+  const mediaMissing = useFileMissing(mediaPath);
   const isSubtitleOnly = download.isSubtitleOnly;
   const onLinkParty = download.canLinkToParty ? linkToParty : undefined;
   const currentTime = session?.downloadId === downloadId ? clock.currentTime : 0;
@@ -520,9 +522,12 @@ export function TranscriptPage({
         controls?.seek(seconds);
         return;
       }
-      takeSession({ ...sessionInput, seekTo: seconds });
+      // A clip that cannot play must not push the one in the player aside.
+      if (!mediaMissing) {
+        takeSession({ ...sessionInput, seekTo: seconds });
+      }
     },
-    [controls, ownsPlayer, sessionInput, takeSession]
+    [controls, mediaMissing, ownsPlayer, sessionInput, takeSession]
   );
 
   const handlePlayThis = useCallback(() => {
@@ -661,6 +666,7 @@ export function TranscriptPage({
           ) : (
             <PlaybackStandby
               isAudio={isAudio}
+              missing={mediaMissing}
               onPlay={handlePlayThis}
               subtitle={subtitle}
               thumbnail={thumbnail}

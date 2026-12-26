@@ -13,6 +13,8 @@ import { transcriptWidgetPorts } from '@renderer/composition/TranscriptWidgets'
 import { DesktopChromeContext, useTitleBar } from '@renderer/desktop-chrome'
 import { useCachedThumbnail } from '@renderer/hooks/use-cached-thumbnail'
 import i18n from '@renderer/i18n'
+import { ipcServices } from '@renderer/lib/ipc'
+import { queueFileCheck } from '@renderer/lib/media-requests'
 import { plainTranslate } from '@renderer/lib/plain-translate'
 import { buildTranscriptPlaybackInput } from '@renderer/lib/transcript-playback-source'
 import { transcriptTabSearch } from '@renderer/lib/transcript-tab-search'
@@ -41,7 +43,7 @@ import {
   resolveDownloadPlatform
 } from '@vidbee/ui/lib/download-platform'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { useCallback, useContext, useMemo } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { shareCardSourceByline } from '../../../compatibility/shared/types/share-card'
 import {
   getCodecLabel,
@@ -248,6 +250,39 @@ const useTranscriptDownload: TranscriptRouteProps['useDownload'] = (downloadId) 
   )
 }
 
+/** Look for the file again whenever the window gets the focus, as it may be back by then. */
+const useFileMissing: TranscriptRouteProps['useFileMissing'] = (filePath) => {
+  // The path a check found nothing at, so the answer never applies to another file.
+  const [missingPath, setMissingPath] = useState<string | null>(null)
+  useEffect(() => {
+    if (!filePath) {
+      return
+    }
+    let active = true
+    const check = async (): Promise<void> => {
+      try {
+        const exists = await queueFileCheck(
+          () => ipcServices.fs.fileExists(filePath),
+          () => active
+        )
+        if (active) {
+          setMissingPath(exists === false ? filePath : null)
+        }
+      } catch {
+        // A failed check says nothing about the file.
+      }
+    }
+    const recheck = () => void check()
+    recheck()
+    window.addEventListener('focus', recheck)
+    return () => {
+      active = false
+      window.removeEventListener('focus', recheck)
+    }
+  }, [filePath])
+  return !filePath || missingPath === filePath
+}
+
 const sidePanelPorts = {
   CaptionsPane: TranscriptCaptionsPane,
   useConversation: useTranscriptConversation
@@ -294,6 +329,7 @@ export function TranscriptRoute() {
       useActions={useTranscriptActions}
       useDocumentWrites={useTranscriptDocumentWrites}
       useDownload={useTranscriptDownload}
+      useFileMissing={useFileMissing}
       useNavigation={useTranscriptRouteNavigation}
       usePlayback={useTranscriptRoutePlayback}
       useRefresh={useTranscriptRefresh}
