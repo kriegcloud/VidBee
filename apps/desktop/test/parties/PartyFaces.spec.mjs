@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
@@ -8,6 +8,8 @@ import * as Stream from 'effect/Stream'
 import * as TestClock from 'effect/testing/TestClock'
 import { makeFaceDriver } from '../../src/main/lib/legacy/PartyFaces.driver.js'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import { curationSource } from '../../src/main/lib/parties/PartyCuration.js'
+import { PartyCurationSource } from '../../src/main/lib/parties/PartyCuration.service.js'
 import {
   faceCommand,
   faceMedia,
@@ -293,6 +295,41 @@ it.live(
       expect(yield* db.number('SELECT count(*) n FROM face_job')).toBe(2)
       expect(yield* db.number('SELECT count(*) n FROM party_item')).toBe(0)
       expect(yield* db.number('SELECT count(*) n FROM appearance')).toBe(0)
+      tasks.push({ ...tasks[1], id: 'arrival', output: { filePath: join(root, 'arrival.jpg') } })
+      yield* scan()
+      expect(yield* db.number("SELECT count(*) n FROM face_job WHERE state='pending'")).toBe(3)
+      for (let n = 0; n < 3; n++) {
+        expect(yield* processFaceJob(db, driver, inspect)).toBe(true)
+      }
+      const command = Effect.fnUntraced(function* (action, input = {}) {
+        const revision = yield* db.number('SELECT revision n FROM face_settings')
+        return yield* faceCommand(db, { action, revision, ...input })
+      })
+      const first = (yield* command('list')).rows[0]
+      yield* db.exec("INSERT INTO party VALUES('p','Guest','person','r')")
+      const selected = { partyId: 'p', ids: [first.id] }
+      yield* command('approve', selected)
+      yield* command('confirm', selected)
+      yield* command('disable')
+      const version = yield* db.number('SELECT version n FROM content WHERE id=?', first.itemId)
+      const { token } = yield* services.library.previewForget(1, {
+        partyId: 'p',
+        itemId: first.itemId,
+        version
+      })
+      yield* services.recovery.forget(1, token)
+      storage.close()
+      const reopened = yield* storage.open
+      expect(
+        yield* reopened.number('SELECT count(*) n FROM face_sample WHERE item_id=?', first.itemId)
+      ).toBe(0)
+      expect(yield* reopened.number('SELECT count(*) n FROM face_suggestion')).toBe(0)
+      const revision = yield* reopened.number('SELECT revision n FROM face_settings')
+      yield* faceCommand(reopened, { action: 'enable', revision })
+      const restarted = makePartyServices({ db: reopened, files, storage, liveTask: () => false })
+      yield* scanLibrary({ services: restarted, files, queue, userData: root })
+      expect(yield* reopened.number('SELECT count(*) n FROM face_job')).toBe(2)
+      expect(yield* reopened.number('SELECT count(*) n FROM face_sample')).toBe(2)
     })
 )
 
@@ -395,5 +432,123 @@ it.effect('never groups or proposes two lookalikes in one frame as the same pers
     expect((yield* command('list', { partyId: 'p' })).rows.some((row) => row.seconds === 2)).toBe(
       false
     )
+    yield* db.exec("INSERT INTO party VALUES('other','Other person','person','other')")
+    yield* command('confirm', { ids: [pair[0].id], partyId: 'p' })
+    yield* command('confirm', { ids: [pair[1].id], partyId: 'other' })
+    expect(
+      yield* db.number("SELECT count(*) n FROM face_sample WHERE item_id='b' AND approved=1")
+    ).toBe(0)
+    yield* command('correct', { ids: [pair[0].id], decision: 'review' })
+    expect(yield* db.number("SELECT count(*) n FROM appearance WHERE party_id='p'")).toBe(0)
+    expect(
+      yield* db.number(
+        "SELECT count(*) n FROM appearance WHERE party_id='other' AND verdict='appears'"
+      )
+    ).toBe(1)
+    expect(yield* db.number("SELECT count(*) n FROM face_support WHERE party_id='other'")).toBe(1)
   })
 )
+
+// Optional private evaluation set. The first file per person is the only reference.
+const evaluation = process.env.VIDBEE_FACE_EVALUATION
+if (evaluation) {
+  it.live(
+    'evaluates held-out photos and lookalike frames through the desktop index',
+    () =>
+      Effect.gen(function* () {
+        const { people, pairs, expectedCorrect } = JSON.parse(readFileSync(evaluation, 'utf8'))
+        const root = mkdtempSync(join(tmpdir(), 'face-evaluation-'))
+        const storage = makePartyStorage(root)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            storage.close()
+            rmSync(root, { recursive: true, force: true })
+          })
+        )
+        const db = yield* storage.open
+        const real = makeFaceDriver(
+          join(import.meta.dirname, '../../../../scripts/face-recognition'),
+          () => false
+        )
+        const command = Effect.fnUntraced(function* (action, input = {}) {
+          const revision = yield* db.number('SELECT revision n FROM face_settings')
+          return yield* faceCommand(db, { action, revision, ...input })
+        })
+        const files = [...people.flat(), ...pairs]
+        for (const [index, file] of files.entries()) {
+          const sha = createHash('sha256').update(readFileSync(file)).digest('hex')
+          yield* db.exec("INSERT INTO content(id,kind,sha) VALUES(?,'image',?)", String(index), sha)
+          yield* db.exec(
+            "INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES(?,?,?,'stamp',1)",
+            String(index),
+            String(index),
+            file
+          )
+        }
+        yield* command('enable')
+        yield* command('scan')
+        yield* queueFaces(db)
+        for (const _ of files) {
+          expect(yield* processFaceJob(db, real, inspect)).toBe(true)
+        }
+        const page = yield* command('list', { limit: 500 })
+        expect(page.completed).toBe(files.length)
+        const byFile = (file) =>
+          page.rows.filter((row) => row.itemId === String(files.indexOf(file)))
+        for (const [i, group] of people.entries()) {
+          for (const file of group) {
+            expect(byFile(file).length).toBe(1)
+          }
+          const partyId = String(i)
+          yield* db.exec("INSERT INTO party VALUES(?,?,'person',?)", partyId, `Guest ${i}`, `r${i}`)
+          yield* command('approve', { partyId, ids: [byFile(group[0])[0].id] })
+        }
+        let correct = 0
+        let falseMatches = 0
+        const rated = (yield* command('list', { limit: 500 })).rows
+        for (const [i, group] of people.entries()) {
+          for (const file of group.slice(1)) {
+            const row = rated.find((r) => r.id === byFile(file)[0].id)
+            if (row.partyId === String(i)) {
+              correct++
+            } else if (row.suggested) {
+              falseMatches++
+            }
+          }
+        }
+        for (const file of pairs) {
+          const rows = rated.filter((row) => row.itemId === String(files.indexOf(file)))
+          expect(rows.length).toBe(2)
+          expect(rows.every((row) => !row.suggested)).toBe(true)
+          expect(rows[0].groupId).not.toBe(rows[1].groupId)
+        }
+        console.info('Held-out evaluation', {
+          people: people.length,
+          probes: people.flat().length - people.length,
+          correct,
+          falseMatches,
+          pairs: pairs.length
+        })
+        expect(correct).toBe(expectedCorrect)
+        expect(falseMatches).toBe(0)
+        const eligible = Effect.gen(function* () {
+          const source = yield* PartyCurationSource
+          return (yield* source.snapshot('0')).sources.map((item) => item.itemId).sort()
+        }).pipe(Effect.provide(curationSource({ db, files: { inspect } })))
+        expect(yield* eligible).toEqual([])
+        const approved = rated.filter((row) => row.suggested && row.partyId === '0')
+        expect(approved.length).toBeGreaterThanOrEqual(3)
+        yield* command('reject', { partyId: '0', ids: [approved[0].id] })
+        expect(yield* eligible).toEqual([])
+        expect(yield* db.number('SELECT count(*) n FROM gallery')).toBe(0)
+        const selected = approved.slice(1, 3)
+        yield* command('confirm', { partyId: '0', ids: selected.map((row) => row.id) })
+        expect(yield* eligible).toEqual(selected.map((row) => row.itemId).sort())
+        expect(yield* db.number("SELECT count(*) n FROM gallery WHERE party_id='0'")).toBe(2)
+        yield* command('correct', { decision: 'review', ids: selected.map((row) => row.id) })
+        expect(yield* eligible).toEqual([])
+        expect(yield* db.number('SELECT count(*) n FROM appearance')).toBe(0)
+      }),
+    120_000
+  )
+}

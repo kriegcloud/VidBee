@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import * as Effect from 'effect/Effect'
+import * as HashSet from 'effect/HashSet'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Option from 'effect/Option'
 import { app, dialog, webContents } from 'electron'
@@ -19,7 +20,7 @@ import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { makePartyFiles } from '../parties/PartyFiles.driver'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { makePartyMapQueue } from '../parties/PartyMapQueue'
-import { getDesktopTaskQueueRef } from '../queue-ref'
+import { getDesktopTaskQueueRef, peekDesktopTaskQueueRef } from '../queue-ref'
 import { resolveDesktopDownloadDir } from '../task-queue-host'
 import { thumbnailCache } from '../thumbnail-cache'
 import { ytdlpManager } from '../ytdlp-manager'
@@ -76,6 +77,24 @@ const relocate = async (from: string, to: string) => {
 
 /** Borrow the recovered queue and its existing SQLite connection. Never start a queue on a page read. */
 export const makePartyDesktop = (userData: string, closing: () => boolean): PartyDesktop => {
+  // Muted video still needs decoding capacity. Track playback independently of audio.
+  let playing = HashSet.empty<number>()
+  const watchPlayback = (view: Electron.WebContents) => {
+    const id = view.id
+    const clear = () => {
+      playing = HashSet.remove(playing, id)
+    }
+    view.on('media-started-playing', () => {
+      playing = HashSet.add(playing, id)
+    })
+    view.on('media-paused', clear)
+    view.on('render-process-gone', clear)
+    view.once('destroyed', clear)
+  }
+  for (const view of webContents.getAllWebContents()) {
+    watchPlayback(view)
+  }
+  app.on('web-contents-created', (_, view) => watchPlayback(view))
   const files = makePartyFiles()
   const storage = makePartyStorage(userData)
   const portraits = makePartyPortraits(() => ffmpegManager.ensureInitialized())
@@ -105,13 +124,16 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
       app.isPackaged
         ? join(process.resourcesPath, 'face-recognition')
         : join(app.getAppPath(), '../../scripts/face-recognition'),
-      () =>
-        webContents
-          .getAllWebContents()
-          .some((view) => !view.isDestroyed() && view.isCurrentlyAudible()) ||
-        getDesktopTaskQueueRef()
-          .list({ status: 'running', limit: 100, cursor: null })
-          .tasks.some((row) => row.kind === 'transcription')
+      () => {
+        if (closing() || !HashSet.isEmpty(playing)) {
+          return true
+        }
+        const queue = peekDesktopTaskQueueRef()
+        return (
+          queue !== null &&
+          queue.list({ kind: 'transcription', status: 'running', limit: 1 }).tasks.length > 0
+        )
+      }
     ),
     logging: ManagedRuntime.make(DesktopMainLoggerLive),
     downloads: { ...makePartyDownloads(userData), started: mapQueue.started },

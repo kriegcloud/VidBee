@@ -26,3 +26,18 @@ Run the [isolated Parties harness](../desktop-foundation/README.md#parties-deskt
 The harness starts the owned package three times on one disposable profile. It checks video seeks, naming, approval, confirmation, correction, disabling, cancelled and confirmed deletion, and persistence of the file judgments. After verifying deletion, it builds a fresh index, chooses a reference from a new person's page, confirms a suggested video and runs a deep scan. A passing run leaves a `passed.json` receipt in the private evidence directory. The fixture measures navigation and state transitions. Use a separate permitted evaluation set to measure identity accuracy.
 
 The desktop-only RPCs `Parties.Faces` and `Parties.FaceMedia` are intentionally outside the agent tool registry. The parity test inventories them separately and still checks every agent-facing method.
+
+### Repeating the measurements
+
+For fixed-shot sampling, point the bundled interpreter at the packaged worker and model directory from the repository root.
+
+```sh
+B=apps/desktop/dist/linux-unpacked/resources/face-recognition
+"$B/runtime/bin/python" -IB scripts/face-recognition/tests/fixed_shot.py "$B"
+```
+
+The clip contains three visits, one of them only a second long. The test checks the scene-change distance, compares each detected face to the reference and reports missed visits and matches on empty samples separately.
+
+For an optional private photo evaluation, set `VIDBEE_FACE_EVALUATION` to a local JSON file and run the Parties face test above. Use `people` as an array of arrays of absolute image paths. Each inner array starts with one reference, followed by independent single-face probes for the same person. Provide at least three matching probes for the first person to exercise bulk review and curation. Use `pairs` for two-face lookalike photos and `expectedCorrect` for the expected number of correct probe suggestions. Keep this input, photos and all derived records outside the checkout.
+
+Use `--faces-load` with the packaged Parties harness for a two-page inventory, muted playback, process priority and renderer measurements on Linux. For the additional transcription phase, set `VIDBEE_FACE_ASR_FIXTURE` to a disposable directory containing the six installed minimal Whisper, VAD, segmentation and speaker files in their catalog layout plus a generated `speech.wav`. The harness copies only those files, repeats the speech for five minutes, verifies the isolated app uses local transcription and cancels the fixture job after sampling. Never supply a live profile.

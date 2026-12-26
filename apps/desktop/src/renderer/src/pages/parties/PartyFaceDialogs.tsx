@@ -56,6 +56,7 @@ export function FacePersonPicker({
         close={() => setCreating(false)}
         created={onChoose}
         initialName={people?.length === 0 ? search.trim() : ''}
+        personOnly
       />
     )
   }

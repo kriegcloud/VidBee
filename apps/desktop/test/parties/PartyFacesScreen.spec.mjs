@@ -9,6 +9,10 @@ import { groupFaces } from '../../src/renderer/src/pages/parties/PartyFaces.mode
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
 const fixture = vi.hoisted(() => ({ client: {}, seek: vi.fn() }))
+vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
+  ipcServices: { thumbnail: { getLocalPoster: async () => null } },
+  ipcEvents: { on: vi.fn(), removeListener: vi.fn() }
+}))
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   partyClient: async () => fixture.client
 }))
@@ -198,6 +202,7 @@ it.live('names only the selected faces with a person created on the way', () =>
     await click('new-person', page)
     await wait(() => expect(document.querySelector('.party-form input')).toBeTruthy())
     const input = document.querySelector('.party-form input')
+    expect(document.querySelector('.party-form select')).toBeNull()
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Aki')
     input.dispatchEvent(new Event('input', { bubbles: true }))
     await wait(() =>

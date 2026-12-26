@@ -5,7 +5,7 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
   const selector = key => `[data-testid="faces-${key}"]`
   const click = key => u.click(null, { selector: selector(key) })
   const count = table => readDb(owned, 'parties.db', db => db.prepare(`SELECT count(*) n FROM ${table}`).get().n)
-  const restart = variant !== 'faces'
+  const restart = variant !== 'faces' && variant !== 'faces-load'
   if (restart) await party(u, 'Studio guest')
   else await createParty(u, 'Studio guest', 'person')
   await until('library loaded', async () => (await observer.read()).methods.includes('Parties.Library'))
@@ -16,9 +16,22 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
   }
   await u.expand('.party-tools-toggle')
   await click('open')
-  if (!restart) {
+  if (variant === 'faces-load') {
+    const { measureFaceLoad } = await import('./packaged-parties-face-load.mjs')
+    await measureFaceLoad({ u, owned, readDb, until, selector, click, count })
+  } else if (!restart) {
     await click('enable')
     await click('scan')
+    if (long) {
+      await until('scanning the first video', () => count('face_sample WHERE staging IS NOT NULL') > 0, 30000)
+      await u.first(selector('pause'))
+      const start = performance.now()
+      await click('pause')
+      await u.first(selector('resume'))
+      await until('discarded interrupted frames', () => count('face_sample WHERE staging IS NOT NULL') === 0)
+      process.stdout.write(`Pause acknowledged in ${Math.round(performance.now() - start)} ms\n`)
+      await click('resume')
+    }
     await until('real packaged detections', () => {
       assert.equal(count("face_job WHERE state='failed'"), 0, 'packaged inference failed')
       return count("face_job WHERE state='complete'") >= 2 && !count("face_job WHERE state='pending'") &&
@@ -40,9 +53,16 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
     await until('early video visit', () => u.view('document.querySelector(".party-stage video")?.currentTime < 4'))
     await u.key('Escape', 27)
     await click('assign')
-    await click('person')
+    if (long) await click('person')
+    else {
+      await click('new-person')
+      await u.field('.party-form input', 'Guest from group')
+      await u.click(null, { selector: '.party-form [type="submit"]' })
+      await until('person created from group', () => count("party WHERE name='Guest from group' AND kind='person'") === 1)
+    }
     await until('selected face linked', () => count('face_sample WHERE party_id IS NOT NULL') > 0)
     assert.equal(count('appearance'), 0)
+    assert.equal(count('face_sample WHERE approved=1'), 0)
     await u.first('[data-kind="named"]')
     const named = key => u.click(null, { selector: '[data-kind="named"] ' + selector(key) })
     await named('select-all')
@@ -54,6 +74,18 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
     await until('confirmed file', () => count('appearance') > 0)
     assert.equal(count('appearance'), 2)
     await named('select-all')
+    if (!long) {
+      await named('move')
+      await click('person')
+      await click('review')
+      await until('moved faces with both files returned to review', () =>
+        !count('appearance') && !count('face_support') && !count('face_sample WHERE approved=1') &&
+        count("face_sample WHERE party_id IN (SELECT id FROM party WHERE name='Studio guest')") > 0)
+      await named('select-all')
+      await named('confirm')
+      await until('both confirmed for the other guest', () => count('appearance') === 2)
+      await named('select-all')
+    }
     await named('remove')
     await click('keep')
     await until('correction retained both file judgments', () =>
@@ -83,6 +115,14 @@ export async function faceJourney(u, observer, owned, { readDb, until, createPar
     await suggested('confirm')
     await until('only the video added', () => count('appearance') === 3)
     await click('deep')
+    if (long) {
+      await until('active deep scan', () => count('face_sample WHERE staging IS NOT NULL') > 0, 30000)
+      await click('disable')
+      await u.first(selector('enable'))
+      await until('disabled worker cleaned up', () => count('face_sample WHERE staging IS NOT NULL') === 0)
+      assert.equal(count('face_sample WHERE approved=1'), 1)
+      await click('enable')
+    }
     await until('deep scan finished', () => count("face_job WHERE deep=1 AND state='complete'") === 1, 90000)
     assert.equal(count('appearance'), 3)
     assert.equal(count('face_sample WHERE approved=1'), 1)

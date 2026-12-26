@@ -118,17 +118,35 @@ export async function createFixture(work, variant, encode, faces = false) {
   }
   // The synthetic figure enters after the first second. Review applies to the whole video.
   if (faces) {
-    const long = faces === 'long'
+    const long = faces === 'long' || faces === 'load'
     const hidden = long ? 'between(t,4,1797)+between(t,1803,3595)' : 'between(t,2,9)'
     await encode(['-nostdin', '-hide_banner', '-loglevel', 'error', '-loop', '1', '-framerate', long ? '2' : '4',
-      '-i', path.join(media, names.a), '-t', long ? '3600' : '12', '-vf',
+      '-i', path.join(media, names.a),
+      ...(faces === 'load' ? ['-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=16000:duration=30', '-c:a', 'libopus'] : []),
+      '-t', long ? '3600' : '12', '-vf',
       `drawbox=x=0:y=0:w=iw:h=ih:c=black:t=fill:enable='${hidden}'`, '-speed', '8',
       '-c:v', 'libvpx-vp9', '-threads', '1', '-pix_fmt', 'yuv420p', mediaPath(media, names.video)])
   } else await generate(names.video, 'testsrc2=size=160x96:rate=12:duration=3', [
     '-vf', "drawbox=x=72:y=18:w=16:h=16:c=white:t=fill:enable='gte(t,1.6)',drawbox=x=61:y=36:w=38:h=49:c=white:t=fill:enable='gte(t,1.6)'",
     '-c:v', 'libvpx-vp9', '-threads', '1', '-pix_fmt', 'yuv420p'
   ])
-  await generate(names.audio, 'sine=frequency=330:sample_rate=16000:duration=2', ['-c:a', 'pcm_s16le'])
+  const speech = faces === 'load' && process.env.VIDBEE_FACE_ASR_FIXTURE
+  if (speech) {
+    for (const file of [
+      'silero_vad.onnx', 'sherpa-onnx-pyannote-segmentation-3-0/model.onnx',
+      '3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx',
+      ...['tiny-encoder.int8.onnx', 'tiny-decoder.int8.onnx', 'tiny-tokens.txt']
+        .map(name => 'sherpa-onnx-whisper-tiny/' + name)
+    ]) {
+      const target = path.join(seed, 'models/transcription', file)
+      await fs.mkdir(path.dirname(target), { recursive: true })
+      await fs.copyFile(path.join(speech, file), target)
+    }
+    await fs.copyFile(path.join(speech, 'speech.wav'), path.join(root, 'speech.wav'))
+    await encode(['-nostdin', '-hide_banner', '-loglevel', 'error', '-stream_loop', '-1',
+      '-i', path.join(root, 'speech.wav'), '-t', '300', '-ar', '16000', '-ac', '1',
+      '-c:a', 'pcm_s16le', mediaPath(media, names.audio)])
+  } else await generate(names.audio, 'sine=frequency=330:sample_rate=16000:duration=2', ['-c:a', 'pcm_s16le'])
   manifest(manifestFile, media, stageMembers)
   await fs.chmod(manifestFile, 0o400)
 
@@ -136,7 +154,8 @@ export async function createFixture(work, variant, encode, faces = false) {
     language: 'en', theme: 'light', launchAtLogin: false, lastSeenWhatsNew: 'ai-transcripts',
     // With automatic transcription off, this also disables the local ASR model
     // downloader's idle retries. Any network work after startup fails this journey.
-    autoTranscribeAfterDownload: false, transcriptionProvider: 'cloud', downloadPath: media, maxConcurrentDownloads: 1
+    autoTranscribeAfterDownload: false, transcriptionProvider: speech ? 'local' : 'cloud',
+    ...(speech ? { asrTier: 'minimal' } : {}), downloadPath: media, maxConcurrentDownloads: 1
   })
   // The ordinary transcript composer reads the selected model's capabilities.
   // Resolve them locally without a Cloud lookup or an inference server.
@@ -172,6 +191,12 @@ export async function createFixture(work, variant, encode, faces = false) {
     items: [{ id: '42', postId: '123', category: 'photos', state: 'available' }]
   })
 
+  const backlog = []
+  if (faces === 'load') {
+    await encode(['-nostdin', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi',
+      '-i', 'testsrc2=size=160x120:rate=1:duration=64', '-threads', '1', path.join(media, 'sample-%02d.png')])
+    for (let index = 1; index <= 64; index++) backlog.push(`sample-${String(index).padStart(2, '0')}.png`)
+  }
   const db = new DatabaseSync(path.join(seed, 'vidbee.db'))
   try {
     const migrations = path.join(repo, 'apps/desktop/resources/drizzle')
@@ -200,6 +225,9 @@ export async function createFixture(work, variant, encode, faces = false) {
         input_json: json({ kind, url, title, ...input }),
         output_json: json({ filePath, size, durationMs: kind === 'video' ? 3000 : null, sha256: null, ...more })
       })
+    }
+    for (const [index, name] of backlog.entries()) {
+      await task(`face-backlog-${index}`, 'social-media', xPost(80000 + index), name, name, 1000 + index)
     }
     await task(ids.stage, 'social-media', negative ? igPost('Stage42') : xPost(posts.stage),
       'Stage set', names.a, now + 4000, negative ? { fileCount: 2 } : {
@@ -253,7 +281,7 @@ export async function createFixture(work, variant, encode, faces = false) {
   }
 
   const originals = {}
-  for (const name of [names.a, names.b, names.recap, names.video, names.audio, names.z]) {
+  for (const name of [names.a, names.b, names.recap, names.video, names.audio, names.z, ...backlog]) {
     const file = mediaPath(media, name)
     const buffer = await fs.readFile(file)
     originals[file] = { bytes: buffer.length, sha256: digest(buffer) }
