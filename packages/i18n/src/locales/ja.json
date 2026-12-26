@@ -202,7 +202,7 @@
     "ingestDropMedia": "ドロップして文字起こし",
     "ingestDropMixed": "ドロップしてダウンロードと文字起こし",
     "ingestDropDescription": "リンクはダウンロード、音声・動画ファイルは文字起こしを開始します。",
-    "ingestEmptyHint": "リンクを貼り付けてダウンロードするか、メディアファイルをドロップしてローカルで文字起こし。そこから要約、翻訳、AIへの質問ができます。",
+    "ingestEmptyHint": "リンクを貼り付けてダウンロードするか、メディアファイルをドロップして文字起こし。そこから要約、翻訳、AIへの質問ができます。",
     "preparing": "準備中...",
     "processing": "処理中",
     "progress": "進行状況",
@@ -1543,7 +1543,7 @@
         "export_mermaid_diagram": "個別の Mermaid 図を PNG・JPG・SVG またはソースで書き出す",
         "export_caption_share_image": "選択した字幕を共有画像で書き出す",
         "summarize_media": "タイムスタンプの根拠付きでメディアを要約",
-        "download_and_transcribe": "メディアをダウンロードしてローカル字幕を作成",
+        "download_and_transcribe": "メディアをダウンロードして字幕を作成",
         "diagnose_task": "失敗したタスクを診断して復旧方法を提案",
         "get_party_status": "対象ライブラリの状態を取得",
         "refresh_parties": "対象を更新",
@@ -1610,10 +1610,10 @@
     },
     "tubeAlfred": {
       "title": "YouTube 字幕（TubeAlfred）",
-      "description": "yt-dlp が YouTube 動画の字幕を取得できなかったとき、VidBeep はローカルで文字起こしする前に TubeAlfred から YouTube 自身の字幕トラックを取得します。見つかった文字起こし 1 件につき TubeAlfred のクレジットを 1 消費し、字幕のない動画は無料です。",
+      "description": "yt-dlp が YouTube 動画の字幕を取得できなかったとき、VidBeep は選択中のモデルで文字起こしする前に TubeAlfred から YouTube 自身の字幕トラックを取得します。見つかった文字起こし 1 件につき TubeAlfred のクレジットを 1 消費し、字幕のない動画は無料です。",
       "valid_one": "キーは有効です · 残り {{credits}} クレジット",
       "valid_other": "キーは有効です · 残り {{credits}} クレジット",
-      "missing": "キーが保存されていません。字幕のない YouTube 動画の自動文字起こしはローカルで行われます。その動画の文字起こしのみのタスクは文字起こしなしで終了します。",
+      "missing": "キーが保存されていません。字幕のない YouTube 動画の自動文字起こしには選択中のモデルを使います。その動画の文字起こしのみのタスクは文字起こしなしで終了します。",
       "invalid": "TubeAlfred がこのキーを拒否しました。",
       "unreachable": "TubeAlfred に接続できません。保存済みのキーはそのまま残ります。",
       "apiKey": "TubeAlfred API キー",
@@ -1909,7 +1909,7 @@
     "sourceSwitch": "文字起こしのソース",
     "sourceCaptionNamed": "{{language}}の字幕",
     "sourceCaptionAutoNamed": "{{language}}の自動字幕",
-    "asrIdle": "今の字幕に満足できないときは、このパソコンでローカル文字起こしを実行できます。",
+    "asrIdle": "今の字幕に満足できないときは、選択中のモデルで文字起こしを実行できます。",
     "noSpeech": "音声なし",
     "noSpeechDetail": "このファイルから話し声は検出されませんでした。それでも全体の文字起こしを実行できます。",
     "noTranscript": "文字起こしはまだありません",
@@ -2334,7 +2334,7 @@
     "features": {
       "transcript": {
         "title": "動画の自動文字起こし",
-        "description": "ダウンロードが終わると、VidBeep がその動画の文字起こしをこのパソコン上で自動作成します。アップロードはしません。"
+        "description": "ダウンロードが終わると、VidBeep がその動画の文字起こしをこのパソコン上で自動作成します。クラウドモデルを選ばない限り、アップロードはしません。"
       },
       "speakers": {
         "title": "話者ラベル",
@@ -2431,7 +2431,7 @@
       },
       "transcribe": {
         "label": "ダウンロード済みのメディアを文字起こし",
-        "prompt": "VidBeep でダウンロード済みの動画や音声を文字にしたいです。完了したダウンロードを一覧で示し、文字起こしする項目を確認してから、ローカルの文字起こしタスクを開始してください。"
+        "prompt": "VidBeep でダウンロード済みの動画や音声を文字にしたいです。完了したダウンロードを一覧で示し、文字起こしする項目を確認してから、文字起こしタスクを開始してください。"
       },
       "subscribe": {
         "label": "購読を作成",

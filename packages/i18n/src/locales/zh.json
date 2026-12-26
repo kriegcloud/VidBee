@@ -202,7 +202,7 @@
     "ingestDropMedia": "松开即可转写",
     "ingestDropMixed": "松开即可下载并转写",
     "ingestDropDescription": "链接会进入下载流程，音视频文件会进入转写流程。",
-    "ingestEmptyHint": "粘贴链接即可下载，或拖入媒体文件在本地转写，再进行总结、翻译或问 AI。",
+    "ingestEmptyHint": "粘贴链接即可下载，或拖入媒体文件进行转写，再进行总结、翻译或问 AI。",
     "preparing": "正在准备...",
     "processing": "处理中",
     "progress": "进度",
@@ -1543,7 +1543,7 @@
         "export_mermaid_diagram": "将单张 Mermaid 图导出为 PNG、JPG、SVG 或源码",
         "export_caption_share_image": "将选中字幕导出为分享图片",
         "summarize_media": "结合时间戳证据总结媒体",
-        "download_and_transcribe": "下载媒体并创建本地字幕",
+        "download_and_transcribe": "下载媒体并创建字幕",
         "diagnose_task": "诊断失败任务并建议恢复方法",
         "get_party_status": "读取对象资料库状态",
         "refresh_parties": "刷新对象",
@@ -1610,10 +1610,10 @@
     },
     "tubeAlfred": {
       "title": "YouTube 字幕（TubeAlfred）",
-      "description": "当 yt-dlp 无法获取 YouTube 视频的字幕时，VidBeep 会在本地转写之前向 TubeAlfred 请求 YouTube 自带的字幕轨道。每找到一份字幕消耗 1 个 TubeAlfred 额度；没有字幕的视频不收费。",
+      "description": "当 yt-dlp 无法获取 YouTube 视频的字幕时，VidBeep 会在用你选择的模型转写之前向 TubeAlfred 请求 YouTube 自带的字幕轨道。每找到一份字幕消耗 1 个 TubeAlfred 额度；没有字幕的视频不收费。",
       "valid_one": "密钥可用 · 剩余 {{credits}} 个额度",
       "valid_other": "密钥可用 · 剩余 {{credits}} 个额度",
-      "missing": "未保存密钥。没有字幕的 YouTube 视频会在本地自动转写；针对它的仅字幕任务将在没有字幕的情况下结束。",
+      "missing": "未保存密钥。没有字幕的 YouTube 视频会用你选择的模型自动转写；针对它的仅字幕任务将在没有字幕的情况下结束。",
       "invalid": "TubeAlfred 拒绝了此密钥。",
       "unreachable": "无法连接 TubeAlfred。已保存的密钥会保留。",
       "apiKey": "TubeAlfred API 密钥",
@@ -1909,7 +1909,7 @@
     "sourceSwitch": "文稿来源",
     "sourceCaptionNamed": "{{language}}字幕",
     "sourceCaptionAutoNamed": "{{language}}智能字幕",
-    "asrIdle": "如果对当前字幕效果不太满意，可以用本地转写重新生成一份文稿。",
+    "asrIdle": "如果对当前字幕效果不太满意，可以用你选择的模型重新生成一份文稿。",
     "noSpeech": "无语音",
     "noSpeechDetail": "未在该文件中检测到语音。你仍可以强制完整转写。",
     "noTranscript": "还没有文稿",
@@ -2334,7 +2334,7 @@
     "features": {
       "transcript": {
         "title": "自动生成文稿",
-        "description": "下载完成后，VidBeep 会自动为视频生成文稿。全程在这台电脑上完成，内容不会上传。"
+        "description": "下载完成后，VidBeep 会自动为视频生成文稿。全程在这台电脑上完成，除非你选择云端模型，否则内容不会上传。"
       },
       "speakers": {
         "title": "说话人标记",
@@ -2431,7 +2431,7 @@
       },
       "transcribe": {
         "label": "转写已下载媒体",
-        "prompt": "帮我用 VidBeep 把已下载的视频或音频转成文字。先列出已完成的下载，询问我要转写哪一项，再启动本地转写任务。"
+        "prompt": "帮我用 VidBeep 把已下载的视频或音频转成文字。先列出已完成的下载，询问我要转写哪一项，再启动转写任务。"
       },
       "subscribe": {
         "label": "创建订阅",

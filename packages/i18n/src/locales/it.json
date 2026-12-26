@@ -206,7 +206,7 @@
     "ingestDropMedia": "Rilascia per trascrivere",
     "ingestDropMixed": "Rilascia per scaricare e trascrivere",
     "ingestDropDescription": "I link avviano un download. I file audio e video avviano una trascrizione.",
-    "ingestEmptyHint": "Incolla un link da scaricare o trascina un file multimediale per trascriverlo in locale, poi riassumilo, traducilo o chiedi all’IA.",
+    "ingestEmptyHint": "Incolla un link da scaricare o trascina un file multimediale per trascriverlo, poi riassumilo, traducilo o chiedi all’IA.",
     "preparing": "Preparazione...",
     "processing": "Elaborazione",
     "progress": "Progresso",
@@ -1587,7 +1587,7 @@
         "export_mermaid_diagram": "Esporta singoli diagrammi Mermaid in PNG, JPG, SVG o codice sorgente",
         "export_caption_share_image": "Esporta i sottotitoli selezionati come immagini da condividere",
         "summarize_media": "Riassumi i contenuti con prove basate su timestamp",
-        "download_and_transcribe": "Scarica contenuti e crea una trascrizione locale",
+        "download_and_transcribe": "Scarica contenuti e crea una trascrizione",
         "diagnose_task": "Diagnostica un’attività non riuscita e suggerisci il ripristino",
         "get_party_status": "Leggi lo stato della libreria dei soggetti",
         "refresh_parties": "Aggiorna i soggetti",
@@ -1654,11 +1654,11 @@
     },
     "tubeAlfred": {
       "title": "Sottotitoli YouTube (TubeAlfred)",
-      "description": "Quando yt-dlp non ottiene sottotitoli per un video YouTube, VidBeep chiede a TubeAlfred la traccia di sottotitoli di YouTube prima di trascrivere in locale. Ogni trascrizione trovata usa un credito TubeAlfred; i video senza sottotitoli non costano nulla.",
+      "description": "Quando yt-dlp non ottiene sottotitoli per un video YouTube, VidBeep chiede a TubeAlfred la traccia di sottotitoli di YouTube prima di trascrivere l'audio con il modello che hai scelto. Ogni trascrizione trovata usa un credito TubeAlfred; i video senza sottotitoli non costano nulla.",
       "valid_one": "La chiave funziona · {{credits}} credito rimasto",
       "valid_many": "La chiave funziona · {{credits}} di crediti rimasti",
       "valid_other": "La chiave funziona · {{credits}} crediti rimasti",
-      "missing": "Nessuna chiave salvata. La trascrizione automatica di un video YouTube senza sottotitoli avviene in locale; un'attività di sola trascrizione per quel video termina senza trascrizione.",
+      "missing": "Nessuna chiave salvata. La trascrizione automatica di un video YouTube senza sottotitoli usa il modello che hai scelto; un'attività di sola trascrizione per quel video termina senza trascrizione.",
       "invalid": "TubeAlfred ha rifiutato questa chiave.",
       "unreachable": "Impossibile raggiungere TubeAlfred. La chiave salvata viene mantenuta.",
       "apiKey": "Chiave API TubeAlfred",
@@ -1954,7 +1954,7 @@
     "sourceSwitch": "Origine della trascrizione",
     "sourceCaptionNamed": "Sottotitoli in {{language}}",
     "sourceCaptionAutoNamed": "Sottotitoli automatici in {{language}}",
-    "asrIdle": "Se questi sottotitoli non ti bastano, genera una trascrizione locale su questo computer.",
+    "asrIdle": "Se questi sottotitoli non ti bastano, genera una trascrizione con il modello che hai scelto.",
     "noSpeech": "Nessun parlato",
     "noSpeechDetail": "In questo file non è stato rilevato parlato. Puoi comunque avviare una trascrizione completa.",
     "noTranscript": "Ancora nessuna trascrizione",
@@ -2387,7 +2387,7 @@
     "features": {
       "transcript": {
         "title": "Trascrizioni video automatiche",
-        "description": "Al termine del download, VidBeep genera automaticamente una trascrizione del video su questo computer. Non viene caricato nulla."
+        "description": "Al termine del download, VidBeep genera automaticamente una trascrizione del video su questo computer. Non viene caricato nulla, a meno che tu non scelga un modello cloud."
       },
       "speakers": {
         "title": "Etichette dei parlanti",
@@ -2484,7 +2484,7 @@
       },
       "transcribe": {
         "label": "Trascrivere un contenuto scaricato",
-        "prompt": "Aiutami a trasformare in testo un video o un file audio scaricato con VidBeep. Mostra i download completati, chiedimi quale elemento trascrivere e poi avvia una trascrizione locale."
+        "prompt": "Aiutami a trasformare in testo un video o un file audio scaricato con VidBeep. Mostra i download completati, chiedimi quale elemento trascrivere e poi avvia la trascrizione."
       },
       "subscribe": {
         "label": "Creare un abbonamento",

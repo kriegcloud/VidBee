@@ -206,7 +206,7 @@
     "ingestDropMedia": "Déposer pour transcrire",
     "ingestDropMixed": "Déposer pour télécharger et transcrire",
     "ingestDropDescription": "Les liens lancent un téléchargement. Les fichiers audio et vidéo lancent une transcription.",
-    "ingestEmptyHint": "Collez un lien à télécharger ou déposez un fichier multimédia pour le transcrire localement, puis résumez-le, traduisez-le ou interrogez l’IA.",
+    "ingestEmptyHint": "Collez un lien à télécharger ou déposez un fichier multimédia pour le transcrire, puis résumez-le, traduisez-le ou interrogez l’IA.",
     "preparing": "Préparation...",
     "processing": "Traitement",
     "progress": "Progrès",
@@ -1587,7 +1587,7 @@
         "export_mermaid_diagram": "Exporter des diagrammes Mermaid individuels en PNG, JPG, SVG ou code source",
         "export_caption_share_image": "Exporter les sous-titres sélectionnés en images à partager",
         "summarize_media": "Résumer un média avec des preuves horodatées",
-        "download_and_transcribe": "Télécharger un média et créer une transcription locale",
+        "download_and_transcribe": "Télécharger un média et créer une transcription",
         "diagnose_task": "Diagnostiquer une tâche échouée et proposer une reprise",
         "get_party_status": "Consulter l’état de la bibliothèque des entités",
         "refresh_parties": "Actualiser les entités",
@@ -1654,11 +1654,11 @@
     },
     "tubeAlfred": {
       "title": "Sous-titres YouTube (TubeAlfred)",
-      "description": "Quand yt-dlp n'obtient aucun sous-titre pour une vidéo YouTube, VidBeep demande à TubeAlfred la piste de sous-titres de YouTube avant de transcrire en local. Chaque transcription trouvée utilise un crédit TubeAlfred ; les vidéos sans sous-titres ne coûtent rien.",
+      "description": "Quand yt-dlp n'obtient aucun sous-titre pour une vidéo YouTube, VidBeep demande à TubeAlfred la piste de sous-titres de YouTube avant de transcrire l'audio avec le modèle que vous avez choisi. Chaque transcription trouvée utilise un crédit TubeAlfred ; les vidéos sans sous-titres ne coûtent rien.",
       "valid_one": "La clé fonctionne · {{credits}} crédit restant",
       "valid_many": "La clé fonctionne · {{credits}} de crédits restants",
       "valid_other": "La clé fonctionne · {{credits}} crédits restants",
-      "missing": "Aucune clé enregistrée. La transcription automatique d'une vidéo YouTube sans sous-titres se fait en local ; une tâche de transcription seule pour cette vidéo se termine sans transcription.",
+      "missing": "Aucune clé enregistrée. La transcription automatique d'une vidéo YouTube sans sous-titres utilise le modèle que vous avez choisi ; une tâche de transcription seule pour cette vidéo se termine sans transcription.",
       "invalid": "TubeAlfred a refusé cette clé.",
       "unreachable": "Impossible de joindre TubeAlfred. La clé enregistrée est conservée.",
       "apiKey": "Clé API TubeAlfred",
@@ -1954,7 +1954,7 @@
     "sourceSwitch": "Source de la transcription",
     "sourceCaptionNamed": "Sous-titres {{language}}",
     "sourceCaptionAutoNamed": "Sous-titres auto {{language}}",
-    "asrIdle": "Si ces sous-titres ne vous conviennent pas, générez une transcription locale sur cet ordinateur.",
+    "asrIdle": "Si ces sous-titres ne vous conviennent pas, générez une transcription avec le modèle que vous avez choisi.",
     "noSpeech": "Aucune parole",
     "noSpeechDetail": "Aucune parole n’a été détectée dans ce fichier. Vous pouvez tout de même lancer une transcription complète.",
     "noTranscript": "Pas encore de transcription",
@@ -2387,7 +2387,7 @@
     "features": {
       "transcript": {
         "title": "Transcriptions vidéo automatiques",
-        "description": "Quand un téléchargement se termine, VidBeep génère automatiquement une transcription de la vidéo sur cet ordinateur. Rien n’est envoyé."
+        "description": "Quand un téléchargement se termine, VidBeep génère automatiquement une transcription de la vidéo sur cet ordinateur. Rien n’est envoyé, sauf si vous choisissez un modèle cloud."
       },
       "speakers": {
         "title": "Étiquettes de locuteurs",
@@ -2484,7 +2484,7 @@
       },
       "transcribe": {
         "label": "Transcrire un média téléchargé",
-        "prompt": "Aidez-moi à convertir en texte une vidéo ou un fichier audio téléchargé avec VidBeep. Affichez mes téléchargements terminés, demandez quel élément transcrire, puis lancez une transcription locale."
+        "prompt": "Aidez-moi à convertir en texte une vidéo ou un fichier audio téléchargé avec VidBeep. Affichez mes téléchargements terminés, demandez quel élément transcrire, puis lancez la transcription."
       },
       "subscribe": {
         "label": "Créer un abonnement",

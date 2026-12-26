@@ -15,7 +15,7 @@
                 {
                   "id": "transcript",
                   "title": "Automatic video transcripts",
-                  "description": "When a download finishes, VidBeep automatically generates a transcript for the video on this computer. Nothing is uploaded."
+                  "description": "When a download finishes, VidBeep automatically generates a transcript for the video on this computer. Nothing is uploaded unless you choose a cloud model."
                 },
                 {
                   "id": "speakers",
@@ -48,7 +48,7 @@
           {
             "id": "transcript",
             "title": "Automatic video transcripts",
-            "description": "When a download finishes, VidBeep automatically generates a transcript for the video on this computer. Nothing is uploaded."
+            "description": "When a download finishes, VidBeep automatically generates a transcript for the video on this computer. Nothing is uploaded unless you choose a cloud model."
           },
           {
             "id": "speakers",

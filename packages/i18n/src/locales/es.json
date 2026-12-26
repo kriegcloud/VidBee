@@ -206,7 +206,7 @@
     "ingestDropMedia": "Suelta para transcribir",
     "ingestDropMixed": "Suelta para descargar y transcribir",
     "ingestDropDescription": "Los enlaces inician una descarga. Los archivos de audio y vídeo inician una transcripción.",
-    "ingestEmptyHint": "Pega un enlace para descargar o suelta un archivo multimedia para transcribirlo localmente; después podrás resumirlo, traducirlo o preguntar a la IA.",
+    "ingestEmptyHint": "Pega un enlace para descargar o suelta un archivo multimedia para transcribirlo; después podrás resumirlo, traducirlo o preguntar a la IA.",
     "preparing": "Preparando...",
     "processing": "Procesando",
     "progress": "Progreso",
@@ -1587,7 +1587,7 @@
         "export_mermaid_diagram": "Exportar diagramas Mermaid individuales como PNG, JPG, SVG o código fuente",
         "export_caption_share_image": "Exportar subtítulos seleccionados como imágenes para compartir",
         "summarize_media": "Resumir medios con pruebas de marcas de tiempo",
-        "download_and_transcribe": "Descargar medios y crear una transcripción local",
+        "download_and_transcribe": "Descargar medios y crear una transcripción",
         "diagnose_task": "Diagnosticar una tarea fallida y sugerir cómo recuperarla",
         "get_party_status": "Consultar el estado de la biblioteca de entidades",
         "refresh_parties": "Actualizar las entidades",
@@ -1654,11 +1654,11 @@
     },
     "tubeAlfred": {
       "title": "Subtítulos de YouTube (TubeAlfred)",
-      "description": "Cuando yt-dlp no obtiene subtítulos de un vídeo de YouTube, VidBeep pide a TubeAlfred la pista de subtítulos de YouTube antes de transcribir en local. Cada transcripción encontrada usa un crédito de TubeAlfred; los vídeos sin subtítulos no cuestan nada.",
+      "description": "Cuando yt-dlp no obtiene subtítulos de un vídeo de YouTube, VidBeep pide a TubeAlfred la pista de subtítulos de YouTube antes de transcribir el audio con el modelo que elegiste. Cada transcripción encontrada usa un crédito de TubeAlfred; los vídeos sin subtítulos no cuestan nada.",
       "valid_one": "La clave funciona · queda {{credits}} crédito",
       "valid_many": "La clave funciona · quedan {{credits}} de créditos",
       "valid_other": "La clave funciona · quedan {{credits}} créditos",
-      "missing": "No hay ninguna clave guardada. La transcripción automática de un vídeo de YouTube sin subtítulos se hace en local; una tarea solo de transcripción para él termina sin transcripción.",
+      "missing": "No hay ninguna clave guardada. La transcripción automática de un vídeo de YouTube sin subtítulos usa el modelo que elegiste; una tarea solo de transcripción para él termina sin transcripción.",
       "invalid": "TubeAlfred rechazó esta clave.",
       "unreachable": "No se pudo conectar con TubeAlfred. La clave guardada se conserva.",
       "apiKey": "Clave de API de TubeAlfred",
@@ -1954,7 +1954,7 @@
     "sourceSwitch": "Origen de la transcripción",
     "sourceCaptionNamed": "Subtítulos en {{language}}",
     "sourceCaptionAutoNamed": "Subtítulos automáticos en {{language}}",
-    "asrIdle": "Si estos subtítulos no te convencen, genera una transcripción local en este equipo.",
+    "asrIdle": "Si estos subtítulos no te convencen, genera una transcripción con el modelo que elegiste.",
     "noSpeech": "Sin voz",
     "noSpeechDetail": "No se detectó voz en este archivo. Aun así, puedes hacer una transcripción completa.",
     "noTranscript": "Aún no hay transcripción",
@@ -2387,7 +2387,7 @@
     "features": {
       "transcript": {
         "title": "Transcripciones automáticas",
-        "description": "Al terminar una descarga, VidBeep genera automáticamente una transcripción del vídeo en este ordenador. No se sube nada."
+        "description": "Al terminar una descarga, VidBeep genera automáticamente una transcripción del vídeo en este ordenador. No se sube nada, salvo que elijas un modelo en la nube."
       },
       "speakers": {
         "title": "Etiquetas de hablantes",
@@ -2484,7 +2484,7 @@
       },
       "transcribe": {
         "label": "Transcribir contenido descargado",
-        "prompt": "Ayúdame a convertir en texto un vídeo o audio descargado con VidBeep. Muestra mis descargas completadas, pregunta qué archivo quiero transcribir y después inicia una transcripción local."
+        "prompt": "Ayúdame a convertir en texto un vídeo o audio descargado con VidBeep. Muestra mis descargas completadas, pregunta qué archivo quiero transcribir y después inicia la transcripción."
       },
       "subscribe": {
         "label": "Crear una suscripción",

@@ -206,7 +206,7 @@
     "ingestDropMedia": "Solte para transcrever",
     "ingestDropMixed": "Solte para baixar e transcrever",
     "ingestDropDescription": "Links iniciam um download. Arquivos de áudio e vídeo iniciam uma transcrição.",
-    "ingestEmptyHint": "Cole um link para baixar ou solte um arquivo de mídia para transcrever localmente; depois, resuma, traduza ou pergunte à IA.",
+    "ingestEmptyHint": "Cole um link para baixar ou solte um arquivo de mídia para transcrever; depois, resuma, traduza ou pergunte à IA.",
     "preparing": "Preparando...",
     "processing": "Processando",
     "progress": "Progresso",
@@ -1587,7 +1587,7 @@
         "export_mermaid_diagram": "Exportar diagramas Mermaid individuais como PNG, JPG, SVG ou código-fonte",
         "export_caption_share_image": "Exportar legendas selecionadas como imagens para compartilhar",
         "summarize_media": "Resumir mídia com evidências de marcações de tempo",
-        "download_and_transcribe": "Baixar mídia e criar uma transcrição local",
+        "download_and_transcribe": "Baixar mídia e criar uma transcrição",
         "diagnose_task": "Diagnosticar uma tarefa com falha e sugerir recuperação",
         "get_party_status": "Ler o estado da biblioteca de entidades",
         "refresh_parties": "Atualizar entidades",
@@ -1654,11 +1654,11 @@
     },
     "tubeAlfred": {
       "title": "Legendas do YouTube (TubeAlfred)",
-      "description": "Quando o yt-dlp não obtém legendas de um vídeo do YouTube, o VidBeep pede ao TubeAlfred a faixa de legendas do próprio YouTube antes de transcrever localmente. Cada transcrição encontrada usa um crédito do TubeAlfred; vídeos sem legendas não custam nada.",
+      "description": "Quando o yt-dlp não obtém legendas de um vídeo do YouTube, o VidBeep pede ao TubeAlfred a faixa de legendas do próprio YouTube antes de transcrever o áudio com o modelo que você escolheu. Cada transcrição encontrada usa um crédito do TubeAlfred; vídeos sem legendas não custam nada.",
       "valid_one": "A chave funciona · {{credits}} crédito restante",
       "valid_many": "A chave funciona · {{credits}} de créditos restantes",
       "valid_other": "A chave funciona · {{credits}} créditos restantes",
-      "missing": "Nenhuma chave salva. A transcrição automática de um vídeo do YouTube sem legendas é feita localmente; uma tarefa só de transcrição para ele termina sem transcrição.",
+      "missing": "Nenhuma chave salva. A transcrição automática de um vídeo do YouTube sem legendas usa o modelo que você escolheu; uma tarefa só de transcrição para ele termina sem transcrição.",
       "invalid": "O TubeAlfred recusou esta chave.",
       "unreachable": "Não foi possível acessar o TubeAlfred. A chave salva é mantida.",
       "apiKey": "Chave de API do TubeAlfred",
@@ -1954,7 +1954,7 @@
     "sourceSwitch": "Origem da transcrição",
     "sourceCaptionNamed": "Legendas em {{language}}",
     "sourceCaptionAutoNamed": "Legendas automáticas em {{language}}",
-    "asrIdle": "Se estas legendas não estiverem boas o suficiente, gere uma transcrição local neste computador.",
+    "asrIdle": "Se estas legendas não estiverem boas o suficiente, gere uma transcrição com o modelo que você escolheu.",
     "noSpeech": "Sem fala",
     "noSpeechDetail": "Nenhuma fala foi detectada neste arquivo. Você ainda pode fazer uma transcrição completa.",
     "noTranscript": "Ainda não há transcrição",
@@ -2387,7 +2387,7 @@
     "features": {
       "transcript": {
         "title": "Transcrições automáticas de vídeo",
-        "description": "Quando o download termina, o VidBeep gera automaticamente uma transcrição do vídeo neste computador. Nada é enviado."
+        "description": "Quando o download termina, o VidBeep gera automaticamente uma transcrição do vídeo neste computador. Nada é enviado, a menos que você escolha um modelo na nuvem."
       },
       "speakers": {
         "title": "Rótulos de falantes",
@@ -2484,7 +2484,7 @@
       },
       "transcribe": {
         "label": "Transcrever mídia baixada",
-        "prompt": "Ajude-me a transformar em texto um vídeo ou áudio baixado com o VidBeep. Mostre meus downloads concluídos, pergunte qual item quero transcrever e depois inicie uma transcrição local."
+        "prompt": "Ajude-me a transformar em texto um vídeo ou áudio baixado com o VidBeep. Mostre meus downloads concluídos, pergunte qual item quero transcrever e depois inicie a transcrição."
       },
       "subscribe": {
         "label": "Criar uma assinatura",

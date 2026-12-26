@@ -87,6 +87,21 @@ const decodeTokenTexts = S.decodeUnknownEffect(
 /** Words that the texts about a new access token must not use, because its button and title use another one. */
 const otherTokenWord = { ko: /갱신/u, tr: /token/iu };
 
+/** Texts about a transcription that runs with the chosen model, which can be one in the cloud. */
+const decodeTranscriptionTexts = S.decodeUnknownEffect(
+  S.Struct({
+    agentChat: S.Struct({ suggestions: S.Struct({ transcribe: S.Struct({ prompt: S.String }) }) }),
+    download: S.Struct({ ingestEmptyHint: S.String }),
+    settings: S.Struct({
+      mcp: S.Struct({ capabilities: S.Struct({ download_and_transcribe: S.String }) }),
+      tubeAlfred: S.Struct({ description: S.String, missing: S.String }),
+    }),
+    transcript: S.Struct({ asrIdle: S.String }),
+  })
+);
+/** "Local" in every language. */
+const localWord = /محلي|\blo[ck]al|\byerel|локальн|ローカル|로컬|本地|本机|本機/iu;
+
 /** Plural families of the English dictionary, named without the category. */
 const pluralFamilies = (english: readonly string[]): string[] =>
   A.map(A.filter(english, Str.endsWith("_other")), Str.slice(0, -"_other".length));
@@ -161,6 +176,29 @@ describe("i18n models", () => {
       for (const [code, other] of R.toEntries(otherTokenWord)) {
         const { mcp } = (yield* decodeTokenTexts(translationResources[code]?.translation)).settings;
         expect(A.filter([mcp.accessNote, mcp.rotateDescription], (text) => other.test(text))).toEqual([]);
+      }
+    })
+  );
+  it.effect(
+    "does not promise a local transcription where the chosen model can be a cloud model",
+    Effect.fnUntraced(function* () {
+      for (const [code, { translation }] of R.toEntries(translationResources)) {
+        const { agentChat, download, settings, transcript } = yield* decodeTranscriptionTexts(translation);
+        const texts = [
+          agentChat.suggestions.transcribe.prompt,
+          download.ingestEmptyHint,
+          settings.mcp.capabilities.download_and_transcribe,
+          settings.tubeAlfred.description,
+          settings.tubeAlfred.missing,
+          transcript.asrIdle,
+        ];
+        expect({ code, texts: A.filter(texts, (text) => localWord.test(text)) }).toEqual({ code, texts: [] });
+        // The choice between the two still names the local one.
+        const dictionary = yield* decodeDictionary(translation);
+        expect({ code, named: A.some(textValues(dictionary), (text) => localWord.test(text)) }).toEqual({
+          code,
+          named: true,
+        });
       }
     })
   );

@@ -19,7 +19,7 @@ type KeyState =
 
 /**
  * Save the TubeAlfred key that lets YouTube videos without yt-dlp captions
- * use YouTube's own caption track before local speech recognition.
+ * use YouTube's own caption track before speech recognition.
  */
 export function TubeAlfredSettings() {
   const { t, i18n } = useTranslation()

@@ -202,7 +202,7 @@
     "ingestDropMedia": "Yazıya dökmek için bırakın",
     "ingestDropMixed": "İndirmek ve yazıya dökmek için bırakın",
     "ingestDropDescription": "Bağlantılar indirmeyi başlatır. Ses ve video dosyaları yazıya dökmeyi başlatır.",
-    "ingestEmptyHint": "İndirmek için bir bağlantı yapıştırın veya yerel olarak deşifre etmek üzere bir medya dosyası bırakın; ardından özetleyin, çevirin ya da yapay zekâya sorun.",
+    "ingestEmptyHint": "İndirmek için bir bağlantı yapıştırın veya deşifre etmek üzere bir medya dosyası bırakın; ardından özetleyin, çevirin ya da yapay zekâya sorun.",
     "preparing": "Hazırlanıyor...",
     "processing": "İşleniyor",
     "progress": "İlerleme",
@@ -1543,7 +1543,7 @@
         "export_mermaid_diagram": "Mermaid diyagramlarını tek tek PNG, JPG, SVG veya kaynak kodu olarak dışa aktar",
         "export_caption_share_image": "Seçili altyazıları paylaşım görselleri olarak dışa aktar",
         "summarize_media": "Zaman damgalı kanıtlarla medyayı özetle",
-        "download_and_transcribe": "Medyayı indir ve yerel transkript oluştur",
+        "download_and_transcribe": "Medyayı indir ve transkript oluştur",
         "diagnose_task": "Başarısız görevi tanıla ve kurtarma öner",
         "get_party_status": "Kayıt kütüphanesinin durumunu oku",
         "refresh_parties": "Kayıtları yenile",
@@ -1610,10 +1610,10 @@
     },
     "tubeAlfred": {
       "title": "YouTube altyazıları (TubeAlfred)",
-      "description": "yt-dlp bir YouTube videosu için altyazı alamadığında VidBeep, yerel transkripsiyondan önce YouTube'un kendi altyazı parçasını TubeAlfred'den ister. Bulunan her transkript bir TubeAlfred kredisi kullanır; altyazısı olmayan videolar ücretsizdir.",
+      "description": "yt-dlp bir YouTube videosu için altyazı alamadığında VidBeep, seçtiğiniz modelle transkripsiyondan önce YouTube'un kendi altyazı parçasını TubeAlfred'den ister. Bulunan her transkript bir TubeAlfred kredisi kullanır; altyazısı olmayan videolar ücretsizdir.",
       "valid_one": "Anahtar çalışıyor · {{credits}} kredi kaldı",
       "valid_other": "Anahtar çalışıyor · {{credits}} kredi kaldı",
-      "missing": "Kayıtlı anahtar yok. Altyazısı olmayan bir YouTube videosunun otomatik transkripsiyonu yerelde yapılır; o video için yalnızca transkript görevi transkriptsiz biter.",
+      "missing": "Kayıtlı anahtar yok. Altyazısı olmayan bir YouTube videosunun otomatik transkripsiyonu seçtiğiniz modelle yapılır; o video için yalnızca transkript görevi transkriptsiz biter.",
       "invalid": "TubeAlfred bu anahtarı reddetti.",
       "unreachable": "TubeAlfred'e ulaşılamadı. Kayıtlı anahtar korunuyor.",
       "apiKey": "TubeAlfred API anahtarı",
@@ -1909,7 +1909,7 @@
     "sourceSwitch": "Döküm kaynağı",
     "sourceCaptionNamed": "{{language}} altyazıları",
     "sourceCaptionAutoNamed": "{{language}} otomatik altyazıları",
-    "asrIdle": "Mevcut altyazılardan memnun değilseniz, bu bilgisayarda yerel bir döküm oluşturabilirsiniz.",
+    "asrIdle": "Mevcut altyazılardan memnun değilseniz, seçtiğiniz modelle bir döküm oluşturabilirsiniz.",
     "noSpeech": "Konuşma yok",
     "noSpeechDetail": "Bu dosyada konuşma algılanmadı. Yine de tam döküm çalıştırabilirsiniz.",
     "noTranscript": "Henüz döküm yok",
@@ -2334,7 +2334,7 @@
     "features": {
       "transcript": {
         "title": "Otomatik video transkripti",
-        "description": "İndirme bitince VidBeep bu videonun transkriptini bu bilgisayarda otomatik oluşturur. Hiçbir şey yüklenmez."
+        "description": "İndirme bitince VidBeep bu videonun transkriptini bu bilgisayarda otomatik oluşturur. Bulut modeli seçmediğiniz sürece hiçbir şey yüklenmez."
       },
       "speakers": {
         "title": "Konuşmacı etiketleri",
@@ -2431,7 +2431,7 @@
       },
       "transcribe": {
         "label": "İndirilen medyayı yazıya dök",
-        "prompt": "VidBeep ile indirdiğim bir video veya sesi metne dönüştürmeme yardım et. Tamamlanan indirmelerimi göster, hangisini yazıya dökmek istediğimi sor, ardından yerel bir yazıya dökme görevi başlat."
+        "prompt": "VidBeep ile indirdiğim bir video veya sesi metne dönüştürmeme yardım et. Tamamlanan indirmelerimi göster, hangisini yazıya dökmek istediğimi sor, ardından bir yazıya dökme görevi başlat."
       },
       "subscribe": {
         "label": "Abonelik oluştur",

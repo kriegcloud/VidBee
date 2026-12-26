@@ -202,7 +202,7 @@
     "ingestDropMedia": "Drop to transcribe",
     "ingestDropMixed": "Drop to download and transcribe",
     "ingestDropDescription": "Links start a download. Audio and video files start a transcript.",
-    "ingestEmptyHint": "Paste a link to download, or drop a media file to transcribe locally—then summarize, translate, or ask AI.",
+    "ingestEmptyHint": "Paste a link to download, or drop a media file to transcribe—then summarize, translate, or ask AI.",
     "preparing": "Preparing...",
     "processing": "Processing",
     "progress": "Progress",
@@ -1543,7 +1543,7 @@
         "export_mermaid_diagram": "Export individual Mermaid diagrams as PNG, JPG, SVG or source",
         "export_caption_share_image": "Export selected captions as share images",
         "summarize_media": "Summarize media with timestamp evidence",
-        "download_and_transcribe": "Download media and create a local transcript",
+        "download_and_transcribe": "Download media and create a transcript",
         "diagnose_task": "Diagnose a failed task and suggest recovery",
         "get_party_status": "Read party library status",
         "refresh_parties": "Refresh parties",
@@ -1610,10 +1610,10 @@
     },
     "tubeAlfred": {
       "title": "YouTube captions (TubeAlfred)",
-      "description": "When yt-dlp gets no captions for a YouTube video, VidBeep asks TubeAlfred for YouTube's own caption track before transcribing locally. Each transcript found uses one TubeAlfred credit; videos without captions cost nothing.",
+      "description": "When yt-dlp gets no captions for a YouTube video, VidBeep asks TubeAlfred for YouTube's own caption track before transcribing the audio with the model you chose. Each transcript found uses one TubeAlfred credit; videos without captions cost nothing.",
       "valid_one": "Key works · {{credits}} credit left",
       "valid_other": "Key works · {{credits}} credits left",
-      "missing": "No key saved. Auto-transcription of a YouTube video without captions uses local transcription; a transcript-only task for it ends without a transcript.",
+      "missing": "No key saved. Auto-transcription of a YouTube video without captions uses the model you chose; a transcript-only task for it ends without a transcript.",
       "invalid": "TubeAlfred rejected this key.",
       "unreachable": "TubeAlfred could not be reached. The saved key is kept.",
       "apiKey": "TubeAlfred API key",
@@ -1909,7 +1909,7 @@
     "sourceSwitch": "Transcript source",
     "sourceCaptionNamed": "{{language}} captions",
     "sourceCaptionAutoNamed": "{{language}} auto captions",
-    "asrIdle": "If you're not happy with these captions, generate a local transcript on this computer.",
+    "asrIdle": "If you're not happy with these captions, generate a transcript with the model you chose.",
     "noSpeech": "No speech",
     "noSpeechDetail": "No speech was detected in this file. You can still run a full transcript.",
     "noTranscript": "No transcript yet",
@@ -2334,7 +2334,7 @@
     "features": {
       "transcript": {
         "title": "Automatic video transcripts",
-        "description": "When a download finishes, VidBeep automatically generates a transcript for the video on this computer. Nothing is uploaded."
+        "description": "When a download finishes, VidBeep automatically generates a transcript for the video on this computer. Nothing is uploaded unless you choose a cloud model."
       },
       "speakers": {
         "title": "Speaker labels",
@@ -2439,7 +2439,7 @@
       },
       "transcribe": {
         "label": "Transcribe a download",
-        "prompt": "Help me turn a downloaded video or audio into text in VidBeep. Show my completed downloads, ask which item to transcribe, then start a local transcription task."
+        "prompt": "Help me turn a downloaded video or audio into text in VidBeep. Show my completed downloads, ask which item to transcribe, then start a transcription task."
       },
       "subscribe": {
         "label": "Create a subscription",

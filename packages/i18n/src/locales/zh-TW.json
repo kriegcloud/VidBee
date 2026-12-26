@@ -202,7 +202,7 @@
     "ingestDropMedia": "放開即可轉寫",
     "ingestDropMixed": "放開即可下載並轉寫",
     "ingestDropDescription": "連結會進入下載流程，音訊與影片檔會進入轉寫流程。",
-    "ingestEmptyHint": "貼上連結即可下載，或拖入媒體檔案在本機轉寫，再進行摘要、翻譯或問 AI。",
+    "ingestEmptyHint": "貼上連結即可下載，或拖入媒體檔案進行轉寫，再進行摘要、翻譯或問 AI。",
     "preparing": "正在準備...",
     "processing": "處理中",
     "progress": "進度",
@@ -1543,7 +1543,7 @@
         "export_mermaid_diagram": "將單張 Mermaid 圖匯出為 PNG、JPG、SVG 或原始碼",
         "export_caption_share_image": "將選取字幕匯出為分享圖片",
         "summarize_media": "結合時間戳記證據摘要媒體",
-        "download_and_transcribe": "下載媒體並建立本機字幕",
+        "download_and_transcribe": "下載媒體並建立字幕",
         "diagnose_task": "診斷失敗工作並建議復原方法",
         "get_party_status": "讀取對象媒體庫狀態",
         "refresh_parties": "重新整理對象",
@@ -1610,10 +1610,10 @@
     },
     "tubeAlfred": {
       "title": "YouTube 字幕（TubeAlfred）",
-      "description": "當 yt-dlp 無法取得 YouTube 影片的字幕時，VidBeep 會在本機轉寫之前向 TubeAlfred 請求 YouTube 自帶的字幕軌。每找到一份字幕會使用 1 個 TubeAlfred 點數；沒有字幕的影片不收費。",
+      "description": "當 yt-dlp 無法取得 YouTube 影片的字幕時，VidBeep 會在用你選擇的模型轉寫之前向 TubeAlfred 請求 YouTube 自帶的字幕軌。每找到一份字幕會使用 1 個 TubeAlfred 點數；沒有字幕的影片不收費。",
       "valid_one": "金鑰可用 · 剩餘 {{credits}} 點",
       "valid_other": "金鑰可用 · 剩餘 {{credits}} 點",
-      "missing": "尚未儲存金鑰。沒有字幕的 YouTube 影片會在本機自動轉寫；針對它的僅字幕工作會在沒有字幕的情況下結束。",
+      "missing": "尚未儲存金鑰。沒有字幕的 YouTube 影片會用你選擇的模型自動轉寫；針對它的僅字幕工作會在沒有字幕的情況下結束。",
       "invalid": "TubeAlfred 拒絕了此金鑰。",
       "unreachable": "無法連線至 TubeAlfred。已儲存的金鑰會保留。",
       "apiKey": "TubeAlfred API 金鑰",
@@ -1909,7 +1909,7 @@
     "sourceSwitch": "文稿來源",
     "sourceCaptionNamed": "{{language}}字幕",
     "sourceCaptionAutoNamed": "{{language}}智慧字幕",
-    "asrIdle": "如果對目前字幕效果不太滿意，可以用本機轉寫重新產生一份文稿。",
+    "asrIdle": "如果對目前字幕效果不太滿意，可以用你選擇的模型重新產生一份文稿。",
     "noSpeech": "無語音",
     "noSpeechDetail": "未在此檔案中偵測到語音。你仍可以強制完整轉寫。",
     "noTranscript": "還沒有文稿",
@@ -2334,7 +2334,7 @@
     "features": {
       "transcript": {
         "title": "自動產生文稿",
-        "description": "下載完成後，VidBeep 會自動為影片產生文稿。全程在這台電腦上完成，內容不會上傳。"
+        "description": "下載完成後，VidBeep 會自動為影片產生文稿。全程在這台電腦上完成，除非你選擇雲端模型，否則內容不會上傳。"
       },
       "speakers": {
         "title": "說話人標記",
@@ -2431,7 +2431,7 @@
       },
       "transcribe": {
         "label": "轉寫已下載媒體",
-        "prompt": "幫我用 VidBeep 將已下載的影片或音訊轉成文字。先列出已完成的下載，詢問我要轉寫哪一項，再啟動本機轉寫工作。"
+        "prompt": "幫我用 VidBeep 將已下載的影片或音訊轉成文字。先列出已完成的下載，詢問我要轉寫哪一項，再啟動轉寫工作。"
       },
       "subscribe": {
         "label": "建立訂閱",

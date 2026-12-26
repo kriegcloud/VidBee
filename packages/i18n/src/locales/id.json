@@ -202,7 +202,7 @@
     "ingestDropMedia": "Lepaskan untuk mentranskripsi",
     "ingestDropMixed": "Lepaskan untuk mengunduh dan mentranskripsi",
     "ingestDropDescription": "Tautan memulai unduhan. File audio dan video memulai transkripsi.",
-    "ingestEmptyHint": "Tempel tautan untuk mengunduh atau lepas file media untuk ditranskripsikan secara lokal, lalu rangkum, terjemahkan, atau tanyakan kepada AI.",
+    "ingestEmptyHint": "Tempel tautan untuk mengunduh atau lepas file media untuk ditranskripsikan, lalu rangkum, terjemahkan, atau tanyakan kepada AI.",
     "preparing": "Mempersiapkan...",
     "processing": "Memproses",
     "progress": "Kemajuan",
@@ -1543,7 +1543,7 @@
         "export_mermaid_diagram": "Ekspor diagram Mermaid satu per satu sebagai PNG, JPG, SVG, atau kode sumber",
         "export_caption_share_image": "Ekspor subtitle pilihan sebagai gambar untuk dibagikan",
         "summarize_media": "Ringkas media dengan bukti penanda waktu",
-        "download_and_transcribe": "Unduh media dan buat transkrip lokal",
+        "download_and_transcribe": "Unduh media dan buat transkrip",
         "diagnose_task": "Diagnosis tugas gagal dan sarankan pemulihan",
         "get_party_status": "Baca status pustaka entitas",
         "refresh_parties": "Segarkan entitas",
@@ -1610,10 +1610,10 @@
     },
     "tubeAlfred": {
       "title": "Teks YouTube (TubeAlfred)",
-      "description": "Jika yt-dlp tidak mendapat teks untuk video YouTube, VidBeep meminta trek teks milik YouTube dari TubeAlfred sebelum mentranskripsi secara lokal. Setiap transkrip yang ditemukan memakai satu kredit TubeAlfred; video tanpa teks tidak dikenai biaya.",
+      "description": "Jika yt-dlp tidak mendapat teks untuk video YouTube, VidBeep meminta trek teks milik YouTube dari TubeAlfred sebelum mentranskripsi audio dengan model yang Anda pilih. Setiap transkrip yang ditemukan memakai satu kredit TubeAlfred; video tanpa teks tidak dikenai biaya.",
       "valid_one": "Kunci berfungsi · sisa {{credits}} kredit",
       "valid_other": "Kunci berfungsi · sisa {{credits}} kredit",
-      "missing": "Belum ada kunci tersimpan. Transkripsi otomatis video YouTube tanpa teks dilakukan secara lokal; tugas khusus transkrip untuk video itu selesai tanpa transkrip.",
+      "missing": "Belum ada kunci tersimpan. Transkripsi otomatis video YouTube tanpa teks memakai model yang Anda pilih; tugas khusus transkrip untuk video itu selesai tanpa transkrip.",
       "invalid": "TubeAlfred menolak kunci ini.",
       "unreachable": "TubeAlfred tidak dapat dihubungi. Kunci yang tersimpan tetap disimpan.",
       "apiKey": "Kunci API TubeAlfred",
@@ -1909,7 +1909,7 @@
     "sourceSwitch": "Sumber transkrip",
     "sourceCaptionNamed": "Teks {{language}}",
     "sourceCaptionAutoNamed": "Teks otomatis {{language}}",
-    "asrIdle": "Jika takarir saat ini kurang memuaskan, Anda bisa membuat transkrip lokal di komputer ini.",
+    "asrIdle": "Jika takarir saat ini kurang memuaskan, Anda bisa membuat transkrip dengan model yang Anda pilih.",
     "noSpeech": "Tidak ada ucapan",
     "noSpeechDetail": "Tidak ada ucapan yang terdeteksi di file ini. Anda tetap dapat menjalankan transkripsi penuh.",
     "noTranscript": "Belum ada transkrip",
@@ -2334,7 +2334,7 @@
     "features": {
       "transcript": {
         "title": "Transkrip video otomatis",
-        "description": "Setelah unduhan selesai, VidBeep secara otomatis membuat transkrip untuk video di komputer ini. Tidak ada yang diunggah."
+        "description": "Setelah unduhan selesai, VidBeep secara otomatis membuat transkrip untuk video di komputer ini. Tidak ada yang diunggah, kecuali Anda memilih model cloud."
       },
       "speakers": {
         "title": "Label pembicara",
@@ -2431,7 +2431,7 @@
       },
       "transcribe": {
         "label": "Transkripsikan media unduhan",
-        "prompt": "Bantu saya mengubah video atau audio yang sudah diunduh menjadi teks dengan VidBeep. Tampilkan unduhan yang selesai, tanyakan item mana yang ingin ditranskripsikan, lalu mulai tugas transkripsi lokal."
+        "prompt": "Bantu saya mengubah video atau audio yang sudah diunduh menjadi teks dengan VidBeep. Tampilkan unduhan yang selesai, tanyakan item mana yang ingin ditranskripsikan, lalu mulai tugas transkripsi."
       },
       "subscribe": {
         "label": "Buat langganan",
