@@ -2,7 +2,7 @@
 type: Goal
 title: Runtime performance
 description: Lower VidBeep's memory and CPU use and make navigation quicker without changing what it does.
-status: active
+status: done
 from: explorations/runtime-performance
 ---
 
@@ -26,11 +26,11 @@ On 2026-12-26 Benjamin [asked](../../explorations/runtime-performance/CAPTURE.md
 ## Acceptance
 
 - [x] Each fix has a test that fails when the old behaviour returns, or a note in the history that names the measurement instead.
-- [ ] `bun run check`, `bun run test`, `bun run port:check`, `bun run deps:check` and `bun run packets:check` pass on the final head.
+- [x] `bun run check`, `bun run test`, `bun run port:check`, `bun run deps:check` and `bun run packets:check` pass on the final head. ([Receipt](https://github.com/kriegcloud/VidBee/pull/111#issuecomment-8094181247) for `df94b4c2`.)
 - [x] The packaged app starts, plays a video, opens Parties, Home, Subscriptions and Settings, and shows no new errors in a run with a disposable profile.
 - [x] On the same machine, profile copy and script, the packaged app uses less memory and less start-up CPU than the build of `51fc7c01`, and no measured screen gets slower. The history holds both sets of figures. (The first visit to Subscriptions takes 10 ms longer, as on `main` since #108.)
 - [x] An independent review of every lane has no open required finding.
-- [ ] The pull request is merged into `main`, the main checkout is fast-forwarded and the installed VidBeep runs a build of that commit.
+- [x] The pull request is merged into `main`, the main checkout is fast-forwarded and the installed VidBeep runs a build of that commit. (See [merge and installation](history/2026-12-26-after.md#merge-and-installation).)
 
 ## Decisions
 
