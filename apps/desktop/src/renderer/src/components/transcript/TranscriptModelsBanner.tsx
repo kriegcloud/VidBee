@@ -49,7 +49,7 @@ export const TranscriptModelsBannerView = ({
           className="h-1.5 flex-1"
           value={status.percent}
         />
-        <span className="w-8 shrink-0 text-right text-muted-foreground text-xs tabular-nums">{status.percent}%</span>
+        <span className="w-8 shrink-0 text-end text-muted-foreground text-xs tabular-nums">{status.percent}%</span>
       </div>
     </div>
   );

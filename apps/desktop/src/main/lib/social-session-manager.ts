@@ -19,6 +19,7 @@ const site = (url: string): SocialSessionSite | null => {
 
 class SocialSessionManager {
   private readonly loginBrowsers = new Map<SocialSessionSite, ChildProcess>()
+  private kwalletAvailable: boolean | undefined
 
   private linuxKeyring(): 'kwallet' | null {
     if (process.platform !== 'linux') {
@@ -32,8 +33,13 @@ class SocialSessionManager {
     ]
       .filter(Boolean)
       .join(':')
-    const kwalletAvailable = spawnSync('which', ['kwallet-query'], { stdio: 'ignore' }).status === 0
-    return resolveSocialSessionKeyring(desktop, kwalletAvailable)
+    if (desktop.trim()) {
+      return resolveSocialSessionKeyring(desktop, false)
+    }
+    // spawnSync blocks the whole app, so ask only without a desktop name, and only once.
+    this.kwalletAvailable ??=
+      spawnSync('which', ['kwallet-query'], { stdio: 'ignore' }).status === 0
+    return resolveSocialSessionKeyring(desktop, this.kwalletAvailable)
   }
 
   private directory(platform: SocialSessionSite): string {

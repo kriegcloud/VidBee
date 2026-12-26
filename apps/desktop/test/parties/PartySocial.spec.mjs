@@ -339,6 +339,7 @@ for (const order of ['author first', 'author last']) {
           yield* app.db.exec('DROP TABLE account_picture')
           yield* app.db.exec('DROP TABLE party_portrait_removed')
           for (const table of [
+            'face_ignore',
             'face_rejection',
             'face_support',
             'face_suggestion',
@@ -1032,3 +1033,178 @@ it.effect(
       expect(readRows(file, 'SELECT scope FROM social_tag')).toEqual([{ scope: 'post' }])
     })
 )
+
+const follow = (n) =>
+  decodeEvent({ type: 'follow', account: actor(`fixture_fan_${n}`, String(1000 + n)) })
+const runOf = (file, { id }) =>
+  readRows(file, 'SELECT count,status,reason FROM social_run WHERE id=?', id)[0]
+const listed = (file, { id }) =>
+  readRows(
+    file,
+    `SELECT a.handle FROM social_follow f JOIN social_actor a ON a.id=f.actor_id
+     WHERE f.run_id=? ORDER BY f.observed`,
+    id
+  ).map(({ handle }) => handle)
+const fans = (from, to) =>
+  Array.from({ length: to - from }, (_, index) => `fixture_fan_${from + index}`)
+
+it.live('saves a list in groups with one revision each and keeps its order', () =>
+  Effect.gen(function* () {
+    const { app, file, publisher } = yield* fixture()
+    const job = yield* start(app, publisher, 'followers', 'grouped')
+    const { revision } = yield* app.db.metadata
+    for (let n = 0; n < 250; n++) {
+      yield* app.collections.add(job, follow(n))
+    }
+    expect((yield* app.db.metadata).revision).toBe(revision + 2)
+    // A crash now loses only the open group.
+    expect(runOf(file, job)).toEqual({ count: 200, status: 'running', reason: null })
+    yield* app.collections.flush
+    expect(runOf(file, job)).toEqual({ count: 250, status: 'running', reason: null })
+    yield* app.collections.flush
+    expect((yield* app.db.metadata).revision).toBe(revision + 3)
+    yield* app.collections.add(job, follow(250))
+    yield* app.collections.add(job, { type: 'end', status: 'observed', reason: null })
+    expect((yield* app.db.metadata).revision).toBe(revision + 5)
+    expect(runOf(file, job)).toEqual({ count: 251, status: 'observed', reason: null })
+    expect(listed(file, job)).toEqual(fans(0, 251))
+  })
+)
+
+it.live('saves the open group before a cancel and before a failure', () =>
+  Effect.gen(function* () {
+    const { app, file, publisher } = yield* fixture()
+    const cancelled = yield* start(app, publisher, 'followers', 'cancelled')
+    for (let n = 0; n < 3; n++) {
+      yield* app.collections.add(cancelled, follow(n))
+    }
+    yield* app.collections.cancel({ partyId: publisher.partyId, id: cancelled.id })
+    expect(runOf(file, cancelled)).toEqual({ count: 3, status: 'cancelled', reason: null })
+    // The reader can still deliver an entry before it stops. The next list must not get it.
+    yield* app.collections.add(cancelled, follow(3))
+    expect(yield* Effect.flip(app.collections.flush)).toMatchObject({ code: 'cancelled' })
+
+    const failed = yield* start(app, publisher, 'followers', 'failed')
+    yield* app.collections.add(failed, follow(4))
+    yield* app.collections.failed(failed.id, 'reader')
+    expect(runOf(file, failed)).toEqual({ count: 1, status: 'partial', reason: 'reader' })
+    expect(listed(file, cancelled)).toEqual(fans(0, 3))
+    expect(listed(file, failed)).toEqual(fans(4, 5))
+  })
+)
+
+it.live('keeps a group that a locked database refused until the next listing starts', () =>
+  Effect.gen(function* () {
+    const { app, file, publisher } = yield* fixture()
+    const job = yield* start(app, publisher, 'followers', 'locked')
+    for (let n = 0; n < 3; n++) {
+      yield* app.collections.add(job, follow(n))
+    }
+    const other = new Database(file)
+    yield* Effect.gen(function* () {
+      other.exec('BEGIN IMMEDIATE')
+      yield* Effect.flip(app.collections.flush)
+      yield* Effect.flip(app.collections.failed(job.id, 'reader'))
+    }).pipe(Effect.ensuring(Effect.sync(() => other.close())))
+    expect(listed(file, job)).toEqual([])
+    yield* start(app, publisher, 'following', 'after')
+    expect(listed(file, job)).toEqual(fans(0, 3))
+  })
+)
+
+it.live('writes nothing of a group once its account is unlinked', () =>
+  Effect.gen(function* () {
+    const { app, file, publisher } = yield* fixture()
+    const job = yield* start(app, publisher, 'followers', 'unlinked')
+    yield* app.collections.add(job, follow(0))
+    yield* app.db.exec('DELETE FROM claim WHERE account_id=?', publisher.accountId)
+    expect(yield* Effect.flip(app.collections.flush)).toMatchObject({ code: 'cancelled' })
+    expect(runOf(file, job).count).toBe(0)
+    expect(listed(file, job)).toEqual([])
+  })
+)
+
+// One test for each place of the bad entry. Together they write more than the time limit of one
+// test allows on a busy drive.
+for (const [seed, bad] of [undefined, 0, 57, 130].entries()) {
+  it.live(`saves varied entries exactly as single writes did, bad entry: ${bad ?? 'none'}`, () =>
+    Effect.gen(function* () {
+      let state = seed + 5
+      const next = (limit) => {
+        state = (state * 48_271) % 2_147_483_647
+        return state % limit
+      }
+      const post = 'FixtureMixed'
+      const events = Array.from({ length: 160 }, (_, n) => {
+        const kind = next(8)
+        return decodeEvent(
+          kind === 0
+            ? {
+                type: 'comments',
+                post,
+                count: n,
+                status: next(2) ? 'observed' : 'partial',
+                reason: next(2) ? 'reply_depth' : null
+              }
+            : {
+                type: 'comment',
+                post: n === bad ? 'NotSelected' : post,
+                // Some comments arrive again with another text.
+                id: String(500 + next(120)),
+                parent: next(3) ? null : '501',
+                author: actor(next(5) ? `fixture_fan_${next(30)}` : null, null),
+                text: `Synthetic note ${n}`,
+                publishedAt: next(2) ? observedAt + n : null
+              }
+        )
+      })
+      if (bad !== undefined) {
+        events[bad] = decodeEvent({
+          type: 'comment',
+          post: 'NotSelected',
+          id: '1',
+          parent: null,
+          author: visitor,
+          text: '',
+          publishedAt: null
+        })
+      }
+      const run = Effect.fnUntraced(function* (write) {
+        const { app, file, member, publisher } = yield* fixture()
+        yield* collect(app, publisher, 'posts', 'media', [member(post, 1, quartz)])
+        const job = yield* start(app, publisher, 'comments', 'mixed')
+        const error = yield* Effect.gen(function* () {
+          for (const event of events) {
+            yield* app.collections[write](job, event)
+          }
+          yield* app.collections[write](job, { type: 'end', status: 'observed', reason: null })
+        }).pipe(
+          Effect.as(null),
+          Effect.catch((failure) =>
+            Effect.as(app.collections.failed(job.id, 'reader'), failure.code)
+          )
+        )
+        return {
+          error,
+          run: runOf(file, job),
+          comments: readRows(
+            file,
+            `SELECT c.native,c.parent,c.text,c.published,a.locator FROM social_comment c
+             LEFT JOIN social_actor a ON a.id=c.author_id ORDER BY c.native`
+          ),
+          states: readRows(file, 'SELECT status,reason,count FROM social_comment_state'),
+          actors: readRows(
+            file,
+            'SELECT site,locator,handle,native,account_id IS NULL free FROM social_actor ORDER BY rowid'
+          )
+        }
+      }, Effect.scoped)
+      const single = yield* run('receive')
+      expect(yield* run('add')).toEqual(single)
+      expect(single.error).toBe(bad === undefined ? null : 'invalid')
+      expect(single.run.count).toBe(
+        events.slice(0, bad).filter(({ type }) => type === 'comment').length
+      )
+    })
+  )
+}

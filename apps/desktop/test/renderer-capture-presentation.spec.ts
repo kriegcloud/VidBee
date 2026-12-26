@@ -271,6 +271,9 @@ type BundleOptions = {
   readonly revision?: string;
 };
 
+const isWorkspaceSource = (relativePath: string): boolean =>
+  relativePath.startsWith("apps/") || relativePath.startsWith("packages/");
+
 const bundle = async (
   entry: string,
   era: "legacy" | "port",
@@ -360,6 +363,17 @@ const bundle = async (
             loader: args.path.endsWith(".tsx") ? "tsx" : "ts",
             resolveDir: path.join(root, path.dirname(args.path)),
           }));
+          if (pinned !== undefined) {
+            // The workspace packages behind a pinned page come from the pinned tree as well.
+            build.onLoad({ filter: /\.tsx?$/, namespace: "file" }, (args) =>
+              isWorkspaceSource(path.relative(root, args.path))
+                ? {
+                    contents: gitText(path.relative(root, args.path), pinned),
+                    loader: args.path.endsWith(".tsx") ? "tsx" : "ts",
+                  }
+                : null
+            );
+          }
         },
       },
     ],
@@ -367,14 +381,12 @@ const bundle = async (
   const output = built.outputFiles[0]?.text;
   if (output === undefined) throw new Error(`no bundle for ${entry}`);
   if (pinned !== undefined) {
-    // A pinned bundle is the pinned tree: every workspace source it read from disk has the pinned bytes.
-    // esbuild names the stdin entry by its sourcefile under resolveDir; its text came from git above.
-    const stdinEntry = path.join(path.dirname(entry), entry);
-    const sources = Object.keys(built.metafile?.inputs ?? {}).filter(
-      (input) => input !== stdinEntry && (input.startsWith("apps/") || input.startsWith("packages/"))
-    );
+    // A pinned bundle is the pinned tree: its scripts came from git above, and every other workspace
+    // file it read from disk has the pinned bytes.
+    const sources = Object.keys(built.metafile?.inputs ?? {}).filter(isWorkspaceSource);
     assert.equal(sources.length > 0, true);
     for (const input of sources) {
+      if (/\.tsx?$/.test(input)) continue;
       assert.equal(readFileSync(path.join(root, input), "utf8"), gitText(input, pinned), input);
     }
   }
@@ -1516,7 +1528,10 @@ it("transcript caption share card StrictMode markup matches legacy", async () =>
     "TranscriptCaptionShareCard",
     captionCardProps
   );
-  assert.equal(legacyMarkup, portMarkup);
+  // Every caption line is now laid out in the direction of its own language.
+  const directed = legacyMarkup.replaceAll(/(<p class="whitespace-pre-wrap [^>]*)>/g, '$1 dir="auto">');
+  assert.notEqual(directed, legacyMarkup);
+  assert.equal(portMarkup, directed);
   assert.match(legacyMarkup, /Share this clip/);
   assert.match(legacyMarkup, /transcript-caption-share-card/);
 });

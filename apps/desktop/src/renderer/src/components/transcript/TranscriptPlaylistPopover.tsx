@@ -9,6 +9,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@renderer/components/ui/popover'
 import { RemoteImage } from '@renderer/components/ui/remote-image'
 import { useCachedThumbnail } from '@renderer/hooks/use-cached-thumbnail'
+import { useDownloadRecord, useTranscriptSnapshot } from '@renderer/hooks/use-playback-source'
 import { formatClock } from '@renderer/lib/format-clock'
 import { PLAYBACK_BAR_CONTROL_CLASS, playbackSeekPercent } from '@renderer/lib/transcript-playback'
 import {
@@ -18,7 +19,6 @@ import {
 import { TRANSCRIPT_PLAYLIST_DRAG_TYPE } from '@renderer/lib/transcript-playlist'
 import { setPlaylistFlyTarget } from '@renderer/lib/transcript-playlist-fly'
 import { cn } from '@renderer/lib/utils'
-import type { DownloadRecord } from '@renderer/store/downloads'
 import { downloadRecordsAtom } from '@renderer/store/downloads'
 import { transcriptMapAtom } from '@renderer/store/transcript-map.atom'
 import type { TranscriptPlaybackSession } from '@renderer/store/transcript-playback'
@@ -35,7 +35,6 @@ import {
   removePlaybackPlaylistItemAtom,
   reorderPlaybackPlaylistAtom
 } from '@renderer/store/transcript-playlist'
-import type { TranscriptSnapshotView } from '@renderer/store/transcripts'
 import { useNavigate } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import {
@@ -50,7 +49,7 @@ import {
   Trash2
 } from 'lucide-react'
 import type { DragEvent, ReactNode } from 'react'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 const PLAYLIST_REORDER_ANIMATION: KeyframeAnimationOptions = {
@@ -59,7 +58,6 @@ const PLAYLIST_REORDER_ANIMATION: KeyframeAnimationOptions = {
 }
 
 interface TranscriptPlaylistRowProps {
-  download: DownloadRecord | null
   downloadId: string
   index: number
   itemCount: number
@@ -74,7 +72,6 @@ interface TranscriptPlaylistRowProps {
   onReorder: (activeId: string, overId: string) => void
   previousId: string | null
   session: TranscriptPlaybackSession | null
-  snapshot: TranscriptSnapshotView | null
 }
 
 /**
@@ -145,7 +142,6 @@ function PlaylistPlayButton({
  * Render one sortable playlist row with play and removal controls.
  */
 function TranscriptPlaylistRow({
-  download,
   downloadId,
   index,
   itemCount,
@@ -159,10 +155,11 @@ function TranscriptPlaylistRow({
   onRemove,
   onReorder,
   previousId,
-  session,
-  snapshot
+  session
 }: TranscriptPlaylistRowProps): ReactNode {
   const { t } = useTranslation()
+  const download = useDownloadRecord(downloadId)
+  const snapshot = useTranscriptSnapshot(downloadId)
   const controls = useAtomValue(playbackControlsAtom)
   const clock = useAtomValue(playbackClockAtom)
   const progressMap = useAtomValue(playlistPlaybackProgressAtom)
@@ -235,7 +232,7 @@ function TranscriptPlaylistRow({
         <GripVertical className="size-4" />
       </span>
       <button
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onOpen(downloadId)}
         type="button"
       >
@@ -255,7 +252,10 @@ function TranscriptPlaylistRow({
           ) : null}
         </span>
         <span className="min-w-0 flex-1">
-          <span className={cn('block truncate font-medium text-sm', isCurrent && 'text-primary')}>
+          <span
+            className={cn('block truncate font-medium text-sm', isCurrent && 'text-primary')}
+            dir="auto"
+          >
             {playbackInput.title}
           </span>
           <span
@@ -264,7 +264,9 @@ function TranscriptPlaylistRow({
               isCurrent ? 'text-primary' : 'text-muted-foreground'
             )}
           >
-            <span className="truncate">{subtitle}</span>
+            <span className="truncate" dir="auto">
+              {subtitle}
+            </span>
             {duration > 0 ? (
               <>
                 <span
@@ -277,7 +279,9 @@ function TranscriptPlaylistRow({
                   ·
                 </span>
                 <span className="shrink-0 tabular-nums">
-                  {formatClock(currentTime)} / {formatClock(duration)}
+                  <bdi>
+                    {formatClock(currentTime)} / {formatClock(duration)}
+                  </bdi>
                 </span>
               </>
             ) : null}
@@ -340,8 +344,6 @@ export function TranscriptPlaylistPopover(): ReactNode {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const playlistIds = useAtomValue(playbackPlaylistAtom)
-  const records = useAtomValue(downloadRecordsAtom)
-  const transcriptMap = useAtomValue(transcriptMapAtom)
   const session = useAtomValue(playbackSessionAtom)
   const playlistStore = useStore()
   const closeSession = useSetAtom(closePlaybackSessionAtom)
@@ -360,28 +362,15 @@ export function TranscriptPlaylistPopover(): ReactNode {
     return () => setPlaylistFlyTarget(null)
   }, [])
 
-  const rows = useMemo(
-    () =>
-      playlistIds.map((downloadId) => ({
-        download: findDownloadRecord(records, downloadId),
-        downloadId,
-        snapshot: transcriptMap[downloadId] ?? null
-      })),
-    [playlistIds, records, transcriptMap]
-  )
-
   /** Start the requested playlist item when its local media is available. */
   const playPlaylistItem = (downloadId: string): void => {
-    const row = rows.find((candidate) => candidate.downloadId === downloadId)
-    if (!row) {
-      return
-    }
+    const download = findDownloadRecord(playlistStore.get(downloadRecordsAtom), downloadId)
     const playbackInput = buildTranscriptPlaybackInput({
-      cachedThumbnail: row.download?.thumbnail ?? null,
-      download: row.download,
+      cachedThumbnail: download?.thumbnail ?? null,
+      download,
       downloadId,
       fallbackTitle: t('transcript.title'),
-      snapshot: row.snapshot
+      snapshot: playlistStore.get(transcriptMapAtom)[downloadId] ?? null
     })
     if (playbackInput.filePath) {
       takeSession(playbackInput)
@@ -598,6 +587,7 @@ export function TranscriptPlaylistPopover(): ReactNode {
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        aria-label={t('transcript.player.playlist.title')}
         className="w-[min(28rem,calc(100vw-2rem))] overflow-hidden p-0"
         side="top"
         sideOffset={12}
@@ -611,14 +601,13 @@ export function TranscriptPlaylistPopover(): ReactNode {
           </div>
           <ListMusic className="size-4 text-primary" />
         </div>
-        {rows.length > 0 ? (
+        {playlistIds.length > 0 ? (
           <ol className="max-h-[min(65vh,30rem)] overflow-y-auto py-1" ref={listRef}>
-            {rows.map(({ download, downloadId, snapshot }, index) => (
+            {playlistIds.map((downloadId, index) => (
               <TranscriptPlaylistRow
-                download={download}
                 downloadId={downloadId}
                 index={index}
-                itemCount={rows.length}
+                itemCount={playlistIds.length}
                 key={downloadId}
                 nextId={playlistIds[index + 1] ?? null}
                 onDragEnd={handleDragEnd}
@@ -631,7 +620,6 @@ export function TranscriptPlaylistPopover(): ReactNode {
                 onReorder={handleReorder}
                 previousId={playlistIds[index - 1] ?? null}
                 session={session?.downloadId === downloadId ? session : null}
-                snapshot={snapshot}
               />
             ))}
           </ol>

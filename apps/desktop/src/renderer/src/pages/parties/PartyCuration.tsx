@@ -105,7 +105,23 @@ function CurationError({ code, retry }: { code?: FailureCode; retry?: () => void
   )
 }
 
+const cropPause = 200
+
+/** Main draws each preview it is asked for, so a crop that is still changing waits for a pause. */
+function useSettledCrop(itemId: string, crop: Crop) {
+  const key = JSON.stringify(crop)
+  const [settled, setSettled] = useState({ itemId, key })
+  // Another image and the whole image start at once.
+  const ready = settled.itemId !== itemId || settled.key === key || sameCrop(crop, wholeImage)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled({ itemId, key }), ready ? 0 : cropPause)
+    return () => window.clearTimeout(timer)
+  }, [itemId, key, ready])
+  return ready
+}
+
 function usePreview(data: Dashboard, itemId: string, crop: Crop, enabled = true) {
+  const settled = useSettledCrop(itemId, crop)
   const request = {
     partyId: data.partyId,
     generation: data.generation,
@@ -123,10 +139,14 @@ function usePreview(data: Dashboard, itemId: string, crop: Crop, enabled = true)
         throw PartyFailure.make({ code: await curationFailure(reason, data) })
       }
     },
-    enabled
+    enabled && settled
   )
-  // A decision stores the digest of this image, so a failed read shows and saves none.
-  return { ...preview, data: preview.error ? undefined : preview.data }
+  // A decision stores the digest of this image, so a failed read or an older crop shows and saves none.
+  return {
+    ...preview,
+    loading: preview.loading || (enabled && !settled),
+    data: preview.error ? undefined : preview.data
+  }
 }
 
 const referenceLimit = 3

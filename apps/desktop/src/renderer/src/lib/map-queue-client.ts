@@ -7,6 +7,7 @@ import type {
   MapQueueState,
   MapQueueStatus
 } from '../../../shared/PartyMapQueue.model'
+import { refreshMappingJobs } from '../hooks/use-mapping-jobs'
 import i18n from '../i18n'
 import { failureCode } from '../pages/parties/PartyQueries'
 import { partyClient } from '../runtime/PartyClient.entry'
@@ -124,9 +125,18 @@ const poll = async (): Promise<void> => {
     polling = false
     if (underWay()) {
       timer = setTimeout(() => void poll(), ACTIVE_POLL_MS)
-    } else if (MutableHashSet.size(listeners) > 0) {
+    } else if (MutableHashSet.size(listeners) > 0 && !document.hidden) {
       timer = setTimeout(() => void poll(), IDLE_POLL_MS)
     }
+  }
+}
+
+/** Only the idle poll rests while the window is hidden; a run under way is followed to its end. */
+const onVisibilityChange = (): void => {
+  if (!document.hidden) {
+    void poll()
+  } else if (!underWay()) {
+    clearTimeout(timer)
   }
 }
 
@@ -153,11 +163,16 @@ const control = async (input: MapQueueChange): Promise<void> => {
 const subscribe = (listener: () => void): (() => void) => {
   MutableHashSet.add(listeners, listener)
   if (MutableHashSet.size(listeners) === 1) {
+    document.addEventListener('visibilitychange', onVisibilityChange)
     void poll()
   }
   return () => {
     MutableHashSet.remove(listeners, listener)
-    if (MutableHashSet.size(listeners) === 0 && !underWay()) {
+    if (MutableHashSet.size(listeners) > 0) {
+      return
+    }
+    document.removeEventListener('visibilitychange', onVisibilityChange)
+    if (!underWay()) {
       clearTimeout(timer)
     }
   }
@@ -191,8 +206,10 @@ export const mapAllPartyAccounts = (partyId: string): Promise<void> =>
 export const mapPartyAccount = (partyId: string, accountId: string): Promise<void> =>
   control({ action: 'start', partyId, accountId })
 
-export const mapAllProfileSources = (url: string, destination?: string): Promise<void> =>
-  control({ action: 'start', url, ...(destination ? { destination } : {}) })
+export const mapAllProfileSources = async (url: string, destination?: string): Promise<void> => {
+  await control({ action: 'start', url, ...(destination ? { destination } : {}) })
+  void refreshMappingJobs()
+}
 
 /** The choice as last seen by this window. */
 export const knownMapAutoDownload = (): boolean =>

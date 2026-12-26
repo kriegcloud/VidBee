@@ -125,9 +125,11 @@ for (const scenario of ['video-after-image', 'images-only', 'no-assets'] as cons
         mode: 0o755
       }
     )
+    const offered: (readonly string[])[] = []
     const executor = new GalleryDlExecutor({
       resolveBinaryPath: () => bin,
-      defaultDownloadDir: root
+      defaultDownloadDir: root,
+      offerMembers: (offer) => offered.push(offer.paths)
     })
     const result = await new Promise<ExecutorFinishEvent>((resolve) => {
       executor.run(
@@ -145,6 +147,7 @@ for (const scenario of ['video-after-image', 'images-only', 'no-assets'] as cons
       const expected =
         scenario === 'video-after-image' ? video : scenario === 'images-only' ? image : manifest
       assert.equal(result.result.output.filePath, expected)
+      assert.deepEqual(offered.flat(), [...new Set(assets.map((asset) => asset.path))])
       assert.equal(result.result.output.collectionSummary?.manifestPath, manifest)
     }
   })

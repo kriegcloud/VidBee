@@ -398,7 +398,7 @@ export const DownloadFilterBar = <TFilter extends string>({
                     >
                       <FilterTabIcon filter={filter} />
                       <span>{filter.label}</span>
-                      <span className="ml-auto font-normal text-muted-foreground text-xs tabular-nums">
+                      <span className="ms-auto font-normal text-muted-foreground text-xs tabular-nums">
                         {filter.count}
                       </span>
                     </DropdownMenuItem>

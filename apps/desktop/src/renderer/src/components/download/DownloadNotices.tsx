@@ -45,9 +45,15 @@ function NoticeBox({ children, detail, paused = false, title }: NoticeBoxProps) 
           className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400"
         />
         <div className="min-w-0">
-          <p className="font-medium text-foreground text-sm">{title}</p>
+          <p className="font-medium text-foreground text-sm" dir="auto">
+            {title}
+          </p>
           {detail ? (
-            <p className="line-clamp-2 break-words text-muted-foreground text-xs" title={detail}>
+            <p
+              className="line-clamp-2 break-words text-muted-foreground text-xs"
+              dir="auto"
+              title={detail}
+            >
               {detail}
             </p>
           ) : null}
@@ -86,7 +92,8 @@ function GroupNotice({ notice }: { notice: DownloadNotice }) {
     }
   }
 
-  const handleResume = async () => {
+  const handleResume = async (button: HTMLElement) => {
+    passFocusOn(button)
     setResuming(true)
     await resume([notice])
     setResuming(false)
@@ -96,7 +103,10 @@ function GroupNotice({ notice }: { notice: DownloadNotice }) {
     <NoticeBox detail={copy.detail} paused={paused > 0} title={copy.title}>
       <Button
         className="h-7 px-2.5 text-xs"
-        onClick={() => dismiss(notice)}
+        onClick={(event) => {
+          passFocusOn(event.currentTarget)
+          dismiss(notice)
+        }}
         size="sm"
         type="button"
         variant="ghost"
@@ -131,7 +141,7 @@ function GroupNotice({ notice }: { notice: DownloadNotice }) {
         <Button
           className="h-7 px-2.5 text-xs"
           disabled={resuming}
-          onClick={() => void handleResume()}
+          onClick={(event) => void handleResume(event.currentTarget)}
           size="sm"
           type="button"
         >
@@ -180,7 +190,10 @@ export function StartFailureNotice({
     >
       <Button
         className="h-7 px-2.5 text-xs"
-        onClick={() => clearStartFailures(failure.names)}
+        onClick={(event) => {
+          passFocusOn(event.currentTarget)
+          clearStartFailures(failure.names)
+        }}
         size="sm"
         type="button"
         variant="ghost"
@@ -216,4 +229,17 @@ export function StartFailureNotices() {
       ))}
     </div>
   )
+}
+
+/** A notice that goes away takes its buttons along. The next notice, its group or the list gets the focus. */
+function passFocusOn(button: HTMLElement) {
+  const notice = button.closest('[data-download-notice]')
+  const neighbour = notice?.nextElementSibling ?? notice?.previousElementSibling
+  const target =
+    neighbour?.querySelector('button') ??
+    button.closest('[data-index]')?.querySelector<HTMLElement>('[aria-expanded]') ??
+    button
+      .closest('[data-download-transfer-list]')
+      ?.querySelector<HTMLElement>('[role="group"][tabindex="-1"]')
+  target?.focus({ preventScroll: true })
 }

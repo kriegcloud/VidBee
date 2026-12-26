@@ -313,7 +313,8 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
       void navigate({
         to: '/parties/$partyId',
         params: { partyId: target.id },
-        search: { link: profiles.join('\n') }
+        search: { link: profiles.join('\n') },
+        resetScroll: false
       })
     }
   }

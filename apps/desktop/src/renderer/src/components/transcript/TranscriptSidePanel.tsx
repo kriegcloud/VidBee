@@ -1,6 +1,12 @@
 import { Captions } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import type { TranscriptSidePanelPorts, TranscriptSidePanelProps } from "../../pages/TranscriptRoute.props.js";
+import type {
+  TranscriptCaptionsPaneProps,
+  TranscriptPlaybackTime,
+  TranscriptSidePanelPorts,
+  TranscriptSidePanelProps,
+} from "../../pages/TranscriptRoute.props.js";
 
 /**
  * Render the transcript caption and conversation shell. The route supplies the conversation content.
@@ -27,12 +33,12 @@ export function TranscriptSidePanel(props: TranscriptSidePanelProps & { readonly
   const { tabs, activePrompt, history, onTranslate } = conversation;
   const {
     currentSegmentId,
-    currentTimeMs,
     downloadId,
     error = null,
     failed = false,
     noSpeech,
     noSpeechDetail,
+    noTranscript = false,
     onCancel,
     onRetry,
     onSeek,
@@ -52,22 +58,24 @@ export function TranscriptSidePanel(props: TranscriptSidePanelProps & { readonly
     stage = null,
     stageHistory = [],
     streamLive = running,
+    time,
   } = props;
   return (
-    <div className="relative flex h-full min-h-0 flex-col border-border/60 border-t bg-background lg:border-t-0 lg:border-l">
+    <div className="relative flex h-full min-h-0 flex-col border-border/60 border-t bg-background lg:border-t-0 lg:border-s">
       {tabs}
       <div className="relative flex min-h-0 flex-1 flex-col" data-vt="transcript-tab">
         {activePrompt ?? (
-          <CaptionsPane
+          <PlayingCaptions
+            CaptionsPane={CaptionsPane}
             collapsed={false}
             currentSegmentId={currentSegmentId}
-            currentTimeMs={currentTimeMs}
             downloadId={downloadId}
             embedded
             error={error}
             failed={failed}
             noSpeech={noSpeech}
             noSpeechDetail={noSpeechDetail}
+            noTranscript={noTranscript}
             onCancel={onCancel}
             onRetry={onRetry}
             onSeek={onSeek}
@@ -88,10 +96,23 @@ export function TranscriptSidePanel(props: TranscriptSidePanelProps & { readonly
             stage={stage}
             stageHistory={stageHistory}
             streamLive={streamLive}
+            time={time}
           />
         )}
         {history}
       </div>
     </div>
   );
+}
+
+/** Follow the player clock here, so the tabs, the conversation and the page do not render with it. */
+function PlayingCaptions({
+  CaptionsPane,
+  time,
+  ...props
+}: Omit<TranscriptCaptionsPaneProps, "currentTimeMs"> & {
+  readonly CaptionsPane: TranscriptSidePanelPorts["CaptionsPane"];
+  readonly time: TranscriptPlaybackTime;
+}) {
+  return <CaptionsPane {...props} currentTimeMs={useSyncExternalStore(time.subscribe, time.read)} />;
 }

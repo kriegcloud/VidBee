@@ -32,7 +32,8 @@ import {
   singleVideoFramerates,
   singleVideoPublishFormats,
   singleVideoScheduleCodec,
-  singleVideoScheduleContainer
+  singleVideoScheduleContainer,
+  singleVideoScheduleFps
 } from './SingleVideoDownloadPresentation.model'
 
 export interface SingleVideoState {
@@ -46,6 +47,8 @@ export interface SingleVideoState {
   selectedContainer?: string
   selectedCodec?: string
   selectedFps?: string
+  /** The filters leave no format to choose, although one was selected before. */
+  nothingListed?: boolean
 }
 
 interface SingleVideoDownloadProps {
@@ -56,24 +59,39 @@ interface SingleVideoDownloadProps {
   feedbackSourceUrl?: string | null
   ytDlpCommand?: string
   onStateChange: (state: Partial<SingleVideoState>) => void
+  onEditLink?: () => void
 }
 
 const formatDuration = singleVideoFormatDurationLabel
 
 interface FormatListProps {
   formats: VideoFormat[]
+  /** What an empty list says. */
+  emptyText: string
   type: 'video' | 'audio'
   codec?: string
   selectedFormat: string
+  nothingListed: boolean
   onFormatChange: (formatId: string) => void
+  onNothingListedChange: (nothingListed: boolean) => void
 }
 
 /** Render the selectable quality list for the current container/codec filters. */
-const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: FormatListProps) => {
+const FormatList = ({
+  formats,
+  emptyText,
+  type,
+  codec,
+  selectedFormat,
+  nothingListed,
+  onFormatChange,
+  onNothingListedChange
+}: FormatListProps) => {
   const { t } = useTranslation()
   const [settings] = useAtom(settingsAtom)
-  const [videoFormats, setVideoFormats] = useState<VideoFormat[]>([])
-  const [audioFormats, setAudioFormats] = useState<VideoFormat[]>([])
+  // null until the effect below has filtered the formats once.
+  const [videoFormats, setVideoFormats] = useState<VideoFormat[] | null>(null)
+  const [audioFormats, setAudioFormats] = useState<VideoFormat[] | null>(null)
 
   useEffect(() => {
     singleVideoPublishFormats({
@@ -109,12 +127,33 @@ const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: Fo
 
   const list = type === 'video' ? videoFormats : audioFormats
 
-  if (list.length === 0) {
+  // Without a selected format Download is off anyway.
+  const hidesSelection = list ? list.length === 0 && selectedFormat !== '' : undefined
+  useEffect(() => {
+    // The list is also empty for a moment after a change of the tab, so the selection stays.
+    if (hidesSelection !== undefined && hidesSelection !== nothingListed) {
+      onNothingListedChange(hidesSelection)
+    }
+  }, [hidesSelection, nothingListed, onNothingListedChange])
+
+  if (!list) {
     return null
+  }
+  if (list.length === 0) {
+    return (
+      <p className="px-2.5 py-2 text-muted-foreground text-xs" role="status">
+        {emptyText}
+      </p>
+    )
   }
 
   return (
-    <RadioGroup className="w-full gap-0.5" onValueChange={onFormatChange} value={selectedFormat}>
+    <RadioGroup
+      aria-label={t('download.selectFormat')}
+      className="w-full gap-0.5"
+      onValueChange={onFormatChange}
+      value={selectedFormat}
+    >
       {list.map((format) => {
         const qualityLabel =
           type === 'video' ? formatVideoQuality(format) : formatAudioQuality(format)
@@ -126,23 +165,27 @@ const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: Fo
         return (
           <label
             className={cn(
-              'relative flex cursor-pointer items-center rounded-md px-2.5 py-2 transition-colors duration-150',
+              'relative flex cursor-pointer items-center rounded-md px-2.5 py-2 transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset',
               isSelected ? 'bg-muted' : 'hover:bg-muted/60'
             )}
             htmlFor={`${type}-${format.format_id}`}
             key={format.format_id}
           >
             <RadioGroupItem
-              className="hidden shrink-0"
+              className="sr-only"
               id={`${type}-${format.format_id}`}
               value={format.format_id}
             />
 
             <div className="grid min-w-0 flex-1 grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] items-center gap-3">
-              <span className="font-medium text-sm tabular-nums">{qualityLabel}</span>
+              <span className="font-medium text-sm tabular-nums">
+                <bdi>{qualityLabel}</bdi>
+              </span>
 
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate text-muted-foreground text-xs">{detailLabel}</span>
+                <span className="truncate text-muted-foreground text-xs">
+                  <bdi>{detailLabel}</bdi>
+                </span>
                 {language && (
                   <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground uppercase">
                     {language}
@@ -150,8 +193,8 @@ const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: Fo
                 )}
               </div>
 
-              <span className="text-right text-muted-foreground text-xs tabular-nums">
-                {sizeLabel}
+              <span className="text-end text-muted-foreground text-xs tabular-nums">
+                <bdi>{sizeLabel}</bdi>
               </span>
             </div>
           </label>
@@ -168,7 +211,8 @@ export function SingleVideoDownload({
   state,
   feedbackSourceUrl,
   ytDlpCommand,
-  onStateChange
+  onStateChange,
+  onEditLink
 }: SingleVideoDownloadProps) {
   const { t } = useTranslation()
   const [showAdvanced, setShowAdvanced] = useState(false)
@@ -183,6 +227,10 @@ export function SingleVideoDownload({
     }
     return filterFormatsByType(videoInfo.formats, activeTab)
   }, [videoInfo?.formats, activeTab])
+
+  const missingText =
+    activeTab === 'video' ? t('download.linkHasNoVideo') : t('download.linkHasNoAudio')
+  const emptyText = relevantFormats.length > 0 ? t('download.noMatchingFormats') : missingText
 
   const containers = useMemo(() => singleVideoContainers(relevantFormats), [relevantFormats])
 
@@ -235,6 +283,23 @@ export function SingleVideoDownload({
     [formatsByCodec, activeTab]
   )
 
+  useEffect(() => {
+    if (selectedContainer && !containers.includes(selectedContainer)) {
+      // Left over from the other tab. The frame rates are known once the container has changed.
+      return
+    }
+    return singleVideoScheduleFps({
+      framerates,
+      selectedFps,
+      activeTab,
+      onStateChange,
+      schedule: (callback) => {
+        const timer = setTimeout(callback, 0)
+        return () => clearTimeout(timer)
+      }
+    })
+  }, [containers, framerates, selectedContainer, selectedFps, activeTab, onStateChange])
+
   const filteredFormats = useMemo(
     () => singleVideoFilteredFormats({ formatsByCodec, selectedFps, activeTab }),
     [formatsByCodec, selectedFps, activeTab]
@@ -260,6 +325,7 @@ export function SingleVideoDownload({
       {error && (
         <DownloadParseErrorBanner
           error={error}
+          onEditLink={onEditLink}
           showFeedback
           sourceUrl={feedbackSourceUrl}
           title={t('errors.fetchInfoFailed')}
@@ -279,9 +345,15 @@ export function SingleVideoDownload({
             </div>
 
             <div className="min-w-0 flex-1">
-              <h2 className="line-clamp-2 font-medium text-sm leading-snug">{displayTitle}</h2>
+              <h2 className="line-clamp-2 font-medium text-sm leading-snug" dir="auto">
+                {displayTitle}
+              </h2>
               <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
-                {videoInfo.uploader && <span className="truncate">{videoInfo.uploader}</span>}
+                {videoInfo.uploader && (
+                  <span className="truncate" dir="auto">
+                    {videoInfo.uploader}
+                  </span>
+                )}
                 {videoInfo.uploader && videoInfo.duration ? <span>·</span> : null}
                 {videoInfo.duration ? (
                   <span className="shrink-0 tabular-nums">
@@ -309,7 +381,10 @@ export function SingleVideoDownload({
               size="compact"
               value={activeTab}
             >
-              <TabsList className="rounded-md [&>div]:rounded-md">
+              <TabsList
+                aria-label={t('playlist.downloadType')}
+                className="rounded-md [&>div]:rounded-md"
+              >
                 <TabItem label={t('download.video')} value="video" />
                 <TabItem label={t('download.audio')} value="audio" />
               </TabsList>
@@ -431,7 +506,9 @@ export function SingleVideoDownload({
           <div className="max-h-64 overflow-y-auto">
             <FormatList
               codec={selectedCodec}
+              emptyText={emptyText}
               formats={filteredFormats}
+              nothingListed={state.nothingListed ?? false}
               onFormatChange={(formatId) =>
                 onStateChange(
                   activeTab === 'video'
@@ -439,6 +516,7 @@ export function SingleVideoDownload({
                     : { selectedAudioFormat: formatId }
                 )
               }
+              onNothingListedChange={(nothingListed) => onStateChange({ nothingListed })}
               selectedFormat={
                 activeTab === 'video' ? state.selectedVideoFormat : state.selectedAudioFormat
               }

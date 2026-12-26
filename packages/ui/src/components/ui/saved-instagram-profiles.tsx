@@ -160,6 +160,7 @@ export function SavedInstagramProfiles({
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        aria-label={t('instagramResume.savedProfiles')}
         className="w-96 p-1"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -169,7 +170,7 @@ export function SavedInstagramProfiles({
         <div className="relative p-1">
           <Search
             aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
           />
           <Input
             aria-activedescendant={
@@ -180,7 +181,7 @@ export function SavedInstagramProfiles({
             aria-autocomplete="list"
             aria-controls={listId}
             aria-expanded={open}
-            className="pl-8"
+            className="ps-8"
             onChange={(event) => {
               setQuery(event.target.value)
               resetActive()
@@ -271,7 +272,7 @@ export function SavedInstagramProfiles({
               <Loader2 className="size-4 animate-spin" />
             </div>
           ) : error ? (
-            <p className="p-3 text-destructive text-sm" role="alert">
+            <p className="p-3 text-destructive text-sm" dir="auto" role="alert">
               {error}
             </p>
           ) : profiles.length === 0 ? (
@@ -286,7 +287,7 @@ export function SavedInstagramProfiles({
             filteredProfiles.map((profile, index) => (
               <button
                 aria-selected={index === activeIndex}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-hidden hover:bg-accent hover:text-accent-foreground data-[active=true]:bg-accent data-[active=true]:text-accent-foreground"
+                className="flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-start text-sm outline-hidden hover:bg-accent hover:text-accent-foreground data-[active=true]:bg-accent data-[active=true]:text-accent-foreground"
                 data-active={index === activeIndex}
                 id={`${listId}-${index}`}
                 key={profile.inspectionId}
@@ -298,7 +299,11 @@ export function SavedInstagramProfiles({
                 role="option"
                 type="button"
               >
-                <span className="min-w-0 flex-1 truncate">@{profile.profile.username}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block w-fit max-w-full truncate" dir="ltr">
+                    @{profile.profile.username}
+                  </span>
+                </span>
                 <span className="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] text-muted-foreground uppercase tracking-wide">
                   {profile.platformLabel}
                 </span>

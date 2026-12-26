@@ -124,5 +124,24 @@ it.live('reads as many files as before when it returns from a transcript', () =>
     await wait(() => expect(tiles()).toHaveLength(5))
     expect(tiles()[1].getAttribute('aria-pressed')).toBe('true')
     close()
+
+    // Coming back shows the files at once. They take no action until they were read again.
+    let answer
+    const { 'Parties.Library': library } = fixture.client
+    fixture.client['Parties.Library'] = (query) =>
+      new Promise((resolve) => {
+        answer = () => resolve(library(query))
+      })
+    const last = open()
+    await wait(() => expect(answer).toBeTruthy())
+    expect(tiles().length).toBeGreaterThan(0)
+    const gallery = document.querySelector('.party-gallery')
+    expect(gallery.inert).toBe(true)
+    // Not dimmed, or every return would flash.
+    expect(gallery.classList.contains('party-kept')).toBe(true)
+    fixture.client['Parties.Library'] = library
+    answer()
+    await wait(() => expect(document.querySelector('.party-gallery').inert).toBe(false))
+    last()
   })
 )

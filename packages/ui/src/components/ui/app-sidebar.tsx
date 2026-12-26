@@ -3,14 +3,15 @@ import { type RefObject, useRef } from 'react'
 import { useProximityHover, useRegisterProximityItem } from '../../hooks/use-proximity-hover'
 import { cn } from '../../lib/cn'
 import { Button } from './button'
+import { useDirection } from './direction'
 import { DragRegion, NoDrag } from './drag-region'
 import { ImageWithPlaceholder } from './image-with-placeholder'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { TravelingHighlight } from './traveling-highlight'
 
 interface AppSidebarIcon {
-  active: React.ComponentType<{ className?: string }>
-  inactive: React.ComponentType<{ className?: string }>
+  active: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
+  inactive: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
 }
 
 interface AppSidebarItem {
@@ -26,6 +27,8 @@ interface AppSidebarItem {
   showLabel?: boolean
   showTooltip?: boolean
   onClick?: () => void
+  /** Runs when the pointer goes down on the item. The click follows on release. */
+  onPress?: () => void
 }
 
 interface AppSidebarProps {
@@ -58,6 +61,7 @@ interface SidebarNavItemProps {
  */
 function SidebarNavItem({ item, index, hovered, registerItem }: SidebarNavItemProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const tooltipSide = useDirection() === 'rtl' ? 'left' : 'right'
   const isActive = Boolean(item.active)
   const IconComponent = isActive || hovered ? item.icon.active : item.icon.inactive
   const showLabel = item.showLabel ?? true
@@ -74,6 +78,7 @@ function SidebarNavItem({ item, index, hovered, registerItem }: SidebarNavItemPr
       data-proximity-index={index}
       disabled={item.disabled}
       onClick={item.onClick}
+      onPointerDown={item.onPress}
       ref={buttonRef}
       size="icon"
       variant="ghost"
@@ -82,16 +87,16 @@ function SidebarNavItem({ item, index, hovered, registerItem }: SidebarNavItemPr
         <ImageWithPlaceholder
           alt={item.avatar.name}
           className="h-8 w-8 overflow-hidden rounded-full"
-          fallbackIcon={<IconComponent className="h-5! w-5!" />}
+          fallbackIcon={<IconComponent aria-hidden className="h-5! w-5!" />}
           imgClassName="h-full w-full object-cover"
           key={item.avatar.src}
           src={item.avatar.src ?? undefined}
         />
       ) : (
-        <IconComponent className={cn('h-5! w-5!', isActive && 'text-primary')} />
+        <IconComponent aria-hidden className={cn('h-5! w-5!', isActive && 'text-primary')} />
       )}
       {item.indicator ? (
-        <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-red-500" />
+        <span className="absolute end-2 top-2 h-2 w-2 rounded-full bg-red-500" />
       ) : null}
     </Button>
   )
@@ -101,7 +106,7 @@ function SidebarNavItem({ item, index, hovered, registerItem }: SidebarNavItemPr
       {item.showTooltip ? (
         <Tooltip>
           <TooltipTrigger asChild>{button}</TooltipTrigger>
-          <TooltipContent side="right">
+          <TooltipContent side={tooltipSide}>
             <p>{item.label}</p>
           </TooltipContent>
         </Tooltip>
@@ -110,7 +115,7 @@ function SidebarNavItem({ item, index, hovered, registerItem }: SidebarNavItemPr
       )}
 
       {showLabel ? (
-        <span className="w-full max-w-20 px-1 text-center text-muted-foreground text-xs leading-tight">
+        <span className="w-full max-w-20 text-center text-muted-foreground text-xs leading-tight">
           {item.label}
         </span>
       ) : null}
@@ -189,7 +194,7 @@ export function AppSidebar({
     <DragRegion
       asChild
       className={cn(
-        'flex w-20 min-w-20 max-w-20 flex-col items-center gap-2 border-border/60 border-r bg-sidebar py-4',
+        'flex w-20 min-w-20 max-w-20 flex-col items-center gap-2 border-border/60 border-e bg-sidebar py-4',
         className
       )}
     >

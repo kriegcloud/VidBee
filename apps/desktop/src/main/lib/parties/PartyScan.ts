@@ -4,14 +4,16 @@ import * as Effect from "effect/Effect";
 import * as M from "effect/MutableHashMap";
 import * as H from "effect/MutableHashSet";
 import * as O from "effect/Option";
+import * as R from "effect/Record";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import { queueFaces } from "./PartyFaces.js";
-import { loadPartySourceIndex, matchPartySourceTasks, partySourceInventory } from "./PartySources.driver.js";
+import { findFile } from "./PartyMedia.js";
+import { matchPartySourceTasks, partySourceInventory, recentPartySourceIndex } from "./PartySources.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { PartyFailure, Portrait } from "../../../shared/Parties.model.js";
-import type { SourceIssue, SourceProfile } from "../../../shared/PartySources.model.js";
-import type { FoundGap, ObservationInput, Shortage } from "./PartyEvidence.js";
+import type { SourceIssue, SourcePost, SourceProfile } from "../../../shared/PartySources.model.js";
+import type { CheckedLocation, FoundGap, ObservationInput, Shortage } from "./PartyEvidence.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { PartyServices } from "./PartyServices.js";
 import type { Publication } from "./PartySocial.js";
@@ -77,6 +79,25 @@ export const isCurrentCompletion = ({
   readonly created: number;
   readonly completed: number;
 }) => task?.status === "completed" && task.createdAt === created && task.enteredStatusAt === completed;
+const encodeState = S.encodeOption(S.fromJsonString(S.Unknown));
+/**
+ * Everything that a scan reads of a completed task. Two reports with the same text need only one scan.
+ *
+ * **Example** (Compare two reports of one task)
+ *
+ * ```ts
+ * import { completionState } from "./PartyScan.js"
+ * import type { Task } from "@vidbee/task-queue/Task.model"
+ * import * as Equal from "effect/Equal"
+ * export const same = ([first, second]: readonly [Task, Task]) =>
+ *   Equal.equals(completionState(first), completionState(second))
+ * ```
+ *
+ * @category getters
+ * @since 0.0.0
+ */
+export const completionState = ({ createdAt, enteredStatusAt, input, output }: Readonly<Task>) =>
+  encodeState([createdAt, enteredStatusAt, input, output]);
 const locator = (profile: SourceProfile) => `${profile.site}\0${profile.account}`;
 const pause = Effect.sleep(1);
 
@@ -101,24 +122,40 @@ const reconcilePending = Effect.fnUntraced(function* (services: PartyServices, q
   }
 });
 
+const ActiveFaces = S.Struct({ since: S.Int });
 const PendingMark = S.Struct({ unreadable: S.Int });
 const PendingFile = S.Struct({ id: S.Int, path: S.String, stamp: S.String });
+// What a scan saw at a path: the stamp of the file, or why it has none. Kept as text, because a library has many files.
+type Look = string;
+// A file can go away while downloads are compared. After this time the check looks again instead of using what it saw.
+const lookMillis = 5000;
+// The library already says what this scan saw, so there is nothing to look up or save again.
+const isRecorded = (row: CheckedLocation, look: Look) => {
+  if (look === "unavailable") return row.probe === "unavailable";
+  if (row.probe !== null) return false;
+  return look === "missing" ? row.available === 0 : row.available === 1 && row.stamp === look;
+};
 // Follow new drive numbers before completed downloads are compared with saved versions.
 // Otherwise a restart would make every unchanged file look like different bytes.
+// Returns what it saw at the paths of known files, so that the check after the comparison need not look again.
 const renumberDrives = Effect.fnUntraced(function* ({ services, files }: ScanInputs) {
   const { db, evidence } = services;
-  const follow = Effect.fnUntraced(function* (rows: ReadonlyArray<{ readonly path: string; readonly stamp: string }>) {
-    const seen = yield* Effect.forEach(
-      rows,
-      ({ path, stamp }) => Effect.map(files.inspect(path), (found) => ({ path, stamp, found })),
-      { concurrency: 4 }
-    );
-    yield* evidence.renumber(seen);
-  });
+  const looks = M.empty<string, Look>();
+  const until = (yield* Clock.currentTimeMillis) + lookMillis;
   let after = "";
   while (true) {
     const rows = yield* evidence.liveBatch(after);
-    yield* follow(rows);
+    const usable = (yield* Clock.currentTimeMillis) < until;
+    const seen = yield* Effect.forEach(
+      rows,
+      ({ id, path, stamp }) =>
+        Effect.map(findFile({ files, path, stamp }), (look) => {
+          if (usable) M.set(looks, id, look.state === "present" ? look.stamp : look.state);
+          return { path, stamp, found: look.state === "present" ? look.stamp : null };
+        }),
+      { concurrency: 4 }
+    );
+    yield* evidence.renumber(seen);
     if (rows.length < 48) break;
     after = rows[rows.length - 1]?.id ?? after;
     yield* pause;
@@ -130,11 +167,17 @@ const renumberDrives = Effect.fnUntraced(function* ({ services, files }: ScanInp
       "SELECT rowid id,path,stamp FROM pending_member WHERE stamp IS NOT NULL AND rowid>? ORDER BY rowid LIMIT 48",
       last
     );
-    yield* follow(rows);
+    const seen = yield* Effect.forEach(
+      rows,
+      ({ path, stamp }) => Effect.map(files.inspect(path), (found) => ({ path, stamp, found })),
+      { concurrency: 4 }
+    );
+    yield* evidence.renumber(seen);
     if (rows.length < 48) break;
     last = rows[rows.length - 1]?.id ?? last;
     yield* pause;
   }
+  return { looks, until };
 });
 
 type TaskGap = {
@@ -182,13 +225,23 @@ const resolveTasks = Effect.fnUntraced(function* ({ services }: ScanInputs, find
   for (const taskId of open) if (!H.has(attributed, taskId)) H.add(nameless, taskId);
 });
 
-const refreshLocations = Effect.fnUntraced(function* ({ services }: ScanInputs, findings: Findings) {
+const refreshLocations = Effect.fnUntraced(function* (
+  { services }: ScanInputs,
+  findings: Findings,
+  { looks, until }: Effect.Success<ReturnType<typeof renumberDrives>>
+) {
   const { evidence, media } = services;
   let after = "";
   while (true) {
     const rows = yield* evidence.liveBatch(after);
+    if ((yield* Clock.currentTimeMillis) >= until) M.clear(looks);
     for (const row of rows) {
       after = row.id;
+      const look = O.getOrUndefined(M.get(looks, row.id));
+      if (look !== undefined && isRecorded(row, look)) {
+        if (look === "unavailable") findings.transient = true;
+        continue;
+      }
       const result = yield* Effect.result(media.reconcile(row));
       if (Result.isFailure(result)) findings.transient = true;
     }
@@ -361,10 +414,7 @@ const matchCompleted = Effect.fnUntraced(function* (
       yield* pause;
     }
     // Standalone downloads may have no account observations or party links.
-    const active = yield* db.first(
-      S.Struct({ since: S.Int }),
-      "SELECT since FROM face_settings WHERE enabled=1 AND paused=0"
-    );
+    const active = yield* db.first(ActiveFaces, "SELECT since FROM face_settings WHERE enabled=1 AND paused=0");
     if (active !== undefined)
       for (const task of page.tasks) {
         if (task.status !== "completed" || task.enteredStatusAt < active.since) continue;
@@ -444,7 +494,7 @@ const savePictures = Effect.fnUntraced(function* ({ picture, services }: ScanInp
  * @since 0.0.0
  */
 export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
-  const { services, userData, queue } = input;
+  const { files, services, userData, queue } = input;
   const { evidence, media } = services;
   if (queue !== undefined) {
     yield* reconcilePending(services, queue);
@@ -452,23 +502,32 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
     yield* services.links.settle({ get: queue.get, thorough: true });
   }
   const knownProfiles = yield* evidence.known;
-  const index = yield* loadPartySourceIndex({ userData, knownProfiles });
+  const index = yield* recentPartySourceIndex({ userData, inspect: files.inspect, knownProfiles });
   const inventory = partySourceInventory({ index });
-  for (const batch of A.chunksOf(inventory.profiles, 32)) {
+  // Compare first. Almost every scan finds the same maps, and one import statement per post takes seconds.
+  const current = yield* evidence.known;
+  const live = H.fromIterable(A.map(current, locator));
+  const unknown = A.filter(inventory.profiles, (profile) => !H.has(live, locator(profile)));
+  for (const batch of A.chunksOf(unknown, 32)) {
     yield* evidence.importInventory(batch, []);
     yield* pause;
   }
-  for (const batch of A.chunksOf(inventory.posts, 32)) {
+  const changed = A.empty<SourcePost>();
+  for (const posts of R.values(A.groupBy(inventory.posts, ({ profile }) => locator(profile)))) {
+    for (const post of yield* evidence.changedPosts(posts[0].profile, posts)) changed.push(post);
+    yield* pause;
+  }
+  for (const batch of A.chunksOf(changed, 32)) {
     yield* evidence.importInventory([], batch);
     yield* pause;
   }
   yield* savePictures(input, index);
-  yield* renumberDrives(input);
+  const seen = yield* renumberDrives(input);
   const findings = makeFindings();
   findings.inventory(index.issues);
   if (queue === undefined) findings.interrupted = true;
   else yield* matchCompleted(input, queue, index, findings);
-  yield* refreshLocations(input, findings);
+  yield* refreshLocations(input, findings, seen);
   yield* resolveTasks(input, findings);
   const open = H.fromIterable(
     A.filterMap(index.issues, ({ account }) =>
@@ -506,4 +565,8 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   }
   if (unverified) yield* evidence.refresh(refreshedAt, true);
   yield* queueFaces(services.db);
+  // The caller can skip a repeated report only for a task whose files were all found by a scan that read everything.
+  const wanting = H.fromIterable(findings.nameless);
+  for (const { cause, reference } of findings.gaps) if (cause === "files") H.add(wanting, reference);
+  return { whole: !(findings.transient || findings.interrupted || unverified), wanting };
 });

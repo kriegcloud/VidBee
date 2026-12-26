@@ -1,11 +1,35 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, renameSync, statSync, unlinkSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  utimesSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { backgroundChildSpawnOptions, lowerChildPriority } from '@vidbee/task-queue-legacy/process'
 import { isNativelyPlayableAudio } from '../../shared/utils/native-playable'
+import {
+  canPlayOriginal,
+  firstCodecs,
+  holdsWholeSegment,
+  isMatroska,
+  makePreviewCache,
+  namesCues,
+  type PlayableFacts,
+  parsePlayableFacts,
+  playableProbeArgs
+} from './PlayableMedia.model'
 
 const execFileAsync = promisify(execFile)
 
@@ -16,8 +40,9 @@ const WEBM_AUDIO_CODECS = new Set(['opus', 'vorbis'])
 const COPY_CONTAINERS = new Set(['.m4a', '.mp3', '.mp4', '.webm'])
 const IMAGE_VIDEO_CODECS = new Set(['bmp', 'gif', 'jpeg', 'jpg', 'mjpeg', 'png', 'webp'])
 const WINDOWS_UNSAFE_VIDEO_CODECS = new Set(['av1', 'h265', 'hevc'])
-const PREVIEW_CACHE_VERSION = 'preview-v4'
+const PREVIEW_CACHE_VERSION = 'preview-v5'
 const STDERR_CAP_BYTES = 64 * 1024
+const MATROSKA_HEAD_BYTES = 64 * 1024
 
 export interface MediaCodecProbe {
   audio: string | null
@@ -46,6 +71,20 @@ const inflightPrepares = new Map<
   string,
   Promise<{ mode: PlayablePrepareMode; playablePath: string }>
 >()
+
+const previewCache = makePreviewCache({
+  basename: (filePath) => path.basename(filePath),
+  isAbsolute: (filePath) => path.isAbsolute(filePath),
+  join: (directory, name) => path.join(directory, name),
+  lstat: (filePath) => lstatSync(filePath),
+  now: () => Date.now(),
+  readDirectory: (directory) => readdirSync(directory),
+  unlink: (filePath) => unlinkSync(filePath),
+  utimes: (filePath, atime, mtime) => utimesSync(filePath, atime, mtime)
+})
+
+/** Delete the converted copies unplayed for the longest time once the folder is over its limit. */
+export const trimPreviewCache = (cacheDir: string): void => previewCache.trim(cacheDir)
 
 export interface PlayablePreparePlan {
   audio?: PlayableAudioCodec
@@ -181,8 +220,9 @@ export const probeMediaCodecs = async (
 /**
  * Decide whether the file can play in Chromium as-is, remux, or must be transcoded.
  *
- * Chromium cannot open MKV. Compatible streams are remuxed (or audio-only
- * re-encoded) into MP4/WebM; everything else is transcoded to H.264/AAC. The
+ * This plans the copy; canPlayOriginal clears MKV and MOV files that need none.
+ * Compatible streams are remuxed (or audio-only re-encoded) into MP4/WebM;
+ * everything else is transcoded to H.264/AAC. The
  * platform parameter keeps platform-specific decoder decisions testable.
  */
 export const planPlayableMedia = (
@@ -313,8 +353,9 @@ const argsForPlan = (inputPath: string, plan: PlayablePreparePlan): string[] =>
 /**
  * Remux into MP4 through MPEG-TS.
  *
- * The bundled ffmpeg segfaults on a direct Matroska-to-MP4 stream copy
- * (Lavf 62). MPEG-TS accepts the same copy and MP4 can then copy from TS.
+ * Used only after the direct copy failed: some ffmpeg builds segfault on a
+ * direct Matroska-to-MP4 stream copy (Lavf 62). MPEG-TS carries no AV1 and no
+ * rotation, so its result is checked too.
  */
 const remuxToMp4ViaMpegTs = async (
   ffmpegPath: string,
@@ -345,29 +386,64 @@ const remuxToMp4ViaMpegTs = async (
 }
 
 /**
+ * Throw when a copy is empty or lacks the picture or sound of its source.
+ *
+ * ffmpeg exits with 0 even when the container dropped a stream.
+ */
+const assertCompleteCopy = async (
+  ffmpegPath: string,
+  partPath: string,
+  source: MediaCodecProbe
+): Promise<void> => {
+  if (!isUsableCache(partPath)) {
+    throw new Error('ffmpeg produced an empty preview file')
+  }
+  const copy = await probeMediaCodecs(resolveFfprobePath(ffmpegPath), partPath)
+  if ((source.video && !copy.video) || (source.audio && !copy.audio)) {
+    throw new Error('ffmpeg produced an incomplete preview file')
+  }
+}
+
+/**
  * Write a preview to a staging file, then rename it into place.
  */
 const convertWithPlan = async (
   ffmpegPath: string,
   inputPath: string,
-  plan: PlayablePreparePlan
+  plan: PlayablePreparePlan,
+  source: MediaCodecProbe
 ): Promise<void> => {
   const partPath = stagingOutputPath(plan.outputPath)
   const partPlan = { ...plan, outputPath: partPath }
   removeCache(partPath)
+  previewCache.making(plan.outputPath)
   try {
-    if (plan.mode === 'remux' && plan.container === 'mp4') {
-      await remuxToMp4ViaMpegTs(ffmpegPath, inputPath, partPlan)
-    } else {
+    if (plan.mode === 'transcode') {
       await runFfmpeg(ffmpegPath, argsForPlan(inputPath, partPlan))
-    }
-    if (!isUsableCache(partPath)) {
-      throw new Error('ffmpeg produced an empty preview file')
+      if (!isUsableCache(partPath)) {
+        throw new Error('ffmpeg produced an empty preview file')
+      }
+    } else {
+      try {
+        await runFfmpeg(ffmpegPath, argsForPlan(inputPath, partPlan))
+        await assertCompleteCopy(ffmpegPath, partPath, source)
+      } catch (error) {
+        if (plan.container !== 'mp4') {
+          throw error
+        }
+        removeCache(partPath)
+        await remuxToMp4ViaMpegTs(ffmpegPath, inputPath, partPlan)
+        await assertCompleteCopy(ffmpegPath, partPath, source)
+      }
     }
     renameSync(partPath, plan.outputPath)
+    previewCache.played(plan.outputPath)
+    previewCache.trim(path.dirname(plan.outputPath))
   } catch (error) {
     removeCache(partPath)
     throw error
+  } finally {
+    previewCache.finished(plan.outputPath)
   }
 }
 
@@ -391,6 +467,27 @@ const prepareKey = (filePath: string): string => {
 }
 
 /**
+ * True when a Matroska file is whole and has the index that makes seeks fast.
+ */
+const hasCues = (filePath: string, facts: PlayableFacts): boolean => {
+  if (!isMatroska(facts)) {
+    return false
+  }
+  try {
+    const file = openSync(filePath, 'r')
+    try {
+      const buffer = Buffer.alloc(MATROSKA_HEAD_BYTES)
+      const head = buffer.subarray(0, readSync(file, buffer, 0, buffer.length, 0))
+      return namesCues(head) && holdsWholeSegment({ fileBytes: fstatSync(file).size, head })
+    } finally {
+      closeSync(file)
+    }
+  } catch {
+    return false
+  }
+}
+
+/**
  * Remux or transcode once, without sharing in-flight work.
  */
 const preparePlayableMediaOnce = async (
@@ -402,22 +499,28 @@ const preparePlayableMediaOnce = async (
     return { mode: 'original', playablePath: filePath }
   }
   const ffprobePath = resolveFfprobePath(ffmpegPath)
-  const probe = await probeMediaCodecs(ffprobePath, filePath)
+  const { stdout } = await execFileAsync(ffprobePath, playableProbeArgs(filePath))
+  const facts = parsePlayableFacts(stdout)
+  const source = firstCodecs(facts)
   const plan = planPlayableMedia(
     filePath,
-    probe,
+    source,
     playableCachePath(filePath, 'mp4', options?.cacheDir),
     process.platform
   )
-  if (plan.mode === 'original') {
+  if (
+    plan.mode === 'original' ||
+    canPlayOriginal({ facts, hasCues: hasCues(filePath, facts), platform: process.platform })
+  ) {
     return { mode: 'original', playablePath: filePath }
   }
   if (isUsableCache(plan.outputPath)) {
+    previewCache.played(plan.outputPath)
     return { mode: plan.mode, playablePath: plan.outputPath }
   }
   mkdirSync(path.dirname(plan.outputPath), { recursive: true })
   try {
-    await convertWithPlan(ffmpegPath, filePath, plan)
+    await convertWithPlan(ffmpegPath, filePath, plan, source)
     if (!isUsableCache(plan.outputPath)) {
       throw new Error('ffmpeg produced an empty preview file')
     }
@@ -429,11 +532,12 @@ const preparePlayableMediaOnce = async (
     }
     const fallback = transcodeFallbackPlan(playableCachePath(filePath, 'mp4', options?.cacheDir))
     if (isUsableCache(fallback.outputPath)) {
+      previewCache.played(fallback.outputPath)
       return { mode: 'transcode', playablePath: fallback.outputPath }
     }
     mkdirSync(path.dirname(fallback.outputPath), { recursive: true })
     try {
-      await convertWithPlan(ffmpegPath, filePath, fallback)
+      await convertWithPlan(ffmpegPath, filePath, fallback, source)
       if (!isUsableCache(fallback.outputPath)) {
         throw new Error('ffmpeg produced an empty preview file')
       }
@@ -454,14 +558,19 @@ export const preparePlayableMedia = async (
   options?: PreparePlayableMediaOptions
 ): Promise<{ mode: PlayablePrepareMode; playablePath: string }> => {
   const key = prepareKey(filePath)
+  const request = previewCache.request()
   const existing = inflightPrepares.get(key)
   if (existing) {
-    return existing
+    const prepared = await existing
+    previewCache.attached(request, prepared.playablePath)
+    return prepared
   }
   const work = preparePlayableMediaOnce(ffmpegPath, filePath, options)
   inflightPrepares.set(key, work)
   try {
-    return await work
+    const prepared = await work
+    previewCache.attached(request, prepared.playablePath)
+    return prepared
   } finally {
     if (inflightPrepares.get(key) === work) {
       inflightPrepares.delete(key)

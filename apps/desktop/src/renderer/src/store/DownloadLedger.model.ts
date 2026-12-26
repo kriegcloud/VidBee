@@ -2,6 +2,7 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import { dual } from "effect/Function";
 import * as MutableHashMap from "effect/MutableHashMap";
+import * as MutableHashSet from "effect/MutableHashSet";
 import * as O from "effect/Option";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
@@ -423,15 +424,11 @@ const sameChangedFields = (existing: DownloadSnapshot, changes: DownloadSnapshot
   return true;
 };
 
-const forget = (order: readonly string[], key: string): string[] => {
-  if (!order.includes(key)) return [...order];
+const forget = (order: readonly string[], keys: MutableHashSet.MutableHashSet<string>): string[] => {
   const next: string[] = [];
-  for (const item of order) if (item !== key) next.push(item);
+  for (const item of order) if (!MutableHashSet.has(keys, item)) next.push(item);
   return next;
 };
-
-const remember = (order: readonly string[], key: string): string[] =>
-  order.includes(key) ? [...order] : [...order, key];
 
 /**
  * Owns the one structural map and the one live-patch map. Row order is an explicit array because hash iteration is not insertion order.
@@ -452,9 +449,9 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
   const keepIndeterminate = policy.keepIndeterminate === true;
   const retainRemoved = policy.retainRemoved === true;
   const records = MutableHashMap.empty<string, DownloadSnapshot>();
-  let recordOrder: readonly string[] = [];
+  let recordOrder: string[] = [];
   const live = MutableHashMap.empty<string, DownloadLivePatch>();
-  let liveOrder: readonly string[] = [];
+  let liveOrder: string[] = [];
   let recordsGeneration = 0;
   let liveGeneration = 0;
 
@@ -469,12 +466,17 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
   const putRecord = (key: string, value: DownloadSnapshot) => {
     const existed = MutableHashMap.has(records, key);
     MutableHashMap.set(records, key, value);
-    if (!existed) recordOrder = remember(recordOrder, key);
+    if (!existed) recordOrder.push(key);
   };
-  const deleteRecord = (key: string) => {
-    if (!MutableHashMap.has(records, key)) return;
-    MutableHashMap.remove(records, key);
-    recordOrder = forget(recordOrder, key);
+  // One pass over the order for all keys, so clearing a long history stays linear.
+  const deleteRecords = (keys: Iterable<string>) => {
+    const removed = MutableHashSet.empty<string>();
+    for (const key of keys) {
+      if (!MutableHashMap.has(records, key)) continue;
+      MutableHashMap.remove(records, key);
+      MutableHashSet.add(removed, key);
+    }
+    if (MutableHashSet.size(removed) > 0) recordOrder = forget(recordOrder, removed);
   };
   const touchRecords = () => {
     recordsGeneration += 1;
@@ -482,19 +484,20 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
   const putLive = (id: string, patch: DownloadLivePatch) => {
     const existed = MutableHashMap.has(live, id);
     MutableHashMap.set(live, id, patch);
-    if (!existed) liveOrder = remember(liveOrder, id);
+    if (!existed) liveOrder.push(id);
     liveGeneration += 1;
   };
   const dropLive = (ids: Iterable<string>): boolean => {
-    let changed = false;
+    const removed = MutableHashSet.empty<string>();
     for (const id of ids) {
       if (!MutableHashMap.has(live, id)) continue;
       MutableHashMap.remove(live, id);
-      liveOrder = forget(liveOrder, id);
-      changed = true;
+      MutableHashSet.add(removed, id);
     }
-    if (changed) liveGeneration += 1;
-    return changed;
+    if (MutableHashSet.size(removed) === 0) return false;
+    liveOrder = forget(liveOrder, removed);
+    liveGeneration += 1;
+    return true;
   };
   const entriesOf = <Value>(
     order: readonly string[],
@@ -510,7 +513,7 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
 
   const addDownload = (item: DownloadSnapshot): LedgerWrite => {
     const id = taskId(item);
-    deleteRecord(recordKey("history", id));
+    deleteRecords([recordKey("history", id)]);
     putRecord(recordKey("active", id), toActiveRecord(item));
     touchRecords();
     return writeOf(true, false);
@@ -540,19 +543,25 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
   };
 
   const removeDownload = (id: string): LedgerWrite => {
-    if (!retainRemoved) deleteRecord(recordKey("active", id));
+    const key = recordKey("active", id);
+    if (!retainRemoved) {
+      if (readRecord(key) === undefined) return writeOf(false, dropLive([id]));
+      deleteRecords([key]);
+    }
     touchRecords();
     return writeOf(true, dropLive([id]));
   };
 
   const clearCompleted = (): LedgerWrite => {
     const removed: string[] = [];
+    const keys: string[] = [];
     for (const [key, item] of entriesOf(recordOrder, readRecord)) {
       if (item.entryType === "active" && item.status === "completed") {
-        if (!retainRemoved) deleteRecord(key);
+        keys.push(key);
         removed.push(taskId(item));
       }
     }
+    if (!retainRemoved) deleteRecords(keys);
     touchRecords();
     return writeOf(true, dropLive(removed));
   };
@@ -569,7 +578,7 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
     if (!keepsActive && existingHistory !== undefined && sameShallowRecord(existingHistory, nextRecord)) {
       return writeOf(false, false);
     }
-    if (keepsActive) deleteRecord(activeKey);
+    if (keepsActive) deleteRecords([activeKey]);
     putRecord(historyKey, nextRecord);
     touchRecords();
     return writeOf(true, isFinalStatus(item.status) ? dropLive([id]) : false);
@@ -577,25 +586,29 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
 
   const replaceHistory = (items: ReadonlyArray<DownloadSnapshot>): LedgerWrite => {
     const clearIds: string[] = [];
-    let changed = false;
+    const historyKeys: string[] = [];
+    const finished = MutableHashSet.empty<string>();
     for (const [key, item] of entriesOf(recordOrder, readRecord)) {
       if (item.entryType !== "history") continue;
-      deleteRecord(key);
+      historyKeys.push(key);
       clearIds.push(taskId(item));
-      changed = true;
     }
+    deleteRecords(historyKeys);
+    let changed = historyKeys.length > 0;
     for (const item of items) {
       const id = taskId(item);
       const activeKey = recordKey("active", id);
       if (readRecord(activeKey) !== undefined) {
         if (!isFinalStatus(item.status)) continue;
-        deleteRecord(activeKey);
+        MutableHashMap.remove(records, activeKey);
+        MutableHashSet.add(finished, activeKey);
         clearIds.push(id);
       } else if (isFinalStatus(item.status)) clearIds.push(id);
       putRecord(recordKey("history", id), toHistoryRecord(item));
       changed = true;
     }
     if (!changed) return writeOf(false, false);
+    if (MutableHashSet.size(finished) > 0) recordOrder = forget(recordOrder, finished);
     touchRecords();
     return writeOf(true, dropLive(clearIds));
   };
@@ -603,7 +616,9 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
   const removeHistory = (ids: string[]): LedgerWrite => {
     if (ids.length === 0) return writeOf(false, false);
     if (!retainRemoved) {
-      for (const id of ids) deleteRecord(recordKey("history", id));
+      const keys: string[] = [];
+      for (const id of ids) keys.push(recordKey("history", id));
+      deleteRecords(keys);
     }
     touchRecords();
     return writeOf(true, dropLive(ids), ids);
@@ -620,11 +635,13 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
 
   const clearHistory = (): LedgerWrite => {
     const removed: string[] = [];
+    const keys: string[] = [];
     for (const [key, item] of entriesOf(recordOrder, readRecord)) {
       if (item.entryType !== "history") continue;
-      if (!retainRemoved) deleteRecord(key);
+      keys.push(key);
       removed.push(taskId(item));
     }
+    if (!retainRemoved) deleteRecords(keys);
     touchRecords();
     return writeOf(true, dropLive(removed));
   };

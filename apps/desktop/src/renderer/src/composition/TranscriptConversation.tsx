@@ -60,7 +60,6 @@ function isPromptTabViewed(
 export const useTranscriptConversation: TranscriptSidePanelPorts['useConversation'] = (
   {
     collapsed,
-    currentTimeMs,
     downloadId,
     failed = false,
     noSpeech,
@@ -78,6 +77,7 @@ export const useTranscriptConversation: TranscriptSidePanelPorts['useConversatio
     sourceByline,
     sourceTitle,
     sourceUrl,
+    time,
     transcriptLanguage,
     transcriptOrigin,
     hasStoredTranscript = false
@@ -537,7 +537,6 @@ export const useTranscriptConversation: TranscriptSidePanelPorts['useConversatio
   )
   const active = activePrompt && (
     <TranscriptPromptPane
-      currentTimeMs={currentTimeMs}
       downloadId={downloadId}
       hasProvider={hasProvider}
       hasStoredTranscript={hasStoredTranscript}
@@ -553,6 +552,7 @@ export const useTranscriptConversation: TranscriptSidePanelPorts['useConversatio
       sourceTitle={sourceTitle}
       sourceUrl={sourceUrl}
       threadId={threadId}
+      time={time}
       transcriptLanguage={transcriptLanguage}
       transcriptOrigin={transcriptOrigin}
       transcriptRunning={canWaitForTranscript}

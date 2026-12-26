@@ -305,7 +305,7 @@ baMutations.push(
     'A/observations-exceptional-and-negative',
     'apps/desktop/src/renderer/src/transport/RpcObservation.model.ts',
     'if (P.isNumber(value)) return { t: "n", v: numericToken(value) };',
-    'if (P.isNumber(value)) {if (!Number.isFinite(value)) return yield* failure("UnsupportedObservation");return {t:"n",v:numericToken(value)}}',
+    'if (P.isNumber(value)) {if (!Number.isFinite(value)) return refuse("UnsupportedObservation");return {t:"n",v:numericToken(value)}}',
     'reject non-finite metadata'
   )
 )

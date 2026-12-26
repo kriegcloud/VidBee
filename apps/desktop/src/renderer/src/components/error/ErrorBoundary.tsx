@@ -2,6 +2,7 @@ import { logger } from '@renderer/lib/logger'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { foundationClients } from '../../lib/foundation'
 import { type ErrorInfo as ErrorInfoType, ErrorPage } from './ErrorPage'
+import { reportRendererError } from './report-renderer-error'
 
 interface Props {
   children: ReactNode
@@ -90,30 +91,11 @@ export class ErrorBoundary extends Component<Props, State> {
       this.props.onError(error, errorInfo)
     }
 
-    // Send error to main process if available
-    if (window?.api) {
-      try {
-        window.api.send('error:renderer', {
-          error: {
-            name: error.name,
-            message: error.message,
-            stack: error.stack
-          },
-          errorInfo: {
-            componentStack: errorInfo.componentStack
-          },
-          timestamp: Date.now(),
-          context: {
-            url: window.location.href,
-            userAgent: navigator.userAgent,
-            platform: navigator.platform,
-            version: appVersion
-          }
-        })
-      } catch (err) {
-        logger.error('Failed to send error to main process:', err)
-      }
-    }
+    reportRendererError({
+      componentStack: errorInfo.componentStack,
+      error,
+      version: appVersion
+    })
   }
 
   handleReload = (): void => {
@@ -139,11 +121,13 @@ export class ErrorBoundary extends Component<Props, State> {
         return this.props.fallback(this.state.errorInfo)
       }
       return (
-        <ErrorPage
-          errorInfo={this.state.errorInfo}
-          onGoHome={this.handleGoHome}
-          onReload={this.handleReload}
-        />
+        <div className="h-screen">
+          <ErrorPage
+            errorInfo={this.state.errorInfo}
+            onGoHome={this.handleGoHome}
+            onReload={this.handleReload}
+          />
+        </div>
       )
     }
 

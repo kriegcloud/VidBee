@@ -213,6 +213,7 @@ describe("hasOpenNotice", () => {
 
 describe("noticeCopy", () => {
   const words: { readonly [key: string]: string } = {
+    "download.errorGuidance.processing": "Try another format.",
     "downloadNotice.different": "Different reasons",
     "downloadNotice.paused": "Paused: {{reason}}",
     "downloadNotice.reason.browser-check": "{{site}} wants a check",
@@ -249,6 +250,29 @@ describe("noticeCopy", () => {
     ]);
   });
 
+  it("says what to do about a failure that the row explains too", () => {
+    const broken = "ERROR: Postprocessing: Error opening input files: Invalid data found when processing input";
+    const processing = { detail: "Try another format.", title: "2 failed" };
+    expect(copies([failed(broken, 1), failed(broken, 2)])).toEqual([processing]);
+    // The text alone says nothing here. The queue knows the category.
+    const byCategory = { errorCategory: "ffmpeg" };
+    expect(copies([strange("wheel", 1), failed("ERROR: The wheel is broken", 2, byCategory)])).toEqual([processing]);
+  });
+
+  it("starts the title with a capital in a language that puts a word before the number", () => {
+    const notice = {
+      cause: { key: "other", kind: "other" as const },
+      detail: "",
+      entries: [],
+      failed: 2,
+      latest: 0,
+      paused: 0,
+      url: "",
+    };
+    const { title } = noticeCopy({ browser: "Chrome", notice, site: "VSCO", t: () => "с ошибкой: 2" });
+    expect(title).toBe("С ошибкой: 2");
+  });
+
   it("points to the list when there are several unknown reasons", () => {
     expect(copies([strange("wheel", 1), strange("door", 2)])).toEqual([
       { detail: "2 failed. See each.", title: "Different reasons" },
@@ -258,7 +282,7 @@ describe("noticeCopy", () => {
 
 describe("the hint on a failed row", () => {
   it("explains the browser check of a site", () => {
-    expect(getDownloadErrorGuidance(CHECK)).toContain("Open it in your browser");
-    expect(getDownloadErrorGuidance("HTTP Error 403: Forbidden")).not.toContain("Open it in your browser");
+    expect(getDownloadErrorGuidance(CHECK)).toBe("download.errorGuidance.browserCheck");
+    expect(getDownloadErrorGuidance("HTTP Error 403: Forbidden")).not.toBe("download.errorGuidance.browserCheck");
   });
 });

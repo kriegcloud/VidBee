@@ -27,6 +27,10 @@ import {
   curationSource,
   previewCuration
 } from '../../src/main/lib/parties/PartyCuration.js'
+import {
+  CurationReview,
+  PartyCurationSource
+} from '../../src/main/lib/parties/PartyCuration.service.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
 import { makePartyHost } from '../../src/main/lib/parties/PartyHost.entry.js'
 import { PartyFailure } from '../../src/shared/Parties.model.js'
@@ -629,4 +633,248 @@ it.effect(
         }
       }
     })
+)
+
+// A repeatable source of varied input.
+const randomNumbers = (seed) => {
+  let state = seed
+  return (limit) => {
+    state = (state * 48_271) % 2_147_483_647
+    return state % limit
+  }
+}
+
+it.effect('reads the origins of a page in the same order without a scan of all files', () =>
+  Effect.gen(function* () {
+    const { db, files } = yield* fixture()
+    const next = randomNumbers(7)
+    const name = (prefix, n) => `${prefix}-${sha(`${prefix}${n}`).slice(0, 8)}`
+    yield* db.write(
+      Effect.gen(function* () {
+        for (let n = 0; n < 40; n++) {
+          yield* db.exec(
+            "INSERT INTO social_post(id,site,post,page,caption,hashtags) VALUES(?,'test',?,'','','[]')",
+            name('post', n),
+            `native-${n}`
+          )
+        }
+        for (let n = 0; n < 400; n++) {
+          const item = name('item', n)
+          yield* db.exec("INSERT INTO content(id,sha,kind) VALUES(?,?,'image')", item, sha(item))
+          if (next(3)) {
+            yield* db.exec("INSERT INTO appearance VALUES('P',?,'appears')", item)
+          }
+          for (let c = 0; c <= next(3); c++) {
+            const file = name('file', `${n}/${c}`)
+            yield* db.exec(
+              'INSERT INTO occurrence(id,item_id,path,stamp,saved,available) VALUES(?,?,?,?,1,?)',
+              file,
+              item,
+              file,
+              '1:1:1:1:1',
+              next(5) ? 1 : 0
+            )
+            for (let m = 0; m < next(4); m++) {
+              yield* db.exec(
+                "INSERT INTO social_member VALUES(?,?,?,?,1,'none')",
+                name('source', `m${n}/${c}/${m}`),
+                name('post', next(40)),
+                file,
+                String(m)
+              )
+            }
+            for (let o = 0; o < next(3); o++) {
+              yield* db.exec(
+                "INSERT INTO observation VALUES(?,?,?,?,'post',?,'1','task','publisher','supported',?)",
+                name('source', `o${n}/${c}/${o}`),
+                file,
+                'A',
+                'A',
+                String(o),
+                1 + next(3)
+              )
+            }
+          }
+        }
+      })
+    )
+    const reads = []
+    const watched = {
+      ...db,
+      rows: (schema, text, ...args) =>
+        db.rows(schema, text, ...args).pipe(
+          Effect.tap((rows) =>
+            Effect.sync(() => {
+              if (text.includes('UNION ALL')) {
+                reads.push({ schema, text, args, rows })
+              }
+            })
+          )
+        )
+    }
+    const source = yield* PartyCurationSource.pipe(
+      Effect.provide(curationSource({ db: watched, files }))
+    )
+    yield* source.snapshot('P')
+    yield* source.snapshot('P', 'A')
+    expect(reads.length).toBeGreaterThan(5)
+    expect(reads.flatMap(({ rows }) => rows).length).toBeGreaterThan(300)
+    for (const { schema, text, args, rows } of reads) {
+      const before = text.replaceAll('CROSS JOIN', 'JOIN')
+      expect(before).not.toBe(text)
+      expect(rows).toEqual(yield* db.rows(schema, before, ...args))
+      const plan = yield* db.rows(
+        S.Struct({ detail: S.String }),
+        `EXPLAIN QUERY PLAN ${text}`,
+        ...args
+      )
+      expect(plan.filter(({ detail }) => /^SCAN (?!p\b|page\b|a\b)/.test(detail))).toEqual([])
+      expect(plan.some(({ detail }) => detail.startsWith('SEARCH o USING'))).toBe(true)
+    }
+  })
+)
+
+it('groups varied images as a comparison of every rendition does', () => {
+  const next = randomNumbers(11)
+  const measure = (base) => {
+    const flipped = new Set(Array.from({ length: next(6) }, () => next(64)))
+    // Equal bases give pictures that differ in a few bits only.
+    const bits = randomNumbers(base + 1)
+    const hash = Array.from({ length: 64 }, () => String(bits(2)))
+      .map((bit, i) => (flipped.has(i) ? String(1 - bit) : bit))
+      .join('')
+    const light = 80 + base * 9 + next(12)
+    const pixels = { hash, light, width: 1024, height: 1024, detail: 9 }
+    return { ...pixels, sha256: sha(JSON.stringify(pixels)) }
+  }
+  let duplicates = 0
+  let cropped = 0
+  for (let round = 0; round < 60; round++) {
+    const sources = Array.from({ length: 2 + next(25) }, (_, i) => ({
+      itemId: `item-${i}`,
+      sha: sha(`${i}`),
+      groupShot: next(4) === 0,
+      origins: Array.from({ length: next(3) }, () => ({ post: next(3) ? `p${next(40)}` : '' }))
+    }))
+    const reviews = sources
+      .filter(() => next(6))
+      .map(({ itemId }) => {
+        const decision = ['train', 'train', 'review', 'evaluate', 'skip'][next(5)]
+        const original = decision === 'skip' ? null : measure(next(9))
+        // A review without a crop holds an equal copy once it was read from its file.
+        const rendered = original && (next(3) ? { ...original } : measure(next(9)))
+        cropped += original !== null && original.sha256 !== rendered.sha256
+        return {
+          sourceKey: itemId,
+          updated: 1,
+          original,
+          rendered,
+          edit: { ...edit(itemId, decision), session: next(2) ? `S${next(30)}` : '' }
+        }
+      })
+    const draft = {
+      draftVersion: 1,
+      trigger: 'vbx7',
+      use: 'Test only',
+      reviews,
+      confirmation: null,
+      receipts: [],
+      stale: 0
+    }
+    const { dashboard, reserved } = freeze({ partyId, generation: 0, revision: 1, sources }, draft)
+    const found = sources.map(({ itemId }) => reviews.find((r) => r.edit.itemId === itemId))
+    const renditions = found.map((r) => [r?.original, r?.rendered].filter((m) => m != null))
+    const similar = (a, b) =>
+      renditions[a].some((x) => renditions[b].some((y) => M.similarStills(x, y)))
+    const tags = sources.map(({ origins }, i) => [
+      ...origins.filter(({ post }) => post).map(({ post }) => `post/${post}`),
+      ...(found[i]?.edit.session ? [`session/${found[i].edit.session}`] : [])
+    ])
+    const indexes = sources.map((_, i) => i)
+    const linked = (a, b) => similar(a, b) || tags[a].some((tag) => tags[b].includes(tag))
+    const group = [...indexes]
+    for (let changed = true; changed; ) {
+      changed = false
+      for (const a of indexes) {
+        for (const b of indexes) {
+          if (a !== b && group[b] < group[a] && linked(a, b)) {
+            group[a] = group[b]
+            changed = true
+          }
+        }
+      }
+    }
+    const held = indexes.filter((i) => found[i]?.edit.decision === 'evaluate').map((i) => group[i])
+    const duplicate = indexes.map((a) => indexes.find((b) => a !== b && similar(a, b)))
+    duplicates += duplicate.filter((b) => b !== undefined).length
+    const name = (i) => (i === undefined ? null : sources[i].itemId)
+    expect(
+      dashboard.rows.map((row) => ({
+        duplicate: row.duplicate,
+        group: row.group,
+        reserved: row.reserved
+      }))
+    ).toEqual(
+      indexes.map((i) => ({
+        duplicate: name(duplicate[i]),
+        group: name(group[i]),
+        reserved: held.includes(group[i])
+      }))
+    )
+    expect(reserved).toEqual(indexes.filter((i) => held.includes(group[i])).map(name))
+  }
+  expect(duplicates).toBeGreaterThan(50)
+  expect(cropped).toBeGreaterThan(50)
+})
+
+it.effect(
+  'compares the images once for a save and answers as a new read does',
+  () =>
+    Effect.gen(function* () {
+      const { db, root, files, call, save, publish } = yield* fixture()
+      const { layer } = makeCuration(
+        root,
+        async () => 'ffmpeg',
+        async () => undefined
+      )
+      let compared = 0
+      const counted = Layer.effect(
+        CurationReview,
+        Effect.map(CurationReview, (review) => ({
+          ...review,
+          freeze: (...input) => {
+            compared++
+            return review.freeze(...input)
+          }
+        }))
+      ).pipe(Layer.provide(layer))
+      const watched = Layer.mergeAll(layer, curationSource({ db, files }), counted)
+      let state = yield* save(yield* call(resume), edit('A'))
+      state = yield* save(state, edit('C'))
+      state = yield* save(state, edit('F', 'evaluate'))
+      state = yield* publish(state)
+      expect(state.confirmed).toBe(true)
+      const text = (use) =>
+        curate({
+          action: 'save',
+          ...version(state),
+          trigger: 'vbx7',
+          use,
+          edit: null,
+          previewDigest: null
+        }).pipe(Effect.provide(watched))
+      for (const [use, confirmed] of [
+        ['Test only', true],
+        ['Other use', false]
+      ]) {
+        compared = 0
+        const saved = yield* text(use)
+        expect(compared).toBe(1)
+        expect(saved.confirmed).toBe(confirmed)
+        expect(saved.history).toHaveLength(1)
+        state = yield* call(resume)
+        expect(S.decodeUnknownSync(M.Dashboard)(saved)).toEqual(state)
+      }
+    }),
+  30_000
 )

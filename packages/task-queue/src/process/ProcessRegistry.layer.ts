@@ -9,6 +9,10 @@ import { TaskPersistence } from "../TaskPersistence.service.js";
 import { ProcessRegistry } from "./ProcessRegistry.service.js";
 import type { JournalAppendInput } from "../Persist.model.js";
 import type { ProcessHandle, ReconciledProcess } from "./ProcessRegistry.service.js";
+
+/** How often a process that was asked to end is looked at again. */
+const KILL_POLL_MS = 250;
+const RECONCILE_CONCURRENCY = 4;
 export const make = Effect.fnUntraced(function* (killGracePeriodMs = 10000) {
   const persist = yield* TaskPersistence;
   const timing = yield* LegacyTiming;
@@ -29,11 +33,16 @@ export const make = Effect.fnUntraced(function* (killGracePeriodMs = 10000) {
         yield* processes.kill(pid, "SIGTERM");
         onTerm();
         signal = "SIGTERM";
-        yield* timers.sleep(killGracePeriodMs);
-        if (yield* same(pid, pidStartedAt)) {
-          yield* processes.kill(pid, "SIGKILL");
-          signal = "SIGKILL";
-        }
+        // Count the slept time, not the clock: a suspended computer must not use up the grace period.
+        let slept = 0;
+        do {
+          const pause = Math.min(KILL_POLL_MS, killGracePeriodMs - slept);
+          yield* timers.sleep(pause);
+          slept += pause;
+          if (!(yield* same(pid, pidStartedAt))) return;
+        } while (slept < killGracePeriodMs);
+        yield* processes.kill(pid, "SIGKILL");
+        signal = "SIGKILL";
       }).pipe(Effect.ignore);
     }
     return signal;
@@ -88,13 +97,22 @@ export const make = Effect.fnUntraced(function* (killGracePeriodMs = 10000) {
       });
     }),
     reconcile: Effect.gen(function* () {
+      // Read before the query: a process that starts in the meantime stays above the mark.
+      const mark = yield* persist.latestJournalSeq;
       const open = yield* persist.findOpenSpawns;
       const reconciled: ReconciledProcess[] = [];
-      for (const row of open) {
-        let killed = false;
-        const signal = yield* kill(row.pid, row.pidStartedAt, () => {
-          killed = true;
-        });
+      const ended = yield* Effect.forEach(
+        open,
+        Effect.fnUntraced(function* (row) {
+          let killed = false;
+          const signal = yield* kill(row.pid, row.pidStartedAt, () => {
+            killed = true;
+          });
+          return { row, signal, killed };
+        }),
+        { concurrency: RECONCILE_CONCURRENCY }
+      );
+      for (const { row, signal, killed } of ended) {
         yield* append({
           op: "killed",
           taskId: row.taskId,
@@ -106,6 +124,8 @@ export const make = Effect.fnUntraced(function* (killGracePeriodMs = 10000) {
         });
         reconciled.push({ taskId: row.taskId, attemptId: row.attemptId, pid: row.pid, killed });
       }
+      // Only now is every process up to the mark known to have ended. Without a mark the next start compares more rows.
+      yield* persist.markJournalReconciled(mark).pipe(Effect.ignore);
       return reconciled;
     }),
     size: Effect.sync(() => MutableHashMap.size(handles)),

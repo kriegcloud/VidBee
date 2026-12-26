@@ -6,9 +6,11 @@ import { TranscriptSourceSwitch } from "@renderer/components/transcript/Transcri
 import { TranscriptSpeakersPane } from "@renderer/components/transcript/TranscriptSpeakersPane";
 import { segmentAtTime } from "@renderer/lib/transcript-index";
 import {
+  hasNoTranscript,
   isInProgressTranscript,
   needsTranscriptRetry,
   resolveTranscriptWorkspaceView,
+  shouldAutoStartAsr,
   shouldOfferAsrStart,
   transcriptProgressLabelKey,
 } from "@renderer/lib/transcript-library";
@@ -17,9 +19,9 @@ import { speakersFromSegments } from "@renderer/lib/transcript-stream";
 import * as A from "effect/Array";
 import * as O from "effect/Option";
 import { Captions, ChevronLeft, PanelRightClose, PanelRightOpen, RotateCw, Sparkles, UsersRound } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
+import { useDefaultLayout, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { useTranscriptViewport } from "../hooks/use-transcript-viewport";
 import { fileNameFromPath } from "./TranscriptInfo.model";
 import type { ReactNode, RefObject } from "react";
@@ -85,10 +87,29 @@ function TranscriptSplit({
     onlySaveAfterUserInteractions: true,
   });
   const isHorizontal = orientation === "horizontal";
+  const groupRef = useGroupRef();
+  const shownOrientation = useRef(orientation);
+  // Each orientation has its own sizes. A remount would apply them too, but it would also throw
+  // away an open caption edit, the search, the selected tab and the chat.
+  useLayoutEffect(() => {
+    if (shownOrientation.current === orientation) {
+      return;
+    }
+    shownOrientation.current = orientation;
+    if (captionsRef.current?.isCollapsed() !== true) {
+      groupRef.current?.setLayout(
+        defaultLayout ??
+          (isHorizontal
+            ? { "transcript-media": 52, "transcript-captions": 48 }
+            : { "transcript-media": 38, "transcript-captions": 62 })
+      );
+    }
+  }, [captionsRef, defaultLayout, groupRef, isHorizontal, orientation]);
   return (
     <ResizablePanelGroup
       className="min-h-0 flex-1"
       defaultLayout={defaultLayout}
+      groupRef={groupRef}
       onLayoutChanged={onLayoutChanged}
       orientation={orientation}
     >
@@ -226,7 +247,7 @@ function TranscriptHeader({
     <>
       <NoDrag className="inline-flex items-center">
         <Button aria-label={backLabel} className="h-8 w-8" onClick={onBack} size="icon" variant="ghost">
-          <ChevronLeft className="block size-4" />
+          <ChevronLeft className="block size-4 rtl:rotate-180" />
         </Button>
       </NoDrag>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -241,7 +262,9 @@ function TranscriptHeader({
             />
           </NoDrag>
         ) : null}
-        <h1 className="truncate font-semibold text-sm leading-none">{title}</h1>
+        <h1 className="truncate font-semibold text-sm leading-5" dir="auto">
+          {title}
+        </h1>
       </div>
       <NoDrag className="flex shrink-0 items-center gap-1.5">
         {sourceSwitch}
@@ -273,7 +296,11 @@ function TranscriptHeader({
           type="button"
           variant="ghost"
         >
-          {captionsCollapsed ? <PanelRightOpen /> : <PanelRightClose />}
+          {captionsCollapsed ? (
+            <PanelRightOpen className="rtl:rotate-180" />
+          ) : (
+            <PanelRightClose className="rtl:rotate-180" />
+          )}
         </Button>
         {failed ? (
           <Button onClick={onRetry} size="sm">
@@ -323,6 +350,7 @@ export function TranscriptPage({
   useNavigation,
   useDocumentWrites,
   useDownload,
+  useFileMissing,
   useThumbnail,
   useRefresh,
   useActions,
@@ -345,8 +373,17 @@ export function TranscriptPage({
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [speakerCountOpen, setSpeakerCountOpen] = useState(false);
   const [captionsCollapsed, setCaptionsCollapsed] = useState(false);
-  const { session, clock, controls, ensureSession, takeSession, releaseIdle, setPresentation, seedCues } =
-    usePlayback();
+  const {
+    session,
+    duration: playerDuration,
+    time,
+    controls,
+    ensureSession,
+    takeSession,
+    releaseIdle,
+    setPresentation,
+    seedCues,
+  } = usePlayback(downloadId);
   const captionsRef = usePanelRef();
   const syncCaptionsCollapsed = useCallback(() => {
     setCaptionsCollapsed(captionsRef.current?.isCollapsed() ?? false);
@@ -443,14 +480,16 @@ export function TranscriptPage({
     [cachedThumbnail, download, snapshot, t]
   );
   const { filePath: mediaPath, isAudio, subtitle, thumbnail, title } = playbackInput;
+  const mediaMissing = useFileMissing(mediaPath);
   const isSubtitleOnly = download.isSubtitleOnly;
   const onLinkParty = download.canLinkToParty ? linkToParty : undefined;
-  const currentTime = session?.downloadId === downloadId ? clock.currentTime : 0;
-  const duration = session?.downloadId === downloadId ? clock.duration : 0;
-  const durationMs = useMemo(() => resolveMediaDurationMs(duration * 1000, segments), [duration, segments]);
-  const currentTimeMs = Math.round(currentTime * 1000);
-  const currentSegment = useMemo(() => segmentAtTime(segments, currentTimeMs), [currentTimeMs, segments]);
-  useEffect(() => {
+  const duration = session?.downloadId === downloadId ? playerDuration : 0;
+  // The length of the file is known before the player has loaded it. The last line may end long before.
+  const knownDuration = duration > 0 ? duration : (download.duration ?? 0);
+  const durationMs = useMemo(() => resolveMediaDurationMs(knownDuration * 1000, segments), [knownDuration, segments]);
+  // The clock ticks four times a second; this page renders only when the spoken line changes.
+  const currentSegment = useSyncExternalStore(time.subscribe, () => segmentAtTime(segments, time.read()));
+  const ensureOwnSession = useCallback(() => {
     if (isSubtitleOnly) {
       return;
     }
@@ -462,10 +501,23 @@ export function TranscriptPage({
       thumbnail,
       title,
     });
+  }, [downloadId, ensureSession, isAudio, isSubtitleOnly, mediaPath, subtitle, thumbnail, title]);
+  useEffect(ensureOwnSession, [ensureOwnSession]);
+  // Closing the player in the playback bar leaves no session. The page then gets its own clip back.
+  const noSession = session === null;
+  useEffect(() => {
+    if (noSession) {
+      ensureOwnSession();
+    }
+  }, [ensureOwnSession, noSession]);
+  useEffect(() => {
+    if (isSubtitleOnly) {
+      return;
+    }
     return () => {
       releaseIdle(downloadId);
     };
-  }, [downloadId, ensureSession, isAudio, isSubtitleOnly, mediaPath, releaseIdle, subtitle, thumbnail, title]);
+  }, [downloadId, isSubtitleOnly, releaseIdle]);
 
   const sessionInput = playbackInput;
   const ownsPlayer = session?.downloadId === downloadId;
@@ -478,9 +530,12 @@ export function TranscriptPage({
         controls?.seek(seconds);
         return;
       }
-      takeSession({ ...sessionInput, seekTo: seconds });
+      // A clip that cannot play must not push the one in the player aside.
+      if (!mediaMissing) {
+        takeSession({ ...sessionInput, seekTo: seconds });
+      }
     },
-    [controls, ownsPlayer, sessionInput, takeSession]
+    [controls, mediaMissing, ownsPlayer, sessionInput, takeSession]
   );
 
   const handlePlayThis = useCallback(() => {
@@ -509,8 +564,10 @@ export function TranscriptPage({
   const transcriptOrigin: "ai" | "human" =
     snapshot?.sourceKind === "asr" || selectedTranscriptSource?.auto === true ? "ai" : "human";
   const fromCaptions = viewingCaptions;
+  const noTranscript = !holdingAsrIdle && segments.length === 0 && hasNoTranscript(snapshot);
   const canStartAsr =
     holdingAsrIdle ||
+    (noTranscript && snapshot !== null && shouldAutoStartAsr(snapshot)) ||
     shouldOfferAsrStart({
       failed,
       noSpeech,
@@ -518,14 +575,17 @@ export function TranscriptPage({
       running,
       selectedSourceKind,
     });
-  const sourceSwitch =
-    sources.length > 1 ? (
-      <TranscriptSourceSwitch
-        ports={widgetPorts.source}
-        onSelect={(key) => void handleSelectSource(key)}
-        sources={sources}
-      />
-    ) : null;
+  const sourceSwitch = useMemo(
+    () =>
+      sources.length > 1 ? (
+        <TranscriptSourceSwitch
+          ports={widgetPorts.source}
+          onSelect={(key) => void handleSelectSource(key)}
+          sources={sources}
+        />
+      ) : null,
+    [handleSelectSource, sources, widgetPorts.source]
+  );
 
   const header = useMemo(
     () => (
@@ -617,6 +677,7 @@ export function TranscriptPage({
           ) : (
             <PlaybackStandby
               isAudio={isAudio}
+              missing={mediaMissing}
               onPlay={handlePlayThis}
               subtitle={subtitle}
               thumbnail={thumbnail}
@@ -632,14 +693,13 @@ export function TranscriptPage({
         }
         compact={!(isWide || isSubtitleOnly)}
         currentSpeakerId={currentSegment?.speakerId ?? null}
-        currentTimeMs={currentTimeMs}
         durationMs={durationMs}
         info={{
           ...download.info(t),
           asrTier: snapshot?.record?.asrTier ?? snapshot?.asrTier,
           channel: download.channel,
           createdAt: snapshot?.record?.createdAt ?? snapshot?.updatedAt ?? null,
-          durationMs: durationMs > 0 ? durationMs : (download.duration ?? 0) * 1000,
+          durationMs,
           fileName: download.savedFileName ?? fileNameFromPath(snapshot?.sourceFilePath),
           fileSize: download.fileSize,
           language: snapshot?.record?.language ?? null,
@@ -654,6 +714,7 @@ export function TranscriptPage({
         segments={segments}
         showTopBorder={!isSubtitleOnly}
         speakers={speakers}
+        time={time}
       />
     </div>
   );
@@ -672,13 +733,13 @@ export function TranscriptPage({
             ports={sidePanelPorts}
             collapsed={captionsCollapsed}
             currentSegmentId={currentSegment?.id ?? null}
-            currentTimeMs={currentTimeMs}
             downloadId={downloadId}
             error={snapshot?.error ?? null}
             failed={failed}
             hasStoredTranscript={!holdingAsrIdle && Boolean(snapshot?.record)}
             noSpeech={noSpeech}
             noSpeechDetail={t("transcript.noSpeechDetail")}
+            noTranscript={noTranscript}
             onCancel={running ? () => void handleCancel() : undefined}
             onOpenDownload={openDownload}
             onRetry={failed ? () => void handleRetry() : undefined}
@@ -710,12 +771,12 @@ export function TranscriptPage({
             }
             stageHistory={snapshot?.stageHistory ?? []}
             streamLive={streamLive}
+            time={time}
             transcriptLanguage={transcriptLanguage}
             transcriptOrigin={transcriptOrigin}
           />
         }
         captionsRef={captionsRef}
-        key={orientation}
         media={mediaPane}
         onCaptionsResize={syncCaptionsCollapsed}
         orientation={orientation}

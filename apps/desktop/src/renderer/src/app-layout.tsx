@@ -42,8 +42,8 @@ import { foundationClients, foundationEvents } from './lib/foundation'
 import { ipcEvents, ipcServices, publishVisibleIpc, visibleLegacyPorts } from './lib/ipc'
 import { logger } from './lib/logger'
 import { useStartNoticeUpdates } from './lib/map-queue-client'
+import { MAIN_SCROLL_AREA } from './lib/scroll-areas'
 import { continueDesktopSignIn, openSettingsTab } from './lib/settings-navigation'
-import { isInProgressTranscript } from './lib/transcript-library'
 import {
   isTranscriptDetailPathname,
   PLAYBACK_BAR_HEIGHT_VAR,
@@ -55,6 +55,7 @@ import { bindTranscriptActions } from './lib/transcript-routes'
 import { withDesktopUtm } from './lib/url'
 import { BindingFailure } from './runtime/RendererCapabilities.model'
 import { makeTranscriptBinding } from './runtime/TranscriptBinding.entry'
+import { hasActiveTranscriptsAtom } from './store/active-transcripts'
 import {
   activeDownloadsArrayAtom,
   addDownloadAtom,
@@ -69,7 +70,6 @@ import { playbackPlaylistAtom } from './store/transcript-playlist'
 import {
   loadTranscriptMapAtom,
   type TranscriptSnapshotView,
-  transcriptMapAtom,
   upsertTranscriptAtom
 } from './store/transcripts'
 
@@ -267,12 +267,7 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
   const { setTheme } = useTheme()
   const loadTranscripts = useSetAtom(loadTranscriptMapAtom)
   const upsertTranscript = useSetAtom(upsertTranscriptAtom)
-  const transcriptMap = useAtomValue(transcriptMapAtom)
-  const hasActiveTranscripts = useMemo(
-    () =>
-      Object.values(transcriptMap).some((snapshot) => isInProgressTranscript(snapshot.listState)),
-    [transcriptMap]
-  )
+  const hasActiveTranscripts = useAtomValue(hasActiveTranscriptsAtom)
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const pathnameRef = useRef(pathname)
@@ -528,6 +523,7 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
                   ? 'min-h-0 flex-1 overflow-hidden'
                   : 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden'
               }
+              data-scroll-restoration-id={MAIN_SCROLL_AREA}
               style={
                 currentPage === 'chat'
                   ? ({

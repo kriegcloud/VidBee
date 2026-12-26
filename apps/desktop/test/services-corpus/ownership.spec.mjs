@@ -137,9 +137,45 @@ describe('foundation document state ownership', () => {
       const departed = actions.prepareSave({ key: 'theme', value: 'dark' })
       departed.refuse(false)
       expect(h.storage.stats().rollbacks).toBe(0)
-      await Effect.runPromise(departed.effect)
+      // Nobody waits for a departed save, so it must not count as confirmed.
+      expect(await Effect.runPromise(departed.effect)).toBe(false)
       expect(h.registry.get(atoms.settings).theme).toBe('dark')
       expect(logs).toEqual([])
+    } finally {
+      h.close()
+    }
+    expect(h.ledger.stats().data).toBe(0)
+  })
+  it('tells the caller whether a save was confirmed, even when a reload arrives in between', async () => {
+    const h = owner(1024 * 1024),
+      atoms = makeFoundationAtoms(),
+      logs = []
+    let reply = Effect.void
+    try {
+      const actions = makeSettingsActions({
+        state: {
+          read: () => h.registry.get(atoms.settings),
+          write: (value) => h.storage.write(atoms.settings, value),
+          capture: (value) => h.storage.capture(atoms.settings, value),
+          loaded: () => {}
+        },
+        calls: { set: () => reply },
+        host: { report: (message, error) => Effect.sync(() => logs.push([message, error])) }
+      })
+      const initial = h.registry.get(atoms.settings)
+      // The reload replaces the atom, so comparing atoms would report a failure here.
+      reply = Effect.sync(() => h.storage.write(atoms.settings, initial))
+      expect(
+        await Effect.runPromise(actions.prepareSave({ key: 'theme', value: 'light' }).effect)
+      ).toBe(true)
+      expect(logs).toEqual([])
+      reply = Effect.fail('disk full')
+      expect(
+        await Effect.runPromise(actions.prepareSave({ key: 'theme', value: 'dark' }).effect)
+      ).toBe(false)
+      expect(h.registry.get(atoms.settings).theme).toBe(initial.theme)
+      expect(logs).toEqual([['Failed to save setting:', 'disk full']])
+      expect(h.storage.stats().rollbacks).toBe(0)
     } finally {
       h.close()
     }

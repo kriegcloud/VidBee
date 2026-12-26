@@ -33,6 +33,18 @@ const socialScenario = scenario === 'app-social' || scenario === 'app-social-bas
 const filesScenario = scenario === 'app-files' || scenario === 'app-files-base'
 const videoScenario = scenario === 'app-video' || scenario === 'app-video-base'
 const selectionScenario = scenario === 'app-selection' || scenario === 'app-selection-base'
+// Pinned change 2026-12-25 (fix/ui-qa-i18n): a count of one has its own form and the sample names
+// each number. The base run records its former wording as the present one.
+const presentWording = (text: string) =>
+  selectedApp
+    ? text
+    : text
+        .replace(/^Queued 1 files$/, 'Queued 1 file')
+        .replace(/^Retrying 1 failed downloads$/, 'Retrying 1 failed download')
+        .replace(
+          /^Sample: (\d+) posts · (\d+) images · (\d+) videos$/,
+          'Sample · Posts: $1 · Images: $2 · Videos: $3'
+        )
 // The selected capture page mounted through the whole renderer graph (lane I4c).
 const captureSelected = scenario === 'capture-selected'
 const deeplinkScenario = scenario === 'app-deeplink' || scenario === 'app-deeplink-base'
@@ -2592,12 +2604,14 @@ if (
       active(start.id)?.title
     )
 
+    // Pinned change 2026-12-25 (fix/ui-qa-home): the button says when it starts the download at once.
+    const startNowKey = selectedApp ? 'download.oneClickDownloadNow' : 'download.fetch'
     const quickUrl = 'https://www.youtube.com/watch?v=quick-fixture'
     clipboardText = quickUrl
     legacyVideoStartReply = Promise.withResolvers<boolean>()
     await click('download.pasteUrlButton')
     assert.equal(document.querySelector('textarea')?.value, quickUrl)
-    await click('download.fetch')
+    await click(startNowKey)
     const { start: quick, request: selectedQuick } = admittedStart(1)
     const quickOptions = {
       url: quickUrl,
@@ -2633,10 +2647,16 @@ if (
     assert.equal(videoMetadataReads.length, 2, 'Quick start does not request metadata')
     record('video-observation', 'one-click-start', quickOptions, 'optimistic row removed')
 
+    if (selectedApp) {
+      // Pinned change 2026-12-25 (fix/ui-qa-home): a link that did not start stays in the open popover.
+      assert.equal(document.querySelector('textarea')?.value, quickUrl)
+      await click('download.pasteUrlButton')
+    }
+    assert.equal(document.querySelector('textarea'), null)
     clipboardText = [currentPlaylistUrl, supersededPlaylistUrl].join('\n')
     await click('download.pasteUrlButton')
     assert.equal(document.querySelector('textarea')?.value, clipboardText)
-    await click('download.fetch')
+    await click(startNowKey)
     const admittedPlaylist = (index: number, url: string) => {
       assert.equal(boundPlaylistStarts.length, selectedApp ? index + 1 : 0)
       assert.equal(positionalPlaylistStarts.length, selectedApp ? 0 : index + 1)
@@ -2700,6 +2720,11 @@ if (
         secondBatch.legacy?.reply.resolve(emptyBatch)
       }
     })
+    if (selectedApp) {
+      // The empty playlist did not start either, so only its link stays.
+      assert.equal(document.querySelector('textarea')?.value, supersededPlaylistUrl)
+      await click('download.pasteUrlButton')
+    }
     assert.equal(document.querySelector('textarea'), null)
     assert.equal(count('Downloads.GetPlaylistInfo'), 0)
     assert.equal(legacyPlaylistCalls, 0)
@@ -3523,7 +3548,7 @@ if (
     record(
       'social-observation',
       'media-preview-and-enqueue',
-      counts,
+      presentWording(counts),
       input,
       mediaDialog.isConnected
     )
@@ -3538,7 +3563,7 @@ if (
     assert(profileDialog.textContent.includes(i18n.t('onlyFans.partial')))
     const browserButton = await clickSocial(profileDialog, 'onlyFans.openBrowser')
     assertSocial('OpenSocialProfileLogin', [{ url: mappedUrl }], [[mappedUrl]])
-    assert(browserButton.disabled)
+    assert(browserButton.matches(':disabled, [aria-disabled="true"]'))
     await flush(() => openMappedLogin.resolve())
     assert.equal(browserButton.disabled, false)
     await clickSocial(profileDialog, 'instagramResume.map')
@@ -3573,7 +3598,7 @@ if (
       mappedCategory,
       mappedItem.id,
       mappedItem.title,
-      queued
+      presentWording(queued)
     )
     const closeProfile = profileDialog.querySelector('button[data-slot="dialog-close"]')
     assert(closeProfile instanceof browser.HTMLButtonElement)
@@ -3645,7 +3670,8 @@ if (
     await flush(() => closeForm.click())
     for (const entry of subscriptionDownloads) {
       const article = [...document.querySelectorAll('article')].find(
-        (element) => element.querySelector('p[title]')?.getAttribute('title') === entry.title
+        (element) =>
+          element.querySelector('p[title], a[title]')?.getAttribute('title') === entry.title
       )
       assert(article, entry.title)
       await flush(() =>
@@ -3742,6 +3768,27 @@ if (
       assert(control instanceof browser.HTMLElement, key)
       assert.equal(control.hasAttribute('data-disabled'), false, key)
       await flush(() => control.click())
+    }
+    // Pinned change 2026-12-25 (fix/ui-qa-home): deleting a file asks first.
+    const deleteFileAction = async (id: string) => {
+      const deletions = () =>
+        [
+          ...requests.map(({ message }) => message.tag),
+          ...rowLegacyCalls.map(([name]) => name)
+        ].filter((name) => name === 'Files.DeleteFile' || name === 'fs.deleteFile').length
+      const before = deletions()
+      await menuAction(id, 'history.deleteFile')
+      if (!selectedApp) {
+        return
+      }
+      assert.equal(deletions(), before, 'Nothing is deleted before the answer')
+      const dialog = document.querySelector('[role="dialog"]')
+      assert(dialog?.textContent.includes(i18n.t('history.confirmDeleteFileTitle')))
+      const confirm = [...dialog.querySelectorAll('button')].find(
+        (button) => button.textContent.trim() === i18n.t('history.deleteFile')
+      )
+      assert(confirm instanceof browser.HTMLElement)
+      await flush(() => confirm.click())
     }
     const menuDisabled = async (id: string, key: string) => {
       const row = rowElement(id)
@@ -3859,7 +3906,7 @@ if (
     assert(hasToast('error', sourceFailure))
     record('file-observation', 'source-rejection', ordinary.url, sourceFailure)
 
-    await menuAction(ordinary.id, 'history.deleteFile')
+    await deleteFileAction(ordinary.id)
     assertRoute(
       'Files.DeleteFile',
       [{ filePath: fallbackRowPath, allowMissing: true }],
@@ -3983,6 +4030,10 @@ if (
     await clickControl(`button[aria-label="${i18n.t('history.deletePlaylist')}"]`)
     const playlistDialog = document.querySelector('[role="dialog"]')
     assert(playlistDialog?.textContent.includes(i18n.t('history.confirmDeletePlaylistTitle')))
+    if (selectedApp) {
+      // Pinned change 2026-12-25 (fix/ui-qa-home): the files go only when the box is ticked.
+      await clickControl('[role="dialog"] [role="checkbox"]')
+    }
     await clickControl('[role="dialog"] button', i18n.t('history.removeAction'))
     assertRoute('History.RemoveHistoryByPlaylistId', [{ playlistId }], [[playlistId]])
     assert(playlistDialog.isConnected)
@@ -4130,7 +4181,7 @@ if (
       'group-retry',
       retryIds().slice(2),
       active(firstGroup.id)?.status,
-      groupNotice
+      presentWording(groupNotice)
     )
     const relabelHistory = historyRequests[3]
     assert(relabelHistory)
@@ -4214,7 +4265,7 @@ if (
       await menuAction(id, 'history.openFile')
       await menuAction(id, 'history.openFileLocation')
       await menuAction(id, 'history.copyToClipboard')
-      await menuAction(id, 'history.deleteFile')
+      await deleteFileAction(id)
       assert.equal(rowElement(id), null)
     }
     assert.deepEqual(
@@ -4333,12 +4384,14 @@ if (
     assert(!logSheet.textContent.includes(storedLog))
     await flush(() => storedLogReply.resolve({ ...historyRow(storedLogRow), ytDlpLog: storedLog }))
     assert(logSheet.textContent.includes(storedLog))
-    record(
-      'file-observation',
-      'persisted-row-log',
-      hydrationIds.filter((id) => id === storedLogRow),
-      storedLog
-    )
+    const logReads = hydrationIds.filter((id) => id === storedLogRow)
+    if (selectedApp) {
+      // Pinned change 2026-12-25 (fix/ui-qa-home): the log belongs to the end of the run, so the
+      // end time in the finished record reads it once more.
+      assert.equal(logReads.length, 5)
+      logReads.pop()
+    }
+    record('file-observation', 'persisted-row-log', logReads, storedLog)
 
     record(
       'selected-traffic',
@@ -4659,14 +4712,17 @@ if (
       await flush(() => request.reject(new Error(playlistFailure)))
     }
     assert.equal(store.get(downloadRecordsAtom).get(`active:${queued.id}`)?.title, queued.title)
-    assert(document.body.textContent.includes(playlistFailure), 'The original rejection is visible')
+    // Pinned change 2026-12-25 (fix/ui-qa-home): the reason stays visible without the name of the call.
+    assert.equal(document.body.textContent.includes(playlistFailure), !selectedApp)
+    assert(document.body.textContent.includes(playlistError), 'The original reason is visible')
     const privacyTag = 'Files.OpenMacFilesAndFoldersSettings'
     const privacyCalls = () => requests.filter(({ message }) => message.tag === privacyTag)
     const privacyKey = 'download.cookiesSetupOpenFilesSettings'
     await click(privacyKey)
     assert.deepEqual(privacyCalls().map(decodePayload), selectedApp ? [undefined] : [])
     assert.deepEqual(legacyPrivacySettingsCalls, selectedApp ? [] : [[]])
-    await click('download.startDownload')
+    // Pinned change 2026-12-25: the button that only reads the playlist says so.
+    await click(selectedApp ? 'download.fetch' : 'download.startDownload')
     if (selectedApp) {
       const request = boundPlaylists[1]
       assert(request, 'Playlist owner accepted the retry')
@@ -5297,6 +5353,11 @@ if (
     assert.equal(native.listenerCount('transcript:export-progress'), 0)
     transcriptTrace.push(['text-saved-and-revealed', options, savedText])
 
+    // The player is closed from the playback bar, so away from its own page. The page keeps its clip.
+    await act(async () => {
+      await desktopRouter.navigate({ to: '/' })
+    })
+    await flush()
     const beforeDetach = count('Player.Detach')
     const beforeLegacyDetach = legacyPlayerCalls.length
     await flush(() => {
@@ -5319,10 +5380,6 @@ if (
     stopTranscriptTrace()
     record('mounted-observation', 'transcript-download-interleave', transcriptTrace)
 
-    await act(async () => {
-      await desktopRouter.navigate({ to: '/' })
-    })
-    await flush()
     const row = { ...activity, id: 'mounted-row-actions', title: 'Mounted row actions' }
     let rowSequence = 11
     const rowEvent = (value: unknown, channel: string, ...args: unknown[]) =>
@@ -5847,6 +5904,14 @@ if (
     const profileRequests = (tag: string) =>
       requests.filter(({ message }) => message.tag === tag).map(decodePayload)
     const profileValidationTag = 'BrowserCookies.ValidateBrowserProfilePath'
+    // Pinned change 2026-12-25 (fix/ui-qa-settings): the warning is text below the field instead of
+    // an icon with a tooltip, and only choosing a browser looks up its profile.
+    const profileWarning = () => {
+      const input = selectedProfile()
+      return selectedApp
+        ? document.getElementById(input?.getAttribute('aria-describedby') ?? '')
+        : input?.parentElement?.querySelector('[data-slot="tooltip-trigger"]')
+    }
     assert.equal(selectedProfile(), undefined)
     await setSavedBrowser(unknownBrowser)
     assert.equal(selectedProfile(), undefined)
@@ -5859,19 +5924,15 @@ if (
     await setSavedBrowser(`${unknownBrowser}:${portableProfile}`)
     assert.equal(selectedProfile(), undefined)
     await setSavedBrowser(`chrome:${missingProfile}`)
-    const missingInput = selectedProfile()
-    assert.equal(missingInput?.value, missingProfile)
-    assert(missingInput?.parentElement?.querySelector('[data-slot="tooltip-trigger"]'))
+    assert.equal(selectedProfile()?.value, missingProfile)
+    assert(profileWarning())
     await setSavedBrowser('chrome')
     assert.equal(
       selectedProfile()?.value,
-      chromeProfile,
-      'An existing browser setting auto-detects its missing profile'
+      selectedApp ? '' : chromeProfile,
+      'Only the base looks up the profile of a saved browser'
     )
-    assert.equal(
-      selectedProfile()?.parentElement?.querySelector('[data-slot="tooltip-trigger"]'),
-      null
-    )
+    assert.equal(profileWarning() ?? null, null)
     const chooseBrowser = document.querySelector('button[role="combobox"]')
     assert(chooseBrowser instanceof browser.HTMLButtonElement)
     await flush(() => {
@@ -5892,9 +5953,7 @@ if (
     )
     assert.deepEqual(
       profileRequests('BrowserCookies.GetBrowserProfilePath'),
-      selectedApp
-        ? [{ browser: unknownBrowser }, { browser: 'chrome' }, { browser: 'firefox' }]
-        : []
+      selectedApp ? [{ browser: 'firefox' }] : []
     )
     assert.deepEqual(
       legacyBrowserProfiles,
@@ -5906,7 +5965,6 @@ if (
         ? [
             { browser: unknownBrowser, profilePath: portableProfile },
             { browser: 'chrome', profilePath: missingProfile },
-            { browser: 'chrome', profilePath: chromeProfile },
             { browser: 'firefox', profilePath: firefoxProfile }
           ]
         : []

@@ -1,3 +1,5 @@
+import { isDownloadableFormat } from '@vidbee/downloader-core/format-presentation'
+
 export interface MetadataRequestCoordinator {
   beginRequest: () => number
   invalidate: () => void
@@ -27,18 +29,15 @@ interface MetadataFormat {
 
 /** Match the desktop and web media pickers, including audio-only and muxed streams. */
 export const hasDownloadableFormats = (formats: readonly MetadataFormat[] | undefined): boolean =>
-  formats?.some((format) => {
-    if (!(format.formatId || format.format_id)) {
-      return false
-    }
-    const videoExt = format.videoExt ?? format.video_ext
-    const hasVideo = !!format.vcodec && format.vcodec !== 'none'
-    const hasAudio = !!format.acodec && format.acodec !== 'none'
-    return (
-      (videoExt !== 'none' && hasVideo) ||
-      (hasAudio && (!videoExt || videoExt === 'none' || !hasVideo))
-    )
-  }) ?? false
+  formats?.some(
+    (format) =>
+      Boolean(format.formatId || format.format_id) &&
+      isDownloadableFormat({
+        acodec: format.acodec,
+        vcodec: format.vcodec,
+        videoExt: format.videoExt ?? format.video_ext
+      })
+  ) ?? false
 
 /** A count alone cannot populate the playlist selection controls. */
 export const hasPlaylistEntries = (

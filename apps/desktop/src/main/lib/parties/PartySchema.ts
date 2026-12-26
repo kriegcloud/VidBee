@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 20;
+export const schemaVersion = 21;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -990,4 +990,22 @@ export const twentiethSchema: ReadonlyArray<string> = [
   "DROP VIEW IF EXISTS party_graph",
   ...graphSchema,
   "PRAGMA user_version=20",
+];
+
+/**
+ * Remember detections set aside in review, apart from identity decisions, so restoring one brings back its old state.
+ *
+ * **Example** (Check the ignored detection migration version)
+ *
+ * ```ts
+ * import { twentyFirstSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentyFirstSchema.at(-1) === "PRAGMA user_version=21"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentyFirstSchema: ReadonlyArray<string> = [
+  "CREATE TABLE face_ignore(face_id TEXT PRIMARY KEY REFERENCES face_sample ON DELETE CASCADE) STRICT",
+  "PRAGMA user_version=21",
 ];

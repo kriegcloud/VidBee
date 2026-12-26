@@ -321,7 +321,8 @@ for (const [files_, label, opened] of [
 ]) {
   it.live(`opens the ${files_} files from the directory once`, () =>
     screen(`open-${files_}`, mixed, '/parties', async ({ client, router }) => {
-      await wait(() => expect(named(label)).toBeTruthy())
+      // Rows of an earlier visit are inert until the directory was read again.
+      await wait(() => expect(named(label)?.closest('[inert]')).toBeNull())
       named(label).click()
       await wait(() => expect(find('[role="dialog"]')?.textContent).toContain(opened))
       expect(router.state.location.pathname).toBe(`/parties/open-${files_}`)

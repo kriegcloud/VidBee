@@ -1,5 +1,6 @@
 import { TranscriptAudioEqualizer } from '@renderer/components/transcript/TranscriptAudioEqualizer'
 import { TranscriptAudioStage } from '@renderer/components/transcript/TranscriptAudioStage'
+import { TranscriptPlayerNotice } from '@renderer/components/transcript/TranscriptPlayerNotice'
 import { Button } from '@renderer/components/ui/button'
 import { RemoteImage } from '@renderer/components/ui/remote-image'
 import {
@@ -13,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 
 interface TranscriptPlaybackStandbyProps {
   isAudio: boolean
+  missing: boolean
   onPlay: () => void
   subtitle: string | null
   thumbnail: string | null
@@ -20,12 +22,13 @@ interface TranscriptPlaybackStandbyProps {
 }
 
 /**
- * Poster for a transcript that is not the current now-playing session.
+ * Poster for a transcript that is not the current now-playing session. When its file is gone, it
+ * says so instead of offering to play it.
  *
  * **Example** (Standby poster)
  * ```ts
  * import { TranscriptPlaybackStandby } from "@renderer/components/transcript/TranscriptPlaybackStandby.js";
- * // <TranscriptPlaybackStandby title="Talk" isAudio={false} onPlay={() => {}} subtitle={null} thumbnail={null} />
+ * // <TranscriptPlaybackStandby title="Talk" isAudio={false} missing={false} onPlay={() => {}} subtitle={null} thumbnail={null} />
  * ```
  *
  * @category components
@@ -33,6 +36,7 @@ interface TranscriptPlaybackStandbyProps {
  */
 export function TranscriptPlaybackStandby({
   isAudio,
+  missing,
   onPlay,
   subtitle,
   thumbnail,
@@ -56,32 +60,41 @@ export function TranscriptPlaybackStandby({
         )}
         style={isAudio ? undefined : transcriptPlayerAspectStyle(DEFAULT_VIDEO_ASPECT_RATIO)}
       >
-        {isAudio ? (
-          <TranscriptAudioStage
-            playing={false}
-            ports={{ RemoteImage, TranscriptAudioEqualizer }}
-            subtitle={subtitle}
-            thumbnail={thumbnail}
-            title={title}
+        {missing ? (
+          <TranscriptPlayerNotice
+            title={t('transcript.mediaMissing')}
+            variant={isAudio ? 'audio' : 'video'}
           />
         ) : (
-          <RemoteImage
-            alt=""
-            className="h-full w-full object-cover opacity-80"
-            src={thumbnail ?? undefined}
-          />
+          <>
+            {isAudio ? (
+              <TranscriptAudioStage
+                playing={false}
+                ports={{ RemoteImage, TranscriptAudioEqualizer }}
+                subtitle={subtitle}
+                thumbnail={thumbnail}
+                title={title}
+              />
+            ) : (
+              <RemoteImage
+                alt=""
+                className="h-full w-full object-cover opacity-80"
+                src={thumbnail ?? undefined}
+              />
+            )}
+            <div className="absolute inset-0 flex items-center justify-center">
+              <Button
+                aria-label={playLabel}
+                className="h-12 w-12 rounded-full"
+                onClick={onPlay}
+                size="icon"
+                type="button"
+              >
+                <Play className="size-5 fill-current" />
+              </Button>
+            </div>
+          </>
         )}
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Button
-            aria-label={playLabel}
-            className="h-12 w-12 rounded-full"
-            onClick={onPlay}
-            size="icon"
-            type="button"
-          >
-            <Play className="size-5 fill-current" />
-          </Button>
-        </div>
       </div>
     </div>
   )

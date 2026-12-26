@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
-import { APP_PROTOCOL, APP_PROTOCOL_SCHEME } from '@shared/constants'
+import {
+  APP_PROTOCOL,
+  APP_PROTOCOL_SCHEME,
+  WINDOW_MAXIMIZED_CHANNEL,
+  WINDOW_UNMAXIMIZED_CHANNEL
+} from '@shared/constants'
 import type { YtDlpKernelStatus } from '@shared/types'
 import { isPlaylistLikeUrl } from '@vidbee/ui/lib/url-kind'
 import * as Layer from 'effect/Layer'
@@ -10,8 +15,7 @@ import {
   BrowserWindow,
   type BrowserWindowConstructorOptions,
   ipcMain,
-  protocol,
-  shell
+  protocol
 } from 'electron'
 import appIcon from '../../build/icon.png?asset'
 import {
@@ -39,6 +43,7 @@ import {
 import { fanoutDownloadDeeplink } from './lib/DesktopDeepLinkFanout'
 import { downloadEngine } from './lib/download-facade'
 import { announceGroupPause } from './lib/download-pause-alert'
+import { removeLiveCookieFiles, removeOldTempFiles } from './lib/extension-cookies'
 import { ffmpegManager } from './lib/ffmpeg-manager'
 import { localMediaKind } from './lib/import-local-media'
 import {
@@ -54,7 +59,7 @@ import { makePartyDesktop } from './lib/legacy/PartyDesktop.driver'
 import * as subscriptionApp from './lib/legacy/SubscriptionOwner.entry'
 import * as transcriptApp from './lib/legacy/TranscriptOwner.entry'
 import { partyQueueReady, startPartyHost, stopPartyHost } from './lib/parties/PartyHost.entry'
-import { stopPlayerHost } from './lib/player-host'
+import { stopPlayerHost, trimPlayerPreviews } from './lib/player-host'
 import {
   installPrivilegedSchemeCollector,
   TRUSTWORTHY_CUSTOM_ORIGINS
@@ -64,6 +69,7 @@ import { deferAppQuitIfNeeded } from './lib/quit-confirmation-host'
 import { createRendererConsoleLogGate } from './lib/renderer-console-log'
 import { retryOptions } from './lib/retry-options'
 import { destroyShareCaptureWindow, isAppWindow } from './lib/share-capture-window'
+import { startAgainOptions } from './lib/start-again'
 import { initializeOptionalTool } from './lib/startup-dependencies'
 import * as subscriptionHost from './lib/subscriptions-host'
 import { getDesktopTaskQueue, startDesktopTaskQueue } from './lib/task-queue-host'
@@ -75,6 +81,7 @@ import {
   subscribeTranscriptBroadcasts
 } from './lib/transcript-host'
 import { startVideoLibraryFiles } from './lib/video-library-host'
+import { openWindowLink } from './lib/window-links'
 import { getMainWindowState, rememberMainWindowState } from './lib/window-state'
 import { initializeYtDlpKernelService, stopYtDlpKernelService } from './lib/ytdlp-kernel-host'
 import { startExtensionApiServer, stopExtensionApiServer } from './local-api'
@@ -96,6 +103,7 @@ const isBackgroundLaunch = (argv: string[]): boolean =>
   argv.some((arg) => arg === '--background' || arg === '--from-cli')
 
 const BACKGROUND_MODE = isBackgroundLaunch(process.argv)
+const LATE_CLEANUP_MS = 60_000
 const KERNEL_PREPARATION_PREVIEW =
   !app.isPackaged && process.argv.includes('--kernel-preparation-preview')
 
@@ -244,10 +252,11 @@ const getActiveMainWindow = (): BrowserWindow | null => {
 setupDesktopAuth(getActiveMainWindow)
 flushPrivilegedSchemes()
 
-const sendToRenderer = (channel: string, ...args: unknown[]): void => {
+/** Returns true once the window has the message. */
+const sendToRenderer = (channel: string, ...args: unknown[]): boolean => {
   const window = getActiveMainWindow()
   if (!window) {
-    return
+    return false
   }
   try {
     window.webContents.send(channel, ...args)
@@ -264,8 +273,10 @@ const sendToRenderer = (channel: string, ...args: unknown[]): void => {
     if (channel === 'subscriptions:updated' && Number.isSafeInteger(window.webContents.id)) {
       subscriptionApp.publishDesktopSubscriptionSnapshot(window.webContents.id, args[0])
     }
+    return true
   } catch (error) {
     log.warn('Failed to send message to renderer:', channel, error)
+    return false
   }
 }
 
@@ -554,17 +565,49 @@ const handleMediaArgv = (argv: string[]): void => {
 subscriptionHost.installDesktopSubscriptionBinding?.(subscriptionApp.makeDesktopSubscriptionBinding)
 const { getDesktopSubscriptions, listDesktopSubscriptionsSnapshot } = subscriptionHost
 
+let listingSubscriptions = false
+let listSubscriptionsAgain = false
+let sentSubscriptions = { list: '', at: 0 }
+// Changes that arrive while the list is read share one more read, so the last state always arrives.
+const broadcastSubscriptions = (): void => {
+  if (listingSubscriptions) {
+    listSubscriptionsAgain = true
+    return
+  }
+  listingSubscriptions = true
+  void listDesktopSubscriptionsSnapshot()
+    .then((snapshot) => {
+      const list = JSON.stringify(snapshot)
+      // Only a recent copy counts: later the window may have read a newer list by itself.
+      const isNew = list !== sentSubscriptions.list || Date.now() - sentSubscriptions.at > 1000
+      if (isNew && sendToRenderer('subscriptions:updated', snapshot)) {
+        sentSubscriptions = { list, at: Date.now() }
+      }
+    })
+    .catch((err) => log.warn('Failed to broadcast subscriptions:updated:', err))
+    .then(() => {
+      listingSubscriptions = false
+      if (listSubscriptionsAgain) {
+        listSubscriptionsAgain = false
+        broadcastSubscriptions()
+      }
+    })
+}
+
 getDesktopSubscriptions().on('changed', () => {
   recordDesktopEvent({ kind: 'subscriptionsChanged' })
-  void listDesktopSubscriptionsSnapshot()
-    .then((snapshot) => sendToRenderer('subscriptions:updated', snapshot))
-    .catch((err) => log.warn('Failed to broadcast subscriptions:updated:', err))
+  broadcastSubscriptions()
 })
 
 /**
  * Create and load the main desktop window.
  */
 export function createWindow(): void {
+  // The window closes before the services end, so a click on the tray or Dock icon can find none.
+  if (isAppQuitting()) {
+    return
+  }
+
   const isMac = process.platform === 'darwin'
   const isWindows = process.platform === 'win32'
   shouldKeepMainWindowHiddenAtStartup =
@@ -602,6 +645,8 @@ export function createWindow(): void {
   mainWindow = new BrowserWindow(windowOptions)
   registerFoundationWindow(mainWindow.webContents, 'visible')
   rememberMainWindowState(mainWindow, maximized)
+  mainWindow.on('maximize', () => sendToRenderer(WINDOW_MAXIMIZED_CHANNEL))
+  mainWindow.on('unmaximize', () => sendToRenderer(WINDOW_UNMAXIMIZED_CHANNEL))
 
   mainWindow.on('close', (event) => {
     if (isAppQuitting()) {
@@ -661,7 +706,7 @@ export function createWindow(): void {
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    openWindowLink(details.url)
     return { action: 'deny' }
   })
 
@@ -678,7 +723,11 @@ export function createWindow(): void {
   mainWindow.webContents.on('did-finish-load', () => {
     isRendererUnresponsive = false
     void listDesktopSubscriptionsSnapshot()
-      .then((snapshot) => sendToRenderer('subscriptions:updated', snapshot))
+      .then((snapshot) => {
+        // This list may be older than the last one sent, so the next change must send its own.
+        sentSubscriptions = { list: '', at: 0 }
+        sendToRenderer('subscriptions:updated', snapshot)
+      })
       .catch((err) => log.warn('Failed to send initial subscriptions snapshot:', err))
 
     setTimeout(() => {
@@ -696,9 +745,7 @@ export function createWindow(): void {
 
   // Setup error handling for renderer process
   setupRendererErrorHandling(mainWindow)
-
-  // Setup download engine event forwarding to renderer
-  setupDownloadEvents()
+  connectAppListeners()
 }
 
 /**
@@ -760,8 +807,10 @@ function setupRendererErrorHandling(window: BrowserWindow): void {
     clearUnresponsiveTimers()
     unresponsiveSince = null
   })
+}
 
-  // Listen for renderer errors via IPC
+// Listen for renderer errors via IPC. One listener serves every window.
+function setupRendererErrorLog(): void {
   ipcMain.on('error:renderer', (_event, errorData) => {
     log.error('Renderer error received:', errorData)
 
@@ -1024,6 +1073,11 @@ const gotSingleInstanceLock = allowMultipleInstances || app.requestSingleInstanc
 
 if (gotSingleInstanceLock) {
   app.on('second-instance', (_event, argv) => {
+    if (isAppQuitting()) {
+      // No window can open here any more, and the other launch has already ended.
+      app.relaunch(startAgainOptions(argv, process.env, process.execPath))
+      return
+    }
     const authCallback = argv.find(isDesktopAuthCallback)
     if (authCallback) {
       void handleDesktopAuthCallback(authCallback).catch((error) => {
@@ -1079,6 +1133,18 @@ app.on('open-file', (event, filePath) => {
   event.preventDefault()
   queueMediaImport(filePath)
 })
+
+let appListenersConnected = false
+
+// These listeners belong to the app: a window that is created again must not add them twice.
+function connectAppListeners(): void {
+  if (appListenersConnected) {
+    return
+  }
+  appListenersConnected = true
+  setupRendererErrorLog()
+  setupDownloadEvents()
+}
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
@@ -1247,6 +1313,14 @@ app.whenReady().then(async () => {
   handleMediaArgv(process.argv)
   void flushPendingMediaImports()
 
+  // Late, so it never competes with the first paint or the restored playlist.
+  setTimeout(() => {
+    if (!isAppQuitting()) {
+      trimPlayerPreviews()
+      removeOldTempFiles()
+    }
+  }, LATE_CLEANUP_MS).unref()
+
   app.on('activate', () => {
     const existingWindow = BrowserWindow.getAllWindows().find(isAppWindow)
     if (existingWindow) {
@@ -1284,7 +1358,7 @@ app.on('before-quit', (event) => {
   if (!isAppQuitPrepared()) {
     event.preventDefault()
     if (!isAppQuitting()) {
-      void prepareAppQuit().then(() => {
+      void prepareAppQuit(rendererFailed ? null : mainWindow).then(() => {
         app.quit()
       })
     }
@@ -1323,6 +1397,7 @@ app.on('will-quit', () => {
   destroyShareCaptureWindow()
   destroyTray()
   void stopExtensionApiServer()
+  removeLiveCookieFiles()
   void stopDesktopSubscriptions().catch((err) =>
     log.warn('Failed to stop desktop subscriptions on quit:', err)
   )

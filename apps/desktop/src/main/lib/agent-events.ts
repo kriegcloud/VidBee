@@ -15,11 +15,11 @@ export function publishAgentEvent(event: AgentRunEvent): void {
   }
 }
 
-let recipientAgentEvent: ((windowId: number, event: AgentRunEvent) => void) | undefined
+let recipientAgentEvent: ((windowId: number, event: AgentRunEvent) => boolean) | undefined
 export const installRecipientAgentEvent = (publish: typeof recipientAgentEvent): void => {
   recipientAgentEvent = publish
 }
 
-export const publishRecipientAgentEvent = (windowId: number, event: AgentRunEvent): void => {
-  recipientAgentEvent?.(windowId, event)
-}
+/** Publish to one window. Returns false when that window does not watch the typed stream. */
+export const publishRecipientAgentEvent = (windowId: number, event: AgentRunEvent): boolean =>
+  recipientAgentEvent?.(windowId, event) ?? false

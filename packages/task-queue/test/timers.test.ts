@@ -82,6 +82,31 @@ layer(Layer.succeed(QueueTimers)(retryTimers.timers))((it) => {
     })
   );
 });
+const distant = recording();
+layer(Layer.succeed(QueueTimers)(distant.timers))((it) => {
+  it.effect("waits in steps for a retry that is further away than a timer can reach", () =>
+    Effect.gen(function* () {
+      const longest = 2 ** 31 - 1;
+      const due = longest + 500;
+      const calls: string[] = [];
+      const retry = yield* makeRetry((id) =>
+        Effect.sync(() => {
+          calls.push(id);
+        })
+      );
+      yield* retry.enqueue("one", due);
+      expect(distant.nextMs()).toBe(longest);
+      distant.setNow(longest);
+      yield* distant.fire;
+      expect(calls).toEqual([]);
+      expect(distant.nextMs()).toBe(500);
+      distant.setNow(due);
+      yield* distant.fire;
+      expect(calls).toEqual(["one"]);
+      expect(M.size(distant.pending)).toBe(0);
+    })
+  );
+});
 const burst = recording();
 layer(Layer.succeed(QueueTimers)(burst.timers))((it) => {
   it.effect("watchdog coalesces progress bursts and expires at the last activity deadline", () =>

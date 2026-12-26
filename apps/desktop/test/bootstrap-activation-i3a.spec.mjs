@@ -3487,6 +3487,7 @@ for (const mode of ['normal', 'deferred', 'unresponsive', 'unavailable']) {
             return held
           },
           destroyShareCaptureWindow: () => calls.push('capture-destroy'),
+          removeLiveCookieFiles: () => undefined,
           destroyTray: () => calls.push('tray-destroy'),
           stopExtensionApiServer: () => {
             calls.push('api-stop')
@@ -4060,11 +4061,20 @@ for (const teardown of ['direct', 'main-quit']) {
               calls.push('will-quit-returned')
             }
           }
+          const mainWindow = new EventEmitter()
+          mainWindow.isDestroyed = () => false
+          let windowClosed = false
+          mainWindow.close = () => {
+            // The page saves what was typed while it closes, so the services must still run.
+            expect(calls).not.toContain('foundation-close')
+            windowClosed = true
+            mainWindow.emit('closed')
+          }
           const bindings = {
             app,
             ...f.quit,
             isRendererUnresponsive: false,
-            mainWindow: {},
+            mainWindow,
             isRendererUnavailable: () => false,
             deferAppQuitIfNeeded: () => false,
             stopYtDlpKernelService: () => calls.push('kernel-stop'),
@@ -4073,6 +4083,7 @@ for (const teardown of ['direct', 'main-quit']) {
               calls.push('player-stop')
             },
             destroyShareCaptureWindow: () => calls.push('capture-destroy'),
+            removeLiveCookieFiles: () => undefined,
             destroyTray: () => calls.push('tray-destroy'),
             stopExtensionApiServer: () => {
               const stopped = f.localApi.stopExtensionApiServer()
@@ -4099,6 +4110,7 @@ for (const teardown of ['direct', 'main-quit']) {
           expect(calls).not.toContain('http-close')
           foundation.resolve()
           await preparation
+          expect(windowClosed).toBe(revision === undefined)
           expect(f.quit.isAppQuitPrepared()).toBe(true)
           expect(calls).toContain('will-quit-returned')
           expect(calls).toContain('mcp-stop')
@@ -5889,6 +5901,12 @@ test('activated default foundation and Downloads protocol shares the installed q
     for (const [index, request] of tasks.entries()) {
       request.input.options.sourceContext = provenance('threads', index)
     }
+    // The old code looked for kwallet-query before each start of a browser. Now it is once at most.
+    const isKeyring = ([name]) => name === 'keyring'
+    expect(observed.browserCalls.filter(isKeyring).length).toBeLessThanOrEqual(1)
+    for (const side of [observed, baseline]) {
+      side.browserCalls = side.browserCalls.filter((call) => !isKeyring(call))
+    }
     expect(observed).toEqual(baseline)
   } finally {
     Date.now = originalNow
@@ -6623,7 +6641,7 @@ test('activated cold transcript cycle keeps store and model lazy and one partial
 
 for (const format of ['md', 'pdf', 'png', 'pages']) {
   test(`activated extension chat ${format} export reads the published IPC task and selected History`, async () => {
-    const run = async (revision) => {
+    const run = async (revision, thinkingMs) => {
       const calls = []
       const threadId = '12345678-1234-4234-8234-123456789abc'
       const messageId = '22345678-1234-4234-8234-123456789abc'
@@ -6688,7 +6706,14 @@ for (const format of ['md', 'pdf', 'png', 'pages']) {
           leafId: messageId,
           messages: [
             { id: 'user', role: 'user', parentId: null, text: 'Question' },
-            { id: messageId, role: 'assistant', parentId: 'user', runId: 'run', text: 'Answer' }
+            {
+              id: messageId,
+              role: 'assistant',
+              parentId: 'user',
+              runId: 'run',
+              text: 'Answer',
+              thinkingMs
+            }
           ],
           runs: [{ id: 'run', status: 'completed' }],
           artifacts: []
@@ -6733,6 +6758,15 @@ for (const format of ['md', 'pdf', 'png', 'pages']) {
       }
     }
     expect(await run()).toEqual(await run('f28d553c'))
+    // The old code cannot read the plural forms of the thinking time, so only the current code runs here.
+    const { calls, result } = await run(undefined, 61_000)
+    const thought = 'Thought for 1 minute 1 second'
+    if (format === 'md') {
+      const text = Buffer.from(result[0].dataUrl.split(',')[1], 'base64').toString()
+      expect(text).toContain(thought)
+    } else {
+      expect(calls[0][1].thinkingLabel).toBe(thought)
+    }
   })
 }
 
@@ -7899,11 +7933,13 @@ test('activated full main entry owns two process coalescers across window replac
       engine.emit('download-cancelled', 'movie')
       expect(timers.size).toBe(0)
       sendFailure = false
-      // Preserve base's repeated listener behavior while retaining the two module owners.
+      const oneWindow = calls.slice()
+      // The base connects its listeners again for a new window. Now they stay connected once.
       f.mainApplication.createWindow()
       expect(windows).toHaveLength(2)
       expect(selected).toHaveLength(revision ? 0 : 2)
-      expect(engine.listenerCount('download-progress')).toBe(2)
+      expect(engine.listenerCount('download-progress')).toBe(revision ? 2 : 1)
+      const secondWindow = calls.length
       burst()
       expect(timers.size).toBe(2)
       for (const [id, timer] of timers) {
@@ -7912,12 +7948,20 @@ test('activated full main entry owns two process coalescers across window replac
       }
       engine.emit('download-error', 'movie', new Error('fixture failure'))
       expect(timers.size).toBe(0)
-      return calls
+      return { oneWindow, sent: calls.slice(secondWindow).filter(([name]) => name === 'send') }
     } finally {
       await f.close()
     }
   }
-  expect(await run()).toEqual(await run('f28d553c'))
+  const current = await run()
+  const base = await run('f28d553c')
+  expect(current.oneWindow).toEqual(base.oneWindow)
+  const sent = (result, channel) =>
+    result.sent.filter(([, , name]) => name === channel).map(([, , , payload]) => payload)
+  expect(sent(current, 'download:log')).toEqual([{ id: 'movie', chunk: 'firstsecond' }])
+  expect(sent(base, 'download:log')).toEqual([{ id: 'movie', chunk: 'firstfirstsecondsecond' }])
+  expect(sent(current, 'download:error')).toHaveLength(1)
+  expect(sent(base, 'download:error')).toHaveLength(2)
 })
 
 // Observe the same executable lifecycle boundaries in the git-loaded and current

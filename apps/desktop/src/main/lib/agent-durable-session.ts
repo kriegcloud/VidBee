@@ -558,8 +558,9 @@ export class VideoAgentSession {
         ]
       })
     )
+    // SQLite keeps the conversation and no later run opens this folder, so it needs no flushes.
     const storage = options.storageDirectory
-      ? await openNodeJsonlStorage(options.storageDirectory, BACKGROUND_CONTEXT, { fsync: true })
+      ? await openNodeJsonlStorage(options.storageDirectory, BACKGROUND_CONTEXT, { fsync: false })
       : new MemoryStorage()
     this.harness = await Harness.open(
       storage,

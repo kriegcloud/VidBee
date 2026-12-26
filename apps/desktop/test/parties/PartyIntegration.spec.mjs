@@ -219,7 +219,7 @@ const fixture = Effect.fnUntraced(
     }
     const complete = (task) => {
       tasks.set(task.id, task)
-      queueListener?.complete()
+      queueListener?.complete(task)
     }
     const clear = () => {
       const ids = [...tasks.keys()]
@@ -2065,6 +2065,98 @@ it.effect('a burst of completions during debounce requires a single queue scan',
   )
 )
 
+it.effect('a repeated report of a completed download starts no further scan', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { a, b, task } = instagramFixture(f)
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        await settled(call)
+        // The files are reported first, as in the app. Without a report they would count as missing.
+        f.tasks.set(task.id, task)
+        f.report(task, [a, b])
+        await eventually(() => expect(pendingPaths(f)).toEqual([a, b]))
+        f.complete(task)
+        await settled(call)
+        const initial = f.scans()
+        f.complete({ ...task, updatedAt: task.updatedAt + 1 })
+        await pause(200)
+        await settled(call)
+        expect(f.scans() - initial).toBe(0)
+        // Another output can name another file, so it needs a scan.
+        f.complete({ ...task, output: { ...task.output, filePath: f.media('replacement.mp4') } })
+        await eventually(() => expect(f.scans() - initial).toBe(1))
+        await settled(call)
+        f.checkBytes()
+      })
+    })
+  )
+)
+
+it.effect('a repeated report starts a scan while a file of the download is missing', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { task } = instagramFixture(f)
+      const missing = {
+        ...task,
+        output: { ...task.output, filePath: join(f.root, 'missing.mp4') }
+      }
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        await settled(call)
+        f.complete(missing)
+        await settled(call)
+        const initial = f.scans()
+        f.complete(missing)
+        await eventually(() => expect(f.scans() - initial).toBe(1))
+        await settled(call)
+      })
+    })
+  )
+)
+
+it.effect(
+  'a slow scan for a download is followed by a rest that only a refresh cuts short',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const f = yield* fixture()
+        const { a, task } = instagramFixture(f)
+        const release = f.holdReads()
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const { id: partyId } = await create(call)
+          await link(call, partyId, [instagram])
+          f.complete(task)
+          await eventually(() => expect(f.hashes.some(({ path }) => path === a)).toBe(true))
+          await pause(3000)
+          release()
+          await settled(call)
+          const initial = f.scans()
+          f.complete({ ...task, id: 'during-rest' })
+          await pause(500)
+          expect(await call('Status', {})).toMatchObject({ scanning: true })
+          expect(f.scans() - initial).toBe(0)
+          await refresh(call)
+          expect(f.scans() - initial).toBe(1)
+          // The refresh covered the waiting download too.
+          await pause(3500)
+          await settled(call)
+          expect(f.scans() - initial).toBe(1)
+        })
+      })
+    ),
+  20_000
+)
+
 it.effect('P1 keeps one observation per member when replaying a promoted gallery', () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -2330,6 +2422,107 @@ it.effect(
         })
       })
     )
+)
+
+it.effect('C10 keeps the entries of a waiting list through a pause, a cancel and a shutdown', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const delivered = []
+      const names = ['listener_a', 'listener_b', 'listener_c']
+      const f = yield* fixture(({ id }) =>
+        Stream.fromIterable(names).pipe(
+          Stream.map((handle) => ({ type: 'follow', account: { handle, native: null } })),
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.andThen(
+                Effect.sync(() => delivered.push(id)),
+                Effect.never
+              )
+            )
+          )
+        )
+      )
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        await refresh(call)
+        await link(call, partyId, [instagram])
+        const [{ accountId }] = await call('ResolveAccounts', { urls: [instagram] })
+        const collect = (requestId) =>
+          call('Collect', { partyId, accountId, requestId, listings: ['followers'] })
+        const run = async (id) =>
+          (await call('Collections', { partyId })).rows.find((row) => row.id === id)
+        await collect('paused')
+        await eventually(async () =>
+          expect(await run(delivered[0])).toMatchObject({ count: 3, status: 'running' })
+        )
+        await call('CancelCollection', { partyId, id: delivered[0] })
+        await collect('cancelled')
+        await eventually(() => expect(delivered).toHaveLength(2))
+        await call('CancelCollection', { partyId, id: delivered[1] })
+        expect(await run(delivered[1])).toMatchObject({ count: 3, status: 'cancelled' })
+        await collect('stopped')
+        await eventually(() => expect(delivered).toHaveLength(3))
+        await f.restart()
+        await settled(call)
+        expect(await run(delivered[2])).toMatchObject({ count: 3, status: 'partial' })
+      })
+    })
+  )
+)
+
+it.effect('C10 saves open entries before a backup and before a preview', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let delivered = 0
+      const f = yield* fixture(() =>
+        Stream.make({ type: 'follow', account: { handle: 'listener', native: null } }).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.andThen(
+                Effect.sync(() => {
+                  delivered += 1
+                }),
+                Effect.never
+              )
+            )
+          )
+        )
+      )
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        await refresh(call)
+        await link(call, partyId, [instagram])
+        const [{ accountId }] = await call('ResolveAccounts', { urls: [instagram] })
+        const collect = async (requestId) => {
+          const before = delivered
+          await call('Collect', { partyId, accountId, requestId, listings: ['followers'] })
+          await vi.waitFor(() => expect(delivered).toBe(before + 1), { interval: 1 })
+        }
+        await collect('backed-up')
+        await call('Recovery', { action: 'backup' })
+        const backup = new Database(join(f.root, 'party-recovery', 'library.db'), {
+          readonly: true
+        })
+        const saved = backup.prepare('SELECT count FROM social_run').all()
+        backup.close()
+        expect(saved).toEqual([{ count: 1 }])
+        const [{ id }] = (await call('Collections', { partyId })).rows
+        await call('CancelCollection', { partyId, id })
+
+        await collect('previewed')
+        const { token } = await call('PreviewAccounts', { action: 'link', partyId, urls: [x] })
+        // Longer than an entry may stay unsaved.
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        await call('ApplyAccounts', { token })
+      })
+    })
+  )
 )
 
 it.effect(
@@ -2606,6 +2799,9 @@ it.live(
           media: 'all',
           policy: 'new'
         }
+        // The host looks for downloads to start once a second. Begin right after such a start, so that
+        // it does not look between here and the restart below.
+        await f.restart()
         const review = await call('PreviewDownloads', scope)
         expect(review).toMatchObject({ eligible: 2, unknownSizes: 2 })
         expect(tasks.size).toBe(0)

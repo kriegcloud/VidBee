@@ -27,7 +27,11 @@ const openHost = Effect.fnUntraced(function* (ports = {}) {
     record: (change) => heard.push(change),
     userData: root,
     storage,
-    files: { probe: () => Effect.succeed({ state: 'missing' }), close: Effect.void },
+    files: {
+      inspect: () => Effect.succeed(null),
+      probe: () => Effect.succeed({ state: 'missing' }),
+      close: Effect.void
+    },
     destinations: {
       move: () => Effect.die('unexpected move'),
       // The last step of every library scan.

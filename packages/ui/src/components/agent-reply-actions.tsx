@@ -111,13 +111,13 @@ export function AgentReplyActions({
         </DropdownMenuContent>
       </DropdownMenu>
       {versions.length > 1 ? (
-        <div className="ml-1 flex items-center gap-0.5 tabular-nums">
+        <div className="ms-1 flex items-center gap-0.5 tabular-nums">
           <AgentMessageAction
             disabled={busy || versionIndex <= 0}
             label={t('agentChat.previousVersion')}
             onClick={() => onBranch(versions[versionIndex - 1] ?? versions[versionIndex] ?? '')}
           >
-            <ChevronLeft />
+            <ChevronLeft className="rtl:rotate-180" />
           </AgentMessageAction>
           <span aria-live="polite">
             {versionIndex + 1}/{versions.length}
@@ -127,7 +127,7 @@ export function AgentReplyActions({
             label={t('agentChat.nextVersion')}
             onClick={() => onBranch(versions[versionIndex + 1] ?? versions[versionIndex] ?? '')}
           >
-            <ChevronRight />
+            <ChevronRight className="rtl:rotate-180" />
           </AgentMessageAction>
         </div>
       ) : null}

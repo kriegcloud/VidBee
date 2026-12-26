@@ -1339,6 +1339,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/third-party-licenses.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/resources/.gitignore",
       "package": "vidbee",
       "classification": "data",
@@ -1449,6 +1456,13 @@
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
       "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/after-pack.test.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
     },
     {
       "file": "apps/desktop/scripts/build-vendored-ytdlp.js",
@@ -3621,6 +3635,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/boot.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/index.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -4531,6 +4552,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Play rules shared by the live player module and its Effect twin.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/PlayableMedia.service.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -5281,6 +5309,13 @@
     },
     {
       "file": "apps/desktop/src/main/lib/app-quit.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/start-again.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
@@ -6289,6 +6324,13 @@
     },
     {
       "file": "apps/desktop/src/main/logging/Otlp.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/logging/Otlp.driver.ts",
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",
@@ -8696,6 +8738,27 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/renderer-download-guidance.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Unit tests for the playlist selection, failure guidance and frame rate recovery (2026-12-25).",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-rows.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Interaction tests for download rows and the history list (2026-12-25).",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-dialog.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Interaction tests for the download dialog (2026-12-25).",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/renderer-media-kind.spec.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -10072,6 +10135,20 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 P strict dialog and power-save proofs.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/packaged-files.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Proof that the app archive lists only the files and packages that the app loads.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/database-cache.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Proof that each open database keeps at most 4 MB of pages.",
       "executable": true
     },
     {
@@ -20239,6 +20316,13 @@
       "executable": true
     },
     {
+      "file": "packages/i18n/src/LazyLocales.driver.ts",
+      "package": "@vidbee/i18n",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
       "file": "packages/i18n/src/init.ts",
       "package": "@vidbee/i18n",
       "classification": "active",
@@ -20380,6 +20464,27 @@
     },
     {
       "file": "packages/i18n/test/I18n.test.ts",
+      "package": "@vidbee/i18n",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/i18n/test/LazyResources.test.ts",
+      "package": "@vidbee/i18n",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/i18n/test/Settled.driver.ts",
+      "package": "@vidbee/i18n",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/i18n/test/LazyLocales.test.ts",
       "package": "@vidbee/i18n",
       "classification": "active",
       "reason": "Executable source subject to applicable compiler and standards stages.",
@@ -29928,6 +30033,13 @@
     },
     {
       "file": "scripts/desktop-foundation/packaged-services.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable new-path packaged foundation probes under the existing owned isolation and build-admission harness.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/renderer-entry.mjs",
       "package": "vidbee-workspace",
       "classification": "active",
       "reason": "Executable new-path packaged foundation probes under the existing owned isolation and build-admission harness.",
@@ -40826,6 +40938,48 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/boot-entry.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/start-again.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/local-poster-tiles.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/third-party-licenses.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-first-load.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/window-recreation-listeners.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/renderer-i4c-capture-prep.driver.mjs",
       "package": "vidbee",
       "classification": "active",
@@ -41161,6 +41315,14 @@
     { "file": "apps/desktop/src/main/lib/legacy/TranscriptOwner.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
     { "file": "apps/desktop/src/renderer/src/lib/transcript-routes.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
     { "file": "apps/desktop/test/transcription/TranscriptRenderer.fixture.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/renderer/src/hooks/use-playback-source.ts", "package": "vidbee", "classification": "pending-port", "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.", "executable": true },
+    { "file": "apps/desktop/src/renderer/src/store/active-transcripts.ts", "package": "vidbee", "classification": "pending-port", "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.", "executable": true },
+    { "file": "apps/desktop/test/ChatRenderCost.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/HiddenWindowWork.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/SidebarPagePreload.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/TranscriptExportCost.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/PlaybackIdle.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/TranscriptPlaybackClock.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
     { "file": "apps/desktop/test/transcription/TranscriptScreen.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
     { "file": "apps/desktop/src/main/lib/AsrModelTasks.executor.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
     { "file": "apps/desktop/test/transcription/DesktopCloudTranscription.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },

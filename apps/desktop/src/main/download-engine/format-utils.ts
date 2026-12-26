@@ -1,3 +1,4 @@
+import { selectFormatsByType } from "@vidbee/downloader-core/format-presentation";
 import * as A from "effect/Array";
 import { dual, pipe } from "effect/Function";
 import * as O from "effect/Option";
@@ -128,13 +129,7 @@ const findFormatBySelector = (formats: VideoFormat[], selector?: string): VideoF
   return undefined;
 };
 
-const isVideoFormat = (format: VideoFormat): boolean =>
-  format.video_ext !== "none" && P.isTruthy(format.vcodec) && format.vcodec !== "none";
-
-const isAudioFormat = (format: VideoFormat): boolean =>
-  P.isTruthy(format.acodec) &&
-  format.acodec !== "none" &&
-  (!P.isTruthy(format.video_ext) || format.video_ext === "none");
+const streamsOf = ({ acodec, vcodec, video_ext: videoExt }: VideoFormat) => ({ acodec, vcodec, videoExt });
 
 const findFormatByIdCandidatesBody = (
   formats: VideoFormat[],
@@ -253,12 +248,12 @@ const resolveSelectedFormatBody = (
   const preset = settings.oneClickQuality ?? "best";
 
   if (options.type === "video") {
-    const videoFormats = A.filter(formats, isVideoFormat);
+    const videoFormats = selectFormatsByType(formats, { type: "video", streamsOf });
     return selectVideoFormatForPreset(videoFormats, preset);
   }
 
   if (options.type === "audio") {
-    const audioFormats = A.filter(formats, isAudioFormat);
+    const audioFormats = selectFormatsByType(formats, { type: "audio", streamsOf });
     return selectAudioFormatForPreset(audioFormats, preset);
   }
 

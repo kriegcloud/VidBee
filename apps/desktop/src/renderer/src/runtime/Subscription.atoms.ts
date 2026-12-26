@@ -440,13 +440,14 @@ export const makeSubscriptionSession = ({
     }
   });
 
+  /** Answers whether the list arrived. A failure is logged here and keeps the last list. */
   const load = Effect.fn("Subscriptions.load")(function* () {
     yield* startWatch(false);
     const registered = yield* awaitRegistration.pipe(Effect.result);
     if (registered._tag === "Failure") {
       if (registered.failure.reason === "DocumentClosed") return yield* registered.failure;
       yield* Effect.logError("Failed to load subscriptions:", registered.failure);
-      return;
+      return false;
     }
     const token = registered.success;
     const outcome = yield* acknowledge(Effect.suspend(() => client.list(token))).pipe(
@@ -455,13 +456,14 @@ export const makeSubscriptionSession = ({
     );
     if (outcome._tag === "Failure") {
       yield* Effect.logError("Failed to load subscriptions:", outcome.failure);
-      return;
+      return false;
     }
     if (outcome.success.exit._tag === "Failure") {
       yield* Effect.logError("Failed to load subscriptions:", outcome.success.exit.error);
-      return;
+      return false;
     }
     publish(outcome.success.exit.value);
+    return true;
   });
   const create = Effect.fn("Subscriptions.create")(function* (input: SubscriptionCreateInput) {
     const acquired = yield* tokens(true);
