@@ -11,7 +11,9 @@
    collections use Effect HashMap/HashSet. Promise adapters belong in drivers,
    runtime execution in entrypoints and legacy facades.
 6. Every third-party version belongs in the root catalog; manifests use
-   `catalog:`. Keep `bun run deps:check` passing.
+   `catalog:`. Keep `bun run deps:check` passing. Update versions with
+   [deps-update](.agents/skills/deps-update/SKILL.md). `bun run deps:holds` says
+   why some stay behind.
 7. Ported packages use reference Biome rules and patched tsrs. Unported code
    retains legacy formatting and findings. Format only edited, ported files;
    preserve JavaScript build scripts. Lefthook checks without rewriting files.
