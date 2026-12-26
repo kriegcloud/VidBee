@@ -2018,6 +2018,20 @@ describe('party folders', () => {
       expect(later).toEqual([next, own])
     }))
 
+  it('keeps the chosen folder when another account retires a matching alias', () =>
+    setup(async ({ root, db, folders, set, route }) => {
+      await linkSecond(db, 'c', 'northline.c')
+      await linkSecond(db, 'split', 'northline')
+      await run(db.exec("DELETE FROM claim WHERE account_id='split'"))
+      await run(db.exec("UPDATE account SET canonical='c' WHERE id='split'"))
+      const own = join(root, 'own')
+      await set(own, { accountId: 'a' })
+      await run(db.exec("UPDATE account SET standing='historical' WHERE id='c' OR canonical='c'"))
+      await run(folders.refresh(db))
+      expect(profileDestination(root, url)).toBe(own)
+      expect(route({}).customDownloadPath).toBe(own)
+    }))
+
   it('takes the posts of a joined account along when its former name is common', () =>
     setup(async ({ root, db, general, folder, folders, tasks, change, set, route, save }) => {
       const [own, next] = ['own', 'next'].map((name) => join(root, name))
