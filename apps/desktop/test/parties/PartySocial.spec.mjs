@@ -1124,14 +1124,16 @@ it.live('writes nothing of a group once its account is unlinked', () =>
   })
 )
 
-it.live('saves varied entries up to a bad one exactly as single writes did', () =>
-  Effect.gen(function* () {
-    let state = 5
-    const next = (limit) => {
-      state = (state * 48_271) % 2_147_483_647
-      return state % limit
-    }
-    for (const bad of [undefined, 0, 57, 130]) {
+// One test for each place of the bad entry. Together they write more than the time limit of one
+// test allows on a busy drive.
+for (const [seed, bad] of [undefined, 0, 57, 130].entries()) {
+  it.live(`saves varied entries exactly as single writes did, bad entry: ${bad ?? 'none'}`, () =>
+    Effect.gen(function* () {
+      let state = seed + 5
+      const next = (limit) => {
+        state = (state * 48_271) % 2_147_483_647
+        return state % limit
+      }
       const post = 'FixtureMixed'
       const events = Array.from({ length: 160 }, (_, n) => {
         const kind = next(8)
@@ -1203,6 +1205,6 @@ it.live('saves varied entries up to a bad one exactly as single writes did', () 
       expect(single.run.count).toBe(
         events.slice(0, bad).filter(({ type }) => type === 'comment').length
       )
-    }
-  })
-)
+    })
+  )
+}

@@ -4131,6 +4131,7 @@
         "apps/desktop/src/renderer/src/components/agent/AgentChat.tsx",
         "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
         "apps/desktop/src/renderer/src/composition/TranscriptRoute.tsx",
+        "apps/desktop/src/renderer/src/i18n.ts",
         "apps/desktop/src/renderer/src/main.tsx"
       ],
       "originalSignatures": [
@@ -4891,6 +4892,7 @@
         "apps/desktop/src/renderer/src/components/agent/AgentChat.tsx",
         "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
         "apps/desktop/src/renderer/src/composition/TranscriptRoute.tsx",
+        "apps/desktop/src/renderer/src/i18n.ts",
         "apps/desktop/src/renderer/src/main.tsx"
       ],
       "tests": [
