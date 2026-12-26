@@ -365,7 +365,7 @@ export const queueFaces = (db: Store) =>
  * import { processFaceJob } from "./PartyFaces.js"
  * import type { Store } from "./PartyStore.js"
  * import type { FaceDriver } from "./PartyFaces.js"
- * export const next = (db: Store, driver: FaceDriver, inspect: Parameters<typeof processFaceJob>[2]) =>
+ * export const next = (db: Store) => (driver: FaceDriver) => (inspect: Parameters<typeof processFaceJob>[2]) =>
  *   processFaceJob(db, driver, inspect)
  * ```
  *
@@ -425,7 +425,7 @@ export const processFaceJob = Effect.fnUntraced(function* (
  * import { faceMedia } from "./PartyFaces.js"
  * import type { Store } from "./PartyStore.js"
  * import type { FaceDriver } from "./PartyFaces.js"
- * export const open = (db: Store, driver: FaceDriver, inspect: Parameters<typeof faceMedia>[3]) =>
+ * export const open = (db: Store) => (driver: FaceDriver) => (inspect: Parameters<typeof faceMedia>[3]) =>
  *   faceMedia(db, "visit-1", driver, inspect)
  * ```
  *

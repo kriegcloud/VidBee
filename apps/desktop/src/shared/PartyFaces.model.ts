@@ -24,7 +24,7 @@ const seconds = S.Finite.check(S.isGreaterThanOrEqualTo(0)).pipe(
  * ```ts
  * import { FaceCommand } from "./PartyFaces.model.js"
  * import * as S from "effect/Schema"
- * export const request = S.decodeUnknownSync(FaceCommand)({ action: "list", unnamedOnly: true })
+ * export const request = S.decodeEffect(FaceCommand)({ action: "list", unnamedOnly: true })
  * ```
  *
  * @category models
@@ -107,7 +107,7 @@ export type FaceRow = typeof FaceRow.Type;
  * ```ts
  * import { FacePage } from "./PartyFaces.model.js"
  * import * as S from "effect/Schema"
- * export const backlog = (input: unknown) => S.decodeUnknownSync(FacePage)(input).pending
+ * export const backlog = (input: unknown) => S.is(FacePage)(input) ? input.pending : undefined
  * ```
  *
  * @category models
@@ -140,7 +140,7 @@ export type FacePage = typeof FacePage.Type;
  * ```ts
  * import { FaceLookup } from "./PartyFaces.model.js"
  * import * as S from "effect/Schema"
- * export const request = S.decodeUnknownSync(FaceLookup)({ id: "visit-1" })
+ * export const request = S.decodeEffect(FaceLookup)({ id: "visit-1" })
  * ```
  *
  * @category models
@@ -165,7 +165,7 @@ export type FaceLookup = typeof FaceLookup.Type;
  * ```ts
  * import { FaceMedia } from "./PartyFaces.model.js"
  * import * as S from "effect/Schema"
- * export const seekTime = (input: unknown) => S.decodeUnknownSync(FaceMedia)(input).seconds
+ * export const seekTime = (input: unknown) => S.is(FaceMedia)(input) ? input.seconds : undefined
  * ```
  *
  * @category models
