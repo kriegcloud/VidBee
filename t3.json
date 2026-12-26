@@ -3,7 +3,7 @@
   "scripts": [
     {
       "name": "Install locked dependencies",
-      "command": "export PATH=\"$HOME/.local/share/mise/shims:$PATH\" MISE_TRUSTED_CONFIG_PATHS=\"$PWD\"; timeout 600 bun install --frozen-lockfile && if [ -d \"$T3CODE_PROJECT_ROOT/apps/desktop/resources\" ]; then cp -a --update=none --reflink=auto \"$T3CODE_PROJECT_ROOT/apps/desktop/resources/.\" apps/desktop/resources/; fi",
+      "command": "export PATH=\"$HOME/.local/share/mise/shims:$PATH\" MISE_TRUSTED_CONFIG_PATHS=\"$PWD\"; timeout 600 bun install --frozen-lockfile && if [ -d \"$T3CODE_PROJECT_ROOT/apps/desktop/resources\" ]; then (target=\"$PWD/apps/desktop/resources\"; cd \"$T3CODE_PROJECT_ROOT/apps/desktop/resources\" && git ls-files -z --others --ignored --exclude-from=\"$PWD/.gitignore\" --directory -- . ':!*.tmp' | xargs -0r cp -a --update=none --reflink=auto --parents -t \"$target\"); fi",
       "icon": "configure",
       "runOnWorktreeCreate": true,
       "async": false
