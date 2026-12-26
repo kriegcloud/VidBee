@@ -40826,6 +40826,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/renderer-first-load.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/window-recreation-listeners.spec.mjs",
       "package": "vidbee",
       "classification": "active",
