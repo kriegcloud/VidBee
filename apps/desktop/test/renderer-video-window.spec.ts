@@ -640,6 +640,33 @@ describe("the list of a video window", () => {
     expect(names()).toBe("c");
   });
 
+  it("asks in groups when many named files may not be read any more, and keeps all of them", async () => {
+    disk = Array.from({ length: 100 }, (_, index) => clip(`n${index}`));
+    await read({ _tag: "Files", paths: disk.map(({ path }) => path) });
+    expect(library.videos).toHaveLength(100);
+    client.list = vi.fn(async () => {
+      throw new Error("None of these files exist any more.");
+    });
+    // A window may have 256 requests under way. One for every file would be too much.
+    let running = 0;
+    let most = 0;
+    client.probe = vi.fn(async (videos) => {
+      running += 1;
+      most = Math.max(most, running);
+      await Promise.resolve();
+      running -= 1;
+      if (videos.some(({ path }) => path === pathOf("n99"))) throw new Error("no answer");
+      return videos.map(({ path }) => ({ _tag: path === pathOf("n1") ? "Unreadable" : "Denied", path }) as const);
+    });
+    await act(async () => {
+      library.refresh();
+      await everythingDone();
+    });
+    expect(most).toBeLessThanOrEqual(2);
+    // One is gone. Nothing is known about the group without an answer, so it stays too.
+    expect(library.videos).toHaveLength(99);
+  });
+
   it("keeps a video that did not play when only its folder may not be entered", async () => {
     await read(folderSource());
     const fails = (path: string) =>

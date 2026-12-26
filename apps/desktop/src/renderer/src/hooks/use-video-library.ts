@@ -224,21 +224,42 @@ const openSource = (
     }
   }
 
-  /** The files as they are now, in the same order and without those that are gone. */
-  const lookFor = async (paths: readonly string[]): Promise<LocalVideo[]> => {
-    const answer = await localVideosClient.list({ _tag: 'Files', paths }).catch(() => null)
-    const lookAt = async (path: string): Promise<LocalVideo | null> => {
-      const isIt = (video: LocalVideo) => video.path === path
-      const now = answer?.videos.find(isIt)
-      const old = listing.videos.find(isIt)
-      if (now || !old) {
-        return now ? { ...now, folder: old?.folder ?? now.folder } : null
-      }
-      // The answer also leaves out a file whose folder may not be entered. Only measuring tells that one apart.
-      const [facts] = await localVideosClient.probe([videoRevision(old)]).catch(() => [])
-      return facts?._tag === 'Denied' ? old : null
+  /** Those that are there but may not be read. One request at a time, because a window may ask only so much at once. */
+  const deniedOf = async (
+    videos: readonly LocalVideo[],
+    signal: AbortSignal
+  ): Promise<readonly LocalVideo[]> => {
+    if (videos.length === 0 || signal.aborted) {
+      return []
     }
-    return (await Promise.all(paths.map(lookAt))).filter((video) => video !== null)
+    const batch = videos.slice(0, maxProbedVideos)
+    // Without an answer nothing is known, and then a video stays.
+    const answers = await localVideosClient.probe(batch.map(videoRevision)).catch(() => null)
+    const denied = batch.filter(
+      (_video, index) => answers === null || answers[index]?._tag === 'Denied'
+    )
+    return [...denied, ...(await deniedOf(videos.slice(maxProbedVideos), signal))]
+  }
+
+  /** The files as they are now, in the same order and without those that are gone. */
+  const lookFor = async (paths: readonly string[], signal: AbortSignal): Promise<LocalVideo[]> => {
+    const byPath = (videos: readonly LocalVideo[]) =>
+      HashMap.fromIterable(videos.map((video) => [video.path, video] as const))
+    const answer = await localVideosClient.list({ _tag: 'Files', paths }).catch(() => null)
+    const listed = byPath(answer?.videos ?? [])
+    const shown = byPath(listing.videos)
+    const leftOut = paths
+      .filter((path) => !HashMap.has(listed, path))
+      .flatMap((path) => Option.toArray(HashMap.get(shown, path)))
+    // The answer also leaves out a file whose folder may not be entered. Only measuring tells that one apart.
+    const denied = byPath(await deniedOf(leftOut, signal))
+    return paths.flatMap((path) => {
+      const now = Option.getOrNull(HashMap.get(listed, path))
+      const old = Option.getOrNull(HashMap.get(shown, path))
+      return now
+        ? { ...now, folder: old?.folder ?? now.folder }
+        : Option.toArray(HashMap.get(denied, path))
+    })
   }
 
   const fail = async (error: unknown, signal: AbortSignal) => {
@@ -249,7 +270,7 @@ const openSource = (
       // A folder that can't be read says nothing about its videos. Named files fail only when none of them is there.
       const isDoubtful = ({ path }: LocalVideo) => source._tag === 'Files' || path === doubted
       const doubtful = listing.videos.filter(isDoubtful).map(({ path }) => path)
-      const found = doubtful.length === 0 ? [] : await lookFor(doubtful)
+      const found = doubtful.length === 0 ? [] : await lookFor(doubtful, signal)
       if (!signal.aborted) {
         const now = HashMap.fromIterable(found.map((video) => [video.path, video] as const))
         const videos = listing.videos.flatMap((video) =>
@@ -275,7 +296,7 @@ const openSource = (
     if (leftOut.length === 0 || signal.aborted) {
       return listed
     }
-    const found = await lookFor(leftOut)
+    const found = await lookFor(leftOut, signal)
     // Some disks do not tell upper from lower case, so a renamed file is there under its old name too.
     const isFound = (video: LocalVideo) =>
       found.some(

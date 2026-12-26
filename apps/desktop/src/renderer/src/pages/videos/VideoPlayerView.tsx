@@ -359,16 +359,16 @@ const VideoStage = ({
   const [pictureless, setPictureless] = useState(false)
   const [noteClosed, setNoteClosed] = useState(false)
   const facts = video?.facts?._tag === 'Known' ? video.facts : null
+  const unplayable = failed || (pictureless && facts !== null)
   const blocked = missing || video?.size === 0 || video?.facts?._tag === 'Denied'
   /** The file as the list knows it. */
   const file = blocked ? 'blocked' : video && `${video.mtimeMs} ${video.size}`
-  /** The file as it was when it could not be played. It is unknown when the list came later. */
+  /** The file as it was when it failed or showed no picture. It is unknown when a failure came before the list. */
   const [refused, setRefused] = useState<string | null>(null)
-  /** The file that plays without a picture because the measurement found none in it. */
-  const [soundFile, setSoundFile] = useState<string | null>(null)
-  /** The person came back to the window since the file was refused. */
+  /** The person came back to the window since the video gave way to a notice. */
   const [returned, setReturned] = useState(false)
-  const unplayable = refused !== null
+  /** Another number makes another player. The old one would go on with the file that it has opened. */
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!unplayable) {
       return
@@ -377,29 +377,27 @@ const VideoStage = ({
     window.addEventListener('focus', comeBack)
     return () => window.removeEventListener('focus', comeBack)
   }, [unplayable])
-  // The measurement knows videos only, so a file that plays without a picture is a sound file.
-  if (pictureless && soundFile === null && video?.facts?._tag === 'Unreadable') {
-    setSoundFile(file)
+  // Nobody can hold the volume slider while there is no player, and the next one starts with these.
+  if (unplayable && start !== settings) {
+    setStart(settings)
   }
-  if (refused === null) {
-    // A sound file plays to its end, also when a video takes its place. The same file can still turn out to be a video.
-    const isReplacedSound = soundFile !== null && soundFile !== file
-    if (failed || (pictureless && facts !== null && !isReplacedSound)) {
-      setRefused(file ?? 'unknown')
-    }
-  } else if (file !== null && file !== refused) {
+  const seen = file ?? (failed ? 'unknown' : null)
+  if ((failed || pictureless) && refused === null && seen !== null) {
+    setRefused(seen)
+  } else if (unplayable && file !== null && file !== refused) {
     if (blocked) {
       setRefused(file)
-    } else if (refused === 'blocked' || returned) {
+    } else if (refused === 'blocked' || refused === 'unknown' || returned || !failed) {
       // A failure reads the list again. Without the return, a file that still grows would be tried all the time.
       setFailed(false)
       setPictureless(false)
-      setSoundFile(null)
       setRefused(null)
       setReturned(false)
-      setStart(settings)
+      setAttempt(attempt + 1)
     }
   }
+  // The measurement knows videos only, so a file that plays without a picture is a sound file.
+  const soundOnly = pictureless && video?.facts?._tag === 'Unreadable'
   const handleNoPicture = useCallback(() => setPictureless(true), [])
   const silentCodec = facts?.audioCodec && isSilent(facts.audioCodec) ? facts.audioCodec : null
 
@@ -444,6 +442,7 @@ const VideoStage = ({
         captionsSrc={null}
         fill
         isAudio={false}
+        key={attempt}
         onControlsReady={startPlaying}
         onPlaybackFailed={(unplayed) => {
           if (unplayed) {
@@ -460,12 +459,12 @@ const VideoStage = ({
         title={fileName(path)}
         volumeState={start}
       />
-      {soundFile === null ? null : (
+      {soundOnly ? (
         <Music
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-1/4 mx-auto size-16 text-white/40"
         />
-      )}
+      ) : null}
       {silentCodec && !noteClosed ? (
         <div
           className="absolute inset-x-0 top-25 z-10 mx-auto flex w-fit max-w-[calc(100%-1rem)] items-center gap-2 rounded-md bg-black/80 py-1.5 ps-3 pe-1.5 text-sm text-white"

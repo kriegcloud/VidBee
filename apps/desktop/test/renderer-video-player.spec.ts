@@ -1126,7 +1126,6 @@ describe("a video that VidBeep cannot play", () => {
     const { host, update } = await mount(reading);
     await failFile(videoOf(host));
     // The list was not there yet, so the file may have changed before it was listed. That is worth one try.
-    expect(await triesOf(comeBack)).toBe(0);
     expect(await triesOf(() => update(grown(2)))).toBe(1);
     await failFile(videoOf(host));
     expect(await triesOf(comeBack)).toBe(0);
@@ -1170,10 +1169,10 @@ describe("a video that VidBeep cannot play", () => {
     const withFacts = { library: libraryOf([clip("a"), clip("b", { facts: known("b") })]) };
     await update(withFacts);
     expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
-    // The facts go away with the video. That is no reason to try it.
+    // The facts go away with the video, so only a player can tell what is wrong with it now.
     await update({ library: libraryOf([clip("a")]) });
+    await failFile(videoOf(host));
     expect(noticeOf(host).textContent).toBe(MISSING);
-    expect(started).toEqual([pathOf("b")]);
     await update(withFacts);
     const { muted, playbackRate, volume } = videoOf(host);
     expect({ muted, playbackRate, volume }).toEqual({ muted: true, playbackRate: 1.5, volume: 0.2 });
@@ -1191,6 +1190,28 @@ describe("a video that VidBeep cannot play", () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
     await loadMetadata(videoOf(host), 1920);
     expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it.each([
+    ["was emptied", { size: 0 }, "This file is empty"],
+    [
+      "may not be read any more",
+      { facts: { _tag: "Denied", path: pathOf("b") } as const },
+      "You do not have permission to read this file",
+    ],
+  ])("tells what is wrong when a video whose picture was left out %s", async (_name, change, title) => {
+    const refresh = vi.fn();
+    const left = libraryOf([clip("a"), clip("b", { facts: known("b") })], { refresh });
+    const { host, update } = await mount({ library: left });
+    await loadMetadata(videoOf(host), 0);
+    // A list leaves such a file out. Only the failure of a player asks for this one file.
+    await update({ library: libraryOf([clip("a")], { refresh }) });
+    expect(refresh).not.toHaveBeenCalled();
+    await failFile(videoOf(host));
+    expect(refresh.mock.calls).toEqual([[pathOf("b")]]);
+    await update({ library: libraryOf([clip("a"), clip("b", change)], { refresh }) });
+    expect(noticeOf(host).textContent).toContain(title);
+    expect(started).toEqual([pathOf("b"), pathOf("b")]);
   });
 
   it("says so, offers another player and still steps", async () => {
@@ -1262,19 +1283,36 @@ describe("a video that VidBeep cannot play", () => {
     expect(videoOf(host).paused).toBe(false);
   });
 
-  it("lets a sound file play to its end when a video takes its place", async () => {
+  it("starts a video that takes the place of a sound file", async () => {
     const { host, update } = await mount();
-    const video = videoOf(host);
-    await loadMetadata(video, 0);
+    const sound = videoOf(host);
+    await loadMetadata(sound, 0);
     const facts = { _tag: "Unreadable", path: pathOf("b") } as const;
     await update({ library: libraryOf([clip("b", { facts })]) });
-    await act(async () => window.dispatchEvent(new Event("focus")));
+    // The sound goes on until it is known that the new file is a video.
     await update({ library: libraryOf([clip("b", { facts, size: 2 })]) });
+    expect(videoOf(host)).toBe(sound);
     await update({ library: libraryOf([clip("b", { facts: known("b"), size: 2 })]) });
     expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.querySelector(".lucide-music")).not.toBeNull();
-    expect(videoOf(host)).toBe(video);
-    expect(video.paused).toBe(false);
+    expect(host.querySelector(".lucide-music")).toBeNull();
+    // The old element would go on with the old sound.
+    expect(videoOf(host)).not.toBe(sound);
+    expect(videoOf(host).paused).toBe(false);
+  });
+
+  it("says that a video has no picture here when it was listed before it was complete", async () => {
+    const { host, update } = await mount();
+    const facts = { _tag: "Unreadable", path: pathOf("b") } as const;
+    const complete = { library: libraryOf([clip("b", { facts: known("b"), size: 2 })]) };
+    await update({ library: libraryOf([clip("b", { facts })]) });
+    await loadMetadata(videoOf(host), 0);
+    await update(complete);
+    await loadMetadata(videoOf(host), 0);
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await update({ library: { ...complete.library } });
+    expect(noticeOf(host).textContent).toContain(UNSUPPORTED);
+    expect(started).toEqual([pathOf("b"), pathOf("b")]);
   });
 
   it("notices a video that could not be measured at first", async () => {
