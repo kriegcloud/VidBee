@@ -63,6 +63,11 @@
     "NODE_ENV",
     "VIDBEE_LOG_SERVICE"
   ],
+  "globalPassThroughEnv": [
+    "VIDBEE_TEST_SLOT",
+    "RAYON_NUM_THREADS",
+    "TOKIO_WORKER_THREADS"
+  ],
   "globalDependencies": [
     "tsconfig.base.json",
     "biome.jsonc",

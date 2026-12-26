@@ -17,6 +17,11 @@
    preserve JavaScript build scripts. Lefthook checks without rewriting files.
 8. Tests use `@effect/vitest` and `bunx --bun vitest run`, never `bun test`.
    Run `bun run test`, `bun run deps:check` and `bun run port:check` before handoff.
+   Several agents test on one machine, so each heavy test stage takes one of
+   three host-wide slots and should stay under 4 GiB. A line that starts with
+   `[test-slot] waiting` is normal: let it wait. Start a new heavy `node --test`,
+   Turbo or build stage with `node scripts/test-slot.mjs <command>`, and pass
+   `--test-concurrency` to `node --test`. Vitest takes a slot by itself.
 9. Keep behavior and legacy signatures/initialization unchanged during a port.
    Do not launch, stop or signal the owner's running application or touch its
    live profile. Report local proof separately from packaged/golden proof.

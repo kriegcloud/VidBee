@@ -23,6 +23,8 @@ module.exports = {
     fsModuleCache: false,
     // Desktop integration files also spawn fixture processes. Bound their overlap on large development and CI hosts.
     maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
+    // Wait for a host-wide slot, so several worktrees testing at once cannot use up the memory.
+    globalSetup: join(__dirname, "scripts/test-slot.mjs"),
   },
   resolve: {
     dedupe: ["react", "react-dom"],
