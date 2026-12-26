@@ -36,8 +36,11 @@ const staticFiles = async (entry) => {
   return Object.keys(result.metafile.inputs)
 }
 
-it('does not load the capture page with the main window', async () => {
+it('loads neither the capture page nor a second language with the main window', async () => {
   const files = await staticFiles('src/renderer/src/main.tsx')
   expect(files).toContain('src/renderer/src/App.tsx')
+  expect(files.filter((file) => file.includes('/src/locales/'))).toEqual([
+    '../../packages/i18n/src/locales/en.json'
+  ])
   expect(files.filter((file) => /pages\/ShareCapture|\/katex\/|\/parse5\//.test(file))).toEqual([])
 })

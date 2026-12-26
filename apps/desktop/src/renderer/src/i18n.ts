@@ -1,9 +1,7 @@
-import { initSharedI18n } from '@vidbee/i18n/legacy'
+import { createLazyI18nOptions, lazyLocaleBackend } from '@vidbee/i18n/lazy'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
-// Pass the renderer's own react-i18next binding so useTranslation() and the
-// i18next instance share the same module state (see initSharedI18n docs).
 /** Keep document language and direction aligned with the selected UI locale. */
 const syncLanguageDirection = () => {
   document.documentElement.lang = i18n.resolvedLanguage ?? i18n.language
@@ -11,6 +9,11 @@ const syncLanguageDirection = () => {
 }
 
 i18n.on('languageChanged', syncLanguageDirection)
-void initSharedI18n(i18n, initReactI18next).then(syncLanguageDirection)
+// English is bundled; every other language loads when it is chosen.
+void i18n
+  .use(initReactI18next)
+  .use(lazyLocaleBackend)
+  .init(createLazyI18nOptions())
+  .then(syncLanguageDirection)
 
 export default i18n

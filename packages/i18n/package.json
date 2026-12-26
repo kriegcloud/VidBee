@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./languages": "./src/languages.ts",
+    "./lazy": "./src/LazyLocales.driver.ts",
     "./system-locale": "./src/system-locale.ts",
     "./locales/*": "./src/locales/*.json",
     "./legacy": "./src/legacy/index.ts",
