@@ -11,16 +11,16 @@ Each lane owns its files, works on its own branch and is merged into `t3/runtime
 | # | Step | Status |
 | --- | --- | --- |
 | 1 | Figures of the build before the work | doing |
-| 2 | Build: schema names, bundling, minified renderer, package contents | todo |
-| 3 | Start: second launch, listeners, yt-dlp wait, share page, languages, layout renders | todo |
-| 4 | Library scan and its queries | todo |
-| 5 | Face recognition | todo |
-| 6 | Parties screens and tile pictures | todo |
-| 7 | Downloads screens | todo |
-| 8 | Download queue, profile maps and process log | todo |
-| 9 | Messages between main process and window | todo |
-| 10 | Transcripts, chats and AI settings | todo |
-| 11 | Transcript, chat and subscription screens | todo |
+| 2 | Build: schema names, bundling, minified renderer, package contents | doing |
+| 3 | Start: second launch, listeners, yt-dlp wait, share page, languages, layout renders | doing |
+| 4 | Library scan and its queries | doing |
+| 5 | Face recognition | doing |
+| 6 | Parties screens and tile pictures | doing |
+| 7 | Downloads screens | doing |
+| 8 | Download queue, profile maps and process log | doing |
+| 9 | Messages between main process and window | doing |
+| 10 | Transcripts, chats and AI settings | doing |
+| 11 | Transcript, chat and subscription screens | doing |
 | 12 | Converted videos, posters and temporary files | todo |
 | 13 | Findings of the second sweep | todo |
 | 14 | Independent review and fixes | todo |
