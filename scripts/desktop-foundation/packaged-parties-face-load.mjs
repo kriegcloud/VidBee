@@ -66,7 +66,7 @@ export async function measureFaceLoad({ u, owned, readDb, until, selector, click
   }
   const config = JSON.parse(await fs.readFile(path.join(owned.run, 'userdata/config.json'), 'utf8'))
   const baseline = await measure('before')
-  await u.click(null, { selector: '.party-face-video ' + selector('tile') })
+  await u.click(null, { selector: '.party-face-video:has([data-testid=faces-deep]) ' + selector('tile') })
   await u.first(selector('jump'))
   await until('video loaded', () => u.view('document.querySelector(".party-stage video")?.readyState >= 2'))
   await u.view('document.querySelector(".party-stage video").muted = true')

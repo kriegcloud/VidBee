@@ -1,4 +1,5 @@
 import * as Arr from 'effect/Array'
+import * as HashSet from 'effect/HashSet'
 
 import type {
   FaceCommand,
@@ -13,7 +14,15 @@ export type FaceRequest = typeof FaceCommand.Type
 export type FaceMedia = typeof Media.Type
 
 export type FaceControl = 'enable' | 'disable' | 'pause' | 'resume' | 'scan' | 'deep' | 'delete'
-export type FaceDecision = 'assign' | 'approve' | 'confirm' | 'reject' | 'correct'
+export type FaceQueue = NonNullable<FaceRequest['queue']> | 'history'
+export type FaceDecision =
+  | 'ignore'
+  | 'restore'
+  | 'assign'
+  | 'approve'
+  | 'confirm'
+  | 'reject'
+  | 'correct'
 
 export interface FaceMethods {
   readonly 'Parties.Faces': (request: FaceRequest) => Promise<FaceReport>
@@ -29,12 +38,14 @@ export interface FaceGroup {
   readonly kind: 'suggested' | 'unnamed' | 'named'
   readonly partyId: string | null
   readonly faces: readonly Face[]
+  readonly detections: readonly Face[]
   readonly images: readonly Face[]
   /** One entry per video, with its moments in playback order. */
   readonly videos: readonly {
     readonly itemId: string
     /** Names the video to the host, which accepts face IDs only. */
     readonly faceId: string
+    readonly extra: readonly Face[]
     readonly moments: readonly Face[]
   }[]
 }
@@ -74,19 +85,30 @@ export const groupFaces = (rows: readonly Face[]): readonly FaceGroup[] => {
       (face) => `video:${face.itemId}`
     )
     const images = faces.filter((face) => face.kind === 'image')
-    const visits = Object.values(videos).map((frames) => ({
-      itemId: frames[0].itemId,
-      faceId: frames[0].id,
-      moments: representativeMoments(frames)
-    }))
+    const visits = Object.values(videos).map((frames) => {
+      const moments = representativeMoments(frames)
+      const shown = HashSet.fromIterable(moments.map((row) => row.id))
+      return {
+        itemId: frames[0].itemId,
+        faceId: frames[0].id,
+        moments,
+        extra: frames.filter((row) => !HashSet.has(shown, row.id))
+      }
+    })
     return {
       key,
       kind: faceKind(faces[0]),
       partyId: faces[0].partyId,
       faces: [...images, ...visits.flatMap((video) => video.moments)],
+      detections: [...images, ...visits.flatMap(({ moments, extra }) => [...moments, ...extra])],
       images,
       videos: visits
     }
   })
   return kinds.flatMap((kind) => groups.filter((group) => group.kind === kind))
 }
+
+export const faceCounts = (rows: readonly Face[]) => ({
+  faces: rows.length,
+  files: HashSet.size(HashSet.fromIterable(rows.map((row) => row.itemId)))
+})
