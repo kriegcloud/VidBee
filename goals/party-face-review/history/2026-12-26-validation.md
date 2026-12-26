@@ -38,3 +38,7 @@ The contact sheet exposes representative moments and the other samples in the sa
 ## Installed build
 
 After the local main checkout fast-forwarded, the workstation installer rebuilt VidBeep 2.4.0 from merge commit `c2b6de69`. The new application archive matched the tested SHA-256 above. The offline launch on a profile copy returned no problems and passed integrity checks. After a successful dry run, the installer backed up both databases and switched the launchers. The installation receipt, backup files and link targets were verified. The first normal launch migrates Parties from schema 17 to 21. No live app was started for verification.
+
+## Follow-up
+
+A later [test and repair of the face pages](../../../docs/audits/2026-12-26-party-faces-review.md) moved the library to schema 22. A decision now checks only the selected faces, so a new scan result no longer invalidates a selection. "Scan more closely" now keeps known faces and their decisions. The acceptance criteria above still hold.
