@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { it } from '@effect/vitest'
 import AdmZip from 'adm-zip'
 import { afterAll, afterEach, beforeEach, describe, expect, vi } from 'vitest'
+import { AgentSkillFiles } from '../src/main/lib/agent-skill-files'
 import { requiredApproval } from '../src/main/lib/agent-tool-approval'
+import { aiStore } from '../src/main/lib/ai-store'
 import { createMcpSettingsTools } from '../src/main/mcp/settings-tools'
 import { aiHost } from './mcp-ai-fixtures'
 
@@ -77,6 +79,19 @@ describe('MCP skill library', () => {
       folder: installed.folder
     })
     await expect(call({ action: 'install_file', path: file })).rejects.toThrow('already exists')
+  })
+
+  it('resolves all skill folders for one chat turn from one read of the library', async () => {
+    const names = (await skills()).map((skill) => skill.name)
+    expect(names.length).toBeGreaterThan(2)
+    const folders = names.map((name) => aiStore.getSkillDirectory(name))
+    const reads = vi.spyOn(AgentSkillFiles.prototype, 'synchronize')
+    expect(aiStore.getSkillDirectories(names)).toEqual(folders)
+    expect(reads).toHaveBeenCalledTimes(1)
+    reads.mockRestore()
+    expect(() => aiStore.getSkillDirectories([...names, 'invented-missing'])).toThrow(
+      'Unknown skill'
+    )
   })
 
   it('installs a ZIP with all its files', async () => {

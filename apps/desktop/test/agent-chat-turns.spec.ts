@@ -22,6 +22,7 @@ vi.mock('../src/main/lib/ai-store', () => ({
   aiStore: {
     getPrompt: () => undefined,
     getSkillDirectory: () => '/tmp',
+    getSkillDirectories: (names: string[]) => names.map(() => '/tmp'),
     getSnapshot: () => ({ prompts: [] }),
     getActiveProviderSecret: () => ({
       apiKey: 'test',

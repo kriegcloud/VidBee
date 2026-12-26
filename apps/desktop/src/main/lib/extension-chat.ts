@@ -159,8 +159,9 @@ function state(session: ChatSession): ExtensionChatState {
       return source ? [[id, source]] : []
     })
   )
+  const { prompts } = aiStore.getSnapshot()
   const statuses = Object.fromEntries(
-    aiStore.getSnapshot().prompts.map((prompt) => [
+    prompts.map((prompt) => [
       prompt.name,
       (() => {
         const stored = getAgentChatStore().loadPromptThreadView(session.downloadId, prompt.name)
@@ -172,9 +173,7 @@ function state(session: ChatSession): ExtensionChatState {
     revision: getAgentCatalogRevision(),
     catalog: {
       downloadId: session.downloadId,
-      prompts: aiStore
-        .getSnapshot()
-        .prompts.filter((prompt) => !(prompt.workflowOnly || prompt.skillError)),
+      prompts: prompts.filter((prompt) => !(prompt.workflowOnly || prompt.skillError)),
       threads,
       history,
       sources,

@@ -1957,6 +1957,7 @@ async function prepareRun(ctx: AgentRunContext): Promise<void> {
       notes: run.workingNotes ?? ''
     }).content
   entry.permissionApproved = new Set()
+  const skillDirectories = aiStore.getSkillDirectories(skills.map((skill) => skill.name))
   const session = await createVideoAgentSession({
     storageDirectory: join(app.getPath('userData'), 'agent', 'sessions', thread.id, run.id),
     durableTasks:
@@ -1981,9 +1982,7 @@ async function prepareRun(ctx: AgentRunContext): Promise<void> {
       downloadPath: settingsManager.getAll().downloadPath,
       mode: parseAgentPermissionMode(entry.permissionMode),
       grants: thread.toolGrants ?? [],
-      skillReadDirectories: skills
-        .filter((skill) => skill.isPreset)
-        .map((skill) => aiStore.getSkillDirectory(skill.name)),
+      skillReadDirectories: skillDirectories.filter((_directory, index) => skills[index]?.isPreset),
       signal: controller.signal,
       requestApproval: (id, request) => requestRunToolApproval(ctx, id, request),
       onApproved: (id) => {
@@ -2006,7 +2005,7 @@ async function prepareRun(ctx: AgentRunContext): Promise<void> {
     fetch: ctx.transport.fetch,
     systemPrompt: ctx.systemPrompt,
     cwd,
-    skillPaths: skills.map((skill) => join(aiStore.getSkillDirectory(skill.name), 'SKILL.md')),
+    skillPaths: skillDirectories.map((directory) => join(directory, 'SKILL.md')),
     task: `${run.instruction}\nLatest user request: ${text}`,
     tools: ctx.tools,
     deferTools: toolsMode !== 'none',
