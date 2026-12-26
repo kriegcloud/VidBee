@@ -242,6 +242,28 @@ then seeking its observations by recorded candidate, took 2,015 ms across
 the 25 pages. The query-plan test checks both lookups. These are single
 workstation runs on disposable data.
 
+### Undo Join after the first observation
+
+Two more cases failed on `759689f7`. When a second handle first appeared
+during a join, Undo Join left it attached to the earlier rejection and a
+stale Reopen could change that decision. When four pasted addresses named
+the two joined handles, all repeats still pointed to position 1 after Undo.
+Each address now retains its own evidence even when first seen during a
+join. After Undo, the first two rows can be reviewed separately. The third
+and fourth point to positions 2 and 1 respectively.
+
+All 42 [discovery tests](../../../apps/desktop/test/parties/PartyDiscovery.spec.mjs)
+passed after the change. A separate run imported 2,500 of 5,000 synthetic
+fields and read all 25 pages in 1,838 ms. Restart and receipt replay kept
+all 100 accepted accounts. Correcting one left 99 linked.
+
+The full suite passed 1,165 tests in 64 Parties files. A separate local
+check exercised two cycles of Join and Undo across ten review histories.
+The first attempt reused a request ID when seeding the Parties and SQLite
+rejected it. With distinct request IDs, each of the four restarts checked
+1,000 positions, the queue, the Connections list and replay of each batch.
+The order of the two addresses and the earlier decision varied by Party.
+
 ## Rechecking the integrated main branch
 
 The settings captures on main and the feature had the same difference from

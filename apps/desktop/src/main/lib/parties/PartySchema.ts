@@ -1082,9 +1082,17 @@ export const twentySecondSchema: ReadonlyArray<string> = [
   ) STRICT`,
   // Joins can be undone. Keep the original candidate on each observation and
   // decision, and apply the current grouping to both original and repeated rows.
+  // If a joined name separates, only earlier positions still pointing to the
+  // same account can make this row a duplicate. Preserve exact repeats.
   `CREATE VIEW discovery_resolved AS
     SELECT e.id,e.rowid sequence,e.run_id,e.position,e.candidate_id recorded_id,
-      coalesce(c.joined_id,e.candidate_id) candidate_id,e.duplicate_of,e.origin,e.fingerprint,e.data
+      coalesce(c.joined_id,e.candidate_id) candidate_id,
+      CASE WHEN e.duplicate_of IS NOT NULL THEN (
+        SELECT min(prior.position) FROM discovery_evidence prior JOIN review_candidate p ON p.id=prior.candidate_id
+        WHERE prior.run_id=e.run_id AND prior.position>=e.duplicate_of AND prior.position<e.position
+          AND (prior.position=e.duplicate_of OR prior.duplicate_of=e.duplicate_of)
+          AND coalesce(p.joined_id,p.id)=coalesce(c.joined_id,c.id)
+      ) END duplicate_of,e.origin,e.fingerprint,e.data
     FROM discovery_evidence e LEFT JOIN review_candidate c ON c.id=e.candidate_id`,
   `CREATE VIEW discovery_batch AS
     SELECT id,run_id,position,candidate_id,duplicate_of,origin,data FROM discovery_resolved UNION ALL

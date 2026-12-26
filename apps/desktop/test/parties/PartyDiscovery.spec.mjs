@@ -346,6 +346,62 @@ it.effect(
 )
 
 it.effect(
+  'separates a handle first discovered while joined from an earlier rejection on Undo Join',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    const before = yield* app.discovery.discover(1, start([first]))
+    const [old] = (yield* review(app, before)).rows
+    yield* app.discovery.decide(1, decision(old.candidate, 'reject'))
+    const target = yield* joinRei(app)
+    const later = yield* app.discovery.discover(1, start([renamedRei], 'joined'))
+    const [group] = (yield* review(app, later)).rows
+    expect(group).toMatchObject({ state: 'rejected', candidate: { id: old.candidate.id } })
+    const { undoId } = yield* app.directory.get('p')
+    yield* manual(app, { partyId: 'p', action: 'undo', undoId })
+    const again = yield* app.open()
+    yield* failWith(again.discovery.decide(1, decision(group.candidate, 'reopen')), 'stalePreview')
+    const [separate] = (yield* review(again, later)).rows
+    expect(separate).toMatchObject({ state: 'pending', accountId: target, url: renamedRei })
+    expect(separate.candidate.id).not.toBe(old.candidate.id)
+    expect((yield* again.discovery.review(1, check('history'))).rows).toMatchObject([
+      { account: 'rei', url: first, state: 'rejected' }
+    ])
+    expect((yield* again.discovery.review(1, check('queue'))).rows).toMatchObject([
+      { account: 'new_rei', url: renamedRei, state: 'pending' }
+    ])
+    yield* manual(again, { partyId: 'p', action: 'unlink', accountId: target })
+    const preview = yield* again.discovery.preview(1, proposed([separate.candidate]))
+    expect(preview.rows).toMatchObject([{ accountId: target }])
+    yield* again.apply(preview.token)
+    expect((yield* review(again, before)).rows[0].state).toBe('rejected')
+    yield* again.db.validate()
+  })
+)
+
+it.effect(
+  'keeps repeated positions with the right account when undoing a join after the first paste',
+  Effect.fnUntraced(function* () {
+    const app = yield* fixture()
+    yield* joinRei(app)
+    const batch = yield* app.discovery.discover(1, start([first, renamedRei, renamedRei, first]))
+    const joined = (yield* review(app, batch)).rows
+    expect(joined.map((row) => row.duplicateOf)).toEqual([null, 1, 1, 1])
+    expect((yield* app.discovery.review(1, check('queue'))).total).toBe(1)
+    const { undoId } = yield* app.directory.get('p')
+    yield* manual(app, { partyId: 'p', action: 'undo', undoId })
+    const again = yield* app.open()
+    const { rows } = yield* review(again, batch)
+    expect(rows.map((row) => row.duplicateOf)).toEqual([null, null, 2, 1])
+    expect(rows[0].candidate.id).not.toBe(rows[1].candidate.id)
+    expect(rows[2].candidate).toEqual(rows[1].candidate)
+    expect(rows[3].candidate).toEqual(rows[0].candidate)
+    expect((yield* again.discovery.review(1, check('queue'))).total).toBe(2)
+    expect((yield* again.connections.list(1, { partyId: 'p', kind: 'suggestion' })).total).toBe(2)
+    yield* again.db.validate()
+  })
+)
+
+it.effect(
   'seeks recorded candidates and evidence for a queue page and each explanation',
   Effect.fnUntraced(function* () {
     const app = yield* fixture()

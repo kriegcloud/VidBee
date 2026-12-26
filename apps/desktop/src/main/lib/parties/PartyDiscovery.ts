@@ -93,8 +93,8 @@ const regroup = `WITH names AS (
 )
 SELECT c.id,c.joined_id prior,nullif(n.leader,c.id) target FROM review_candidate c
   LEFT JOIN names n ON n.id=c.id WHERE c.joined_id IS NOT nullif(n.leader,c.id)`;
-const previousIdentity = `SELECT EXISTS(SELECT 1 FROM discovery_evidence e
-  WHERE candidate_id IN (${groupIds}) AND json_extract(data,'$.namespace')=? AND json_extract(data,'$.native')=?
+const previousIdentity = `SELECT EXISTS(SELECT 1 FROM discovery_resolved e
+  WHERE recorded_id IN (${groupIds}) AND json_extract(data,'$.namespace')=? AND json_extract(data,'$.native')=?
     AND json_extract(data,'$.revoked') IS NOT 1 AND duplicate_of IS NULL
   ) n`;
 // A copied or reimported ID keeps its first observation order, even if its first
@@ -298,7 +298,8 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
     const account = saved ?? (matches.length === 1 ? matches[0] : undefined);
     const split = saved !== undefined && matches.length > 1;
     const accountId = account?.canonical ?? account?.id;
-    let locator = split ? `saved/${saved.id}` : named(parsed.site, parsed.account);
+    const recordedLocator = split ? `saved/${saved.id}` : named(parsed.site, parsed.account);
+    let locator = recordedLocator;
     if (accountId !== undefined && !split) {
       // A later paste can use another handle joined to the same live account.
       // Reuse its decision only while the other name is also unambiguous.
@@ -322,7 +323,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
       // field stays visible in its run but cannot overwrite this identity.
       if (observation.native !== null && (observation.native !== parsed.account || observation.namespace !== "discord"))
         return undefined;
-      return { ...parsed, accountId, locator, native: parsed.account, namespace: parsed.site };
+      return { ...parsed, accountId, locator, recordedLocator, native: parsed.account, namespace: parsed.site };
     }
     const natives = accountId === undefined ? [] : yield* db.rows(TextId, socialIdentity, accountId, accountId);
     const native = observation.native ?? (natives.length === 1 ? (natives[0]?.id ?? null) : null);
@@ -330,6 +331,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
       ...parsed,
       accountId,
       locator,
+      recordedLocator,
       native,
       namespace: observation.namespace ?? (native === null ? null : parsed.site),
     };
@@ -347,7 +349,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
           TextId,
           `SELECT e.id FROM discovery_evidence e JOIN discovery_current a ON a.id=e.id
             JOIN discovery_run r ON r.id=a.run_id
-            WHERE e.fingerprint=? AND r.party_id=? AND r.withdrawn IS NULL AND e.duplicate_of IS NULL LIMIT 1`,
+            WHERE e.fingerprint=? AND r.party_id=? AND r.withdrawn IS NULL AND a.duplicate_of IS NULL LIMIT 1`,
           hash,
           run.partyId
         );
@@ -375,7 +377,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
           ? yield* locate(run.partyId, observation, saved)
           : undefined;
       let candidateId: string | null = null;
-      let recordedId: string | undefined;
+      let recordedId: string | null = null;
       let duplicateOf: number | null = null;
       let changed = false;
       if (profile !== undefined) {
@@ -416,38 +418,39 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
               ? profile.locator
               : `account/${profile.accountId}`;
         const duplicate = O.getOrUndefined(MutableHashMap.get(seen, duplicateKey));
-        candidateId = duplicate?.id ?? existing?.id ?? key();
-        // While joined, decide once for the group but retain the specific
-        // handle's evidence for a possible Undo Join.
-        const address = named(profile.site, profile.account);
-        if (profile.locator !== address && profile.accountId !== undefined) {
-          const original = yield* db.first(
-            TextId,
-            "SELECT id FROM review_candidate WHERE party_id=? AND locator=? AND joined_id=?",
+        // Keep one record per observed address, even when first seen during a join.
+        // The group decides once. Undo Join can then restore the original evidence.
+        const original =
+          profile.locator === profile.recordedLocator
+            ? existing
+            : yield* db.first(
+                TextId,
+                "SELECT id FROM review_candidate WHERE party_id=? AND locator=?",
+                run.partyId,
+                profile.recordedLocator
+              );
+        recordedId = original?.id ?? key();
+        candidateId = duplicate?.id ?? existing?.id ?? recordedId;
+        if (original === undefined) {
+          yield* db.exec(
+            `INSERT INTO review_candidate(id,party_id,locator,site,handle,evidence_id,namespace,native,updated,joined_id)
+            VALUES(?,?,?,?,?,?,?,?,?,?)`,
+            recordedId,
             run.partyId,
-            address,
-            candidateId
+            profile.recordedLocator,
+            profile.site,
+            profile.account,
+            id,
+            observation.revoked === true ? null : profile.namespace,
+            observation.revoked === true ? null : profile.native,
+            run.started,
+            recordedId === candidateId ? null : candidateId
           );
-          recordedId = original?.id;
         }
         duplicateOf = duplicate?.position ?? null;
         if (duplicate === undefined) {
           MutableHashMap.set(seen, duplicateKey, { position, id: candidateId });
-          if (existing === undefined) {
-            yield* db.exec(
-              `INSERT INTO review_candidate(id,party_id,locator,site,handle,evidence_id,namespace,native,updated)
-              VALUES(?,?,?,?,?,?,?,?,?)`,
-              candidateId,
-              run.partyId,
-              profile.locator,
-              profile.site,
-              profile.account,
-              id,
-              observation.revoked === true ? null : profile.namespace,
-              observation.revoked === true ? null : profile.native,
-              run.started
-            );
-          } else {
+          if (existing !== undefined) {
             // A reimport of an older identifier must not reopen a newer rejection.
             const present = profile.native !== null && observation.revoked !== true;
             const novel =
@@ -481,7 +484,7 @@ export const makeDiscovery = ({ db, session, requireParty, resolve, profileFor, 
         id,
         run.id,
         position,
-        recordedId ?? candidateId,
+        recordedId,
         duplicateOf,
         origin,
         hash,
