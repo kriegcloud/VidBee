@@ -3487,6 +3487,7 @@ for (const mode of ['normal', 'deferred', 'unresponsive', 'unavailable']) {
             return held
           },
           destroyShareCaptureWindow: () => calls.push('capture-destroy'),
+          removeLiveCookieFiles: () => undefined,
           destroyTray: () => calls.push('tray-destroy'),
           stopExtensionApiServer: () => {
             calls.push('api-stop')
@@ -4073,6 +4074,7 @@ for (const teardown of ['direct', 'main-quit']) {
               calls.push('player-stop')
             },
             destroyShareCaptureWindow: () => calls.push('capture-destroy'),
+            removeLiveCookieFiles: () => undefined,
             destroyTray: () => calls.push('tray-destroy'),
             stopExtensionApiServer: () => {
               const stopped = f.localApi.stopExtensionApiServer()
@@ -5888,6 +5890,12 @@ test('activated default foundation and Downloads protocol shares the installed q
     expect(tasks).toHaveLength(2)
     for (const [index, request] of tasks.entries()) {
       request.input.options.sourceContext = provenance('threads', index)
+    }
+    // The old code looked for kwallet-query before each start of a browser. Now it is once at most.
+    const isKeyring = ([name]) => name === 'keyring'
+    expect(observed.browserCalls.filter(isKeyring).length).toBeLessThanOrEqual(1)
+    for (const side of [observed, baseline]) {
+      side.browserCalls = side.browserCalls.filter((call) => !isKeyring(call))
     }
     expect(observed).toEqual(baseline)
   } finally {
