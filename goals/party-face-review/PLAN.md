@@ -11,10 +11,10 @@ description: Sequence the desktop changes and verify each acceptance criterion.
 | Step | Status | Work and proof | Depends on |
 | --- | --- | --- | --- |
 | 1 | done | Read the port guide and prior recognition checks. Build isolated fixtures for two files with 12 detections, a lookalike, a recurring guest, a long video and a paged queue. Establish current behavior in host and screen tests. | Start request |
-| 2 | doing | First vertical slice. Model explicit draft membership, exclusions and distinct file counts. Wire source preview, reset, zero guard, cancel and both assignment paths through to the person view. Prove A3 without writing verdicts. | 1 |
-| 3 | doing | Extend shared query schemas before host handlers. Filter before paging and compute distinct counts. Wire review navigation, stale revision recovery, bounded selection and accessible status messages. Prove A1–A2. | 2 |
-| 4 | doing | Add per-detection Ignore and Restore to schemas, migration, host queries, lifecycle cleanup and UI. Test persistence, new sightings and isolation from identity decisions. Prove A4. | 3 |
-| 5 | doing | Connect person evidence filters, approved examples, viewer jumps and return state. Verify selection, correction, keyboard navigation, localization and curation boundaries for A5–A6. | 3, 4 |
+| 2 | done | First vertical slice. Model explicit draft membership, exclusions and distinct file counts. Wire source preview, reset, zero guard, cancel and both assignment paths through to the person view. Prove A3 without writing verdicts. | 1 |
+| 3 | done | Extend shared query schemas before host handlers. Filter before paging and compute distinct counts. Wire review navigation, stale revision recovery, bounded selection and accessible status messages. Prove A1–A2. | 2 |
+| 4 | done | Add per-detection Ignore and Restore to schemas, migration, host queries, lifecycle cleanup and UI. Test persistence, new sightings and isolation from identity decisions. Prove A4. | 3 |
+| 5 | done | Connect person evidence filters, approved examples, viewer jumps and return state. Verify selection, correction, keyboard navigation, localization and curation boundaries for A5–A6. | 3, 4 |
 | 6 | doing | Run targeted and repository checks. Package Linux, replay the full workflow offline in a disposable profile and record A7 evidence. Resolve failures before closeout. | 5 |
 
 ## Verification

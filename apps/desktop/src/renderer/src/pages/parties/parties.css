@@ -2272,8 +2272,7 @@ button.party-link-option {
   gap: 0.5rem;
 }
 .party-face-scope button[aria-disabled="true"] {
-  opacity: 0.5;
-  cursor: default;
+  pointer-events: none;
 }
 .party-face-workspace[data-off="false"] .party-face-controls {
   min-block-size: 0;
