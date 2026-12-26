@@ -24,4 +24,4 @@ None block the work. The goal is [runtime performance](../../goals/runtime-perfo
 - 2026-12-26 Benjamin chose to [keep the newest 5 GB of converted video copies](decisions/2026-12-26-video-copies.md) and to [delete helper-program log rows after 30 days](decisions/2026-12-26-process-log.md).
 - 2026-12-26 The [inventory](research/01-inventory.md) was written. Benjamin allowed [smaller cached gallery pictures](decisions/2026-12-26-gallery-tiles.md) and [four small visible changes](decisions/2026-12-26-small-changes.md), and confirmed the [plan](decisions/2026-12-26-plan.md): one pull request, no Rust now.
 - 2026-12-26 The work was merged as [#111](https://github.com/kriegcloud/VidBee/pull/111) and installed. The private copies of the databases were deleted.
-- 2026-12-26 The agent accepted [10 ms more on the first visit to Subscriptions](decisions/2026-12-26-subscriptions-first-visit.md) after an hour without an answer. Benjamin has not confirmed it.
+- 2026-12-26 The agent accepted [small delays on the first visit to Subscriptions and About](decisions/2026-12-26-first-visits.md) after an hour without an answer. Benjamin has not confirmed them.
