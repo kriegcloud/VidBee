@@ -54,10 +54,32 @@ Twelve agents read the app by area and one looked for gaps. Ten others tried to 
 | transcription-ai-01, 02, 03, 06, core-db-01, 07 | Chats, skills and transcripts are loaded whole for a small answer | 20–100 ms per use |
 | parties-db-07, 08, 09, download-engine-01, 06, 08, 11, 13 | Missing indexes, row decoders built per query, serial clean-up | 0.4–0.6 s per scan for the decoders |
 
+## Second sweep
+
+Four more passes read what the first round had skipped: curation and follower lists, agent sessions and speech, playback, and the packaged files.
+
+| ID | Problem | Saving |
+| --- | --- | --- |
+| critic-03 | Every MKV and MOV is copied before it plays, although Electron plays most of them directly | about 3 full writes of each file and the start delay |
+| critic-04 | Converted copies are never deleted | 9.5 GB to at most 5 GB |
+| critic-02, critic-06 | The face runtime recompiles Python modules per file and carries files it never uses | about 110 ms CPU per file, 64 MB on disk |
+| critic-05 | The package holds modules that nothing loads | about 90 MB on disk |
+| critic-09 | Cookie files of signed-in accounts can stay in the temporary folder after closing | privacy, not speed |
+| parties-rest-01 | The image review scans every file of the library for each page of 48 | 195 to 39 ms for 851 images |
+| parties-rest-02 | Each account of a follower list is its own save with a wait for the drive | 34–50 s of short pauses for 7,875 follows, estimated |
+| parties-rest-03 | A review decision compares all pictures with each other twice | up to 75 ms at 300 pictures |
+| agent-rest-01 | The agent run journal is forced to disk up to 10 times a second and never read again | about 60 MB of writes for two minutes, estimated |
+| agent-rest-02, agent-rest-03 | Tool progress and finished messages save the whole run again | not timed |
+| agent-rest-04 | A share picture is encoded and decoded twice | about 0.3 s for a tall picture |
+| agent-rest-06 | X and TikTok starts run a blocking `which` | 3–11 ms per start |
+
+Left out: critic-07 (8 ms beside 300 ms per file) and agent-rest-05 (30 ms once).
+
 ## Bugs found on the way
 
 - ipc-m01: a live transcript of more than about 9,000 timed words is refused by a size check and the stream ends.
 - main-startup-08: opening the main window again doubles its listeners, so events and log lines arrive twice.
+- critic-v01: an AV1 video converted for playback loses its picture, and a rotated one plays sideways.
 - transcripts-ai-missed-01: a retry of a later chat answer seems to send the first question again. It is checked before anything changes.
 
 ## Left out
