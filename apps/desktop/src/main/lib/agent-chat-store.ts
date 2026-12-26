@@ -140,11 +140,22 @@ export class AgentChatStore {
       CREATE TABLE IF NOT EXISTS agent_events (thread_id TEXT NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(thread_id,seq));
       CREATE TABLE IF NOT EXISTS agent_run_entries (run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (run_id, seq));
       CREATE TABLE IF NOT EXISTS agent_schema (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
-      CREATE INDEX IF NOT EXISTS agent_threads_download_prompt ON agent_threads (download_id, prompt_id);`)
+      CREATE INDEX IF NOT EXISTS agent_threads_download_prompt ON agent_threads (download_id, prompt_id);
+      CREATE INDEX IF NOT EXISTS agent_messages_thread ON agent_messages (thread_id);
+      CREATE INDEX IF NOT EXISTS agent_runs_thread ON agent_runs (thread_id);
+      CREATE INDEX IF NOT EXISTS agent_artifacts_thread ON agent_artifacts (thread_id);`)
     this.dropLegacyThreadUniqueness()
     this.migrateToEntryStorage()
-    for (const row of db.prepare('SELECT id FROM agent_threads').all() as { id: string }[]) {
-      const thread = this.get(row.id)
+    const interrupted = db
+      .prepare(
+        `SELECT id FROM agent_threads WHERE id IN
+          (SELECT thread_id FROM agent_runs WHERE json_extract(data, '$.status') = 'running')
+          ORDER BY rowid`
+      )
+      .all() as { id: string }[]
+    for (const row of interrupted) {
+      // Session entries are append-only, so this save leaves them as they are.
+      const thread = this.get(row.id, { sessionEntries: false })
       if (!thread) {
         continue
       }
