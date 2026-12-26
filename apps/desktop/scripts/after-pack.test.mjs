@@ -87,6 +87,7 @@ it.each([
   ['a dynamic import in backticks', 'out/main/chunks/a.js', 'void import(`googleapis`)'],
   ['a require', 'out/main/index.js', 'const a = __require("googleapis")'],
   ['a require.resolve', 'out/main/index.js', 'const a = require$1.resolve("googleapis")'],
+  ['a created require', 'out/main/index.js', 'const a = createRequire(__filename)("googleapis")'],
   ['the preload', 'out/preload/index.js', 'const a = require("googleapis")']
 ])('refuses a missing package named by %s', async (_, file, source) => {
   await expect(checkApp({ files: { [file]: source } })).rejects.toThrow(`googleapis (${file})`)
