@@ -18,6 +18,7 @@ import { DialogClose, DialogContent } from '../../components/ui/dialog'
 import { useLocalPoster } from '../../hooks/use-local-poster'
 import { toLocalFileSrc } from '../../lib/local-file-src'
 import { partySite } from '../../lib/party-site'
+import { cn } from '../../lib/utils'
 import { fileName } from './PartyQueries'
 
 // Reflow can move the active control past the edge without changing focus.
@@ -598,6 +599,7 @@ export function PartyGallery({
   shown,
   busy,
   stale,
+  kept,
   onOpen,
   selection,
   children
@@ -607,6 +609,8 @@ export function PartyGallery({
   busy?: boolean
   /** The items answer an earlier search or filter. Show them, but take no action on them. */
   stale?: boolean
+  /** The items answer this very question, only from an earlier visit. They are not dimmed. */
+  kept?: boolean
   onOpen: (item: Tile, trigger: HTMLButtonElement) => void
   selection?: FileSelection
   children: ReactNode
@@ -660,7 +664,7 @@ export function PartyGallery({
     <>
       <ul
         aria-busy={busy}
-        className={shown ? 'party-gallery party-gallery-compact' : 'party-gallery'}
+        className={cn('party-gallery', shown && 'party-gallery-compact', kept && 'party-kept')}
         inert={stale}
       >
         {items?.map((item) => {

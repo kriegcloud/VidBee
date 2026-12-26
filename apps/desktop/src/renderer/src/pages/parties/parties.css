@@ -967,7 +967,7 @@ select.party-account-filter {
   border-inline-start: 3px solid var(--party-dim);
 }
 /* Rows of the previous search, filter or page. They stay readable until the new ones arrive. */
-:is(.party-page, .party-dialog) ul[inert] {
+:is(.party-page, .party-dialog) ul[inert]:not(.party-kept) {
   opacity: 0.55;
 }
 .party-page-footer {

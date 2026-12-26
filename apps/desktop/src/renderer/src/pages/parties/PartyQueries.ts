@@ -1,3 +1,5 @@
+import * as MutableHashMap from 'effect/MutableHashMap'
+import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import type { FailureCode, Page, Status } from '../../../../shared/Parties.model'
@@ -71,11 +73,12 @@ const sameStatus = S.toEquivalence(StatusSchema)
 
 export const usePartyStatus = () => {
   const [status, setStatus] = useState<Status>()
-  const [revision, setRevision] = useState(0)
+  // Below zero the revision is unknown and queries wait, or each one would run twice.
+  const [revision, setRevision] = useState(-1)
   const [error, setError] = useState<FailureCode>()
   // The newest revision known, and the one that the queries were given.
-  const latest = useRef(0)
-  const shown = useRef({ revision: 0, at: Number.NEGATIVE_INFINITY })
+  const latest = useRef(-1)
+  const shown = useRef({ revision: -1, at: Number.NEGATIVE_INFINITY })
   const reload = useRef<number | undefined>(undefined)
   const showLatest = useCallback(() => {
     window.clearTimeout(reload.current)
@@ -136,6 +139,7 @@ export const usePartyStatus = () => {
               (reason: unknown) => {
                 if (active) {
                   setError(failureCode(reason))
+                  acceptRevision(0)
                 }
               }
             )
@@ -156,7 +160,7 @@ export const usePartyStatus = () => {
       reload.current = undefined
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [acceptStatus])
+  }, [acceptRevision, acceptStatus])
 
   return { status, revision, error, acceptRevision, acceptStatus }
 }
@@ -167,22 +171,53 @@ interface Result<A> {
   data?: A
   error?: FailureCode
   loading: boolean
+  /** The data comes from an earlier visit. Show it, but take no action on it. */
+  stale?: boolean
 }
+
+/** Answers that outlive their screen, so that going back shows them while they load again. */
+export type PartyAnswers<A> = MutableHashMap.MutableHashMap<string, A>
+
+const answerLimit = 8
+/** A gallery read further than this keeps only these pages, or eight long ones would hold much memory. */
+const keptPages = 10
+
+/** Keep the newest answers only. The map holds its keys in the order in which they were added. */
+const keepAnswer = <A>(kept: PartyAnswers<A>, scope: string, data: A) => {
+  MutableHashMap.remove(kept, scope)
+  MutableHashMap.set(kept, scope, data)
+  for (const oldest of MutableHashMap.keys(kept)) {
+    if (MutableHashMap.size(kept) <= answerLimit) {
+      break
+    }
+    MutableHashMap.remove(kept, oldest)
+  }
+}
+
+const readKept = <A>(kept: PartyAnswers<A> | undefined, scope: string): A | undefined =>
+  kept && Option.getOrUndefined(MutableHashMap.get(kept, scope))
 
 export function usePartyQuery<A>(
   scope: string,
   revision: number,
   load: (active: () => boolean) => Promise<A>,
-  enabled = true
+  enabled = true,
+  kept?: PartyAnswers<A>
 ) {
   const loader = useRef(load)
   loader.current = load
-  const [result, setResult] = useState<Result<A>>({ scope, loading: true })
+  const keeper = useRef(kept)
+  keeper.current = kept
+  const [result, setResult] = useState<Result<A>>(() => {
+    const data = readKept(kept, scope)
+    return { scope, data, loading: true, stale: data !== undefined }
+  })
   const [attempt, setAttempt] = useState(0)
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
   const requestId = JSON.stringify([scope, revision, attempt])
+  const known = revision >= 0
   useEffect(() => {
-    if (!enabled) {
+    if (!(enabled && known)) {
       return
     }
     let active = true
@@ -190,6 +225,7 @@ export function usePartyQuery<A>(
       requestId,
       scope,
       data: previous.scope === scope ? previous.data : undefined,
+      stale: previous.scope === scope && previous.stale,
       loading: true
     }))
     void loader
@@ -197,6 +233,9 @@ export function usePartyQuery<A>(
       .then(
         (data) => {
           if (active) {
+            if (keeper.current) {
+              keepAnswer(keeper.current, scope, data)
+            }
             setResult((prior) =>
               prior.requestId === requestId ? { scope, requestId, data, loading: false } : prior
             )
@@ -205,10 +244,14 @@ export function usePartyQuery<A>(
         (reason: unknown) => {
           if (active) {
             const error = failureCode(reason)
+            if (keeper.current && !isTransient(error)) {
+              MutableHashMap.remove(keeper.current, scope)
+            }
             setResult((prior) => ({
               requestId,
               scope,
               data: prior.scope === scope && isTransient(error) ? prior.data : undefined,
+              stale: prior.scope === scope && prior.stale,
               loading: false,
               error
             }))
@@ -218,13 +261,19 @@ export function usePartyQuery<A>(
     return () => {
       active = false
     }
-  }, [scope, requestId, enabled])
+  }, [scope, requestId, enabled, known])
   return {
     // The effect above starts the read after this render. Until then the older data must not look
     // current, or its controls would work for a moment and send an outdated version.
     ...(enabled && result.scope === scope
       ? { ...result, loading: result.loading || result.requestId !== requestId }
-      : { requestId: undefined, loading: enabled, data: undefined, error: undefined }),
+      : {
+          requestId: undefined,
+          loading: enabled,
+          data: undefined,
+          error: undefined,
+          stale: false
+        }),
     retry
   }
 }
@@ -314,15 +363,20 @@ export function usePartyRetained<
   return { ...query, data, held }
 }
 
+/** The rows of the first `pages` pages. */
+export type LoadedPages<A> = Page<A> & { pages: number }
+
 /** Reload the loaded depth after a revision. Never stitch together pages from different revisions. */
 export function usePartyPages<A>(
   scope: string,
   revision: number,
   load: (cursor?: string) => Promise<Page<A>>,
-  enabled = true
+  enabled = true,
+  kept?: PartyAnswers<LoadedPages<A>>
 ) {
   // Only a finished read counts as loaded, so a failed "Load more" asks for the same page again.
-  const depth = useRef({ scope, pages: 1, loaded: 1 })
+  const [before] = useState(() => readKept(kept, scope)?.pages ?? 1)
+  const depth = useRef({ scope, pages: before, loaded: before })
   const append = useRef<Page<A> | undefined>(undefined)
   const result = usePartyQuery(
     scope,
@@ -366,7 +420,7 @@ export function usePartyPages<A>(
         if (active()) {
           depth.current.loaded = count
         }
-        return page
+        return { ...page, pages: count }
       } catch (reason) {
         if (active()) {
           depth.current.pages = depth.current.loaded
@@ -374,7 +428,8 @@ export function usePartyPages<A>(
         throw reason
       }
     },
-    enabled
+    enabled,
+    depth.current.pages > keptPages ? undefined : kept
   )
   const more = () => {
     if (result.loading || !result.data?.next || append.current) {

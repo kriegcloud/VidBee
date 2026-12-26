@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { it } from '@effect/vitest'
+import * as MutableHashMap from 'effect/MutableHashMap'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
@@ -312,6 +313,72 @@ it('reads only the next page of rows that are newer than the shown revision', as
   await act(async () => current.more())
   expect(load.mock.calls).toEqual([['next']])
   expect(current.data.rows).toEqual(['a', 'next'])
+})
+
+it('shows the data of the last visit at once, marks it as old and reads it again', async () => {
+  const kept = MutableHashMap.empty()
+  let revision = 1
+  let answer = page(['c'], null)
+  const load = vi.fn(async (cursor) => (cursor ? answer : page(['a', 'b'], 'cursor-1')))
+  const open = async (scope = 'party') => {
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    const render = show(() => usePartyPages(scope, revision, load, true, kept))
+    await render()
+    return render
+  }
+  await open()
+  expect(current.data.rows).toEqual(['a', 'b'])
+  await act(async () => current.more())
+  expect(current).toMatchObject({ loading: false, data: { rows: ['a', 'b', 'c'] } })
+
+  // Back again. Nothing is read before the revision is known, and then the same depth once.
+  revision = -1
+  load.mockClear()
+  answer = page(['d'], null)
+  const render = await open()
+  expect(current).toMatchObject({ loading: true, stale: true, data: { rows: ['a', 'b', 'c'] } })
+  expect(load).not.toHaveBeenCalled()
+  revision = 1
+  await render()
+  expect(load.mock.calls).toEqual([[], ['cursor-1']])
+  expect(current.data.rows).toEqual(['a', 'b', 'd'])
+  expect(current.loading).toBe(false)
+  expect(current.stale).toBeFalsy()
+
+  // Another party has nothing to show, and only the last eight are kept.
+  for (const scope of ['1', '2', '3', '4', '5', '6', '7', '8']) {
+    revision = -1
+    const next = await open(scope)
+    expect(current.data).toBeUndefined()
+    revision = 1
+    await next()
+  }
+  expect(MutableHashMap.size(kept)).toBe(8)
+  expect(MutableHashMap.has(kept, 'party')).toBe(false)
+
+  // A party that is gone does not come back.
+  load.mockRejectedValueOnce({ code: 'missing' })
+  await open('8')
+  expect(current).toMatchObject({ data: undefined, error: 'missing' })
+  expect(MutableHashMap.has(kept, '8')).toBe(false)
+})
+
+it('reads once when the first status arrives, also when it fails', async () => {
+  vi.useFakeTimers()
+  for (const status of [
+    async () => ({ revision: 7 }),
+    () => Promise.reject({ code: 'unavailable' })
+  ]) {
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    partyClient.mockResolvedValue({ 'Parties.Status': status })
+    const load = vi.fn(async () => 'answer')
+    await show(() => usePartyQuery('one', usePartyStatus().revision, load))()
+    await act(async () => vi.advanceTimersByTimeAsync(3000))
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(current.data).toBe('answer')
+  }
 })
 
 it('keeps the shortcuts of known links while a changed list is looked up', async () => {
