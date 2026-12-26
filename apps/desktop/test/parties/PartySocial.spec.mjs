@@ -349,6 +349,7 @@ for (const order of ['author first', 'author last']) {
           ]) {
             yield* app.db.exec(`DROP TABLE ${table}`)
           }
+          yield* app.db.exec('DROP TABLE party_website')
           yield* app.db.exec('DROP TABLE account_gap')
           yield* app.db.exec('DROP TABLE forgotten_file')
           yield* app.db.exec('DROP INDEX occurrence_gone')

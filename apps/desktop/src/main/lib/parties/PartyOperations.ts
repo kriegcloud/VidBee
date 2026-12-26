@@ -63,6 +63,10 @@ export const partyOperations = {
     withPartyHost((host) => host.previewAccounts(client, input)),
   ApplyAccounts: (input: Request<"ApplyAccounts">, client: number) =>
     withPartyHost((host) => host.applyAccounts(client, input.token)),
+  Websites: (input: Request<"Websites">, client: number) => library((app) => app.websites.list(client, input)),
+  AddWebsites: (input: Request<"AddWebsites">, _client: number) => edit((app) => app.websites.add(input)),
+  RenameWebsite: (input: Request<"RenameWebsite">, _client: number) => edit((app) => app.websites.rename(input)),
+  RemoveWebsite: (input: Request<"RemoveWebsite">, _client: number) => edit((app) => app.websites.remove(input)),
   Library: (input: Request<"Library">, client: number) =>
     library((app) => app.library.gallery(client, input, "library")),
   Appearances: (input: Request<"Appearances">, client: number) =>

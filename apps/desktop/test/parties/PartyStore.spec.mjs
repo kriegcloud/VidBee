@@ -335,7 +335,7 @@ for (const [number, scenario, party, all, confirmed, hidden] of membershipCases)
 }
 
 it.effect(
-  'T2 rejects invalid pastes and conflicting claims while collapsing normalized duplicates',
+  'T2 links the good addresses of a mixed paste while collapsing normalized duplicates',
   () =>
     Effect.gen(function* () {
       const { app, band, rei, igId, ids } = yield* fixture()
@@ -361,15 +361,26 @@ it.effect(
         'invalid',
         'invalid'
       ])
-      expect(invalid).toMatchObject({ token: null, changes: 0 })
+      expect(invalid.changes).toBe(1)
+      expect(invalid.token).toBeTypeOf('string')
+      expect(yield* preview(band, ['bad paste', 'https://x.com/i'])).toMatchObject({
+        token: null,
+        changes: 0
+      })
       const conflict = yield* preview(rei, [urls[0], instagram.url])
-      expect(conflict).toMatchObject({ token: null, changes: 0 })
+      expect(conflict).toMatchObject({ changes: 1, files: 0, posts: 0 })
       expect(conflict.rows[1]).toMatchObject({
         accountId: igId,
         state: 'claimed',
         owner: { id: band }
       })
       expect((yield* app.directory.get(rei)).accounts).toBe(0)
+      // Only the free address moves. The one another party owns stays there.
+      const mixed = yield* preview(rei, ['bad paste', 'https://x.com/rei_demo', instagram.url])
+      yield* app.directory.apply(1, mixed.token)
+      const linked = yield* app.directory.profiles(1, { partyId: rei })
+      expect(linked.rows.map(({ url }) => url)).toEqual(['https://x.com/rei_demo'])
+      expect((yield* app.directory.get(band)).accounts).toBe(2)
       const duplicate = yield* preview(band, urls)
       expect(duplicate.rows.map(({ state }) => state)).toEqual(['unclaimed', 'duplicate'])
       expect(duplicate).toMatchObject({ changes: 1, files: 0, posts: 0 })
@@ -1871,7 +1882,8 @@ it.effect(
     ]) {
       yield* db.exec(`DROP TABLE ${table}`)
     }
-    // The two later migrations add these again.
+    // The later migrations add these again.
+    yield* db.exec('DROP TABLE party_website')
     yield* db.exec('DROP TABLE account_gap')
     yield* db.exec('DROP TABLE forgotten_file')
     yield* db.exec('DROP INDEX occurrence_gone')

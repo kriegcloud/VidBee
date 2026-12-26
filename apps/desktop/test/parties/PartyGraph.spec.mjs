@@ -1,12 +1,13 @@
 import { expect, it } from '@effect/vitest'
 import Database from 'better-sqlite3'
-import { graphContext, graphSchema } from '../../src/main/lib/parties/PartyGraph.js'
+import { graphContext } from '../../src/main/lib/parties/PartyGraph.js'
 import {
   fifteenthSchema,
   fourthSchema,
   initialSchema,
   secondSchema,
-  thirdSchema
+  thirdSchema,
+  twentiethSchema
 } from '../../src/main/lib/parties/PartySchema.js'
 
 const fixture = (test) => {
@@ -18,17 +19,10 @@ const fixture = (test) => {
       ...secondSchema,
       ...thirdSchema,
       ...fourthSchema,
-      ...fifteenthSchema
+      ...fifteenthSchema,
+      ...twentiethSchema
     ]) {
       db.exec(ddl)
-    }
-    const installed = db
-      .prepare("SELECT 1 FROM sqlite_schema WHERE type='view' AND name='party_graph'")
-      .get()
-    if (installed === undefined) {
-      for (const ddl of graphSchema) {
-        db.exec(ddl)
-      }
     }
     const read = () => {
       const rows = Array.from(

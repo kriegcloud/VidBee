@@ -22,6 +22,7 @@ import { makeEvidence } from '../../src/main/lib/parties/PartyEvidence.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import {
+  eighteenthSchema,
   eighthSchema,
   eleventhSchema,
   fifteenthSchema,
@@ -29,6 +30,7 @@ import {
   fourteenthSchema,
   fourthSchema,
   initialSchema,
+  nineteenthSchema,
   ninthSchema,
   schemaVersion,
   secondSchema,
@@ -643,7 +645,7 @@ const reopenOlder = Effect.fnUntraced(function* ({ root, storage }, statements, 
 it.effect('brings a filled version 14 library to the schema of a new one', () =>
   Effect.gen(function* () {
     const { root, db, storage } = yield* fixture()
-    expect(schemaVersion).toBe(20)
+    expect(schemaVersion).toBe(21)
     expect(seventeenthSchema.at(-1)).toBe('PRAGMA user_version=17')
     const fresh = yield* schemaOf(db)
     const upgraded = yield* reopenOlder(
@@ -653,11 +655,39 @@ it.effect('brings a filled version 14 library to the schema of a new one', () =>
       UPDATE library SET partial=1,last_refresh=5;`
     )
     expect(yield* schemaOf(upgraded)).toEqual(fresh)
-    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(20)
+    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
     expect(yield* upgraded.number('SELECT unattributed n FROM library')).toBe(0)
     expect(yield* upgraded.number('SELECT unreadable n FROM pending_gap')).toBe(1)
     const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
     expect(yield* app.directory.get('p')).toMatchObject({ items: 1, waiting: 0, gaps: [] })
+  })
+)
+
+it.effect('adds websites to a filled version 19 library and keeps its content', () =>
+  Effect.gen(function* () {
+    const { root, db, storage } = yield* fixture()
+    const fresh = yield* schemaOf(db)
+    const upgraded = yield* reopenOlder(
+      { root, storage },
+      [
+        ...older,
+        ...fifteenthSchema,
+        ...sixteenthSchema,
+        ...seventeenthSchema,
+        ...eighteenthSchema,
+        ...nineteenthSchema
+      ],
+      "INSERT INTO appearance VALUES('p','i','appears');"
+    )
+    expect(yield* schemaOf(upgraded)).toEqual(fresh)
+    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(21)
+    expect(yield* upgraded.number('SELECT count(*) n FROM appearance')).toBe(1)
+    const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
+    expect(yield* app.directory.get('p')).toMatchObject({ name: 'Quartz', accounts: 1 })
+    yield* app.websites.add({ partyId: 'p', urls: ['quartz-demo.example.org'] })
+    storage.close()
+    const again = yield* storage.open
+    expect(yield* again.number("SELECT count(*) n FROM party_website WHERE party_id='p'")).toBe(1)
   })
 )
 
