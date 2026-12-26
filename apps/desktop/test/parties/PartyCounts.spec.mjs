@@ -948,3 +948,46 @@ it.live('writes the answer of a file check only when it is a new one', () =>
     expect(yield* check()).toEqual({ changes: 2, states: [] })
   })
 )
+
+it.live('a second scan of the same maps writes no post, member or account', () =>
+  Effect.gen(function* () {
+    const { app, db, storage, files, party, map, scan } = yield* fixture()
+    yield* party('Quartz', x('quartz_demo'))
+    const posts = ['1', '2'].map((id) => ({
+      id,
+      url: `https://x.com/quartz_demo/status/${id}`,
+      author: 'quartz_demo',
+      images: 1,
+      videos: 0
+    }))
+    map(x('quartz_demo'), { media: 'complete' }, 'quartz_demo', posts)
+    map(instagram('opal.demo'), { posts: 'complete' }, 'opal')
+    yield* scan()
+    const { revision } = yield* db.metadata
+    expect(yield* db.number('SELECT count(*) n FROM mapped_post')).toBe(2)
+    const writes = []
+    const watched = makePartyServices({
+      db: {
+        ...db,
+        exec: (text, ...args) =>
+          Effect.suspend(() => {
+            writes.push(text)
+            return db.exec(text, ...args)
+          })
+      },
+      storage,
+      files,
+      liveTask: () => false
+    })
+    yield* scan({ services: watched })
+    expect(writes.filter((text) => /mapped_|INTO account\b/.test(text))).toEqual([])
+    expect((yield* app.db.metadata).revision).toBe(revision)
+    map(x('quartz_demo'), { media: 'complete' }, 'quartz_demo', [
+      { ...posts[0], images: 3 },
+      posts[1]
+    ])
+    yield* scan({ services: watched })
+    expect(writes.filter((text) => text.includes('INTO mapped_post'))).toHaveLength(1)
+    expect(yield* db.number("SELECT expected n FROM mapped_post WHERE post='1'")).toBe(3)
+  })
+)

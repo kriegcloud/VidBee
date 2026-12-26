@@ -4,13 +4,14 @@ import * as Effect from "effect/Effect";
 import * as M from "effect/MutableHashMap";
 import * as H from "effect/MutableHashSet";
 import * as O from "effect/Option";
+import * as R from "effect/Record";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import { queueFaces } from "./PartyFaces.js";
 import { loadPartySourceIndex, matchPartySourceTasks, partySourceInventory } from "./PartySources.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { PartyFailure, Portrait } from "../../../shared/Parties.model.js";
-import type { SourceIssue, SourceProfile } from "../../../shared/PartySources.model.js";
+import type { SourceIssue, SourcePost, SourceProfile } from "../../../shared/PartySources.model.js";
 import type { FoundGap, ObservationInput, Shortage } from "./PartyEvidence.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { PartyServices } from "./PartyServices.js";
@@ -452,11 +453,20 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   const knownProfiles = yield* evidence.known;
   const index = yield* loadPartySourceIndex({ userData, knownProfiles });
   const inventory = partySourceInventory({ index });
-  for (const batch of A.chunksOf(inventory.profiles, 32)) {
+  // Compare first. Almost every scan finds the same maps, and one import statement per post takes seconds.
+  const current = yield* evidence.known;
+  const live = H.fromIterable(A.map(current, locator));
+  const unknown = A.filter(inventory.profiles, (profile) => !H.has(live, locator(profile)));
+  for (const batch of A.chunksOf(unknown, 32)) {
     yield* evidence.importInventory(batch, []);
     yield* pause;
   }
-  for (const batch of A.chunksOf(inventory.posts, 32)) {
+  const changed = A.empty<SourcePost>();
+  for (const posts of R.values(A.groupBy(inventory.posts, ({ profile }) => locator(profile)))) {
+    for (const post of yield* evidence.changedPosts(posts[0].profile, posts)) changed.push(post);
+    yield* pause;
+  }
+  for (const batch of A.chunksOf(changed, 32)) {
     yield* evidence.importInventory([], batch);
     yield* pause;
   }

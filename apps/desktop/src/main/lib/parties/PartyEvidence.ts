@@ -3,6 +3,7 @@ import * as A from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as H from "effect/HashSet";
+import * as MutableHashMap from "effect/MutableHashMap";
 import * as MutableHashSet from "effect/MutableHashSet";
 import * as O from "effect/Option";
 import * as S from "effect/Schema";
@@ -316,6 +317,17 @@ export const withLost = ({
 const Located = S.Struct({ path: S.String, stamp: S.String, post: S.String, member: S.String });
 const StoredGap = S.Struct({ account: S.String, cause: GapCause, listing: S.String, reference: S.String });
 const MappedMember = S.Struct({ member: S.String, listed: S.Int });
+const MappedPost = S.Struct({
+  id: S.String,
+  listing: S.String,
+  post: S.String,
+  url: S.String,
+  expected: S.NullOr(S.Int),
+  author: S.NullOr(S.String),
+  published: S.NullOr(S.Finite),
+  media: S.NullOr(S.String),
+});
+const ListedMember = S.Struct({ id: S.String, member: S.String });
 const encodeStaged = S.encodeOption(S.fromJsonString(S.Unknown));
 const locator = (handle: string) => Str.toLowerCase(Str.trim(handle));
 /**
@@ -533,6 +545,51 @@ export const makeEvidence = (db: Store) => {
         if ((yield* changed) !== before) yield* db.advance();
       })
     );
+  /**
+   * The posts of one profile that `importInventory` could write. A post without a row under the live account always
+   * stays in the list, because only the import can tell a new post from one that a former account keeps.
+   */
+  const changedPosts = Effect.fnUntraced(function* (profile: SourceProfile, posts: ReadonlyArray<SourcePost>) {
+    const [account] = yield* accounts(profile);
+    if (account === undefined) return posts;
+    const saved = yield* db.rows(
+      MappedPost,
+      "SELECT id,listing,post,url,expected,author,published,media FROM mapped_post WHERE observed_id=?",
+      account.id
+    );
+    const rows = MutableHashMap.fromIterable(A.map(saved, (row) => [`${row.listing}\0${row.post}`, row] as const));
+    const listed = MutableHashMap.empty<string, MutableHashSet.MutableHashSet<string>>();
+    for (const { id, member } of yield* db.rows(
+      ListedMember,
+      `SELECT m.id,k.member FROM mapped_post m CROSS JOIN mapped_member k ON k.mapped_id=m.id
+      WHERE m.observed_id=? AND k.listed=1`,
+      account.id
+    )) {
+      const members = O.getOrElse(MutableHashMap.get(listed, id), () => MutableHashSet.empty<string>());
+      MutableHashMap.set(listed, id, MutableHashSet.add(members, member));
+    }
+    const kept = (next: string | number | null | undefined, old: string | number | null) =>
+      next === undefined || next === null || next === old;
+    return A.filter(posts, (post) => {
+      const place = `${post.listing}\0${post.post}`;
+      const row = O.getOrUndefined(MutableHashMap.get(rows, place));
+      if (row === undefined) return true;
+      const named = MutableHashSet.fromIterable(A.filter(post.members ?? [], (member) => member !== ""));
+      const current = O.getOrElse(MutableHashMap.get(listed, row.id), () => MutableHashSet.empty<string>());
+      const same =
+        post.url === row.url &&
+        kept(post.expected, row.expected) &&
+        kept(post.media, row.media) &&
+        kept(post.author, row.author) &&
+        kept(post.publishedAt, row.published) &&
+        (MutableHashSet.size(named) === 0 ||
+          (MutableHashSet.size(named) === MutableHashSet.size(current) &&
+            A.every(A.fromIterable(named), (member) => MutableHashSet.has(current, member))));
+      // The import writes this place, so a later entry for it must be written too.
+      if (!same) MutableHashMap.remove(rows, place);
+      return !same;
+    });
+  });
   const hasPicture = (profile: SourceProfile) =>
     db.number(
       `SELECT EXISTS(SELECT 1 FROM account a JOIN account_picture t ON t.account_id=a.id
@@ -1317,6 +1374,7 @@ export const makeEvidence = (db: Store) => {
     known,
     linked,
     importInventory,
+    changedPosts,
     hasPicture,
     savePicture,
     fillPicture,
