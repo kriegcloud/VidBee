@@ -100,13 +100,14 @@ export const curationSource = ({ db, files }: { readonly db: Store; readonly fil
      FROM occurrence o JOIN page p ON p.id=o.item_id ORDER BY o.id`,
             ...args
           );
+          // CROSS JOIN keeps SQLite from starting with every file of the library.
           const origins = yield* db.rows(
             origin,
             `${pageIds}
      SELECT o.item_id itemId,s.id,s.version,o.id copy,s.account_id account,s.post,s.member
      FROM page p JOIN occurrence o ON o.item_id=p.id JOIN observation s ON s.occurrence_id=o.id
      UNION ALL SELECT o.item_id,m.id,0,o.id,coalesce(t.author_id,''),t.post,m.member
-     FROM page p JOIN occurrence o ON o.item_id=p.id JOIN social_member m ON m.occurrence_id=o.id
+     FROM page p CROSS JOIN occurrence o ON o.item_id=p.id CROSS JOIN social_member m ON m.occurrence_id=o.id
      JOIN social_post t ON t.id=m.post_id ORDER BY 1,2`,
             ...args
           );

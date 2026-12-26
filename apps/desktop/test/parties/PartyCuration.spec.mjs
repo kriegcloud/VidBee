@@ -27,6 +27,7 @@ import {
   curationSource,
   previewCuration
 } from '../../src/main/lib/parties/PartyCuration.js'
+import { PartyCurationSource } from '../../src/main/lib/parties/PartyCuration.service.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
 import { makePartyHost } from '../../src/main/lib/parties/PartyHost.entry.js'
 import { PartyFailure } from '../../src/shared/Parties.model.js'
@@ -629,4 +630,103 @@ it.effect(
         }
       }
     })
+)
+
+// A repeatable source of varied input.
+const randomNumbers = (seed) => {
+  let state = seed
+  return (limit) => {
+    state = (state * 48_271) % 2_147_483_647
+    return state % limit
+  }
+}
+
+it.effect('reads the origins of a page in the same order without a scan of all files', () =>
+  Effect.gen(function* () {
+    const { db, files } = yield* fixture()
+    const next = randomNumbers(7)
+    const name = (prefix, n) => `${prefix}-${sha(`${prefix}${n}`).slice(0, 8)}`
+    yield* db.write(
+      Effect.gen(function* () {
+        for (let n = 0; n < 40; n++) {
+          yield* db.exec(
+            "INSERT INTO social_post(id,site,post,page,caption,hashtags) VALUES(?,'test',?,'','','[]')",
+            name('post', n),
+            `native-${n}`
+          )
+        }
+        for (let n = 0; n < 400; n++) {
+          const item = name('item', n)
+          yield* db.exec("INSERT INTO content(id,sha,kind) VALUES(?,?,'image')", item, sha(item))
+          if (next(3)) {
+            yield* db.exec("INSERT INTO appearance VALUES('P',?,'appears')", item)
+          }
+          for (let c = 0; c <= next(3); c++) {
+            const file = name('file', `${n}/${c}`)
+            yield* db.exec(
+              'INSERT INTO occurrence(id,item_id,path,stamp,saved,available) VALUES(?,?,?,?,1,?)',
+              file,
+              item,
+              file,
+              '1:1:1:1:1',
+              next(5) ? 1 : 0
+            )
+            for (let m = 0; m < next(4); m++) {
+              yield* db.exec(
+                "INSERT INTO social_member VALUES(?,?,?,?,1,'none')",
+                name('source', `m${n}/${c}/${m}`),
+                name('post', next(40)),
+                file,
+                String(m)
+              )
+            }
+            for (let o = 0; o < next(3); o++) {
+              yield* db.exec(
+                "INSERT INTO observation VALUES(?,?,?,?,'post',?,'1','task','publisher','supported',?)",
+                name('source', `o${n}/${c}/${o}`),
+                file,
+                'A',
+                'A',
+                String(o),
+                1 + next(3)
+              )
+            }
+          }
+        }
+      })
+    )
+    const reads = []
+    const watched = {
+      ...db,
+      rows: (schema, text, ...args) =>
+        db.rows(schema, text, ...args).pipe(
+          Effect.tap((rows) =>
+            Effect.sync(() => {
+              if (text.includes('UNION ALL')) {
+                reads.push({ schema, text, args, rows })
+              }
+            })
+          )
+        )
+    }
+    const source = yield* PartyCurationSource.pipe(
+      Effect.provide(curationSource({ db: watched, files }))
+    )
+    yield* source.snapshot('P')
+    yield* source.snapshot('P', 'A')
+    expect(reads.length).toBeGreaterThan(5)
+    expect(reads.flatMap(({ rows }) => rows).length).toBeGreaterThan(300)
+    for (const { schema, text, args, rows } of reads) {
+      const before = text.replaceAll('CROSS JOIN', 'JOIN')
+      expect(before).not.toBe(text)
+      expect(rows).toEqual(yield* db.rows(schema, before, ...args))
+      const plan = yield* db.rows(
+        S.Struct({ detail: S.String }),
+        `EXPLAIN QUERY PLAN ${text}`,
+        ...args
+      )
+      expect(plan.filter(({ detail }) => /^SCAN (?!p\b|page\b|a\b)/.test(detail))).toEqual([])
+      expect(plan.some(({ detail }) => detail.startsWith('SEARCH o USING'))).toBe(true)
+    }
+  })
 )
