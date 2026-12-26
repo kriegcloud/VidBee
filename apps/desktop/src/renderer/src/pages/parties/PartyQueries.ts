@@ -1,6 +1,7 @@
+import * as S from 'effect/Schema'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import type { FailureCode, Page, Status } from '../../../../shared/Parties.model'
-import { PartyFailure } from '../../../../shared/Parties.model'
+import { PartyFailure, Status as StatusSchema } from '../../../../shared/Parties.model'
 import type { Dashboard } from '../../../../shared/PartyCuration.model'
 import { sameLibraryVersion } from '../../../../shared/PartyCurationRules.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
@@ -63,6 +64,8 @@ export const libraryChanged = async (checked: Dashboard): Promise<boolean> => {
 
 export const fileName = (path: string): string => path.split(/[/\\]/).pop() || path
 
+const sameStatus = S.toEquivalence(StatusSchema)
+
 export const usePartyStatus = () => {
   const [status, setStatus] = useState<Status>()
   const [revision, setRevision] = useState(0)
@@ -81,7 +84,8 @@ export const usePartyStatus = () => {
         return
       }
       acceptRevision(next.revision)
-      setStatus(next)
+      // Most polls bring the same answer. Keeping the old object then draws nothing again.
+      setStatus((old) => (old && sameStatus(old, next) ? old : next))
       setError(undefined)
     },
     [acceptRevision]

@@ -10,8 +10,10 @@ import {
   usePartyPoll,
   usePartyQuery,
   usePartyRetained,
-  usePartySearchField
+  usePartySearchField,
+  usePartyStatus
 } from '../../src/renderer/src/pages/parties/PartyQueries.js'
+import { partyClient } from '../../src/renderer/src/runtime/PartyClient.entry.js'
 import { FailureCode } from '../../src/shared/Parties.model.js'
 
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({ partyClient: vi.fn() }))
@@ -206,4 +208,42 @@ it('shows every failure of the library with a text of its own', () => {
     expect(failureCode({ code })).toBe(code)
     expect(en.parties).toHaveProperty(`error_${code}`)
   }
+})
+
+it('draws nothing again for an unchanged status', async () => {
+  vi.useFakeTimers()
+  const answer = (result) => ({
+    revision: 1,
+    pending: 0,
+    recentMaintenance: [{ id: 'backup', result }]
+  })
+  const read = vi.fn(async () => answer('done'))
+  partyClient.mockResolvedValue({ 'Parties.Status': read })
+  let renders = 0
+  await show(() => {
+    renders += 1
+    return usePartyStatus()
+  })()
+  const poll = () => act(async () => vi.advanceTimersByTimeAsync(600))
+  await poll()
+  await poll()
+  const settled = renders
+  const { status } = current
+  read.mockClear()
+  await poll()
+  await poll()
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(renders).toBe(settled)
+
+  // An equal answer after a failure still clears the error.
+  read.mockRejectedValueOnce({ code: 'unavailable' })
+  await poll()
+  expect(current.error).toBe('unavailable')
+  await poll()
+  expect(current).toMatchObject({ error: undefined, status })
+  expect(current.status).toBe(status)
+
+  read.mockResolvedValue(answer('failed'))
+  await poll()
+  expect(current.status.recentMaintenance[0].result).toBe('failed')
 })
