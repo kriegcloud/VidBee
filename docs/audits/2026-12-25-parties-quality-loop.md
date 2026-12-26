@@ -2,7 +2,7 @@
 
 Scope: the Parties feature of the desktop app, from the page and its dialogs to the library
 store, the scan, the download planner and the MCP tools that read them. The work also takes in the
-unmerged branches `fix/ui-qa-parties` and `feat/party-counts-and-causes`, which this pull request
+unmerged branches `fix/ui-qa-parties` and `feat/party-counts-and-causes`, which pull request #86
 replaces.
 
 The request was to test every Parties feature with Codex and Freefall, to review the result against
@@ -14,9 +14,10 @@ screen, profile or running application.
 
 | | |
 | --- | --- |
-| Base | `main` `fd2b395f` |
-| Last code commit | `34653bac` |
-| Rounds | 3 of a budget of 3, then one more reader for the last fixes |
+| Base | `main` `de5566f9` |
+| Merged | #86 as `9000b373`, on 26 December |
+| Last code commit | `7b6a164c`, in a follow-up pull request |
+| Rounds | 3 of a budget of 3, then two more readers for the last fixes and the merge |
 | Waivers | none |
 | Required findings open | 0 |
 
@@ -46,15 +47,31 @@ compared the listing as well as the post. When the same person was linked again 
 listing, posts on disk counted as missing. It is fixed, has a test and was confirmed in the packaged
 build of `ca9eb595`. That look showed two small faults on the Posts tab: a former account had the
 same heading as the live one, and a post without reported media read "Files · 1 of 0". Both are fixed
-and have tests. No second reader has seen these three fixes or the one for the paste warning.
+and have tests.
+
+Pull request #84 reached `main` after the testers had finished. It adds "Rename party", events for
+agents and 17 agent tools, and it changed eleven files that #86 changes too. Its features were
+not on the checklist of 863 checks. The merged version was checked with the tests of both sides, with
+the packaged journeys and with a look at the rename dialog on a hidden display. The dialog cut a name
+off at 160 characters without a word. It now keeps the name and says why it cannot be saved, as
+"Create party" does, and has a test. #87, about the order in which queued tasks are saved, came in
+without a conflict.
+
+A second reader then read every file that both sides of the merge had changed, together with the four
+fixes that had no second reader until then: the paste warning, the posts of a relinked account, the
+Posts tab and the name limit. The reader found nothing required and one small gap. Agents that wait for
+library events did not hear of an answer to an uncertain source. That was so on `main` before, but
+since this work one answer can cover many files. It is fixed and has a test. No second reader has seen
+this last change.
 
 The packaged journeys `parties`, `foundation`, `bindings`, `curation` and `pilot` passed on r5 and r6.
-The pull request has the receipts for the final commit. On r4 the `parties` journey caught a fault
-that the testers had missed: Tab could not leave the audio player of the viewer. The cause was a focus
-fix from this branch. It is repaired and has its own test.
+#86 was merged before the complete gate had run on its last commit. The gate ran afterwards on the
+follow-up branch, which is that `main` with the last change, and its pull request has the receipts. On
+r4 the `parties` journey caught a fault that the testers had missed: Tab could not leave the audio
+player of the viewer. The cause was a focus fix from #86. It is repaired and has its own test.
 
-One lane ends red on this workstation, on this branch and on an untouched `main` `fd2b395f`. All 672
-comparisons of `test:golden` match, and then its DNS audit stops at `static.ads.brave.com`. The browser
+One lane ends red on this workstation, on this branch and on an untouched `main` `de5566f9`. Every
+comparison of `test:golden` matches, and then its DNS audit stops at `static.ads.brave.com`. The browser
 capture opens the installed Brave, and version 1.101.68, installed here on 23 December, asks for that
 name at every start. The suite runs without a network, so nothing left the machine.
 
@@ -66,6 +83,7 @@ name at every start. The suite runs without a network, so nothing left the machi
 | 2 | 14 | 1 | all fixed |
 | 3 | 4 | 0 | all fixed |
 | Last fixes | 4 | 1 | all fixed |
+| Merge and later fixes | 1 | 0 | fixed |
 
 The required findings were:
 
@@ -121,6 +139,7 @@ The required findings were:
 
 **Around Parties**
 
+- Agents that wait for library events hear of an answered source.
 - Task logs are no longer packed into the app. A log that grew during packing damaged `app.asar`.
 
 ## Behavior to know about
@@ -157,7 +176,6 @@ The required findings were:
   `PartyScan.ts`. Also on `main`. Done when a failed read of a folder logs its error code.
 - **Download errors are raw English.** The message for a missing folder follows the other queue
   errors. Done when the queue reports codes that the window translates.
-
 - **`test:golden` fails wherever Brave 1.101.68 is installed.** Evidence:
   `apps/desktop/scripts/port/golden/dns-audit.mjs` holds the names that the Brave of phase 6b asked
   for. Also on `main`. Done when the suite no longer depends on the version of the installed browser.

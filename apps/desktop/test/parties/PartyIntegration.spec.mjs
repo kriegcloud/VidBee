@@ -1923,7 +1923,8 @@ it.effect(
       Effect.gen(function* () {
         const f = yield* fixture()
         const { a, b, task } = instagramFixture(f)
-        f.boot()
+        const heard = []
+        f.boot({ record: (change) => heard.push(change) })
         yield* mount()
         yield* fromPromise(async () => {
           const call = await client()
@@ -2023,12 +2024,16 @@ it.effect(
             [...expected, ...uncertain].map(([path]) => path).sort()
           )
           const rows = review.rows.map(({ id, version }) => ({ id, version }))
+          await settled(call)
+          heard.length = 0
           const attached = await call('ResolveSources', {
             partyId: party.id,
             action: 'attach',
             rows
           })
           expect(attached.changed.sort()).toEqual(rows.map(({ id }) => id).sort())
+          // No scan follows an answer, so agents hear of it from the answer itself.
+          expect(heard).toEqual([{ kind: 'partyLibraryChanged', complete: true }])
           await refresh(call)
           expect((await call('Library', { partyId: party.id })).total).toBe(8)
           expect((await call('Sources', { partyId: party.id, state: 'uncertain' })).total).toBe(0)
