@@ -1709,6 +1709,7 @@
       "createError": "Gagal menambahkan berlangganan.",
       "refreshing": "Memeriksa {{name}}…",
       "refreshed": "{{name}} sudah diperiksa",
+      "alreadyChecked": "{{name}} baru saja diperiksa",
       "refreshFailed": "{{name}} tidak dapat diperiksa.",
       "updateError": "Langganan tidak dapat disimpan.",
       "removeError": "Langganan tidak dapat dihapus.",

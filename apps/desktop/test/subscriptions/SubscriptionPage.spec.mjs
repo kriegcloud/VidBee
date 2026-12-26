@@ -172,12 +172,15 @@ it.live("reports the stored result of a check, not its start", () => {
     await check();
     expect(toast.loading).toHaveBeenCalledOnce();
     expect(toast.success).not.toHaveBeenCalled();
+    await act(async () => state.writeView([{ ...rows[0], lastCheckedAt: 1 }, rows[1]]));
     finish();
     await settle();
     expect(toast.success).toHaveBeenCalledWith("Checked Alpha Channel", { id: "check" });
 
     await check();
-    await act(async () => state.writeView([{ ...rows[0], status: "failed", lastError: "HTTP 404" }, rows[1]]));
+    await act(async () =>
+      state.writeView([{ ...rows[0], lastCheckedAt: 2, status: "failed", lastError: "HTTP 404" }, rows[1]])
+    );
     finish();
     await settle();
     expect(toast.success).toHaveBeenCalledOnce();
@@ -206,6 +209,17 @@ it.live("claims no result for a check that goes on after the request", () => {
     await openMenu(channel("Alpha Channel"));
     await click(menuItem(text.actions.refresh));
     expect(toast.info).toHaveBeenLastCalledWith("Checking Alpha Channel…", { id: "check" });
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+it.live("does not report an old result again when a second request starts no check", () => {
+  const old = row("a", "Alpha Channel", { status: "failed", lastError: "OLD", lastCheckedAt: 1 });
+  return mounted({ rows: [old], session: { refresh: () => Effect.void } }, async () => {
+    await openMenu(channel("Alpha Channel"));
+    await click(menuItem(text.actions.refresh));
+    expect(toast.info.mock.calls).toEqual([["Alpha Channel was already checked a moment ago", { id: "check" }]]);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
   });

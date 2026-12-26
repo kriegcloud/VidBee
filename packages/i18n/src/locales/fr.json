@@ -1754,6 +1754,7 @@
       "createError": "Échec de l'ajout de l'abonnement.",
       "refreshing": "Vérification de {{name}}…",
       "refreshed": "{{name}} a été vérifié",
+      "alreadyChecked": "{{name}} a déjà été vérifié il y a un instant",
       "refreshFailed": "Impossible de vérifier {{name}}.",
       "updateError": "Impossible d’enregistrer l’abonnement.",
       "removeError": "Impossible de supprimer l’abonnement.",

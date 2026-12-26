@@ -1709,6 +1709,7 @@
       "createError": "Abonnement konnte nicht hinzugefügt werden.",
       "refreshing": "{{name}} wird geprüft …",
       "refreshed": "{{name}} wurde geprüft",
+      "alreadyChecked": "{{name}} wurde gerade erst geprüft",
       "refreshFailed": "{{name}} konnte nicht geprüft werden.",
       "updateError": "Abonnement konnte nicht gespeichert werden.",
       "removeError": "Abonnement konnte nicht entfernt werden.",

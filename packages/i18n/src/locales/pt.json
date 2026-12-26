@@ -1754,6 +1754,7 @@
       "createError": "Falha ao adicionar assinatura.",
       "refreshing": "Verificando {{name}}…",
       "refreshed": "{{name}} foi verificado",
+      "alreadyChecked": "{{name}} já foi verificado há pouco",
       "refreshFailed": "Não foi possível verificar {{name}}.",
       "updateError": "Não foi possível salvar a assinatura.",
       "removeError": "Não foi possível remover a assinatura.",

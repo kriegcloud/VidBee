@@ -1754,6 +1754,7 @@
       "createError": "Impossibile aggiungere l'abbonamento.",
       "refreshing": "Controllo di {{name}}…",
       "refreshed": "{{name}} è stato controllato",
+      "alreadyChecked": "{{name}} è già stato controllato poco fa",
       "refreshFailed": "Impossibile controllare {{name}}.",
       "updateError": "Impossibile salvare l’abbonamento.",
       "removeError": "Impossibile rimuovere l’abbonamento.",

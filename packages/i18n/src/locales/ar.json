@@ -1889,6 +1889,7 @@
       "createError": "فشل في إضافة الاشتراك.",
       "refreshing": "جارٍ التحقق من ⁨{{name}}⁩…",
       "refreshed": "تم التحقق من ⁨{{name}}⁩",
+      "alreadyChecked": "تم التحقق من ⁨{{name}}⁩ قبل لحظات",
       "refreshFailed": "تعذّر التحقق من ⁨{{name}}⁩.",
       "updateError": "تعذّر حفظ الاشتراك.",
       "removeError": "تعذّرت إزالة الاشتراك.",

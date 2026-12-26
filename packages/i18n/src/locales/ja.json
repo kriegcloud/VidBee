@@ -1709,6 +1709,7 @@
       "createError": "サブスクリプションの追加に失敗しました。",
       "refreshing": "{{name}} を確認しています…",
       "refreshed": "{{name}} の確認が終わりました",
+      "alreadyChecked": "{{name}} は先ほど確認したばかりです",
       "refreshFailed": "{{name}} を確認できませんでした。",
       "updateError": "サブスクリプションを保存できませんでした。",
       "removeError": "サブスクリプションを削除できませんでした。",

@@ -1709,6 +1709,7 @@
       "createError": "구독을 추가하지 못했습니다.",
       "refreshing": "{{name}} 확인 중…",
       "refreshed": "{{name}} 확인을 마쳤습니다",
+      "alreadyChecked": "방금 전에 이미 {{name}} 확인을 마쳤습니다",
       "refreshFailed": "{{name}}을(를) 확인하지 못했습니다.",
       "updateError": "구독을 저장하지 못했습니다.",
       "removeError": "구독을 삭제하지 못했습니다.",

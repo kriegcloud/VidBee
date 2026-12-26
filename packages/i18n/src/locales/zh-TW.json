@@ -1709,6 +1709,7 @@
       "createError": "添加訂閱失敗。",
       "refreshing": "正在檢查 {{name}}…",
       "refreshed": "已檢查 {{name}}",
+      "alreadyChecked": "剛剛已檢查過 {{name}}",
       "refreshFailed": "無法檢查 {{name}}。",
       "updateError": "無法儲存訂閱。",
       "removeError": "無法移除訂閱。",

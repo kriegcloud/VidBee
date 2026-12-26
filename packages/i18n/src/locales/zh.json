@@ -1709,6 +1709,7 @@
       "createError": "添加订阅失败。",
       "refreshing": "正在检查 {{name}}…",
       "refreshed": "已检查 {{name}}",
+      "alreadyChecked": "刚刚已检查过 {{name}}",
       "refreshFailed": "无法检查 {{name}}。",
       "updateError": "无法保存订阅。",
       "removeError": "无法移除订阅。",

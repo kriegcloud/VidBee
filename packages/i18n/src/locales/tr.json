@@ -1710,6 +1710,7 @@
       "duplicateUrl": "Bu abonelik zaten ekli.",
       "refreshing": "{{name}} denetleniyor…",
       "refreshed": "{{name}} denetlendi",
+      "alreadyChecked": "{{name}} az önce denetlendi",
       "refreshFailed": "{{name}} denetlenemedi.",
       "updateError": "Abonelik kaydedilemedi.",
       "removeError": "Abonelik kaldırılamadı.",

@@ -433,6 +433,7 @@ export function Subscriptions() {
     const row = () => store.get(subscriptionsAtom).find((subscription) => subscription.id === id)
     // The check of a profile goes on for minutes after the request is answered. The row shows its result.
     const goesOn = row()?.sourceKind === 'profile'
+    const lastCheckedAt = row()?.lastCheckedAt
     const toastId = goesOn ? toast.info(started) : toast.loading(started)
     let problem: string | undefined
     let failed = false
@@ -444,6 +445,11 @@ export function Subscriptions() {
       const checked = row()
       if (checked?.status === 'checking') {
         toast.info(started, { id: toastId })
+        return
+      }
+      // A second request within half a minute starts no check, so the row still has the result of the first.
+      if (checked !== undefined && checked.lastCheckedAt === lastCheckedAt) {
+        toast.info(t('subscriptions.notifications.alreadyChecked', { name }), { id: toastId })
         return
       }
       failed = checked !== undefined && PROBLEM_STATUSES.has(checked.status)

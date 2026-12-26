@@ -1710,6 +1710,7 @@
       "duplicateUrl": "This subscription already exists.",
       "refreshing": "Checking {{name}}…",
       "refreshed": "Checked {{name}}",
+      "alreadyChecked": "{{name}} was already checked a moment ago",
       "refreshFailed": "{{name}} could not be checked.",
       "updateError": "The subscription could not be saved.",
       "removeError": "The subscription could not be removed.",
