@@ -1,0 +1,83 @@
+# Playing videos and browsing folders
+
+VidBeep opens a video or a folder of videos of this computer in a window of its
+own. Playing changes nothing in the library. The decisions behind it are in
+[the exploration](../../explorations/desktop-video-player/README.md).
+
+## Opening
+
+- In a file manager, choose VidBeep under “Open With” for a video or a folder.
+  On Linux the entry appears after the next installation of a build that has the
+  file types. A default player that you have chosen stays.
+- In VidBeep, use “Open video folder”.
+- In a terminal, pass files or folders: `vidbee ~/Videos/clip.mp4 ~/Videos`. Put
+  `--` before a name that begins with a dash. This is the command of the desktop
+  app. The VidBee CLI has the same name and does not open windows. If the CLI
+  comes first in `PATH`, start the app by its full path.
+
+| Opened | Shown |
+| --- | --- |
+| One video | The player. Previous and next follow its folder by name, without subfolders. |
+| Several videos | The player with the first one. Previous and next follow all of them, by name. |
+| A folder | The gallery of its videos, with those of the folders inside it. |
+| An audio file | Imported and transcribed in the main window, as before. |
+| Only a file of another kind, or a video that is gone | The player, which says what is wrong. Next to a video or a folder such a file is left out. |
+
+An open video window is used again. “Play in a new window” makes another one, up
+to twelve. After that the last used window plays the video. Closing a window
+closes only its video. On Linux and Windows a VidBeep that was started for a
+video alone ends with its last video window, unless it closes to the tray.
+
+## The gallery
+
+Tiles show the whole picture and the length. A tile plays without sound while the
+pointer rests on it or the keyboard is on it, but not when the computer asks for
+reduced motion. One tile plays at a time. The resolution, a checkbox and the menu
+appear with the pointer or the keyboard. A small tile leaves out the resolution.
+
+| Key | Effect |
+| --- | --- |
+| Arrows, Page Up, Page Down, Home, End | Move through the tiles |
+| Enter | Play the video |
+| Space | Select the video |
+| Ctrl+A | Select all, or none when all are selected |
+| `/` or Ctrl+F | Filter by name |
+| Delete | Move the selection or the focused video to the trash, after a question |
+| Escape in the filter field | Clear the text, or leave the field when it is empty |
+| Escape elsewhere | Clear the selection |
+
+A folder is read up to 12 levels deep and up to 5,000 videos in 2,000 folders. A
+note tells when something was left out. Hidden files and folders are skipped, but a
+hidden video that was opened directly plays.
+
+Links to folders are not followed. A note counts them, and each one can be opened
+as a folder of its own. Another note counts the videos of kinds that VidBeep does
+not show, such as FLV, VOB, M2TS or a camera’s MTS.
+
+## The player
+
+| Key | Effect |
+| --- | --- |
+| Space | Play or pause |
+| Left, Right | Back or forward by 5 seconds |
+| Up, Down | Volume |
+| M, F | Mute, full screen |
+| N or Page Down, P or Page Up | Next or previous video |
+| Delete | Move the video to the trash, after a question |
+| Escape | Leave full screen, then go back to the gallery if this window showed it before |
+
+“Add to VidBeep” puts the video into the library and leaves the file where it
+is. “Transcribe” is a separate action and leaves out files that cannot be read.
+A video that cannot be played says so and offers the default player of the
+computer. If VidBeep itself is the default player, use “Show in folder” and choose
+another player there. An empty file and a file without read permission say that
+instead. When only the sound cannot be played, the picture plays and a note offers
+the default player too.
+
+The player plays what Chromium can decode. HEVC needs support from the graphics
+card, and AVI, WMV and MPEG files usually need another player.
+
+## For agents
+
+The MCP tools are described in
+[agent settings](../mcp-harness-setup.md#videos-of-a-folder-on-this-computer).

@@ -187,6 +187,25 @@ failed post with `get_task`, solve it with the user, then use `retry`.
 user, then call `manage_task` with `action` set to `resume` and the `groupId`. To
 try failed downloads again, use `retry` with `groupId` or a list of `ids`.
 
+## Videos of a folder on this computer
+
+`list_folder_videos` lists the videos of any folder by absolute `path`, newest
+first, as the video window shows them. It includes the folders below it unless
+`recursive` is false. Pass `nextCursor` as `cursor` until it is null. With
+`details=true` it also opens each file of the page and adds the picture size, the
+length and the codecs, which is slower. `library` names the library entry of a
+file that VidBeep already knows. `unreadable`, `linkedFolders` and `otherVideos`
+count what the list leaves out: folders without read permission, links to folders,
+and videos of kinds that VidBeep does not show.
+
+`import_media` adds files to the library and transcribes them. With
+`transcribe=false` it only adds them. The files stay where they are.
+
+To remove files, call `preview_trash_videos` with their `paths` and show the user
+the result. After confirmation, pass its `videos` unchanged to `trash_videos` with
+`confirm=true`. A file that changed since the preview stays. The user can restore
+the files from the trash of the computer. Library entries and transcripts stay.
+
 ## Learn what changed
 
 Call `get_desktop_events` without `after` to get the latest events and a cursor
