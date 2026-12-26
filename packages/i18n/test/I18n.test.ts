@@ -66,7 +66,7 @@ const bareInsertions = (dictionary: TranslationObject): string[] =>
   A.flatMap(R.values(dictionary), (value) => {
     if (typeof value !== "string") return bareInsertions(value);
     const bare =
-      /(?<!\u2068)\{\{(?:error|message|title|names?|owner|previous|next|account|site|lists|listing|post|url|file|model|value|when|size|received|ram|gpu)\}\}/;
+      /(?<!\u2068)\{\{(?:error|message|title|names?|owner|previous|next|account|site|lists|listing|post|url|file|model|value|when|size|received|ram|gpu|os|browser|platform|sites|channel|feed|query|reply|sources?|resolved|transport)\}\}/;
     return bare.test(value) ? [value] : [];
   });
 
@@ -80,6 +80,12 @@ const otherAddress = {
   zh: /您/u,
   "zh-TW": /您/u,
 };
+
+const decodeTokenTexts = S.decodeUnknownEffect(
+  S.Struct({ settings: S.Struct({ mcp: S.Struct({ accessNote: S.String, rotateDescription: S.String }) }) })
+);
+/** Words that the texts about a new access token must not use, because its button and title use another one. */
+const otherTokenWord = { ko: /갱신/u, tr: /token/iu };
 
 /** Plural families of the English dictionary, named without the category. */
 const pluralFamilies = (english: readonly string[]): string[] =>
@@ -147,6 +153,15 @@ describe("i18n models", () => {
         expect({ code, texts: A.filter(textValues(texts), (text) => other.test(text)) }).toEqual({ code, texts: [] });
       }
       expect(otherAddress.de.test("Prüfe deine Eingabe")).toBe(true);
+    })
+  );
+  it.effect(
+    "names the access token and its change with one word per language",
+    Effect.fnUntraced(function* () {
+      for (const [code, other] of R.toEntries(otherTokenWord)) {
+        const { mcp } = (yield* decodeTokenTexts(translationResources[code]?.translation)).settings;
+        expect(A.filter([mcp.accessNote, mcp.rotateDescription], (text) => other.test(text))).toEqual([]);
+      }
     })
   );
   it.effect(
