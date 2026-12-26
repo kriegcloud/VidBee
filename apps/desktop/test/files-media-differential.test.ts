@@ -158,13 +158,13 @@ const makeCacheSide = (seed, fetchBody) => {
     logError: (message, error) => {
       note(['log', message, error instanceof Error ? error.message : String(error)])
     },
-    readFile: async (filePath) => {
+    readHead: async (filePath) => {
       note(['read', filePath])
       const bytes = files.get(filePath)
       if (!bytes) {
         throw new Error('missing')
       }
-      return Buffer.from(bytes)
+      return Buffer.from(bytes).subarray(0, 256)
     },
     rename,
     rm,
@@ -186,7 +186,13 @@ const makeCacheSide = (seed, fetchBody) => {
 const loadCache = (side, fetchThumbnail) => {
   const fsPromises = {
     stat: side.stat,
-    readFile: side.disk.readFile,
+    open: async (filePath) => {
+      const head = await side.disk.readHead(filePath)
+      return {
+        read: async (buffer) => ({ buffer, bytesRead: head.copy(buffer) }),
+        close: async () => undefined
+      }
+    },
     unlink: side.disk.unlink,
     writeFile: side.writeFile,
     rename: side.rename,

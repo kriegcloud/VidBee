@@ -1140,7 +1140,7 @@ it.effect("thumbnail cache keeps app file and data urls and evicts a bad image",
           mkdirSync: () => undefined,
           randomId: () => "id",
           logError: () => undefined,
-          readFile: () => Promise.resolve(new Uint8Array()),
+          readHead: () => Promise.resolve(new Uint8Array()),
           rename: () => Promise.resolve(undefined),
           rm: () => Promise.resolve(undefined),
           stat: () => Promise.reject(codeError("ENOENT")),
@@ -1169,7 +1169,7 @@ it.effect("thumbnail cache keeps app file and data urls and evicts a bad image",
           mkdirSync: () => undefined,
           randomId: () => "id",
           logError: () => undefined,
-          readFile: () => Promise.resolve(png),
+          readHead: () => Promise.resolve(png),
           rename: (from, to) => {
             const bytes = stored[from];
             if (bytes !== undefined) stored[to] = bytes;
@@ -1323,7 +1323,7 @@ it.effect("thumbnail cache logs the legacy prefix, writes wx, and dedups one url
             logs.push(message);
             expect(error).toBe(failure);
           },
-          readFile: () => Promise.resolve(new Uint8Array()),
+          readHead: () => Promise.resolve(new Uint8Array()),
           rename: () => Promise.resolve(undefined),
           rm: () => Promise.resolve(undefined),
           stat: () => Promise.reject(codeError("ENOENT")),
@@ -1349,7 +1349,7 @@ it.effect("thumbnail cache logs the legacy prefix, writes wx, and dedups one url
       mkdirSync: () => undefined,
       randomId: () => "id",
       logError: () => undefined,
-      readFile: () => Promise.resolve(png),
+      readHead: () => Promise.resolve(png),
       rename: (from: string) => {
         renamed.push(from);
         return Promise.resolve(undefined);
