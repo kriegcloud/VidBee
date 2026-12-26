@@ -1,4 +1,3 @@
-import assert from "node:assert/strict"
 import { spawn, spawnSync } from "node:child_process"
 import {
   chmodSync,
@@ -8,18 +7,27 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { delimiter, dirname, join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { test } from "node:test"
 import { fileURLToPath } from "node:url"
+import { assert, it, onTestFinished } from "@effect/vitest"
 import { buildFiles, hashBuild, layout, readSchema } from "./files.mjs"
+import { stage } from "./stage.mjs"
 
 const command = fileURLToPath(new URL("./index.mjs", import.meta.url))
+// Bun puts its own node alias first in PATH, and the command runs on the pinned Node.
+const version = `v${readFileSync(new URL("../../.node-version", import.meta.url), "utf8").trim()}`
+const node = (process.env.PATH ?? "")
+  .split(delimiter)
+  .map((folder) => join(folder, "node"))
+  .find((path) => spawnSync(path, ["--version"], { encoding: "utf8" }).stdout?.trim() === version)
+if (node === undefined) throw new Error(`These tests need Node ${version} on PATH`)
 const COMMIT = "1111111122222222333333334444444455555555"
 
 const createDatabase = (path, version, table) => {
@@ -30,9 +38,16 @@ const createDatabase = (path, version, table) => {
   database.close()
 }
 
+const setPartySchema = (paths, value) => {
+  const database = new DatabaseSync(join(paths.profile, "parties.db"))
+  database.exec(`PRAGMA user_version=${value}`)
+  database.close()
+}
+
 const placeBuild = (opt, name) => {
   const files = buildFiles(opt, name)
   mkdirSync(join(files.AppDir, "resources"), { recursive: true })
+  mkdirSync(files.collection)
   writeFileSync(join(files.AppDir, "vidbee"), name)
   writeFileSync(join(files.AppDir, "resources/app.asar"), name)
   writeFileSync(files.AppImage, name)
@@ -41,9 +56,9 @@ const placeBuild = (opt, name) => {
 }
 
 /** A home folder with an installed build, a profile and a newer staged build. */
-const createHome = async (t, { upgrade = false } = {}) => {
+const createHome = async ({ upgrade = false, staged = true } = {}) => {
   const home = mkdtempSync(join(tmpdir(), "vidbee-install-"))
-  t.after(() => rmSync(home, { recursive: true, force: true }))
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }))
   const paths = layout(home)
   for (const folder of [
     paths.opt,
@@ -62,6 +77,7 @@ const createHome = async (t, { upgrade = false } = {}) => {
   writeFileSync(join(paths.profile, "party-recovery/generation"), "3")
 
   const name = "vidbee-1.1.0-main-11111111"
+  if (!staged) return { home, paths, old, files: buildFiles(paths.opt, name) }
   const files = placeBuild(paths.opt, name)
   const schemas = Object.fromEntries(
     ["vidbee.db", "parties.db"].map((database) => {
@@ -91,100 +107,186 @@ const createHome = async (t, { upgrade = false } = {}) => {
 }
 
 const start = (home, ...options) =>
-  spawnSync(process.execPath, [command, "--switch", "--home", home, ...options], { encoding: "utf8" })
+  spawnSync(node, [command, "--switch", "--home", home, ...options], { encoding: "utf8" })
 
 const assertUnchanged = ({ paths, old }) => {
-  for (const { path, kind } of paths.links) assert.equal(readlinkSync(path), old[kind])
+  for (const { path, kind } of paths.links) assert.strictEqual(readlinkSync(path), old[kind])
   assert.match(readFileSync(paths.desktopFile, "utf8"), /1\.0\.0-main\.00000000/)
-  assert.equal(existsSync(join(paths.opt, "backups")), false)
+  assert.strictEqual(existsSync(join(paths.opt, "backups")), false)
 }
 
-test("a dry run checks everything and changes nothing", async (t) => {
-  const fixture = await createHome(t)
+it("a dry run checks everything and changes nothing", async () => {
+  const fixture = await createHome()
   const result = start(fixture.home, "--dry-run")
-  assert.equal(result.status, 0, result.stderr)
+  assert.strictEqual(result.status, 0, result.stderr)
   assert.match(result.stdout, /Dry run: every check passed/)
   assertUnchanged(fixture)
 })
 
-test("the switch backs up the databases, moves the links and writes a receipt", async (t) => {
-  const { home, paths, old, files } = await createHome(t)
+it("the switch backs up the databases, moves the links and writes a receipt", async () => {
+  const { home, paths, old, files } = await createHome()
   const result = start(home)
-  assert.equal(result.status, 0, result.stderr)
-  for (const { path, kind } of paths.links) assert.equal(readlinkSync(path), files[kind])
+  assert.strictEqual(result.status, 0, result.stderr)
+  for (const { path, kind } of paths.links) assert.strictEqual(readlinkSync(path), files[kind])
   assert.match(readFileSync(paths.desktopFile, "utf8"), /^X-AppImage-Version=1\.1\.0-main\.11111111$/m)
   const receipt = JSON.parse(readFileSync(join(paths.opt, "workstation-install-main-11111111.json"), "utf8"))
-  assert.equal(receipt.sourceCommit, COMMIT)
-  assert.equal(receipt.links.at(-1).previous, old.AppDir)
+  assert.strictEqual(receipt.sourceCommit, COMMIT)
+  assert.strictEqual(receipt.links.at(-1).previous, old.AppDir)
   assert.match(receipt.note, /No database schema changes/)
-  assert.equal(readFileSync(receipt.partyRecoveryGenerationBackup, "utf8"), "3")
+  assert.strictEqual(readFileSync(receipt.partyRecoveryGenerationBackup, "utf8"), "3")
   const backup = new DatabaseSync(receipt.partiesDatabaseBackup, { readOnly: true })
-  t.after(() => backup.close())
-  assert.equal(backup.prepare("SELECT id FROM party").get().id, "kept")
+  onTestFinished(() => backup.close())
+  assert.strictEqual(backup.prepare("SELECT id FROM party").get().id, "kept")
   assert.match(start(home).stdout, /already the installed build/)
 })
 
-test("a database upgrade needs --allow-upgrade and the receipt says how to go back", async (t) => {
-  const fixture = await createHome(t, { upgrade: true })
+it("a database upgrade needs --allow-upgrade and the receipt says how to go back", async () => {
+  const fixture = await createHome({ upgrade: true })
   const refused = start(fixture.home)
-  assert.equal(refused.status, 1)
+  assert.strictEqual(refused.status, 1)
   assert.match(refused.stdout, /upgrades parties\.db: schema 14, 0 migrations -> schema 19/)
   assertUnchanged(fixture)
   const result = start(fixture.home, "--allow-upgrade")
-  assert.equal(result.status, 0, result.stderr)
+  assert.strictEqual(result.status, 0, result.stderr)
   const receipt = JSON.parse(
     readFileSync(join(fixture.paths.opt, "workstation-install-main-11111111.json"), "utf8")
   )
-  assert.ok(receipt.note.includes(receipt.partiesDatabaseBackup))
-  assert.ok(receipt.note.includes(receipt.partyRecoveryGenerationBackup))
+  assert.isTrue(receipt.note.includes(receipt.partiesDatabaseBackup))
+  assert.isTrue(receipt.note.includes(receipt.partyRecoveryGenerationBackup))
 })
 
-test("the switch refuses while a process holds a live database", async (t) => {
-  const fixture = await createHome(t)
+it("the switch refuses while a process holds a live database", async () => {
+  const fixture = await createHome()
   const holder = spawn("tail", ["-f", join(fixture.paths.profile, "parties.db")], {
     stdio: ["ignore", "pipe", "ignore"]
   })
-  t.after(() => holder.kill())
+  onTestFinished(() => holder.kill())
   await new Promise((resolve) => holder.stdout.once("data", resolve))
   for (const options of [["--dry-run"], []]) {
     const result = start(fixture.home, ...options)
-    assert.equal(result.status, 1)
+    assert.strictEqual(result.status, 1)
     assert.match(result.stderr, /VidBeep is running/)
   }
   assertUnchanged(fixture)
 })
 
-test("the switch refuses a changed build and a database the launch test did not see", async (t) => {
-  const changed = await createHome(t)
+it("the switch refuses a changed build and a database the launch test did not see", async () => {
+  const changed = await createHome()
   writeFileSync(changed.files.launch, "changed")
   assert.match(start(changed.home).stderr, /launcherSha256 .* changed since it was staged/)
   assertUnchanged(changed)
 
-  const drifted = await createHome(t)
-  const database = new DatabaseSync(join(drifted.paths.profile, "parties.db"))
-  database.exec("PRAGMA user_version=15")
-  database.close()
+  const drifted = await createHome()
+  setPartySchema(drifted.paths, 15)
   assert.match(start(drifted.home, "--allow-upgrade").stderr, /Stage the build again/)
   assertUnchanged(drifted)
 })
 
-test("a failed switch installs the previous build again", async (t) => {
-  const { home, paths, old } = await createHome(t)
+it("a failed switch installs the previous build again", async () => {
+  const { home, paths, old } = await createHome()
   // The links move first. The desktop entry in a read-only folder then makes the switch fail.
   const applications = dirname(paths.desktopFile)
   chmodSync(applications, 0o555)
   const result = start(home)
   chmodSync(applications, 0o755)
   assert.match(result.stderr, /the previous build is installed again/)
-  for (const { path, kind } of paths.links) assert.equal(readlinkSync(path), old[kind])
+  for (const { path, kind } of paths.links) assert.strictEqual(readlinkSync(path), old[kind])
   assert.match(readFileSync(paths.desktopFile, "utf8"), /1\.0\.0-main\.00000000/)
-  assert.equal(readdirSync(join(paths.opt, "backups")).length, 1)
+  assert.strictEqual(readdirSync(join(paths.opt, "backups")).length, 1)
 })
 
-test("the steps cannot be combined", () => {
+it("the steps cannot be combined", () => {
   for (const options of [[], ["--stage", "--switch"], ["--stage", "--dry-run"]]) {
-    const result = spawnSync(process.execPath, [command, ...options], { encoding: "utf8" })
-    assert.equal(result.status, 1)
+    const result = spawnSync(node, [command, ...options], { encoding: "utf8" })
+    assert.strictEqual(result.status, 1)
     assert.match(result.stderr, /Usage/)
   }
+})
+
+/** The slow steps of --stage, replaced. `overrides` changes one of them. */
+const stageSteps = (overrides = {}) => ({
+  findMain: async () => ({ commit: COMMIT, tree: COMMIT, version: "1.1.0" }),
+  build: async () => "image",
+  place: async (paths, files, _image, _log, claim) => {
+    for (const path of Object.values(files)) claim(path)
+    placeBuild(paths.opt, "vidbee-1.1.0-main-11111111")
+    return ["tool==1"]
+  },
+  launchTest: async (paths) => ({
+    integrity: "ok",
+    schemas: Object.fromEntries(
+      ["vidbee.db", "parties.db"].map((name) => {
+        const schema = readSchema(join(paths.profile, name))
+        return [name, { before: schema, after: schema }]
+      })
+    )
+  }),
+  ...overrides
+})
+
+const rejection = async (promise) => {
+  try {
+    await promise
+  } catch (error) {
+    return error.message
+  }
+  throw new Error("Expected a rejection")
+}
+
+it("a second stage of the same build stops and leaves the first one alone", async () => {
+  const { home, paths, files } = await createHome({ staged: false })
+  const started = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const build = async () => {
+    started.resolve()
+    await release.promise
+    return "image"
+  }
+  const first = stage(paths, stageSteps({ build }))
+  await started.promise
+  assert.match(await rejection(stage(paths, stageSteps())), /Another run is staging/)
+  release.resolve()
+  await first
+  for (const path of Object.values(files)) assert.isTrue(existsSync(path))
+  assert.match(start(home, "--dry-run").stdout, /every check passed/)
+})
+
+it("a failed stage removes only the files it placed", async () => {
+  const { paths, files } = await createHome({ staged: false })
+  const build = async () => {
+    writeFileSync(files.launch, "of another run")
+    return "image"
+  }
+  const place = async (_paths, _files, _image, _log, claim) => {
+    claim(files.AppImage)
+    writeFileSync(files.AppImage, "placed")
+    claim(files.launch)
+  }
+  assert.match(await rejection(stage(paths, stageSteps({ build, place }))), /was left alone/)
+  assert.strictEqual(readFileSync(files.launch, "utf8"), "of another run")
+  assert.isFalse(existsSync(files.AppImage))
+  assert.deepStrictEqual(readdirSync(join(paths.builds, "main-11111111")), ["build.log"])
+})
+
+it("a new stage repeats only the launch test after a live schema changed", async () => {
+  const { home, paths } = await createHome()
+  const build = () => Promise.reject(new Error("built again"))
+  const launchTest = () => Promise.reject(new Error("tested again"))
+  await stage(paths, stageSteps({ build, launchTest }))
+  setPartySchema(paths, 15)
+  assert.match(start(home, "--dry-run").stderr, /Stage the build again/)
+  await stage(paths, stageSteps({ build }))
+  assert.match(start(home, "--dry-run").stdout, /every check passed/)
+})
+
+it("a new stage names the files of a changed build and removes none", async () => {
+  const { files, paths } = await createHome()
+  writeFileSync(files.launch, "changed")
+  const message = await rejection(stage(paths, stageSteps()))
+  assert.match(message, /launcherSha256 .* changed since it was staged/)
+  assert.isTrue(message.includes(files.AppDir))
+  renameSync(paths.current, `${paths.current}-before`)
+  symlinkSync(files.AppDir, paths.current)
+  assert.match(await rejection(stage(paths, stageSteps())), /It is the installed build/)
+  for (const path of Object.values(files)) assert.isTrue(existsSync(path))
 })
