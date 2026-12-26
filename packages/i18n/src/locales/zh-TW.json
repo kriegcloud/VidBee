@@ -3005,6 +3005,7 @@
     "problem_post": "這是單一貼文。請將它貼到對象頁面以下載。",
     "problem_short": "此短網址隱藏了目標位址。請開啟它，再貼上完整網址。",
     "problem_profile": "此頁面屬於支援的網站，但未指向任何個人檔案。",
+    "problem_long": "此網址過長，無法儲存。",
     "problem_invalid": "這不是公開網頁的網址。",
     "applyLink": "連結個人檔案",
     "applyTransfer": "轉移帳號",

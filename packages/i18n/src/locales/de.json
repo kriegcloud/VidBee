@@ -3232,6 +3232,7 @@
     "problem_post": "Dies ist ein einzelner Beitrag. Fügen Sie ihn auf der Seite des Akteurs ein, um ihn herunterzuladen.",
     "problem_short": "Dieser Kurzlink verbirgt sein Ziel. Öffnen Sie ihn und fügen Sie die vollständige Adresse ein.",
     "problem_profile": "Diese Seite gehört zu einer unterstützten Website, nennt aber kein Profil.",
+    "problem_long": "Diese Adresse ist zu lang zum Speichern.",
     "problem_invalid": "Dies ist keine Adresse einer öffentlichen Webseite.",
     "applyLink": "Profile verknüpfen",
     "applyTransfer": "Konto übertragen",

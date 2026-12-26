@@ -3248,6 +3248,7 @@
     "problem_post": "Il s’agit d’une seule publication. Collez-la sur la page de l’entité pour la télécharger.",
     "problem_short": "Ce lien court masque sa destination. Ouvrez-le, puis collez l’adresse complète.",
     "problem_profile": "Cette page appartient à un site pris en charge, mais ne désigne aucun profil.",
+    "problem_long": "Cette adresse est trop longue pour être enregistrée.",
     "problem_invalid": "Ce n’est pas l’adresse d’une page web publique.",
     "applyLink": "Associer des profils",
     "applyTransfer": "Transférer le compte",

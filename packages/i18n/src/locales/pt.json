@@ -3248,6 +3248,7 @@
     "problem_post": "Esta é uma única publicação. Cole-a na página da entidade para baixá-la.",
     "problem_short": "Este link curto oculta o destino. Abra-o e cole o endereço completo.",
     "problem_profile": "Esta página é de um site compatível, mas não identifica um perfil.",
+    "problem_long": "Este endereço é longo demais para ser salvo.",
     "problem_invalid": "Este não é o endereço de uma página pública da web.",
     "applyLink": "Vincular perfis",
     "applyTransfer": "Transferir conta",

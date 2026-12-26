@@ -3232,6 +3232,7 @@
     "problem_post": "Bu tek bir gönderi. İndirmek için kaydın sayfasına yapıştırın.",
     "problem_short": "Bu kısa bağlantı hedefini gizliyor. Bağlantıyı açın ve tam adresi yapıştırın.",
     "problem_profile": "Bu sayfa desteklenen bir sitede, ancak bir profili göstermiyor.",
+    "problem_long": "Bu adres kaydedilemeyecek kadar uzun.",
     "problem_invalid": "Bu, herkese açık bir web sayfasının adresi değil.",
     "applyLink": "Profilleri bağla",
     "applyTransfer": "Hesabı aktar",
