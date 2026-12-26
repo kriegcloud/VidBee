@@ -18,6 +18,7 @@ import { transformSync } from 'esbuild'
 import { createStore } from 'jotai/vanilla'
 import { vi } from 'vitest'
 import { makeDownloadsStreams } from '../src/main/DownloadsStreams.service.ts'
+import { makeFoundationEvents } from '../src/main/FoundationEvents.service.ts'
 import { downloadRecipientDelivery } from '../src/main/ipc/DownloadsDelivery.service.ts'
 import {
   ElectronRpcAdmission,
@@ -502,6 +503,73 @@ it('sends a transcript:partial over 4 MiB at once while an observation is unacke
   } finally {
     watcher.release()
   }
+})
+
+it('sends partial captions and chat events once: typed to a watching window, raw to any other', () => {
+  const events = makeFoundationEvents()
+  const raw = []
+  const typed = []
+  const windows = [951, 952].map((id) => ({
+    isDestroyed: () => false,
+    webContents: { id, send: (channel, payload) => raw.push([id, channel, payload]) }
+  }))
+  const BrowserWindow = { getAllWindows: () => windows }
+  const publish = (source) => (id, value) => source.publishObserved(String(id), () => value)
+  const host = transcriptSource(false)
+  const change = publish(events.transcriptChanges)
+  const sendTranscript = evaluate(
+    host.slice(host.indexOf('const sendToWindows ='), host.indexOf('// Each partial carries')),
+    'sendToWindows',
+    {
+      transcriptPublications: { change: (id, channel, payload) => change(id, [channel, payload]) },
+      BrowserWindow,
+      downloadRecipientDelivery,
+      logger: { warn: vi.fn() }
+    }
+  )
+  const runner = source('apps/desktop/src/main/lib/agent-chat-runner.ts', false)
+  const inProcess = vi.fn()
+  const sendAgentEvent = evaluate(
+    runner.slice(
+      runner.indexOf('function broadcast(event'),
+      runner.indexOf('/** Keep the thinking clock')
+    ),
+    'broadcast',
+    {
+      publishAgentEvent: inProcess,
+      publishRecipientAgentEvent: publish(events.agentEvents),
+      BrowserWindow
+    }
+  )
+  const releases = [events.transcriptChanges, events.agentEvents].map((source) =>
+    source.listen('951', (value) => typed.push(value))
+  )
+  sendTranscript('transcript:partial', 'p1')
+  sendAgentEvent('e1')
+  expect(typed.splice(0)).toEqual([['transcript:partial', 'p1'], 'e1'])
+  expect(raw.splice(0)).toEqual([
+    [952, 'transcript:partial', 'p1'],
+    [952, 'ai:agent-event', 'e1']
+  ])
+  sendTranscript('transcript:updated', 'u1')
+  expect(typed.splice(0)).toEqual([['transcript:updated', 'u1']])
+  expect(raw.splice(0)).toEqual([
+    [951, 'transcript:updated', 'u1'],
+    [952, 'transcript:updated', 'u1']
+  ])
+  for (const release of releases) {
+    release()
+  }
+  sendTranscript('transcript:partial', 'p2')
+  sendAgentEvent('e2')
+  expect(typed).toEqual([])
+  expect(raw.map(([id, , payload]) => [id, payload])).toEqual([
+    [951, 'p2'],
+    [952, 'p2'],
+    [951, 'e2'],
+    [952, 'e2']
+  ])
+  expect(inProcess.mock.calls).toEqual([['e1'], ['e2']])
 })
 
 it('sends every held transcript update in order before the one that exceeds the 1024 held sends', () => {

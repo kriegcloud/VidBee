@@ -1097,7 +1097,8 @@ const legacyReadTranscriptionModelPrep = (): ModelPrepStatus =>
  */
 interface TranscriptPublications {
   models(windowId: number, status: ModelPrepStatus): void
-  change(windowId: number, channel: string, value: unknown): void
+  /** Returns whether the window watches the typed stream. */
+  change(windowId: number, channel: string, value: unknown): boolean
 }
 let transcriptPublications: TranscriptPublications | undefined
 export const installTranscriptPublications = (source: TranscriptPublications): void => {
@@ -1287,6 +1288,13 @@ const sendToWindows = (channel: string, payload: unknown): void => {
       returned = true
     }
     function deliver(): void {
+      // A window that watches the typed stream has no listener on the raw partial channel.
+      if (channel === 'transcript:partial') {
+        if (!transcriptPublications?.change(window.webContents.id, channel, payload)) {
+          window.webContents.send(channel, payload)
+        }
+        return
+      }
       window.webContents.send(channel, payload)
       transcriptPublications?.change(window.webContents.id, channel, payload)
     }

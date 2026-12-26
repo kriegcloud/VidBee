@@ -209,9 +209,9 @@ function broadcastSaved(event: AgentRunEvent, thread: AgentThread, type: string)
 function broadcast(event: AgentRunEvent): void {
   publishAgentEvent(event)
   for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
+    // A window that watches the typed stream has no listener on the raw channel.
+    if (!(window.isDestroyed() || publishRecipientAgentEvent(window.webContents.id, event))) {
       window.webContents.send('ai:agent-event', event)
-      publishRecipientAgentEvent(window.webContents.id, event)
     }
   }
 }
