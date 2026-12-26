@@ -3397,9 +3397,7 @@
     "queueEmpty": "此檢視中沒有臉孔。",
     "batchLimit": "一次最多選取 500 張臉孔。",
     "stale": "臉孔清單已變更。請重新檢查所選臉孔。",
-    "all": "全部",
     "total": "總計",
-    "detections": "偵測次數",
-    "excludeSelected": "排除所選項目"
+    "detections": "偵測次數"
   }
 }

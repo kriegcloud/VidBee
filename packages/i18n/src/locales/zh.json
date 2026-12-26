@@ -3397,9 +3397,7 @@
     "queueEmpty": "此视图中没有人脸。",
     "batchLimit": "一次最多选择 500 张人脸。",
     "stale": "人脸列表已更改。请重新检查所选人脸。",
-    "all": "全部",
     "total": "总计",
-    "detections": "检测次数",
-    "excludeSelected": "排除所选项"
+    "detections": "检测次数"
   }
 }

@@ -3397,9 +3397,7 @@
     "queueEmpty": "No faces in this view.",
     "batchLimit": "Select up to 500 faces at a time.",
     "stale": "The face list changed. Review your selection again.",
-    "all": "All",
     "total": "Total",
-    "detections": "Detections",
-    "excludeSelected": "Exclude selected"
+    "detections": "Detections"
   }
 }

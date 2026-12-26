@@ -11,7 +11,7 @@ carriedFrom: goals/party-face-recognition
 
 ## Objective
 
-From Parties, narrow a mixed group to the intended faces, link them to a person and verify the result against source media. Let reviewers set aside irrelevant detections without losing future sightings. The [confirmed brief](../../explorations/party-face-review/BRIEF.md) opens this [plan](PLAN.md). Planning only. Execution has not started.
+From Parties, narrow a mixed group to the intended faces, link them to a person and verify the result against source media. Let reviewers set aside irrelevant detections without losing future sightings. The [confirmed brief](../../explorations/party-face-review/BRIEF.md) opens this [plan](PLAN.md). Benjamin authorized implementation, review, merge and installation on 2026-12-26.
 
 ## Non-goals
 

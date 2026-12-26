@@ -3425,9 +3425,7 @@
     "queueEmpty": "Nessun volto in questa vista.",
     "batchLimit": "Seleziona fino a 500 volti alla volta.",
     "stale": "L’elenco dei volti è cambiato. Ricontrolla la selezione.",
-    "all": "Tutti",
     "total": "Totale",
-    "detections": "Rilevamenti",
-    "excludeSelected": "Escludi selezionati"
+    "detections": "Rilevamenti"
   }
 }

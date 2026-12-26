@@ -3425,9 +3425,7 @@
     "queueEmpty": "No hay rostros en esta vista.",
     "batchLimit": "Selecciona hasta 500 rostros a la vez.",
     "stale": "La lista de rostros ha cambiado. Vuelve a revisar tu selección.",
-    "all": "Todos",
     "total": "Total",
-    "detections": "Detecciones",
-    "excludeSelected": "Excluir seleccionados"
+    "detections": "Detecciones"
   }
 }

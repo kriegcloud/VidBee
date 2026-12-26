@@ -287,10 +287,13 @@ function FacesPanel(props: FacesProps) {
         throw reason
       }
       setConflict(undefined)
-      if (batch.action === 'approve') {
+      if (batch.action === 'approve' && choosing) {
         setChoosing(false)
+        setEdited(HashSet.empty())
       }
-      resetSelection()
+      // A successful write cannot re-include exceptions in another group.
+      setChecked(HashSet.empty())
+      selectionRevision.current = undefined
       setNotice({ text: `${t(`partyFaces.done_${batch.action}`)} · ${batch.ids.length}`, person })
     })
 
@@ -388,24 +391,24 @@ function FacesPanel(props: FacesProps) {
             )}
           </p>
         )}
+        {(report?.enabled || choosing) && partyId && (
+          <label className="party-check">
+            <input
+              checked={choosing}
+              data-testid="faces-choose-references"
+              disabled={busy}
+              onChange={(event) => {
+                resetSelection()
+                setChoosing(event.target.checked)
+              }}
+              type="checkbox"
+            />
+            {t('partyFaces.chooseReferences', { name: props.name })}
+          </label>
+        )}
         {!report && faces.loading && <p role="status">{t('parties.loading')}</p>}
         {report && (
           <>
-            {report.enabled && partyId && (
-              <label className="party-check">
-                <input
-                  checked={choosing}
-                  data-testid="faces-choose-references"
-                  disabled={busy}
-                  onChange={(event) => {
-                    resetSelection()
-                    setChoosing(event.target.checked)
-                  }}
-                  type="checkbox"
-                />
-                {t('partyFaces.chooseReferences', { name: props.name })}
-              </label>
-            )}
             {report.enabled && (
               <div className="party-face-scope">
                 <div className="party-row" data-testid="faces-counts" role="status">
@@ -737,12 +740,19 @@ function FaceGroupSection({
       {label} · {ids.length}
     </Button>
   )
-  const tiles = (rows: readonly Face[]) => (
+  const tiles = (rows: readonly Face[], video = 0, offset = 0) => (
     <ul className="party-gallery party-faces">
       {rows.map((face, index) => {
-        const label = [title, face.kind === 'video' ? formatClock(face.seconds) : index + 1].join(
-          ' · '
-        )
+        const label =
+          face.kind === 'video'
+            ? [
+                title,
+                t('parties.kind_video'),
+                video,
+                formatClock(face.seconds),
+                offset + index + 1
+              ].join(' · ')
+            : [title, t('parties.kind_image'), index + 1].join(' · ')
         return (
           <li data-excluded={trimming && edited && !HashSet.has(checked, face.id)} key={face.id}>
             <input
@@ -851,13 +861,15 @@ function FaceGroupSection({
             {tiles(images)}
           </div>
         )}
-        {videos.map(({ itemId, faceId, moments, extra }) => (
+        {videos.map(({ itemId, faceId, moments, extra }, videoIndex) => (
           <div className="party-face-video" key={itemId}>
             <div className="party-row party-between">
               <h4>
-                {t('parties.kind_video')} · {t('partyFaces.moments')} {moments.length}
+                {t('parties.kind_video')} {videoIndex + 1} · {t('partyFaces.moments')}{' '}
+                {moments.length}
               </h4>
               <Button
+                aria-label={`${t('partyFaces.deep')} · ${title} · ${t('parties.kind_video')} ${videoIndex + 1}`}
                 data-testid="faces-deep"
                 disabled={busy}
                 onClick={() => onDeep(faceId)}
@@ -869,13 +881,13 @@ function FaceGroupSection({
                 {t('partyFaces.deep')}
               </Button>
             </div>
-            {tiles(moments)}
+            {tiles(moments, videoIndex + 1)}
             {extra.length > 0 && (
               <details>
                 <summary>
                   {t('partyFaces.detections')} · {extra.length}
                 </summary>
-                {tiles(extra)}
+                {tiles(extra, videoIndex + 1, moments.length)}
               </details>
             )}
           </div>

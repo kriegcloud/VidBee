@@ -3397,9 +3397,7 @@
     "queueEmpty": "Tidak ada wajah di tampilan ini.",
     "batchLimit": "Pilih hingga 500 wajah sekaligus.",
     "stale": "Daftar wajah berubah. Tinjau kembali pilihan Anda.",
-    "all": "Semua",
     "total": "Total",
-    "detections": "Deteksi",
-    "excludeSelected": "Kecualikan yang dipilih"
+    "detections": "Deteksi"
   }
 }

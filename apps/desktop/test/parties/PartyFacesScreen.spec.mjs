@@ -547,3 +547,102 @@ it.live('keeps an edited group empty after the host invalidates its membership',
     expect(edits()).toEqual([{ action: 'scan', revision: 10 }])
   })
 )
+
+it.live('does not revive a different group’s exclusions after a successful write', () =>
+  scenario({ rows: [...mixed, face('other', { groupId: 'other' })] }, {}, async ({ edits }) => {
+    await click('exclude', page)
+    await wait(() => expect(all('assign')[1]).toBeTruthy())
+    all('assign')[1].click()
+    await click('person', page)
+    await wait(() => expect(edits()[0].ids).toEqual(['other']))
+    await wait(() => expect(get('assign').disabled).toBe(true))
+    expect(get('included').textContent).toContain('0 faces 0 files')
+    await click('include', page)
+    await click('assign', page)
+    await click('person', page)
+    await wait(() => expect(edits()[1].ids).toEqual(['mixed-0']))
+  })
+)
+
+it.live('allows leaving the reference picker even when its first load fails', () =>
+  scenario({}, { partyId: 'rei', name: 'Rei' }, async ({ faces, answer }) => {
+    faces.mockImplementation(async (input) => {
+      if (input.unnamedOnly) {
+        throw Object.assign(new Error('read failed'), { code: 'unavailable' })
+      }
+      return answer(input)
+    })
+    await click('choose-references', page)
+    await wait(() => expect(document.querySelector('[role="alert"]')).toBeTruthy())
+    await click('choose-references', page)
+    await wait(() => expect(get('queue-history').getAttribute('aria-pressed')).toBe('true'))
+    await wait(() => expect(get('tile')).toBeTruthy())
+  })
+)
+
+it.live(
+  'reports selection by file, clears overlapping selections and distinguishes identical timecodes',
+  () =>
+    scenario(
+      {
+        rows: ['a', 'b', 'b'].map((itemId, i) =>
+          face(String(i), { kind: 'video', itemId, seconds: 5 })
+        )
+      },
+      {},
+      async ({ edits }) => {
+        await click('queue-groups', page)
+        await click('select-loaded', page)
+        await wait(() =>
+          expect(get('counts').textContent).toContain('partyFaces.selected · 3 faces 2 files')
+        )
+        expect(get('counts').getAttribute('role')).toBe('status')
+        for (const key of ['select', 'tile', 'exclude']) {
+          const controls = all(key)
+          expect(controls).toHaveLength(3)
+          expect(controls.every((control) => control.tabIndex === 0)).toBe(true)
+          expect(new Set(controls.map((control) => control.getAttribute('aria-label'))).size).toBe(
+            3
+          )
+        }
+        await click('queue-unassigned', page)
+        await wait(() =>
+          expect(get('counts')?.textContent).toContain('partyFaces.selected · 0 faces 0 files')
+        )
+        expect(all('select').some((box) => box.checked)).toBe(false)
+        expect(edits()).toEqual([])
+      }
+    )
+)
+
+it.live('refuses to expand a 500-detection selection and never truncates an oversized group', () =>
+  scenario(
+    {
+      rows: Array.from({ length: 501 }, (_, i) =>
+        face(String(i), { groupId: i === 500 ? 'last' : 'first' })
+      )
+    },
+    {},
+    async ({ edits }) => {
+      await click('queue-unassigned', page)
+      for (let index = 1; index <= 10; index++) {
+        await wait(() =>
+          expect(document.querySelector('.party-page-footer button')?.disabled).toBe(false)
+        )
+        document.querySelector('.party-page-footer button').click()
+        await wait(() => expect(all('select').length).toBe(Math.min(501, 48 * (index + 1))))
+      }
+      expect(get('select-loaded').disabled).toBe(true)
+      await click('select-all', page)
+      await wait(() => expect(all('select').filter((box) => box.checked)).toHaveLength(500))
+      all('select').at(-1).click()
+      await wait(() => expect(get('notice')?.textContent).toContain('partyFaces.batchLimit'))
+      expect(all('select').at(-1).checked).toBe(false)
+      expect(edits()).toEqual([])
+      await click('ignore', page)
+      await wait(() =>
+        expect(edits()[0].ids).toEqual(Array.from({ length: 500 }, (_, i) => String(i)))
+      )
+    }
+  )
+)

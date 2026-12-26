@@ -3397,9 +3397,7 @@
     "queueEmpty": "この表示に顔はありません。",
     "batchLimit": "一度に選択できる顔は 500 件までです。",
     "stale": "顔の一覧が変わりました。選択内容をもう一度確認してください。",
-    "all": "すべて",
     "total": "合計",
-    "detections": "検出数",
-    "excludeSelected": "選択した顔を除外"
+    "detections": "検出数"
   }
 }

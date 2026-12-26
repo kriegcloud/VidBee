@@ -3397,9 +3397,7 @@
     "queueEmpty": "이 보기에 얼굴이 없습니다.",
     "batchLimit": "한 번에 얼굴을 500개까지 선택하세요.",
     "stale": "얼굴 목록이 변경되었습니다. 선택 항목을 다시 확인하세요.",
-    "all": "전체",
     "total": "합계",
-    "detections": "감지",
-    "excludeSelected": "선택 항목 제외"
+    "detections": "감지"
   }
 }

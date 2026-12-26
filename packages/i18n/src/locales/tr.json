@@ -3397,9 +3397,7 @@
     "queueEmpty": "Bu görünümde yüz yok.",
     "batchLimit": "Tek seferde en fazla 500 yüz seçin.",
     "stale": "Yüz listesi değişti. Seçiminizi yeniden gözden geçirin.",
-    "all": "Tümü",
     "total": "Toplam",
-    "detections": "Algılamalar",
-    "excludeSelected": "Seçilenleri hariç tut"
+    "detections": "Algılamalar"
   }
 }

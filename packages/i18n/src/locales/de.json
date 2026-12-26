@@ -3397,9 +3397,7 @@
     "queueEmpty": "Keine Gesichter in dieser Ansicht.",
     "batchLimit": "Wählen Sie höchstens 500 Gesichter auf einmal aus.",
     "stale": "Die Gesichterliste hat sich geändert. Prüfen Sie Ihre Auswahl erneut.",
-    "all": "Alle",
     "total": "Gesamt",
-    "detections": "Erkennungen",
-    "excludeSelected": "Ausgewählte ausschließen"
+    "detections": "Erkennungen"
   }
 }
