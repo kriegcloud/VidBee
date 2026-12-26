@@ -1,7 +1,9 @@
 import { expect, layer } from "@effect/vitest";
 import { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
+import * as A from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import { Audio } from "../../src/Audio.service.js";
@@ -13,6 +15,7 @@ import { Sherpa } from "../../src/Sherpa.service.js";
 import { makeLayer as sherpaLayer } from "../../src/SherpaPipeline.layer.js";
 import { HostFailure } from "../../src/Transcription.errors.js";
 import { TranscriptionTimeLive } from "../../src/TranscriptionTime.layer.js";
+import { attempt } from "../fixtures/executor-layers.js";
 import type { ModelRole } from "../../src/Literal.model.js";
 import type { PipelineProgress, PipelineSegment } from "../../src/Pipeline.model.js";
 import type { SherpaOperations } from "../../src/Sherpa.service.js";
@@ -83,6 +86,7 @@ const checkpoints = Layer.succeed(Checkpoints, {
   stagesPath: (path) => path,
   load: unused,
   save: unused,
+  rewrite: unused,
   ensure: unused,
   patch: unused,
   append: unused,
@@ -224,6 +228,101 @@ layer(services)("native Sherpa pipeline", (it) => {
       expect(state.calls).toEqual([]);
       expect(result.segments[0]?.speakerKey).toBe("speaker-1");
       expect(result.modelVersion).toBe("seed");
+    })
+  );
+});
+// Ten pieces of at most 15 s, stored through the real checkpoint files.
+const longAudio = Layer.succeed(Audio, {
+  extract: unused,
+  readPcm: Effect.fn("fixture.longPcm")(() => Effect.succeed({ sampleRate: 1000, samples: new Float32Array(150_000) })),
+});
+const stored = sherpaLayer().pipe(
+  Layer.provideMerge(Layer.mergeAll(models, longAudio, sherpa)),
+  Layer.provideMerge(state),
+  Layer.provideMerge(attempt)
+);
+layer(stored, { buildPerTest: true })("native Sherpa checkpoints", (it) => {
+  it.effect("a job killed between two pieces resumes to the same transcript and manifest", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const checkpoints = yield* Checkpoints;
+      const pipeline = yield* Pipeline;
+      const state = yield* Calls;
+      const decodes = () => A.filter(state.calls, (call) => call === "decode").length;
+      const prepare = Effect.fnUntraced(function* () {
+        const workDir = yield* fs.makeTempDirectoryScoped({ prefix: "pipeline-checkpoint-" });
+        const { path } = yield* checkpoints.ensure({ workDir, taskId: "t", fingerprint: "f", modelVersion: "m" });
+        return path;
+      });
+      const whole = yield* prepare();
+      const expected = yield* pipeline.run({ ...input, manifestPath: whole }, emptySink);
+      expect(expected.segments).toHaveLength(10);
+      expect(decodes()).toBe(10);
+
+      const killed = yield* prepare();
+      for (const stop of [1, 4, 9]) {
+        let heard = 0;
+        const exit = yield* pipeline
+          .run(
+            { ...input, manifestPath: killed },
+            {
+              ...emptySink,
+              partial: Effect.fnUntraced(function* () {
+                heard++;
+                if (heard > stop) return yield* HostFailure.make({ operation: "kill", legacyMessage: "killed" });
+              }),
+            }
+          )
+          .pipe(Effect.result);
+        expect(Result.isFailure(exit)).toBe(true);
+        const saved = yield* checkpoints.load(killed);
+        expect(saved?.chunks).toHaveLength(stop);
+      }
+      state.calls.length = 0;
+      const resumed = yield* pipeline.run({ ...input, manifestPath: killed }, emptySink);
+      expect(decodes()).toBe(1);
+      expect(resumed).toEqual(expected);
+      const manifest = yield* checkpoints.load(whole);
+      const resumedManifest = yield* checkpoints.load(killed);
+      expect(resumedManifest).toEqual(manifest);
+
+      // `append` is the writer used before. It must leave the same manifest.
+      const appended = yield* prepare();
+      if (manifest === null) return expect.unreachable("manifest");
+      const speakers = yield* checkpoints.speakers(manifest);
+      const turns = yield* checkpoints.turns(manifest);
+      for (const chunk of yield* checkpoints.chunks(manifest))
+        yield* checkpoints.append(appended, chunk, { speakers, turns, durationMs: 150_000 });
+      const appendedManifest = yield* checkpoints.load(appended);
+      expect(appendedManifest).toEqual(manifest);
+    })
+  );
+  it.effect("stops at the next piece when the manifest was removed", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const checkpoints = yield* Checkpoints;
+      const pipeline = yield* Pipeline;
+      const workDir = yield* fs.makeTempDirectoryScoped({ prefix: "pipeline-checkpoint-" });
+      const { path } = yield* checkpoints.ensure({ workDir, taskId: "t", fingerprint: "f", modelVersion: "m" });
+      let heard = 0;
+      const result = yield* pipeline
+        .run(
+          { ...input, manifestPath: path },
+          {
+            ...emptySink,
+            partial: Effect.fnUntraced(function* () {
+              heard++;
+              if (heard === 3) yield* fs.remove(path).pipe(Effect.orDie);
+            }),
+          }
+        )
+        .pipe(Effect.result);
+      expect(heard).toBe(3);
+      if (Result.isFailure(result))
+        expect(result.failure).toMatchObject({ legacyMessage: `chunk manifest missing: ${path}` });
+      else expect.unreachable("completed without its manifest");
+      const exists = yield* fs.exists(path);
+      expect(exists).toBe(false);
     })
   );
 });
