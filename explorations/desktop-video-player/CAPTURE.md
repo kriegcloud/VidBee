@@ -20,3 +20,26 @@ Benjamin used the mockup of the gallery and the player and answered four questio
 - Window for videos and folders: “Its own window”.
 - Videos an opened folder shows: “Subfolders included”.
 - What a tile shows: “As in the mockup”.
+
+## 2026-12-28 · Dialog after the installation
+
+> use /grilling to align with me, and lock in decisions.
+
+The first round asked four questions.
+
+- What to build next: “Nothing yet, use it first”.
+- End of a video: “Repeat, with a switch”.
+- Closing the last video window of a VidBeep that was started for a video: “Quit”.
+- Double-click in Dolphin: “Keep VLC for now”.
+
+The second round asked four more.
+
+- The design skills of the queued message: “Review the whole window, show me first”.
+- Continue a longer video where it stopped: “Yes, from 5 minutes on”.
+- Other sound when a video starts: “Pause only the main window”.
+- Delete: “Ask every time”.
+
+After a written summary with the smaller details, the last round asked two.
+
+- Shared understanding: “Yes, lock it in and build”.
+- Installing the small changes after the merge: “Yes, when VidBeep is closed”.
