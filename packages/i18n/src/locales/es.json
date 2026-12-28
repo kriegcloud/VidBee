@@ -4020,7 +4020,10 @@
       "silent": "VidBeep no puede reproducir el sonido de este vídeo ({{codec}}).",
       "missing": "VidBeep no encuentra este vídeo",
       "empty": "Este archivo está vacío",
-      "denied": "No tienes permiso para leer este archivo"
+      "denied": "No tienes permiso para leer este archivo",
+      "repeat": "Repetir",
+      "continued": "Continúa desde {{time}}",
+      "startOver": "Empezar de nuevo"
     }
   }
 }

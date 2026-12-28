@@ -3927,7 +3927,10 @@
       "silent": "VidBeep 无法播放此视频的声音（{{codec}}）。",
       "missing": "VidBeep 找不到此视频",
       "empty": "此文件是空的",
-      "denied": "你没有读取此文件的权限"
+      "denied": "你没有读取此文件的权限",
+      "repeat": "循环播放",
+      "continued": "从 {{time}} 继续播放",
+      "startOver": "从头播放"
     }
   }
 }

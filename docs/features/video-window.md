@@ -27,7 +27,11 @@ own. Playing changes nothing in the library. The decisions behind it are in
 An open video window is used again. “Play in a new window” makes another one, up
 to twelve. After that the last used window plays the video. Closing a window
 closes only its video. On Linux and Windows a VidBeep that was started for a
-video alone ends with its last video window, unless it closes to the tray.
+video alone ends with its last video window, also when it closes to the tray
+otherwise. If a download or a transcription is running or waits for its turn, it
+goes on in the tray instead and stays there. Once its main window was opened,
+VidBeep stays while that window is open. When it was closed again, the setting for
+the tray decides.
 
 ## The gallery
 
@@ -67,6 +71,17 @@ not show, such as FLV, VOB, M2TS or a camera’s MTS. Names that end in `.ts`, o
 | N or Page Down, P or Page Up | Next or previous video |
 | Delete | Move the video to the trash, after a question |
 | Escape | Leave full screen, then go back to the gallery if this window showed it before |
+
+A video starts again at its end. The repeat button turns that off, and VidBeep
+remembers it, as it does with the volume and the speed.
+
+A video that is longer than five minutes goes on where it was left, and a note
+offers to start over. VidBeep keeps the paths and places of the last 100 long
+videos on this computer. A file that was renamed, moved or replaced by one of
+another length starts at the beginning, and so does one that failed while it played.
+
+A video that starts pauses a recording that plays in the main window. Other video
+windows go on.
 
 “Add to VidBeep” puts the video into the library and leaves the file where it
 is. “Transcribe” is a separate action and leaves out files that are empty, gone or

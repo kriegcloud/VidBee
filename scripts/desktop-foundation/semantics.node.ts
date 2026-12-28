@@ -286,23 +286,98 @@ test('the files of one selection on macOS open one window, also before the app i
   } })
 })
 
-test('the main window hides while videos are open, and the app ends with them when nothing else is on the screen', async () => {
-  for (const [closeToTray, wasShown, quits] of [[false, false, true], [true, false, false], [false, true, false]]) {
+/** Close the last video window. `asked` tells whether the app looked for work that a quit would interrupt. */
+const closeVideos = ({ take, videos }) => {
+  take()
+  const kept = videos.host.keepsLast()
+  videos.opened = 0
+  videos.host.lastClosed()
+  const trace = take()
+  return { asked: ofKind(trace, 'confirm').length > 0, kept, quits: ofKind(trace, 'quit').length > 0 }
+}
+
+test('the main window hides while videos are open, and only its own rule for the tray decides about it', async () => {
+  const cases = [
+    { closeToTray: false, hides: true, outcome: { asked: true, kept: false, quits: true } },
+    { closeToTray: true, hides: true, outcome: { asked: false, kept: false, quits: false } },
+    { closeToTray: false, hides: false, outcome: { asked: false, kept: false, quits: false } }
+  ]
+  for (const { closeToTray, hides, outcome } of cases) {
     await bootObservations('last-video', { observe: async ({ loadPage, setCloseToTray, take, videos, windows: [main] }) => {
       setCloseToTray(closeToTray)
       videos.opened = 1
+      videos.tasks.running = 1
       loadPage()
       assert.equal(main.visible, true)
-      if (!wasShown) {
+      if (hides) {
         const event = closing()
         main.emit('close', event)
         assert.deepEqual([event.prevented, main.visible], [true, false])
       }
-      take()
-      videos.opened = 0
-      videos.host.lastClosed()
-      assert.deepEqual(ofKind(take(), 'quit'), quits ? [['quit']] : [])
+      assert.deepEqual(closeVideos({ take, videos }), outcome)
     } })
+  }
+})
+
+test('an app that was started for a video ends with it, whether or not the main window closes to the tray', async (t) => {
+  const folder = videoFolder(t)
+  for (const closeToTray of [true, false]) {
+    await bootObservations('video-start', { argv: ['a.mp4'], folder,
+      observe: async ({ finishTools, loadPage, setCloseToTray, take, videos }) => {
+        setCloseToTray(closeToTray)
+        await finishTools()
+        loadPage()
+        assert.deepEqual(closeVideos({ take, videos }), { asked: true, kept: false, quits: true })
+      } })
+  }
+})
+
+test('work that waits for its turn, its next try or the start of the app keeps an app open that was started for a video', async (t) => {
+  const folder = videoFolder(t)
+  const stays = { asked: false, kept: false, quits: false }
+  for (const status of ['queued', 'retry-scheduled']) {
+    await bootObservations('video-start', { argv: ['a.mp4'], folder,
+      observe: async ({ finishTools, loadPage, take, videos }) => {
+        await finishTools()
+        loadPage()
+        videos.tasks[status] = 1
+        assert.deepEqual(closeVideos({ take, videos }), stays, status)
+      } })
+  }
+  // The page of the main window is not there yet, so the sound file still waits to be imported.
+  await bootObservations('video-start', { argv: ['a.mp4', 'song.mp3'], folder,
+    observe: async ({ finishTools, loadPage, take, videos }) => {
+      await finishTools()
+      assert.deepEqual(closeVideos({ take, videos }), stays)
+      loadPage()
+      await finishTools()
+      assert.deepEqual(ofKind(take(), 'import'), [['import', [path.join(folder, 'song.mp3')]]])
+    } })
+})
+
+test('an app that was started for a video finishes its work in the tray and stays there', async (t) => {
+  const folder = videoFolder(t)
+  const stays = { asked: false, kept: false, quits: false }
+  for (const closeToTray of [true, false]) {
+    await bootObservations('video-start', { argv: ['a.mp4'], folder,
+      observe: async ({ app, finishTools, loadPage, setCloseToTray, take, videos, windows: [main] }) => {
+        setCloseToTray(closeToTray)
+        await finishTools()
+        loadPage()
+        videos.tasks.running = 1
+        assert.deepEqual(closeVideos({ take, videos }), stays)
+        videos.tasks.running = 0
+        app.emit('second-instance', {}, ['vidbee', 'b.mkv'], folder)
+        assert.equal(videos.opened, 1)
+        assert.deepEqual(closeVideos({ take, videos }), stays)
+
+        // Once the main window was open, its own rule counts again.
+        app.emit('second-instance', {}, ['vidbee'], folder)
+        assert.equal(main.visible, true)
+        videos.opened = 1
+        main.emit('close', closing())
+        assert.deepEqual(closeVideos({ take, videos }), { asked: !closeToTray, kept: false, quits: !closeToTray })
+      } })
   }
 })
 

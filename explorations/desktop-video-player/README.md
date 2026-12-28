@@ -4,7 +4,7 @@ title: Playing videos and browsing folders in VidBeep
 description: How should VidBeep open a video like any desktop player and show a folder as a gallery?
 status: active
 stage: shape
-next: Build repeat, quitting, continuing and the sound of the main window. Then show the design review.
+next: Show the design review with pictures from before and after.
 ---
 
 # Playing videos and browsing folders in VidBeep
@@ -58,3 +58,4 @@ window, and a gallery of pictures.
 - 2026-12-26 — Benjamin used the mockup and settled the four choices. Building started.
 - 2026-12-26 — Merged as [#115](https://github.com/kriegcloud/VidBee/pull/115) and installed on the workstation.
 - 2026-12-28 — Benjamin settled what comes next and confirmed the shared understanding.
+- 2026-12-28 — Repeat, quitting, continuing and the sound of the main window were built.

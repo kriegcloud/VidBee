@@ -3927,7 +3927,10 @@
       "silent": "VidBeep에서 이 동영상의 소리를 재생할 수 없습니다({{codec}}).",
       "missing": "VidBeep에서 이 동영상을 찾을 수 없습니다",
       "empty": "이 파일은 비어 있습니다",
-      "denied": "이 파일을 읽을 권한이 없습니다"
+      "denied": "이 파일을 읽을 권한이 없습니다",
+      "repeat": "반복",
+      "continued": "{{time}}부터 이어서 재생합니다",
+      "startOver": "처음부터 재생"
     }
   }
 }

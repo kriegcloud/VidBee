@@ -16,6 +16,7 @@ import {
   resolveRestoredPlaybackInput
 } from '@renderer/lib/transcript-playback-source'
 import { buildVttText } from '@renderer/lib/transcript-vtt'
+import { onVideoPlaying } from '@renderer/lib/video-playing'
 import { downloadRecordsAtom } from '@renderer/store/downloads'
 import type {
   EnsurePlaybackSessionInput,
@@ -450,6 +451,19 @@ export function TranscriptPlaybackHost(): ReactNode {
       window.clearInterval(id)
     }
   }, [downloadId, filePath, tryRestore])
+
+  // A video that starts in a window of its own takes over the sound. That also holds for a recording which is
+  // still being prepared, and for a clip in an answer of the agent.
+  useEffect(
+    () =>
+      onVideoPlaying(() => {
+        consumePlayWhenReady()
+        for (const media of document.querySelectorAll<HTMLMediaElement>('audio, video')) {
+          media.pause()
+        }
+      }),
+    [consumePlayWhenReady]
+  )
 
   const chrome = slots.page ? 'full' : 'mini'
   const liveVideoTarget = session && !session.isAudio ? slots.bar : null

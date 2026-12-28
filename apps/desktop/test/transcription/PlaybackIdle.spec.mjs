@@ -5,6 +5,7 @@ import { createStore, Provider } from 'jotai'
 import { act, createElement, Profiler } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, vi } from 'vitest'
+import { announceVideoPlaying } from '../../src/renderer/src/lib/video-playing.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
 const record = (id, entryType = 'history', extra = {}) => [
@@ -223,6 +224,48 @@ it.live('changes of other downloads and transcripts do not render the player par
         }
       })
       expect(app.session()).toMatchObject({ downloadId: 'late', filePath: '/media/late.mp4' })
+    })
+  )
+)
+
+it.live('a video that starts in its own window pauses all sound of the main window', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const app = yield* setup
+      app.show({ host: app.hostPart.TranscriptPlaybackHost })
+      act(() =>
+        app.store.set(app.playback.takePlaybackSessionAtom, {
+          downloadId: 'a',
+          filePath: '/media/a.mp4',
+          isAudio: false,
+          subtitle: null,
+          thumbnail: null,
+          title: 'a'
+        })
+      )
+      // The recording is still being prepared, and an answer of the agent plays a clip.
+      expect(app.session()).toMatchObject({ playWhenReady: true })
+      const sounds = ['audio', 'video'].map((kind) => window.document.createElement(kind))
+      window.document.body.append(...sounds)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          for (const sound of sounds) {
+            sound.remove()
+          }
+        })
+      )
+      const play = () => Promise.all(sounds.map((sound) => sound.play()))
+      const paused = () => sounds.map((sound) => sound.paused)
+      yield* fromPromise(play)
+      expect(paused()).toEqual([false, false])
+
+      act(() => announceVideoPlaying())
+      yield* fromPromise(() => act(() => vi.waitFor(() => expect(paused()).toEqual([true, true]))))
+      expect(app.session()).toMatchObject({ downloadId: 'a', playWhenReady: false })
+
+      // It can be played again next to the video.
+      yield* fromPromise(play)
+      expect(paused()).toEqual([false, false])
     })
   )
 )

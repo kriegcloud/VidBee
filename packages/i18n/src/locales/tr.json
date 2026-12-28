@@ -3927,7 +3927,10 @@
       "silent": "VidBeep bu videonun sesini çalamıyor ({{codec}}).",
       "missing": "VidBeep bu videoyu bulamıyor",
       "empty": "Bu dosya boş",
-      "denied": "Bu dosyayı okuma izniniz yok"
+      "denied": "Bu dosyayı okuma izniniz yok",
+      "repeat": "Tekrarla",
+      "continued": "{{time}} konumundan devam ediyor",
+      "startOver": "Baştan başlat"
     }
   }
 }

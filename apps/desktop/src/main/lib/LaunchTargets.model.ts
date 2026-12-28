@@ -181,44 +181,84 @@ export const launchWindows = (targets: LaunchTargets): ReadonlyArray<VideoWindow
   );
 
 /**
+ * What the app does when its last video window is closed.
+ *
+ * **Details**
+ *
+ * `stay` leaves everything as it is. `background` keeps the app in the tray until it is told to quit. `quit` ends it.
+ *
+ * **Example** (Recognize an outcome)
+ *
+ * ```ts
+ * import * as S from "effect/Schema"
+ * import { AfterVideos } from "./LaunchTargets.model.js"
+ * S.is(AfterVideos)("quit") // => true
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const AfterVideos = LiteralKit(["stay", "background", "quit"]).pipe(
+  $I.annoteSchema("AfterVideos", { description: "What the app does when its last video window is closed." })
+);
+/**
+ * Decoded outcome. See {@link AfterVideos} for the codec.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type AfterVideos = typeof AfterVideos.Type;
+
+/**
  * What decides whether the app goes on without a video window.
  *
  * **Details**
  *
- * `inBackground` is true for an app that was started hidden, by the command line or the login, and whose main window
- * was never shown since. `mainShown` counts a minimized main window as shown.
+ * `inBackground` is true for an app that is meant to run without a window, for example because the login started it.
+ * `mainShown` counts a minimized main window as shown, and `mainWasShown` stays true after the main window was hidden.
+ * `working` is true while a download or a transcription runs, or waits for its turn.
  *
  * **Example** (The app was started for one video)
  *
  * ```ts
- * import type { AfterLastVideoWindow } from "./LaunchTargets.model.js"
- * export const started: AfterLastVideoWindow = {
- *   closeToTray: false, inBackground: false, mainShown: false, platform: "linux"
+ * import type { AfterVideosState } from "./LaunchTargets.model.js"
+ * export const started: AfterVideosState = {
+ *   closeToTray: true, inBackground: false, mainShown: false, mainWasShown: false, platform: "linux", working: false
  * }
  * ```
  *
  * @category models
  * @since 0.0.0
  */
-export interface AfterLastVideoWindow {
+export interface AfterVideosState {
   readonly closeToTray: boolean;
   readonly inBackground: boolean;
   readonly mainShown: boolean;
+  readonly mainWasShown: boolean;
   readonly platform: string;
+  readonly working: boolean;
 }
 
 /**
- * True when the app ends with its last video window. Otherwise it would go on without a window the user knows about.
+ * Tell what happens after the last video window. An app that was started only for its videos ends with them, like any
+ * other video player, because closing to the tray is about the main window. It finishes its work in the tray first.
  *
- * **Example** (A visible main window keeps the app)
+ * **Example** (Closing to the tray does not keep an app whose main window was never open)
  *
  * ```ts
- * import { quitsWithLastVideoWindow } from "./LaunchTargets.model.js"
- * quitsWithLastVideoWindow({ closeToTray: false, inBackground: false, mainShown: true, platform: "linux" }) // => false
+ * import { afterLastVideoWindow } from "./LaunchTargets.model.js"
+ * afterLastVideoWindow({
+ *   closeToTray: true, inBackground: false, mainShown: false, mainWasShown: false, platform: "linux", working: false
+ * }) // => "quit"
  * ```
  *
  * @category utilities
  * @since 0.0.0
  */
-export const quitsWithLastVideoWindow = (state: AfterLastVideoWindow): boolean =>
-  state.platform !== "darwin" && !(state.closeToTray || state.inBackground || state.mainShown);
+export const afterLastVideoWindow = (state: AfterVideosState): AfterVideos => {
+  const hiddenToTray = state.closeToTray && state.mainWasShown;
+  if (state.platform === "darwin" || state.inBackground || state.mainShown || hiddenToTray) {
+    return "stay";
+  }
+  return state.working && !state.mainWasShown ? "background" : "quit";
+};

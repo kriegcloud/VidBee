@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import * as A from "effect/Array";
-import { launchTargets, launchWindows, quitsWithLastVideoWindow } from "../src/main/lib/LaunchTargets.model.js";
+import { afterLastVideoWindow, launchTargets, launchWindows } from "../src/main/lib/LaunchTargets.model.js";
 import { maxNamedVideos } from "../src/shared/LocalVideos.model.js";
 import type { LaunchPathKind } from "../src/main/lib/LaunchTargets.model.js";
 
@@ -173,24 +173,53 @@ describe("launchWindows", () => {
   });
 });
 
-describe("quitsWithLastVideoWindow", () => {
-  const states = A.flatMap([false, true], (closeToTray) =>
-    A.flatMap([false, true], (inBackground) =>
-      A.map([false, true], (mainShown) => ({ closeToTray, inBackground, mainShown }))
+describe("afterLastVideoWindow", () => {
+  const flags = [false, true];
+  /** Every state on Linux in which the main window was shown whenever it is shown now. */
+  const states = A.flatMap(flags, (closeToTray) =>
+    A.flatMap(flags, (inBackground) =>
+      A.flatMap(flags, (working) =>
+        A.map(
+          [
+            { mainShown: false, mainWasShown: false },
+            { mainShown: false, mainWasShown: true },
+            { mainShown: true, mainWasShown: true },
+          ],
+          (main) => ({ closeToTray, inBackground, platform: "linux", working, ...main })
+        )
+      )
     )
   );
+  const leading = (outcome: string) => A.filter(states, (state) => afterLastVideoWindow(state) === outcome);
+  const hidden = { inBackground: false, mainShown: false, platform: "linux" };
 
-  it("ends an app that has nothing left to show, and only that one", () => {
-    assert.deepStrictEqual(
-      A.filter(states, (state) => quitsWithLastVideoWindow({ ...state, platform: "linux" })),
-      [{ closeToTray: false, inBackground: false, mainShown: false }]
-    );
-    assert.isTrue(
-      quitsWithLastVideoWindow({ closeToTray: false, inBackground: false, mainShown: false, platform: "win32" })
+  it("ends an app that was started for its videos, even when it closes to the tray", () => {
+    assert.deepStrictEqual(leading("quit"), [
+      { ...hidden, closeToTray: false, mainWasShown: false, working: false },
+      { ...hidden, closeToTray: false, mainWasShown: true, working: false },
+      { ...hidden, closeToTray: false, mainWasShown: true, working: true },
+      { ...hidden, closeToTray: true, mainWasShown: false, working: false },
+    ]);
+    assert.strictEqual(
+      afterLastVideoWindow({ ...hidden, closeToTray: true, mainWasShown: false, platform: "win32", working: false }),
+      "quit"
     );
   });
 
+  it("sends such an app to the tray while it works", () => {
+    assert.deepStrictEqual(leading("background"), [
+      { ...hidden, closeToTray: false, mainWasShown: false, working: true },
+      { ...hidden, closeToTray: true, mainWasShown: false, working: true },
+    ]);
+  });
+
+  it("leaves a shown main window, one in the tray and an app in the background alone", () => {
+    assert.lengthOf(leading("stay"), states.length - 6);
+    assert.isTrue(A.every(states, (state) => !state.mainShown || afterLastVideoWindow(state) === "stay"));
+    assert.isTrue(A.every(states, (state) => !state.inBackground || afterLastVideoWindow(state) === "stay"));
+  });
+
   it("never ends the app on macOS", () => {
-    assert.isFalse(A.some(states, (state) => quitsWithLastVideoWindow({ ...state, platform: "darwin" })));
+    assert.isTrue(A.every(states, (state) => afterLastVideoWindow({ ...state, platform: "darwin" }) === "stay"));
   });
 });

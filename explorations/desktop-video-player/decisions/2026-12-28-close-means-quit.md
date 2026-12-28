@@ -26,4 +26,4 @@ Another video player is gone when it is closed. “Close to tray” is on by def
 
 ## Reverse
 
-Let the setting count again in `quitsWithLastVideoWindow` in [LaunchTargets.model.ts](../../../apps/desktop/src/main/lib/LaunchTargets.model.ts).
+Let the setting count again in `afterLastVideoWindow` in [LaunchTargets.model.ts](../../../apps/desktop/src/main/lib/LaunchTargets.model.ts).
