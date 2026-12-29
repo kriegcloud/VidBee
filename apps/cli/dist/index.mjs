@@ -5898,7 +5898,7 @@ var init_Number = __esm({
 });
 
 // ../../node_modules/effect/dist/String.js
-var String3, toLowerCase, replace, trim, trimStart, trimEnd, slice, split, includes, startsWith, endsWith, substring, indexOf, lastIndexOf, localeCompare, match5, matchAll, padStart, replaceAll, toLocaleLowerCase;
+var String3, toLowerCase, replace, trim, trimStart, trimEnd, slice, isNonEmpty, split, includes, startsWith, endsWith, substring, indexOf, lastIndexOf, localeCompare, match5, matchAll, padStart, replaceAll, toLocaleLowerCase;
 var init_String = __esm({
   "../../node_modules/effect/dist/String.js"() {
     init_Function();
@@ -5912,6 +5912,7 @@ var init_String = __esm({
     trimStart = (self) => self.trimStart();
     trimEnd = (self) => self.trimEnd();
     slice = (start, end3) => (self) => self.slice(start, end3);
+    isNonEmpty = (self) => self.length > 0;
     split = /* @__PURE__ */ dual(2, (self, separator) => {
       const out = self.split(separator);
       return isArrayNonEmpty(out) ? out : [self];
@@ -11783,7 +11784,7 @@ function makeIsMinLength(minLength, minCodePoints, annotations) {
     ...annotations
   });
 }
-function isNonEmpty(annotations) {
+function isNonEmpty2(annotations) {
   return makeIsMinLength(1, 1, annotations);
 }
 function isMaxLength(maxLength, annotations) {
@@ -12123,7 +12124,7 @@ var init_Schema = __esm({
       }
     });
     Int = /* @__PURE__ */ Number6.check(/* @__PURE__ */ isInt());
-    NonEmptyString = /* @__PURE__ */ String6.check(/* @__PURE__ */ isNonEmpty());
+    NonEmptyString = /* @__PURE__ */ String6.check(/* @__PURE__ */ isNonEmpty2());
     getErrorOptionsKey = (options) => (options?.includeStack === true ? 1 : 0) | (options?.excludeCause === true ? 2 : 0);
     getErrorOptions = (key) => {
       switch (key) {
@@ -25145,9 +25146,9 @@ var init_format_preferences = __esm({
       ]);
       const audioSelectors = buildAudioSelectors(preset);
       const combinations = [];
-      for (const video of videoCandidates) {
+      for (const video2 of videoCandidates) {
         for (const audio of audioSelectors) {
-          combinations.push(`${video}+${audio}`);
+          combinations.push(`${video2}+${audio}`);
         }
       }
       combinations.push("bestvideo+bestaudio");
@@ -25510,6 +25511,15 @@ var init_social_media = __esm({
       if ((first === "r" || first === "user" || first === "u") && third === "s" && parts2.length === 4) {
         return { ...source, kind: "post", category: "share", owner: name, supportsThread: true };
       }
+      if (first === "comments" && third === "comment" && parts2.length === 4 && POST_ID.test(name) && POST_ID.test(id)) {
+        return {
+          ...source,
+          url: `https://www.reddit.com/comments/${name}/comment/${id}`,
+          kind: "post",
+          category: "comment",
+          owner: "posts"
+        };
+      }
       const postId = first === "comments" || first === "gallery" ? name : third === "comments" ? id : "";
       if (POST_ID.test(postId)) {
         return {
@@ -25667,7 +25677,7 @@ var init_social_media = __esm({
       videos: Counter.pipe(mutableKey2),
       limited: Boolean3.pipe(mutableKey2)
     });
-    SocialAssetFile = Struct({ path: String6.check(isNonEmpty()), kind: SocialAssetKind });
+    SocialAssetFile = Struct({ path: String6.check(isNonEmpty2()), kind: SocialAssetKind });
     readSocialAsset = (event) => getOrNull(decodeUnknownOption2(SocialAssetFile)(event));
     PRIMARY_KIND_ORDER = ["video", "audio", "image"];
     selectPrimarySocialFile = (assets) => {
@@ -32764,6 +32774,776 @@ var init_Process_driver = __esm({
   }
 });
 
+// ../../packages/downloader-core/src/DownloadLiterals.model.ts
+var FacebookMapCategory, DownloadMediaType, OnlyFansFeed, SnapchatUrlKind, SnapchatMapCategory, LinkedInUrlKind, LinkedInMapCategory, VkUrlKind, VkMapCategory, ThreadsUrlKind, VscoUrlKind, YouTubeUrlKind, YouTubeChannelTab, SubtitleSkipReason, ProcessOutputEnd, TerminationSignal, ProcessOutputChannel, GalleryOutputFailureKind, SubtitleVisibility2, YtDlpPreflightFailureKind, SubtitleSourceKeys, InstagramInspectionKeys;
+var init_DownloadLiterals_model = __esm({
+  "../../packages/downloader-core/src/DownloadLiterals.model.ts"() {
+    "use strict";
+    init_LiteralKit();
+    FacebookMapCategory = LiteralKit(["photos", "albums", "reels"]);
+    DownloadMediaType = LiteralKit(["audio", "video"]);
+    OnlyFansFeed = LiteralKit(["messages", "media"]);
+    SnapchatUrlKind = LiteralKit(["profile", "stories", "spotlights", "story-snap", "spotlight"]);
+    SnapchatMapCategory = LiteralKit(["stories", "spotlight"]);
+    LinkedInUrlKind = LiteralKit(["profile", "photo", "background", "posts", "post"]);
+    LinkedInMapCategory = LiteralKit(["posts", "photos"]);
+    VkUrlKind = LiteralKit(["profile", "photos", "videos", "clips", "photo", "video", "clip"]);
+    VkMapCategory = LiteralKit(["photos", "videos", "clips"]);
+    ThreadsUrlKind = LiteralKit(["post", "profile"]);
+    VscoUrlKind = LiteralKit(["gallery", "media", "video"]);
+    YouTubeUrlKind = LiteralKit(["channel", "video"]);
+    YouTubeChannelTab = LiteralKit(["videos", "shorts", "streams"]);
+    SubtitleSkipReason = LiteralKit(["auth-required", "automatic-captions-disabled"]);
+    ProcessOutputEnd = LiteralKit(["stdoutEnd", "stderrEnd"]);
+    TerminationSignal = LiteralKit(["SIGTERM", "SIGKILL"]);
+    ProcessOutputChannel = LiteralKit(["stdout", "stderr"]);
+    GalleryOutputFailureKind = LiteralKit(["unknown", "output-missing"]);
+    SubtitleVisibility2 = LiteralKit(["public", "private", "unlisted"]);
+    YtDlpPreflightFailureKind = LiteralKit(["unknown", "binary-missing"]);
+    SubtitleSourceKeys = LiteralKit(["type", "url"]);
+    InstagramInspectionKeys = LiteralKit([
+      "inspectionId",
+      "profile",
+      "totalSourceCount",
+      "totalAssetCount",
+      "mapping"
+    ]);
+  }
+});
+
+// ../../packages/downloader-core/src/facebook-gallery.ts
+var FACEBOOK_HOSTS, PROFILE_NAME, NUMERIC_ID, SET_ID, RESERVED_PROFILES, ROOT, profileGallery, normalizeFacebookGalleryUrl;
+var init_facebook_gallery = __esm({
+  "../../packages/downloader-core/src/facebook-gallery.ts"() {
+    "use strict";
+    init_MutableHashSet();
+    init_String();
+    FACEBOOK_HOSTS = fromIterable8([
+      "facebook.com",
+      "www.facebook.com",
+      "m.facebook.com",
+      "mbasic.facebook.com",
+      "web.facebook.com"
+    ]);
+    PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9.]*$/;
+    NUMERIC_ID = /^\d+$/;
+    SET_ID = /^(?:a|oa|pcb|pb)\.[0-9.-]+$/;
+    RESERVED_PROFILES = fromIterable8([
+      "about",
+      "ads",
+      "business",
+      "checkpoint",
+      "dialog",
+      "events",
+      "friends",
+      "gaming",
+      "groups",
+      "help",
+      "home.php",
+      "login",
+      "login.php",
+      "logout.php",
+      "marketplace",
+      "media",
+      "messages",
+      "notifications",
+      "pages",
+      "people",
+      "permalink.php",
+      "photo",
+      "photo.php",
+      "photos",
+      "plugins",
+      "policies",
+      "privacy",
+      "profile.php",
+      "recover",
+      "reel",
+      "reels",
+      "reg",
+      "saved",
+      "settings",
+      "share",
+      "sharer",
+      "sharer.php",
+      "stories",
+      "story.php",
+      "videos",
+      "watch"
+    ]);
+    ROOT = "https://www.facebook.com";
+    profileGallery = (profile2, section) => {
+      if (!PROFILE_NAME.test(profile2) || has7(RESERVED_PROFILES, toLowerCase(profile2))) {
+        return null;
+      }
+      if (section === "photos_albums") {
+        return {
+          url: `${ROOT}/${profile2}/photos_albums`,
+          directorySegments: ["Facebook", profile2, "Albums"]
+        };
+      }
+      if (!["", "photos", "photos_by"].includes(section)) {
+        return null;
+      }
+      return {
+        url: `${ROOT}/${profile2}/photos`,
+        directorySegments: ["Facebook", profile2, "Photos"]
+      };
+    };
+    normalizeFacebookGalleryUrl = (value3) => {
+      try {
+        const parsed = new URL(value3);
+        if (!(["http:", "https:"].includes(parsed.protocol) && has7(FACEBOOK_HOSTS, parsed.hostname))) {
+          return null;
+        }
+        const pathname = replace(/\/$/, "")(parsed.pathname);
+        const params = parsed.searchParams;
+        if (pathname === "/profile.php") {
+          const id = params.get("id") ?? "";
+          return NUMERIC_ID.test(id) ? profileGallery(id, params.get("sk") ?? "") : null;
+        }
+        const set9 = params.get("set") ?? "";
+        if (pathname === "/media/set") {
+          return SET_ID.test(set9) ? { url: `${ROOT}/media/set/?set=${set9}`, directorySegments: ["Facebook", "Albums", set9] } : null;
+        }
+        if (pathname === "/photo" || pathname === "/photo.php") {
+          const id = params.get("fbid") ?? "";
+          if (!NUMERIC_ID.test(id)) {
+            return null;
+          }
+          if (params.has("setextract") && SET_ID.test(set9)) {
+            return {
+              url: `${ROOT}/photo/?fbid=${id}&set=${set9}&setextract`,
+              directorySegments: ["Facebook", "Albums", set9]
+            };
+          }
+          return { url: `${ROOT}/photo/?fbid=${id}`, directorySegments: ["Facebook", "Photos"] };
+        }
+        const segments = split(slice(1)(pathname), "/");
+        if (segments[0] === "people" && (segments.length === 3 || segments.length === 4)) {
+          return NUMERIC_ID.test(segments[2] ?? "") ? profileGallery(segments[2] ?? "", segments[3] ?? "") : null;
+        }
+        if (segments.length <= 2) {
+          return profileGallery(segments[0] ?? "", segments[1] ?? "");
+        }
+        if (segments.length === 4 && segments[1] === "photos" && NUMERIC_ID.test(segments[3] ?? "")) {
+          return {
+            url: `${ROOT}/photo/?fbid=${segments[3]}`,
+            directorySegments: ["Facebook", "Photos"]
+          };
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+  }
+});
+
+// ../../packages/downloader-core/src/linkedin.ts
+var LINKEDIN_SLUG, POST_SLUG, ROOT2, isLinkedInHost, linkedInProfileUrl, linkedInPostUrl, linkedInCategoryUrlDataFirst, linkedInCategoryUrl, profileResult, postResult, normalizeLinkedInUrl;
+var init_linkedin = __esm({
+  "../../packages/downloader-core/src/linkedin.ts"() {
+    "use strict";
+    init_Array();
+    init_Function();
+    init_String();
+    LINKEDIN_SLUG = /^[A-Za-z0-9][A-Za-z0-9-]{1,98}[A-Za-z0-9]$/;
+    POST_SLUG = /-activity-(\d{15,22})-[\w-]+$/;
+    ROOT2 = "https://www.linkedin.com";
+    isLinkedInHost = (hostname3) => {
+      const host = toLowerCase(hostname3);
+      return host === "linkedin.com" || /^(?:www|[a-z]{2})\.linkedin\.com$/.test(host);
+    };
+    linkedInProfileUrl = (username) => `${ROOT2}/in/${toLowerCase(username)}/`;
+    linkedInPostUrl = (activityId) => `${ROOT2}/feed/update/urn:li:activity:${activityId}/`;
+    linkedInCategoryUrlDataFirst = (username, category) => category === "posts" ? `${linkedInProfileUrl(username)}recent-activity/all/` : linkedInProfileUrl(username);
+    linkedInCategoryUrl = dual(2, linkedInCategoryUrlDataFirst);
+    profileResult = (kind, username) => {
+      const user = toLowerCase(username);
+      const base = linkedInProfileUrl(user);
+      switch (kind) {
+        case "photo":
+          return { kind, username: user, url: `${base}overlay/photo/`, directorySegments: ["LinkedIn", user] };
+        case "background":
+          return {
+            kind,
+            username: user,
+            url: `${base}overlay/background-image/`,
+            directorySegments: ["LinkedIn", user]
+          };
+        case "posts":
+          return {
+            kind,
+            username: user,
+            url: linkedInCategoryUrlDataFirst(user, "posts"),
+            directorySegments: ["LinkedIn", user]
+          };
+        default:
+          return { kind, username: user, url: base, directorySegments: ["LinkedIn", user] };
+      }
+    };
+    postResult = (id) => ({
+      kind: "post",
+      username: "",
+      id,
+      url: linkedInPostUrl(id),
+      directorySegments: ["LinkedIn"]
+    });
+    normalizeLinkedInUrl = (value3) => {
+      try {
+        const parsed = new URL(trim(value3));
+        if (!["http:", "https:"].includes(parsed.protocol) || !isLinkedInHost(parsed.hostname) || parsed.username !== "" || parsed.password !== "" || parsed.port !== "") {
+          return null;
+        }
+        const parts2 = filter2(split(parsed.pathname, "/"), Boolean);
+        if (parts2[0] === "in") {
+          const username = parts2[1] ?? "";
+          if (!LINKEDIN_SLUG.test(username)) {
+            return null;
+          }
+          const rest2 = parts2.slice(2);
+          if (rest2.length === 0) {
+            return profileResult("profile", username);
+          }
+          if (rest2[0] === "recent-activity" && rest2.length <= 2) {
+            return profileResult("posts", username);
+          }
+          if (rest2.length === 2 && rest2[0] === "overlay" && rest2[1] === "photo") {
+            return profileResult("photo", username);
+          }
+          if (rest2.length === 2 && rest2[0] === "overlay" && rest2[1] === "background-image") {
+            return profileResult("background", username);
+          }
+          return null;
+        }
+        if (parts2.length === 3 && parts2[0] === "feed" && parts2[1] === "update") {
+          const id = /^urn:li:activity:(\d{15,22})$/.exec(parts2[2] ?? "")?.[1];
+          return id === void 0 ? null : postResult(id);
+        }
+        if (parts2.length === 2 && parts2[0] === "posts") {
+          const id = POST_SLUG.exec(parts2[1] ?? "")?.[1];
+          return id === void 0 ? null : postResult(id);
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+  }
+});
+
+// ../../packages/downloader-core/src/pinterest.ts
+var ROOT3, PIN_PATH, PROFILE_PATH, RESERVED2, normalizePinterestUrl, PINTEREST_EXTRACTOR_ARGS;
+var init_pinterest = __esm({
+  "../../packages/downloader-core/src/pinterest.ts"() {
+    "use strict";
+    init_MutableHashSet();
+    init_String();
+    ROOT3 = "https://www.pinterest.com";
+    PIN_PATH = /^\/pin\/(?:[A-Za-z0-9_-]+--)?(\d+)\/?$/;
+    PROFILE_PATH = /^\/([A-Za-z0-9_]{1,64})(?:\/_created)?\/?$/;
+    RESERVED2 = fromIterable8([
+      "about",
+      "business",
+      "explore",
+      "ideas",
+      "login",
+      "logout",
+      "pin",
+      "search",
+      "settings",
+      "signup",
+      "today"
+    ]);
+    normalizePinterestUrl = (value3) => {
+      try {
+        const parsed = new URL(value3);
+        if (!(["http:", "https:"].includes(parsed.protocol) && ["pinterest.com", "www.pinterest.com"].includes(parsed.hostname)) || parsed.username !== void 0 && parsed.username !== null && parsed.username !== "" || parsed.password !== void 0 && parsed.password !== null && parsed.password !== "" || parsed.port !== void 0 && parsed.port !== null && parsed.port !== "") {
+          return null;
+        }
+        const pin = PIN_PATH.exec(parsed.pathname);
+        if (pin !== null) {
+          return {
+            kind: "pin",
+            id: pin[1] ?? "",
+            url: `${ROOT3}/pin/${pin[1]}/`,
+            directorySegments: ["Pinterest", "Pins"]
+          };
+        }
+        const username = PROFILE_PATH.exec(parsed.pathname)?.[1];
+        if (!(username !== void 0 && username !== null && username !== "") || has7(RESERVED2, toLowerCase(username))) {
+          return null;
+        }
+        return {
+          kind: "profile",
+          username,
+          url: `${ROOT3}/${username}/_created/`,
+          directorySegments: ["Pinterest", username, "Created"]
+        };
+      } catch {
+        return null;
+      }
+    };
+    PINTEREST_EXTRACTOR_ARGS = [
+      "-o",
+      "extractor.pinterest.videos=true",
+      "-o",
+      "extractor.pinterest.stories=true"
+    ];
+  }
+});
+
+// ../../packages/downloader-core/src/snapchat.ts
+var SNAPCHAT_HOSTS, SNAPCHAT_USERNAME, SNAP_ID, SNAP_FILE_ID, SNAPCHAT_SNAP_PARAM, snapchatProfileUrl, snapchatCategoryUrlDataFirst, snapchatCategoryUrl, snapchatStorySnapUrlDataFirst, snapchatStorySnapUrl, snapchatSpotlightUrlDataFirst, snapchatSpotlightUrl, result3, normalizeSnapchatUrl;
+var init_snapchat = __esm({
+  "../../packages/downloader-core/src/snapchat.ts"() {
+    "use strict";
+    init_Array();
+    init_Function();
+    init_MutableHashSet();
+    init_String();
+    SNAPCHAT_HOSTS = fromIterable8(["snapchat.com", "www.snapchat.com", "story.snapchat.com"]);
+    SNAPCHAT_USERNAME = /^[A-Za-z][A-Za-z0-9._-]{1,31}$/;
+    SNAP_ID = /^[A-Za-z0-9_-]{20,120}$/;
+    SNAP_FILE_ID = /^[A-Za-z0-9_.-]{8,120}$/;
+    SNAPCHAT_SNAP_PARAM = "vidbee_snap";
+    snapchatProfileUrl = (username) => `https://www.snapchat.com/@${toLowerCase(username)}`;
+    snapchatCategoryUrlDataFirst = (username, category) => `${snapchatProfileUrl(username)}/${category === "stories" ? "stories" : "spotlights"}`;
+    snapchatCategoryUrl = dual(2, snapchatCategoryUrlDataFirst);
+    snapchatStorySnapUrlDataFirst = (username, fileId) => `${snapchatCategoryUrlDataFirst(username, "stories")}?${SNAPCHAT_SNAP_PARAM}=${encodeURIComponent(fileId)}`;
+    snapchatStorySnapUrl = dual(2, snapchatStorySnapUrlDataFirst);
+    snapchatSpotlightUrlDataFirst = (username, id) => `${snapchatProfileUrl(username)}/spotlight/${id}`;
+    snapchatSpotlightUrl = dual(2, snapchatSpotlightUrlDataFirst);
+    result3 = (kind, username, id) => {
+      const user = toLowerCase(username);
+      switch (kind) {
+        case "story-snap":
+          return {
+            kind,
+            username: user,
+            id,
+            url: snapchatStorySnapUrlDataFirst(user, id),
+            directorySegments: ["Snapchat", user, "Stories"]
+          };
+        case "spotlight":
+          return {
+            kind,
+            username: user,
+            id,
+            url: snapchatSpotlightUrlDataFirst(user, id),
+            directorySegments: ["Snapchat", user, "Spotlight"]
+          };
+        case "stories":
+          return {
+            kind,
+            username: user,
+            url: snapchatCategoryUrlDataFirst(user, "stories"),
+            directorySegments: ["Snapchat", user, "Stories"]
+          };
+        case "spotlights":
+          return {
+            kind,
+            username: user,
+            url: snapchatCategoryUrlDataFirst(user, "spotlight"),
+            directorySegments: ["Snapchat", user, "Spotlight"]
+          };
+        default:
+          return {
+            kind,
+            username: user,
+            url: snapchatProfileUrl(user),
+            directorySegments: ["Snapchat", user]
+          };
+      }
+    };
+    normalizeSnapchatUrl = (value3) => {
+      try {
+        const parsed = new URL(trim(value3));
+        if (!(["http:", "https:"].includes(parsed.protocol) && has7(SNAPCHAT_HOSTS, toLowerCase(parsed.hostname))) || parsed.username !== void 0 && parsed.username !== null && parsed.username !== "" || parsed.password !== void 0 && parsed.password !== null && parsed.password !== "" || parsed.port !== void 0 && parsed.port !== null && parsed.port !== "") {
+          return null;
+        }
+        const parts2 = filter2(split(parsed.pathname, "/"), Boolean);
+        const userPart = parts2[0] === "add" ? parts2[1] : (parts2[0] === void 0 || parts2[0] === null ? void 0 : startsWith("@")(parts2[0])) === true ? parts2[0] : null;
+        const rest2 = parts2[0] === "add" ? parts2.slice(2) : parts2.slice(1);
+        const username = (userPart === void 0 || userPart === null ? void 0 : replace(/^@/, "")(userPart)) ?? "";
+        if (!SNAPCHAT_USERNAME.test(username)) {
+          return null;
+        }
+        if (rest2.length === 0) {
+          return result3("profile", username);
+        }
+        if (rest2.length === 1 && (rest2[0] === "stories" || rest2[0] === "highlights")) {
+          const snap = parsed.searchParams.get(SNAPCHAT_SNAP_PARAM);
+          if (snap !== null) {
+            return SNAP_FILE_ID.test(snap) ? result3("story-snap", username, snap) : null;
+          }
+          return result3("stories", username);
+        }
+        if (rest2.length === 1 && rest2[0] === "spotlights") {
+          return result3("spotlights", username);
+        }
+        const spotlightId = rest2.length === 2 && rest2[0] === "spotlight" ? rest2[1] : void 0;
+        if (spotlightId !== void 0 && spotlightId !== null && spotlightId !== "" && SNAP_ID.test(spotlightId)) {
+          return result3("spotlight", username, spotlightId);
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+  }
+});
+
+// ../../packages/downloader-core/src/threads.ts
+var THREADS_HOSTS, THREADS_PATH, normalizeThreadsUrl;
+var init_threads = __esm({
+  "../../packages/downloader-core/src/threads.ts"() {
+    "use strict";
+    init_MutableHashSet();
+    init_String();
+    THREADS_HOSTS = fromIterable8(["threads.com", "www.threads.com", "threads.net", "www.threads.net"]);
+    THREADS_PATH = /^\/@([A-Za-z0-9_][A-Za-z0-9._]{0,29})(?:\/(media)|\/post\/([A-Za-z0-9_-]{5,20}))?\/?$/;
+    normalizeThreadsUrl = (value3) => {
+      try {
+        const parsed = new URL(value3);
+        if (!(["http:", "https:"].includes(parsed.protocol) && has7(THREADS_HOSTS, parsed.hostname)) || parsed.username !== void 0 && parsed.username !== null && parsed.username !== "" || parsed.password !== void 0 && parsed.password !== null && parsed.password !== "" || parsed.port !== void 0 && parsed.port !== null && parsed.port !== "") {
+          return null;
+        }
+        const match7 = THREADS_PATH.exec(parsed.pathname);
+        if (!(match7 !== null)) {
+          return null;
+        }
+        const username = toLowerCase(match7[1] ?? "");
+        const shortcode = match7[3];
+        return {
+          kind: shortcode !== void 0 && shortcode !== null && shortcode !== "" ? "post" : "profile",
+          url: `https://www.threads.com/@${username}${shortcode !== void 0 && shortcode !== null && shortcode !== "" ? `/post/${shortcode}` : "/media"}`,
+          username,
+          shortcode,
+          directorySegments: shortcode !== void 0 && shortcode !== null && shortcode !== "" ? ["Threads", username, shortcode] : ["Threads", username]
+        };
+      } catch {
+        return null;
+      }
+    };
+  }
+});
+
+// ../../packages/downloader-core/src/vk.ts
+var ROOT4, SYSTEM, ITEM, TAB, numericOwner, vkProfileUrl, vkCategoryUrlDataFirst, vkCategoryUrl, normalizeVkUrl, normalizeVkGalleryUrl;
+var init_vk = __esm({
+  "../../packages/downloader-core/src/vk.ts"() {
+    "use strict";
+    init_Function();
+    init_String();
+    ROOT4 = "https://vk.com";
+    SYSTEM = /^(?:(?:feed|login|join|reg|settings|friends|groups|communities|messenger|search|news|notifications|bookmarks|fave|apps|music|services|support|help|about|dev|ads|share|explore|catalog|restore|mail|id|club|public|event|terms|privacy|blog|jobs)|(?:wall|albums|photos|videos|clips|audios|audio_playlist|docs|board|app|gifts|games|market|podcasts?|stories|write|im|tag|away)(?:\d+(?:_\d+)*)?|(?:album|photo|video|clip|audio|doc|topic|story|playlist|product|article|page|poll)(?:\d+_\d+)?|.*\.(?:php|txt|ico))$/;
+    ITEM = /^(photo|video|clip)((-?[1-9]\d*)_[1-9]\d*)$/;
+    TAB = /^(photos\/|clips\/@?|video\/@|@)([^/]+)(?:\/(all|videos|clips))?$/;
+    numericOwner = (id) => startsWith("-")(id) ? `club${slice(1)(id)}` : `id${id}`;
+    vkProfileUrl = (owner) => `${ROOT4}/${toLowerCase(owner)}`;
+    vkCategoryUrlDataFirst = (owner, category) => `${ROOT4}/${category === "videos" ? "video/@" : `${category}/`}${toLowerCase(owner)}`;
+    vkCategoryUrl = dual(2, vkCategoryUrlDataFirst);
+    normalizeVkUrl = (value3) => {
+      try {
+        const parsed = new URL(trim(value3));
+        if (!/^https?:$/.test(parsed.protocol) || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || !/^(?:(?:www|m)\.)?(?:vk\.(?:com|ru)|vkvideo\.ru)$/.test(parsed.hostname))
+          return null;
+        const path3 = toLowerCase(replace(/\/$/, "")(slice(1)(parsed.pathname)));
+        const overlay = parsed.searchParams.get("z");
+        const item = ITEM.exec(overlay === null ? path3 : split(overlay, "/")[0] ?? "");
+        if (item !== null) {
+          const kind2 = item[1];
+          const id = item[2];
+          if (kind2 !== "photo" && kind2 !== "video" && kind2 !== "clip" || id === void 0 || item[3] === void 0)
+            return null;
+          const owner2 = numericOwner(item[3]);
+          return { kind: kind2, id, owner: owner2, url: `${ROOT4}/${kind2}${id}`, directorySegments: ["VK", owner2] };
+        }
+        if (overlay !== null || parsed.searchParams.has("w")) return null;
+        const tab = TAB.exec(path3);
+        const list = /^(photos|videos|clips)(-?[1-9]\d*)$/.exec(path3);
+        const videoHost = endsWith("vkvideo.ru")(parsed.hostname);
+        if (videoHost && tab === null && list === null) return null;
+        if (tab?.[1] === "@" && !videoHost) return null;
+        const suffix = tab?.[3];
+        if (suffix !== void 0 && tab?.[1] !== "@" && tab?.[1] !== "video/@") return null;
+        const section = list?.[1] ?? (suffix === "clips" ? suffix : tab?.[1]);
+        const kind = section === void 0 ? "profile" : startsWith("photos")(section) ? "photos" : startsWith("clips")(section) ? "clips" : "videos";
+        const filtered = parsed.searchParams.get("section");
+        if (kind === "videos" && filtered !== null && filtered !== "all" && filtered !== "uploaded") return null;
+        const name = list?.[2] !== void 0 ? numericOwner(list[2]) : tab?.[2] ?? path3;
+        if (!/^[a-z0-9_][a-z0-9._]{0,63}$/.test(name) || SYSTEM.test(name) || /^(?:id|club|public|event)0\d*$/.test(name))
+          return null;
+        const owner = replace(/^(?:public|event)(\d+)$/, "club$1")(name);
+        const url2 = kind === "profile" ? vkProfileUrl(owner) : vkCategoryUrlDataFirst(owner, kind);
+        return { kind, owner, url: url2, directorySegments: ["VK", owner] };
+      } catch {
+        return null;
+      }
+    };
+    normalizeVkGalleryUrl = (value3) => {
+      const target = normalizeVkUrl(value3);
+      return target?.kind === "profile" || target?.kind === "photo" || target?.kind === "photos" ? target : null;
+    };
+  }
+});
+
+// ../../packages/downloader-core/src/vsco.ts
+var VSCO_HOSTS, VSCO_USER, VSCO_GALLERY_PATH, VSCO_MEDIA_PATH, VSCO_VIDEO_PATH, VSCO_RESERVED, normalizeVscoUrl, vscoPostUrlDataFirst, vscoPostUrl;
+var init_vsco = __esm({
+  "../../packages/downloader-core/src/vsco.ts"() {
+    "use strict";
+    init_Function();
+    init_MutableHashSet();
+    init_String();
+    VSCO_HOSTS = fromIterable8(["vsco.co", "www.vsco.co"]);
+    VSCO_USER = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+    VSCO_GALLERY_PATH = /^\/([A-Za-z0-9][A-Za-z0-9._-]*)(?:\/(?:gallery|images))?\/?$/i;
+    VSCO_MEDIA_PATH = /^\/([A-Za-z0-9][A-Za-z0-9._-]*)\/media\/([0-9a-f]+)\/?$/i;
+    VSCO_VIDEO_PATH = /^\/([A-Za-z0-9][A-Za-z0-9._-]*)\/video\/([A-Za-z0-9-]+)\/?$/i;
+    VSCO_RESERVED = fromIterable8([
+      "about",
+      "discover",
+      "feed",
+      "login",
+      "signup",
+      "search",
+      "spaces",
+      "store",
+      "user"
+    ]);
+    normalizeVscoUrl = (value3) => {
+      let parsed;
+      try {
+        parsed = new URL(value3);
+      } catch {
+        return null;
+      }
+      if (!(["http:", "https:"].includes(parsed.protocol) && has7(VSCO_HOSTS, toLowerCase(parsed.hostname)))) {
+        return null;
+      }
+      const media = VSCO_MEDIA_PATH.exec(parsed.pathname);
+      if (media !== null) {
+        const [, username2 = "", id = ""] = media;
+        return {
+          kind: "media",
+          username: username2,
+          url: `https://vsco.co/${username2}/media/${toLowerCase(id)}`,
+          id: toLowerCase(id),
+          directorySegments: ["VSCO", username2, "Gallery"]
+        };
+      }
+      const video2 = VSCO_VIDEO_PATH.exec(parsed.pathname);
+      if (video2 !== null) {
+        const [, username2 = "", id = ""] = video2;
+        return {
+          kind: "video",
+          username: username2,
+          url: `https://vsco.co/${username2}/video/${id}`,
+          id,
+          directorySegments: ["VSCO", username2, "Gallery"]
+        };
+      }
+      const gallery = VSCO_GALLERY_PATH.exec(parsed.pathname);
+      const username = gallery?.[1];
+      if (!(username !== void 0 && username !== null && username !== "") || has7(VSCO_RESERVED, toLowerCase(username))) {
+        return null;
+      }
+      return {
+        kind: "gallery",
+        username,
+        url: `https://vsco.co/${username}/gallery`,
+        id: "",
+        directorySegments: ["VSCO", username, "Gallery"]
+      };
+    };
+    vscoPostUrlDataFirst = (username, id, video2) => {
+      if (!(VSCO_USER.test(username) && (video2 ? /^[A-Za-z0-9-]+$/ : /^[0-9a-f]+$/i).test(id))) {
+        return null;
+      }
+      return video2 ? `https://vsco.co/${username}/video/${id}` : `https://vsco.co/${username}/media/${toLowerCase(id)}`;
+    };
+    vscoPostUrl = dual(3, vscoPostUrlDataFirst);
+  }
+});
+
+// ../../packages/downloader-core/src/youtube.ts
+var CHANNEL_HOSTS, SHORT_HOST, HANDLE, HAN_OR_HANGUL, KANA, shortestHandle, CHANNEL_ID, VIDEO_ID, HOME_TABS, isChannelTab, decodeSegment, youTubeWatchUrl, youTubeChannelTabUrlDataFirst, youTubeChannelTabUrl, video, normalizeYouTubeUrl;
+var init_youtube = __esm({
+  "../../packages/downloader-core/src/youtube.ts"() {
+    "use strict";
+    init_Array();
+    init_Function();
+    init_MutableHashSet();
+    init_Schema();
+    init_String();
+    init_DownloadLiterals_model();
+    CHANNEL_HOSTS = fromIterable8(["youtube.com", "www.youtube.com", "m.youtube.com"]);
+    SHORT_HOST = "youtu.be";
+    HANDLE = /^[\p{L}\p{M}\p{N}_.\-·]{1,30}$/u;
+    HAN_OR_HANGUL = /[\p{Script=Han}\p{Script=Hangul}]/u;
+    KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+    shortestHandle = (handle) => HAN_OR_HANGUL.test(handle) ? 1 : KANA.test(handle) ? 2 : 3;
+    CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
+    VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+    HOME_TABS = fromIterable8(["featured"]);
+    isChannelTab = is2(YouTubeChannelTab);
+    decodeSegment = (segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return null;
+      }
+    };
+    youTubeWatchUrl = (id) => VIDEO_ID.test(id) ? `https://www.youtube.com/watch?v=${id}` : null;
+    youTubeChannelTabUrlDataFirst = (profileUrl, tab) => `${profileUrl}/${tab}`;
+    youTubeChannelTabUrl = dual(2, youTubeChannelTabUrlDataFirst);
+    video = (id) => {
+      const url2 = youTubeWatchUrl(id ?? "");
+      return url2 === null || id === void 0 || id === null ? null : { kind: "video", id, owner: "", profileUrl: "", tab: null, url: url2 };
+    };
+    normalizeYouTubeUrl = (value3) => {
+      let parsed;
+      try {
+        parsed = new URL(value3);
+      } catch {
+        return null;
+      }
+      const host = toLowerCase(parsed.hostname);
+      if (!["http:", "https:"].includes(parsed.protocol) || parsed.username !== "" || parsed.password !== "" || parsed.port !== "") {
+        return null;
+      }
+      const segments = filter2(split(parsed.pathname, "/"), isNonEmpty);
+      if (host === SHORT_HOST) {
+        return segments.length === 1 ? video(segments[0]) : null;
+      }
+      if (!has7(CHANNEL_HOSTS, host)) {
+        return null;
+      }
+      const [first = "", second = "", ...rest2] = segments;
+      if (first === "watch" && segments.length === 1) {
+        return video(parsed.searchParams.get("v"));
+      }
+      if ((first === "shorts" || first === "live") && segments.length === 2) {
+        return video(second);
+      }
+      let owner;
+      let profileUrl;
+      let tabs;
+      if (startsWith("@")(first)) {
+        const handle = decodeSegment(slice(1)(first));
+        if (handle === null || !HANDLE.test(handle) || fromIterable(handle).length < shortestHandle(handle) || CHANNEL_ID.test(handle)) {
+          return null;
+        }
+        owner = handle;
+        profileUrl = new URL(`https://www.youtube.com/@${handle}`).href;
+        tabs = segments.slice(1);
+      } else if (first === "channel" && CHANNEL_ID.test(second)) {
+        owner = second;
+        profileUrl = `https://www.youtube.com/channel/${second}`;
+        tabs = rest2;
+      } else {
+        return null;
+      }
+      if (tabs.length > 1) {
+        return null;
+      }
+      const named = tabs[0] === void 0 ? void 0 : toLowerCase(tabs[0]);
+      if (named !== void 0 && !has7(HOME_TABS, named) && !isChannelTab(named)) {
+        return null;
+      }
+      const tab = named !== void 0 && isChannelTab(named) ? named : null;
+      return {
+        kind: "channel",
+        id: "",
+        owner,
+        profileUrl,
+        tab,
+        url: tab === null ? profileUrl : youTubeChannelTabUrlDataFirst(profileUrl, tab)
+      };
+    };
+  }
+});
+
+// ../../packages/downloader-core/src/mapped-profile-source.ts
+var REDGIFS_POST, redGifsWatchUrl, isMappedProfilePostUrlDataFirst, isMappedProfilePostUrl;
+var init_mapped_profile_source = __esm({
+  "../../packages/downloader-core/src/mapped-profile-source.ts"() {
+    "use strict";
+    init_Function();
+    init_String();
+    init_DownloadLiterals_model();
+    init_facebook_gallery();
+    init_linkedin();
+    init_pinterest();
+    init_snapchat();
+    init_social_media();
+    init_threads();
+    init_vk();
+    init_vsco();
+    init_youtube();
+    REDGIFS_POST = /^[A-Za-z0-9-]{2,100}$/;
+    redGifsWatchUrl = (id) => REDGIFS_POST.test(id) ? `https://www.redgifs.com/watch/${toLowerCase(id)}` : null;
+    isMappedProfilePostUrlDataFirst = (platform, value3) => {
+      if (platform === "pimpbunny") return /^https:\/\/pimpbunny\.com\/videos?\/[a-z0-9_-]+\/?$/i.test(value3);
+      if (platform === "reddit")
+        return /^https:\/\/www\.reddit\.com\/comments\/[a-z0-9]+(?:\/comment\/[a-z0-9]+)?$/i.test(value3);
+      if (platform === "snapchat") {
+        const snap = normalizeSnapchatUrl(value3);
+        return (snap?.kind === "story-snap" || snap?.kind === "spotlight") && snap.url === value3;
+      }
+      if (platform === "vk") {
+        const vk = normalizeVkUrl(value3);
+        return vk?.id !== void 0 && vk.url === value3;
+      }
+      if (platform === "linkedin") {
+        const linkedIn = normalizeLinkedInUrl(value3);
+        return (linkedIn?.kind === "post" || linkedIn?.kind === "photo" || linkedIn?.kind === "background") && linkedIn.url === value3;
+      }
+      if (platform === "pinterest") {
+        const pin = normalizePinterestUrl(value3);
+        return pin?.kind === "pin" && pin.url === value3;
+      }
+      if (platform === "vsco") {
+        const vsco = normalizeVscoUrl(value3);
+        return (vsco?.kind === "media" || vsco?.kind === "video") && vsco.url === value3;
+      }
+      if (platform === "threads") {
+        const threads = normalizeThreadsUrl(value3);
+        return threads?.kind === "post" && threads.url === value3;
+      }
+      if (platform === "youtube") {
+        const youtube = normalizeYouTubeUrl(value3);
+        return youtube?.kind === "video" && youtube.url === value3;
+      }
+      if (platform === "facebook") {
+        try {
+          const parsed = new URL(value3);
+          return parsed.protocol === "https:" && parsed.hostname === "www.facebook.com" && !(parsed.username !== void 0 && parsed.username !== null && parsed.username !== "") && !(parsed.password !== void 0 && parsed.password !== null && parsed.password !== "") && !(parsed.port !== void 0 && parsed.port !== null && parsed.port !== "") && !(parsed.hash !== void 0 && parsed.hash !== null && parsed.hash !== "") && (/^\/reel\/\d+\/?$/.test(parsed.pathname) && !(parsed.search !== void 0 && parsed.search !== null && parsed.search !== "") || parsed.pathname === "/photo/" && parsed.searchParams.size === 1 && /^\d+$/.test(parsed.searchParams.get("fbid") ?? ""));
+        } catch {
+          return false;
+        }
+      }
+      if (platform !== "redgifs") {
+        const source = resolveSocialSource(value3);
+        return source?.platform === platform && source.kind === "post";
+      }
+      try {
+        const url2 = new URL(value3);
+        const match7 = /^\/watch\/([^/]+)\/?$/.exec(url2.pathname);
+        return Boolean(
+          url2.protocol === "https:" && (url2.hostname === "redgifs.com" || url2.hostname === "www.redgifs.com") && !(url2.username !== void 0 && url2.username !== null && url2.username !== "") && !(url2.password !== void 0 && url2.password !== null && url2.password !== "") && !(url2.port !== void 0 && url2.port !== null && url2.port !== "") && !(url2.search !== void 0 && url2.search !== null && url2.search !== "") && !(url2.hash !== void 0 && url2.hash !== null && url2.hash !== "") && match7?.[1] && redGifsWatchUrl(match7[1]) === `https://www.redgifs.com/watch/${match7[1]}`
+        );
+      } catch {
+        return false;
+      }
+    };
+    isMappedProfilePostUrl = dual(2, isMappedProfilePostUrlDataFirst);
+  }
+});
+
 // ../../packages/downloader-core/src/browser-cookies-setting.ts
 var normalizeProfileInput, parseBrowserCookiesSetting, buildBrowserCookiesSettingDataFirst, buildBrowserCookiesSetting;
 var init_browser_cookies_setting = __esm({
@@ -32876,7 +33656,7 @@ var init_fansly_profile = __esm({
 });
 
 // ../../packages/downloader-core/src/subtitle-languages.ts
-var FOLLOW_INTERFACE_SUBTITLE_LANGUAGE, MAX_SUBTITLE_LANGUAGES, DEFAULT_SUBTITLE_LANGUAGES, SUBTITLE_LANGUAGE_CODE, SUBTITLE_LANGUAGE_ALIASES, interfaceSubtitleLanguage, normalizeSubtitleLanguages, resolveSubtitleLanguagesDataFirst, resolveSubtitleLanguages, expandSubtitleLanguageAliases, DataFirst2;
+var FOLLOW_INTERFACE_SUBTITLE_LANGUAGE, MAX_SUBTITLE_LANGUAGES, DEFAULT_SUBTITLE_LANGUAGES, SUBTITLE_LANGUAGE_CODE, SUBTITLE_LANGUAGE_ALIASES, interfaceSubtitleLanguage, normalizeSubtitleLanguages, resolveSubtitleLanguagesDataFirst, resolveSubtitleLanguages, expandSubtitleLanguageAliases, DataFirst5;
 var init_subtitle_languages = __esm({
   "../../packages/downloader-core/src/subtitle-languages.ts"() {
     "use strict";
@@ -32976,7 +33756,7 @@ var init_subtitle_languages = __esm({
       }
       return expanded;
     };
-    DataFirst2 = {
+    DataFirst5 = {
       resolveSubtitleLanguages: resolveSubtitleLanguagesDataFirst
     };
   }
@@ -33000,7 +33780,7 @@ function assertBrowserProfileSession(url2) {
     );
   return succeed2(void 0);
 }
-var YOUTUBE_HOST_SUFFIXES, BILIBILI_AUTO_SUBTITLE_PREFIX, YOUTUBE_SAFE_PLAYER_CLIENTS, VIDBEE_OUTPUT_PATH_PREFIX, WINDOWS_FILENAME_TRIM_LENGTH, DIRECT_MEDIA_SEGMENT_EXTENSION, DEFAULT_RETRIES, DEFAULT_FRAGMENT_RETRIES, DEFAULT_EXTRACTOR_RETRIES, DEFAULT_RETRY_SLEEP, DEFAULT_SOCKET_TIMEOUT, resolveDownloadSubtitleLanguagesDataFirst, resolveDownloadSubtitleLanguages, appendSubtitleDownloadArgs, appendNetworkResilienceArgs, appendMetadataNetworkResilienceArgs, METADATA_NETWORK_ATTEMPTS, METADATA_NETWORK_RETRY_DELAY_MS, isTransientYtDlpNetworkError, networkErrorMessage, retryTransientYtDlpNetworkError, hasYouTubeHost, nonempty, trim4, trimWindowsFilenameSegmentEnd, parseDownloadTimecode, validateDownloadTimeRange, isDirectMediaSegmentUrl, assertDownloadSourceUrl, windowsProfileIsAbsolute, windowsProfileBasename, normalizeBrowserCookiesSettingForYtDlp, hostMatchesDomain, isBilibiliUrl, isTwitchUrl, isTikTokUrl, isVkUrl, identifyVkTemplate, resolveSubtitleDownloadSkipReasonDataFirst, resolveSubtitleDownloadSkipReason, resolvePathWithHomeDataFirst, resolvePathWithHome, sanitizeFilenameTemplateWithFallbackDataFirst, sanitizeFilenameTemplateWithFallback, sanitizeFilenameTemplate, appendPlatformFilenameSafetyArgsDataFirst, appendPlatformFilenameSafetyArgs, isYouTubeUrl, appendYouTubeSafeExtractorArgsDataFirst, appendYouTubeSafeExtractorArgs, isOnlyFansUrl, isDirectMediaFileUrl, appendOnlyFansIdentityArgs, appendOnlyFansInventoryArgs, formatYtDlpCommand, resolveFfmpegLocationFromPathDataFirst, resolveFfmpegLocationFromPath, BEST_FORMAT_FALLBACK, withBestFallback, resolveVideoFormatSelector, UNSUPPORTED_THUMBNAIL_EMBED_ERROR, THUMBNAIL_EMBED_UNSUPPORTED_LOG, resolveThumbnailDownloadArgsDataFirst, resolveThumbnailDownloadArgs, isUnsupportedThumbnailEmbedOnlyFailure, resolveAudioFormatSelector, buildDownloadArgs, buildVideoInfoArgs, buildCaptionExtractArgs, buildPlaylistInfoArgs, cookieSourcesFromArgsDataFirst, cookieSourcesFromArgs, DataFirst3;
+var YOUTUBE_HOST_SUFFIXES, BILIBILI_AUTO_SUBTITLE_PREFIX, YOUTUBE_SAFE_PLAYER_CLIENTS, VIDBEE_OUTPUT_PATH_PREFIX, WINDOWS_FILENAME_TRIM_LENGTH, DIRECT_MEDIA_SEGMENT_EXTENSION, DEFAULT_RETRIES, DEFAULT_FRAGMENT_RETRIES, DEFAULT_EXTRACTOR_RETRIES, DEFAULT_RETRY_SLEEP, DEFAULT_SOCKET_TIMEOUT, resolveDownloadSubtitleLanguagesDataFirst, resolveDownloadSubtitleLanguages, appendSubtitleDownloadArgs, appendNetworkResilienceArgs, appendMetadataNetworkResilienceArgs, METADATA_NETWORK_ATTEMPTS, METADATA_NETWORK_RETRY_DELAY_MS, isTransientYtDlpNetworkError, networkErrorMessage, retryTransientYtDlpNetworkError, hasYouTubeHost, nonempty, trim4, trimWindowsFilenameSegmentEnd, parseDownloadTimecode, validateDownloadTimeRange, isDirectMediaSegmentUrl, assertDownloadSourceUrl, windowsProfileIsAbsolute, windowsProfileBasename, normalizeBrowserCookiesSettingForYtDlp, hostMatchesDomain, isBilibiliUrl, isTwitchUrl, isTikTokUrl, isVkUrl, identifyVkTemplate, resolveSubtitleDownloadSkipReasonDataFirst, resolveSubtitleDownloadSkipReason, resolvePathWithHomeDataFirst, resolvePathWithHome, sanitizeFilenameTemplateWithFallbackDataFirst, sanitizeFilenameTemplateWithFallback, sanitizeFilenameTemplate, appendPlatformFilenameSafetyArgsDataFirst, appendPlatformFilenameSafetyArgs, isYouTubeUrl, appendYouTubeSafeExtractorArgsDataFirst, appendYouTubeSafeExtractorArgs, isOnlyFansUrl, isDirectMediaFileUrl, appendOnlyFansIdentityArgs, appendOnlyFansInventoryArgs, formatYtDlpCommand, resolveFfmpegLocationFromPathDataFirst, resolveFfmpegLocationFromPath, BEST_FORMAT_FALLBACK, withBestFallback, resolveVideoFormatSelector, UNSUPPORTED_THUMBNAIL_EMBED_ERROR, THUMBNAIL_EMBED_UNSUPPORTED_LOG, resolveThumbnailDownloadArgsDataFirst, resolveThumbnailDownloadArgs, isUnsupportedThumbnailEmbedOnlyFailure, resolveAudioFormatSelector, buildDownloadArgs, buildVideoInfoArgs, buildCaptionExtractArgs, buildPlaylistInfoArgs, cookieSourcesFromArgsDataFirst, cookieSourcesFromArgs, DataFirst6;
 var init_yt_dlp_args = __esm({
   "../../packages/downloader-core/src/yt-dlp-args.ts"() {
     "use strict";
@@ -33455,7 +34235,7 @@ var init_yt_dlp_args = __esm({
         args2.push("--download-sections", `*${start}-${end3}`);
       }
       const downloadSubtitles = settings.downloadSubtitles ?? true;
-      const selectedSubtitleLanguages = DataFirst2.resolveSubtitleLanguages(
+      const selectedSubtitleLanguages = DataFirst5.resolveSubtitleLanguages(
         settings.subtitleLanguages,
         settings.interfaceLanguage
       );
@@ -33682,7 +34462,7 @@ var init_yt_dlp_args = __esm({
       return sources;
     };
     cookieSourcesFromArgs = dual(2, cookieSourcesFromArgsDataFirst);
-    DataFirst3 = {
+    DataFirst6 = {
       resolveDownloadSubtitleLanguages: resolveDownloadSubtitleLanguagesDataFirst,
       resolveSubtitleDownloadSkipReason: resolveSubtitleDownloadSkipReasonDataFirst,
       resolvePathWithHome: resolvePathWithHomeDataFirst,
@@ -34234,6 +35014,7 @@ var init_YtDlpExecutor_layer = __esm({
     init_String();
     init_DownloadFiles_service();
     init_DownloadTiming_service();
+    init_mapped_profile_source();
     init_YtDlpExecutor_helpers();
     init_YtDlpExecutorHost_service();
     init_YtDlpExecutorPublication();
@@ -34271,9 +35052,12 @@ var init_YtDlpExecutor_layer = __esm({
             let progressAggregator = new DownloadProgressAggregator();
             let subtitleFallbackAttempted = false;
             const identity2 = { taskId: ctx.taskId, attemptId: ctx.attemptId };
+            let infoDirectory;
+            let abortInfo;
             const finishOnce = fn2("YtDlpExecutor.finishOnce")(function* (event, member) {
               if (settled) return;
               settled = true;
+              if (infoDirectory !== void 0) yield* files.remove(infoDirectory, true).pipe(ignore2);
               if (killTimer !== void 0) {
                 yield* interrupt3(killTimer);
                 killTimer = void 0;
@@ -34341,6 +35125,7 @@ ${message}`,
             const pendingCancel = fn2("YtDlpExecutor.pendingCancel")(function* (timeout3) {
               if (settled) return;
               cancelRequested = true;
+              if (abortInfo !== void 0) yield* abortInfo;
               if (launched !== void 0) return yield* launched.cancel(timeout3);
               yield* finishOnce({
                 ...identity2,
@@ -34359,7 +35144,7 @@ ${message}`,
               }
               const { args: args2, initialSubtitleStatus, canRetryWithoutSubtitles } = command.success;
               const subtitlesRequested = hasSubtitleDownloadArgs(args2);
-              const cookieSources = DataFirst3.cookieSourcesFromArgs(args2, command.success.settings);
+              const cookieSources = DataFirst6.cookieSourcesFromArgs(args2, command.success.settings);
               const ffmpeg = yield* host.ffmpeg;
               if (ffmpeg === void 0 || ffmpeg === "") {
                 yield* finishOnce({
@@ -34385,6 +35170,23 @@ ${message}`,
               }
               const publicError = (message) => publication === void 0 ? message : sanitizePublicationError(message);
               const controller = yield* host.cancellation;
+              if (host.prepareVideoInfo !== void 0 && sourceUrl === ctx.input.url && (ctx.input.rawArgs?.length ?? 0) === 0 && isMappedProfilePostUrl("pimpbunny", sourceUrl)) {
+                abortInfo = controller.abort;
+                const info = yield* result2(host.prepareVideoInfo(sourceUrl, controller.signal));
+                abortInfo = void 0;
+                if (isFailure2(info)) {
+                  yield* preflightFailure(info.failure.legacyMessage, "unknown", true);
+                  return noop2;
+                }
+                infoDirectory = info.success.directory;
+                if (settled || cancelRequested) {
+                  yield* files.remove(infoDirectory, true).pipe(ignore2);
+                  return noop2;
+                }
+                args2.pop();
+                if (args2.at(-1) === "--") args2.pop();
+                args2.push("--load-info-json", info.success.path);
+              }
               const binary = yield* result2(host.binary);
               if (isFailure2(binary)) {
                 yield* preflightFailure(binary.failure.legacyMessage, "binary-missing", true);
@@ -34672,13 +35474,14 @@ ${THUMBNAIL_EMBED_UNSUPPORTED_LOG}
               yield* spawn4(args2, true);
               return { cancel, pause: cancel(host.killGraceMs) };
             });
-            if (host.prepareSettings === void 0) {
+            const needsPlayer = host.prepareVideoInfo !== void 0 && (ctx.input.rawArgs?.length ?? 0) === 0 && isMappedProfilePostUrl("pimpbunny", ctx.input.url);
+            if (host.prepareSettings === void 0 && !needsPlayer) {
               const result5 = yield* result2(launch());
               if (isSuccess2(result5)) return result5.success;
               yield* finishError(result5.failure.legacyMessage, false);
               return noop2;
             }
-            const prepared = host.prepareSettings(ctx.input).pipe(
+            const prepared = (host.prepareSettings?.(ctx.input) ?? undefined_2).pipe(
               matchEffect3({
                 onFailure: (error62) => preflightFailure(error62.legacyMessage, "unknown", true),
                 onSuccess: fn2("YtDlpExecutor.prepared")(function* (settings) {
@@ -58888,7 +59691,7 @@ var init_cookie_browser_paths2 = __esm({
 });
 
 // ../../packages/downloader-core/src/cookie-setup.ts
-var COOKIE_BROWSER_IDS, MACOS_BROWSER_COOKIE_PERMISSION_MESSAGE, COOKIES_GUIDE_URL, COOKIES_CHROME_EXTENSION_URL, COOKIES_FIREFOX_EXTENSION_URL, VIDBEE_EXTENSION_ID, VIDBEE_EXTENSION_ORIGIN, VIDBEE_EXTENSION_CHROME_URL, CHROMIUM_FAMILY_BROWSERS, BROWSER_PREFERENCE, COOKIE_SITE_SPECS, HTTPONLY_DOMAIN_PREFIX, MAX_COOKIES_FILE_BYTES, NEEDED_PATTERNS, STALE_PATTERNS, BROWSER_LOCKED_PATTERNS, COOKIE_DB_MISSING_PATTERN, COOKIE_DB_MISSING_PATTERNS, BROWSER_DECRYPT_PATTERNS, FILE_INVALID_PATTERNS, LINUX_KEYRING_PATTERNS, isBrowserCookieReadSupportedDataFirst, isBrowserCookieReadSupported, isCookieBrowserId, listSelectableCookieBrowsers, isWindowsBlockedCookieBrowser, recommendCookieSetup, hasConfiguredCookieSettingsDataFirst, hasConfiguredCookieSettings, unconfiguredCookieHealth, inspectNetscapeCookiesDataFirst, inspectNetscapeCookies, matchCookieSitesDataFirst, matchCookieSites, cookieDomainsForUrl, cookieDomainMatchesDataFirst, cookieDomainMatches, cookieMatchesUrlScopeDataFirst, cookieMatchesUrlScope, serializeNetscapeCookies, sanitizeNetscapeField, looksLikeNetscapeCookies, getMaxCookiesFileBytes, looksLikeMacosCookiePath, isCookieDatabaseMissingError, getCookieSetupFailureKind, parseNetscapeCookieLines, DataFirst4;
+var COOKIE_BROWSER_IDS, MACOS_BROWSER_COOKIE_PERMISSION_MESSAGE, COOKIES_GUIDE_URL, COOKIES_CHROME_EXTENSION_URL, COOKIES_FIREFOX_EXTENSION_URL, VIDBEE_EXTENSION_ID, VIDBEE_EXTENSION_ORIGIN, VIDBEE_EXTENSION_CHROME_URL, CHROMIUM_FAMILY_BROWSERS, BROWSER_PREFERENCE, COOKIE_SITE_SPECS, HTTPONLY_DOMAIN_PREFIX, MAX_COOKIES_FILE_BYTES, NEEDED_PATTERNS, STALE_PATTERNS, BROWSER_LOCKED_PATTERNS, COOKIE_DB_MISSING_PATTERN, COOKIE_DB_MISSING_PATTERNS, BROWSER_DECRYPT_PATTERNS, FILE_INVALID_PATTERNS, LINUX_KEYRING_PATTERNS, isBrowserCookieReadSupportedDataFirst, isBrowserCookieReadSupported, isCookieBrowserId, listSelectableCookieBrowsers, isWindowsBlockedCookieBrowser, recommendCookieSetup, hasConfiguredCookieSettingsDataFirst, hasConfiguredCookieSettings, unconfiguredCookieHealth, inspectNetscapeCookiesDataFirst, inspectNetscapeCookies, matchCookieSitesDataFirst, matchCookieSites, cookieDomainsForUrl, cookieDomainMatchesDataFirst, cookieDomainMatches, cookieMatchesUrlScopeDataFirst, cookieMatchesUrlScope, serializeNetscapeCookies, sanitizeNetscapeField, looksLikeNetscapeCookies, getMaxCookiesFileBytes, looksLikeMacosCookiePath, isCookieDatabaseMissingError, getCookieSetupFailureKind, parseNetscapeCookieLines, DataFirst7;
 var init_cookie_setup = __esm({
   "../../packages/downloader-core/src/cookie-setup.ts"() {
     "use strict";
@@ -59279,7 +60082,7 @@ var init_cookie_setup = __esm({
       }
       return cookies;
     };
-    DataFirst4 = {
+    DataFirst7 = {
       isBrowserCookieReadSupported: isBrowserCookieReadSupportedDataFirst,
       hasConfiguredCookieSettings: hasConfiguredCookieSettingsDataFirst,
       inspectNetscapeCookies: inspectNetscapeCookiesDataFirst,
@@ -59343,7 +60146,7 @@ var init_cookie_setup2 = __esm({
         sites: []
       };
     };
-    matchCookieSites2 = (cookies) => DataFirst4.matchCookieSites(cookies, Date.now());
+    matchCookieSites2 = (cookies) => DataFirst7.matchCookieSites(cookies, Date.now());
   }
 });
 
@@ -59471,7 +60274,7 @@ var init_DownloadQueue_service = __esm({
 });
 
 // ../../packages/downloader-core/src/playlist-plan.ts
-var BROWSER_CAPTURE_GROUP_KEY, BROWSER_CAPTURE_MAX_PER_GROUP, MEDIA_KIND_RANK, PlaylistEntryFields, isHttpUrl, optionalString2, parsePlaylistMediaKind, resolvePlaylistEntryUrl, mapPlaylistInfoDataFirst, mapPlaylistInfo, kindRank, planPlaylistDownloadOrder, playlistEntryGroupKeyDataFirst, playlistEntryGroupKey, restoreBrowserCaptureGroupCap, DataFirst5;
+var BROWSER_CAPTURE_GROUP_KEY, BROWSER_CAPTURE_MAX_PER_GROUP, MEDIA_KIND_RANK, PlaylistEntryFields, isHttpUrl, optionalString2, parsePlaylistMediaKind, resolvePlaylistEntryUrl, mapPlaylistInfoDataFirst, mapPlaylistInfo, kindRank, planPlaylistDownloadOrder, playlistEntryGroupKeyDataFirst, playlistEntryGroupKey, restoreBrowserCaptureGroupCap, DataFirst8;
 var init_playlist_plan = __esm({
   "../../packages/downloader-core/src/playlist-plan.ts"() {
     "use strict";
@@ -59601,7 +60404,7 @@ var init_playlist_plan = __esm({
       const queue = yield* DownloadQueue;
       yield* queue.setMaxPerGroup(BROWSER_CAPTURE_GROUP_KEY, BROWSER_CAPTURE_MAX_PER_GROUP);
     });
-    DataFirst5 = {
+    DataFirst8 = {
       mapPlaylistInfo: mapPlaylistInfoDataFirst,
       playlistEntryGroupKey: playlistEntryGroupKeyDataFirst
     };
@@ -60044,7 +60847,7 @@ var init_downloader_core = __esm({
             )
           );
           const mapped = yield* try_3({
-            try: () => DataFirst5.mapPlaylistInfo(document2, target),
+            try: () => DataFirst8.mapPlaylistInfo(document2, target),
             catch: (cause) => MetadataFailure.make({
               operation: "playlist",
               legacyMessage: cause instanceof Error ? cause.message : String(cause),
@@ -60928,427 +61731,8 @@ var init_format_selector2 = __esm({
   }
 });
 
-// ../../packages/downloader-core/src/facebook-gallery.ts
-var FACEBOOK_HOSTS, PROFILE_NAME, NUMERIC_ID, SET_ID, RESERVED_PROFILES, ROOT, profileGallery, normalizeFacebookGalleryUrl;
-var init_facebook_gallery = __esm({
-  "../../packages/downloader-core/src/facebook-gallery.ts"() {
-    "use strict";
-    init_MutableHashSet();
-    init_String();
-    FACEBOOK_HOSTS = fromIterable8([
-      "facebook.com",
-      "www.facebook.com",
-      "m.facebook.com",
-      "mbasic.facebook.com",
-      "web.facebook.com"
-    ]);
-    PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9.]*$/;
-    NUMERIC_ID = /^\d+$/;
-    SET_ID = /^(?:a|oa|pcb|pb)\.[0-9.-]+$/;
-    RESERVED_PROFILES = fromIterable8([
-      "about",
-      "ads",
-      "business",
-      "checkpoint",
-      "dialog",
-      "events",
-      "friends",
-      "gaming",
-      "groups",
-      "help",
-      "home.php",
-      "login",
-      "login.php",
-      "logout.php",
-      "marketplace",
-      "media",
-      "messages",
-      "notifications",
-      "pages",
-      "people",
-      "permalink.php",
-      "photo",
-      "photo.php",
-      "photos",
-      "plugins",
-      "policies",
-      "privacy",
-      "profile.php",
-      "recover",
-      "reel",
-      "reels",
-      "reg",
-      "saved",
-      "settings",
-      "share",
-      "sharer",
-      "sharer.php",
-      "stories",
-      "story.php",
-      "videos",
-      "watch"
-    ]);
-    ROOT = "https://www.facebook.com";
-    profileGallery = (profile2, section) => {
-      if (!PROFILE_NAME.test(profile2) || has7(RESERVED_PROFILES, toLowerCase(profile2))) {
-        return null;
-      }
-      if (section === "photos_albums") {
-        return {
-          url: `${ROOT}/${profile2}/photos_albums`,
-          directorySegments: ["Facebook", profile2, "Albums"]
-        };
-      }
-      if (!["", "photos", "photos_by"].includes(section)) {
-        return null;
-      }
-      return {
-        url: `${ROOT}/${profile2}/photos`,
-        directorySegments: ["Facebook", profile2, "Photos"]
-      };
-    };
-    normalizeFacebookGalleryUrl = (value3) => {
-      try {
-        const parsed = new URL(value3);
-        if (!(["http:", "https:"].includes(parsed.protocol) && has7(FACEBOOK_HOSTS, parsed.hostname))) {
-          return null;
-        }
-        const pathname = replace(/\/$/, "")(parsed.pathname);
-        const params = parsed.searchParams;
-        if (pathname === "/profile.php") {
-          const id = params.get("id") ?? "";
-          return NUMERIC_ID.test(id) ? profileGallery(id, params.get("sk") ?? "") : null;
-        }
-        const set9 = params.get("set") ?? "";
-        if (pathname === "/media/set") {
-          return SET_ID.test(set9) ? { url: `${ROOT}/media/set/?set=${set9}`, directorySegments: ["Facebook", "Albums", set9] } : null;
-        }
-        if (pathname === "/photo" || pathname === "/photo.php") {
-          const id = params.get("fbid") ?? "";
-          if (!NUMERIC_ID.test(id)) {
-            return null;
-          }
-          if (params.has("setextract") && SET_ID.test(set9)) {
-            return {
-              url: `${ROOT}/photo/?fbid=${id}&set=${set9}&setextract`,
-              directorySegments: ["Facebook", "Albums", set9]
-            };
-          }
-          return { url: `${ROOT}/photo/?fbid=${id}`, directorySegments: ["Facebook", "Photos"] };
-        }
-        const segments = split(slice(1)(pathname), "/");
-        if (segments[0] === "people" && (segments.length === 3 || segments.length === 4)) {
-          return NUMERIC_ID.test(segments[2] ?? "") ? profileGallery(segments[2] ?? "", segments[3] ?? "") : null;
-        }
-        if (segments.length <= 2) {
-          return profileGallery(segments[0] ?? "", segments[1] ?? "");
-        }
-        if (segments.length === 4 && segments[1] === "photos" && NUMERIC_ID.test(segments[3] ?? "")) {
-          return {
-            url: `${ROOT}/photo/?fbid=${segments[3]}`,
-            directorySegments: ["Facebook", "Photos"]
-          };
-        }
-        return null;
-      } catch {
-        return null;
-      }
-    };
-  }
-});
-
-// ../../packages/downloader-core/src/linkedin.ts
-var LINKEDIN_SLUG, POST_SLUG, ROOT2, isLinkedInHost, linkedInProfileUrl, linkedInPostUrl, linkedInCategoryUrlDataFirst, linkedInCategoryUrl, profileResult, postResult, normalizeLinkedInUrl;
-var init_linkedin = __esm({
-  "../../packages/downloader-core/src/linkedin.ts"() {
-    "use strict";
-    init_Array();
-    init_Function();
-    init_String();
-    LINKEDIN_SLUG = /^[A-Za-z0-9][A-Za-z0-9-]{1,98}[A-Za-z0-9]$/;
-    POST_SLUG = /-activity-(\d{15,22})-[\w-]+$/;
-    ROOT2 = "https://www.linkedin.com";
-    isLinkedInHost = (hostname3) => {
-      const host = toLowerCase(hostname3);
-      return host === "linkedin.com" || /^(?:www|[a-z]{2})\.linkedin\.com$/.test(host);
-    };
-    linkedInProfileUrl = (username) => `${ROOT2}/in/${toLowerCase(username)}/`;
-    linkedInPostUrl = (activityId) => `${ROOT2}/feed/update/urn:li:activity:${activityId}/`;
-    linkedInCategoryUrlDataFirst = (username, category) => category === "posts" ? `${linkedInProfileUrl(username)}recent-activity/all/` : linkedInProfileUrl(username);
-    linkedInCategoryUrl = dual(2, linkedInCategoryUrlDataFirst);
-    profileResult = (kind, username) => {
-      const user = toLowerCase(username);
-      const base = linkedInProfileUrl(user);
-      switch (kind) {
-        case "photo":
-          return { kind, username: user, url: `${base}overlay/photo/`, directorySegments: ["LinkedIn", user] };
-        case "background":
-          return {
-            kind,
-            username: user,
-            url: `${base}overlay/background-image/`,
-            directorySegments: ["LinkedIn", user]
-          };
-        case "posts":
-          return {
-            kind,
-            username: user,
-            url: linkedInCategoryUrlDataFirst(user, "posts"),
-            directorySegments: ["LinkedIn", user]
-          };
-        default:
-          return { kind, username: user, url: base, directorySegments: ["LinkedIn", user] };
-      }
-    };
-    postResult = (id) => ({
-      kind: "post",
-      username: "",
-      id,
-      url: linkedInPostUrl(id),
-      directorySegments: ["LinkedIn"]
-    });
-    normalizeLinkedInUrl = (value3) => {
-      try {
-        const parsed = new URL(trim(value3));
-        if (!["http:", "https:"].includes(parsed.protocol) || !isLinkedInHost(parsed.hostname) || parsed.username !== "" || parsed.password !== "" || parsed.port !== "") {
-          return null;
-        }
-        const parts2 = filter2(split(parsed.pathname, "/"), Boolean);
-        if (parts2[0] === "in") {
-          const username = parts2[1] ?? "";
-          if (!LINKEDIN_SLUG.test(username)) {
-            return null;
-          }
-          const rest2 = parts2.slice(2);
-          if (rest2.length === 0) {
-            return profileResult("profile", username);
-          }
-          if (rest2[0] === "recent-activity" && rest2.length <= 2) {
-            return profileResult("posts", username);
-          }
-          if (rest2.length === 2 && rest2[0] === "overlay" && rest2[1] === "photo") {
-            return profileResult("photo", username);
-          }
-          if (rest2.length === 2 && rest2[0] === "overlay" && rest2[1] === "background-image") {
-            return profileResult("background", username);
-          }
-          return null;
-        }
-        if (parts2.length === 3 && parts2[0] === "feed" && parts2[1] === "update") {
-          const id = /^urn:li:activity:(\d{15,22})$/.exec(parts2[2] ?? "")?.[1];
-          return id === void 0 ? null : postResult(id);
-        }
-        if (parts2.length === 2 && parts2[0] === "posts") {
-          const id = POST_SLUG.exec(parts2[1] ?? "")?.[1];
-          return id === void 0 ? null : postResult(id);
-        }
-        return null;
-      } catch {
-        return null;
-      }
-    };
-  }
-});
-
-// ../../packages/downloader-core/src/pinterest.ts
-var ROOT3, PIN_PATH, PROFILE_PATH, RESERVED2, normalizePinterestUrl, PINTEREST_EXTRACTOR_ARGS;
-var init_pinterest = __esm({
-  "../../packages/downloader-core/src/pinterest.ts"() {
-    "use strict";
-    init_MutableHashSet();
-    init_String();
-    ROOT3 = "https://www.pinterest.com";
-    PIN_PATH = /^\/pin\/(?:[A-Za-z0-9_-]+--)?(\d+)\/?$/;
-    PROFILE_PATH = /^\/([A-Za-z0-9_]{1,64})(?:\/_created)?\/?$/;
-    RESERVED2 = fromIterable8([
-      "about",
-      "business",
-      "explore",
-      "ideas",
-      "login",
-      "logout",
-      "pin",
-      "search",
-      "settings",
-      "signup",
-      "today"
-    ]);
-    normalizePinterestUrl = (value3) => {
-      try {
-        const parsed = new URL(value3);
-        if (!(["http:", "https:"].includes(parsed.protocol) && ["pinterest.com", "www.pinterest.com"].includes(parsed.hostname)) || parsed.username !== void 0 && parsed.username !== null && parsed.username !== "" || parsed.password !== void 0 && parsed.password !== null && parsed.password !== "" || parsed.port !== void 0 && parsed.port !== null && parsed.port !== "") {
-          return null;
-        }
-        const pin = PIN_PATH.exec(parsed.pathname);
-        if (pin !== null) {
-          return {
-            kind: "pin",
-            id: pin[1] ?? "",
-            url: `${ROOT3}/pin/${pin[1]}/`,
-            directorySegments: ["Pinterest", "Pins"]
-          };
-        }
-        const username = PROFILE_PATH.exec(parsed.pathname)?.[1];
-        if (!(username !== void 0 && username !== null && username !== "") || has7(RESERVED2, toLowerCase(username))) {
-          return null;
-        }
-        return {
-          kind: "profile",
-          username,
-          url: `${ROOT3}/${username}/_created/`,
-          directorySegments: ["Pinterest", username, "Created"]
-        };
-      } catch {
-        return null;
-      }
-    };
-    PINTEREST_EXTRACTOR_ARGS = [
-      "-o",
-      "extractor.pinterest.videos=true",
-      "-o",
-      "extractor.pinterest.stories=true"
-    ];
-  }
-});
-
-// ../../packages/downloader-core/src/snapchat.ts
-var SNAPCHAT_HOSTS, SNAPCHAT_USERNAME, SNAP_ID, SNAP_FILE_ID, SNAPCHAT_SNAP_PARAM, snapchatProfileUrl, snapchatCategoryUrlDataFirst, snapchatCategoryUrl, snapchatStorySnapUrlDataFirst, snapchatStorySnapUrl, snapchatSpotlightUrlDataFirst, snapchatSpotlightUrl, result3, normalizeSnapchatUrl;
-var init_snapchat = __esm({
-  "../../packages/downloader-core/src/snapchat.ts"() {
-    "use strict";
-    init_Array();
-    init_Function();
-    init_MutableHashSet();
-    init_String();
-    SNAPCHAT_HOSTS = fromIterable8(["snapchat.com", "www.snapchat.com", "story.snapchat.com"]);
-    SNAPCHAT_USERNAME = /^[A-Za-z][A-Za-z0-9._-]{1,31}$/;
-    SNAP_ID = /^[A-Za-z0-9_-]{20,120}$/;
-    SNAP_FILE_ID = /^[A-Za-z0-9_.-]{8,120}$/;
-    SNAPCHAT_SNAP_PARAM = "vidbee_snap";
-    snapchatProfileUrl = (username) => `https://www.snapchat.com/@${toLowerCase(username)}`;
-    snapchatCategoryUrlDataFirst = (username, category) => `${snapchatProfileUrl(username)}/${category === "stories" ? "stories" : "spotlights"}`;
-    snapchatCategoryUrl = dual(2, snapchatCategoryUrlDataFirst);
-    snapchatStorySnapUrlDataFirst = (username, fileId) => `${snapchatCategoryUrlDataFirst(username, "stories")}?${SNAPCHAT_SNAP_PARAM}=${encodeURIComponent(fileId)}`;
-    snapchatStorySnapUrl = dual(2, snapchatStorySnapUrlDataFirst);
-    snapchatSpotlightUrlDataFirst = (username, id) => `${snapchatProfileUrl(username)}/spotlight/${id}`;
-    snapchatSpotlightUrl = dual(2, snapchatSpotlightUrlDataFirst);
-    result3 = (kind, username, id) => {
-      const user = toLowerCase(username);
-      switch (kind) {
-        case "story-snap":
-          return {
-            kind,
-            username: user,
-            id,
-            url: snapchatStorySnapUrlDataFirst(user, id),
-            directorySegments: ["Snapchat", user, "Stories"]
-          };
-        case "spotlight":
-          return {
-            kind,
-            username: user,
-            id,
-            url: snapchatSpotlightUrlDataFirst(user, id),
-            directorySegments: ["Snapchat", user, "Spotlight"]
-          };
-        case "stories":
-          return {
-            kind,
-            username: user,
-            url: snapchatCategoryUrlDataFirst(user, "stories"),
-            directorySegments: ["Snapchat", user, "Stories"]
-          };
-        case "spotlights":
-          return {
-            kind,
-            username: user,
-            url: snapchatCategoryUrlDataFirst(user, "spotlight"),
-            directorySegments: ["Snapchat", user, "Spotlight"]
-          };
-        default:
-          return {
-            kind,
-            username: user,
-            url: snapchatProfileUrl(user),
-            directorySegments: ["Snapchat", user]
-          };
-      }
-    };
-    normalizeSnapchatUrl = (value3) => {
-      try {
-        const parsed = new URL(trim(value3));
-        if (!(["http:", "https:"].includes(parsed.protocol) && has7(SNAPCHAT_HOSTS, toLowerCase(parsed.hostname))) || parsed.username !== void 0 && parsed.username !== null && parsed.username !== "" || parsed.password !== void 0 && parsed.password !== null && parsed.password !== "" || parsed.port !== void 0 && parsed.port !== null && parsed.port !== "") {
-          return null;
-        }
-        const parts2 = filter2(split(parsed.pathname, "/"), Boolean);
-        const userPart = parts2[0] === "add" ? parts2[1] : (parts2[0] === void 0 || parts2[0] === null ? void 0 : startsWith("@")(parts2[0])) === true ? parts2[0] : null;
-        const rest2 = parts2[0] === "add" ? parts2.slice(2) : parts2.slice(1);
-        const username = (userPart === void 0 || userPart === null ? void 0 : replace(/^@/, "")(userPart)) ?? "";
-        if (!SNAPCHAT_USERNAME.test(username)) {
-          return null;
-        }
-        if (rest2.length === 0) {
-          return result3("profile", username);
-        }
-        if (rest2.length === 1 && (rest2[0] === "stories" || rest2[0] === "highlights")) {
-          const snap = parsed.searchParams.get(SNAPCHAT_SNAP_PARAM);
-          if (snap !== null) {
-            return SNAP_FILE_ID.test(snap) ? result3("story-snap", username, snap) : null;
-          }
-          return result3("stories", username);
-        }
-        if (rest2.length === 1 && rest2[0] === "spotlights") {
-          return result3("spotlights", username);
-        }
-        const spotlightId = rest2.length === 2 && rest2[0] === "spotlight" ? rest2[1] : void 0;
-        if (spotlightId !== void 0 && spotlightId !== null && spotlightId !== "" && SNAP_ID.test(spotlightId)) {
-          return result3("spotlight", username, spotlightId);
-        }
-        return null;
-      } catch {
-        return null;
-      }
-    };
-  }
-});
-
-// ../../packages/downloader-core/src/threads.ts
-var THREADS_HOSTS, THREADS_PATH, normalizeThreadsUrl;
-var init_threads = __esm({
-  "../../packages/downloader-core/src/threads.ts"() {
-    "use strict";
-    init_MutableHashSet();
-    init_String();
-    THREADS_HOSTS = fromIterable8(["threads.com", "www.threads.com", "threads.net", "www.threads.net"]);
-    THREADS_PATH = /^\/@([A-Za-z0-9_][A-Za-z0-9._]{0,29})(?:\/(media)|\/post\/([A-Za-z0-9_-]{5,20}))?\/?$/;
-    normalizeThreadsUrl = (value3) => {
-      try {
-        const parsed = new URL(value3);
-        if (!(["http:", "https:"].includes(parsed.protocol) && has7(THREADS_HOSTS, parsed.hostname)) || parsed.username !== void 0 && parsed.username !== null && parsed.username !== "" || parsed.password !== void 0 && parsed.password !== null && parsed.password !== "" || parsed.port !== void 0 && parsed.port !== null && parsed.port !== "") {
-          return null;
-        }
-        const match7 = THREADS_PATH.exec(parsed.pathname);
-        if (!(match7 !== null)) {
-          return null;
-        }
-        const username = toLowerCase(match7[1] ?? "");
-        const shortcode = match7[3];
-        return {
-          kind: shortcode !== void 0 && shortcode !== null && shortcode !== "" ? "post" : "profile",
-          url: `https://www.threads.com/@${username}${shortcode !== void 0 && shortcode !== null && shortcode !== "" ? `/post/${shortcode}` : "/media"}`,
-          username,
-          shortcode,
-          directorySegments: shortcode !== void 0 && shortcode !== null && shortcode !== "" ? ["Threads", username, shortcode] : ["Threads", username]
-        };
-      } catch {
-        return null;
-      }
-    };
-  }
-});
-
 // ../../packages/downloader-core/src/tiktok-photo.ts
-var TIKTOK_HOSTS2, USERNAME, POST_ID2, ROOT4, normalizeTikTokPhotoUrl;
+var TIKTOK_HOSTS2, USERNAME, POST_ID2, ROOT5, normalizeTikTokPhotoUrl;
 var init_tiktok_photo = __esm({
   "../../packages/downloader-core/src/tiktok-photo.ts"() {
     "use strict";
@@ -61358,7 +61742,7 @@ var init_tiktok_photo = __esm({
     TIKTOK_HOSTS2 = fromIterable8(["tiktok.com", "www.tiktok.com", "m.tiktok.com"]);
     USERNAME = /^[\w.-]{1,64}$/;
     POST_ID2 = /^\d{6,32}$/;
-    ROOT4 = "https://www.tiktok.com";
+    ROOT5 = "https://www.tiktok.com";
     normalizeTikTokPhotoUrl = (value3) => {
       try {
         const parsed = new URL(value3);
@@ -61373,7 +61757,7 @@ var init_tiktok_photo = __esm({
         const postId = segments[2] ?? "";
         if (owner === "share") {
           return {
-            url: `${ROOT4}/share/photo/${postId}`,
+            url: `${ROOT5}/share/photo/${postId}`,
             username: "",
             postId,
             directorySegments: ["TikTok", "Photos"]
@@ -61387,7 +61771,7 @@ var init_tiktok_photo = __esm({
           return null;
         }
         return {
-          url: `${ROOT4}/@${username}/photo/${postId}`,
+          url: `${ROOT5}/@${username}/photo/${postId}`,
           username,
           postId,
           directorySegments: ["TikTok", username]
@@ -61396,145 +61780,6 @@ var init_tiktok_photo = __esm({
         return null;
       }
     };
-  }
-});
-
-// ../../packages/downloader-core/src/vk.ts
-var ROOT5, SYSTEM, ITEM, TAB, numericOwner, vkProfileUrl, vkCategoryUrlDataFirst, vkCategoryUrl, normalizeVkUrl, normalizeVkGalleryUrl;
-var init_vk = __esm({
-  "../../packages/downloader-core/src/vk.ts"() {
-    "use strict";
-    init_Function();
-    init_String();
-    ROOT5 = "https://vk.com";
-    SYSTEM = /^(?:(?:feed|login|join|reg|settings|friends|groups|communities|messenger|search|news|notifications|bookmarks|fave|apps|music|services|support|help|about|dev|ads|share|explore|catalog|restore|mail|id|club|public|event|terms|privacy|blog|jobs)|(?:wall|albums|photos|videos|clips|audios|audio_playlist|docs|board|app|gifts|games|market|podcasts?|stories|write|im|tag|away)(?:\d+(?:_\d+)*)?|(?:album|photo|video|clip|audio|doc|topic|story|playlist|product|article|page|poll)(?:\d+_\d+)?|.*\.(?:php|txt|ico))$/;
-    ITEM = /^(photo|video|clip)((-?[1-9]\d*)_[1-9]\d*)$/;
-    TAB = /^(photos\/|clips\/@?|video\/@|@)([^/]+)(?:\/(all|videos|clips))?$/;
-    numericOwner = (id) => startsWith("-")(id) ? `club${slice(1)(id)}` : `id${id}`;
-    vkProfileUrl = (owner) => `${ROOT5}/${toLowerCase(owner)}`;
-    vkCategoryUrlDataFirst = (owner, category) => `${ROOT5}/${category === "videos" ? "video/@" : `${category}/`}${toLowerCase(owner)}`;
-    vkCategoryUrl = dual(2, vkCategoryUrlDataFirst);
-    normalizeVkUrl = (value3) => {
-      try {
-        const parsed = new URL(trim(value3));
-        if (!/^https?:$/.test(parsed.protocol) || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || !/^(?:(?:www|m)\.)?(?:vk\.(?:com|ru)|vkvideo\.ru)$/.test(parsed.hostname))
-          return null;
-        const path3 = toLowerCase(replace(/\/$/, "")(slice(1)(parsed.pathname)));
-        const overlay = parsed.searchParams.get("z");
-        const item = ITEM.exec(overlay === null ? path3 : split(overlay, "/")[0] ?? "");
-        if (item !== null) {
-          const kind2 = item[1];
-          const id = item[2];
-          if (kind2 !== "photo" && kind2 !== "video" && kind2 !== "clip" || id === void 0 || item[3] === void 0)
-            return null;
-          const owner2 = numericOwner(item[3]);
-          return { kind: kind2, id, owner: owner2, url: `${ROOT5}/${kind2}${id}`, directorySegments: ["VK", owner2] };
-        }
-        if (overlay !== null || parsed.searchParams.has("w")) return null;
-        const tab = TAB.exec(path3);
-        const list = /^(photos|videos|clips)(-?[1-9]\d*)$/.exec(path3);
-        const videoHost = endsWith("vkvideo.ru")(parsed.hostname);
-        if (videoHost && tab === null && list === null) return null;
-        if (tab?.[1] === "@" && !videoHost) return null;
-        const suffix = tab?.[3];
-        if (suffix !== void 0 && tab?.[1] !== "@" && tab?.[1] !== "video/@") return null;
-        const section = list?.[1] ?? (suffix === "clips" ? suffix : tab?.[1]);
-        const kind = section === void 0 ? "profile" : startsWith("photos")(section) ? "photos" : startsWith("clips")(section) ? "clips" : "videos";
-        const filtered = parsed.searchParams.get("section");
-        if (kind === "videos" && filtered !== null && filtered !== "all" && filtered !== "uploaded") return null;
-        const name = list?.[2] !== void 0 ? numericOwner(list[2]) : tab?.[2] ?? path3;
-        if (!/^[a-z0-9_][a-z0-9._]{0,63}$/.test(name) || SYSTEM.test(name) || /^(?:id|club|public|event)0\d*$/.test(name))
-          return null;
-        const owner = replace(/^(?:public|event)(\d+)$/, "club$1")(name);
-        const url2 = kind === "profile" ? vkProfileUrl(owner) : vkCategoryUrlDataFirst(owner, kind);
-        return { kind, owner, url: url2, directorySegments: ["VK", owner] };
-      } catch {
-        return null;
-      }
-    };
-    normalizeVkGalleryUrl = (value3) => {
-      const target = normalizeVkUrl(value3);
-      return target?.kind === "profile" || target?.kind === "photo" || target?.kind === "photos" ? target : null;
-    };
-  }
-});
-
-// ../../packages/downloader-core/src/vsco.ts
-var VSCO_HOSTS, VSCO_USER, VSCO_GALLERY_PATH, VSCO_MEDIA_PATH, VSCO_VIDEO_PATH, VSCO_RESERVED, normalizeVscoUrl, vscoPostUrlDataFirst, vscoPostUrl;
-var init_vsco = __esm({
-  "../../packages/downloader-core/src/vsco.ts"() {
-    "use strict";
-    init_Function();
-    init_MutableHashSet();
-    init_String();
-    VSCO_HOSTS = fromIterable8(["vsco.co", "www.vsco.co"]);
-    VSCO_USER = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-    VSCO_GALLERY_PATH = /^\/([A-Za-z0-9][A-Za-z0-9._-]*)(?:\/(?:gallery|images))?\/?$/i;
-    VSCO_MEDIA_PATH = /^\/([A-Za-z0-9][A-Za-z0-9._-]*)\/media\/([0-9a-f]+)\/?$/i;
-    VSCO_VIDEO_PATH = /^\/([A-Za-z0-9][A-Za-z0-9._-]*)\/video\/([A-Za-z0-9-]+)\/?$/i;
-    VSCO_RESERVED = fromIterable8([
-      "about",
-      "discover",
-      "feed",
-      "login",
-      "signup",
-      "search",
-      "spaces",
-      "store",
-      "user"
-    ]);
-    normalizeVscoUrl = (value3) => {
-      let parsed;
-      try {
-        parsed = new URL(value3);
-      } catch {
-        return null;
-      }
-      if (!(["http:", "https:"].includes(parsed.protocol) && has7(VSCO_HOSTS, toLowerCase(parsed.hostname)))) {
-        return null;
-      }
-      const media = VSCO_MEDIA_PATH.exec(parsed.pathname);
-      if (media !== null) {
-        const [, username2 = "", id = ""] = media;
-        return {
-          kind: "media",
-          username: username2,
-          url: `https://vsco.co/${username2}/media/${toLowerCase(id)}`,
-          id: toLowerCase(id),
-          directorySegments: ["VSCO", username2, "Gallery"]
-        };
-      }
-      const video = VSCO_VIDEO_PATH.exec(parsed.pathname);
-      if (video !== null) {
-        const [, username2 = "", id = ""] = video;
-        return {
-          kind: "video",
-          username: username2,
-          url: `https://vsco.co/${username2}/video/${id}`,
-          id,
-          directorySegments: ["VSCO", username2, "Gallery"]
-        };
-      }
-      const gallery = VSCO_GALLERY_PATH.exec(parsed.pathname);
-      const username = gallery?.[1];
-      if (!(username !== void 0 && username !== null && username !== "") || has7(VSCO_RESERVED, toLowerCase(username))) {
-        return null;
-      }
-      return {
-        kind: "gallery",
-        username,
-        url: `https://vsco.co/${username}/gallery`,
-        id: "",
-        directorySegments: ["VSCO", username, "Gallery"]
-      };
-    };
-    vscoPostUrlDataFirst = (username, id, video) => {
-      if (!(VSCO_USER.test(username) && (video ? /^[A-Za-z0-9-]+$/ : /^[0-9a-f]+$/i).test(id))) {
-        return null;
-      }
-      return video ? `https://vsco.co/${username}/video/${id}` : `https://vsco.co/${username}/media/${toLowerCase(id)}`;
-    };
-    vscoPostUrl = dual(3, vscoPostUrlDataFirst);
   }
 });
 
@@ -61633,7 +61878,7 @@ var init_GalleryDlExecutor_helpers = __esm({
 });
 
 // ../../packages/downloader-core/src/ProfilePersistence.model.ts
-var Counter2, MappedProfilePlatform, SocialProfileState, SocialMappedItem, SocialProfileCategory, SocialMappedProfile, InstagramItem, InstagramCategory, InstagramInventory, InstagramInventoryJson, SocialInventoryJson;
+var Counter2, MappedProfilePlatform, SocialProfileState, SocialMappedItem, SocialCoverageEnd, SocialCoverage, SocialProfileCategory, SocialMappedProfile, InstagramItem, InstagramCategory, InstagramInventory, InstagramInventoryJson, SocialInventoryJson;
 var init_ProfilePersistence_model = __esm({
   "../../packages/downloader-core/src/ProfilePersistence.model.ts"() {
     "use strict";
@@ -61645,6 +61890,8 @@ var init_ProfilePersistence_model = __esm({
     MappedProfilePlatform = LiteralKit([
       "x",
       "tiktok",
+      "reddit",
+      "pimpbunny",
       "redgifs",
       "facebook",
       "vsco",
@@ -61664,12 +61911,30 @@ var init_ProfilePersistence_model = __esm({
       images: Counter2.pipe(mutableKey2),
       videos: Counter2.pipe(mutableKey2),
       downloaded: Boolean3.pipe(optional2, mutableKey2),
-      publishedAt: Counter2.pipe(optional2, mutableKey2)
+      publishedAt: Counter2.pipe(optional2, mutableKey2),
+      /** Preview image on the site's own image host. */
+      thumbnail: ProfileUrl.pipe(optional2, mutableKey2),
+      /** Video length in seconds. */
+      duration: Finite.check(isGreaterThanOrEqualTo4(0)).pipe(optional2, mutableKey2),
+      /** Who published the media first, when the post is a crosspost or links to another site. */
+      originalAuthor: String6.pipe(optional2, mutableKey2),
+      /** Page of the crossposted original or of the linked media. */
+      externalUrl: ProfileUrl.pipe(optional2, mutableKey2)
+    });
+    SocialCoverageEnd = LiteralKit(["exhausted", "site-limit", "incremental", "interrupted"]);
+    SocialCoverage = Struct({
+      /** Posts read from the listing, with or without media. */
+      scanned: Counter2.pipe(mutableKey2),
+      /** Media that the site or a linked host no longer offers. */
+      unavailable: Counter2.pipe(mutableKey2),
+      end: SocialCoverageEnd.pipe(mutableKey2)
     });
     SocialProfileCategory = Struct({
       state: SocialProfileState.pipe(mutableKey2),
+      resumeUrl: ProfileUrl.pipe(optional2, mutableKey2),
       items: ArraySchema(SocialMappedItem).pipe(mutable2, mutableKey2),
-      error: String6.pipe(optional2, mutableKey2)
+      error: String6.pipe(optional2, mutableKey2),
+      coverage: SocialCoverage.pipe(optional2, mutableKey2)
     });
     SocialMappedProfile = Struct({
       profileUrl: ProfileUrl.pipe(mutableKey2),
@@ -61701,10 +61966,10 @@ var init_ProfilePersistence_model = __esm({
     });
     InstagramInventory = Struct({
       ...InstagramProfileInspection.fields,
-      inspectionId: String6.check(isNonEmpty()).pipe(mutableKey2),
+      inspectionId: String6.check(isNonEmpty2()).pipe(mutableKey2),
       expiresAt: Finite.check(isInt(), isGreaterThan3(0)).pipe(mutableKey2),
       profile: Struct({
-        username: String6.check(isNonEmpty()).pipe(mutableKey2),
+        username: String6.check(isNonEmpty2()).pipe(mutableKey2),
         profileUrl: ProfileUrl.pipe(mutableKey2),
         displayName: String6.pipe(optional2, mutableKey2),
         avatarUrl: ProfileUrl.pipe(optional2, mutableKey2),
@@ -61734,7 +61999,7 @@ var init_schemas4 = __esm({
     init_format_preferences();
     Counter3 = Finite.check(isInt(), isGreaterThanOrEqualTo4(0));
     PositiveInteger = Finite.check(isInt(), isGreaterThan3(0));
-    NonEmpty = String6.check(isNonEmpty());
+    NonEmpty = String6.check(isNonEmpty2());
     ({ cookieSource: _cookieSource, ...publicRuntimeFields } = DownloadRuntimeSettings.fields);
     DownloadRuntimeSettingsSchema = Struct({
       ...publicRuntimeFields,
@@ -62059,7 +62324,7 @@ var init_GalleryDlExecutor_layer = __esm({
                     return;
                   }
                   const value3 = decoded.value;
-                  if (value3 !== null && typeof value3 === "object" && "type" in value3 && (value3.type === "item" || value3.type === "profile"))
+                  if (value3 !== null && typeof value3 === "object" && "type" in value3 && (value3.type === "item" || value3.type === "profile" || value3.type === "coverage"))
                     return;
                   if (value3 !== null && typeof value3 === "object" && "type" in value3 && value3.type === "asset") {
                     const asset = readSocialAsset(value3);
@@ -62467,7 +62732,7 @@ var init_gallery_runtime_args = __esm({
 });
 
 // ../../packages/downloader-core/src/InstagramScan.service.ts
-var asRecord, INSTAGRAM_GALLERY_DL_EXTRACTOR_ARGS, readString, resolveUserRecord, readProfilePicture, resolveSourceId, parseGalleryJsonMessageDataFirst, parseGalleryJsonMessage, inspectionFailureCodeDataFirst, inspectionFailureCode, toCategorySummaryDataFirst, toCategorySummary, buildInstagramCategoryUrlDataFirst, buildInstagramCategoryUrl, galleryItems, json4, runGalleryJson, DataFirst6;
+var asRecord, INSTAGRAM_GALLERY_DL_EXTRACTOR_ARGS, readString, resolveUserRecord, readProfilePicture, resolveSourceId, parseGalleryJsonMessageDataFirst, parseGalleryJsonMessage, inspectionFailureCodeDataFirst, inspectionFailureCode, toCategorySummaryDataFirst, toCategorySummary, buildInstagramCategoryUrlDataFirst, buildInstagramCategoryUrl, galleryItems, json4, runGalleryJson, DataFirst9;
 var init_InstagramScan_service = __esm({
   "../../packages/downloader-core/src/InstagramScan.service.ts"() {
     "use strict";
@@ -62854,7 +63119,7 @@ ${line}`);
       }
       return yield* _await(done4).pipe(ensuring2(cleanup()));
     });
-    DataFirst6 = {
+    DataFirst9 = {
       parseGalleryJsonMessage: parseGalleryJsonMessageDataFirst,
       inspectionFailureCode: inspectionFailureCodeDataFirst,
       toCategorySummary: toCategorySummaryDataFirst,
@@ -63244,11 +63509,11 @@ ${url2}`;
     InstagramProfileInspector = class extends Service()("@vidbee/downloader-core/instagram-profile/InstagramProfileInspector") {
     };
     categoryUrlsFor = (username) => ({
-      posts: DataFirst6.buildInstagramCategoryUrl(username, "posts"),
-      reels: DataFirst6.buildInstagramCategoryUrl(username, "reels"),
-      stories: DataFirst6.buildInstagramCategoryUrl(username, "stories"),
-      highlights: DataFirst6.buildInstagramCategoryUrl(username, "highlights"),
-      tagged: DataFirst6.buildInstagramCategoryUrl(username, "tagged")
+      posts: DataFirst9.buildInstagramCategoryUrl(username, "posts"),
+      reels: DataFirst9.buildInstagramCategoryUrl(username, "reels"),
+      stories: DataFirst9.buildInstagramCategoryUrl(username, "stories"),
+      highlights: DataFirst9.buildInstagramCategoryUrl(username, "highlights"),
+      tagged: DataFirst9.buildInstagramCategoryUrl(username, "tagged")
     });
     missing2 = (failure8) => {
       const cause = failure8.cause;
@@ -63577,7 +63842,7 @@ ${url2}`;
                   sourceCount: 0,
                   assetCount: 0,
                   cursor: result5.cursor ?? previous?.cursor
-                } : DataFirst6.toCategorySummary(category, result5);
+                } : DataFirst9.toCategorySummary(category, result5);
                 next2.incremental = incremental;
                 const items = map5(galleryItems(result5), (item) => ({ ...item, id: `${category}:${item.id}` }));
                 next2.items = orderedMerge(previous?.items ?? [], items, result5.cancelled === true);
@@ -63618,7 +63883,7 @@ ${url2}`;
                     state: "unavailable",
                     sourceCount: previous?.sourceCount ?? 0,
                     assetCount: previous?.assetCount ?? 0,
-                    errorCode: DataFirst6.inspectionFailureCode(
+                    errorCode: DataFirst9.inspectionFailureCode(
                       message,
                       /ENOENT|not found/i.test(message)
                     )
@@ -64606,9 +64871,9 @@ var init_yt_dlp_args2 = __esm({
     normalizeBrowserCookiesSettingForYtDlp2 = (value3) => sync6(normalizeBrowserCookiesSettingForYtDlp(value3));
     validateDownloadTimeRange2 = (start, end3) => sync6(fromResult2(validateDownloadTimeRange({ startTime: start, endTime: end3 })));
     assertDownloadSourceUrl2 = (value3) => sync6(fromResult2(assertDownloadSourceUrl(value3)));
-    resolveSubtitleDownloadSkipReason2 = (options, settings) => DataFirst3.resolveSubtitleDownloadSkipReason(options, settings, normalizeBrowserCookiesSettingForYtDlp2(settings.browserForCookies));
-    resolvePathWithHome2 = (raw2) => sync6(map8(Path, (path3) => DataFirst3.resolvePathWithHome(raw2, os4.homedir(), path3)));
-    resolveFfmpegLocationFromPath2 = (file3) => sync6(map8(Path, (path3) => DataFirst3.resolveFfmpegLocationFromPath(file3, path3)));
+    resolveSubtitleDownloadSkipReason2 = (options, settings) => DataFirst6.resolveSubtitleDownloadSkipReason(options, settings, normalizeBrowserCookiesSettingForYtDlp2(settings.browserForCookies));
+    resolvePathWithHome2 = (raw2) => sync6(map8(Path, (path3) => DataFirst6.resolvePathWithHome(raw2, os4.homedir(), path3)));
+    resolveFfmpegLocationFromPath2 = (file3) => sync6(map8(Path, (path3) => DataFirst6.resolveFfmpegLocationFromPath(file3, path3)));
     buildDownloadArgs2 = (...args2) => sync6(buildDownloadArgs(...args2));
     buildVideoInfoArgs2 = (...args2) => sync6(buildVideoInfoArgs(...args2));
     buildPlaylistInfoArgs2 = (...args2) => sync6(buildPlaylistInfoArgs(...args2));
@@ -64627,7 +64892,7 @@ var init_yt_dlp_args2 = __esm({
       return error62 instanceof RetryRejection ? error62.original : error62;
     };
     retryTransientYtDlpNetworkError2 = (run4, sleep3 = (ms) => new Promise((resolve4) => setTimeout(resolve4, ms))) => runLegacyPromise(argumentsRuntime, retryTransientYtDlpNetworkError(() => tryPromise2({ try: run4, catch: (error62) => new RetryRejection(error62) })).pipe(provideService2(DownloadTiming, { turn: () => void_3, sleep: (milliseconds) => tryPromise2({ try: () => sleep3(milliseconds), catch: (error62) => new RetryRejection(error62) }).pipe(orDie2) })), retryError);
-    sanitizeFilenameTemplate2 = (template2, fallbackTemplate) => fallbackTemplate === void 0 ? sanitizeFilenameTemplate(template2) : DataFirst3.sanitizeFilenameTemplateWithFallback(template2, fallbackTemplate);
+    sanitizeFilenameTemplate2 = (template2, fallbackTemplate) => fallbackTemplate === void 0 ? sanitizeFilenameTemplate(template2) : DataFirst6.sanitizeFilenameTemplateWithFallback(template2, fallbackTemplate);
   }
 });
 
@@ -64738,6 +65003,7 @@ var init_yt_dlp_executor = __esm({
           extraArgs: options.extraArgs,
           buildArgs: options.buildArgs,
           prepareSettings: options.prepareSettings,
+          prepareVideoInfo: options.prepareVideoInfo,
           offerMembers: options.offerMembers,
           preparePublication: options.preparePublication,
           killGraceMs: options.killGraceMs ?? DEFAULT_KILL_GRACE_MS2,
@@ -64751,6 +65017,10 @@ var init_yt_dlp_executor = __esm({
           parseDate: Date.parse,
           killGraceMs: this.opts.killGraceMs,
           platform: process.platform,
+          prepareVideoInfo: options.prepareVideoInfo ? (url2, signal) => tryPromise2({
+            try: () => options.prepareVideoInfo(url2, signal),
+            catch: (cause) => new HostFailure2({ operation: "prepareVideoInfo", cause, legacyMessage: cause instanceof Error && cause.message.startsWith("PimpBunny") ? cause.message : "PimpBunny video preparation failed. Check the dedicated browser." })
+          }) : void 0,
           prepareSettings: this.opts.prepareSettings ? (input2) => {
             const pending = this.opts.prepareSettings(input2);
             return tryPromise2({ try: () => pending, catch: (cause) => new HostFailure2({ operation: "prepareSettings", cause, legacyMessage: cause instanceof Error ? cause.message : String(cause) }) });
