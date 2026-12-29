@@ -14,12 +14,22 @@ import { makePartyHost } from '../../src/main/lib/parties/PartyHost.entry.js'
 
 /** The posts of a library that the host opens itself. */
 const library = vi.hoisted(() => ({ rows: [] }))
-vi.mock('../../src/main/lib/parties/PartyDownloadCandidates.js', () => ({
+vi.mock('../../src/main/lib/parties/PartyDownloadCandidates.js', async (original) => ({
+  ...(await original()),
   candidates: ({ rows = library.rows }, scope) =>
     Effect.succeed(
       rows.filter((row) => !scope.accountIds.length || scope.accountIds.includes(row.accountId))
     ),
-  currentCandidate: ({ stale = [] }, row) => Effect.succeed(!stale.includes(row.key))
+  postCandidates: ({ rows }, { mappedId, partyId }) =>
+    Effect.succeed(rows.filter((row) => row.mappedId === mappedId && row.partyId === partyId)),
+  checkCandidate: ({ stale = [], restored = [] }, row) =>
+    Effect.succeed(
+      restored.includes(row.key)
+        ? { state: 'present' }
+        : stale.includes(row.key)
+          ? { state: 'review', reason: 'files' }
+          : { state: 'current', row }
+    )
 }))
 
 const all = { partyIds: [], accountIds: [], listings: [], policy: 'all', media: 'all' }
@@ -58,7 +68,7 @@ const fixture = Effect.fnUntraced(function* (rows) {
   const errors = {}
   const port = {
     prepare: (_, item) =>
-      Effect.succeed({ state: item.key === 'busy' ? 'duplicate' : 'eligible', target }),
+      Effect.succeed({ state: item.key === 'busy' ? 'duplicate' : 'eligible', target, files: 1 }),
     admit: (_, item, destination, task, retry) =>
       Effect.sync(() => {
         calls.push({ key: item.key, destination, task, retry })
@@ -100,7 +110,7 @@ it.effect(
       unavailable: 1,
       knownBytes: 7,
       unknownSizes: 1,
-      destinations: [{ path: target.path, free: 100 }]
+      destinations: [{ path: target.path, free: 100, downloads: 2 }]
     })
     expect(yield* api.list(app, {})).toEqual([])
     expect(yield* Effect.isFailure(api.start(app, first, 2))).toBe(true)
@@ -231,9 +241,11 @@ it.effect(
     }
     const first = yield* Effect.forkChild(preview())
     yield* Deferred.await(waiting)
-    expect((yield* preview()).destinations).toEqual([{ path: '/run-2', free: 100 }])
+    expect((yield* preview()).destinations).toEqual([{ path: '/run-2', free: 100, downloads: 2 }])
     yield* Deferred.succeed(files, undefined)
-    expect((yield* Fiber.join(first)).destinations).toEqual([{ path: '/run-1', free: 100 }])
+    expect((yield* Fiber.join(first)).destinations).toEqual([
+      { path: '/run-1', free: 100, downloads: 2 }
+    ])
   })
 )
 
@@ -360,7 +372,7 @@ it.effect(
     yield* api.control(app, { id, action: 'resume' })
     yield* api.step(app)
     expect(yield* api.list(app, {})).toMatchObject([
-      { phase: 'complete', failed: 1, skipped: 1, completed: 1 }
+      { phase: 'complete', failed: 1, review: 1, skipped: 0, completed: 1 }
     ])
     yield* api.control(app, { id, action: 'retry' })
     statuses.a0 = 'completed'
@@ -372,7 +384,7 @@ it.effect(
       destination: target
     })
     expect(yield* api.list(app, {})).toMatchObject([
-      { phase: 'complete', failed: 0, skipped: 1, completed: 2 }
+      { phase: 'complete', failed: 0, review: 1, completed: 2 }
     ])
   })
 )
@@ -381,13 +393,13 @@ it.effect(
   'reports each download that the queue took, and none that did not start',
   Effect.fnUntraced(function* () {
     const { app, api, port, statuses, start } = yield* fixture([
-      row('one'),
+      row('one', 'a', { profile: 'one' }),
       row('late', 'b'),
       row('gone', 'c'),
       row('held', 'd')
     ])
     const started = []
-    port.started = ({ key }) => Effect.sync(() => started.push(key))
+    port.started = ({ profile }) => Effect.sync(() => started.push(profile))
     app.stale = ['late']
     statuses.gone = 'failed'
     statuses.held = 'completed'
@@ -690,6 +702,31 @@ it.effect(
     expect(yield* f.api.list(f.app, { id: first.id })).toMatchObject([
       { phase: 'running', completed: 3, skipped: 0, active: 1 }
     ])
+  })
+)
+
+it.effect(
+  'resumes the existing held task when the saved source changed while it waited',
+  Effect.fnUntraced(function* () {
+    const f = yield* fixture(group('a', 1))
+    const { id } = yield* f.start()
+    yield* f.api.step(f.app)
+    const [{ task, key }] = f.calls
+    f.statuses[task] = 'repeated'
+    yield* f.api.step(f.app)
+    f.app.stale.push(key)
+    const resumed = []
+    f.port.continueExisting = (held) =>
+      Effect.sync(() => {
+        resumed.push(held)
+        f.statuses[held] = 'queued'
+        return 'queued'
+      })
+    yield* f.api.control(f.app, { id, action: 'resume' })
+    yield* f.api.step(f.app)
+    expect(resumed).toEqual([task])
+    expect(f.calls).toHaveLength(1)
+    expect(yield* f.api.list(f.app, { id })).toMatchObject([{ active: 1, review: 0 }])
   })
 )
 

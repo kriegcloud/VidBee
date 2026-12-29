@@ -1,5 +1,5 @@
 import * as A from "effect/Array";
-import { downloadSchema } from "./PartyDownloadSchema.js";
+import { downloadPlanSchema, downloadSchema } from "./PartyDownloadSchema.js";
 import { graphSchema } from "./PartyGraph.js";
 /**
  * The latest schema supported by the separate parties.db store. Newer stores must be preserved without modification.
@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 23;
+export const schemaVersion = 24;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -1207,6 +1207,21 @@ export const twentyThirdSchema: ReadonlyArray<string> = [
 ];
 
 /**
+ * Record owners, approvals, exceptions and file checks of download batches.
+ *
+ * **Example** (Check the download plan migration version)
+ *
+ * ```ts
+ * import { twentyFourthSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentyFourthSchema.at(-1) === "PRAGMA user_version=24"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentyFourthSchema: ReadonlyArray<string> = [...downloadPlanSchema, "PRAGMA user_version=24"];
+
+/**
  * List the statements needed to upgrade an existing library or seed a fresh one.
  * Face preview builds used versions 15–17 for a different sequence of tables.
  *
@@ -1250,4 +1265,5 @@ export const migrationStatements = ({
   ...(current < 21 ? twentyFirstSchema : []),
   ...(current < 22 ? twentySecondSchema : []),
   ...(current < 23 ? twentyThirdSchema : []),
+  ...(current < 24 ? twentyFourthSchema : []),
 ];

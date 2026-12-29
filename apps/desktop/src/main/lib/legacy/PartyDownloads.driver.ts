@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { access, readdir, readFile, stat, statfs } from 'node:fs/promises'
-import { dirname, isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join, parse } from 'node:path'
 import { fanslyAdapter } from '@vidbee/browser-capture/fansly-profile'
 import { onlyFansAdapter } from '@vidbee/browser-capture/onlyfans-profile'
 import { resolveDownloadTaskKind, shouldUseGalleryDl } from '@vidbee/downloader-core'
@@ -32,7 +32,16 @@ import { scopedLoggers } from '../../utils/logger'
 import { toSharedSettings } from '../command-utils'
 import { buildDownloadTaskInput } from '../DownloadsControl.driver'
 import type { DownloadSource } from '../parties/PartyDownloadBatches'
-import type { Candidate, Outcome, Target } from '../parties/PartyDownloadPort'
+import { repeatsFiles } from '../parties/PartyDownloadCandidates'
+import type {
+  Admission,
+  Approval,
+  Candidate,
+  Hold,
+  Outcome,
+  Receipt,
+  Target
+} from '../parties/PartyDownloadPort'
 import { withLost } from '../parties/PartyEvidence'
 import type { PartyServices } from '../parties/PartyServices'
 import { failureDetail } from '../parties/PartyStore'
@@ -461,6 +470,32 @@ const status = (id: string): Outcome => {
 }
 const cause = (id: string) =>
   failureCause(peekDesktopTaskQueueRef()?.get(id)?.lastError?.rawMessage)
+/** The number of files that the downloader reported. A video task saves one file. */
+const fileCount = ({ kind, output }: Readonly<Task>) =>
+  output?.fileCount ?? (kind === 'video' || kind === 'audio' ? 1 : null)
+const receiptOf = (id: string): Receipt | null | undefined => {
+  const queue = isDesktopTaskQueueReady() ? peekDesktopTaskQueueRef() : null
+  if (!queue) {
+    return
+  }
+  const task = queue.get(id)
+  const output = task?.output
+  if (task?.status !== 'completed' || !output) {
+    return null
+  }
+  // The manifest of a collection says nothing about its files.
+  const primary =
+    output.filePath === output.collectionSummary?.manifestPath ? undefined : output.filePath
+  return {
+    created: task.createdAt,
+    completed: task.enteredStatusAt,
+    primary: primary || undefined,
+    paths: output.memberPaths ?? [],
+    count: fileCount(task)
+  }
+}
+/** Why nothing can start. A held post needs a new preview. */
+const refuse = (held: Hold) => ({ held }) as const
 const invalid = () => PartyFailure.make({ code: 'unavailable' })
 const io = <A>(run: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: invalid })
@@ -512,7 +547,7 @@ export function makePartyDownloads(root: string): DownloadSource {
       row.kind === 'unavailable' ||
       row.kind === 'unknown'
     ) {
-      return
+      return refuse(!profile || profile.site !== row.site ? 'source' : 'files')
     }
     const settings = preview?.settings ?? settingsManager.getAll()
     const configured = settings.downloadPath?.trim()
@@ -530,6 +565,8 @@ export function makePartyDownloads(root: string): DownloadSource {
       catch: invalid
     })
     let requests: readonly Request[]
+    // One transfer saves at most this many files.
+    let files: number | null
     if (row.receipt === null) {
       const browser = row.site === 'onlyfans' || row.site === 'fansly'
       const family = browser || row.site === 'instagram' ? row.site : 'social'
@@ -539,14 +576,14 @@ export function makePartyDownloads(root: string): DownloadSource {
       const key = sourceKey(profile.url, row.listing, row.post)
       let matches = lookup(index, key)
       if (!matches?.length || matches.length > 1024) {
-        return
+        return refuse('source')
       }
       if (!preview) {
         for (const source of matches) {
           if ((yield* io(() => version(source.file))) !== source.version) {
             matches = lookup(yield* load(family, undefined), key)
             if (!matches?.length || matches.length > 1024) {
-              return
+              return refuse('source')
             }
             break
           }
@@ -566,12 +603,17 @@ export function makePartyDownloads(root: string): DownloadSource {
           H.add(held, member)
         }
       }
+      if (row.member !== undefined && H.has(held, row.member)) {
+        return { settled: 'present' } as const
+      }
       requests = matches
         .filter((source) => row.kind !== 'new' || !source.downloaded)
         .map((source) => source.build(id, base, settings))
         .filter((request) => !H.has(held, String(request.input.options?.onlyFansMediaId)))
+      const asked = requests[0]?.input.options?.expectedAssetCount
+      files = browser ? 1 : (typeof asked === 'number' ? asked : row.expected) || null
       if (!requests.length) {
-        return { duplicate: true } as const
+        return { settled: 'duplicate' } as const
       }
     } else {
       const saved = queue.get(row.receipt)
@@ -583,7 +625,7 @@ export function makePartyDownloads(root: string): DownloadSource {
         saved.kind === 'subtitles' ||
         saved.input.options?.socialInspect
       ) {
-        return
+        return refuse(saved ? 'files' : 'source')
       }
       const paths = yield* services.evidence.reconciliationPaths(
         saved.id,
@@ -598,11 +640,14 @@ export function makePartyDownloads(root: string): DownloadSource {
         previewSavedDownload(saved, withLost({ lost, named: paths }), signal)
       )
       if (check === 'queued' || check === 'replaced') {
-        return { duplicate: true } as const
+        return { settled: 'duplicate' } as const
       }
       if (check === 'unavailable' || queue.get(saved.id)?.updatedAt !== saved.updatedAt) {
-        return
+        return refuse('files')
       }
+      const asked = saved.input.options?.expectedAssetCount
+      const reported = Math.max(fileCount(saved) ?? 0, typeof asked === 'number' ? asked : 0)
+      files = reported || null
       requests = [
         {
           priority: saved.priority,
@@ -651,7 +696,7 @@ export function makePartyDownloads(root: string): DownloadSource {
     })
     const first = routed[0]
     if (!first || routed.some((next) => next?.path !== first.path)) {
-      return
+      return refuse('destination')
     }
     const { path, followed } = first
     const seen = H.empty<string>()
@@ -673,7 +718,7 @@ export function makePartyDownloads(root: string): DownloadSource {
         !duplicate(queue, input, row, id)
     )
     if (!pending.length) {
-      return { duplicate: true } as const
+      return { settled: 'duplicate' } as const
     }
     // The usual subfolders are created on demand below a party folder or the general folder.
     const home = [folders[partyKey(row.partyId)], party].find(
@@ -683,7 +728,7 @@ export function makePartyDownloads(root: string): DownloadSource {
     const anchor = custom
       ? path
       : (home ?? (automatic ? configured || app.getPath('downloads') : path))
-    return { duplicate: false, requests: pending, path, anchor, followed } as const
+    return { requests: pending, path, anchor, followed, files } as const
   })
   const prepare = Effect.fnUntraced(function* (
     services: PartyServices,
@@ -691,10 +736,10 @@ export function makePartyDownloads(root: string): DownloadSource {
     reading: Reading
   ) {
     const next = yield* plan(services, row, '', reading)
-    if (!next) {
+    if ('held' in next) {
       return unavailable
     }
-    if (next.duplicate) {
+    if (next.settled) {
       return { ...unavailable, state: 'duplicate' } as const
     }
     let target = lookup(reading.volumes, next.path)
@@ -704,17 +749,48 @@ export function makePartyDownloads(root: string): DownloadSource {
     }
     if (row.receipt === null && (row.site === 'onlyfans' || row.site === 'fansly')) {
       const members = next.requests.map((request) => mediaId(request.input))
-      return { state: 'eligible', target, members } as const
+      return { state: 'eligible', target, members, files: next.files } as const
     }
-    return { state: 'eligible', target } as const
+    return { state: 'eligible', target, files: next.files } as const
+  })
+  const isFormer = (row: Candidate, target: Target) =>
+    formerFolders(routes(root), row.partyId).some((folder) => isInside(folder, target.path))
+  const blocked = Effect.fnUntraced(
+    function* (row: Candidate, target: Target) {
+      // The party left this folder, so its drive no longer matters.
+      if (isFormer(row, target)) {
+        return
+      }
+      const current = yield* Effect.option(io(() => storage(target.path, parse(target.path).root)))
+      if (O.isNone(current) || current.value.volume !== target.volume) {
+        return 'storage' as const
+      }
+      return (current.value.free ?? 0) < Math.max(row.bytes ?? 0, 1)
+        ? ('space' as const)
+        : undefined
+    },
+    Effect.orElseSucceed(() => 'storage' as const)
+  )
+  const continueExisting = Effect.fnUntraced(function* (id: string) {
+    const queue = peekDesktopTaskQueueRef()
+    const task = queue && isDesktopTaskQueueReady() ? queue.get(id) : undefined
+    if (!(queue && task)) {
+      return
+    }
+    if (isHeld(task)) {
+      yield* io(() => queue.resume(id))
+      return status(id)
+    }
+    return outcome(task) === 'queued' ? ('queued' as const) : undefined
   })
   const admit = Effect.fnUntraced(function* (
     services: PartyServices,
     row: Candidate,
     target: Target,
     id: string,
-    retry: boolean
-  ) {
+    retry: boolean,
+    approval: Approval
+  ): Effect.fn.Return<Admission, PartyFailure> {
     const queue = peekDesktopTaskQueueRef()
     if (!(queue && isDesktopTaskQueueReady())) {
       return yield* Effect.fail(invalid())
@@ -733,17 +809,17 @@ export function makePartyDownloads(root: string): DownloadSource {
       return status(id)
     }
     const next = yield* plan(services, row, id)
-    if (!next || next.duplicate) {
-      return 'skipped' as const
+    if ('held' in next) {
+      return (yield* blocked(row, target)) ?? next.held
     }
-    // The party can change its folder after the preview, and the account can get its own. The rest of
-    // the batch follows, as waiting downloads do. Any other change needs a new preview.
+    if (next.settled) {
+      return next.settled
+    }
+    // Only pre-migration batches followed party folder changes. New plans require another preview.
     const moved =
-      next.path !== target.path &&
-      (next.followed ||
-        formerFolders(routes(root), row.partyId).some((folder) => isInside(folder, target.path)))
+      !approval.fixed && next.path !== target.path && (next.followed || isFormer(row, target))
     if (next.path !== target.path && !moved) {
-      return 'storage' as const
+      return (yield* blocked(row, target)) ?? 'destination'
     }
     const current = yield* Effect.option(io(() => storage(next.path, next.anchor)))
     if (O.isNone(current) || !(moved || current.value.volume === target.volume)) {
@@ -752,7 +828,14 @@ export function makePartyDownloads(root: string): DownloadSource {
     if ((current.value.free ?? 0) < Math.max(row.bytes ?? 0, 1)) {
       return 'space' as const
     }
-    const handOff = async (): Promise<Outcome> => {
+    // Never fetch more than the preview showed, and no gallery again that nobody approved.
+    if (
+      (approval.files !== null && (next.files === null || next.files > approval.files)) ||
+      (!approval.gallery && repeatsFiles({ ...row, files: next.files }))
+    ) {
+      return 'wider'
+    }
+    const handOff = async (): Promise<Outcome | 'duplicate' | 'files'> => {
       const group = next.requests[0].groupKey
       if (
         group &&
@@ -763,7 +846,7 @@ export function makePartyDownloads(root: string): DownloadSource {
       if (row.receipt) {
         const receipt = queue.get(row.receipt)
         if (receipt?.status !== 'completed' || receipt.enteredStatusAt !== row.saved) {
-          return 'skipped'
+          return 'files'
         }
       }
       // One durable claim always corresponds to one queue task, including browser galleries.
@@ -782,20 +865,21 @@ export function makePartyDownloads(root: string): DownloadSource {
         return status(id)
       }
       if (duplicate(queue, request.input, row, id)) {
-        return 'skipped'
+        return 'duplicate'
       }
       const added = await queue.add({ ...request, id })
-      return added.id === id ? 'queued' : 'skipped'
+      return added.id === id ? 'queued' : 'duplicate'
     }
-    return yield* Effect.promise(() =>
-      handOff().catch((error: unknown): Outcome => {
+    const result = yield* Effect.promise(() =>
+      handOff().catch((error: unknown) => {
         scopedLoggers.download.warn('The queue refused a task of a party download:', {
           task: id,
           code: failureDetail(error).code
         })
-        return 'failed'
+        return 'failed' as const
       })
     )
+    return moved && result === 'queued' ? current.value : result
   })
   const begin = (): DownloadSource['prepare'] => {
     const reading: Reading = {
@@ -812,6 +896,9 @@ export function makePartyDownloads(root: string): DownloadSource {
     cause,
     startOver: startOverFailedGroups,
     prepare: (services, row) => begin()(services, row),
-    admit
+    admit,
+    continueExisting,
+    blocked,
+    receipt: receiptOf
   }
 }

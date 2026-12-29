@@ -71,7 +71,7 @@ const scanReloadMs = 2000
 
 const sameStatus = S.toEquivalence(StatusSchema)
 
-export const usePartyStatus = () => {
+export const usePartyStatus = (partyId?: string) => {
   const [status, setStatus] = useState<Status>()
   // Below zero the revision is unknown and queries wait, or each one would run twice.
   const [revision, setRevision] = useState(-1)
@@ -129,7 +129,7 @@ export const usePartyStatus = () => {
           pending = true
           lastStart = performance.now()
           void partyClient()
-            .then((api) => api['Parties.Status']({}))
+            .then((api) => api['Parties.Status'](partyId ? { partyId } : {}))
             .then(
               (next) => {
                 if (active) {
@@ -160,7 +160,7 @@ export const usePartyStatus = () => {
       reload.current = undefined
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [acceptRevision, acceptStatus])
+  }, [acceptRevision, acceptStatus, partyId])
 
   return { status, revision, error, acceptRevision, acceptStatus }
 }
@@ -199,7 +199,7 @@ const readKept = <A>(kept: PartyAnswers<A> | undefined, scope: string): A | unde
 
 export function usePartyQuery<A>(
   scope: string,
-  revision: number,
+  revision: number | string,
   load: (active: () => boolean) => Promise<A>,
   enabled = true,
   kept?: PartyAnswers<A>
@@ -215,7 +215,7 @@ export function usePartyQuery<A>(
   const [attempt, setAttempt] = useState(0)
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
   const requestId = JSON.stringify([scope, revision, attempt])
-  const known = revision >= 0
+  const known = typeof revision === 'string' || revision >= 0
   useEffect(() => {
     if (!(enabled && known)) {
       return

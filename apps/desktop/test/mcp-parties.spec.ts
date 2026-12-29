@@ -458,6 +458,42 @@ describe('Party MCP parity', () => {
     expect(mocks.operations.StartDownloads).not.toHaveBeenCalled()
   })
 
+  it('preserves targeted review, gallery consent and shared folder choices across agent calls', async () => {
+    const review = { ...downloadScope, review: { batchId: 'joint', taskIds: ['held'] } }
+    await invoke('preview_party_downloads', review)
+    expect(mocks.operations.PreviewDownloads).toHaveBeenCalledExactlyOnceWith(
+      review,
+      MCP_PARTY_CLIENT
+    )
+    const approval = {
+      token: 'preview',
+      galleries: ['repair'],
+      folders: [{ conflictId: 'pair', path: '/media/Archive' }]
+    }
+    await invoke('start_party_downloads', approval)
+    expect(mocks.operations.StartDownloads).toHaveBeenCalledExactlyOnceWith(
+      approval,
+      MCP_PARTY_CLIENT
+    )
+    const page = { id: 'joint', partyId: 'p', itemsOffset: 20, itemState: 'review' }
+    await invoke('list_party_download_batches', page)
+    expect(mocks.operations.DownloadBatches).toHaveBeenCalledExactlyOnceWith(page, MCP_PARTY_CLIENT)
+    const control = { id: 'joint', partyId: 'p', action: 'pause' }
+    await invoke('control_party_downloads', control)
+    expect(mocks.operations.ControlDownloads).toHaveBeenCalledExactlyOnceWith(
+      control,
+      MCP_PARTY_CLIENT
+    )
+    for (const invalid of [
+      { galleries: true },
+      { folders: ['/other'] },
+      { review: review.review }
+    ]) {
+      await expect(invoke('start_party_downloads', { token: 'new', ...invalid })).rejects.toThrow()
+    }
+    expect(mocks.operations.StartDownloads).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps health reads and scans separate from recovery', async () => {
     await invoke('get_party_health', {})
     for (const action of ['start', 'pause', 'resume']) {
@@ -1251,6 +1287,12 @@ describe('Party MCP parity', () => {
       expect(schema).toContain('candidate.evidenceId from the same row')
       expect(schema).toContain('candidate.runId from the same row')
     }
+    const startSchema = JSON.stringify(toolNamed('start_party_downloads').definition.inputSchema)
+    expect(startSchema).toContain('id from galleries of the preview')
+    expect(startSchema).toContain('id from conflicts of the preview')
+    expect(JSON.stringify(toolNamed('preview_party_downloads').definition.inputSchema)).toContain(
+      'items[].taskId of list_party_download_batches'
+    )
     expect(field('control_map_queue', 'runId').description).toMatch(/get_map_queue/)
     expect(field('list_party_sources', 'state').description).toMatch(/Default uncertain/)
     expect(field('judge_party_appearance', 'expectedVersion').description).toMatch(
