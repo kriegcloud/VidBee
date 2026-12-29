@@ -1474,8 +1474,13 @@ const shiftVideoFollowUpSite = shiftSite([
   [mainSite, 821, 1438, 33],
   [mainSite, 1439, 99_999, 37],
 ]);
+// The profile-check replacement prompt added its handler and dialog without changing the calls.
+const shiftCheckReplacementSite = shiftSite([
+  [mappingDialogSite, 504, 1214, 3],
+  [mappingDialogSite, 1215, 99_999, 4],
+]);
 const shiftLatestSite = (site: CensusAnchor) =>
-  shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site)));
+  shiftCheckReplacementSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site))));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,

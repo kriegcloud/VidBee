@@ -37,6 +37,7 @@
       "apps/desktop/src/main/lib/parties/PartyChosenPath.ts",
       "apps/desktop/src/main/lib/parties/PartyMaintenanceLog.ts",
       "apps/desktop/src/main/lib/parties/MappingEnds.ts",
+      "apps/desktop/src/main/lib/parties/PartyMapHistory.ts",
       "apps/desktop/src/main/lib/parties/PartyMapQueue.ts",
       "apps/desktop/src/main/lib/parties/PartyMapQueue.model.ts",
       "apps/desktop/src/main/lib/parties/PartyRecovery.ts",
