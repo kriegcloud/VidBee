@@ -418,17 +418,21 @@ async function verifyIndexedFiles(owned, fixture) {
 const headingCounts = (u, count) =>
   u.expectText('.party-heading', fill(p[count === 1 ? 'inLibrary_one' : 'inLibrary_other'], { count }))
 
-async function refresh(u) {
+async function refresh(u, { pointer = false } = {}) {
   await u.cdp.send('Page.bringToFront')
-  // Refresh can be below thumbnails that are still loading. Exercise the keyboard path.
-  const refreshButton = u.node('.party-index', 'button:enabled', p.refresh)
-  await until('focus on Refresh', () => u.view(`(() => {
-    const button = ${refreshButton}
-    if (!button) return false
-    button.focus()
-    return button === document.activeElement
-  })()`))
-  await u.key('Enter', 13)
+  if (pointer) {
+    await u.click(p.refresh, { scope: '.party-index', selector: 'button:enabled' })
+  } else {
+    // Refresh can be below thumbnails that are still loading. Exercise the keyboard path.
+    const refreshButton = u.node('.party-index', 'button:enabled', p.refresh)
+    await until('focus on Refresh', () => u.view(`(() => {
+      const button = ${refreshButton}
+      if (!button) return false
+      button.focus()
+      return button === document.activeElement
+    })()`))
+    await u.key('Enter', 13)
+  }
   await until('refresh and verification idle', async () => {
     const result = await u.text('.party-index')
     return result.includes(p.updated.split('{{')[0]) && !/awaiting verification/i.test(result) &&
@@ -823,10 +827,29 @@ async function indexJourney(u, run, observer, owned, fixture) {
   const directory = () => u.click(p.title, { scope: '.party-breadcrumb' })
   const openGroup = () => u.click('Northline', { selector: '.party-entry strong', prefix: true })
   await directory()
+  // A short pane makes even these three entries scroll. Offscreen account labels
+  // must stay in the directory or centering a row can scroll the title bar too.
+  const size = await u.view('({ width: innerWidth, height: innerHeight })')
+  try {
+    await u.cdp.resize(1280, 300)
+    await until('a scrollable directory', () => u.evaluate(() =>
+      innerHeight === 300 && document.querySelectorAll('.party-directory:not([inert]) .party-entry').length >= 3))
+    const position = await u.evaluate(() => {
+      const pane = document.querySelector('.party-page').parentElement
+      const shell = pane.parentElement
+      document.querySelector('.party-directory > li:last-child .party-entry').scrollIntoView({ block: 'center' })
+      return { directory: pane.scrollTop, shell: shell.scrollTop, overflow: shell.scrollHeight - shell.clientHeight }
+    })
+    assert(position.directory > 0, 'The directory did not scroll')
+    assert.equal(position.shell, 0, 'Centering a party moved the title bar')
+    assert.equal(position.overflow, 0, 'Directory rows escaped the scroll pane')
+  } finally {
+    await u.cdp.resize(size.width, size.height)
+  }
   await openGroup()
   await nameHeading(u, 'Northline')
   await u.expectText('.party-heading', fill(p.accountCount_other, { count: 0 }))
-  await refresh(u)
+  await refresh(u, { pointer: true })
   await link(u, { saved: fill(a.selectProfile, { site: 'X', account: 'northline' }) })
   await link(u, { paste: accounts.instagram })
   await headingCounts(u, 3)

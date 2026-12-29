@@ -401,6 +401,9 @@ div:has(> .party-page) {
   text-align: end;
 }
 .party-entry-count {
+  /* Keep the hidden account label inside its row. Otherwise centering a result
+     can also scroll the title bar above the directory. */
+  position: relative;
   color: var(--party-ink);
 }
 .party-entry-count > :last-child,
