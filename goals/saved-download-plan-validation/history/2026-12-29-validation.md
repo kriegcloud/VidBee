@@ -27,6 +27,8 @@ The second run also opened View account and Add subscription. Both showed Aliceâ
 
 The combined workspace suite exposed a duplicate React key when the party detail and mapper were siblings. Distinct keys restored all 110 workspace tests. The download contract census then needed the new source locations of existing calls. Both census tests passed after updating those locations. The census change in `914eefabf` affects tests only.
 
+The bootstrap suite also caught a new settings lookup on ordinary downloads with no saved routes. After the early return was restored in `5f11e978e323b2edf80a69cf7441a4328f041140`, the rebuilt archive `32818291e1ea8cd6c7dc17541a0453c18860b60c0a8267176db3a0c2bb133d04` passed all eight journeys. The instrumented shared run also passed again, including both folder displays, arrow navigation, recovery feedback and 57 frames without any dialog movement or missing results.
+
 ## Source checks
 
 The implementation gate on `246b4fbba` passed the source check, 1,373 Parties tests and 4,416 transport tests before interruption. No final receipt was produced for that run. The optional CodeRabbit review was cancelled.
