@@ -29,6 +29,8 @@ The combined workspace suite exposed a duplicate React key when the party detail
 
 The bootstrap suite also caught a new settings lookup on ordinary downloads with no saved routes. After the early return was restored in `5f11e978e323b2edf80a69cf7441a4328f041140`, the rebuilt archive `32818291e1ea8cd6c7dc17541a0453c18860b60c0a8267176db3a0c2bb133d04` passed all eight journeys. The instrumented shared run also passed again, including both folder displays, arrow navigation, recovery feedback and 57 frames without any dialog movement or missing results.
 
+The next build included [reused profile files](https://github.com/kriegcloud/VidBee/pull/144) and consistent German recovery prompts. On `6cb62f0de20bea077fb19d8a4e198296d5f39583`, archive `56f35af90cd6fbd8677d61d2f38a389842d1fc279ec1813d53083dd9b22bc4cd` passed all eight journeys and the additional shared-folder run. The graph remained mounted for all 60 sampled frames while the download finished.
+
 ## Source checks
 
 The implementation gate on `246b4fbba` passed the source check, 1,373 Parties tests and 4,416 transport tests before interruption. No final receipt was produced for that run. The optional CodeRabbit review was cancelled.
