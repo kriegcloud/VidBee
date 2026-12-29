@@ -366,6 +366,31 @@ For a development build, run `bun run --cwd apps/desktop setup:party-sidecars`
 and substitute `.venv` for `.packaged`. The ordinary source gate does not install
 optional Python tools.
 
+### Saved download plans
+
+`--orchestration` runs the batch preview and restart, then the four launches
+below. `--saved-plan` runs only those four.
+
+```bash
+node "$runner" --saved-plan --fixture-only --scratch "$LANE"
+node scripts/test-slot.mjs node "$runner" --saved-plan "${candidate[@]}"
+```
+
+- `saved-plan` transfers galleries and checks only their files. One is
+  complete, one has a gap, one has no total in its preview and one loses its
+  drive.
+- `saved-plan-shared` downloads posts that several Parties share, with one
+  folder choice for each pair of folders, and checks who may control a batch.
+- `saved-plan-review` pauses for a missing drive, asks for consent before it
+  repeats a gallery and holds a repair that changed after approval.
+- `saved-plan-review-restart` reopens that library and approves only the held
+  repair.
+
+Each of the first three has its own accounts, folders and library. A synthetic
+downloader writes the files and the manifest. The missing drive is an empty
+tmpfs over the folder, inside the private mount namespace of the run. These
+runs do not cover low space, stale requests or batches of older versions.
+
 ### LoRA still curation
 
 Run the two-launch journey separately with the same admitted Linux package.
