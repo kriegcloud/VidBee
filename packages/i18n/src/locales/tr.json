@@ -3344,6 +3344,13 @@
     "sizeUnknown": "Bilinmiyor"
   },
   "partyHealth": {
+    "previewing": "Eksik dosyalar aranıyor…",
+    "queueing": "İndirmeler sıraya alınıyor…",
+    "previewComplete": "Önizleme tamamlandı",
+    "noRecovery": "Bu seçim için sıraya alınabilecek indirme yok. Gönderileri incelemek veya dosyaları yeniden taramak için önizlemeyi kapatın.",
+    "nothingQueued": "Sıraya hiçbir şey eklenmedi.",
+    "queuedHint": "Bu indirmeler otomatik olarak devam edecek.",
+    "unavailableHint": "İlgili gönderileri inceleyin veya dosyaları yeniden tarayın.",
     "title": "Dosyaları kontrol et",
     "description": "Kayıtlı gönderileri yerel dosyalarla karşılaştırın. Eksik olduğu doğrulanan dosyaları kurtarabilirsiniz.",
     "global": "Tüm kişiler, kuruluşlar ve gruplar",

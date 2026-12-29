@@ -3418,6 +3418,13 @@
     "sizeUnknown": "Inconnue"
   },
   "partyHealth": {
+    "previewing": "Recherche de fichiers manquants…",
+    "queueing": "Mise en file des téléchargements…",
+    "previewComplete": "Aperçu terminé",
+    "noRecovery": "Aucun téléchargement de cette sélection ne peut être mis en attente. Fermez l’aperçu pour examiner les publications ou relancer l’analyse des fichiers.",
+    "nothingQueued": "Rien n’a été ajouté à la file.",
+    "queuedHint": "Ces téléchargements se poursuivront automatiquement.",
+    "unavailableHint": "Examinez les publications concernées ou relancez l’analyse des fichiers.",
     "title": "Vérifier les fichiers",
     "description": "Comparez les publications enregistrées aux fichiers locaux. Vous pouvez récupérer les fichiers dont l’absence est confirmée.",
     "global": "Toutes les entités",

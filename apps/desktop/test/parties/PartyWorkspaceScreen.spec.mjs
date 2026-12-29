@@ -15,6 +15,7 @@ import {
   mapPartyAccount
 } from '../../src/renderer/src/lib/map-queue-client.js'
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
+import { PartyConnections } from '../../src/renderer/src/pages/parties/PartyConnections.js'
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
 import { partyNetwork } from '../../src/renderer/src/pages/parties/PartyNetwork.js'
@@ -1035,10 +1036,11 @@ for (const goBack of [false, true]) {
         document.querySelectorAll('.party-tile')[2].click()
         const title = () => find('.party-inspector h2')?.textContent
         await wait(() => expect(title()).toBe('ridge.jpg'))
-        button(p.next).click()
+        expect(pressKey(document.activeElement, 'ArrowRight').defaultPrevented).toBe(true)
         await wait(() => expect(button(p.next).disabled).toBe(true))
+        expect(pressKey(document.activeElement, 'ArrowRight').defaultPrevented).toBe(false)
         if (goBack) {
-          button(p.previous).click()
+          expect(pressKey(document.activeElement, 'ArrowLeft').defaultPrevented).toBe(true)
           await wait(() => expect(title()).toBe('trail.jpg'))
         }
         pending.resolve({ ...page([last]), total: 4 })
@@ -3519,9 +3521,9 @@ it.live('leaves out a count of zero while the library refreshes', () =>
   })
 )
 
-const pressEscape = (target, options = {}) => {
+const pressKey = (target, key, options = {}) => {
   const event = new KeyboardEvent('keydown', {
-    key: 'Escape',
+    key,
     bubbles: true,
     cancelable: true,
     ...options
@@ -3529,6 +3531,69 @@ const pressEscape = (target, options = {}) => {
   target.dispatchEvent(event)
   return event
 }
+
+const pressEscape = (target, options) => pressKey(target, 'Escape', options)
+
+it.live('steps from Close with arrows and keeps focus at both ends', () =>
+  workspace('viewer-arrows', async ({ render }) => {
+    render()
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+    const tile = document.querySelectorAll('.party-tile')[1]
+    tile.click()
+    await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+    expect(button(p.previous).getAttribute('aria-keyshortcuts')).toBe('ArrowLeft')
+    expect(button(p.next).getAttribute('aria-keyshortcuts')).toBe('ArrowRight')
+    const step = async (key, file, focus) => {
+      expect(pressKey(document.activeElement, key).defaultPrevented).toBe(true)
+      await wait(() => expect(find('.party-inspector h2')?.textContent).toBe(file))
+      expect(document.activeElement).toBe(button(focus))
+    }
+    await step('ArrowLeft', 'lake.jpg', p.closeViewer)
+    expect(pressKey(document.activeElement, 'ArrowLeft').defaultPrevented).toBe(false)
+    await step('ArrowRight', 'trail.jpg', p.next)
+    await step('ArrowRight', 'ridge.jpg', p.closeViewer)
+    expect(pressKey(document.activeElement, 'ArrowRight').defaultPrevented).toBe(false)
+    await step('ArrowLeft', 'trail.jpg', p.previous)
+    pressEscape(document.activeElement)
+    await wait(() => expect(document.activeElement).toBe(tile))
+  })
+)
+
+it.live('leaves arrows to other controls, overlays and modified shortcuts', () =>
+  workspace('viewer-controls', async ({ render }) => {
+    render()
+    await wait(() => expect(find('.party-tile')).toBeTruthy())
+    find('.party-tile').click()
+    await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+    const close = document.activeElement
+    for (const flag of ['shiftKey', 'metaKey', 'altKey', 'ctrlKey', 'isComposing', 'repeat']) {
+      expect(pressKey(close, 'ArrowRight', { [flag]: true }).defaultPrevented).toBe(false)
+    }
+    const panel = find('.party-selected')
+    for (const tag of ['input', 'textarea', 'select', 'video', 'audio']) {
+      const field = document.createElement(tag)
+      panel.append(field)
+      expect(pressKey(field, 'ArrowRight').defaultPrevented).toBe(false)
+      field.remove()
+    }
+    const group = document.createElement('div')
+    const child = document.createElement('button')
+    group.append(child)
+    panel.append(group)
+    for (const role of ['tablist', 'slider', 'textbox']) {
+      group.setAttribute('role', role)
+      expect(pressKey(child, 'ArrowRight').defaultPrevented).toBe(false)
+    }
+    group.removeAttribute('role')
+    group.setAttribute('contenteditable', 'true')
+    expect(pressKey(child, 'ArrowRight').defaultPrevented).toBe(false)
+    group.setAttribute('role', 'dialog')
+    expect(pressKey(close, 'ArrowRight').defaultPrevented).toBe(false)
+    group.remove()
+    expect(pressKey(find('.party-tile'), 'ArrowRight').defaultPrevented).toBe(false)
+    await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('lake.jpg'))
+  })
+)
 
 it.live('closes the viewer with Escape and returns to its tile', () =>
   workspace('escape', async ({ render }) => {
@@ -3976,6 +4041,96 @@ it.live('reviews a mixed paste offline, opens the evidence and applies only the 
   })
 )
 
+it.live('retains the Connections camera across refreshes and isolates cursors and filters', () =>
+  workspace('connection-pages', async ({ client, render }) => {
+    const created = vi.fn()
+    const kill = vi.fn()
+    const setGraph = vi.fn()
+    vi.stubGlobal('WebGL2RenderingContext', class {})
+    vi.doMock('sigma', () => ({
+      DEFAULT_STYLES: { nodes: {}, edges: {} },
+      Sigma: class {
+        constructor(graph) {
+          created(graph)
+        }
+        on() {}
+        kill = kill
+        setGraph = setGraph
+      }
+    }))
+    vi.doMock('sigma/rendering', () => ({ extremityArrow: () => ({ name: 'arrow' }) }))
+    try {
+      const item = {
+        id: 'fact/one',
+        kind: 'fact',
+        direction: 'out',
+        relation: 'name',
+        label: '',
+        value: 'Northline',
+        acquired: null,
+        observed: null,
+        choice: 'ready'
+      }
+      const draw = (revision) =>
+        render(
+          createElement(PartyConnections, {
+            partyId: 'connection-pages',
+            generation: 1,
+            name: 'Northline',
+            revision,
+            busy: false
+          })
+        )
+      const refresh = Promise.withResolvers()
+      const filtered = Promise.withResolvers()
+      const read = vi
+        .fn()
+        .mockResolvedValueOnce({ ...page([item]), next: 'page-two' })
+        .mockResolvedValueOnce({ ...page([{ ...item }]), next: 'page-three' })
+        .mockReturnValueOnce(refresh.promise)
+        .mockReturnValueOnce(filtered.promise)
+      client['Parties.Connections'] = read
+      draw(1)
+      await wait(() => expect(created).toHaveBeenCalledTimes(1))
+      const panel = find('.party-connections')
+      button(p.next, panel).click()
+      await wait(() => expect(button(p.previous, panel)?.disabled).toBe(false))
+      expect(read.mock.lastCall[0].cursor).toBe('page-two')
+      const entry = find('.party-connection-open')
+      entry.focus()
+      draw(2)
+      await wait(() => expect(read).toHaveBeenCalledTimes(3))
+      expect(read.mock.lastCall[0]).not.toHaveProperty('cursor')
+      expect(button(p.next, panel).disabled).toBe(true)
+      expect(document.activeElement).toBe(entry)
+      expect(setGraph).not.toHaveBeenCalled()
+      refresh.resolve(page([{ ...item, id: 'fact/two', value: 'Updated' }], 2))
+      await wait(() => expect(setGraph).toHaveBeenCalledTimes(1))
+      expect(setGraph.mock.lastCall[0].hasNode('fact/two')).toBe(true)
+      expect(created).toHaveBeenCalledTimes(1)
+      expect(kill).not.toHaveBeenCalled()
+      const kind = find('.party-connection-filter')
+      kind.value = 'media'
+      kind.dispatchEvent(new Event('change', { bubbles: true }))
+      await wait(() => expect(read).toHaveBeenCalledTimes(4))
+      expect(read.mock.lastCall[0]).toEqual({
+        partyId: 'connection-pages',
+        limit: 18,
+        kind: 'media'
+      })
+      expect(find('.party-connection-open')).toBeNull()
+      expect(find('.party-network')).toBeNull()
+      expect(kill).toHaveBeenCalledTimes(1)
+      filtered.resolve(page([], 2))
+      await wait(() => expect(panel.textContent).toContain(en.partyDiscovery.empty))
+    } finally {
+      vi.doUnmock('sigma')
+      vi.doUnmock('sigma/rendering')
+      vi.unstubAllGlobals()
+    }
+  })
+)
+
 it.live('keeps the same suggestion review available from the Connections list without WebGL', () =>
   workspace('network', async ({ client, render }) => {
     const d = en.partyDiscovery
@@ -4023,6 +4178,8 @@ it.live('keeps the same suggestion review available from the Connections list wi
       url,
       coverage: 'complete'
     }
+    let revision = 1
+    client['Parties.Status'] = async () => ({ revision, pending: 0 })
     client['Parties.Connections'] = vi.fn(async () => page([item]))
     client['Parties.ReviewAccounts'] = vi.fn(async () => page([profile]))
     client['Parties.ReviewHistory'] = async () => page([])
@@ -4050,8 +4207,22 @@ it.live('keeps the same suggestion review available from the Connections list wi
     const entry = find('.party-connection-open')
     expect(entry.textContent).toContain('rei')
     entry.focus()
-    expect(document.activeElement).toBe(entry)
     entry.click()
+    await wait(() => expect(button(d.reviewOne)?.disabled).toBe(false))
+    const refresh = Promise.withResolvers()
+    client['Parties.Connections'].mockReturnValueOnce(refresh.promise)
+    revision++
+    await wait(() => expect(find('.party-connection-list')?.getAttribute('aria-busy')).toBe('true'))
+    expect(find('.party-connection-open')).toBe(entry)
+    expect(find('.party-connections').textContent).toContain(d.graphFallback)
+    expect(document.activeElement).toBe(entry)
+    expect(button(d.reviewOne).disabled).toBe(true)
+    refresh.resolve(page([{ ...item }], revision))
+    await wait(() =>
+      expect(find('.party-connection-list')?.getAttribute('aria-busy')).toBe('false')
+    )
+    expect(find('.party-connection-open')).toBe(entry)
+    expect(document.activeElement).toBe(entry)
     await wait(() => expect(button(d.reviewOne)?.disabled).toBe(false))
     expect(client['Parties.ReviewAccounts']).toHaveBeenCalledWith({
       partyId: 'network',

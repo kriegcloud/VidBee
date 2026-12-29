@@ -3418,6 +3418,13 @@
     "sizeUnknown": "Sconosciuta"
   },
   "partyHealth": {
+    "previewing": "Ricerca dei file mancanti…",
+    "queueing": "Aggiunta dei download alla coda…",
+    "previewComplete": "Anteprima completata",
+    "noRecovery": "Nessun download può essere messo in coda per questa selezione. Chiudi l’anteprima per esaminare i post o ripetere la scansione.",
+    "nothingQueued": "Non è stato aggiunto nulla alla coda.",
+    "queuedHint": "Questi download proseguiranno automaticamente.",
+    "unavailableHint": "Esamina i post interessati o ripeti la scansione.",
     "title": "Verifica file",
     "description": "Confronta i post salvati con i file locali. Puoi recuperare i file di cui è stata confermata l’assenza.",
     "global": "Tutti i soggetti",

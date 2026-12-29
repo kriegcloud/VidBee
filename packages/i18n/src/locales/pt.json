@@ -3418,6 +3418,13 @@
     "sizeUnknown": "Desconhecido"
   },
   "partyHealth": {
+    "previewing": "Procurando arquivos ausentes…",
+    "queueing": "Adicionando downloads à fila…",
+    "previewComplete": "Prévia concluída",
+    "noRecovery": "Não há downloads que possam entrar na fila para esta seleção. Feche a prévia para revisar as publicações ou verificar os arquivos novamente.",
+    "nothingQueued": "Nada foi adicionado à fila.",
+    "queuedHint": "Esses downloads continuarão automaticamente.",
+    "unavailableHint": "Revise as publicações afetadas ou verifique os arquivos novamente.",
     "title": "Verificar arquivos",
     "description": "Compare as publicações salvas com os arquivos locais. Você pode recuperar arquivos com ausência confirmada.",
     "global": "Todas as entidades",

@@ -3551,6 +3551,13 @@
     "sizeUnknown": "未知"
   },
   "partyHealth": {
+    "previewing": "正在检查缺失的文件…",
+    "queueing": "正在将下载加入队列…",
+    "previewComplete": "预览完成",
+    "noRecovery": "所选范围内没有可以加入队列的下载项。关闭预览即可查看帖子或重新扫描文件。",
+    "nothingQueued": "没有向队列添加任何下载。",
+    "queuedHint": "这些下载会自动继续。",
+    "unavailableHint": "请查看相关帖子或重新扫描文件。",
     "title": "检查文件",
     "description": "比对已保存的帖子和本地文件。可恢复确认丢失的文件。",
     "global": "所有对象",
