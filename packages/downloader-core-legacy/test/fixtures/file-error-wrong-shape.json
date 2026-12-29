@@ -1,6 +1,6 @@
 {
   "name": "ZodError",
-  "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"profileUrl\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"x\",\n      \"tiktok\",\n      \"redgifs\",\n      \"facebook\",\n      \"vsco\",\n      \"threads\",\n      \"pinterest\",\n      \"snapchat\",\n      \"linkedin\",\n      \"youtube\",\n      \"vk\"\n    ],\n    \"path\": [\n      \"platform\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"x\\\"|\\\"tiktok\\\"|\\\"redgifs\\\"|\\\"facebook\\\"|\\\"vsco\\\"|\\\"threads\\\"|\\\"pinterest\\\"|\\\"snapchat\\\"|\\\"linkedin\\\"|\\\"youtube\\\"|\\\"vk\\\"\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"owner\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"record\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"categories\"\n    ],\n    \"message\": \"Invalid input: expected record, received undefined\"\n  },\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"updatedAt\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  }\n]",
+  "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"profileUrl\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"x\",\n      \"tiktok\",\n      \"reddit\",\n      \"pimpbunny\",\n      \"redgifs\",\n      \"facebook\",\n      \"vsco\",\n      \"threads\",\n      \"pinterest\",\n      \"snapchat\",\n      \"linkedin\",\n      \"youtube\",\n      \"vk\"\n    ],\n    \"path\": [\n      \"platform\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"x\\\"|\\\"tiktok\\\"|\\\"reddit\\\"|\\\"pimpbunny\\\"|\\\"redgifs\\\"|\\\"facebook\\\"|\\\"vsco\\\"|\\\"threads\\\"|\\\"pinterest\\\"|\\\"snapchat\\\"|\\\"linkedin\\\"|\\\"youtube\\\"|\\\"vk\\\"\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"owner\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"record\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"categories\"\n    ],\n    \"message\": \"Invalid input: expected record, received undefined\"\n  },\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"updatedAt\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  }\n]",
   "issues": [
     {
       "expected": "string",
@@ -15,6 +15,8 @@
       "values": [
         "x",
         "tiktok",
+        "reddit",
+        "pimpbunny",
         "redgifs",
         "facebook",
         "vsco",
@@ -28,7 +30,7 @@
       "path": [
         "platform"
       ],
-      "message": "Invalid option: expected one of \"x\"|\"tiktok\"|\"redgifs\"|\"facebook\"|\"vsco\"|\"threads\"|\"pinterest\"|\"snapchat\"|\"linkedin\"|\"youtube\"|\"vk\""
+      "message": "Invalid option: expected one of \"x\"|\"tiktok\"|\"reddit\"|\"pimpbunny\"|\"redgifs\"|\"facebook\"|\"vsco\"|\"threads\"|\"pinterest\"|\"snapchat\"|\"linkedin\"|\"youtube\"|\"vk\""
     },
     {
       "expected": "string",

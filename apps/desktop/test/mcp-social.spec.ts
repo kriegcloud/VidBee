@@ -161,7 +161,7 @@ describe('Desktop social MCP boundaries', () => {
     const recorded = golden.result.tools.find((tool) => tool.name === 'map_social_profile')
     const current = tools.find((tool) => tool.definition.name === 'map_social_profile')
     expect(current?.definition.description).toContain(
-      'except for LinkedIn and VK, which are always mapped anonymously'
+      'except for PimpBunny, LinkedIn and VK, which are always mapped anonymously'
     )
     expect(current?.definition.description).toBe(recorded?.description)
   })
@@ -174,6 +174,9 @@ describe('Desktop social MCP boundaries', () => {
       'https://www.tiktok.com/@test',
       'https://www.facebook.com/test',
       'https://www.redgifs.com/users/test',
+      'https://www.reddit.com/r/test/',
+      'https://www.reddit.com/user/test/submitted/',
+      'https://pimpbunny.com/onlyfans-creators/test/',
       'https://www.threads.net/@test',
       'https://www.pinterest.com/test',
       'https://www.snapchat.com/add/test',

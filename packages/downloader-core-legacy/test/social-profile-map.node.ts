@@ -1,3 +1,4 @@
+import { walkCreator } from '../src/pimpbunny.driver'
 import { NODE } from './fixtures/node-runtime'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -263,4 +264,48 @@ test('an X post already restored from disk is not queued again', async () => {
   const result = await downloadSocialMedia(queue, { url })
   assert.deepEqual(result.ids, [])
   assert.equal(additions, 0)
+})
+
+test('saved Reddit maps aggregate assets by base36 submission and reject mismatched IDs', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'reddit-map-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const bin = path.join(root, 'fixture')
+  await writeFile(
+    bin,
+    `#!${NODE}
+const fs = require('node:fs');
+const path = require('node:path');
+const raw = process.argv.find((arg) => arg.startsWith('extractor.vidbee-social.destination='));
+const destination = JSON.parse(raw.slice(raw.indexOf('=') + 1));
+const manifest = path.join(destination, '.vidbee', 'social-media.sqlite');
+fs.mkdirSync(path.dirname(manifest), { recursive: true });
+fs.writeFileSync(manifest, 'manifest');
+const emit = (value) => process.stdout.write('__VIDBEE_SOCIAL__\\t' + JSON.stringify(value) + '\\n');
+for (const [id, kind] of [['1abc', 'image'], ['1abc', 'video'], ['bad', 'image']]) {
+  emit({ type: 'item', item: { id, kind, author: 'fixture', url: 'https://www.reddit.com/r/demo/comments/1abc/title/' } });
+}
+emit({ type: 'complete', summary: { posts: 1, images: 1, videos: 1, downloaded: 0, existing: 0, failed: 0, totalSize: 0, reason: 'exhausted', manifestPath: manifest, startedAt: 1, finishedAt: 2 } });
+`,
+    { mode: 0o755 }
+  )
+  const manager = new SocialProfileManager({
+    storageDir: path.join(root, 'profiles'),
+    resolveYtDlpPath: () => bin,
+    runtime: { resolveBinaryPath: () => bin },
+    mapPimpBunny: (url, owner, signal, onItem) => walkCreator(url, owner, signal,
+      async address => address === url
+        ? { links: ['/videos/one/'], next: 'page/2/' }
+        : { links: ['/videos/one/', '/videos/two/'] }, onItem)
+  })
+  const user = 'https://www.reddit.com/user/fixture'
+  const saved = await manager.mapAndWait(user, 'submitted')
+  assert.equal(saved.categories.submitted?.state, 'complete', saved.categories.submitted?.error)
+  assert.deepEqual(manager.get(user + '/submitted/').categories.submitted?.items, [
+    { id: '1abc', author: 'fixture', url: 'https://www.reddit.com/comments/1abc', images: 1, videos: 1 }
+  ])
+  assert.deepEqual(manager.get('https://www.reddit.com/r/fixture/').categories.posts?.items, [])
+  const creator = 'https://pimpbunny.com/onlyfans-creators/fixture/'
+  const videos = await manager.mapAndWait(creator, 'videos')
+  assert.equal(videos.categories.videos?.state, 'complete', videos.categories.videos?.error)
+  assert.deepEqual(manager.get(creator).categories.videos?.items.map(item => item.id), ['one', 'two'])
 })

@@ -539,7 +539,12 @@ class VidBeeSocialExtractor(Extractor):
                     native = child.category in SOCIAL and extractor.find(target)
                     internal = native and native.category == child.category and (
                         child.subcategory in {"user", "redirect", "vmpost", "hashtag", "quotes"} or is_graph)
-                    if internal:
+                    if (depth == 0 and child.category == "reddit" and self.inspect_mode
+                            and self.config("map-items", False) and native
+                            and native.category in {"imgur", "redgifs", "gfycat"}):
+                        # Keep the submission as the downloadable page, even for external embeds.
+                        yield from self._walk(target, depth + 1, {"submission": {**current, **data}})
+                    elif internal:
                         yield from self._walk(target, depth if not is_graph else depth + 1,
                                               {"graph": is_graph or (context or {}).get("graph", False)})
                     elif self.options.get("linkedMedia", True) and depth < 1:
@@ -626,8 +631,14 @@ class VidBeeSocialExtractor(Extractor):
                 if kind in ("image", "video"):
                     self.summary["images" if kind == "image" else "videos"] += 1
                 if self.inspect_mode:
-                    if self.config("map-items", False) and child.category in ("twitter", "tiktok"):
+                    submission = (context or {}).get("submission")
+                    if self.config("map-items", False) and (submission or child.category in ("twitter", "tiktok", "reddit")):
+                        if submission:
+                            data = submission
+                            post_id, author = self._post(child, data)
                         item = {"id": post_id, "url": metadata["vb_page_url"], "kind": kind, "author": author}
+                        if submission or child.category == "reddit":
+                            item["url"] = f"https://www.reddit.com/comments/{post_id}"
                         date = data.get("date")
                         if isinstance(date, datetime.datetime):
                             item["date"] = int(date.replace(tzinfo=datetime.timezone.utc).timestamp() * 1000)

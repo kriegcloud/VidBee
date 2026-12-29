@@ -162,6 +162,8 @@ const templates = {
   vsco: "https://vsco.co/{account}/gallery",
   pinterest: "https://www.pinterest.com/{account}/",
   facebook: "https://www.facebook.com/{account}",
+  reddit: "https://www.reddit.com/{account}",
+  pimpbunny: "https://pimpbunny.com/onlyfans-creators/{account}/",
   redgifs: "https://www.redgifs.com/users/{account}",
   youtube: "https://www.youtube.com/@{account}",
   vk: "https://vk.com/{account}",
@@ -196,7 +198,11 @@ export type ProfileSite = keyof typeof templates;
  */
 export const profileForAccount = ({ site, account }: Pick<SourceProfile, "site" | "account">): SourceProfile | null => {
   const url = R.has(profileTemplates, site) ? profileTemplates[site] : undefined;
-  if (url === undefined || !/^[a-z0-9._-]{1,64}$/i.test(account)) return null;
+  if (
+    url === undefined ||
+    !(site === "reddit" ? /^(?:r|user)\/[a-z0-9_-]{1,64}$/i : /^[a-z0-9._-]{1,64}$/i).test(account)
+  )
+    return null;
   const profile = parsePartyProfile(Str.replace("{account}", account)(url));
   return profile?.site === site && profile.account === Str.toLowerCase(account) ? profile : null;
 };
@@ -306,7 +312,15 @@ export const parsePartyPost = (value: string): PostUrl | null => {
     const post = Str.toLowerCase(id);
     return { site: "redgifs", post, url: `https://www.redgifs.com/watch/${post}` };
   }
+  if (/^(?:www\.)?pimpbunny\.com$/.test(url.hostname)) {
+    const post = /^\/videos?\/([a-z0-9_-]+)\/?$/i.exec(url.pathname)?.[1];
+    if (post !== undefined) return { site: "pimpbunny", post, url: `https://pimpbunny.com${url.pathname}` };
+  }
   const social = resolveSocialSource(href);
+  if (social?.platform === "reddit" && social.kind === "post" && social.category === "post") {
+    const post = Str.split(social.url, "/")[4];
+    if (post !== undefined) return { site: "reddit", post, url: social.url };
+  }
   if (social?.kind === "post" && (social.platform === "x" || social.platform === "tiktok")) {
     const post = /\/(?:status|photo|video)\/(\d+)$/.exec(social.url)?.[1];
     if (post === undefined) return null;

@@ -15,6 +15,8 @@ import { normalizeYouTubeUrl, youTubeChannelTabUrl } from "./youtube.js";
 export type MappedProfilePlatform =
   | "x"
   | "tiktok"
+  | "reddit"
+  | "pimpbunny"
   | "redgifs"
   | "facebook"
   | "vsco"
@@ -37,6 +39,8 @@ export interface MappedProfileSource {
 export const MAPPED_PROFILE_SITE_LABELS: Record<MappedProfilePlatform, string> = {
   x: "X",
   tiktok: "TikTok",
+  reddit: "Reddit",
+  pimpbunny: "PimpBunny",
   redgifs: "Redgifs",
   facebook: "Facebook",
   vsco: "VSCO",
@@ -69,6 +73,8 @@ export const redGifsWatchUrl = (id: string): string | null =>
   REDGIFS_POST.test(id) ? `https://www.redgifs.com/watch/${Str.toLowerCase(id)}` : null;
 
 const isMappedProfilePostUrlDataFirst = (platform: MappedProfilePlatform, value: string): boolean => {
+  if (platform === "pimpbunny") return /^https:\/\/pimpbunny\.com\/videos?\/[a-z0-9_-]+\/?$/i.test(value);
+  if (platform === "reddit") return /^https:\/\/www\.reddit\.com\/comments\/[a-z0-9]+$/i.test(value);
   if (platform === "snapchat") {
     const snap = normalizeSnapchatUrl(value);
     return (snap?.kind === "story-snap" || snap?.kind === "spotlight") && snap.url === value;
@@ -293,7 +299,37 @@ export const resolveMappedProfileSource = (value: string): MappedProfileSource |
   } catch {
     return null;
   }
+  const creator = /^https?:\/\/(?:www\.)?pimpbunny\.com\/onlyfans-creators\/([a-z0-9_-]+)\/?(?:[?#].*)?$/i.exec(
+    Str.trim(value)
+  )?.[1];
+  if (creator !== undefined) {
+    const profileUrl = `https://pimpbunny.com/onlyfans-creators/${creator}/`;
+    return {
+      platform: "pimpbunny",
+      owner: creator,
+      profileUrl,
+      category: "videos",
+      categories: [{ key: "videos", url: profileUrl, requiresAuth: false }],
+    };
+  }
   const social = resolveSocialSource(value);
+  if (social?.platform === "reddit") {
+    // The saved map is keyed by platform and owner. A user and a subreddit can share a name.
+    const path = new URL(social.url).pathname;
+    const community = /^\/r\/[a-z0-9_]+(?:\/new)?\/?$/i.test(path);
+    if (!community && !/^\/user\/[a-z0-9_-]+(?:\/submitted)?\/?$/i.test(path)) return null;
+    const owner = `${community ? "r" : "user"}/${social.owner}`;
+    const profileUrl = `https://www.reddit.com/${owner}`;
+    const category = community ? "posts" : "submitted";
+    const url = `${profileUrl}/${community ? "new" : "submitted"}`;
+    return {
+      platform: "reddit",
+      owner,
+      profileUrl,
+      category,
+      categories: [{ key: category, url, requiresAuth: false }],
+    };
+  }
   if (
     social?.categories.length !== undefined &&
     social?.categories.length !== 0 &&

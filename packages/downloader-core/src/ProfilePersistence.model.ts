@@ -12,6 +12,8 @@ const Counter = S.Finite.check(S.isInt(), S.isGreaterThanOrEqualTo(0));
 export const MappedProfilePlatform = LiteralKit([
   "x",
   "tiktok",
+  "reddit",
+  "pimpbunny",
   "redgifs",
   "facebook",
   "vsco",

@@ -36,6 +36,7 @@ import { SocialInventoryCodec } from '../../downloader-core/src/SocialInventoryC
 import { SocialTraversal } from '../../downloader-core/src/SocialTraversal.service.js'
 import { SocialProfileManager as NativeManager, socialProfileManagerLayer } from '../../downloader-core/src/social-profile-manager.js'
 export interface SocialProfileManagerOptions {
+  mapPimpBunny?: (url: string, owner: string, signal: AbortSignal, onItem: (item: SocialMappedItem) => void) => Promise<{ complete: boolean; error?: string }>
   /** Receives the signed picture URL when a map reads the profile's own picture. */
   profilePicture?: (picture: { profileUrl: string; pictureUrl: string }) => void
   storageDir: string
@@ -46,7 +47,7 @@ export interface SocialProfileManagerOptions {
 
 function runtimeFor(options: SocialProfileManagerOptions) {
   /** Each platform's traversal; all of them stream post references only. */
-  const startMapping = (
+  const startMapping = async (
     platform: MappedProfilePlatform,
     url: string,
     category: string,
@@ -57,6 +58,16 @@ function runtimeFor(options: SocialProfileManagerOptions) {
     onItem: (item: SocialMappedItem) => void,
     mapOptions: ProfileMapOptions
   ): Promise<{ complete: boolean; error?: string; authRequired?: boolean }> => {
+    if (platform === 'pimpbunny') {
+      if (!options.mapPimpBunny) throw new Error('PimpBunny mapping requires the desktop browser.')
+      const release = await runtime.admission?.acquire(url, signal)
+      try {
+        if (signal.aborted) return { complete: false }
+        return await options.mapPimpBunny(url, owner, signal, onItem)
+      } finally {
+        release?.()
+      }
+    }
     if (platform === 'facebook') {
       return mapFacebookProfile(
         url,

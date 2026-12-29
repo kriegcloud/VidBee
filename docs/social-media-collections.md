@@ -5,6 +5,24 @@ same collection dialog and schema. Choose images, videos, or both; the default
 has no post limit. Profiles offer explicit categories. Single-post video format
 options remain available through the existing yt-dlp flow.
 
+## Saved desktop maps
+
+In **Add URL**, paste a single community such as `https://www.reddit.com/r/example/`
+to map its newest posts. A Reddit user page and its `/submitted/` tab open the
+same **Submitted posts** map. The mapper keeps community and user inventories
+separate even when the names match. Each row links to the submission and counts
+its images and videos. Reddit comments, saved items, searches and other sorts
+remain in the collection dialog.
+
+For PimpBunny, paste `https://pimpbunny.com/onlyfans-creators/example/` to open
+**Videos**. This experimental mapper uses a temporary Chrome or Chromium session.
+It recognizes `/video/` and `/videos/` permalinks and numbered next pages.
+It keeps previously mapped rows if the site requests browser verification or the
+listing cannot be read. A saved link does not establish that yt-dlp can download
+the video.
+
+## Collection sources
+
 | Platform | Supported collection surfaces |
 | --- | --- |
 | X / Twitter | Individual posts and conversations; profiles, tweets, timeline, media, replies, highlights, likes, following/followers; home feeds, notifications, search/hashtags, bookmarks/history, lists/list members, communities, and events |

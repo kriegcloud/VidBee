@@ -73,6 +73,8 @@ export const SocialMappedProfileSchema = z.object({
   platform: z.enum([
     'x',
     'tiktok',
+    'reddit',
+    'pimpbunny',
     'redgifs',
     'facebook',
     'vsco',

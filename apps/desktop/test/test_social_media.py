@@ -122,6 +122,7 @@ class SocialMediaTest(unittest.TestCase):
             download.run()
         events = [json.loads(line[len(social.PREFIX):]) for line in output.getvalue().splitlines() if line.startswith(social.PREFIX)]
         self.assertTrue(events, output.getvalue())
+        self.events = events
         return download.status, events[-1]['summary']
 
     def test_generic_gallery_file_hook_reuses_bytes_before_finalization(self):
@@ -479,6 +480,47 @@ class SocialMediaTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(result['downloaded'], 1)
         self.assertEqual(len(list((Path(self.temp.name) / 'Reddit/fixture/reply').glob('*.png'))), 1)
+
+    def test_reddit_mapping_emits_a_canonical_post_without_downloading(self):
+        config.set(('extractor', 'vidbee-social'), 'inspect', True)
+        config.set(('extractor', 'vidbee-social'), 'map-items', True)
+        config.set(('extractor', 'vidbee-social'), 'source',
+                   {'platform': 'reddit', 'kind': 'feed', 'owner': 'fixture'})
+        post = {'id': '1abc', 'author': 'fixture', 'created_utc': 1789516800,
+                'url': 'https://www.reddit.com/gallery/1abc', 'is_video': False,
+                'is_self': False, 'selftext_html': '', 'subreddit': 'fixture',
+                'title': 'gallery', 'gallery_data': {'items': [{'media_id': 'asset'}]},
+                'media_metadata': {'asset': {'status': 'valid',
+                    's': {'u': Fixture.asset_url + '/original.png', 'x': 2000, 'y': 1000}}}}
+        with patch.object(reddit.RedditSubredditExtractor, 'submissions', return_value=iter([(post, [])])):
+            status, _ = self.run_download(url='https://www.reddit.com/r/fixture/new', linkedMedia=False)
+        self.assertEqual(status, 0)
+        items = [event['item'] for event in self.events if event['type'] == 'item']
+        self.assertEqual([item['url'] for item in items], ['https://www.reddit.com/comments/1abc'])
+        self.assertEqual(Handler.requests, 0)
+
+    def test_reddit_linked_video_belongs_to_its_submission(self):
+        config.set(('extractor', 'vidbee-social'), 'inspect', True)
+        config.set(('extractor', 'vidbee-social'), 'map-items', True)
+        class Linked(Fixture):
+            category = 'redgifs'
+            subcategory = 'image'
+            def items(self):
+                yield Message.Url, Fixture.asset_url + '/video.mp4', {'id': 'other', 'extension': 'mp4'}
+        def feed(child):
+            yield Message.Queue, 'https://www.redgifs.com/watch/demo', {'id': '1abc', 'author': 'demo'}
+        upstream = extractor.find
+        def find(url, *args, **kwargs):
+            if 'redgifs.com' in url:
+                return Linked.from_url('https://x.com/fixture/status/1')
+            return upstream(url, *args, **kwargs)
+        with patch.object(extractor, 'find', find), patch.object(reddit.RedditUserExtractor, 'items', feed):
+            status, _ = self.run_download(url='https://www.reddit.com/user/demo/submitted', linkedMedia=False)
+        self.assertEqual(status, 0)
+        items = [event['item'] for event in self.events if event['type'] == 'item']
+        self.assertEqual(items, [{'id': '1abc', 'author': 'demo', 'kind': 'video',
+                                  'url': 'https://www.reddit.com/comments/1abc'}])
+        self.assertEqual(Handler.requests, 0)
 
     def test_pinned_reddit_gallery_quality_metadata_is_enforced(self):
         post = {'id': 'abc123', 'author': 'fixture', 'created_utc': 1789516800,

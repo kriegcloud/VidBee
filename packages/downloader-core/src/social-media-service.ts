@@ -316,7 +316,10 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
   options: ProfileMapOptions = {}
 ) {
   const source = yield* inspectSocialMedia(url);
-  if (!(A.contains(["x", "tiktok"], source.platform) && A.contains(["profile", "feed"], source.kind)))
+  const reddit =
+    source.platform === "reddit" &&
+    /^\/(?:r\/[a-z0-9_]+\/new|user\/[a-z0-9_-]+\/submitted)\/?$/i.test(new URL(source.url).pathname);
+  if (!reddit && !(A.contains(["x", "tiktok"], source.platform) && A.contains(["profile", "feed"], source.kind)))
     return yield* InvalidDownload.make({
       operation: "social.map",
       legacyMessage: "Map an X or TikTok profile category URL.",
@@ -367,9 +370,10 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
             return;
           }
           const entry = parsed.value.item;
-          if (!/^\d+$/.test(entry.id)) return;
+          if (!(reddit ? /^[a-z0-9]+$/i : /^\d+$/).test(entry.id)) return;
           const post = resolveSocialSource(entry.url);
           if (post?.kind !== "post" || post.platform !== source.platform) return;
+          if (reddit && post.url !== `https://www.reddit.com/comments/${entry.id}`) return;
           discoveredItems += 1;
           const item: import("./ProfilePersistence.model.js").SocialMappedItem = {
             id: entry.id,
@@ -409,7 +413,9 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
       )
         ? source.platform === "x"
           ? "AuthRequired: X rejected the dedicated browser cookies. Reopen the browser, sign in again if prompted, close it, then retry mapping."
-          : tikTokLoginMessage(settings?.tiktokSignIn)
+          : reddit
+            ? "AuthRequired: Check your Reddit sign-in in Settings and retry mapping."
+            : tikTokLoginMessage(settings?.tiktokSignIn)
         : rateLimitDiagnostic.test(diagnostic)
           ? "RateLimited: the site is limiting requests from this network. Saved items were retained; retry later."
           : "Profile mapping stopped before traversal completed. Saved items were retained.",

@@ -34,6 +34,7 @@
     "./yt-dlp-wrap": "./src/yt-dlp-wrap.ts",
     "./social-media": "./src/social-media.ts",
     "./social-media-service": "./src/social-media-service.ts",
+    "./pimpbunny.driver": "./src/pimpbunny.driver.ts",
     "./social-profile-manager": "./src/social-profile-manager.ts",
     "./mapping-jobs": "./src/mapping-jobs.ts",
     "./mapped-profile-source": "./src/mapped-profile-source.ts",

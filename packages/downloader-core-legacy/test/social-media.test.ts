@@ -1,3 +1,5 @@
+import { resolveMappedProfileSource, isMappedProfilePostUrl } from '../src/mapped-profile-source'
+import { walkCreator } from '../src/pimpbunny.driver'
 import { describe, expect, it } from 'vitest'
 import { resolveDownloadTaskKind, shouldUseGalleryDl } from '../src/gallery-dl-executor'
 import {
@@ -162,5 +164,34 @@ describe('social post media', () => {
     ['https://www.youtube.com/watch?v=x', null]
   ])('derives the manifest post key for %s', (url, expected) => {
     expect(socialManifestPostKeyPrefix(url)).toBe(expected)
+  })
+})
+
+describe('Reddit and PimpBunny maps', () => {
+  it('shares the user submission map and keeps subreddit identities distinct', () => {
+    const user = resolveMappedProfileSource('https://www.reddit.com/user/SecretKumchie/')
+    expect(user).toEqual(resolveMappedProfileSource('https://www.reddit.com/user/SecretKumchie/submitted/'))
+    expect(user?.categories[0]?.url).toBe('https://www.reddit.com/user/SecretKumchie/submitted')
+    expect(resolveMappedProfileSource('https://www.reddit.com/r/kimchiee/')?.categories[0]?.url)
+      .toBe('https://www.reddit.com/r/kimchiee/new')
+    expect(resolveMappedProfileSource('https://reddit.com/r/SecretKumchie')?.owner).not.toBe(user?.owner)
+    for (const path of ['user/test/saved', 'user/test/comments', 'r/test/search', 'r/test/comments/abc123/title', '']) {
+      expect(resolveMappedProfileSource('https://reddit.com/' + path)).toBeNull()
+    }
+    expect(isMappedProfilePostUrl('reddit', 'https://www.reddit.com/comments/1abc')).toBe(true)
+  })
+
+  it('walks only creator pages, deduplicates posts and preserves partial results on verification', async () => {
+    const root = 'https://pimpbunny.com/onlyfans-creators/kimchie/'
+    expect(resolveMappedProfileSource(root)).toMatchObject({ platform: 'pimpbunny', owner: 'kimchie', category: 'videos' })
+    expect(resolveMappedProfileSource(root.replace('.com', '.com.example'))).toBeNull()
+    const ids: string[] = []
+    const result = await walkCreator(root, 'kimchie', new AbortController().signal,
+      async url => url === root
+        ? { links: ['/videos/a/', '/videos/a/?ref=test', 'https://example.org/videos/b/'], next: '?page=2' }
+        : { links: [], blocked: true }, item => ids.push(item.id))
+    expect(ids).toEqual(['a'])
+    expect(result.complete).toBe(false)
+    expect(result.error).toMatch(/verification/)
   })
 })
