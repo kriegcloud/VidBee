@@ -555,6 +555,37 @@ class SocialMediaTest(unittest.TestCase):
                                  '-of', 'json', str(filename)], capture_output=True, text=True, check=True)
         self.assertEqual({stream['codec_type'] for stream in json.loads(result.stdout)['streams']}, {'video', 'audio'})
 
+    def test_party_ytdl_video_uses_private_directory_before_publication(self):
+        video = self.video_fixture() / "source.mp4"
+        root = Path(self.temp.name) / "party"
+        root.mkdir()
+        collision = root / "fixture.mp4"
+        collision.write_bytes(b"unrelated")
+        hook = MODULE.with_name("party_publication.py")
+        options = dict(root=str(root), excluded=[], database=str(root.parent / "receipts.sqlite"))
+        for key, value in {
+                "vidbee-publication": options, "base-directory": str(root), "directory": [],
+                "filename": "fixture.{extension}", "postprocessors": [
+                    dict(name="python", event="prepare", function=str(hook) + ":prepare"),
+                    dict(name="python", event="file", function=str(hook) + ":publish")],
+        }.items():
+            config.set(("extractor", "twitter"), key, value)
+
+        def items(child):
+            yield Message.Directory, "", {}
+            yield Message.Url, "ytdl:" + child.asset_url + "/video/source.mp4", {"extension": "mp4"}
+
+        with patch.object(Fixture, "items", items):
+            download = job.DownloadJob(Fixture.from_url("https://x.com/fixture/status/1"))
+            download.run()
+        self.assertEqual(download.status, 0)
+        saved = Path(download.pathfmt.path)
+        self.assertEqual(saved.parent, root)
+        self.assertNotEqual(saved, collision)
+        self.assertEqual(collision.read_bytes(), b"unrelated")
+        self.assert_video_and_audio(saved)
+        self.assertEqual(set(root.iterdir()), {collision, saved})
+
     def test_pinned_reddit_dash_download_preserves_video_and_audio(self):
         directory = self.video_fixture()
         subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', str(directory / 'source.mp4'),

@@ -1,5 +1,6 @@
 """Publish routed gallery members before gallery-dl emits its final path."""
 import importlib.util
+import os
 from pathlib import Path
 import tempfile
 from contextlib import closing
@@ -71,6 +72,12 @@ def prepare(data):
     root = Path(options["root"]).resolve(strict=True)
     if Path(options["database"]).resolve().is_relative_to(root):
         raise ValueError("Receipt store inside collection")
+    # A failed transfer may not have reached the file hook.
+    if getattr(fmt, "vidbee_stage", None) is not None:
+        if fmt.realdirectory == fmt.vidbee_stage.name + os.sep:
+            fmt.realdirectory = fmt.vidbee_directory
+        fmt.vidbee_stage.cleanup()
+        fmt.vidbee_stage = None
     fmt.vidbee_source = stable_source(data)
     fmt.vidbee_member = metadata.party.identifier(data.get("media_id") or data.get("file_id"))
     saved = verified_member(options, fmt.vidbee_source, fmt.vidbee_member)
@@ -84,6 +91,10 @@ def prepare(data):
     # A name collision says nothing about content. Give this member a fresh
     # scratch file even if a previous download left a partial at the target.
     fmt.vidbee_stage = tempfile.TemporaryDirectory(dir=root, prefix=".vidbee-incoming-")
+    # The ytdl downloader builds a new filename from realdirectory. Its
+    # logical directory still supplies the final name for the queue.
+    fmt.vidbee_directory = fmt.realdirectory
+    fmt.realdirectory = fmt.vidbee_stage.name + os.sep
     fmt.temppath = str(Path(fmt.vidbee_stage.name) / "download")
     fmt.exists = lambda *_: False
 
@@ -102,7 +113,7 @@ def publish(data):
     target = root.resolve(strict=True) / destination.relative_to(root)
     source = fmt.vidbee_source
     result = originals.publish_staged(root.resolve(strict=True), target, part, source,
-                                      options["database"], options["excluded"], fresh_video=metadata.tag_file)
+                                      options["database"], options["excluded"], tag_new_media=metadata.tag_staged)
     if source and fmt.vidbee_member:
         with closing(originals.receipts(options["database"])) as db, db:
             db.execute("INSERT OR REPLACE INTO gallery_members VALUES(?,?,?,?)",
@@ -112,5 +123,7 @@ def publish(data):
     if result["reused"]:
         data.pop("_mtime_meta", None)
         data.pop("_mtime_http", None)
+    fmt.realdirectory = fmt.vidbee_directory
     fmt.vidbee_stage.cleanup()
+    fmt.vidbee_stage = None
     metadata.tag_asset(data, result["path"], existing=True)

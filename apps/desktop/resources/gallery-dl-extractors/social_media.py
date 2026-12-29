@@ -172,7 +172,7 @@ class PartyPublication:
         except ValueError:
             source = None
         return self.worker.publish_staged(self.root, target, part, source, self.database, self.excluded,
-                                          fresh_video=source_metadata.tag_file)
+                                          tag_new_media=source_metadata.tag_staged)
 
 
 class Manifest:

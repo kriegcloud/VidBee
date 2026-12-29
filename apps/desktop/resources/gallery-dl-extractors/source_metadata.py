@@ -275,6 +275,16 @@ def remux_source(path, page):
         return "quicktime"
 
 
+def tag_staged(path, page):
+    """Use only a verified result, including fragmented MP4s and GIFs."""
+    try:
+        tag_file(path, page)
+        return (verify_source(path, page, create_sidecar=False) != "failed" or
+                remux_source(path, page) != "failed")
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return False
+
+
 def tag_asset(data, path, *, existing=False):
     """Keep optional evidence independent of download success."""
     try:

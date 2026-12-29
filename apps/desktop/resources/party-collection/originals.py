@@ -290,7 +290,7 @@ def publish_result(root, target, source, database, excluded=()):
     return {"path": result["path"], "reused": result["reused"]}
 
 
-def publish_staged(root, target, part, source, database, excluded=(), *, fresh_video=None):
+def publish_staged(root, target, part, source, database, excluded=(), *, tag_new_media=None):
     """Publish privately staged media after the caller validates the provider page."""
     relative = target.relative_to(root)
     staged = part.relative_to(root)
@@ -318,12 +318,28 @@ def publish_staged(root, target, part, source, database, excluded=(), *, fresh_v
         if stamp(part) != before:
             raise ValueError("Incoming file changed")
         path = match or target
+        previous = expected
         if match is None:
             path.parent.mkdir(parents=True, exist_ok=True)
             if path.parent.resolve(strict=True) != path.parent:
                 raise ValueError("Unsafe target directory")
             if os.path.lexists(path):
                 path = target.with_name(target.stem + "-" + uuid.uuid4().hex + target.suffix)
+            if source and tag_new_media and path.suffix.lower() in {".mp4", ".mov", ".m4v", ".gif"}:
+                # Only a private, new download can be remuxed. Keep the
+                # incoming bytes until the temporary copy verifies.
+                with tempfile.TemporaryDirectory(dir=part.parent, prefix=".vidbee-tag-") as folder:
+                    copy = Path(folder) / path.name
+                    shutil.copy2(part, copy)
+                    if digest(copy) != original:
+                        raise ValueError("Changed staged download")
+                    if tag_new_media(str(copy), source):
+                        expected = digest(copy)
+                        if stamp(part) != before:
+                            raise ValueError("Incoming file changed during tagging")
+                        os.replace(copy, part)
+                        db.execute("INSERT OR IGNORE INTO edits VALUES(?,?,?,?,?)",
+                                   (str(path), original, expected, part.stat().st_size, source))
             # Reserve a fresh name so a pre-existing original is never overwritten.
             path.touch(exist_ok=False)
             try:
@@ -334,14 +350,7 @@ def publish_staged(root, target, part, source, database, excluded=(), *, fresh_v
                 raise
         if digest(path) != expected:
             raise ValueError("Original changed before publication")
-        previous = expected
         if source:
-            if match is None and fresh_video and path.suffix.lower() in {".mp4", ".mov", ".m4v"}:
-                fresh_video(str(path), source)
-                expected = digest(path)
-                if expected != original:
-                    db.execute("INSERT OR IGNORE INTO edits VALUES(?,?,?,?,?)",
-                               (str(path), original, expected, path.stat().st_size, source))
             annotate(db, root, path, original, expected, source, match is not None)
         verified = stamp(path)
         db.commit()

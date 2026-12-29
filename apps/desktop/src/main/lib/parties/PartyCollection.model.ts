@@ -28,7 +28,7 @@ const Metadata = S.Struct({
   coauthors: Accounts,
   fileTags: Accounts,
   postTags: Accounts,
-  embedding: LiteralKit(["exif", "quicktime", "xmp", "sidecar", "failed"]),
+  embedding: LiteralKit(["exif", "quicktime", "xmp", "sidecar", "receipt", "failed"]),
 }).check(
   S.makeFilter((record) => {
     const parsed = parsePartyPost(record.page);

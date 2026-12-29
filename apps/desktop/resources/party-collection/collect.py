@@ -4,6 +4,7 @@ The parent selects the linked account, output root and local downloader binaries
 No profile discovery, login prompts, config inheritance or recursive follow jobs.
 The caller owns retention. Raw downloader output never goes to an application log.
 """
+from contextlib import closing
 import hashlib
 import importlib.util
 import json
@@ -93,7 +94,7 @@ def verify(path, directory, post, publication=None, destination=None):
         if Path(publication["database"]).resolve().is_relative_to(root.resolve()):
             raise ValueError("invalid receipt store")
         saved = originals.publish_staged(root, destination / path.name, path, originals.source_page(page),
-                                         publication["database"], publication["excluded"], fresh_video=writer.tag_file)
+                                         publication["database"], publication["excluded"], tag_new_media=writer.tag_staged)
         path = Path(saved["path"])
     file = str(path)
     embedded = writer.verify_source(file, page, create_sidecar=not publication or not saved["reused"])
@@ -102,14 +103,21 @@ def verify(path, directory, post, publication=None, destination=None):
         embedded = writer.verify_source(file, page)
     if embedded == "failed" and not publication:
         embedded = writer.remux_source(file, page)
-    if embedded == "failed":
-        raise ValueError("unverified source")
-    post["embedding"] = embedded
     with path.open("rb") as stream:
         first = stamp(os.fstat(stream.fileno()))
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if stamp(path.lstat()) != first:
         raise ValueError("changed file")
+    if embedded == "failed" and publication:
+        # A second video post cannot replace the first post's comment.
+        # Verify the committed association without claiming an embedded tag.
+        with closing(originals.receipts(publication["database"])) as db:
+            if db.execute("SELECT 1 FROM sources WHERE path=? AND source=? AND tagged=?",
+                          (file, page, digest)).fetchone():
+                embedded = "receipt"
+    if embedded == "failed":
+        raise ValueError("unverified source")
+    post["embedding"] = embedded
     return {"type": "member", "metadata": post, "path": file, "stamp": first,
             "sha256": digest, "bytes": path.stat().st_size, "savedAt": int(time.time() * 1000)}
 
