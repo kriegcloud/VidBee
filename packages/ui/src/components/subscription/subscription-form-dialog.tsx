@@ -619,7 +619,7 @@ export function SubscriptionFormDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor={directoryInputId}>
-              {t(source ? 'partyFolders.title' : 'subscriptions.fields.customDirectory')}
+              {t(linkedDirectory ? 'partyFolders.title' : 'subscriptions.fields.customDirectory')}
             </Label>
             <div className="flex gap-2">
               <Input

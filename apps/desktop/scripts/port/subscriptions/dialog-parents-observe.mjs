@@ -158,9 +158,13 @@ export async function observe(mutation) {
         if (file !== shared) {
           return source
         }
-        return `import {setTimeout,clearTimeout} from 'form-clock';\n${source.replaceAll('value={url}', 'data-probe="url" value={url}').replaceAll('value={downloadDirectory}', 'data-probe="downloadDirectory" value={downloadDirectory}')}`
+        return `import {setTimeout,clearTimeout} from 'form-clock';\n${source.replaceAll('value={url}', 'data-probe="url" value={url}').replaceAll('value={linkedDirectory ?? downloadDirectory}', 'data-probe="downloadDirectory" value={linkedDirectory ?? downloadDirectory}')}`
       },
       $require: (id, _file) => {
+        // These fixture feeds have no linked party folder.
+        if (id.endsWith('/parties/PartyLauncher')) {
+          return { profileFolder: async () => undefined }
+        }
         if (id === projectionModule) {
           return selected.projection
         }
