@@ -4,10 +4,13 @@ import { constants, existsSync, readFileSync } from 'node:fs'
 import { access, copyFile, lstat, mkdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
+import { onlyFansAdapter } from '@vidbee/browser-capture/onlyfans-profile'
+import type { OnlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
 import type { Executor } from '@vidbee/task-queue-legacy'
 import * as Effect from 'effect/Effect'
 import * as HashSet from 'effect/HashSet'
+import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import * as Semaphore from 'effect/Semaphore'
@@ -1047,6 +1050,17 @@ export function makeMediaDestinations(
   }
 }
 
+const originalWorker = () => {
+  const program =
+    process.env.VIDBEE_COLLECTION_PYTHON?.trim() ||
+    (process.platform === 'win32' ? 'python' : 'python3')
+  const worker = join(
+    resolveBundledResourcesPath(['party-collection']),
+    'party-collection',
+    'originals.py'
+  )
+  return { program, worker }
+}
 const runOriginalWorker = promisify(execFile)
 const readPath = S.decodeUnknownSync(S.fromJsonString(S.String))
 
@@ -1063,14 +1077,7 @@ export const publishPartyOriginal = async (
   if (!folder) {
     return undefined
   }
-  const program =
-    process.env.VIDBEE_COLLECTION_PYTHON?.trim() ||
-    (process.platform === 'win32' ? 'python' : 'python3')
-  const worker = join(
-    resolveBundledResourcesPath(['party-collection']),
-    'party-collection',
-    'originals.py'
-  )
+  const { program, worker } = originalWorker()
   const { stdout, stderr } = await runOriginalWorker(
     program,
     ['-I', '-B', worker, folder, target, source, join(userData, 'party-originals.sqlite')],
@@ -1084,4 +1091,56 @@ export const publishPartyOriginal = async (
     throw new Error('Unexpected party output path')
   }
   return file
+}
+
+/** Match an earlier download by the full mapped identity, then recheck its content on disk. */
+export const tagMappedOriginals = async (
+  userData: string,
+  profile: OnlyFansProfile,
+  verified: (
+    site: string,
+    account: string
+  ) => readonly {
+    path: string
+    sha: string
+    member: string
+    post: string
+  }[]
+) => {
+  const owner =
+    profile.chatId || profile.purchasedUserId ? profile.creatorUsername : profile.username
+  if (!owner) {
+    return false
+  }
+  const folder = partyDestination(userData, `https://onlyfans.com/${owner}`)
+  if (!folder) {
+    return false
+  }
+  const pages = MutableHashMap.empty<string, string>()
+  for (const item of profile.items) {
+    if (item.category === 'photos') {
+      const post = profile.chatId ? `chat:${profile.chatId}:${item.postId}` : item.postId
+      MutableHashMap.set(pages, `${post}/${item.id}`, onlyFansAdapter.queueUrl(item, profile))
+    }
+  }
+  const images = verified('onlyfans', owner).flatMap(({ path, sha, post, member }) => {
+    const source = Option.getOrUndefined(MutableHashMap.get(pages, `${post}/${member}`))
+    return source && isInside(folder, path) ? [{ path, sha, source }] : []
+  })
+  if (!images.length) {
+    return false
+  }
+  const { program, worker } = originalWorker()
+  const pending = runOriginalWorker(
+    program,
+    ['-I', '-B', worker, '--remap', folder, join(userData, 'party-originals.sqlite')],
+    { windowsHide: true }
+  )
+  pending.child.stdin?.on('error', () => undefined)
+  pending.child.stdin?.end(JSON.stringify(images))
+  const { stdout, stderr } = await pending
+  if (stderr.trim()) {
+    console.warn('Could not verify source metadata for some mapped images.')
+  }
+  return stdout.trim() === 'changed'
 }

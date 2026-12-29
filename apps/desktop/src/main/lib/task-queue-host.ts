@@ -86,10 +86,13 @@ import { runInFolder } from './legacy/DispatchFolders.driver'
 import { prepareVideoPublication } from './legacy/PartyCollection.driver'
 import {
   goneTaskFolder,
+  partyDestination,
+  profileDestination,
   publishPartyOriginal,
-  routePartyTask
+  routePartyTask,
+  tagMappedOriginals
 } from './legacy/PartyDestinations.driver'
-import { partyRouteHost } from './legacy/PartyRoutes.driver'
+import { partyRouteHost, verifiedPartyImages } from './legacy/PartyRoutes.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
 import { announceAccountPicture } from './parties/AccountPictures'
 import {
@@ -97,6 +100,7 @@ import {
   observeGalleryDispatches,
   offerGalleryMembers
 } from './parties/GalleryReports'
+import { announceMappingEnd } from './parties/MappingEnds'
 import { validateGalleryPaths } from './parties/PartyFilesNode'
 import { withPartyHost } from './parties/PartyHost.entry'
 import { setDesktopTaskQueueRef } from './queue-ref'
@@ -269,6 +273,12 @@ export const getDesktopOnlyFansRecovery = () => {
     lastResponseAt: (url) => getDesktopOnlyFansProfiles().lastResponseAt(url),
     mapping: () => getDesktopOnlyFansProfiles().isMapping(),
     directory: resolveDesktopDownloadDir,
+    suggestedDirectory: (url) => {
+      const root = app.getPath('userData')
+      const saved = getDesktopOnlyFansProfiles().historicalProfile(url)
+      const account = saved.creatorUsername ? `https://onlyfans.com/${saved.creatorUsername}` : url
+      return profileDestination(root, account) ?? partyDestination(root, account)
+    },
     verify: verifyOnlyFansFiles,
     restore: (url, id, directory) =>
       restoreOnlyFansFile(
@@ -303,7 +313,13 @@ export const getDesktopOnlyFansProfiles = (): OnlyFansProfiles => {
         ...browserRecovery,
         enqueueNew: (input: OnlyFansDownload) => getDesktopOnlyFansRecovery().automatic(input)
       }
-    )
+    ),
+    undefined,
+    async (profile) => {
+      if (await tagMappedOriginals(app.getPath('userData'), profile, verifiedPartyImages)) {
+        announceMappingEnd()
+      }
+    }
   )
   return onlyFansProfiles
 }

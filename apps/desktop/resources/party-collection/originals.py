@@ -88,6 +88,53 @@ def candidates(root, size):
                 yield path
 
 
+def receipts(database):
+    db = sqlite3.connect(database, timeout=120)
+    db.execute("CREATE TABLE IF NOT EXISTS originals (root TEXT, origin TEXT, path TEXT, tagged TEXT, PRIMARY KEY(root,origin))")
+    db.execute("CREATE TABLE IF NOT EXISTS sources (path TEXT, source TEXT, tagged TEXT, PRIMARY KEY(path,source))")
+    return db
+
+
+def remember(db, root, path, original, final, source):
+    db.execute("UPDATE originals SET tagged=? WHERE root=? AND path=? AND tagged=?",
+               (final, str(root), str(path), original))
+    db.execute("INSERT OR REPLACE INTO originals VALUES(?,?,?,?)", (str(root), original, str(path), final))
+    if source:
+        db.execute("INSERT OR REPLACE INTO sources VALUES(?,?,?)", (str(path), source, final))
+
+
+def remap(root, images, database):
+    """Refresh only a verified library occurrence that the current map identifies."""
+    changed = False
+    root = root.resolve(strict=True)
+    db = receipts(database)
+    try:
+        for image in images:
+            path = Path(image["path"])
+            source, expected = image["source"], image["sha"]
+            if (not path.is_relative_to(root) or path.suffix.lower() not in IMAGES
+                    or path.resolve() != path or not path.is_file()):
+                continue
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("SELECT 1 FROM sources WHERE path=? AND source=? AND tagged=?",
+                              (str(path), source, expected)).fetchone():
+                    continue
+                try:
+                    if digest(path) != expected:
+                        continue
+                    final = embed(path, source, expected)
+                    if final is not None and digest(path) != final:
+                        raise ValueError("Tagged image changed")
+                    remember(db, root, path, expected, final or expected, source)
+                    changed = changed or final is not None
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    print("Could not embed verified source metadata", file=sys.stderr)
+    finally:
+        db.close()
+    return changed
+
+
 def publish(root, target, source, database):
     root = root.resolve(strict=True)
     part = Path(str(target) + ".part")
@@ -97,9 +144,8 @@ def publish(root, target, source, database):
     if not before[2] or part.lstat().st_nlink != 1:
         raise ValueError("Expected a non-empty private download")
     original = digest(part)
-    db = sqlite3.connect(database, timeout=120)
+    db = receipts(database)
     try:
-        db.execute("CREATE TABLE IF NOT EXISTS originals (root TEXT, origin TEXT, path TEXT, tagged TEXT, PRIMARY KEY(root,origin))")
         db.execute("BEGIN IMMEDIATE")
         # An embedded source changes the digest. Trust a previous match only while the
         # actual tagged bytes still agree with the receipt in the application directory.
@@ -134,12 +180,13 @@ def publish(root, target, source, database):
         try:
             expected = embed(path, source, expected) or expected
         except (OSError, ValueError, subprocess.SubprocessError):
+            source = None
             print("Could not embed verified source metadata", file=sys.stderr)
         final = digest(path)
         if final != expected:
             raise ValueError("File changed during publication")
         verified = stamp(path)
-        db.execute("INSERT OR REPLACE INTO originals VALUES(?,?,?,?)", (str(root), original, str(path), final))
+        remember(db, root, path, original, final, source)
         db.commit()
         if match is not None:
             if stamp(part) != before or stamp(path) != verified:
@@ -151,5 +198,8 @@ def publish(root, target, source, database):
 
 
 if __name__ == "__main__":
-    directory, output, page, index = sys.argv[1:]
-    print(json.dumps(str(publish(Path(directory), Path(output), page, index))))
+    if sys.argv[1] == "--remap":
+        print("changed" if remap(Path(sys.argv[2]), json.load(sys.stdin), sys.argv[3]) else "unchanged")
+    else:
+        directory, output, page, index = sys.argv[1:]
+        print(json.dumps(str(publish(Path(directory), Path(output), page, index))))

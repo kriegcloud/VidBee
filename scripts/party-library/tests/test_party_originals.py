@@ -80,3 +80,21 @@ class OriginalTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.publish(b"file")
         self.assertEqual(self.part.read_bytes(), b"file")
+
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_remap_verifies_before_tagging_and_preserves_a_comment(self):
+        original = self.root / "old.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:red", str(original)], check=True)
+        subprocess.run([TOOL, "-q", "-overwrite_original", "-EXIF:UserComment=keep", str(original)], check=True)
+        raw = original.read_bytes()
+        item = {"path": str(original), "sha": "0" * 64, "source": SOURCE}
+        self.assertFalse(originals.remap(self.root, [item], self.db))
+        self.assertEqual(original.read_bytes(), raw)
+        item["sha"] = originals.digest(original)
+        self.assertTrue(originals.remap(self.root, [item], self.db))
+        tags = originals.read_tags(TOOL, original)
+        self.assertEqual(tags["Source"], SOURCE)
+        self.assertEqual(tags["UserComment"], "keep")
+        self.assertFalse(originals.remap(self.root, [item], self.db))
+        self.assertEqual(self.publish(raw), original)

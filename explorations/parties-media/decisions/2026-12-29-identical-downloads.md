@@ -25,3 +25,9 @@ Automatic reuse saves space and preserves provenance. Manual review delays linki
 ## Reverse
 
 Disable reuse for future downloads. Preserve existing source links.
+
+## Follow-up
+
+Benjamin clarified in chat that a verified match on a remap should link back
+to the saved media and carry its source in the image. This permits adding
+missing source metadata. Existing comments and other files stay in place.

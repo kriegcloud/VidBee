@@ -210,3 +210,9 @@ URLs travel with the image, including links to private conversations. A record
 in the desktop data directory pairs the incoming hash with the verified hash
 after tagging. The desktop checks that hash again before reusing the image.
 Missing metadata tools leave the task's source link available in VidBeep.
+
+The OnlyFans dialog displays the linked account or party folder when one is
+available. Editing the field supplies a custom location. When a complete
+OnlyFans remap identifies a previously verified image in the party folder by
+creator, post and media ID, VidBeep rechecks the library hash before adding
+missing source tags. A changed or unverified image is left alone.

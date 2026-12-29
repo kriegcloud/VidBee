@@ -19,6 +19,7 @@ interface Host {
   mapping(): boolean
   closing(): boolean
   directory(): string
+  suggestedDirectory?(url: string): string | undefined
   verify(url: string, items: readonly OnlyFansItem[]): Promise<Files>
   restore(url: string, id: string, directory: string): Promise<boolean>
   enqueue(input: OnlyFansDownload): Promise<{ count: number }>
@@ -278,8 +279,10 @@ export const makeOnlyFansRecovery = (host: Host) => {
         selection.phase = 'cancelled'
       }
     }
+    const suggestedDirectory = host.suggestedDirectory?.(url)
     const lastResponseAt = host.lastResponseAt?.(url)
     return {
+      ...(suggestedDirectory === undefined ? {} : { suggestedDirectory }),
       ...(lastResponseAt === undefined ? {} : { lastResponseAt }),
       checking: profile.checking,
       files: profile.files,
