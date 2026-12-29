@@ -112,6 +112,7 @@ export const PartyRpcs = RpcGroup.make(
   operation("RemoveWebsite", M.Delta),
   operation("Library", M.page(M.Tile)),
   operation("Mapped", M.page(M.Post)),
+  operation("Post", M.PostDetail),
   operation("Appearances", M.page(M.Tile)),
   operation("Sources", M.SourcePage),
   operation("Details", M.page(M.Detail)),

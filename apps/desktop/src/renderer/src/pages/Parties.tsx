@@ -29,6 +29,7 @@ import type {
   FailureCode,
   LibraryQuery,
   Party,
+  PostStatus,
   Status,
   Summary,
   Tile
@@ -51,7 +52,7 @@ import {
   PartyMaintenance,
   PartyUnavailable
 } from './parties/PartyMaintenance'
-import { PartyMapped } from './parties/PartyMapped'
+import { PartyMapped, type PostTarget } from './parties/PartyMapped'
 import { type PartyFiles, PartyParts, requestedFiles } from './parties/PartyParts'
 import { PartyPortrait } from './parties/PartyPortrait'
 import {
@@ -423,7 +424,15 @@ interface ViewFilters {
   references: boolean
   /** Hide fully saved posts in Posts. */
   missing: boolean
+  /** Show only the posts with this save status in Posts. */
+  status?: PostStatus
   verdict?: Verdict
+}
+
+/** Where a link between Library and Posts came from. */
+interface TrailStep {
+  filters: ViewFilters
+  target?: PostTarget
 }
 
 interface ViewerSelection {
@@ -488,6 +497,9 @@ function PartyDetail({
       defaultFilters
   )
   const [viewer, setViewer] = useState<ViewerSelection>({ session: 0 })
+  const [trail, setTrail] = useState<readonly TrailStep[]>([])
+  const [postTarget, setPostTarget] = useState<PostTarget>()
+  const trailButton = useRef<HTMLButtonElement>(null)
   const selected = viewer.item
   const activeSession = useRef(0)
   const [skipAutoSelect, setSkipAutoSelect] = useState(false)
@@ -885,6 +897,29 @@ function PartyDetail({
     setNotice(undefined)
     setFilters((previous) => ({ ...previous, ...delta }))
   }
+  const unfiltered = { ...defaultFilters, kind: undefined, status: undefined, verdict: undefined }
+  /** Follow a link between Library and Posts. Back restores the filters and, in Posts, the post. */
+  const followLink = (next: Partial<ViewFilters>, target?: PostTarget) => {
+    setTrail((steps) => [...steps, { filters, target }])
+    setPostTarget(undefined)
+    changeFilters({ ...unfiltered, ...next })
+    requestAnimationFrame(() => trailButton.current?.focus())
+  }
+  const origin = trail.at(-1)
+  const goBack = () => {
+    if (!origin) {
+      return
+    }
+    setTrail(trail.slice(0, -1))
+    setPostTarget(origin.target)
+    changeFilters({ ...unfiltered, ...origin.filters })
+    if (origin.filters.view !== 'mapped') {
+      tileTrigger.current = null
+      selectViewer(undefined, 'gallery')
+    } else if (!origin.target?.mappedId) {
+      requestAnimationFrame(() => accountSelect.current?.focus())
+    }
+  }
   const closeViewer = useCallback(() => {
     selectViewer(undefined, 'gallery')
     setSkipAutoSelect(true)
@@ -964,6 +999,7 @@ function PartyDetail({
       setUnavailableOpen(true)
     } else {
       // Only the unfiltered library shows exactly the counted files.
+      setTrail([])
       changeFilters({ ...defaultFilters, missing: filters.missing, kind: undefined })
       tileTrigger.current = null
       selectViewer(undefined, 'gallery')
@@ -1073,7 +1109,15 @@ function PartyDetail({
     mediaKind,
     ...(view === 'library' ? [confirmed, hideAbsent, references] : [verdict])
   ].filter(Boolean).length
+  const knownPosts = accountId ? selectedAccount?.posts : data?.mapped
+  // Files and posts are different numbers, so the count says which one it is.
+  const postsLink = view === 'library' && !!knownPosts && (
+    <Button onClick={() => followLink({ view: 'mapped', accountId })} size="sm" variant="outline">
+      {t('partyPostDetail.knownPosts', { count: knownPosts })}
+    </Button>
+  )
   const hasFilters = filterCount > 0 || (view === 'library' && !!typed.trim())
+  const onlyAccount = view === 'library' && accountId && filterCount === 1 && !typed.trim()
   const clearFilters = () => {
     changeFilters(
       view === 'library'
@@ -1217,6 +1261,8 @@ function PartyDetail({
                 key={value}
                 onClick={() => {
                   if (value !== view) {
+                    setTrail([])
+                    setPostTarget(undefined)
                     changeFilters({ view: value })
                   }
                 }}
@@ -1227,6 +1273,18 @@ function PartyDetail({
             ))}
           </nav>
           <PartyStartFailures partyId={partyId} revision={index.revision} />
+          {origin && (
+            <div className="party-row party-trail">
+              <Button onClick={goBack} ref={trailButton} size="sm" variant="outline">
+                <ChevronLeft aria-hidden="true" />
+                {t(
+                  origin.filters.view === 'mapped'
+                    ? 'partyPostDetail.backToPosts'
+                    : 'partyPostDetail.backToFiles'
+                )}
+              </Button>
+            </div>
+          )}
           <PartyError
             code={profiles.error ?? lookup.error}
             retry={profiles.error ? profiles.retry : lookup.retry}
@@ -1355,14 +1413,37 @@ function PartyDetail({
               accountId={accountId}
               key={JSON.stringify([partyId, accountId])}
               missing={filters.missing}
-              onMissing={(missing) => setFilters((previous) => ({ ...previous, missing }))}
+              onLibrary={(from) =>
+                followLink(
+                  { view: 'library', accountId: from.accountId ?? '' },
+                  { ...postTarget, mappedId: from.mappedId }
+                )
+              }
+              onMissing={(missing) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  missing,
+                  ...(missing ? { status: undefined } : {})
+                }))
+              }
               onPlan={setPlan}
+              onStatus={(status) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  status,
+                  ...(status ? { missing: false } : {})
+                }))
+              }
+              onTarget={setPostTarget}
               partyId={partyId}
               profiles={(selectedAccount && !listedAccount
                 ? [...accounts, selectedAccount]
                 : accounts
               ).filter((profile) => profile.standing === 'live')}
               revision={index.revision}
+              savedFiles={accountId ? selectedAccount?.files : data.items}
+              status={filters.status}
+              target={postTarget}
             />
           ) : (
             <section aria-label={t(`parties.${view}`)} className="party-view-content">
@@ -1464,6 +1545,7 @@ function PartyDetail({
                     waiting={waiting}
                   />
                 </h2>
+                {accountId && !!media.data?.rows.length && postsLink}
                 {view === 'library' && accountId && (
                   <div className="party-account-move">
                     <Button
@@ -1489,18 +1571,20 @@ function PartyDetail({
               {media.data?.rows.length === 0 && !shown && (
                 <EmptyPartyView
                   action={
-                    !hasFilters &&
-                    view === 'library' &&
-                    data.accounts === 0 && (
+                    !hasFilters && view === 'library' && data.accounts === 0 ? (
                       <Button onClick={() => openAccounts()} size="sm" variant="outline">
                         {t('parties.linkAccounts')}
                       </Button>
+                    ) : (
+                      postsLink
                     )
                   }
                 >
                   {t(
                     hasFilters
-                      ? 'partySocial.noMediaMatches'
+                      ? onlyAccount
+                        ? 'partyPostDetail.emptyAccount'
+                        : 'partySocial.noMediaMatches'
                       : view === 'appearances'
                         ? 'parties.noAppearances'
                         : hasOtherFiles

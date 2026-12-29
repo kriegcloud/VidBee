@@ -107,6 +107,7 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
     "Parties.RemoveWebsite": invoke(client["Parties.RemoveWebsite"]),
     "Parties.Library": invoke(client["Parties.Library"]),
     "Parties.Mapped": invoke(client["Parties.Mapped"]),
+    "Parties.Post": invoke(client["Parties.Post"]),
     "Parties.Appearances": invoke(client["Parties.Appearances"]),
     "Parties.Sources": invoke(client["Parties.Sources"]),
     "Parties.Details": invoke(client["Parties.Details"]),
