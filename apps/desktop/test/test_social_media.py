@@ -65,7 +65,7 @@ class Fixture(Extractor):
 
     def items(self):
         for i in range(self.count):
-            data = {'tweet_id': str(i + 1), 'author': {'name': 'reply' if self.alternate_authors and i else 'fixture'}, 'num': 1,
+            data = {'tweet_id': str(i + 1), 'media_id': str(i + 1), 'author': {'name': 'reply' if self.alternate_authors and i else 'fixture'}, 'num': 1,
                     'date': f'2026-09-{15+i}',
                     'extension': self.extension, 'width': self.width, 'height': 1}
             yield Message.Directory, '', data
@@ -147,6 +147,16 @@ class SocialMediaTest(unittest.TestCase):
             self.assertEqual(download.pathfmt.path, str(prior))
             self.assertEqual(collision.read_bytes(), b"unrelated")
             self.assertEqual(sorted(root.iterdir()), [collision, prior])
+            again = job.DownloadJob(Fixture.from_url("https://x.com/fixture/status/1"))
+            again.run()
+            self.assertEqual(again.pathfmt.path, str(prior))
+            self.assertEqual(Handler.requests, 1)
+            prior.write_bytes(b"changed")
+            refreshed = job.DownloadJob(Fixture.from_url("https://x.com/fixture/status/1"))
+            refreshed.run()
+            self.assertEqual(Handler.requests, 2)
+            self.assertEqual(prior.read_bytes(), b"changed")
+            self.assertEqual(collision.read_bytes(), b"unrelated")
 
     def test_social_quality_failure_cannot_touch_original_with_global_gallery_hooks(self):
         root = Path(self.temp.name)

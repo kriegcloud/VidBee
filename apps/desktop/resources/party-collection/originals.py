@@ -150,6 +150,8 @@ def receipts(database):
         path TEXT, before TEXT, after TEXT, size INTEGER, source TEXT,
         PRIMARY KEY(path,before,after))""")
     db.execute("CREATE INDEX IF NOT EXISTS edits_before ON edits(before)")
+    db.execute("""CREATE TABLE IF NOT EXISTS gallery_members (
+        root TEXT,source TEXT,member TEXT,path TEXT,PRIMARY KEY(root,source,member))""")
     db.execute("CREATE TABLE IF NOT EXISTS preserved (path TEXT, sha TEXT, PRIMARY KEY(path,sha))")
     return db
 
