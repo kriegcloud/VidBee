@@ -107,3 +107,17 @@ it("dual sweep: pure classifier, FSM, completion, hashing-independent capacity a
   expect(canAdmitTranscription(2)(1)).toBe(canAdmitTranscription(1, 2));
   expect(computeBackoffMs(null, () => 0.5)(2)).toBe(computeBackoffMs(2, null, () => 0.5));
 });
+
+it("retry hints skip random draws and fallback jitter respects the one-minute cap", () => {
+  let draws = 0;
+  const random = () => {
+    draws++;
+    return 0.5;
+  };
+  expect(computeBackoffMs(3, 0, random)).toBe(0);
+  expect(computeBackoffMs(90000, random)(3)).toBe(90000);
+  expect(draws).toBe(0);
+  expect(computeBackoffMs(2, -1, random)).toBe(4000);
+  expect(computeBackoffMs(null, random)(6)).toBe(30000);
+  expect(draws).toBe(2);
+});
