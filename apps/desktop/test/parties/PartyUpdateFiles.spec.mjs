@@ -97,6 +97,13 @@ it.effect(
       answers: ['unrelated'],
       missing: [{ member: '2' }, { member: '3' }]
     })
+    // A different post can share both bytes and local member labels with this one.
+    expect(
+      yield* decide([
+        { sha: sha('b'), member: '2', post: 'other' },
+        { sha: sha('9'), member: '2', post: '1' }
+      ])
+    ).toEqual({ answers: ['unrelated', 'restored'], missing: [{ member: '3' }] })
   })
 )
 
@@ -134,6 +141,8 @@ it.effect(
     const either = { sha: sha('9') }
     for (const [other, reason] of [
       [{ sha: sha('1'), post: 'other' }, 'unrelated'],
+      // Even a byte-for-byte copy of the hidden photo from a different post proves nothing here.
+      [{ sha: sha('a'), post: 'other' }, 'unrelated'],
       [{ sha: sha('d'), member: '7' }, 'dismissed'],
       [{ sha: sha('2'), member: '8' }, 'withdrawn']
     ]) {
@@ -141,6 +150,25 @@ it.effect(
     }
     // The hidden file came as it was, so only the lost one is left.
     expect((yield* decide([{ sha: sha('a') }, either])).answers).toEqual(['excluded', 'restored'])
+  })
+)
+
+it.effect(
+  'does not use one file as two companions when its bytes and key disagree',
+  Effect.fnUntraced(function* () {
+    const { db, file, decide } = yield* fixture()
+    yield* file('a', '1', true)
+    yield* file('b', '2', true)
+    yield* file('c', '', false)
+    yield* file('d', '4', true, 'old', 'dismissed')
+    yield* db.advance()
+    expect(
+      yield* decide([
+        { sha: sha('a'), member: '2' },
+        { sha: sha('d'), member: '4' },
+        { sha: sha('9') }
+      ])
+    ).toEqual({ answers: ['present', 'dismissed', 'unproven'], missing: [{}] })
   })
 )
 
@@ -193,6 +221,10 @@ it.effect(
     // A new key can be the forgotten file with other bytes, until that one has come as it was.
     const fresh = { sha: sha('7'), member: '7' }
     expect((yield* decide([fresh])).answers).toEqual(['unproven'])
+    expect((yield* decide([fresh, { sha: sha('f'), post: 'other' }])).answers).toEqual([
+      'unproven',
+      'unrelated'
+    ])
     expect((yield* decide([fresh, { sha: sha('f') }])).answers).toEqual(['new', 'forgotten'])
 
     yield* db.exec("INSERT INTO exclusion VALUES('p','e')")
@@ -201,6 +233,37 @@ it.effect(
     yield* db.exec('DELETE FROM claim')
     yield* db.advance()
     expect((yield* Effect.flip(planPartyUpdate(app, ref))).code).toBe('missing')
+  })
+)
+
+it.effect(
+  'requires each forgotten file of this download before admitting an unfamiliar member',
+  Effect.fnUntraced(function* () {
+    const { db, file, decide } = yield* fixture(4)
+    yield* file('a', '1', true)
+    for (const [task, letter] of [
+      ['old', 'b'],
+      ['old', 'c'],
+      ['elsewhere', 'd']
+    ]) {
+      yield* db.exec('INSERT INTO ignored VALUES(?)', sha(letter))
+      yield* db.exec('INSERT INTO forgotten_file VALUES(?,?,1)', task, sha(letter))
+    }
+    yield* db.advance()
+    const fresh = { sha: sha('9'), member: '9' }
+    const original = { sha: sha('b') }
+    for (const other of [original, { sha: sha('d') }]) {
+      expect((yield* decide([fresh, original, other])).answers).toEqual([
+        'unproven',
+        'forgotten',
+        'forgotten'
+      ])
+    }
+    expect((yield* decide([fresh, original, { sha: sha('c') }])).answers).toEqual([
+      'new',
+      'forgotten',
+      'forgotten'
+    ])
   })
 )
 

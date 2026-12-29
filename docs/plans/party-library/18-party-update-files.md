@@ -48,7 +48,12 @@ other one ends as `skipped`, `failed` with `present`, or `verified` without a se
 - A browser download is one file already. For Instagram the lost files are asked for alone. If that fails, or at any
   other site, the whole post is transferred into the stage and the rest of it is thrown away.
 - A lost file is recognized by its member ID, by its bytes, or as the last file of a post whose other files are all
-  known. Names and positions prove nothing.
+  known. Names and positions prove nothing. Files identified as belonging to another post do not help resolve a
+  missing member, even when the posts share a photo. When the bytes and the member ID point to different companions,
+  the bytes take precedence and the file counts only once.
+- An unfamiliar file could be a changed version of one the owner deliberately forgot. Before accepting it, the
+  update must account for the forgotten files from this download. Two copies of one photo cannot account for two
+  different photos. A file forgotten in another download cannot fill the gap either.
 - For a new file, apply the [rule for identical originals](../../../explorations/parties-media/decisions/2026-12-29-identical-downloads.md).
   Look inside the configured party folder and skip nested party folders. Recheck the original and tagged bytes against
   exclusions. Keep a verified match at its old path, associate the new source and record the final digest as a copy.

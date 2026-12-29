@@ -223,6 +223,46 @@ it('adds only the proven files, with their notes, and reports their final versio
   })
 })
 
+it('keeps the publication of each gallery member when checking a mixed transfer', async () => {
+  const decide = vi.fn(async (_ref, files) => ({
+    decisions: files.map((file) => (file.post === 'photo:1' ? added : { reason: 'unrelated' })),
+    missing: []
+  }))
+  const host = makeHost({ decide })
+  const { done } = attempt(host, (ctx) => {
+    const { paths } = gallery({ 'a.jpg': 'a', 'b.jpg': 'b' })(ctx)
+    const metadata = paths.map((path, index) => ({
+      path,
+      metadata: JSON.stringify({
+        site: 'facebook',
+        page: `https://www.facebook.com/photo/?fbid=${index + 1}`,
+        post: `photo:${index + 1}`,
+        nativePost: null,
+        member: '1',
+        ordinal: 1,
+        expected: 1,
+        publishedAt: null,
+        author: { handle: 'rei', native: null },
+        caption: '',
+        commentCount: null,
+        hashtags: [],
+        coauthors: [],
+        fileTags: [],
+        postTags: [],
+        embedding: 'receipt'
+      })
+    }))
+    return { paths, metadata }
+  })
+  const result = await done
+  expect(decide.mock.calls[0][1].map(({ member, post }) => [member, post])).toEqual([
+    ['1', 'photo:1'],
+    ['1', 'photo:2']
+  ])
+  expect(result).toMatchObject({ type: 'success', output: { fileCount: 1 } })
+  expect(saved()).toEqual(['a.jpg'])
+})
+
 it('never replaces a file, a link or a folder that has the name', async () => {
   writeFileSync(join(dest, 'a.jpg'), 'mine')
   symlinkSync(join(root, 'nowhere'), join(dest, 'b.jpg'))

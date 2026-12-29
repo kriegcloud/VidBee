@@ -431,7 +431,7 @@ const identify = (
   }
   const publication = metadata === undefined ? undefined : Option.getOrUndefined(readPost(metadata))
   if (publication) {
-    return { member: publication.member }
+    return { member: publication.member, post: publication.post }
   }
   const own = assets.filter((asset) => asset.path === path)
   const target = /\/(?:status|video|photo)\/(\d+)/.exec(input.url)?.[1]

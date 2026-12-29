@@ -110,6 +110,7 @@ const Evidence = S.Struct({
 });
 type Evidence = typeof Evidence.Type;
 const Refused = S.Struct({ member: S.String, sha: S.NullOr(S.String), state: S.String });
+const Forgotten = S.Struct({ sha: S.String, files: S.Int });
 const Member = S.Struct({ member: S.String, listed: S.Int });
 const memberOf = (slot: string) => (Str.startsWith("2:")(slot) ? undefined : Str.slice(2)(slot));
 
@@ -149,8 +150,9 @@ const readPost = Effect.fnUntraced(function* ({ db, evidence: inventory }: Party
     ref.mappedId
   );
   const members = yield* db.rows(Member, "SELECT member,listed FROM mapped_member WHERE mapped_id=?", ref.mappedId);
-  const forgotten = yield* db.number(
-    `SELECT coalesce(sum(f.files),0) n FROM forgotten_file f WHERE f.task_id IN (
+  const omissions = yield* db.rows(
+    Forgotten,
+    `SELECT f.sha,f.files FROM forgotten_file f WHERE f.task_id IN (
       SELECT s.task_id FROM mapped_post m JOIN observation s
         ON s.observed_id=m.observed_id AND s.listing=m.listing AND s.post=m.post
       WHERE m.id=? AND s.task_id<>''
@@ -158,7 +160,9 @@ const readPost = Effect.fnUntraced(function* ({ db, evidence: inventory }: Party
     ref.mappedId,
     ref.mappedId
   );
-  return { ...post, evidence, refused, members, forgotten };
+  const forgotten = A.reduce(omissions, 0, (count, row) => count + row.files);
+  const forgottenKeys = H.fromIterable(A.map(omissions, ({ sha }) => sha));
+  return { ...post, evidence, refused, members, forgotten, forgottenKeys };
 });
 type PostFacts = Effect.Success<ReturnType<typeof readPost>>;
 const slotsOf = (rows: ReadonlyArray<Evidence>) => A.dedupe(A.map(rows, ({ slot }) => slot));
@@ -244,7 +248,7 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
   const lost = lostSlots(facts);
   const decisions: Array<FileDecision | undefined> = A.map(files, () => undefined);
   const filled: string[] = [];
-  let ignored = 0;
+  let returned = H.empty<string>();
   const seen: string[] = [];
   const restore = (back: ReadonlyArray<string>): FileDecision => {
     if (A.some(back, (slot) => A.contains(filled, slot))) return { reason: "repeated" };
@@ -260,26 +264,36 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
       ),
     };
   };
+  // A whole transfer can include another post. Its files cannot identify a companion or compete for a key here.
+  const belongs = (file: StagedFile) => file.post === undefined || file.post === post;
+  const candidates = A.filter(files, belongs);
+  const arrived: string[] = [];
   // The same bytes are the stronger proof, so they take their place before a key can.
   const bySha = (sha: string) => A.filter(evidence, (row) => row.sha === sha);
   const claimed = H.fromIterable(
-    A.flatMap(files, ({ sha }) =>
+    A.flatMap(candidates, ({ sha }) =>
       A.map(
         A.filter(bySha(sha), ({ covered }) => covered === 1),
         ({ slot }) => slot
       )
     )
   );
-  for (const [index, { sha, member, post: source }] of files.entries()) {
+  for (const [index, file] of files.entries()) {
+    if (!belongs(file)) {
+      decisions[index] = { reason: "unrelated" };
+      continue;
+    }
+    const { sha, member } = file;
     const judge = Effect.fnUntraced(function* (): Effect.fn.Return<
       FileDecision | undefined,
       Effect.Error<ReturnType<typeof readPost>>
     > {
-      if ((yield* app.evidence.ignored(sha)) === 1) {
-        ignored += 1;
+      const omission = yield* app.evidence.forgottenAs(sha);
+      if (omission !== undefined) {
+        // A repeat or an ignore from a different download cannot vouch for another forgotten file.
+        if (H.has(facts.forgottenKeys, omission)) returned = H.add(returned, omission);
         return { reason: "forgotten" };
       }
-      if (source !== undefined && source !== post) return { reason: "unrelated" };
       if (A.contains(seen, sha)) return { reason: "repeated" };
       seen.push(sha);
       const hidden = yield* app.db.number(
@@ -287,10 +301,12 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
         sha,
         ref.partyId
       );
-      if (hidden === 1) return { reason: "excluded" };
       const exact = bySha(sha);
       const keyed = A.filter(evidence, ({ slot }) => member !== undefined && memberOf(slot) === member);
       const matched = exact.length > 0 ? exact : keyed;
+      // A hidden companion can still identify itself. Use the same match for elimination as for restoration.
+      arrived.push(...slotsOf(matched));
+      if (hidden === 1) return { reason: "excluded" };
       // A post can list one picture under several members. Its bytes bring all of them back at once.
       const gone = A.filter(matched, ({ covered }) => covered === 1);
       const first = gone[0] ?? matched[0];
@@ -302,8 +318,8 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
         // Another staged file has the very bytes of this lost file.
         if (exact.length === 0 && H.has(claimed, first.slot)) return { reason: "unproven" };
         // Two different files with one key cannot both be the lost one.
-        const rivals = A.filter(files, (file) => file.member === member && file.sha !== sha);
-        if (exact.length === 0 && rivals.length > 0) return { reason: "unproven" };
+        const rival = A.some(candidates, (other) => other.member === member && other.sha !== sha);
+        if (exact.length === 0 && rival) return { reason: "unproven" };
         return restore(slotsOf(gone));
       }
       const decision = A.findFirst(
@@ -323,12 +339,7 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
   );
   const [slot] = open;
   const [only] = left;
-  const arrived = (entry: string) =>
-    A.some(
-      files,
-      ({ sha, member }) =>
-        A.some(bySha(sha), (row) => row.slot === entry) || (member !== undefined && memberOf(entry) === member)
-    );
+  const ignored = H.size(returned);
   // Every other file of the complete post is accounted for, so the last one is the lost one. The count alone does not
   // tell that: with a file of another post in it, the last one can be a hidden file that came with other bytes.
   const eliminated =
@@ -338,10 +349,10 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
     left.length === 1 &&
     forgotten <= ignored &&
     (memberOf(slot) === undefined || only.file.member === undefined) &&
-    A.every(slots, (entry) => entry === slot || arrived(entry)) &&
-    A.every(files, ({ sha }) => A.filter(files, (other) => other.sha === sha).length === 1) &&
-    files.length === slots.length + ignored &&
-    (expected === null || expected === files.length);
+    A.every(slots, (entry) => entry === slot || A.contains(arrived, entry)) &&
+    A.every(candidates, ({ sha }) => A.filter(candidates, (other) => other.sha === sha).length === 1) &&
+    candidates.length === slots.length + ignored &&
+    (expected === null || expected === candidates.length);
   if (eliminated) decisions[only.index] = restore([slot]);
   else {
     // An unkeyed file on record, or a forgotten one that did not come back unchanged, can be any of these.

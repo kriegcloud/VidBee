@@ -1549,6 +1549,7 @@ export const makeEvidenceWith = ({
     newOccurrence,
     holding,
     listed,
+    forgottenAs,
     ignored,
     current,
     renumber,
