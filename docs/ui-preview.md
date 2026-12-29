@@ -38,13 +38,18 @@ Use **Preview VidBeep with read-only Live mode** in T3 or run
 `bun run preview:ui --live --t3`. Stop an earlier
 sample-only server for this checkout first. The preview opens on **Sample**.
 Choose **Sample → Live library (read-only)**, or use `/?scenario=live#/`.
-Reload for current history. Choose **Live → Sample library** to return to
+Open **Live** for the connection state, last successful check and **Refresh now**. Choose **Live → Sample library** to return to
 fictional records. Stop the Live-enabled server to remove access.
 
 Live requires a running VidBeep Desktop and the installed
 [local MCP bridge](mcp-harness-setup.md). The server uses the bridge only
 for listed reads. It never opens the desktop database. If Desktop is offline,
-the preview shows a notice. Reload after it comes online. The browser receives
+the Live button shows a red dot and the menu reports the last successful check.
+It retries after 2 seconds and backs off to 30 seconds. A visible tab checks
+Desktop every 5 seconds after each completed update. It catches up on return
+to the tab. A missed event or reconnection triggers a full refresh. The
+launcher retries an unexpected server exit up to three times while it remains
+running. An intentional stop or a stopped launcher requires starting the action again. The browser receives
 local media URLs assigned by the preview server. It cannot supply a file path.
 FFmpeg on PATH generates thumbnails in memory. Playback depends on browser
 codec support.
@@ -53,8 +58,12 @@ Home shows saved history, including failed entries. Search and filter it,
 open a still image and try **Edit Image**, or browse **Parties** and their
 galleries. The editor hides Save. Changes to preview settings stay in the
 page. Downloads, edits to records, deletions and file saves cannot reach Desktop.
-Other panels, including Chat, subscriptions and active queues, do not show
-live activity. Source links show only the site origin.
+Home also shows active downloads. Subscriptions includes feed entries. Party
+galleries follow the renderer’s existing revision checks. **Live → Recent chats
+and transcripts** lists up to ten titles and statuses per group on demand.
+Conversation messages and transcript bodies stay out of the preview. The
+regular Chat workspace still uses the preview host. Download and feed links
+show only the site origin.
 
 Use this only on a trusted workstation. Private titles and images can appear
 in the browser, annotations and screenshots. Do not share or tunnel this
@@ -80,3 +89,31 @@ worktrees. If that port is busy, choose another with
 `PORTLESS_PORT=1357 bun run preview:ui`. For a direct, temporary Vite port use
 `PORTLESS=0 bun run preview:ui`. T3 agents can also use the printed Vite port
 when the browser runs on a different host.
+
+### Private feedback
+
+Navigate to the screen first, then choose **Live → Hide private content**.
+This masks renderer text, images, video and embedded content for layout
+screenshots. It disables pointer interaction with the masked renderer. Turn
+it off from the same menu. The choice persists across reloads in this tab.
+This is a visual mask only. Data remains in the page and annotation tools
+may capture underlying text or URLs. Use Sample for anything shared publicly.
+
+### Syncing a feedback checkout
+
+The launcher warns when the checkout is behind the last fetched project main.
+Use **Sync clean VidBeep preview with main** in T3 or `bun run preview:sync`
+to fetch the project main and fast-forward an integrated preview branch.
+The command refuses detached HEAD, main itself, local edits, untracked files
+and unmerged commits. It does not reset, stash, rebase or push. Restart the
+preview after a sync to pick up server changes. Run the normal frozen install
+if the dependency lock changed.
+
+### Test the editor themes
+
+Run `bunx --bun vitest run apps/desktop/scripts/preview-ui/theme.test.mjs`
+with Chromium at `/usr/bin/chromium` or Google Chrome installed. The repository
+suite includes the same test. It starts an isolated Sample preview, substitutes
+a local still image and compares rendered pixels against the current theme
+tokens in both color schemes. On failure the matching screenshot goes to
+`.cache/preview-ui/theme-light-failed.png` or `.cache/preview-ui/theme-dark-failed.png`.

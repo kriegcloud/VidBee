@@ -87,6 +87,18 @@ const selections = new WeakMap<
   { store: LayoutStore; binding: Promise<VisibleSelection> }
 >()
 
+const resyncActiveDownloads = async (store: LayoutStore) => {
+  const active = await ipcServices.download.getActiveDownloads()
+  for (const record of store.get(activeDownloadsArrayAtom)) {
+    if (!active.some((item) => item.id === record.id)) {
+      store.set(removeDownloadAtom, record.id)
+    }
+  }
+  for (const item of active) {
+    store.set(addDownloadAtom, item)
+  }
+}
+
 // After the Watch falls back, the raw reads replace the history and active rows
 // that the observations lost on the dead Watch would have changed.
 const resyncDownloads = async (
@@ -95,15 +107,7 @@ const resyncDownloads = async (
 ) => {
   try {
     store.set(replaceHistoryRecordsAtom, await loadHistory())
-    const active = await ipcServices.download.getActiveDownloads()
-    for (const record of store.get(activeDownloadsArrayAtom)) {
-      if (!active.some((item) => item.id === record.id)) {
-        store.set(removeDownloadAtom, record.id)
-      }
-    }
-    for (const item of active) {
-      store.set(addDownloadAtom, item)
-    }
+    await resyncActiveDownloads(store)
   } catch (error) {
     logger.error('Failed to resync downloads after the Watch ended:', error)
   }
@@ -293,6 +297,28 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
   useAgentTaskEvents()
   useAppIconPlaybackMenu()
   useHistorySync()
+  const previewStore = useStore()
+  useEffect(() => {
+    if (!(import.meta.env.DEV && document.documentElement.dataset.livePreview)) {
+      return
+    }
+    const detail = async (changes: {
+      history: boolean
+      active: boolean
+      subscriptions: boolean
+    }) => {
+      if (changes.history) {
+        previewStore.set(replaceHistoryRecordsAtom, await visibleLegacyPorts().loadHistory())
+      }
+      if (changes.active) {
+        await resyncActiveDownloads(previewStore)
+      }
+      if (changes.subscriptions) {
+        await binding.loadSubscriptions()
+      }
+    }
+    window.dispatchEvent(new CustomEvent('vidbeep:preview-ready', { detail }))
+  }, [binding, previewStore])
   useStartNoticeUpdates()
   const { applyImportResult } = useImportLocalMedia()
 
