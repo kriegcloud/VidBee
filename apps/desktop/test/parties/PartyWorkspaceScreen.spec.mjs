@@ -3590,8 +3590,22 @@ it.live('leaves arrows to other controls, overlays and modified shortcuts', () =
     group.setAttribute('role', 'dialog')
     expect(pressKey(close, 'ArrowRight').defaultPrevented).toBe(false)
     group.remove()
-    expect(pressKey(find('.party-tile'), 'ArrowRight').defaultPrevented).toBe(false)
-    await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('lake.jpg'))
+    expect(pressKey(find('.party-accounts-trigger'), 'ArrowRight').defaultPrevented).toBe(false)
+    // An arrow in the gallery moves the tile focus, never the open viewer.
+    const tiles = Array.from(document.querySelectorAll('.party-tile'))
+    const bounds = tiles.map((tile, index) =>
+      vi.spyOn(tile, 'getBoundingClientRect').mockReturnValue(new DOMRect(index * 150, 0, 140, 120))
+    )
+    try {
+      tiles[0].focus()
+      expect(pressKey(tiles[0], 'ArrowRight').defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(tiles[1])
+      await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('lake.jpg'))
+    } finally {
+      for (const box of bounds) {
+        box.mockRestore()
+      }
+    }
   })
 )
 

@@ -1488,8 +1488,26 @@ const shiftClearVoiceSite = shiftSite([
   [preloadSite, 8, 21, 1],
   [preloadSite, 22, 99_999, 8],
 ]);
+// Linked profile folders add a destination lookup and pass it to the subscription form.
+const shiftLinkedFolderSite = shiftSite([
+  [mappingDialogSite, 78, 111, 1],
+  [mappingDialogSite, 112, 129, 2],
+  [mappingDialogSite, 130, 135, 3],
+  [mappingDialogSite, 136, 610, 4],
+  [mappingDialogSite, 620, 1424, 31],
+  [mappingDialogSite, 1425, 1439, 34],
+  [mappingDialogSite, 1440, 1457, 35],
+  [mappingDialogSite, 1458, 1712, 37],
+  [mappingDialogSite, 1713, 1772, 38],
+  [mappingDialogSite, 1773, 1816, 40],
+  [mappingDialogSite, 1817, 99_999, 41],
+  [formSite, 15, 81, 1],
+  [formSite, 82, 99_999, 2],
+]);
 const shiftLatestSite = (site: CensusAnchor) =>
-  shiftClearVoiceSite(shiftProfileCheckSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site)))));
+  shiftLinkedFolderSite(
+    shiftClearVoiceSite(shiftProfileCheckSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site)))))
+  );
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,

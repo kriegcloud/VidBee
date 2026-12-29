@@ -1164,9 +1164,13 @@ function PartyDetail({
       }
       const panel = stageHeading.current?.closest('.party-selected')
       const target = event.target
+      if (!panel) {
+        return
+      }
+      if (!(target instanceof Element)) {
+        return
+      }
       if (
-        !panel ||
-        !(target instanceof Element) ||
         (target !== document.body && !panel.contains(target)) ||
         target.closest(arrowControls) ||
         document.querySelector(openOverlay)
@@ -2137,7 +2141,7 @@ export function Parties() {
   return (
     <div className={partyId ? 'party-page party-detail' : 'party-page'} ref={guardFocus}>
       <ProfileChecks />
-      {partyId && <DownloadDialog key={partyId} partyId={partyId} profilesOnly />}
+      {partyId && <DownloadDialog key={`download-${partyId}`} partyId={partyId} profilesOnly />}
       {partyId ? (
         <PartyDetail
           index={index}
