@@ -32,6 +32,9 @@ export class YtDlpExecutorHost extends Context.Service<
           signal: AbortSignal
         ) => Effect.Effect<string, HostFailure>)
       | undefined;
+    readonly prepareVideoInfo?:
+      | ((url: string, signal: AbortSignal) => Effect.Effect<{ path: string; directory: string }, HostFailure>)
+      | undefined;
     readonly prepareSettings:
       | ((input: TaskInput) => Effect.Effect<DownloadRuntimeSettings | undefined, HostFailure>)
       | undefined;

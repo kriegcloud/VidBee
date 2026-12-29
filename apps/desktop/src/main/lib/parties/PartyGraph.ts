@@ -101,6 +101,8 @@ const socialHosts = [
   ["vsco", "vsco.co"],
   ["pinterest", "www.pinterest.com"],
   ["facebook", "www.facebook.com"],
+  ["reddit", "www.reddit.com"],
+  ["pimpbunny", "pimpbunny.com"],
   ["redgifs", "www.redgifs.com"],
   ["youtube", "www.youtube.com"],
   ["vk", "vk.com"],

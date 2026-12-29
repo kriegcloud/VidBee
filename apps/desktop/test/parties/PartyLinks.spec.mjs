@@ -85,7 +85,7 @@ it('separates single media from profiles and collections', () => {
     'https://x.com/northline/status/123': 'media',
     'https://www.instagram.com/northline/': 'profile',
     'https://www.youtube.com/playlist?list=PL123': 'collection',
-    'https://www.reddit.com/r/music/': 'collection',
+    'https://www.reddit.com/r/music/': 'profile',
     'https://vk.com/photo1_2': 'media',
     'https://vk.ru/video-1_2': 'media',
     'https://vk.com/clip1_2': 'media',

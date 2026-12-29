@@ -122,7 +122,7 @@ it('takes every other web page as a website and gives one page one key', () => {
     ['facebook.com/groups/123', 'https://www.facebook.com/groups/123/'],
     ['twitch.tv/atlas', 'https://www.twitch.tv/atlas'],
     ['bsky.app/profile/atlas.example.org', 'bsky.app/profile/atlas.example.org'],
-    ['reddit.com/user/atlas', 'https://www.reddit.com/user/atlas/']
+    ['example.org/user/atlas', 'https://example.org/user/atlas/']
   ]) {
     for (const input of inputs) {
       expect([input, classifyPartyAddress(input)]).toMatchObject([input, { kind: 'website', key }])
@@ -208,4 +208,16 @@ it('says why an address cannot be saved', () => {
       expect([input, classifyPartyAddress(input)]).toEqual([input, problem(reason)])
     }
   }
+})
+
+it('keeps Reddit users, communities and PimpBunny creators distinct', () => {
+  for (const key of ['user/atlas', 'r/atlas']) {
+    expect(classifyPartyAddress(`reddit.com/${key}/`)).toEqual({
+      kind: 'account',
+      profile: { site: 'reddit', account: key, url: `https://www.reddit.com/${key}` }
+    })
+  }
+  expect(classifyPartyAddress('pimpbunny.com/onlyfans-creators/atlas/')).toEqual(
+    account('pimpbunny', 'https://pimpbunny.com/onlyfans-creators/atlas/')
+  )
 })

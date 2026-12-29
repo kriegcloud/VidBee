@@ -104,6 +104,8 @@ const sites: Readonly<Record<ProfileSite, Site>> = {
     subpage: [/^\/(?:p\/(?:[^/]*-)?(\d+)|([^/]+)\/(?:about|followers|friends|posts|videos))\/?$/, "/$1$2"],
     pages: /^\/(?:groups|p|pages)\/[^/]/,
   },
+  reddit: { hosts: /^(?:(?:www|old|new|m|np)\.)?reddit\.com$/, www: "www.reddit.com" },
+  pimpbunny: { hosts: /^(?:www\.)?pimpbunny\.com$/, www: "pimpbunny.com" },
   redgifs: { hosts: /^(?:(?:www|v3)\.)?redgifs\.com$/, www: "www.redgifs.com" },
   youtube: {
     hosts: /^(?:(?:(?:www|m|music)\.)?youtube\.com|youtu\.be)$/,

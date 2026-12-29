@@ -12,6 +12,7 @@ import * as Str from "effect/String";
 import { CheckCancellation } from "./CheckCancellation.service.js";
 import { resolveFeedFromInput } from "./feed-resolver.js";
 import { ProfileFeed } from "./ProfileFeed.service.js";
+import { profileCatalogFor } from "./profile-source.js";
 import { SubscriptionDispatch } from "./SubscriptionDispatch.service.js";
 import { SubscriptionEntropy } from "./SubscriptionEntropy.service.js";
 import { SubscriptionEvents } from "./SubscriptionEvents.service.js";
@@ -45,7 +46,6 @@ import { SubscriptionTimers } from "./SubscriptionTimers.service.js";
 import {
   DEFAULT_FEED_CHECK_INTERVAL_MS,
   DEFAULT_SCHEDULER_TICK_MS,
-  PROFILE_SUBSCRIPTION_CATEGORIES,
   SUBSCRIPTION_DUPLICATE_FEED_ERROR,
 } from "./types.js";
 import type { CheckToken } from "./CheckCancellation.service.js";
@@ -461,7 +461,11 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           }
           const existing = yield* store.get(id);
           if (existing === null) return yield* missing(id);
-          const interpreted = interpretSubscriptionUpdate(existing, patch, PROFILE_SUBSCRIPTION_CATEGORIES);
+          const interpreted = interpretSubscriptionUpdate(
+            existing,
+            patch,
+            profileCatalogFor(patch.feedUrl ?? existing.feedUrl)
+          );
           if (interpreted._tag === "InvalidCategorySelection")
             return yield* InvalidCategories.make({ legacyMessage: interpreted.legacyMessage });
           const next = yield* store.update(id, interpreted.update);
@@ -484,7 +488,7 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
         ) => StoreEffect<F.StoredSubscriptionWithItems>
       ) =>
         Effect.fnUntraced(function* (rawInput: M.DesktopSubscriptionCreateInput<Quality, Container>) {
-          const normalized = normalizeSubscriptionCreate(rawInput, PROFILE_SUBSCRIPTION_CATEGORIES);
+          const normalized = normalizeSubscriptionCreate(rawInput, profileCatalogFor(rawInput.feedUrl));
           if (normalized._tag === "InvalidCategorySelection")
             return yield* InvalidCategories.make({ legacyMessage: normalized.legacyMessage });
           const input = normalized.input;

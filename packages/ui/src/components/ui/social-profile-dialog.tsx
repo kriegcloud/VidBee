@@ -87,6 +87,12 @@ export function SocialProfileDialog({
   const getProfileRef = useRef(getProfile)
   getProfileRef.current = getProfile
   const source = resolveMappedProfileSource(url)
+  const listings = [
+    ...(source?.categories ?? []),
+    ...(source?.views ?? []).filter(
+      (view) => !source?.categories.some(({ key }) => key === view.key)
+    )
+  ]
   const signIn = source?.platform === 'tiktok' ? tiktokSignIn : undefined
   const usesDedicatedSession = Boolean(
     openLogin && isDedicatedSessionPlatform(source?.platform) && signIn?.value !== 'settings'
@@ -220,7 +226,7 @@ export function SocialProfileDialog({
             preference={signIn}
           />
         ) : (
-          source?.categories.some((entry) => entry.requiresAuth) && (
+          listings.some((entry) => entry.key === category && entry.requiresAuth) && (
             <p className="text-muted-foreground text-sm">
               {t(usesDedicatedSession ? 'socialMedia.profileSessionHint' : 'socialMedia.auth')}
             </p>
@@ -289,7 +295,7 @@ export function SocialProfileDialog({
         </div>
         {mapOptions}
         <div className="flex flex-wrap gap-1.5">
-          {source?.categories.map((entry) => (
+          {listings.map((entry) => (
             <Button
               aria-pressed={category === entry.key}
               key={entry.key}
@@ -321,6 +327,13 @@ export function SocialProfileDialog({
           {' · '}
           {t('instagramProfile.sourceTotal', { count: items.length })}
         </p>
+        {mapped?.coverage && (
+          <p className="text-muted-foreground text-sm">
+            {t('socialMedia.coverage', { ...mapped.coverage })}
+            {' · '}
+            {t(`socialMedia.coverageEnd.${mapped.coverage.end}`)}
+          </p>
+        )}
         {(error || mapped?.error) && (
           <p className="break-words text-destructive text-sm" role="alert">
             {error ||
@@ -365,10 +378,34 @@ export function SocialProfileDialog({
                   })
                 }
               />
+              {item.thumbnail?.startsWith('https://') && (
+                <img
+                  alt=""
+                  className="size-12 shrink-0 rounded object-cover"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  src={item.thumbnail}
+                />
+              )}
               <span className="min-w-0 flex-1">
                 <span className="block w-fit max-w-full truncate" dir="auto">
                   {item.title ?? `${item.author} · ${item.id}`}
                 </span>
+                {(item.publishedAt || item.duration || item.title || item.originalAuthor) && (
+                  <span className="block truncate text-muted-foreground text-xs">
+                    {[
+                      item.title && item.author,
+                      item.originalAuthor &&
+                        item.originalAuthor !== item.author &&
+                        t('socialMedia.originalAuthor', { author: item.originalAuthor }),
+                      item.publishedAt && new Date(item.publishedAt).toLocaleDateString(),
+                      item.duration &&
+                        `${Math.floor(item.duration / 60)}:${String(Math.floor(item.duration % 60)).padStart(2, '0')}`
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
               </span>
               <span className="shrink-0 text-muted-foreground">
                 {item.images} 🖼 · {item.videos} ▶

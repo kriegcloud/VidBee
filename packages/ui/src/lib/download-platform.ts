@@ -66,6 +66,12 @@ const KNOWN_PLATFORMS: readonly KnownPlatform[] = [
     suffixes: ['facebook.com', 'fb.com', 'fb.watch', 'fb.me']
   },
   {
+    key: 'pimpbunny',
+    label: 'PimpBunny',
+    domain: 'pimpbunny.com',
+    suffixes: ['pimpbunny.com']
+  },
+  {
     key: 'reddit',
     label: 'Reddit',
     domain: 'reddit.com',

@@ -1840,7 +1840,9 @@
         "tagged": "Post taggati",
         "media": "Media",
         "posts-with-media": "Post con media",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "Post pubblicati",
+        "videos": "Video"
       }
     }
   },
@@ -2682,6 +2684,14 @@
       "retry": "TikTok ha richiesto l’accesso durante l’ultima esplorazione. Verifica la fonte selezionata e riprova. Gli elementi salvati sono stati conservati."
     },
     "counts": "Post: {{posts}} · Immagini: {{images}} · Video: {{videos}} · Salvati: {{saved}} · Esistenti: {{existing}} · Non riusciti: {{failed}}",
+    "originalAuthor": "Originale di {{author}}",
+    "coverage": "{{scanned}} esaminati · {{unavailable}} non disponibili",
+    "coverageEnd": {
+      "exhausted": "Fine elenco",
+      "site-limit": "Limite del sito raggiunto",
+      "incremental": "Raggiunti post già noti",
+      "interrupted": "Interrotto"
+    },
     "categories": {
       "tweets": "Post",
       "posts": "Post",
@@ -2691,6 +2701,13 @@
       "likes": "Mi piace",
       "following": "Seguiti",
       "followers": "Follower",
+      "hot": "Popolari",
+      "top-hour": "Migliori · Ora",
+      "top-day": "Migliori · Giorno",
+      "top-week": "Migliori · Settimana",
+      "top-month": "Migliori · Mese",
+      "top-year": "Migliori · Anno",
+      "top-all": "Migliori · Sempre",
       "submitted": "Post pubblicati",
       "comments": "Commenti",
       "saved": "Salvati",

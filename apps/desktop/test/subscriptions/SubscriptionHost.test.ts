@@ -141,7 +141,14 @@ const textOf = (message: unknown): string => {
   return "";
 };
 
-const hostsLayer = (order: Array<string>, waiting: Deferred.Deferred<void>) =>
+const hostsLayer = (
+  order: Array<string>,
+  waiting: Deferred.Deferred<void>,
+  overrides: {
+    readonly ports?: Partial<SubscriptionProfilePorts["Service"]>;
+    readonly tasks?: Partial<SubscriptionTaskAccess["Service"]>;
+  } = {}
+) =>
   Layer.effectContext(
     Effect.gen(function* () {
       const made = yield* makeSubscriptionHosts();
@@ -206,6 +213,7 @@ const hostsLayer = (order: Array<string>, waiting: Deferred.Deferred<void>) =>
             ),
             on: Effect.fn("SubscriptionTaskAccess.on")(() => Effect.succeed(() => undefined)),
             retryManual: Effect.fn("SubscriptionTaskAccess.retryManual")(() => Effect.void),
+            ...overrides.tasks,
           })
         ),
         Layer.succeed(
@@ -230,6 +238,7 @@ const hostsLayer = (order: Array<string>, waiting: Deferred.Deferred<void>) =>
                 | undefined = undefined;
               return inspection;
             }),
+            ...overrides.ports,
           })
         )
       )
@@ -581,6 +590,125 @@ it.effect("settings are read once before hydrate, profile ensure is earlier, and
       })
       .pipe(Effect.result);
     strictEqual(Result.isFailure(failed) && S.is(HostFailure)(failed.failure), true);
+  })
+);
+
+it.effect("Reddit and PimpBunny checks map their own listing and queue through the right path", () =>
+  Effect.gen(function* () {
+    const mapped: Array<{ readonly category: string; readonly sourceUrl: string }> = [];
+    const social: Array<{ readonly listing: string | undefined; readonly url: string }> = [];
+    const limits: Array<readonly [string, number | null]> = [];
+    const groups: Array<string> = [];
+    const waiting = yield* Deferred.make<void>();
+    const sources = [
+      {
+        platform: "reddit",
+        category: "posts",
+        profileOwner: "r/Aww",
+        sourceUrl: "https://www.reddit.com/r/Aww",
+        url: "https://www.reddit.com/comments/abc1",
+        title: "r/Aww",
+        fallback: "r/Aww · Post",
+        queued: "social",
+      },
+      {
+        platform: "reddit",
+        category: "submitted",
+        profileOwner: "user/Aww",
+        sourceUrl: "https://www.reddit.com/user/Aww",
+        url: "https://www.reddit.com/comments/abc2",
+        title: "user/Aww",
+        fallback: "user/Aww · Post",
+        queued: "social",
+      },
+      {
+        platform: "pimpbunny",
+        category: "videos",
+        profileOwner: "creator",
+        sourceUrl: "https://pimpbunny.com/onlyfans-creators/creator/",
+        url: "https://pimpbunny.com/videos/clip-one/",
+        title: "@creator",
+        fallback: "@creator · Video",
+        queued: "added",
+      },
+    ] as const;
+    const built = yield* Layer.build(
+      hostsLayer([], waiting, {
+        ports: {
+          mapAndWait: Effect.fn("SubscriptionProfilePorts.mapAndWait")((input) =>
+            Effect.sync(() => {
+              mapped.push({ category: input.category, sourceUrl: input.sourceUrl });
+              const items = A.map(
+                A.filter(sources, (source) => source.sourceUrl === input.sourceUrl),
+                (source) => ({ id: "one", url: source.url })
+              );
+              return { categories: { [input.category]: { items, state: "complete" } } };
+            })
+          ),
+          downloadSocial: Effect.fn("SubscriptionProfilePorts.downloadSocial")((input) =>
+            Effect.sync(() => {
+              social.push({ listing: input.sourceContext?.listing, url: input.url });
+              return { ids: ["social"] };
+            })
+          ),
+        },
+        tasks: {
+          add: Effect.fn("SubscriptionTaskAccess.add")((input) =>
+            Effect.sync(() => {
+              groups.push(String(input.groupKey));
+              return { id: "added" };
+            })
+          ),
+          setMaxPerGroup: Effect.fn("SubscriptionTaskAccess.setMaxPerGroup")((group, limit) =>
+            Effect.sync(() => {
+              limits.push([group, limit]);
+            })
+          ),
+        },
+      })
+    );
+    const admission = Context.get(built, SubscriptionAdmission);
+    const token: CheckToken = {
+      aborted: Effect.succeed(false),
+      cancel: Effect.void,
+      cancellation: {
+        check: Effect.void,
+        snapshot: Effect.succeed({ aborted: false, reason: undefined }),
+        subscribe: Effect.fn("CheckToken.subscribe")(() => Effect.succeed(Effect.succeed(true))),
+      },
+    };
+    for (const source of sources) {
+      const subscription = row({
+        id: source.profileOwner,
+        platform: source.platform,
+        sourceKind: "profile",
+        profileOwner: source.profileOwner,
+        sourceUrl: source.sourceUrl,
+        categories: [source.category],
+      });
+      const result = yield* admission.fetchProfile(subscription, token);
+      strictEqual(result.title, source.title);
+      deepStrictEqual(result.categoryErrors, {});
+      deepStrictEqual(result.items, [
+        { id: "one", category: source.category, url: source.url, title: source.fallback },
+      ]);
+      const queued = yield* admission.enqueue({
+        subscription,
+        item: { id: `${source.category}:one`, url: source.url, title: source.fallback, publishedAt: 1 },
+        trigger: "auto",
+      });
+      strictEqual(queued, source.queued);
+    }
+    deepStrictEqual(
+      mapped,
+      A.map(sources, (source) => ({ category: source.category, sourceUrl: source.sourceUrl }))
+    );
+    deepStrictEqual(social, [
+      { listing: "posts", url: "https://www.reddit.com/comments/abc1" },
+      { listing: "submitted", url: "https://www.reddit.com/comments/abc2" },
+    ]);
+    deepStrictEqual(limits, [["creator", 1]]);
+    deepStrictEqual(groups, ["creator"]);
   })
 );
 

@@ -6,9 +6,9 @@ import {
   MAPPED_PROFILE_SITE_LABELS
 } from '../src/mapped-profile-source'
 
-test('only X and TikTok sign in through a dedicated browser session', () => {
-  assert.deepEqual([...DEDICATED_SESSION_PLATFORMS], ['x', 'tiktok'])
-  for (const platform of ['x', 'tiktok']) {
+test('X, TikTok, Reddit and PimpBunny sign in through a dedicated browser session', () => {
+  assert.deepEqual([...DEDICATED_SESSION_PLATFORMS], ['x', 'tiktok', 'reddit', 'pimpbunny'])
+  for (const platform of ['x', 'tiktok', 'reddit', 'pimpbunny']) {
     assert.equal(isDedicatedSessionPlatform(platform), true, platform)
   }
   // Threads was once offered a login window the desktop then refused.

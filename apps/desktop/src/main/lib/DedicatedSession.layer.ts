@@ -1,4 +1,4 @@
-import { isDedicatedSessionPlatform } from "@vidbee/downloader-core/mapped-profile-source";
+import { isDedicatedSessionPlatform, resolveMappedProfileSource } from "@vidbee/downloader-core/mapped-profile-source";
 import { resolveSocialSource } from "@vidbee/downloader-core/social-media";
 import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
@@ -106,7 +106,7 @@ const carry = (operation: string, original: unknown): MainFailure =>
     original,
   });
 const siteOf = (url: string) => {
-  const platform = resolveSocialSource(url)?.platform;
+  const platform = resolveSocialSource(url)?.platform ?? resolveMappedProfileSource(url)?.platform;
   return isDedicatedSessionPlatform(platform) ? platform : undefined;
 };
 
@@ -151,7 +151,13 @@ export const dedicatedSessionLayer = (host: DedicatedSessionHost) =>
           `--user-data-dir=${folder}`,
           "--no-first-run",
           ...(host.keyring() === "kwallet" ? ["--password-store=kwallet"] : []),
-          platform === "x" ? "https://x.com/home" : "https://www.tiktok.com/",
+          platform === "reddit"
+            ? "https://www.reddit.com/"
+            : platform === "pimpbunny"
+              ? (resolveMappedProfileSource(url)?.profileUrl ?? "https://pimpbunny.com/")
+              : platform === "x"
+                ? "https://x.com/home"
+                : "https://www.tiktok.com/",
         ],
         { stdio: "ignore" }
       );

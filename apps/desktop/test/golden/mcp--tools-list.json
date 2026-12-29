@@ -2652,7 +2652,7 @@
       },
       {
         "name": "list_social_profiles",
-        "description": "List saved Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube and VK maps with per-category counts and progress. Read get_social_profile for item pages.",
+        "description": "List saved Facebook, X, TikTok, Reddit, PimpBunny, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube and VK maps with per-category counts and progress. Read get_social_profile for item pages.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2735,7 +2735,7 @@
       },
       {
         "name": "map_social_profile",
-        "description": "Start a saved profile category map for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube or VK. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. This tool downloads nothing, whatever autoDownload in get_map_queue says: when the map has ended, queue what it found with download_social_profile_items. For a map that also downloads what is new while autoDownload is on, call control_map_queue with action start and url; it maps every category of the profile. Mapping reuses existing site authentication, except for LinkedIn and VK, which are always mapped anonymously; stop_social_profile cancels traversal and preserves mapped items.",
+        "description": "Start a saved profile category map for Facebook, X, TikTok, Reddit, PimpBunny, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube or VK. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. This tool downloads nothing, whatever autoDownload in get_map_queue says: when the map has ended, queue what it found with download_social_profile_items. For a map that also downloads what is new while autoDownload is on, call control_map_queue with action start and url; it maps every category of the profile. Mapping reuses existing site authentication, except for LinkedIn and VK, which are always mapped anonymously; stop_social_profile cancels traversal and preserves mapped items.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -9298,7 +9298,7 @@
               "enum": ["auto", "mp4", "mkv", "webm", "original"]
             },
             "categories": {
-              "description": "Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media. test_subscription returns those of a URL as resolved.availableCategories, get_subscription the ones a saved subscription follows. Other names are refused. Omitted on create, or when an update moves the subscription to another site, all are followed; at least one is needed.",
+              "description": "Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media; Reddit posts for a community and submitted for a user; PimpBunny videos. test_subscription returns those of a URL as resolved.availableCategories, get_subscription the ones a saved subscription follows. Other names are refused. Omitted on create, or when an update moves the subscription to another site, all are followed; at least one is needed.",
               "maxItems": 16,
               "type": "array",
               "items": {
@@ -9410,7 +9410,7 @@
               "enum": ["auto", "mp4", "mkv", "webm", "original"]
             },
             "categories": {
-              "description": "Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media. test_subscription returns those of a URL as resolved.availableCategories, get_subscription the ones a saved subscription follows. Other names are refused. Omitted on create, or when an update moves the subscription to another site, all are followed; at least one is needed.",
+              "description": "Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media; Reddit posts for a community and submitted for a user; PimpBunny videos. test_subscription returns those of a URL as resolved.availableCategories, get_subscription the ones a saved subscription follows. Other names are refused. Omitted on create, or when an update moves the subscription to another site, all are followed; at least one is needed.",
               "maxItems": 16,
               "type": "array",
               "items": {
