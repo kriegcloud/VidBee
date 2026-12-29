@@ -6,55 +6,17 @@
 //
 // Nothing is forced and no branch is deleted. The policy is in docs/branches-and-worktrees.md.
 import { existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs"
-import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { capture, mainRef } from "./repository.mjs"
+import { allWorktrees, quietly, REPRODUCIBLE, T3_WORKTREES, UNFINISHED, within } from "./worktree-records.mjs"
 
-const within = (path, folder) => path === folder || path.startsWith(`${folder}/`)
-const quietly = (read) => {
-  try {
-    return read()
-  } catch {
-    return undefined
-  }
-}
-
-/** T3 creates and removes the worktrees in this folder itself. Git names a worktree by its real path. */
-const T3_FOLDER = join(homedir(), ".t3/worktrees")
-const T3_WORKTREES = quietly(() => realpathSync(T3_FOLDER)) ?? T3_FOLDER
 /** Git writes on every commit, checkout and fetch. A worktree it wrote to lately may be the start of a task. */
 const QUIET_HOURS = 2
-/**
- * Ignored files that an install, a build or a download makes again. Git deletes ignored files without
- * asking, so any other one keeps its worktree. `.cache/` is such a case: it holds receipts and evidence.
- */
-const REPRODUCIBLE = [
-  /(^|\/)(node_modules|dist|dist-test|out|\.turbo|\.wxt|\.output|\.husky|__pycache__)\//,
-  /(^|\/)(\.eslintcache|[^/]+\.tsbuildinfo)$/,
-  /^apps\/desktop\/resources\//,
-  /^scripts\/face-recognition\/(models|runtime)\//,
-  /^vendor\/yt-dlp\/(build\/|\.venv\/|[^/]+\.spec$|yt_dlp\/extractor\/lazy_extractors\.py$)/
-]
-
 const count = (number, singular, plural = `${singular}s`) => `${number} ${number === 1 ? singular : plural}`
 
-/** The linked worktrees. Git lists the main checkout first, and it is none of them. */
-const linkedWorktrees = () =>
-  capture("git", ["worktree", "list", "--porcelain", "-z"])
-    .split("\0\0")
-    .slice(1)
-    .filter(Boolean)
-    .map((record) => {
-      const fields = Object.fromEntries(
-        record
-          .split("\0")
-          .filter(Boolean)
-          .map((line) => [line.split(" ", 1)[0], line.slice(line.indexOf(" ") + 1)])
-      )
-      const { worktree: path, HEAD: head, branch, locked, prunable } = fields
-      return { path, head, branch: branch?.replace("refs/heads/", ""), locked, prunable }
-    })
+/** Git lists the main checkout first, and it is no linked worktree. */
+const linkedWorktrees = () => allWorktrees().slice(1)
 
 /** This process and those that started it. They name the worktree because they carry this command. */
 const ownProcesses = () => {
@@ -120,9 +82,6 @@ const goneFolder = (path, head, saved) => {
     ? `its folder is gone. Clear its record with ${clear}`
     : `its folder is gone, and only its record may refer to its commits. Run git branch <name> ${head}, then ${clear}`
 }
-
-/** Git keeps the changes that a rebase or a merge set aside (autostash) only in the folder of the worktree. */
-const UNFINISHED = ["rebase-merge", "rebase-apply", "MERGE_AUTOSTASH"]
 
 /** Why a worktree stays. Empty when nothing would be lost. What cannot be read keeps it as well. */
 const reasonsToKeep = ({ path, head, branch, locked, prunable }, { worktrees, main, processes, mine }) => {
