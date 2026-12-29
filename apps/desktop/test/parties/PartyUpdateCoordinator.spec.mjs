@@ -11,6 +11,7 @@ import {
   planUpdate,
   recordCoverage,
   saveUpdate,
+  updateAccountCurrent,
   updateLinks
 } from '../../src/main/lib/parties/PartyUpdateStore.js'
 
@@ -122,7 +123,11 @@ it.effect(
       ).toBe(false)
       expect(yield* updateLinks(app, { ...job, only: 'b' })).toEqual([])
       expect(
-        yield* app.directory.canMap('moth', 'https://x.com/moth_studio', { id: 'a', version: 18 })
+        yield* app.directory.canMap('moth', 'https://x.com/moth_studio', {
+          id: 'a',
+          version: 18,
+          link: '18.0'
+        })
       ).toBe(false)
       yield* saveUpdate(db, {
         ...job,
@@ -174,6 +179,82 @@ it.effect('never expands an empty set to the full library and snapshots exact po
       )
     ).toBe(1)
   })
+)
+
+it.effect(
+  'a stop and resume invalidates an earlier map, download and reader without changing ownership',
+  () =>
+    Effect.gen(function* () {
+      const { db, app, link } = yield* fixture()
+      yield* link('a', 'instagram', 'moth.notes')
+      yield* link('b', 'x', 'moth_studio')
+      const partyId = 'moth'
+      const accountId = 'a'
+      const change = (stopped) => app.directory.setAccountUpdates({ partyId, accountId, stopped })
+      const { job } = yield* planUpdate(app, partyId, 'before')
+      const profile = job.links.find((entry) => entry.accountId === accountId)
+      const claim = { id: accountId, version: profile.accountVersion, link: profile.link }
+      const map = app.directory.canMap(partyId, profile.url, claim)
+      const scope = { updateId: job.result.updateId, partyId, accountId }
+      const admit = updateAccountCurrent(db, scope, true)
+      const phase = (phase) => saveUpdate(db, { ...job, result: { ...job.result, phase } })
+      yield* phase('saving')
+      expect(yield* map).toBe(true)
+      expect(yield* admit).toBe(true)
+      yield* phase('collecting')
+      const enqueue = (requestId) =>
+        app.collections.enqueue(
+          { ...job.readers[0], partyId, requestId, listings: ['followers', 'following'] },
+          'gallery-dl',
+          'bundled',
+          { id: job.result.updateId, version: profile.accountVersion }
+        )
+      yield* enqueue('social')
+      const running = yield* app.collections.start((yield* app.collections.next).id)
+      const pending = yield* app.collections.next
+      yield* app.collections.enqueue({
+        ...job.readers[0],
+        partyId,
+        requestId: 'manual',
+        listings: ['comments']
+      })
+      yield* change(true)
+      expect(
+        yield* db.number(
+          "SELECT count(*) n FROM social_run WHERE request_id='social' AND status='cancelled' AND finished IS NOT NULL"
+        )
+      ).toBe(2)
+      expect(
+        yield* db.number(
+          "SELECT count(*) n FROM social_run WHERE request_id='manual' AND status='queued'"
+        )
+      ).toBe(1)
+      expect(yield* map).toBe(false)
+      expect((yield* updateLinks(app, job)).map((entry) => entry.accountId)).toEqual(['b'])
+      expect((yield* Effect.flip(app.collections.start(pending.id))).code).toBe('cancelled')
+      expect(
+        (yield* Effect.flip(
+          app.collections.receive(running, { type: 'end', status: 'observed', reason: null })
+        )).code
+      ).toBe('cancelled')
+      yield* change(false)
+      expect((yield* Effect.flip(enqueue('late'))).code).toBe('changed')
+      expect((yield* Effect.flip(app.collections.start(pending.id))).code).toBe('cancelled')
+      expect(yield* map).toBe(false)
+      yield* phase('saving')
+      expect(yield* admit).toBe(false)
+      // Stopping updates leaves a transfer already in Downloads with its owner.
+      expect(yield* updateAccountCurrent(db, scope)).toBe(true)
+      yield* phase('finished')
+      yield* change(true)
+      const stopped = (yield* planUpdate(app, partyId, 'stopped')).job
+      expect(stopped.links.map((entry) => entry.accountId)).toEqual(['b'])
+      yield* saveUpdate(db, { ...stopped, result: { ...stopped.result, phase: 'finished' } })
+      yield* change(false)
+      const next = (yield* planUpdate(app, partyId, 'after')).job
+      expect(next.links.map((entry) => entry.accountId)).toEqual(['a', 'b'])
+      expect(next.links[0].link).not.toBe(profile.link)
+    })
 )
 
 const commandFixture = Effect.fnUntraced(function* () {
@@ -302,7 +383,15 @@ const commandFixture = Effect.fnUntraced(function* () {
     collect: (job, reader, link) =>
       Effect.gen(function* () {
         actions.push(['collect', link.accountId, ...reader.listings])
-        yield* app.collections.enqueue({ ...reader, partyId: job.result.partyId })
+        yield* app.collections.enqueue(
+          { ...reader, partyId: job.result.partyId },
+          'gallery-dl',
+          'bundled',
+          {
+            id: job.result.updateId,
+            version: link.accountVersion
+          }
+        )
         yield* db.exec(
           "UPDATE social_run SET status='observed',count=1 WHERE request_id=?",
           reader.requestId
@@ -395,7 +484,7 @@ it.live(
     }).pipe(Effect.scoped)
 )
 
-for (const cause of ['checkpoint', 'claim', 'source', 'cancel', 'restart']) {
+for (const cause of ['checkpoint', 'claim', 'stop and resume', 'source', 'cancel', 'restart']) {
   it.live(`refuses a stale sign-in continuation after a change to ${cause}`, () =>
     Effect.gen(function* () {
       const f = yield* commandFixture()
@@ -414,6 +503,15 @@ for (const cause of ['checkpoint', 'claim', 'source', 'cancel', 'restart']) {
           Effect.gen(function* () {
             if (cause === 'claim') {
               yield* f.db.exec("UPDATE account SET version=version+1 WHERE id='b'")
+            }
+            if (cause === 'stop and resume') {
+              for (const stopped of [true, false]) {
+                yield* f.app.directory.setAccountUpdates({
+                  partyId: 'moth',
+                  accountId: 'b',
+                  stopped
+                })
+              }
             }
             if (cause === 'checkpoint') {
               f.state.queue.checkpointId = 'changed'

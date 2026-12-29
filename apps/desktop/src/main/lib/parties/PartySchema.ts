@@ -1222,12 +1222,36 @@ const partyUpdateSchema = [
   ) STRICT`,
   `CREATE TABLE party_update_reader (
     request_id TEXT PRIMARY KEY, update_id TEXT NOT NULL REFERENCES party_update(id) ON DELETE CASCADE,
-    account_id TEXT NOT NULL, version INTEGER NOT NULL
+    account_id TEXT NOT NULL, version INTEGER NOT NULL, link TEXT NOT NULL
   ) STRICT`,
   `CREATE TABLE party_update_file (
     update_id TEXT NOT NULL REFERENCES party_update(id) ON DELETE CASCADE, digest TEXT NOT NULL,
     result TEXT NOT NULL CHECK(result IN ('added','restored')), PRIMARY KEY(update_id,digest)
   ) STRICT`,
+];
+
+/**
+ * Let a party stop the updates of one linked account. The choice belongs to the claim and goes with it, so a later
+ * owner starts without it. A correction that ended a stopped claim keeps note of that, and its undo stops it again.
+ * Every claim without a row in `claim_updates` can be updated, as before.
+ *
+ * **Example** (Check the update choice migration version)
+ *
+ * ```ts
+ * import { twentyFourthSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentyFourthSchema.at(-1) === "PRAGMA user_version=24"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentyFourthSchema: ReadonlyArray<string> = [
+  ...partyUpdateSchema,
+  `CREATE TABLE claim_updates (
+    account_id TEXT PRIMARY KEY REFERENCES claim ON DELETE CASCADE,
+    stopped INTEGER NOT NULL CHECK(stopped IN (0,1)), version INTEGER NOT NULL DEFAULT 1
+  ) STRICT`,
+  "CREATE TABLE correction_stopped(correction_id TEXT PRIMARY KEY REFERENCES correction ON DELETE CASCADE) STRICT",
   "PRAGMA user_version=24",
 ];
 
@@ -1275,5 +1299,5 @@ export const migrationStatements = ({
   ...(current < 21 ? twentyFirstSchema : []),
   ...(current < 22 ? twentySecondSchema : []),
   ...(current < 23 ? twentyThirdSchema : []),
-  ...(current < 24 ? partyUpdateSchema : []),
+  ...(current < 24 ? twentyFourthSchema : []),
 ];

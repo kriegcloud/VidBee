@@ -50,6 +50,7 @@ export type MapStep = typeof Step.Type;
  */
 export const MapAccount = S.Struct({
   accountVersion: S.optionalKey(S.Int),
+  link: S.optionalKey(S.String),
   url: S.String,
   name: S.String,
   site: S.NullOr(S.String),

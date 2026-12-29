@@ -6,6 +6,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
 import { permitsListing } from "./PartyCollection.model.js";
+import { updateLinkQuery } from "./PartyDirectory.js";
 import { Account, accountQuery, pageMeta, showTile } from "./PartyEvidence.js";
 import { fail, key, TextId } from "./PartyStore.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
@@ -131,8 +132,14 @@ export const makeCollections = ({
         if (update !== undefined) {
           const saved = yield* db.first(
             TextId,
-            `INSERT INTO party_update_reader(request_id,update_id,account_id,version)
-            SELECT ?,id,?,? FROM party_update WHERE id=? AND party_id=? AND body->>'$.result.phase'='collecting'
+            `INSERT INTO party_update_reader(request_id,update_id,account_id,version,link)
+            SELECT ?,job.id,included.accountId,included.accountVersion,included.link FROM party_update job
+            JOIN json_each(job.body,'$.links') planned
+            JOIN (${updateLinkQuery}) included ON included.partyId=job.party_id
+              AND included.accountId=planned.value->>'$.accountId' AND included.link=planned.value->>'$.link'
+            WHERE included.accountId=? AND included.accountVersion=? AND job.id=? AND job.party_id=?
+              AND job.body->>'$.result.phase'='collecting'
+              AND (job.body->>'$.only' IS NULL OR job.body->>'$.only'=included.accountId)
             RETURNING request_id id`,
             input.requestId,
             account.id,
@@ -182,7 +189,9 @@ export const makeCollections = ({
     const changed = yield* db.number(
       `SELECT EXISTS(SELECT 1 FROM social_run r JOIN party_update_reader l ON l.request_id=r.request_id
       JOIN party_update u ON u.id=l.update_id WHERE r.id=? AND (
-        l.account_id<>? OR l.version<>? OR u.party_id<>? OR u.body->>'$.result.phase'<>'collecting')) n`,
+        l.account_id<>? OR l.version<>? OR u.party_id<>? OR u.body->>'$.result.phase'<>'collecting'
+        OR NOT EXISTS(SELECT 1 FROM (${updateLinkQuery}) included WHERE included.partyId=u.party_id
+          AND included.accountId=r.account_id AND included.link=l.link))) n`,
       row.id,
       selected.id,
       selected.version,
@@ -268,7 +277,8 @@ export const makeCollections = ({
       LEFT JOIN party_update u ON u.id=l.update_id
       WHERE r.id=? AND r.status='running' AND r.account_id=? AND (l.request_id IS NULL OR (
         l.account_id=r.account_id AND u.party_id=c.party_id AND u.body->>'$.result.phase'='collecting'
-        AND EXISTS(SELECT 1 FROM account a WHERE a.id=r.account_id AND a.version=l.version AND a.standing='live')))`,
+        AND EXISTS(SELECT 1 FROM (${updateLinkQuery}) included WHERE included.partyId=u.party_id
+          AND included.accountId=r.account_id AND included.link=l.link)))`,
       job.id,
       job.accountId
     );

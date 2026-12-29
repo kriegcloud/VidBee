@@ -2314,3 +2314,161 @@ it.effect(
     expect(yield* directory.canMap(band, instagram.url)).toBe(false)
   })
 )
+
+const updates = Effect.fnUntraced(function* (app, partyId, accountId) {
+  const page = yield* app.directory.profiles(1, { partyId, accountId })
+  const links = yield* app.directory.updateLinks(partyId)
+  return {
+    stopped: page.rows[0]?.updatesStopped,
+    link: links.find((row) => row.accountId === accountId)
+  }
+})
+const undo = Effect.fnUntraced(function* (app, partyId) {
+  const { undoId } = yield* app.directory.get(partyId)
+  yield* change(app, { partyId, action: 'undo', undoId })
+})
+
+it.effect('stops the updates of one link and keeps everything else, also after a restart', () =>
+  Effect.gen(function* () {
+    const { app, band, rei, igId, xId, ids, paths, storage, open } = yield* fixture()
+    const { directory } = app
+    const stop = { partyId: band, accountId: igId, stopped: true }
+    const first = yield* updates(app, band, igId)
+    expect(first).toMatchObject({ stopped: undefined, link: { partyId: band, url: instagram.url } })
+    expect(yield* directory.canUpdate(first.link)).toBe(true)
+    const before = yield* directory.get(band)
+    const { revision } = yield* directory.setAccountUpdates(stop)
+    // Repeating it changes nothing, so an open preview stays valid.
+    expect(yield* directory.setAccountUpdates(stop)).toEqual({ revision })
+    expect(yield* updates(app, band, igId)).toEqual({ stopped: true, link: undefined })
+    expect((yield* directory.updateLinks(band)).map(({ accountId }) => accountId)).toEqual([xId])
+    expect(yield* directory.canUpdate(first.link)).toBe(false)
+    expect(yield* directory.get(band)).toEqual(before)
+    yield* verifyGallery(app, band, ids, 'ABC', '', 'ABC')
+    // The person can still check the account.
+    expect(yield* directory.canMap(band, instagram.url)).toBe(true)
+    yield* checkFailure(directory.setAccountUpdates({ ...stop, partyId: rei }), 'changed')
+
+    storage.close()
+    const restarted = yield* open()
+    expect(yield* updates(restarted, band, igId)).toEqual({ stopped: true, link: undefined })
+    yield* restarted.directory.setAccountUpdates({ ...stop, stopped: false })
+    const resumed = yield* updates(restarted, band, igId)
+    expect(resumed.stopped).toBeUndefined()
+    expect(yield* restarted.directory.canUpdate(resumed.link)).toBe(true)
+    // What was planned before the stop does not go on by itself.
+    expect(yield* restarted.directory.canUpdate(first.link)).toBe(false)
+    expect(readFileSync(paths.A, 'utf8')).toBe('A')
+    yield* restarted.db.validate()
+  })
+)
+
+it.effect('ends a stop with its link and brings it back with the undo', () =>
+  Effect.gen(function* () {
+    const { app, band, rei, igId } = yield* fixture()
+    const { directory } = app
+    const stop = { partyId: band, accountId: igId, stopped: true }
+    yield* directory.setAccountUpdates(stop)
+    yield* change(app, { partyId: rei, action: 'transfer', accountId: igId })
+    const moved = yield* updates(app, rei, igId)
+    expect(moved).toMatchObject({ stopped: undefined, link: { partyId: rei } })
+    yield* checkFailure(directory.setAccountUpdates(stop), 'changed')
+    yield* undo(app, rei)
+    expect(yield* directory.canUpdate(moved.link)).toBe(false)
+    expect(yield* updates(app, band, igId)).toEqual({ stopped: true, link: undefined })
+
+    yield* change(app, { partyId: band, action: 'unlink', accountId: igId })
+    yield* undo(app, band)
+    expect((yield* updates(app, band, igId)).stopped).toBe(true)
+    // A new link starts without the choice of the former one.
+    yield* change(app, { partyId: band, action: 'unlink', accountId: igId })
+    yield* change(app, { partyId: band, action: 'link', accountId: igId })
+    expect((yield* updates(app, band, igId)).link).toBeDefined()
+    yield* app.db.validate()
+  })
+)
+
+it.effect('keeps a stop apart from retirement and out of the updates while retired', () =>
+  Effect.gen(function* () {
+    const { app, band, igId } = yield* fixture()
+    const { directory } = app
+    const account = { partyId: band, accountId: igId }
+    const { link } = yield* updates(app, band, igId)
+    yield* change(app, { ...account, action: 'retire' })
+    expect(yield* updates(app, band, igId)).toEqual({ stopped: undefined, link: undefined })
+    yield* checkFailure(directory.setAccountUpdates({ ...account, stopped: true }), 'conflict')
+    yield* change(app, { ...account, action: 'restore' })
+    const restored = yield* updates(app, band, igId)
+    expect(yield* directory.canUpdate(link)).toBe(false)
+    expect(yield* directory.canUpdate(restored.link)).toBe(true)
+    yield* directory.setAccountUpdates({ ...account, stopped: true })
+    yield* change(app, { ...account, action: 'retire' })
+    yield* change(app, { ...account, action: 'restore' })
+    expect(yield* updates(app, band, igId)).toEqual({ stopped: true, link: undefined })
+  })
+)
+
+it.effect('carries a stop through a split and a join, and finds rename targets on any page', () =>
+  Effect.gen(function* () {
+    const { app, band, rei, igId, xId } = yield* fixture()
+    const { directory } = app
+    const targets = Effect.fnUntraced(function* (renamedFrom) {
+      const page = yield* directory.profiles(1, { partyId: band, renamedFrom, limit: 1 })
+      return page.rows.map(({ accountId }) => accountId)
+    })
+    // One account per site leaves nothing to join.
+    expect(yield* targets(igId)).toEqual([])
+    const former = { site: 'instagram', handle: 'northline_former' }
+    yield* change(app, { partyId: band, action: 'link', footprints: [former] })
+    const other = 'https://www.instagram.com/rei_only/'
+    yield* change(app, { partyId: rei, action: 'link', urls: [other] })
+    expect(yield* targets(igId)).toEqual([])
+    const urls = ['https://www.instagram.com/zz_current/']
+    yield* change(app, { partyId: band, action: 'link', urls })
+    const [{ accountId: current }] = yield* directory.resolve(urls)
+    const page = yield* directory.profiles(1, { partyId: band, limit: 3 })
+    expect(page.next).not.toBeNull()
+    expect(page.rows.some(({ accountId }) => accountId === current)).toBe(false)
+    expect(yield* targets(igId)).toEqual([current])
+    expect(yield* targets(current)).toEqual([igId])
+    expect(yield* targets(xId)).toEqual([])
+
+    yield* directory.setAccountUpdates({ partyId: band, accountId: igId, stopped: true })
+    const join = { partyId: band, action: 'join', accountId: igId, targetId: current }
+    yield* change(app, join)
+    // The current name decides for itself. It holds a former name now, so it cannot be joined onwards.
+    expect((yield* updates(app, band, current)).link).toBeDefined()
+    expect((yield* directory.updateLinks(band)).map(({ accountId }) => accountId)).toEqual([
+      xId,
+      current
+    ])
+    expect(yield* targets(current)).toEqual([])
+    yield* undo(app, band)
+    expect((yield* updates(app, band, igId)).stopped).toBe(true)
+
+    const [{ id }] = yield* app.db.rows(
+      S.Struct({ id: S.String }),
+      'SELECT id FROM observation WHERE account_id=? LIMIT 1',
+      igId
+    )
+    yield* change(app, {
+      partyId: band,
+      action: 'split',
+      accountId: igId,
+      observationIds: [id]
+    })
+    const matches = (yield* directory.profiles(1, { partyId: band, search: instagram.account }))
+      .rows
+    const halves = matches.filter((row) => row.url === instagram.url)
+    expect(halves.map(({ updatesStopped }) => updatesStopped)).toEqual([true, true])
+    // Search also returns the similarly named former handle and the X account.
+    expect(
+      matches.filter((row) => row.url !== instagram.url).map((row) => row.updatesStopped)
+    ).toEqual([undefined, undefined])
+    yield* directory.setAccountUpdates({ partyId: band, accountId: igId, stopped: false })
+    yield* undo(app, band)
+    // The link never ended, so its later choice stands.
+    expect((yield* updates(app, band, igId)).link).toBeDefined()
+    yield* app.db.validate()
+  })
+)

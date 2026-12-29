@@ -705,6 +705,30 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         })
       )
     );
+  const setAccountUpdates = (input: Request<"SetAccountUpdates">) =>
+    write((app) =>
+      Effect.gen(function* () {
+        const result = yield* app.directory.setAccountUpdates(input);
+        const id = runningId;
+        const active = reader;
+        if (
+          input.stopped &&
+          id !== undefined &&
+          active !== undefined &&
+          (yield* app.db.number(
+            `SELECT EXISTS(SELECT 1 FROM social_run r JOIN party_update_reader l ON l.request_id=r.request_id
+              WHERE r.id=? AND r.account_id=? AND r.status='cancelled') n`,
+            id,
+            input.accountId
+          )) === 1 &&
+          active === reader
+        ) {
+          enqueued = true;
+          yield* Fiber.interrupt(active);
+        }
+        return result;
+      })
+    );
   const syncIndex = Effect.gen(function* () {
     if (stopped || maintaining) return yield* fail("changed");
     const signal = Deferred.makeUnsafe<void, PartyFailure>();
@@ -1339,6 +1363,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         linkMedia({ partyIds: [input.partyId], taskIds, linked: true })
       ) ?? fail("unavailable");
     }),
+    setAccountUpdates,
     updateParty: updates.command,
     mapQueue: (input: Request<"MapQueue">) => desktop.mapQueue?.status(input) ?? fail("unavailable"),
     controlMapQueue: (input: Request<"ControlMapQueue">) => desktop.mapQueue?.control(input) ?? fail("unavailable"),

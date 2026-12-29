@@ -36,7 +36,7 @@ const fixture = Effect.fnUntraced(function* (expected = 3) {
     `INSERT INTO mapped_post(id,observed_id,listing,post,url,expected) VALUES('m','a','posts','1','url',${expected})`
   )
   yield* db.exec(`INSERT INTO party_update(id,party_id,request_id,started,body) VALUES('u','p','test',1,
-    '{"generation":0,"links":[{"accountId":"a","accountVersion":1,"site":"x","url":"https://x.com/rei","name":"rei"}]}')`)
+    '{"generation":0,"links":[{"accountId":"a","accountVersion":1,"link":"1.0","site":"x","url":"https://x.com/rei","name":"rei"}]}')`)
   const app = makePartyServices({ db, storage, files: {}, liveTask: () => false })
   /** One saved file: its digest, member ID, whether it is still there, and the task that saved it. */
   const file = Effect.fnUntraced(function* (

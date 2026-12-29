@@ -29,7 +29,7 @@ import type { Store } from "./PartyStore.js";
  * import * as S from "effect/Schema"
  * export const available = S.is(Account)({
  *   id: "ig", site: "instagram", handle: "northline", url: "https://www.instagram.com/northline/",
- *   standing: "live", canonical: null, version: 1, owner: null
+ *   standing: "live", canonical: null, version: 1, owner: null, stopped: 0
  * })
  * ```
  *
@@ -45,6 +45,7 @@ export const Account = S.Struct({
   version: S.Int,
   canonical: S.NullOr(S.String),
   owner: S.NullOr(S.String),
+  stopped: S.Int,
 });
 /**
  * A decoded account. The observed handle survives later ownership changes.
@@ -99,8 +100,9 @@ export class AccountIdentity extends Context.Service<
  * @category queries
  * @since 0.0.0
  */
-export const accountQuery = `SELECT a.id,a.site,a.handle,a.url,a.standing,a.version,a.canonical,c.party_id owner
-  FROM account a LEFT JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)`;
+export const accountQuery = `SELECT a.id,a.site,a.handle,a.url,a.standing,a.version,a.canonical,c.party_id owner,coalesce(u.stopped,0) stopped
+  FROM account a LEFT JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+  LEFT JOIN claim_updates u ON u.account_id=c.account_id`;
 const Location = S.Struct({
   id: S.String,
   itemId: S.String,
@@ -424,6 +426,7 @@ export const makeEvidenceWith = ({
       version: 1,
       canonical: null,
       owner: null,
+      stopped: 0,
     };
     yield* db.exec(
       "INSERT INTO account(id,site,handle,url,standing) VALUES(?,?,?,?,?)",

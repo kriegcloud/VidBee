@@ -68,7 +68,7 @@ export interface MapQueuePort {
   readonly canMap: (
     partyId: string | null,
     url: string,
-    claim?: { readonly id: string; readonly version: number }
+    claim?: { readonly id: string; readonly version: number; readonly link: string }
   ) => Effect.Effect<boolean, MapProblem>;
   /** Hear that a run started, ended, paused or was cancelled. It must not throw. */
   readonly changed?: (state: MapQueueState) => void;
@@ -261,11 +261,15 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   // current claim each time, including after a pause or a library change.
   // A standalone chat can discover a creator whose standing differs from the chat's.
   const linked = (partyId: string | null, account: MapAccount) =>
-    account.accountVersion === undefined
+    batch?.partyUpdateId === undefined
       ? port.canMap(partyId, account.url)
-      : account.accountId === undefined
+      : account.accountId === undefined || account.accountVersion === undefined || account.link === undefined
         ? Effect.succeed(false)
-        : port.canMap(partyId, account.url, { id: account.accountId, version: account.accountVersion });
+        : port.canMap(partyId, account.url, {
+            id: account.accountId,
+            version: account.accountVersion,
+            link: account.link,
+          });
   const eligible = Effect.fnUntraced(function* (account: MapAccount, key: string) {
     const partyId = batch?.partyId ?? null;
     if (!(yield* linked(partyId, account))) return false;
@@ -777,7 +781,11 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
             ending() ||
             view?.phase === "paused" ||
             accounts.length === 0 ||
-            A.some(accounts, (account) => account.accountId === undefined || account.accountVersion === undefined)
+            A.some(
+              accounts,
+              (account) =>
+                account.accountId === undefined || account.accountVersion === undefined || account.link === undefined
+            )
           )
             return { ...report(), accepted: false };
           // Only the durable download batch owns writes. Leave the shared check preference alone.

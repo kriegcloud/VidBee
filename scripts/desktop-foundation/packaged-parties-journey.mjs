@@ -254,9 +254,9 @@ async function renameJourney(u, file) {
   await rename(u, former)
 }
 
-async function link(u, { saved, paste }, { parties: p, partyAccounts: a } = l) {
+async function link(u, { saved, paste }, { parties: p, partyAccounts: a, partyAccountActions: actions } = l) {
   await u.click(p.accounts, { scope: tabs, prefix: true })
-  await u.click(a.addLinks, { scope: dialog, selector: 'nav button' })
+  await u.click(actions.linkAccount, { scope: dialog })
   await u.first('textarea', dialog)
   if (saved) await u.click(saved, { scope: dialog, selector: 'input[type="checkbox"]' })
   if (paste) await u.field(`${dialog} textarea`, paste)
@@ -280,6 +280,9 @@ async function link(u, { saved, paste }, { parties: p, partyAccounts: a } = l) {
     await u.expectText(dialog, a.previewPasted)
   }
   await u.expectText(dialog, done)
+  await u.first('.party-account-row[aria-current="true"]', dialog)
+  await until('focus on a newly linked account', () => u.evaluate(() =>
+    document.activeElement?.matches('.party-account-row[aria-current="true"]')))
   await dismiss(u)
 }
 
@@ -292,7 +295,7 @@ async function websitesJourney(u, owned, profile) {
   const links = '.party-heading .party-websites'
   const boxed = () => u.view(`document.querySelector('${dialog} textarea')?.value`)
   await u.click(p.accounts, { scope: tabs, prefix: true })
-  await u.click(a.addLinks, { scope: dialog, selector: 'nav button' })
+  await u.click(l.partyAccountActions.linkAccount, { scope: dialog })
   await u.field(`${dialog} textarea`, [
     profile, 'imdb.com/name/nm0000000/?ref_=demo', `${portfolio}?utm_source=demo`,
     'https://studio.example.org/about', 'https://press.example.org/kit', post
@@ -798,6 +801,14 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await createParty(u, 'Rei', 'person')
   await createParty(u, 'Sol', 'person')
   await createParty(u, 'Northline', 'collective')
+  // A group needs no profile. It stays in the directory even with no files.
+  assert.equal(await u.count(null, '.party-update-button'), 0)
+  const directory = () => u.click(p.title, { scope: '.party-breadcrumb' })
+  const openGroup = () => u.click('Northline', { selector: '.party-entry strong', prefix: true })
+  await directory()
+  await openGroup()
+  await nameHeading(u, 'Northline')
+  await u.expectText('.party-heading', fill(p.accountCount_other, { count: 0 }))
   await refresh(u)
   await link(u, { saved: fill(a.selectProfile, { site: 'X', account: 'northline' }) })
   await link(u, { paste: accounts.instagram })
@@ -808,6 +819,25 @@ async function indexJourney(u, run, observer, owned, fixture) {
   for (const name of [names.b, names.video]) verification(owned, fixture, name)
   assert.equal(readDb(owned, 'parties.db', (db) => db.prepare("SELECT count(*) n FROM occurrence").get().n), 4)
   await u.screenshot('library')
+  await directory()
+  const search = '.party-directory-toolbar .party-search input'
+  await u.field(search, '@northline')
+  await until('one party with both matching sites', async () =>
+    await u.count(null, '.party-entry') === 1 && await u.count(null, '.party-entry-match') === 2)
+  await u.expectText('.party-directory', 'Instagram @northline')
+  await u.expectText('.party-directory', 'X @northline')
+  await u.screenshot('matched-handles')
+  await openGroup()
+  await galleryNames(u, members)
+  await directory()
+  await until('same focused result with the original account query', () => u.evaluate(selector =>
+    document.querySelector(selector)?.value === '@northline' &&
+    document.activeElement.matches('.party-entry') &&
+    document.activeElement.querySelectorAll('.party-entry-match').length === 2, search))
+  await u.key('Enter', 13)
+  await galleryNames(u, members)
+  assert.equal(await u.count(null, '.party-update-button'), 1)
+  assert.deepEqual(queue(owned), prior, 'Browsing a party started work')
   await open(u, names.b)
   await image(u, names.b)
   await u.expectText(inspector, a.evidence.postManifest)
@@ -933,7 +963,46 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await open(u, names.b)
   await image(u, names.b)
   await back(u)
+  await accountJourney(u, false)
   await verifyOriginals(fixture)
+}
+
+// Only this account's inclusion changes. The other site has the very same handle.
+async function accountJourney(u, restarting) {
+  const c = l.partyAccountActions
+  const label = (site) => fill(a.accountLabel, { account: 'northline', site })
+  const row = { scope: dialog, selector: '.party-account-row', prefix: true }
+  await tab(u, p.accounts)
+  const paused = () => u.evaluate((site, marker) =>
+    Array.from(document.querySelectorAll('.party-account-row')).filter(button =>
+      button.textContent.includes(marker)).map(button => button.textContent.startsWith(site)),
+  label('X'), c.updatesStopped)
+  await until('accounts on both sites', async () =>
+    await u.count(dialog, row.selector, label('X'), true) === 1 &&
+    await u.count(dialog, row.selector, label('Instagram'), true) === 1)
+  assert.deepEqual(await paused(), restarting ? [true] : [])
+  await u.click(label('X'), row)
+  if (!restarting) {
+    await u.click(c.reused, { scope: dialog })
+    await u.expectText(dialog + ' h3', c.reused)
+    await u.screenshot('review-one-username')
+    await u.click(c.backToAccount, { scope: dialog })
+    await u.click(c.remove, { scope: dialog })
+    await u.expectText('.party-account-impact', c.removeDisk)
+    await u.expectText('.party-account-impact', fill(c.removeFiles, { name: 'Northline', lost: 2 }))
+    await u.screenshot('preview-removing-account')
+    await u.click(a.cancelPreview, { scope: dialog })
+  }
+  await u.click(restarting ? c.resume : c.stop, { scope: dialog })
+  await u.expectText('.party-account-updates', restarting ? c.updatesOn : c.updatesOff)
+  await u.click(a.backToLinked, { scope: dialog })
+  await until('return to the selected account', () => u.evaluate((label) =>
+    document.activeElement?.matches('.party-account-row') && document.activeElement.textContent.startsWith(label),
+  label('X')))
+  assert.deepEqual(await paused(), restarting ? [] : [true])
+  await u.screenshot(restarting ? 'updates-resumed' : 'one-account-stopped')
+  await dismiss(u)
+  await galleryNames(u, members)
 }
 
 async function restartJourney(u, observer, owned, fixture) {
@@ -942,6 +1011,7 @@ async function restartJourney(u, observer, owned, fixture) {
   await party(u, 'Northline')
   await headingCounts(u, 3)
   await refresh(u)
+  await accountJourney(u, true)
   await open(u, names.b)
   await image(u, names.b)
   await u.screenshot('reopened-second-member')

@@ -171,6 +171,11 @@ export async function runPartyCases({ mcp, call }) {
   await call('after-journey', 'get_party_status')
   await runPartyRenameCases(call, partyId, create)
   await runPartyWebsiteCases(call, partyId)
+  const linked = { partyId, accountId }
+  await call('stop', 'set_party_account_updates', { ...linked, stopped: true })
+  await call('stopped', 'list_party_profiles', linked)
+  await call('resume', 'set_party_account_updates', { ...linked, stopped: false })
+  await call('resumed', 'list_party_profiles', linked)
 }
 
 // The packaged discovery journey covers writes, real selected files and restarts.

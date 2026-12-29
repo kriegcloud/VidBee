@@ -262,7 +262,7 @@ const start = async (partyUpdateId, policy = 'all') => {
           `INSERT INTO party_update(id,party_id,request_id,started,body)
        SELECT ?, 'p', ?, 1, json_object('generation',meta.generation,'batch',?,
         'result',json_object('phase','saving'),
-        'links',json_array(json_object('accountId',a.id,'accountVersion',a.version,'site',a.site,'name',a.handle,'url',a.url)))
+        'links',json_array(json_object('accountId',a.id,'accountVersion',a.version,'link',a.version||'.0','site',a.site,'name',a.handle,'url',a.url)))
        FROM account a CROSS JOIN library meta WHERE a.id=?`,
           partyUpdateId,
           partyUpdateId,

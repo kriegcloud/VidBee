@@ -78,6 +78,7 @@ export const PartyRpcs = RpcGroup.make(
   operation("Rename", M.Party),
   operation("SetPortrait", S.NullOr(M.Delta)),
   operation("Profiles", M.page(M.Profile)),
+  operation("SetAccountUpdates", M.Delta),
   operation("ResolveAccounts", S.Array(M.Profile).check(S.isMaxLength(100))),
   operation("DiscoverAccounts", D.DiscoveryRun),
   operation("DiscoveryRuns", M.page(D.DiscoveryRun)),

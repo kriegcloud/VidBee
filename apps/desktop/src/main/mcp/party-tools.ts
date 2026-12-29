@@ -307,6 +307,12 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       read
     ),
     procedure(
+      'set_party_account_updates',
+      'SetAccountUpdates',
+      'Stop or resume the party updates of one live linked account. stopped=true leaves the account out of future updates of its party until stopped=false. The link, files, posts, history and folder stay, and so do downloads that already run. Maps, collections and downloads that you ask for yourself still work. list_party_profiles shows updatesStopped on a stopped account. Unlinking or transferring the account ends the choice. To mark a former handle use preview_party_accounts action=retire.',
+      { idempotentHint: true }
+    ),
+    procedure(
       'resolve_party_accounts',
       'ResolveAccounts',
       "Check up to 100 live profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links. A website such as a portfolio is no profile: save it with add_party_websites.",

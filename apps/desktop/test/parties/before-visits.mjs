@@ -1,8 +1,10 @@
 import * as Effect from 'effect/Effect'
+import { beforeAccountUpdates } from './before-discovery.mjs'
 
 // Give the faces back the shape that they had up to version 22, before a video showed whole visits.
 // SQLite checks every view when a column goes, so call this before a table that a view names is dropped.
 export const beforeVisits = Effect.fnUntraced(function* (db) {
+  yield* beforeAccountUpdates(db)
   for (const index of ['face_moment', 'face_representative', 'face_reference', 'face_reason']) {
     yield* db.exec(`DROP INDEX ${index}`)
   }

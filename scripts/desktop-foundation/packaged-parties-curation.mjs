@@ -107,6 +107,48 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
   await party(u, pilot ? 'Pilot subject' : subject)
   await u.first('.party-gallery .party-tile')
   await checkEvidence()
+  if (!pilot && !restart) {
+    // A is already a confirmed appearance and a reference. Training changes
+    // only its draft decision. Reopen the panel to verify the saved selection.
+    const training = '.party-training'
+    const people = locale.partyPeople
+    const photos = '.party-training-photos .party-tile'
+    const count = n => people.savedCount.replace('{{count}}', String(n))
+    const open = async n => {
+      await u.click(people.training, { scope: '.party-people-tools' })
+      await u.expectText('.party-training h3', count(n))
+    }
+    const close = async () => {
+      await u.key('Escape', 27)
+      await until('training panel closed', async () => !await u.count(null, training))
+      await until('training control has focus', () => u.evaluate(() =>
+        document.activeElement.matches('[data-testid="training-open"]')))
+    }
+    const choose = async (label, notice, n) => {
+      await u.click(filename('A'), { scope: training, selector: photos })
+      await u.click(label, { scope: '.party-training-choice' })
+      await u.expectText(training, notice)
+      await u.expectText('.party-training h3', count(n))
+      const saved = await draft()
+      assert.deepEqual(saved.reviews.filter(r => r.edit.decision === 'train').map(r => r.edit.itemId),
+        n === 1 ? ['A'] : [])
+      assert.equal(saved.receipts.length, 0)
+      await checkEvidence()
+    }
+    await u.click(locale.parties.appearances, { scope: '.party-tabs', prefix: true })
+    await open(0)
+    await choose(people.select, people.selected, 1)
+    await close()
+    await open(1)
+    assert.equal(await u.count('.party-training-photos', '.party-tile'), 1)
+    await u.expectText('.party-training-photos', filename('A'))
+    await u.screenshot('training-selection')
+    await choose(people.unselect, people.unselected, 0)
+    await close()
+    await u.click(locale.parties.library, { scope: '.party-tabs', prefix: true })
+    await u.first('.party-gallery .party-tile')
+    assert.deepEqual(queue(owned), originalQueue, 'Selecting a training image changed the queue')
+  }
   stats.heapBefore = await heap()
   await u.evaluate(() => {
     const state = { frames: 0, maxGap: 0 }

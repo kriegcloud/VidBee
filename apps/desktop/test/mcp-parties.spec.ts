@@ -128,6 +128,7 @@ const calls: Record<string, readonly [string, unknown]> = {
     { partyId: 'p', action: 'link', urls: ['https://www.instagram.com/rei/'] }
   ],
   ApplyAccounts: ['apply_party_accounts', { token: 't' }],
+  SetAccountUpdates: ['set_party_account_updates', { partyId: 'p', accountId: 'a', stopped: true }],
   Websites: ['list_party_websites', { partyId: 'p', limit: 10 }],
   AddWebsites: ['add_party_websites', { partyId: 'p', urls: ['https://example.org/rei'] }],
   RenameWebsite: ['rename_party_website', { partyId: 'p', id: 'w', label: 'Portfolio' }],

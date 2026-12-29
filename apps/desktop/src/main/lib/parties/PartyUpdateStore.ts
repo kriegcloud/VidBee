@@ -6,6 +6,7 @@ import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import { listingsForSite } from "../../../shared/Parties.model.js";
 import { PartyUpdate } from "../../../shared/PartyUpdate.model.js";
+import { updateLinkQuery } from "./PartyDirectory.js";
 import { healthSelection } from "./PartyHealth.js";
 import { fail, key, TextId } from "./PartyStore.js";
 import type { PartyServices } from "./PartyServices.js";
@@ -15,6 +16,7 @@ import type { PartyUpdateFiles } from "./PartyUpdateFiles.js";
 const Link = S.Struct({
   accountId: S.String,
   accountVersion: S.Int,
+  link: S.String,
   site: S.String,
   name: S.String,
   url: S.String,
@@ -43,9 +45,8 @@ const Job = S.Struct({
 const Stored = S.Struct({ body: S.fromJsonString(Job) });
 const encode = S.encodeEffect(Stored.fields.body);
 const Counts = S.Struct({ partial: S.Int, missing: S.Int, unverified: S.Int });
-const claims = `SELECT a.id accountId,a.version accountVersion,a.site,a.handle name,a.url FROM claim c
-  JOIN account a ON a.id=c.account_id
-  WHERE c.party_id=? AND a.standing='live' AND a.canonical IS NULL`;
+const claims = `SELECT accountId,accountVersion,link,site,account name,url
+  FROM (${updateLinkQuery} AND c.party_id=? ORDER BY c.rowid)`;
 
 /**
  * An account as it was linked when the button was pressed.
@@ -164,7 +165,7 @@ export const planUpdate = Effect.fnUntraced(function* (
         return { job: current.body, created: false };
       }
       if (blocked === true) return yield* fail("pending");
-      const snapshot = yield* db.rows(Link, `${claims} ORDER BY c.rowid`, partyId);
+      const snapshot = yield* db.rows(Link, claims, partyId);
       const links = A.filter(snapshot, ({ site }) => site !== "discord" && site !== "github");
       const readers = A.flatMap(links, (link) => {
         const listings = A.filter(Listing.literals, (entry) => A.contains(listingsForSite(link.site), entry));
@@ -249,6 +250,7 @@ export const updateLinks = Effect.fnUntraced(function* (app: PartyServices, job:
         const known = O.getOrUndefined(HashMap.get(byId, link.accountId));
         return (
           known !== undefined &&
+          known.link === link.link &&
           known.accountVersion === link.accountVersion &&
           known.site === link.site &&
           known.name === link.name &&
@@ -286,7 +288,9 @@ export const updateAccountCurrent = Effect.fnUntraced(function* (
      JOIN account a ON a.id=c.account_id AND a.version=link.value->>'$.accountVersion'
      WHERE u.id=? AND u.party_id=? AND a.id=? AND a.standing='live' AND a.canonical IS NULL
      AND a.site=link.value->>'$.site' AND a.url=link.value->>'$.url' AND a.handle=link.value->>'$.name'
-     AND (?=0 OR (u.body->>'$.result.phase' IN ('saving','finished')
+     AND (?=0 OR (EXISTS(SELECT 1 FROM (${updateLinkQuery}) included
+          WHERE included.partyId=u.party_id AND included.accountId=a.id AND included.link=link.value->>'$.link')
+       AND u.body->>'$.result.phase' IN ('saving','finished')
        AND (u.body->>'$.only' IS NULL OR u.body->>'$.only'=a.id)))) n`,
     scope.updateId,
     scope.partyId,

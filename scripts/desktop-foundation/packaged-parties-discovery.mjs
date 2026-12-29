@@ -371,10 +371,10 @@ export async function discoveryJourney(u, observer, owned, {
       await tab(d.title)
       await inReview(d.history)
       await share(owner,run,partyId,until,async () => {
-        await u.click(a.unlink,{scope:await rowFor('x.com/northline')})
+        await u.click(locale.partyAccountActions.remove,{scope:await rowFor('x.com/northline')})
         await u.expectText(dialog,a.preview)
         await u.screenshot('unlink-one')
-        await u.click(a.applyUnlink,{scope:dialog})
+        await u.click(locale.partyAccountActions.removeConfirm,{scope:dialog})
         await u.expectText(dialog,a.accountChanged)
         await idle()
       })

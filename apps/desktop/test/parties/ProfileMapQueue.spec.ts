@@ -164,14 +164,16 @@ describe('mapping for a party update', () => {
       site: 'x',
       url: 'https://x.com/moth_studio',
       accountId: 'a',
-      accountVersion: 4
+      accountVersion: 4,
+      link: '4.0'
     },
     {
       name: 'moth.clips',
       site: 'tiktok',
       url: 'https://www.tiktok.com/@moth.clips',
       accountId: 'b',
-      accountVersion: 3
+      accountVersion: 3,
+      link: '3.0'
     }
   ]
   const update = (queue: PartyMapQueue) =>
@@ -191,7 +193,7 @@ describe('mapping for a party update', () => {
     expect((await update(queue)).accepted).toBe(true)
     await reaches(queue, 'finished')
     expect(map).toHaveBeenCalledTimes(2)
-    expect(check).toHaveBeenCalledWith('moth', linked[1].url, { id: 'b', version: 3 })
+    expect(check).toHaveBeenCalledWith('moth', linked[1].url, { id: 'b', version: 3, link: '3.0' })
     expect(download).not.toHaveBeenCalled()
     expect((await read(queue)).autoDownload).toBe(true)
     expect(await view(queue)).toMatchObject({

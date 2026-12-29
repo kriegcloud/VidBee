@@ -470,7 +470,7 @@ export function ReviewItem({
                   size="sm"
                   variant="outline"
                 >
-                  {t('partyAccounts.unlink')}
+                  {t('partyAccountActions.remove')}
                 </Button>
               )}
           </div>
