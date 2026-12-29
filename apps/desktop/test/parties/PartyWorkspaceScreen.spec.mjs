@@ -66,6 +66,7 @@ vi.mock('../../src/renderer/src/lib/map-queue-client.js', () => ({
   profileMapQueue: { pause: vi.fn(), resume: vi.fn(), retry: vi.fn(), cancel: vi.fn() },
   mapAllPartyAccounts: vi.fn(),
   mapPartyAccount: vi.fn(),
+  useCheckHistory: () => [],
   useHasProfileCheck: (partyId, accountId) => fixture.checked === `${partyId}:${accountId}`,
   useMapAutoDownload: () => false,
   useProfileMapQueue: () => fixture.mapping ?? null
@@ -229,33 +230,27 @@ const removableFiles = (client, rows = photos) => {
   return remove
 }
 
-it.live('returns to directory search only when the focused account check disappears', () =>
+it.live('opens the current check from the directory and returns to its permanent trigger', () =>
   workspace(undefined, async ({ client, render }) => {
     const copy = en.profileMapBatch
     client['Parties.Get'] = async ({ partyId }) => ({ id: partyId, name: 'Harbor Lights' })
     fixture.mapping = accountCheck
     render()
+    await wait(() => expect(find('[data-testid="profile-checks"]')).toBeTruthy())
+    expect(button(copy.pause)).toBeUndefined()
+    const trigger = find('[data-testid="profile-checks"]')
+    trigger.focus()
+    trigger.click()
     await wait(() => expect(button(copy.pause)).toBeTruthy())
-    // The check belongs to one party, so the directory names it.
-    const status = find('fieldset p[role="status"]')
-    await wait(() => expect(status.textContent).toContain('Harbor Lights'))
-    const search = find('.party-directory-toolbar input')
-    const create = button(p.create)
-    expect(button(copy.pause).hasAttribute('aria-describedby')).toBe(false)
-    expect(document.body.textContent).not.toContain(copy.otherParty)
-    button(copy.pause).focus()
-    fixture.mapping = { ...accountCheck, phase: 'finished', processed: 3 }
-    render()
-    await wait(() => expect(document.activeElement === search).toBe(true))
-    fixture.mapping = accountCheck
-    render()
-    await wait(() => expect(button(copy.pause)).toBeTruthy())
-    button(copy.pause).focus()
-    create.focus()
+    await wait(() =>
+      expect(find('[role="dialog"] p[role="status"]').textContent).toContain('Harbor Lights')
+    )
     fixture.mapping = undefined
     render()
     await wait(() => expect(button(copy.pause)).toBeUndefined())
-    expect(document.activeElement === create).toBe(true)
+    expect(find('[role="dialog"]').textContent).toContain(en.profileChecks.empty)
+    find('[role="dialog"] [aria-label="Close"]').click()
+    await wait(() => expect(document.activeElement).toBe(trigger))
   })
 )
 
@@ -328,7 +323,7 @@ it.live('keeps a failed check of a separate profile out of an unrelated party', 
     expectNoSharedRun(document.body)
     expect(document.body.textContent).not.toContain('is not finished')
     // One account has both kinds of gap. Only its post check counts here, and once.
-    expect(find('.party-accounts-trigger').textContent.trim()).toBe('Accounts 1 not fully checked')
+    expect(find('.party-accounts-trigger').textContent.trim()).toBe('Accounts Needs attention · 1')
 
     button(en.partyHealth.title).click()
     await wait(() => expect(find('[role="dialog"] .party-gaps li')).toBeTruthy())
@@ -464,6 +459,14 @@ for (const [name, state] of [
         link.focus()
         link.click()
         expect(requested.details).toEqual([null])
+        await wait(() =>
+          expect(Array.from(document.querySelectorAll('[role="dialog"]'))).toHaveLength(2)
+        )
+        Array.from(document.querySelectorAll('[role="dialog"]'))
+          .at(-1)
+          .querySelector('[aria-label="Close"]')
+          .click()
+        await wait(() => expect(document.activeElement).toBe(link))
         fixture.mapping = undefined
         render()
         await wait(() => expect(button(openChecks)).toBeUndefined())

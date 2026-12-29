@@ -769,7 +769,7 @@ it.live('names the unfinished account, checks only it, and is silent once it is 
   screen('one', { items: 1, gaps: [mapGap] }, '/parties/one', async ({ party }) => {
     const sentence =
       'The post check of @northline.fixture on Instagram is not finished (Posts, Reels).'
-    await wait(() => expect(text('.party-accounts-trigger')).toBe('Accounts 1 not fully checked'))
+    await wait(() => expect(text('.party-accounts-trigger')).toBe('Accounts Needs attention · 1'))
     expect(document.body.textContent).not.toContain('is not finished')
     find('.party-accounts-trigger').click()
     await wait(() => expect(text('.party-gap > span')).toBe(sentence))

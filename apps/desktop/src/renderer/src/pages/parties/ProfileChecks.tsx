@@ -1,5 +1,5 @@
 import { ClipboardList } from 'lucide-react'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Page, Profile } from '../../../../shared/Parties.model'
 import type { CheckAttempt } from '../../../../shared/PartyMapQueue.model'
@@ -35,7 +35,11 @@ export function ChecksButton() {
   const queue = useProfileMapQueue()
   const count = queue?.errorCount ?? 0
   return (
-    <Button onClick={() => window.dispatchEvent(new CustomEvent(openEvent))} variant="outline">
+    <Button
+      data-testid="profile-checks"
+      onClick={() => window.dispatchEvent(new CustomEvent(openEvent))}
+      variant="outline"
+    >
       <ClipboardList aria-hidden="true" />
       {t('profileChecks.title')}
       {count > 0 && <span className="rounded-full bg-muted px-2 tabular-nums">{count}</span>}
@@ -52,7 +56,7 @@ export function ProfileChecks() {
   const { t } = useTranslation()
   const [scope, setScope] = useState<Scope | null | undefined>(undefined)
   const origin = useRef<HTMLElement | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const open = (event: Event) => {
       origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
       setScope(event instanceof CustomEvent && event.detail?.accountId ? event.detail : null)

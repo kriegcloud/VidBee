@@ -9,7 +9,7 @@ import type {
 import type { SocialProfileState } from '@vidbee/downloader-core/ProfilePersistence.model'
 import { Button } from '@vidbee/ui/components/ui/button'
 import type { TFunction } from 'i18next'
-import { type Ref, useId, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MapLabel, MapQueueState } from '../../../../shared/PartyMapQueue.model'
 import {
@@ -111,15 +111,7 @@ function ErrorText({ error }: { error: MapError }) {
   )
 }
 
-export function ProfileMapBatchStatus({
-  scope,
-  progressRef
-}: {
-  scope: string
-  progressRef?: Ref<HTMLFieldSetElement>
-}) {
-  const statusId = useId()
-
+export function ProfileMapBatchStatus({ scope }: { scope: string }) {
   const { t } = useTranslation()
   const state = useProfileMapQueue()
   const busy = profileMapBusy(state)
@@ -157,7 +149,7 @@ export function ProfileMapBatchStatus({
   const content = (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p id={progressRef ? statusId : undefined} role="status">
+        <p role="status">
           {singleOnlyFans
             ? t('onlyFans.mapping')
             : t(
@@ -205,19 +197,7 @@ export function ProfileMapBatchStatus({
       )}
     </>
   )
-  if (!progressRef) {
-    return <div className={className}>{content}</div>
-  }
-  return (
-    <fieldset
-      aria-labelledby={statusId}
-      className={`min-w-0 scroll-my-1 ${className}`}
-      ref={progressRef}
-      tabIndex={-1}
-    >
-      {content}
-    </fieldset>
-  )
+  return <div className={className}>{content}</div>
 }
 
 function StopCheck({ state }: { state: MapQueueState }) {
