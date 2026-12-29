@@ -3989,7 +3989,7 @@
       "fetching": "Diunduh sekali saja, 10 MB: {{percent}}%",
       "problem": {
         "download": "Suara jernih tidak dapat diunduh. Periksa koneksi dan ruang disk yang tersisa, lalu aktifkan lagi.",
-        "start": "Suara jernih tidak berjalan di komputer ini. Anda mendengar suara asli.",
+        "start": "Suara jernih tidak dapat dimulai. Anda mendengar suara asli.",
         "stopped": "Suara jernih berhenti. Anda mendengar suara asli."
       }
     }

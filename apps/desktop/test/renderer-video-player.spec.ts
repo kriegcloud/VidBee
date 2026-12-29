@@ -1232,8 +1232,8 @@ describe("Clear voice", () => {
     expect(document.getElementById(bar()?.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
       "Downloading once, 10 MB: 45%"
     );
-    // A screen reader would read every new number there.
-    expect(text(host)).toBe("");
+    // A screen reader reads what changes there, and every single number would be too much.
+    expect(text(host)).toBe("Downloading once, 10 MB: 25%");
     expect(taken).toEqual([]);
 
     answer({ _tag: "Connected" }, [new MessageChannel().port2]);

@@ -3989,7 +3989,7 @@
       "fetching": "Einmaliger Download, 10 MB: {{percent}} %",
       "problem": {
         "download": "Klare Stimme konnte nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und den freien Speicherplatz und schalten Sie die Funktion wieder ein.",
-        "start": "Klare Stimme läuft auf diesem Computer nicht. Sie hören den Originalton.",
+        "start": "Klare Stimme konnte nicht gestartet werden. Sie hören den Originalton.",
         "stopped": "Klare Stimme wurde beendet. Sie hören den Originalton."
       }
     }

@@ -117,8 +117,9 @@ for the next videos of the same window. A new window starts without it.
 
 Everything that is not a voice gets quieter, music and laughter too. When next to
 nothing is left of the sound, for example because a voice is too far away to be told
-from the noise, the original is mixed in again, 12 dB quieter. A person who was filmed
-from the other end of a hall is easier to understand without Clear voice.
+from the noise, the original is mixed in again, 12 dB quieter, or by the strength if
+you chose less. A person who was filmed from the other end of a hall is easier to
+understand without Clear voice.
 
 The first use fetches a model of 10 MB. After that it needs no network. The sound of
 your videos never leaves the computer. If the model cannot be fetched, or the

@@ -182,11 +182,13 @@ it('lists the sample videos for the window that plays them', async () => {
   const source = { _tag: 'Folder', path: '/Preview/Downloads', recursive: false }
   const { videos } = await read('LocalVideos.List', source)
   assert.lengthOf(videos, 4)
-  const [{ mtimeMs, path, size }] = videos
-  const facts = await read('LocalVideos.Probe', { videos: [{ mtimeMs, path, size }] })
+  const [{ path }] = videos
+  // The player asks for the video that somebody opened first.
+  const asked = videos.toReversed().map(({ mtimeMs, path, size }) => ({ mtimeMs, path, size }))
+  const facts = await read('LocalVideos.Probe', { videos: asked })
   assert.deepStrictEqual(
     facts.map((video) => [video._tag, video.path]),
-    [['Known', path]]
+    asked.map((video) => ['Known', video.path])
   )
   assert.match(await read('LocalVideos.Poster', { path }), /^data:image/)
   assert.isEmpty(notices)

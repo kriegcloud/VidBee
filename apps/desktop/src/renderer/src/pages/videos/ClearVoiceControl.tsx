@@ -62,7 +62,7 @@ export const ClearVoiceControl = ({
       <PopoverContent
         align="end"
         aria-labelledby={title}
-        className="no-drag flex max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto motion-reduce:animate-none"
+        className="no-drag flex max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto overscroll-contain motion-reduce:animate-none"
         collisionPadding={8}
         container={container}
         data-interactive
@@ -133,6 +133,12 @@ export const ClearVoiceControl = ({
           {progress && !isPlaying && percent === null ? (
             <p className="text-muted-foreground">{t('videos.clearVoice.starting')}</p>
           ) : null}
+          {/* The text above the bar changes too often to be read out. */}
+          {percent === null ? null : (
+            <p className="sr-only">
+              {t('videos.clearVoice.fetching', { percent: percent - (percent % 25) })}
+            </p>
+          )}
         </div>
         {percent === null ? null : (
           <div className="space-y-2">

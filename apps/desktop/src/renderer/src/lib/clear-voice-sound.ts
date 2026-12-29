@@ -149,7 +149,8 @@ export const startClearVoice = (
       [sound?.direct.gain, 1 - to]
     ] as const) {
       gain?.cancelScheduledValues(0)
-      gain?.setValueAtTime(1 - goal, from)
+      // It begins where it is now, because somebody may switch it off before the first change is over.
+      gain?.setValueAtTime(gain.value, from)
       gain?.linearRampToValueAtTime(goal, from + FADE)
     }
   }

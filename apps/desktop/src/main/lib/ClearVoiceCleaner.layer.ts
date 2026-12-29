@@ -26,7 +26,9 @@ export const layer = (model: string): Layer.Layer<ClearVoiceCleaner, Transcripti
     Effect.gen(function* () {
       const sherpa = yield* Sherpa;
       const denoiser = yield* sherpa.denoiser(speechDenoiseConfig(model));
-      const safeguard = makeClearVoiceSafeguard();
+      let safeguard = makeClearVoiceSafeguard();
+      /** Where the sound after the last jump begins. What comes out until then is from the place before. */
+      let jump = Number.POSITIVE_INFINITY;
       /** Where the sound began, and where its next piece has to be. */
       let start = 0;
       let next = Number.NaN;
@@ -42,7 +44,7 @@ export const layer = (model: string): Layer.Layer<ClearVoiceCleaner, Transcripti
           ready = at - SPEECH_DENOISE_DELAY;
           waiting = [];
         }
-        if (jumped) safeguard.forget();
+        if (jumped) jump = at;
         next = at + samples.length;
         waiting.push(samples);
         const cleaned = yield* denoiser.run(samples);
@@ -50,6 +52,10 @@ export const layer = (model: string): Layer.Layer<ClearVoiceCleaner, Transcripti
         ready += cleaned.length;
         // The first pieces that come out are from before the sound began.
         if (cleaned.length === 0 || place < start) return null;
+        if (place >= jump) {
+          safeguard = makeClearVoiceSafeguard();
+          jump = Number.POSITIVE_INFINITY;
+        }
         const original = waiting.shift();
         return original === undefined
           ? null

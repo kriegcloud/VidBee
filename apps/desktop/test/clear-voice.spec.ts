@@ -106,6 +106,33 @@ describe("the cleaning of Clear voice", () => {
       assert.strictEqual(afterJump, 1);
     })
   );
+
+  it.effect("judges the place after a jump without the place before", () =>
+    Effect.gen(function* () {
+      let clean = (sample: number) => sample;
+      const cleaner = yield* cleanerWith((sample) => clean(sample));
+      let place = 0;
+      const hear = Effect.fnUntraced(function* (count: number, level: number, jumped = false) {
+        const doubts: Array<number> = [];
+        for (let index = 0; index < count; index++) {
+          const { samples } = piece(place);
+          const next = { at: place, jumped: jumped && index === 0, samples: samples.map((sample) => sample * level) };
+          doubts.push((yield* cleaner.clean(next))?.doubt ?? 0);
+          place += SPEECH_DENOISE_PIECE;
+        }
+        return doubts;
+      });
+      // A loud sound that stays. The last of it comes out after the jump and must not count for the quiet one.
+      clean = (sample) => (Math.abs(sample) > 0.01 ? sample : 0);
+      yield* hear(250, 1);
+      const erased = yield* hear(90, 0.01, true);
+      assert.strictEqual(erased.at(-1), 1);
+      // This loss is not enough for a doubt, but it would keep one that is there.
+      clean = (sample) => sample * 10 ** (-13.5 / 20);
+      const kept = yield* hear(300, 1, true);
+      assert.strictEqual(Math.max(...kept.slice(5)), 0);
+    })
+  );
 });
 
 describe("the sound that comes out", () => {
