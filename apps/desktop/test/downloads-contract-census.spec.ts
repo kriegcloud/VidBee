@@ -1474,8 +1474,13 @@ const shiftVideoFollowUpSite = shiftSite([
   [mainSite, 821, 1438, 33],
   [mainSite, 1439, 99_999, 37],
 ]);
+// The replacement prompt adds three lines after the queue hook and one in the dialog layout.
+const shiftProfileCheckSite = shiftSite([
+  [mappingDialogSite, 504, 1214, 3],
+  [mappingDialogSite, 1215, 99_999, 4],
+]);
 const shiftLatestSite = (site: CensusAnchor) =>
-  shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site)));
+  shiftProfileCheckSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site))));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
