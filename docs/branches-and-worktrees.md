@@ -45,8 +45,8 @@ The last command prints the rules that are in force.
 - Your local branch is finished when `git branch --merged <remote>/main` lists it.
   Delete it with `git branch -d <branch>`. `-d` does not look at the project's
   main. It compares with the upstream of the branch, or without one with the branch
-  you are on, so it can refuse a finished branch. Use `-D` only for a branch of your
-  own that the list contains.
+  you are on, so it can refuse a finished branch. If it refuses, keep the branch
+  and record the reason. Never force deletion.
 
 ## Worktrees
 
@@ -102,7 +102,7 @@ The audit only reads. It does not fetch, and no line in it is permission to
 delete something. Read it with care:
 
 - "Not on any fetched branch" is about commit names. A squash or a rebase gives
-  the same work another name. The audit names patches that main already has, but
+  the same work another name. The audit counts matching patches on main, but
   it cannot recognize a squash of several commits. Look at the pull request.
 - "All on main" does not say that a task is finished. A new branch without
   commits looks the same.
@@ -125,6 +125,7 @@ orchestrator keeps it in the private cleanup register of its
 thread links do not belong in this public repository. An item without a known
 owner is listed for Benjamin.
 
+For parallel work, the integration coordinator owns the final cleanup check.
 Before T3 releases a worktree, move the ignored files that are still needed to a
 place outside it and record where they are. After the release, look at both the
 path and the branch, because one can go without the other:
@@ -136,7 +137,10 @@ git for-each-ref refs/heads/<branch>
 git ls-remote <remote> refs/heads/<branch>
 ```
 
-No output means that nothing is left, but a command that fails has not answered.
-Something that is still there goes back to
-its owner. Nothing here removes it for you, and the rules for
-[worktrees](#worktrees) and [branches](#branches) still hold.
+If T3 leaves a local branch behind, only its owner or the coordinator explicitly
+designated by that owner may delete it. Fetch the project remote again. Verify
+the path is absent on disk and in Git, the branch is checked out nowhere, its
+tip matches the recorded head, and that head is an ancestor of the fetched main.
+Use `git branch -d` from the main checkout and repeat the path and branch checks.
+If any check is uncertain, keep the branch and record the owner, blocker and next
+check. Report cleanup separately from merge and test results.

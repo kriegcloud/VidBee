@@ -260,10 +260,11 @@ hand-off, on each machine where units worked:
    [commands](../../../docs/branches-and-worktrees.md#before-a-task-is-settled).
    Remove the row only when both are gone or kept on purpose.
 
-The audit starts no cleanup, and no schedule runs it. Only the owner removes a
-worktree or a branch, by the
-[rules for them](../../../docs/branches-and-worktrees.md#worktrees), and T3 removes
-its own.
+The audit starts no cleanup, and no schedule runs it. T3 removes its own
+worktrees. For parallel work the integration coordinator verifies cleanup.
+Follow the [release checks](../../../docs/branches-and-worktrees.md#before-a-task-is-settled)
+before deleting any retained local branch. The owner must explicitly designate
+the coordinator to delete it on their behalf.
 
 ### The table of pull requests
 

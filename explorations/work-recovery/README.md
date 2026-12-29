@@ -4,7 +4,7 @@ title: Recover unfinished work
 description: Identify work missing from main and decide what belongs in the current application.
 status: active
 stage: research
-next: Verify the read-only report and integrate compatible regression tests.
+next: Verify the combined changes on current main and record the merge.
 ---
 
 # Recover unfinished work
@@ -14,6 +14,8 @@ next: Verify the read-only report and integrate compatible regression tests.
 No open questions for the first recovery changes. Product and architecture changes require separate decisions.
 
 ## Trail
+
+- 2026-12-29 [PR #143](https://github.com/kriegcloud/VidBee/pull/143) brings together the [work audit](../../docs/branches-and-worktrees.md#surviving-work) and 11 recovered tests for queue scheduling and retries, chat history, MCP retrieval and UI schemas. The report read 31 worktrees on the primary clone. The four released Party checkouts and their local branches were verified absent after cleanup.
 
 - 2026-12-29 Benjamin chose [an audit at handoff and sweep](decisions/2026-12-29-handoff.md) without scheduled runs.
 
