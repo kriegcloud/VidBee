@@ -8,7 +8,8 @@
   margin-inline-start: auto;
   gap: 0.875rem;
 }
-.party-page .party-update-button.inline-flex {
+.party-page .party-heading button.party-update-button.inline-flex {
+  border-radius: 0.5rem;
   color: white;
   background: #397741;
   border: 1px solid #508858;
@@ -18,7 +19,9 @@
   min-block-size: var(--party-hit);
   gap: 0.5rem;
 }
-.party-page .party-update-button:hover {
+.party-page
+  .party-heading
+  button.party-update-button.inline-flex:hover:enabled {
   background: #32653a;
 }
 .party-update-time,

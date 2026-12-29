@@ -743,7 +743,12 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         Effect.map(Option.getOrUndefined)
       ),
     control: (input) => withDownloads((app, manager) => manager.control(app, input)),
-    receipts: updateReceipts,
+    receipts: (app, job) =>
+      batches === undefined
+        ? fail("unavailable")
+        : batches
+            .updateFiles(app, job.result.updateId)
+            .pipe(Effect.flatMap((delivery) => updateReceipts(app, job, delivery))),
     collect: (job, reader, link) =>
       desktop.collection === undefined
         ? fail("unavailable")

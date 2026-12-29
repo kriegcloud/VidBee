@@ -7,6 +7,7 @@ import { I18nextProvider } from 'react-i18next'
 import { vi } from 'vitest'
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
+import { packGallery } from '../../src/renderer/src/pages/parties/PartyGalleryLayout.js'
 import { PartyMapped } from '../../src/renderer/src/pages/parties/PartyMapped.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
@@ -469,4 +470,46 @@ it.live('one party update opens its frozen posts and sends only the chosen sign-
     find('.party-update-time').click()
     await wait(() => expect(button('Restored · 2')).toBeTruthy())
   })
+)
+
+it.live(
+  'packs a resized tile once per paint without inspecting the React tree attached to the element',
+  () =>
+    fromPromise(async () => {
+      const list = document.createElement('ul')
+      const tile = document.createElement('li')
+      tile.dataset.galleryId = 'trail'
+      list.append(tile)
+      let notify
+      const observer = vi.spyOn(globalThis, 'ResizeObserver').mockImplementation(
+        class {
+          constructor(callback) {
+            notify = callback
+          }
+          observe() {}
+          disconnect() {}
+        }
+      )
+      const measure = vi.spyOn(tile, 'getBoundingClientRect').mockReturnValue({ height: 200 })
+      const inspect = vi.fn(() => {
+        throw new Error('Do not hash DOM nodes')
+      })
+      Object.defineProperty(tile, 'reactTree', { enumerable: true, get: inspect })
+      let stop
+      try {
+        stop = packGallery(list)
+        expect(tile.style.gridRowEnd).toBe('span 53')
+        measure.mockReturnValue({ height: 400 })
+        const event = [{ target: tile, contentRect: { height: 400 } }]
+        notify(event)
+        notify(event)
+        await wait(() => expect(tile.style.gridRowEnd).toBe('span 103'))
+        expect(measure).toHaveBeenCalledTimes(2)
+        expect(inspect).not.toHaveBeenCalled()
+      } finally {
+        stop?.()
+        measure.mockRestore()
+        observer.mockRestore()
+      }
+    })
 )

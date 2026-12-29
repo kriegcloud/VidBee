@@ -44,7 +44,7 @@ export const postEvidence = (doubt: Doubt) => ({
  * **Example** (Select an account)
  * ```ts
  * import { healthSelection } from "./PartyHealth.js"
- * export const account = healthSelection({ accountId: "a", doubt: "all")
+ * export const account = healthSelection({ accountId: "a", doubt: "all" })
  * ```
  * @category queries
  * @since 0.0.0

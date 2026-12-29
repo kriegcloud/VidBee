@@ -469,7 +469,8 @@ export const partyUpdateFiles = Effect.fnUntraced(function* (
         JOIN occurrence o ON o.id=s.occurrence_id WHERE s.task_id=i.task AND o.item_id=c.id AND s.member<>'') member
     FROM download_batch b JOIN download_item i ON i.batch=b.id
     CROSS JOIN json_each(i.candidate,'$.update.files') f JOIN content c ON c.sha=f.value->>'$.sha'
-    JOIN gallery g ON g.party_id=i.party AND g.item_id=c.id AND g.excluded=0
+    JOIN gallery g ON g.party_id=i.party AND g.item_id=c.id AND g.excluded=0 AND g.verified=1
+      AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=c.id)
     WHERE b.phase<>'preview' AND i.state='completed' AND b.scope->>'$.partyUpdateId'=?
       AND EXISTS(SELECT 1 FROM occurrence o LEFT JOIN health_probe h ON h.occurrence_id=o.id
         WHERE o.item_id=c.id AND o.current=1 AND o.available=1 AND h.state IS NULL AND (

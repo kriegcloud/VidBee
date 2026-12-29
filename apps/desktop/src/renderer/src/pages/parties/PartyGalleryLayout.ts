@@ -1,4 +1,4 @@
-import * as MutableHashSet from 'effect/MutableHashSet'
+import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Schema from 'effect/Schema'
 import type { KeyboardEvent } from 'react'
 import { GalleryMove, tileAfterMove } from '../../lib/VideoGallery.model'
@@ -98,25 +98,29 @@ export function packGallery(list: HTMLUListElement) {
   place(children.map((child) => ({ child, height: child.getBoundingClientRect().height })))
   // Writing a grid span in the observer can resize another observed frame
   // during the same delivery. Batch only changed spans at the next paint.
-  const waiting = MutableHashSet.empty<HTMLElement>()
+  // A node can contain an entire React fiber tree. Hash only the stable file ID.
+  const waiting = MutableHashMap.empty<string, HTMLElement>()
   let frame = 0
   const observer = new ResizeObserver((entries) => {
     for (const entry of entries) {
-      if (!(entry.target instanceof HTMLElement)) {
+      if (!(entry.target instanceof HTMLElement && entry.target.dataset.galleryId)) {
         continue
       }
       const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
       if (entry.target.style.gridRowEnd !== `span ${Math.ceil((height + 12) / 4)}`) {
-        MutableHashSet.add(waiting, entry.target)
+        MutableHashMap.set(waiting, entry.target.dataset.galleryId, entry.target)
       }
     }
-    if (!frame && MutableHashSet.size(waiting)) {
+    if (!frame && MutableHashMap.size(waiting)) {
       frame = requestAnimationFrame(() => {
         frame = 0
         place(
-          Array.from(waiting, (child) => ({ child, height: child.getBoundingClientRect().height }))
+          Array.from(waiting, ([, child]) => ({
+            child,
+            height: child.getBoundingClientRect().height
+          }))
         )
-        MutableHashSet.clear(waiting)
+        MutableHashMap.clear(waiting)
       })
     }
   })

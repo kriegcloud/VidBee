@@ -728,7 +728,7 @@ export function PartyGallery({
         {items?.map((item) => {
           const checked = HashSet.has(selected, item.id)
           return (
-            <li key={item.id}>
+            <li data-gallery-id={item.id} key={item.id}>
               {selection && (
                 <input
                   aria-label={t('parties.selectMove', {

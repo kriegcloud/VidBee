@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   chmodSync,
   lstatSync,
@@ -43,6 +44,7 @@ import {
   stopPartyHost,
   withPartyHost
 } from '../../src/main/lib/parties/PartyHost.entry.js'
+import { recordPartyUpdate } from '../../src/main/lib/parties/PartyUpdateFiles.js'
 import { createMcpPartyTools } from '../../src/main/mcp/party-tools.js'
 import { toLocalFileSrc } from '../../src/renderer/src/lib/local-file-src.js'
 import {
@@ -3666,10 +3668,17 @@ it.live(
       const transfers = []
       const downloads = {
         ...previewOnly,
-        admit: (_, row, _target, task) =>
-          Effect.sync(() => {
+        admit: (app, row, _target, task) =>
+          Effect.gen(function* () {
             transfers.push(row)
-            f.complete(completed(task, soundcheck, f.media('Red canyon.jpg')))
+            expect(row.partyUpdateId).toBeTruthy()
+            const file = f.media('Red canyon.jpg')
+            const sha = createHash('sha256').update(readFileSync(file)).digest('hex')
+            yield* recordPartyUpdate(app, task, {
+              files: [{ sha, outcome: 'new' }],
+              unresolved: []
+            })
+            f.complete(completed(task, soundcheck, file))
             return 'queued'
           }),
         status: (id) => (f.tasks.has(id) ? 'completed' : 'unavailable'),

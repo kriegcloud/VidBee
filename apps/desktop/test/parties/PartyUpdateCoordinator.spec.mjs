@@ -293,7 +293,12 @@ const commandFixture = Effect.fnUntraced(function* () {
         return completed(id)
       }),
     receipts: (_app, job) =>
-      Effect.succeed({ added: job.batches.length ? 2 : 0, restored: job.batches.length }),
+      Effect.succeed({
+        settled: true,
+        incomplete: false,
+        added: job.batches.length ? 2 : 0,
+        restored: job.batches.length
+      }),
     collect: (job, reader, link) =>
       Effect.gen(function* () {
         actions.push(['collect', link.accountId, ...reader.listings])

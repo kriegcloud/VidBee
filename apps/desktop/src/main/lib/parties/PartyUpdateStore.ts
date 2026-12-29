@@ -10,6 +10,7 @@ import { healthSelection } from "./PartyHealth.js";
 import { fail, key, TextId } from "./PartyStore.js";
 import type { PartyServices } from "./PartyServices.js";
 import type { Store } from "./PartyStore.js";
+import type { PartyUpdateFiles } from "./PartyUpdateFiles.js";
 
 const Link = S.Struct({
   accountId: S.String,
@@ -315,7 +316,6 @@ export const recordCoverage = Effect.fnUntraced(function* (
   );
 });
 
-const Delivered = S.Struct({ id: S.String, accountId: S.String, mappedId: S.String, restored: S.BooleanFromBit });
 const Totals = S.Struct({ added: S.Int, restored: S.Int });
 
 /**
@@ -331,70 +331,70 @@ const Totals = S.Struct({ added: S.Int, restored: S.Int });
  * @category commands
  * @since 0.0.0
  */
-export const updateReceipts = Effect.fnUntraced(function* (app: PartyServices, job: UpdateJob) {
+export const updateReceipts = Effect.fnUntraced(function* (
+  app: PartyServices,
+  job: UpdateJob,
+  delivery: PartyUpdateFiles
+) {
   const { db } = app;
   const { partyId, updateId } = job.result;
-  const valid = yield* updateLinks(app, job);
-  const allowed = HashMap.fromIterable(A.map(valid, (link) => [link.accountId, link] as const));
-  if (job.batch !== null) {
-    const rows = yield* db.rows(
-      Delivered,
-      `SELECT DISTINCT o.id,d.candidate->>'$.accountId' accountId,
-      p.id mappedId,d.candidate->>'$.kind'='missing' restored
-      FROM download_item d JOIN mapped_post p ON p.id=d.candidate->>'$.mappedId'
-      JOIN observation s ON s.task_id=d.task AND s.account_id=d.candidate->>'$.accountId'
-        AND s.observed_id=p.observed_id AND s.post=p.post AND s.listing=p.listing
-      JOIN occurrence o ON o.id=s.occurrence_id AND o.current=1 AND o.available=1
-      JOIN gallery g ON g.item_id=o.item_id AND g.party_id=d.party AND g.excluded=0
-      WHERE d.batch=? AND d.party=? AND d.state='completed' AND s.state IN ('supported','attached')
-        AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=o.item_id)
-      ORDER BY restored DESC,o.id`,
-      job.batch,
-      partyId
-    );
-    for (const row of rows) {
-      const link = O.getOrUndefined(HashMap.get(allowed, row.accountId));
-      if (link === undefined) continue;
-      const file = yield* app.evidence.current(row.id);
-      if (file === undefined) continue;
-      const checked = yield* app.media.checkHealth(file);
-      if (checked.state !== "present" || checked.stamp !== checked.file.stamp) continue;
-      if (file.sha === null) yield* app.media.verifyLocation(checked.file, false);
-      const result = row.restored ? "restored" : "added";
+  const relevant = (item: PartyUpdateFiles["items"][number] | PartyUpdateFiles["files"][number]) =>
+    item.batchId === job.batch && item.partyId === partyId;
+  const items = A.filter(delivery.items, relevant);
+  const settled = A.every(items, ({ state }) => state !== "verifying" && state !== "active" && state !== "pending");
+  const incomplete = A.some(
+    items,
+    (item) =>
+      (item.state === "failed" &&
+        !A.some(["excluded", "forgotten", "present", "withdrawn", "dismissed"], (reason) => reason === item.reason)) ||
+      A.some(item.unresolved, (file) =>
+        A.contains(["unproven", "waiting", "changed", "offline", "conflict", "notFound"], file.reason)
+      )
+  );
+  const files = A.filter(delivery.files, (file) => relevant(file) && file.outcome !== "copy");
+  if (files.length > 0) {
+    const valid = yield* updateLinks(app, job);
+    const allowed = HashMap.fromIterable(A.map(valid, (link) => [link.accountId, link] as const));
+    for (const chunk of A.chunksOf(files, 128)) {
       yield* db.write(
         Effect.gen(function* () {
-          const confirmed = yield* db.first(
-            TextId,
-            `SELECT i.sha id FROM occurrence o JOIN content i ON i.id=o.item_id
-          JOIN gallery g ON g.item_id=i.id AND g.verified=1 AND g.party_id=? AND g.excluded=0
-          JOIN claim c ON c.party_id=g.party_id AND c.account_id=?
-          JOIN account a ON a.id=c.account_id AND a.version=? AND a.standing='live'
-          WHERE o.id=? AND o.current=1 AND o.available=1 AND o.stamp=? AND i.sha IS NOT NULL
-            AND NOT EXISTS(SELECT 1 FROM health_probe WHERE occurrence_id=o.id)
-            AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=o.item_id)`,
-            partyId,
-            row.accountId,
-            link.accountVersion,
-            row.id,
-            checked.stamp
-          );
-          if (confirmed === undefined) return;
-          yield* db.exec("INSERT OR IGNORE INTO party_update_file VALUES(?,?,?)", updateId, confirmed.id, result);
-          yield* db.exec(
-            "INSERT OR IGNORE INTO party_update_post VALUES(?,?,?,?)",
-            updateId,
-            row.accountId,
-            row.mappedId,
-            result
-          );
+          for (const file of chunk) {
+            const link = O.getOrUndefined(HashMap.get(allowed, file.accountId));
+            if (link === undefined) continue;
+            // The staged outcome distinguishes a restored member from a new
+            // sibling in the same transfer. Never derive it from the batch.
+            const confirmed = yield* db.first(
+              TextId,
+              `SELECT i.sha id FROM content i JOIN gallery g ON g.item_id=i.id
+             JOIN claim c ON c.party_id=g.party_id AND c.account_id=?
+             JOIN account a ON a.id=c.account_id AND a.version=? AND a.standing='live'
+             WHERE g.party_id=? AND g.verified=1 AND g.excluded=0 AND i.id=? AND i.sha IS NOT NULL
+               AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=i.id)`,
+              file.accountId,
+              link.accountVersion,
+              partyId,
+              file.itemId
+            );
+            if (confirmed === undefined) continue;
+            const result = file.outcome === "restored" ? "restored" : "added";
+            yield* db.exec("INSERT OR IGNORE INTO party_update_file VALUES(?,?,?)", updateId, confirmed.id, result);
+            yield* db.exec(
+              "INSERT OR IGNORE INTO party_update_post VALUES(?,?,?,?)",
+              updateId,
+              file.accountId,
+              file.mappedId,
+              result
+            );
+          }
         })
       );
     }
   }
-  return yield* db.one(
+  const totals = yield* db.one(
     Totals,
     `SELECT count(*) FILTER(WHERE result='added') added,
     count(*) FILTER(WHERE result='restored') restored FROM party_update_file WHERE update_id=?`,
     updateId
   );
+  return { ...totals, settled, incomplete };
 });

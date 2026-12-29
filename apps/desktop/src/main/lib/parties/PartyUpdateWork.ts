@@ -36,7 +36,10 @@ export interface UpdatePort {
   readonly maps?: Pick<PartyMapQueue, "status" | "control"> & Partial<Pick<PartyMapQueue, "startUpdate">>;
   readonly preview: (job: UpdateJob, links: ReadonlyArray<UpdateLink>) => Work<DownloadPreview>;
   readonly read: <A>(use: (app: PartyServices) => Work<A>) => Work<A>;
-  readonly receipts: (app: PartyServices, job: UpdateJob) => Work<Pick<PartyUpdate, "added" | "restored">>;
+  readonly receipts: (
+    app: PartyServices,
+    job: UpdateJob
+  ) => Work<Pick<PartyUpdate, "added" | "restored"> & { readonly settled: boolean; readonly incomplete: boolean }>;
   readonly signIn?: {
     readonly source: () => "dedicated" | "settings" | null;
     readonly confirm: (url: string) => Work<boolean>;
@@ -213,13 +216,30 @@ export const updateWork = (port: UpdatePort) => {
   });
   const reconcile = Effect.fnUntraced(function* (stored: UpdateJob) {
     const { job, valid } = yield* current(stored);
-    const files = yield* read((app) => port.receipts(app, job));
+    const receipts = read((app) => port.receipts(app, job));
+    let files = yield* receipts;
+    // An item hidden between publication and indexing can never verify. Do
+    // not hold the library gate during backoff or wait forever for it.
+    for (let attempt = 0; !files.settled && attempt < 6; attempt++) {
+      yield* Effect.sleep(500);
+      if (attempt === 2) yield* port.sync;
+      files = yield* receipts;
+    }
+    const { added, restored, settled, incomplete } = files;
     const coverage = yield* read((app) => recordCoverage(app, job, valid));
     return yield* save({
       ...job,
       stage: "collecting",
       batch: null,
-      result: { ...job.result, ...files, ...coverage, phase: "collecting", pending: 0 },
+      result: {
+        ...job.result,
+        added,
+        restored,
+        ...coverage,
+        reason: !settled || incomplete ? "downloads" : job.result.reason,
+        phase: "collecting",
+        pending: 0,
+      },
     });
   });
   const saving = Effect.fnUntraced(function* (
@@ -236,6 +256,12 @@ export const updateWork = (port: UpdatePort) => {
       const preview = yield* port.preview(job, selected.eligible);
       const checked = yield* current(job);
       if (checked.eligible.length !== selected.eligible.length) return yield* paused(checked.job, "changed");
+      if (preview.eligible === 0)
+        return yield* reconcile({
+          ...job,
+          batch: null,
+          result: { ...job.result, reason: preview.unavailable > 0 ? "downloads" : job.result.reason },
+        });
       const token = preview.token;
       job = yield* save({
         ...job,
