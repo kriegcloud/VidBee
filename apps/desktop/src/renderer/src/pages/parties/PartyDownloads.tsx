@@ -32,6 +32,8 @@ export interface DownloadPlan {
 }
 
 interface Props {
+  readonly initialBatch?: string
+  readonly onShared?: (id: string) => void
   readonly partyId?: string
   readonly name?: string
   readonly plan?: DownloadPlan
@@ -77,7 +79,8 @@ function size(bytes: number, language: string) {
 export function PartyDownloads(props: Props) {
   const { t } = useTranslation()
   const { plan, onPlanClose } = props
-  const [open, setOpen] = useState(false)
+  const [batchId, setBatchId] = useState(props.initialBatch)
+  const [open, setOpen] = useState(!!batchId)
   const returnTo = useRef<HTMLElement | undefined>(undefined)
   if (plan) {
     returnTo.current = plan.trigger
@@ -89,6 +92,7 @@ export function PartyDownloads(props: Props) {
         if (next) {
           returnTo.current = undefined
         } else {
+          setBatchId(undefined)
           onPlanClose?.()
         }
       }}
@@ -109,15 +113,18 @@ export function PartyDownloads(props: Props) {
             {t('partyDownloads.title')}
             {props.name && ` · ${props.name}`}
           </DialogTitle>
-          <DialogDescription>{t('partyDownloads.description')}</DialogDescription>
+          <DialogDescription>
+            {t(batchId ? 'partyDownloads.sharedBatch' : 'partyDownloads.description')}
+          </DialogDescription>
         </DialogHeader>
-        <Planner {...props} />
+        <Planner {...props} initialBatch={batchId} />
       </PartyDialogContent>
     </Dialog>
   )
 }
 
-function Planner({ partyId, name, plan }: Props) {
+function Planner({ partyId, name, plan, initialBatch: requested, onShared }: Props) {
+  const [focusedBatch, setFocusedBatch] = useState(requested)
   const { t } = useTranslation()
   const [scope, setScope] = useState<DownloadScope>({
     partyIds: partyId ? [partyId] : [],
@@ -127,6 +134,7 @@ function Planner({ partyId, name, plan }: Props) {
     media: 'all'
   })
   const [preview, setPreview] = useState<DownloadPreview>()
+  const [reviewing, setReviewing] = useState<DownloadBatch>()
   const [error, setError] = useState<FailureCode>()
   const [busy, setBusy] = useState(false)
   // A preview can wait for slow drives. Batches already running stay under control meanwhile.
@@ -147,24 +155,31 @@ function Planner({ partyId, name, plan }: Props) {
     [health.data, t, partyId, name]
   )
   const accounts = Object.keys(choices.accountIds).length
-  const batches = usePartyQuery(partyId ?? '', 0, async () =>
-    (await partyClient())['Parties.DownloadBatches'](filter)
+  const batches = usePartyQuery(focusedBatch ?? partyId ?? '', 0, async () =>
+    (await partyClient())['Parties.DownloadBatches'](focusedBatch ? { id: focusedBatch } : filter)
   )
   const { data, loading, retry } = batches
   // An agent can start or resume a batch while this dialog is open.
   usePartyPoll(
     { ...batches, loading: loading || controlling },
     data ? true : undefined,
-    data?.some((row) => row.phase === 'running' || row.active > 0) ? 1500 : 5000
+    data?.some((row) => row.phase === 'running' || row.active > 0 || row.files?.waiting > 0)
+      ? 1500
+      : 5000
   )
 
   function change(next: DownloadScope) {
+    setReviewing(undefined)
     setScope(next)
     setPreview(undefined)
     setError(undefined)
   }
 
-  async function run(operation: 'preview' | 'start') {
+  async function run(
+    operation: 'preview' | 'start',
+    changed?: DownloadBatch,
+    approval?: Request<'StartDownloads'>
+  ) {
     if (busy) {
       return
     }
@@ -172,13 +187,22 @@ function Planner({ partyId, name, plan }: Props) {
     setError(undefined)
     if (operation === 'preview') {
       setPreview(undefined)
+      setReviewing(changed)
     }
     try {
       const client = await partyClient()
       if (operation === 'preview') {
-        setPreview(await client['Parties.PreviewDownloads'](scope))
-      } else if (preview && preview.eligible > 0) {
-        await client['Parties.StartDownloads']({ token: preview.token })
+        setPreview(
+          await client['Parties.PreviewDownloads'](
+            changed ? { ...changed.scope, review: { batchId: changed.id } } : scope
+          )
+        )
+      } else if (preview && approval) {
+        const started = await client['Parties.StartDownloads'](approval)
+        if (focusedBatch) {
+          setFocusedBatch(started.id)
+        }
+        setReviewing(undefined)
         setPreview(undefined)
         retry()
         activity.current?.focus()
@@ -210,8 +234,8 @@ function Planner({ partyId, name, plan }: Props) {
     <div className="party-health-panel">
       <PartyError code={health.error} retry={health.retry} />
       {health.loading && <p role="status">{t('parties.loading')}</p>}
-      {health.data && accounts === 0 && <p>{t('partyDownloads.empty')}</p>}
-      {health.data && accounts > 0 && (
+      {!focusedBatch && health.data && accounts === 0 && <p>{t('partyDownloads.empty')}</p>}
+      {!focusedBatch && health.data && accounts > 0 && (
         <>
           {groups.some(
             (group) => !(partyId && group === 'partyIds') && Object.keys(choices[group]).length > 1
@@ -328,19 +352,21 @@ function Planner({ partyId, name, plan }: Props) {
             </Button>
             {busy && <span role="status">{t('parties.loading')}</span>}
           </div>
-          {preview && (
-            <Review
-              busy={busy}
-              labels={labels}
-              preview={preview}
-              renew={() => run('preview')}
-              scope={scope}
-              sources={health.data.sources}
-              stale={error === 'stalePreview'}
-              start={() => run('start')}
-            />
-          )}
         </>
+      )}
+      {preview && (
+        <Review
+          busy={busy}
+          changed={!!reviewing}
+          key={preview.token}
+          labels={labels}
+          preview={preview}
+          renew={() => run('preview', reviewing)}
+          scope={reviewing?.scope ?? scope}
+          sources={health.data?.sources ?? []}
+          stale={error === 'stalePreview'}
+          start={(approval) => run('start', undefined, approval)}
+        />
       )}
       <PartyError code={error} />
       <h3 ref={activity} tabIndex={-1}>
@@ -348,17 +374,23 @@ function Planner({ partyId, name, plan }: Props) {
       </h3>
       <PartyError code={controlError} />
       <PartyError code={batches.error} retry={retry} />
+      {focusedBatch && busy && <p role="status">{t('parties.loading')}</p>}
       {data?.length === 0 && <p className="party-muted">{t('partyDownloads.idle')}</p>}
-      {data?.map((batch) => (
-        <Batch
-          batch={batch}
-          busy={controlling}
-          control={control}
-          key={batch.id}
-          labels={labels}
-          partyId={partyId}
-        />
-      ))}
+      {data
+        ?.filter((batch) => !focusedBatch || batch.id === focusedBatch)
+        .map((batch) => (
+          <Batch
+            batch={batch}
+            busy={controlling}
+            control={control}
+            key={batch.id}
+            labels={labels}
+            onShared={onShared}
+            partyId={partyId}
+            previewBusy={busy}
+            previewChanges={() => run('preview', batch)}
+          />
+        ))}
     </div>
   )
 }
@@ -459,8 +491,128 @@ function UnknownFiles({
   )
 }
 
+function FolderChoice({
+  paths,
+  downloads,
+  selected,
+  onChange,
+  disabled
+}: {
+  readonly paths: ReadonlyArray<{ path: string; owners: string }>
+  readonly downloads: number
+  readonly selected?: string
+  readonly onChange: (path: string) => void
+  readonly disabled: boolean
+}) {
+  const { t } = useTranslation()
+  const name = useId()
+  return (
+    <fieldset className="party-download-choices" disabled={disabled}>
+      <legend>
+        {t('partyDownloads.chooseFolder')} · {t('partyDownloads.downloads', { count: downloads })}
+      </legend>
+      {paths.map(({ path, owners }) => (
+        <label key={path}>
+          <input
+            checked={path === selected}
+            data-testid="downloads-folder"
+            name={name}
+            onChange={() => onChange(path)}
+            type="radio"
+            value={path}
+          />
+          <span>
+            <bdi>{path}</bdi>
+            <small>{owners}</small>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
+type GallerySelection = 'all' | Readonly<Record<string, boolean>>
+
+function GalleryChoices({
+  preview,
+  selected,
+  onChange,
+  disabled
+}: {
+  readonly preview: DownloadPreview
+  readonly selected: GallerySelection
+  readonly onChange: (next: GallerySelection) => void
+  readonly disabled: boolean
+}) {
+  const { t } = useTranslation()
+  const { galleries, repairs } = preview
+  const all =
+    selected === 'all' ||
+    (galleries.length === repairs.downloads && galleries.every(({ id }) => selected[id] === true))
+  const some = !all && galleries.some(({ id }) => selected[id] === true)
+  return (
+    <fieldset className="party-download-choices" disabled={disabled}>
+      <legend>{t('partyDownloads.wholeGallery')}</legend>
+      <p className="party-muted">{t('partyHealth.warning')}</p>
+      {repairs.downloads > 1 && (
+        <label>
+          <input
+            checked={all}
+            data-testid="downloads-gallery-all"
+            onChange={() => onChange(all ? {} : 'all')}
+            ref={(input) => {
+              if (input) {
+                input.indeterminate = some
+              }
+            }}
+            type="checkbox"
+          />
+          {t('partyDownloads.approveAll')} ({repairs.downloads})
+        </label>
+      )}
+      <div className="party-download-gallery-list">
+        {galleries.map(({ id, site, post, missing, files: expected, partyIds }) => (
+          <label key={id}>
+            <input
+              checked={selected === 'all' || selected[id] === true}
+              data-testid="downloads-gallery"
+              onChange={(event) =>
+                onChange(
+                  selected === 'all'
+                    ? Object.fromEntries(galleries.map((item) => [item.id, item.id !== id]))
+                    : { ...selected, [id]: event.target.checked }
+                )
+              }
+              type="checkbox"
+              value={id}
+            />
+            <span>
+              <bdi>
+                {preview.parties
+                  .filter((party) => partyIds.includes(party.partyId))
+                  .map((party) => party.name)
+                  .join(', ')}{' '}
+                · {site} · {post}
+              </bdi>
+              <small>
+                {missing != null && t('partyHealth.missingCount', { missing })}
+                {missing != null && expected != null && ' · '}
+                {expected != null && t('partyDownloads.repeat', { count: expected })}
+              </small>
+            </span>
+          </label>
+        ))}
+      </div>
+      {repairs.downloads > galleries.length && (
+        <p>{t('parties.gapMore', { count: repairs.downloads - galleries.length })}</p>
+      )}
+    </fieldset>
+  )
+}
+
 function Review({
   busy,
+  changed,
   labels,
   preview,
   renew,
@@ -471,16 +623,63 @@ function Review({
 }: {
   readonly busy: boolean
   readonly labels: Labels
+  readonly changed: boolean
   readonly preview: DownloadPreview
   readonly renew: () => void
   readonly scope: DownloadScope
   readonly sources: Sources
   /** The server no longer accepts this preview. Keep it readable and offer a new one. */
   readonly stale: boolean
-  readonly start: () => void
+  readonly start: (approval: Request<'StartDownloads'>) => void
 }) {
   const { t, i18n } = useTranslation()
   const review = useRef<HTMLElement>(null)
+  const [selected, setSelected] = useState<GallerySelection>({})
+  const [folders, setFolders] = useState<Readonly<Record<string, string>>>({})
+  const chosen = (preview.galleries ?? []).filter(
+    ({ id }) => selected === 'all' || selected[id] === true
+  )
+  const all = selected === 'all'
+  const count = preview.eligible + (all ? preview.repairs.downloads : chosen.length)
+  const expected =
+    preview.files?.unknown === 0 &&
+    (all ? !preview.repairs.unknownFiles : chosen.every((item) => item.files !== null))
+      ? preview.files.known +
+        (all ? preview.repairs.files : chosen.reduce((sum, item) => sum + (item.files ?? 0), 0))
+      : null
+  const conflicts = (preview.conflicts ?? [])
+    .map((group) => ({
+      ...group,
+      count:
+        group.downloads +
+        (all ? group.galleries : chosen.filter((item) => item.conflictId === group.id).length)
+    }))
+    .filter((group) => group.count > 0)
+  const ready =
+    count > 0 &&
+    conflicts.every(({ id, folders: options }) => options.some(({ path }) => path === folders[id]))
+  const bytes =
+    preview.knownBytes +
+    (all ? preview.repairs.knownBytes : chosen.reduce((sum, item) => sum + (item.bytes ?? 0), 0))
+  const unknown =
+    preview.unknownSizes +
+    (all ? preview.repairs.unknownSizes : chosen.filter((item) => item.bytes === null).length)
+  function approve() {
+    if (!ready) {
+      return
+    }
+    start({
+      token: preview.token,
+      ...(all
+        ? { galleries: 'all' as const }
+        : chosen.length
+          ? { galleries: chosen.map(({ id }) => id) }
+          : {}),
+      ...(conflicts.length
+        ? { folders: conflicts.map(({ id }) => ({ conflictId: id, path: folders[id] })) }
+        : {})
+    })
+  }
   useEffect(() => {
     review.current?.focus()
   }, [])
@@ -492,13 +691,35 @@ function Review({
       ref={review}
       tabIndex={-1}
     >
-      <h4>
-        {t(`partyDownloads.${scope.policy}`)} · {t(`partyDownloads.media_${scope.media}`)}
-      </h4>
+      <div>
+        <h4 aria-live="polite" className="party-download-summary" data-testid="downloads-counts">
+          {preview.posts !== undefined && (
+            <>
+              {t('partyDownloads.posts', {
+                count: preview.posts + (all ? preview.repairs.posts : chosen.length)
+              })}{' '}
+              ·{' '}
+            </>
+          )}
+          {t('partyDownloads.downloads', { count })}
+          {expected != null && count > 0 && (
+            <> · {t('partyDownloads.expected', { count: expected })}</>
+          )}
+        </h4>
+        <p className="party-muted">
+          {changed ? (
+            t('partyDownloads.reviewOnly')
+          ) : (
+            <>
+              {t(`partyDownloads.${scope.policy}`)} · {t(`partyDownloads.${scope.media}`)}
+            </>
+          )}
+        </p>
+      </div>
       <ScopeLabels labels={labels} scope={scope} />
-      <div role="status">
+      <div aria-live="polite" role="status">
         <dl className="party-download-stats">
-          {(['eligible', 'excluded', 'duplicates', 'unavailable'] as const).map((key) => (
+          {(['excluded', 'duplicates', 'unavailable'] as const).map((key) => (
             <div key={key}>
               <dt>{t(`partyDownloads.${key}`)}</dt>
               <dd>{preview[key]}</dd>
@@ -513,19 +734,45 @@ function Review({
           <div>
             <dt>{t('partyDownloads.estimate')}</dt>
             <dd>
-              {preview.eligible > 0 && preview.unknownSizes >= preview.eligible
+              {count > 0 && unknown >= count
                 ? t('partyDownloads.sizeUnknown')
-                : size(preview.knownBytes, i18n.language)}
+                : size(bytes, i18n.language)}
             </dd>
           </div>
           <div>
             <dt>{t('partyDownloads.unknown')}</dt>
-            <dd>{preview.unknownSizes}</dd>
+            <dd>{unknown}</dd>
           </div>
         </dl>
       </div>
-      {preview.eligible === 0 && <NothingToDownload preview={preview} />}
+      {!preview.repairs?.downloads && preview.eligible === 0 && (
+        <NothingToDownload preview={preview} />
+      )}
       {!!preview.unknownFiles && <UnknownFiles scope={scope} sources={sources} />}
+      {!!preview.repairs?.downloads && (
+        <GalleryChoices
+          disabled={busy || stale}
+          onChange={setSelected}
+          preview={preview}
+          selected={selected}
+        />
+      )}
+      {conflicts.map((group) => (
+        <FolderChoice
+          disabled={busy || stale}
+          downloads={group.count}
+          key={group.id}
+          onChange={(path) => setFolders({ ...folders, [group.id]: path })}
+          paths={group.folders.map(({ path, partyIds }) => ({
+            path,
+            owners: preview.parties
+              .filter((party) => partyIds.includes(party.partyId))
+              .map((party) => party.name)
+              .join(', ')
+          }))}
+          selected={folders[group.id]}
+        />
+      ))}
       {preview.destinations.length > 0 && <h4>{t('partyDownloads.destinations')}</h4>}
       <ul>
         {preview.destinations.map(({ path, free }) => (
@@ -539,7 +786,7 @@ function Review({
           </li>
         ))}
       </ul>
-      {preview.eligible > 0 && (
+      {(preview.eligible > 0 || !!preview.repairs?.downloads) && (
         <>
           <div className="party-impact">
             <section>
@@ -557,8 +804,8 @@ function Review({
                 {t('partyDownloads.previewAgain')}
               </Button>
             ) : (
-              <Button data-testid="downloads-start" disabled={busy} onClick={start}>
-                {t('partyDownloads.start', { total: preview.eligible })}
+              <Button data-testid="downloads-start" disabled={busy || !ready} onClick={approve}>
+                {t('partyDownloads.start', { count })}
               </Button>
             )}
           </div>
@@ -568,7 +815,113 @@ function Review({
   )
 }
 
+function FileResults({ files }: { readonly files: DownloadBatch['files'] }) {
+  const { t } = useTranslation()
+  return (
+    <div className="party-health-progress" data-testid="downloads-verification" role="status">
+      {files.waiting > 0 && <span>{t('partyDownloads.checking')}</span>}
+      {files.unavailable > 0 && <strong>{t('partyDownloads.drive')}</strong>}
+      {files.expected != null && !files.unavailable && !files.waiting ? (
+        <strong>
+          {t('partyDownloads.verified', { count: files.expected, present: files.present })}
+        </strong>
+      ) : (
+        <>
+          {files.present > 0 && (
+            <span>
+              {t('partyHealth.present')} · {files.present}
+            </span>
+          )}
+          {files.missing > 0 && (
+            <strong>{t('partyHealth.missingCount', { missing: files.missing })}</strong>
+          )}
+        </>
+      )}
+      {files.unknown > 0 && (
+        <span>
+          {t('partyDownloads.unknownFiles')} · {files.unknown}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function ReviewItems({
+  id,
+  review,
+  partyId
+}: {
+  readonly id: string
+  readonly review: number
+  readonly partyId?: string
+}) {
+  const { t } = useTranslation()
+  const [pages, setPages] = useState([0])
+  const itemsOffset = pages.at(-1) ?? 0
+  const result = usePartyQuery(JSON.stringify([id, partyId, itemsOffset]), review, async () =>
+    (await partyClient())['Parties.DownloadBatches']({
+      id,
+      ...(partyId ? { partyId } : {}),
+      itemState: 'review',
+      itemsOffset
+    })
+  )
+  const page = result.data?.[0]
+  const next = page?.nextItemsOffset
+  return (
+    <div className="party-notice" data-testid="downloads-exceptions">
+      <strong>
+        {t('partyDownloads.needsReview')} · {review}
+      </strong>
+      <PartyError code={result.error} retry={result.retry} />
+      {result.loading && <span role="status">{t('parties.loading')}</span>}
+      <ul>
+        {page?.items
+          ?.filter((item) => item.state === 'review')
+          .map(({ taskId, site, post, reason }) => (
+            <li key={taskId}>
+              <bdi>
+                {site} · {post}
+              </bdi>{' '}
+              —{' '}
+              {reason === 'wider'
+                ? t('partyHealth.warning')
+                : reason === 'destination'
+                  ? t('partyDownloads.folderChanged')
+                  : reason === 'source' || reason === 'account'
+                    ? t('partyDownloads.sourceChanged')
+                    : reason === 'files'
+                      ? t('partyDownloads.repairChanged')
+                      : t('partyDownloads.planChanged')}
+            </li>
+          ))}
+      </ul>
+      {(pages.length > 1 || next != null) && (
+        <div className="party-actions">
+          <Button
+            disabled={pages.length < 2}
+            onClick={() => setPages(pages.slice(0, -1))}
+            variant="outline"
+          >
+            {t('parties.previous')}
+          </Button>
+          <Button
+            disabled={next == null}
+            onClick={() => next != null && setPages([...pages, next])}
+            variant="outline"
+          >
+            {t('parties.next')}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 interface BatchProps {
+  readonly previewChanges: () => void
+  readonly previewBusy: boolean
+  readonly onShared?: (id: string) => void
   readonly batch: DownloadBatch
   readonly partyId?: string
   readonly labels: Labels
@@ -576,14 +929,31 @@ interface BatchProps {
   readonly control: (request: Control) => void
 }
 
-function Batch({ batch, labels, busy, control, partyId }: BatchProps) {
+function Batch({
+  batch: whole,
+  labels,
+  busy,
+  control,
+  partyId,
+  onShared,
+  previewChanges,
+  previewBusy
+}: BatchProps) {
   const { t, i18n } = useTranslation()
-  const scopeId = useId()
-  const { id, phase, scope, reason } = batch
-  const shared = partyId && (scope.partyIds.length !== 1 || scope.partyIds[0] !== partyId)
-  const mayPauseOrResume = phase === 'running' || phase === 'paused'
-  const mayRetry = phase !== 'cancelled' && batch.failed > 0
-  const done = batch.completed + batch.failed + batch.skipped
+  const { id, phase, scope, reason } = whole
+  const local = partyId ? whole.parties?.find((party) => party.partyId === partyId) : undefined
+  const batch = local ?? whole
+  const shared =
+    partyId && (whole.shared ?? (scope.partyIds.length !== 1 || scope.partyIds[0] !== partyId))
+  const showShared = shared && onShared && (
+    <Button data-testid="downloads-shared" onClick={() => onShared(id)} size="sm" variant="outline">
+      {t('partyDownloads.viewShared')}
+    </Button>
+  )
+  const mayPauseOrResume = !shared && (phase === 'running' || phase === 'paused')
+  const mayRetry = !shared && phase !== 'cancelled' && batch.failed > 0
+  const done =
+    batch.completed + batch.failed + batch.skipped + (batch.review ?? 0) + (batch.present ?? 0)
   const result = [
     `${t('partyDownloads.completed')} ${batch.completed}/${batch.total}`,
     batch.failed > 0 && `${t('partyDownloads.failed')} ${batch.failed}`
@@ -597,17 +967,25 @@ function Batch({ batch, labels, busy, control, partyId }: BatchProps) {
     '--party-failed': share(batch.completed + batch.failed)
   }
   const title = [
-    new Date(batch.createdAt).toLocaleString(i18n.language),
+    new Date(whole.createdAt).toLocaleString(i18n.language),
     t(`partyDownloads.${scope.policy}`),
     t(`partyDownloads.media_${scope.media}`)
   ].join(' · ')
+  if (shared && !(local && whole.partiesKnown)) {
+    return (
+      <article className="party-download-card" data-id={id} data-testid="downloads-batch">
+        <h4>{title}</h4>
+        <p>{t('partyDownloads.noBreakdown')}</p>
+        {showShared}
+      </article>
+    )
+  }
   function action(value: Control['action']) {
     return (
       <Button
-        aria-describedby={shared ? scopeId : undefined}
         data-testid={`downloads-${value}`}
         disabled={busy}
-        onClick={() => control({ id, action: value })}
+        onClick={() => control({ id, action: value, ...(partyId ? { partyId } : {}) })}
         size="sm"
         variant="outline"
       >
@@ -631,7 +1009,27 @@ function Batch({ batch, labels, busy, control, partyId }: BatchProps) {
           {t(`partyDownloads.${phase}`)} · {result}
         </strong>
       </div>
-      <ScopeLabels labels={labels} scope={scope} />
+      {!partyId && <ScopeLabels labels={labels} scope={scope} />}
+      {!partyId && whole.shared && <p className="party-muted">{t('partyDownloads.sharedBatch')}</p>}
+      {whole.parties
+        ?.filter((party) => !partyId || party.partyId === partyId)
+        .map((party) => (
+          <div className="party-health-progress" key={party.partyId}>
+            <strong>
+              <bdi>
+                {party.name ?? labels.partyIds[party.partyId] ?? t('parties.accountUnavailable')}
+              </bdi>
+              {party.posts != null && <> · {t('partyDownloads.posts', { count: party.posts })}</>}
+              {' · '}
+              {t('partyDownloads.downloads', { count: party.total })}
+            </strong>
+            {party.folders.map(({ path, downloads }) => (
+              <small key={path}>
+                <bdi>{path}</bdi> · {t('partyDownloads.downloads', { count: downloads })}
+              </small>
+            ))}
+          </div>
+        ))}
       <progress
         aria-label={title}
         aria-valuetext={result}
@@ -647,12 +1045,29 @@ function Batch({ batch, labels, busy, control, partyId }: BatchProps) {
           </div>
         ))}
       </dl>
-      {reason && <p className="party-notice">{t(`partyDownloads.reason_${reason}`)}</p>}
-      {shared && (mayPauseOrResume || mayRetry) && (
-        <p className="party-notice" id={scopeId}>
-          {t('partyDownloads.sharedBatch')}
+      {batch.completed > 0 && batch.files && <FileResults files={batch.files} />}
+      {batch.present > 0 && (
+        <p>
+          {t('partyDownloads.alreadyPresent')} · {batch.present}
         </p>
       )}
+      {batch.review > 0 && (
+        <>
+          <ReviewItems id={id} key={batch.review} partyId={partyId} review={batch.review} />
+          {!shared && (
+            <Button
+              data-testid="downloads-review-changes"
+              disabled={previewBusy || busy}
+              onClick={previewChanges}
+              variant="outline"
+            >
+              {t('partyDownloads.reviewChanges')}
+            </Button>
+          )}
+        </>
+      )}
+      {reason && !shared && <p className="party-notice">{t(`partyDownloads.reason_${reason}`)}</p>}
+      {showShared}
       <div className="party-batch-queue">
         <section>
           <h5>

@@ -50,7 +50,7 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
 }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, className }) => createElement('a', { className, href: '/parties' }, children),
-  useLocation: ({ select }) => select({ state: { key: 'entry' } }),
+  useLocation: ({ select }) => select({ state: { key: 'entry', ...fixture.history } }),
   useNavigate: () => fixture.navigate,
   useParams: () => ({ partyId: fixture.partyId }),
   useSearch: () => ({ link: fixture.link })
@@ -137,6 +137,7 @@ const workspace = (id, check) =>
           root.unmount()
           host.remove()
           fixture.navigate.mockReset()
+          fixture.history = undefined
           fixture.mapping = undefined
           fixture.checked = undefined
           vi.mocked(mapAllPartyAccounts).mockReset()
@@ -3124,6 +3125,61 @@ it.live('plans the download of a post that was never saved', () =>
         media: 'all'
       })
     )
+  })
+)
+
+it.live('takes a shared download from the party to its directory batch exactly once', () =>
+  workspace('alice', async ({ client, render }) => {
+    const shared = {
+      id: 'shared-2',
+      createdAt: 1000,
+      phase: 'paused',
+      scope: {
+        partyIds: ['alice', 'bob'],
+        accountIds: [],
+        listings: [],
+        policy: 'new',
+        media: 'all'
+      },
+      total: 2,
+      active: 0,
+      pending: 2,
+      completed: 0,
+      failed: 0,
+      skipped: 0
+    }
+    client['Parties.DownloadBatches'] = vi.fn(async () => [shared])
+    client['Parties.Health'] = async () => ({
+      sources: ['alice', 'bob'].map((id) => ({
+        partyId: id,
+        party: id,
+        accountId: id,
+        standing: 'live',
+        ...source
+      }))
+    })
+    render()
+    await wait(() => expect(find('[data-testid="downloads-open"]')).toBeTruthy())
+    find('[data-testid="downloads-open"]').click()
+    await wait(() => expect(button(en.partyDownloads.viewShared)).toBeTruthy())
+    expect(find('[data-testid="downloads-resume"]')).toBeFalsy()
+    button(en.partyDownloads.viewShared).click()
+    await wait(() => expect(fixture.navigate).toHaveBeenCalled())
+    const navigation = fixture.navigate.mock.lastCall[0]
+    expect(navigation.to).toBe('/parties')
+    fixture.history = navigation.state({})
+    expect(fixture.history.downloadBatch).toBe(shared.id)
+    fixture.partyId = undefined
+    render()
+    await wait(() =>
+      expect(client['Parties.DownloadBatches']).toHaveBeenCalledWith({ id: shared.id })
+    )
+    await wait(() => expect(find('[data-testid="downloads-resume"]')).toBeTruthy())
+    expect(find('[data-testid="downloads-batch"]').textContent).toContain('alice, bob')
+    expect(find('.party-tools-toggle').getAttribute('aria-expanded')).toBe('true')
+    const consumed = fixture.navigate.mock.lastCall[0]
+    expect(consumed.replace).toBe(true)
+    expect(consumed.state(fixture.history).downloadBatch).toBeUndefined()
   })
 )
 

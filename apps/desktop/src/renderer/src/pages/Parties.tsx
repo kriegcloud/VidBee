@@ -111,10 +111,16 @@ function focusRevealedControl(event: FocusEvent<HTMLButtonElement>) {
   }
 }
 
-function PartyTools({ children }: { children: ReactNode }) {
+function PartyTools({
+  children,
+  initiallyOpen = false
+}: {
+  children: ReactNode
+  initiallyOpen?: boolean
+}) {
   const { t } = useTranslation()
   // A resize must keep a focused tool (or a dialog's return target) visible.
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(initiallyOpen)
   const toolsId = useId()
   return (
     <>
@@ -279,6 +285,24 @@ function Directory({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const [batchId] = useState(
+    useLocation({
+      select: ({ state }) =>
+        'downloadBatch' in state && typeof state.downloadBatch === 'string'
+          ? state.downloadBatch
+          : undefined
+    })
+  )
+  useEffect(() => {
+    if (batchId) {
+      void navigate({
+        to: '/parties',
+        search: link ? { link } : {},
+        state: (previous) => ({ ...previous, downloadBatch: undefined }),
+        replace: true
+      })
+    }
+  }, [batchId, navigate, link])
   const [typed, setTyped] = useState('')
   const search = usePartySearch(typed)
   const searchField = useRef<HTMLInputElement>(null)
@@ -331,8 +355,8 @@ function Directory({
             value={typed}
           />
         </label>
-        <PartyTools>
-          <PartyDownloads />
+        <PartyTools initiallyOpen={!!batchId}>
+          <PartyDownloads initialBatch={batchId} />
           <PartyHealth revision={index.revision} />
           <PartyFaces />
         </PartyTools>
@@ -1188,6 +1212,13 @@ function PartyDetail({
               <PartyDownloads
                 name={data.name}
                 onPlanClose={() => setPlan(undefined)}
+                onShared={(id) =>
+                  void navigate({
+                    to: '/parties',
+                    search: {},
+                    state: (previous) => ({ ...previous, downloadBatch: id })
+                  })
+                }
                 partyId={partyId}
                 plan={plan}
               />
