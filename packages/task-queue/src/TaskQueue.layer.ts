@@ -12,6 +12,7 @@ import * as P from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Str from "effect/String";
 import { defaultMaxAttempts, virtualError } from "./classifier/index.js";
+import { isReusedProfileFile } from "./complete.js";
 import { downloadIdentity } from "./download-identity.js";
 import { transition } from "./fsm/index.js";
 import { LegacyTiming } from "./LegacyTiming.service.js";
@@ -120,7 +121,7 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       Effect.asVoid
     );
   const outputComplete = Effect.fnUntraced(function* (kind: T.TaskKind, out: T.TaskOutput): Effect.fn.Return<boolean> {
-    if (kind === "social-media")
+    if (kind === "social-media" && !isReusedProfileFile(out))
       return (
         P.isTruthy(out.collectionSummary) &&
         out.collectionSummary !== undefined &&
