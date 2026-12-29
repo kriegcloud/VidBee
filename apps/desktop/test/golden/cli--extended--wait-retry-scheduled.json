@@ -54,6 +54,7 @@
       "prevStatus": "running",
       "statusReason": "http-429",
       "enteredStatusAt": "<timestamp>",
+      "lifetimeAttempts": 1,
       "attempt": 1,
       "maxAttempts": 2,
       "nextRetryAt": "<timestamp>",

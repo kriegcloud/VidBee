@@ -138,7 +138,10 @@ const bindTask = Effect.fnUntraced(function* (t: Task) {
   const stored = {
     ...t.input,
     ...(t.retryHistory === undefined ? {} : { retryHistory: t.retryHistory }),
-    ...(t.lifetimeAttempts === undefined ? {} : { lifetimeAttempts: t.lifetimeAttempts }),
+    // Keep legacy input unchanged when the current counter already carries the full total.
+    ...(t.lifetimeAttempts === undefined || (t.lifetimeAttempts === t.attempt && t.retryHistory === undefined)
+      ? {}
+      : { lifetimeAttempts: t.lifetimeAttempts }),
   };
   const input = yield* encode(stored, t.id, "input_json");
   const progress = yield* encode(t.progress, t.id, "progress_json");
