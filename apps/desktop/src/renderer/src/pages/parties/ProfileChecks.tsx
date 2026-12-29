@@ -33,7 +33,7 @@ const openEvent = 'open-profile-checks'
 export function ChecksButton() {
   const { t } = useTranslation()
   const queue = useProfileMapQueue()
-  const count = queue?.errorCount ?? 0
+  const count = queue?.phase === 'cancelled' ? 0 : (queue?.errorCount ?? 0)
   return (
     <Button
       data-testid="profile-checks"
@@ -145,7 +145,7 @@ export function CheckLog({ scope }: { scope: Scope | null }) {
                 <details>
                   <summary className="cursor-pointer break-words">
                     <span className="font-medium">
-                      {item.label ? labelText(t, item.label) : t('profileChecks.unknown')}
+                      {labelText(t, item.label) || t('profileChecks.party')}
                     </span>
                     {' · '}
                     <span className={item.outcome === 'failed' ? 'text-destructive' : ''}>
@@ -166,6 +166,7 @@ export function CheckLog({ scope }: { scope: Scope | null }) {
                     <p>
                       {t('profileChecks.saved')} · {item.saved ?? t('profileChecks.unknown')}
                     </p>
+                    {item.omitted && <small>{t('profileChecks.partial')}</small>}
                     <p className="font-mono text-xs">
                       {[item.stage, item.code, item.state, item.attemptId]
                         .filter(Boolean)

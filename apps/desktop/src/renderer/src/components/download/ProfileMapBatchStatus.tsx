@@ -17,11 +17,14 @@ import {
   profileMapBusy,
   profileMapQueue,
   profileMapScope,
+  useCheckHistory,
+  useMapAutoDownload,
   useProfileMapQueue
 } from '../../lib/map-queue-client'
 import { partySite } from '../../lib/party-site'
 import { usePartyQuery } from '../../pages/parties/PartyQueries'
 import { partyClient } from '../../runtime/PartyClient.entry'
+import { MapAutoDownloadToggle } from './MapAutoDownloadToggle'
 
 const profileName = (account: string) => {
   const profile = parsePartyProfile(account)
@@ -261,6 +264,16 @@ function Failures({ state }: { state: MapQueueState }) {
     (error) => error.stepId && (review === 'all' || selected.includes(error.stepId))
   )
   const rows = review ? targets : state.errors
+  const downloads = useMapAutoDownload()
+  const history = useCheckHistory()
+  const downloadBlocked =
+    review &&
+    !downloads &&
+    targets.some(
+      (row) =>
+        row.code === 'downloadFailed' ||
+        history.some((item) => item.stepId === row.stepId && item.stage === 'download')
+    )
   const legacy = rows.length > 1 && rows.every((row) => row.code === 'previousFailure')
   return (
     <section className="space-y-2">
@@ -311,6 +324,12 @@ function Failures({ state }: { state: MapQueueState }) {
           {t('profileChecks.more')}
         </Button>
       )}
+      {downloadBlocked && (
+        <div className="space-y-2">
+          <p role="status">{t('parties.mapAutoOff')}</p>
+          <MapAutoDownloadToggle />
+        </div>
+      )}
       {retryable && (
         <div className="flex flex-wrap gap-2">
           {review ? (
@@ -319,7 +338,7 @@ function Failures({ state }: { state: MapQueueState }) {
                 {t('profileChecks.back')}
               </Button>
               <Button
-                disabled={!targets.length}
+                disabled={!targets.length || Boolean(downloadBlocked)}
                 onClick={() =>
                   void profileMapQueue.retry(
                     state.runId,
