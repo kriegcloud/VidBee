@@ -94,8 +94,9 @@ export const latestUpdate = Effect.fnUntraced(function* (db: Store, partyId: str
  */
 export const interruptUpdates = (db: Store) =>
   db.exec(`UPDATE party_update SET body=json_set(body,
-    '$.result.phase',CASE WHEN body->>'$.result.phase'='signingIn' THEN 'finished' ELSE 'paused' END,
-    '$.result.reason','interrupted','$.result.noticeId',NULL)
+    '$.result.phase',CASE WHEN body->>'$.result.phase' IN ('signingIn','finished') THEN 'finished' ELSE 'paused' END,
+    '$.result.reason',CASE WHEN body->>'$.result.phase'='finished' THEN body->>'$.result.reason' ELSE 'interrupted' END,
+    '$.result.noticeId',NULL)
     WHERE ${active} OR body->>'$.result.noticeId' IS NOT NULL`);
 
 /**
@@ -272,11 +273,13 @@ export const recordCoverage = Effect.fnUntraced(function* (
   const { updateId, partyId } = job.result;
   return yield* db.write(
     Effect.gen(function* () {
+      const doubt = yield* app.evidence.doubt;
       for (const chunk of A.chunksOf(links, 256)) {
         const accountIds = A.map(chunk, ({ accountId }) => accountId);
         const selection = healthSelection({
           partyId,
           filters: { partyIds: [partyId], accountIds, listings: [], policy: "all", media: "all" },
+          doubt,
         });
         const ids = yield* S.encodeEffect(S.String.pipe(S.Array, S.fromJsonString))(accountIds);
         yield* db.exec(

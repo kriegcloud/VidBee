@@ -145,7 +145,7 @@ it.effect('never expands an empty set to the full library and snapshots exact po
       Effect.gen(function* () {
         yield* db.exec(`INSERT INTO mapped_post(id,observed_id,listing,post,url,expected) VALUES
         ('x-post','a','posts','1','url',3),('tt-post','b','posts','2','url2',1)`)
-        yield* db.exec('UPDATE library SET partial=0')
+        yield* db.exec('UPDATE library SET partial=0,last_refresh=500')
         yield* db.advance()
       })
     )

@@ -25,6 +25,8 @@ const fixture = Effect.fnUntraced(function* () {
     })
   )
   const db = yield* storage.open
+  // The fixture represents a completed inventory except where the test opens a gap.
+  yield* db.exec('UPDATE library SET last_refresh=500')
   yield* db.exec(
     "INSERT INTO party VALUES('p','Rei','person','first'),('q','Sol','person','second')"
   )

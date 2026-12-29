@@ -9,7 +9,7 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
 import { pageMeta, showTile, visible, waitingMatch } from "./PartyEvidence.js";
-import { healthSelection } from "./PartyHealth.js";
+import { healthSelection, postEvidence } from "./PartyHealth.js";
 import { encodePartyJson, fail } from "./PartyStore.js";
 import type { Directory } from "./PartyDirectory.js";
 import type { Evidence } from "./PartyEvidence.js";
@@ -125,19 +125,8 @@ const mappedFiles = `SELECT 1 FROM observation b JOIN occurrence o ON o.id=b.occ
   WHERE b.observed_id=m.observed_id AND b.listing=m.listing AND b.post=m.post AND p.account_id IN ('',b.account_id)
     AND b.state IN ('supported','attached') AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=o.item_id)`;
 type Doubt = Effect.Success<Evidence["doubt"]>;
-// A gap belongs to the observed account. Accounts that were joined or that share a handle can hold the same downloads.
-const doubtedAccounts = `SELECT same.id FROM account_gap x JOIN account g ON g.id=x.account_id
-  JOIN account named ON named.site=g.site AND named.handle=g.handle
-  JOIN account same ON coalesce(same.canonical,same.id)=coalesce(named.canonical,named.id)`;
-const waitingFiles = `FROM observation w JOIN occurrence o ON o.id=w.occurrence_id AND o.current=1 AND o.available=1
-  WHERE w.observed_id=m.observed_id AND w.listing=m.listing AND w.post=m.post AND w.state='uncertain'`;
-// Files that were found stay found. Only a count of zero needs a finished check of everything that could hold a file.
-const unsure = (doubt: Doubt) =>
-  doubt === "all"
-    ? "1"
-    : `(${doubt === "accounts" ? `m.observed_id IN (${doubtedAccounts}) OR ` : ""}EXISTS(SELECT 1 ${waitingFiles}))`;
 const effectiveCoverage = (doubt: Doubt) =>
-  `CASE WHEN p.coverage='missing' AND ${unsure(doubt)} THEN 'unknown' ELSE p.coverage END`;
+  `CASE WHEN p.coverage='missing' AND ${postEvidence(doubt).unsure} THEN 'unknown' ELSE p.coverage END`;
 const statusFilter = (doubt: Doubt, status: M.PostStatus) => {
   const coverage = effectiveCoverage(doubt);
   if (status === "unverified") return `${coverage}='unknown' AND p.saved=0`;
@@ -355,7 +344,7 @@ export const makeLibrary = ({
         const { revision } = yield* db.metadata;
         const { checked, recorded, waiting, ...row } = yield* db.one(
           DetailRow,
-          `SELECT d.*,NOT ${unsure(doubt)} checked,(SELECT count(DISTINCT o.item_id) ${waitingFiles}) waiting,
+          `SELECT d.*,NOT ${postEvidence(doubt).unsure} checked,(SELECT count(DISTINCT o.item_id) ${postEvidence(doubt).waiting}) waiting,
             EXISTS(SELECT 1 FROM observation b WHERE b.observed_id=m.observed_id AND b.listing=m.listing
               AND b.post=m.post AND b.state IN ('supported','attached')) recorded
           FROM (${mappedPosts(doubt)} WHERE p.party_id=? AND p.account_id=? AND p.mapped_id=?) d
@@ -364,7 +353,7 @@ export const makeLibrary = ({
           input.accountId ?? "",
           input.mappedId
         );
-        const query = healthSelection(input);
+        const query = healthSelection({ ...input, doubt });
         // An older version of a file that is here again is not lost, so a row needs the state of its slot.
         const rows = yield* db.rows(
           FileRow,

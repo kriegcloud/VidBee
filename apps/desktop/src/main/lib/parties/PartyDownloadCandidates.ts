@@ -89,7 +89,8 @@ const queryRows = (app: PartyServices, selection: ReturnType<typeof healthSelect
  * @since 0.0.0
  */
 export const candidates = Effect.fnUntraced(function* (app: PartyServices, scope: DownloadScope) {
-  return yield* queryRows(app, healthSelection({ filters: scope }));
+  const doubt = yield* app.evidence.doubt;
+  return yield* queryRows(app, healthSelection({ filters: scope, doubt }));
 });
 
 /**
@@ -105,9 +106,16 @@ export const candidates = Effect.fnUntraced(function* (app: PartyServices, scope
  * @since 0.0.0
  */
 export const currentCandidate = Effect.fnUntraced(function* (app: PartyServices, row: Candidate) {
+  const doubt = yield* app.evidence.doubt;
   const rows = yield* queryRows(
     app,
-    healthSelection({ partyId: row.partyId, accountId: row.accountId, mappedId: row.mappedId, listing: row.listing })
+    healthSelection({
+      partyId: row.partyId,
+      accountId: row.accountId,
+      mappedId: row.mappedId,
+      listing: row.listing,
+      doubt,
+    })
   );
   return A.some(
     rows,

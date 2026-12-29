@@ -8,6 +8,34 @@ import * as M from "../../../shared/Parties.model.js";
 import { LostFiles } from "./PartyEvidence.js";
 import type { PartyServices } from "./PartyServices.js";
 
+type Doubt = Effect.Success<PartyServices["evidence"]["doubt"]>;
+// A gap belongs to the observed account. Accounts that were joined or that share a handle can hold the same downloads.
+const doubtedAccounts = `SELECT same.id FROM account_gap x JOIN account g ON g.id=x.account_id
+  JOIN account named ON named.site=g.site AND named.handle=g.handle
+  JOIN account same ON coalesce(same.canonical,same.id)=coalesce(named.canonical,named.id)`;
+const waitingFiles = `FROM observation w JOIN occurrence o ON o.id=w.occurrence_id AND o.current=1 AND o.available=1
+  WHERE w.observed_id=m.observed_id AND w.listing=m.listing AND w.post=m.post AND w.state='uncertain'`;
+// Files that were found stay found. Only a count of zero needs a finished check of everything that could hold a file.
+/**
+ * Keep the post list, download admission and file checks on the same definition
+ * of a checked zero. The query must call the mapped locator m.
+ *
+ * **Example** (Avoid inferring a loss while the inventory is incomplete)
+ * ```ts
+ * import { postEvidence } from "./PartyHealth.js"
+ * export const unresolved = postEvidence("all").unsure
+ * ```
+ * @category queries
+ * @since 0.0.0
+ */
+export const postEvidence = (doubt: Doubt) => ({
+  waiting: waitingFiles,
+  unsure:
+    doubt === "all"
+      ? "1"
+      : `(${doubt === "accounts" ? `m.observed_id IN (${doubtedAccounts}) OR ` : ""}EXISTS(SELECT 1 ${waitingFiles}))`,
+});
+
 // Use the resolved owner, but match observations on the immutable locator.
 // mapped_page also contains a synthetic all-accounts row for each Party.
 /**
@@ -16,15 +44,15 @@ import type { PartyServices } from "./PartyServices.js";
  * **Example** (Select an account)
  * ```ts
  * import { healthSelection } from "./PartyHealth.js"
- * export const account = healthSelection({ accountId: "a" })
+ * export const account = healthSelection({ accountId: "a", doubt: "all")
  * ```
  * @category queries
  * @since 0.0.0
  */
 export const healthSelection = (
-  scope: M.HealthScope & { readonly filters?: M.DownloadScope }
+  scope: M.HealthScope & { readonly filters?: M.DownloadScope; readonly doubt: Doubt }
 ): { readonly args: ReadonlyArray<string>; readonly sql: string } => {
-  const { filters } = scope;
+  const { filters, doubt } = scope;
   const predicates = ["p.account_id<>''"];
   const args: Array<string> = [];
   const match = (column: string, value: string | undefined) => {
@@ -128,9 +156,9 @@ export const healthSelection = (
       CASE WHEN changed THEN 'changed' WHEN offline THEN 'unavailable'
         WHEN saved>0 AND (missing>0 OR saved<expected) THEN 'partial'
         WHEN missing>0 THEN 'missing'
-        WHEN saved IS NULL THEN CASE WHEN (SELECT partial FROM library)=1 THEN 'unknown' ELSE 'never' END
+        WHEN saved IS NULL THEN CASE WHEN ${postEvidence(doubt).unsure} THEN 'unknown' ELSE 'never' END
         WHEN expected IS NULL THEN 'unknown' ELSE 'present' END state
-    FROM counted
+    FROM counted m
   )`,
   };
 };
@@ -178,7 +206,8 @@ export const readHealth = Effect.fnUntraced(function* (
   const last = lastReports.get(app);
   if (last?.revision === revision && last.probes === probes && Equal.equals(last.input, input))
     return { ...last.report, scan };
-  const query = healthSelection(input);
+  const doubt = yield* app.evidence.doubt;
+  const query = healthSelection({ ...input, doubt });
   const report = yield* app.db.one(
     Report,
     `${query.sql}, summary AS (
@@ -245,7 +274,8 @@ export const readHealth = Effect.fnUntraced(function* (
  * @since 0.0.0
  */
 export const recoveryCandidates = Effect.fnUntraced(function* (app: PartyServices, scope: M.HealthScope) {
-  const query = healthSelection(scope);
+  const doubt = yield* app.evidence.doubt;
+  const query = healthSelection({ ...scope, doubt });
   // Keep evidence on the outside of the join so SQLite seeks each slot by
   // account, post and member instead of scanning all missing slots per file.
   return yield* app.db.rows(

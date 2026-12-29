@@ -5,6 +5,7 @@ import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import { candidates } from '../../src/main/lib/parties/PartyDownloadCandidates.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
 import { PostDetail, requests } from '../../src/shared/Parties.model.js'
 
@@ -89,17 +90,35 @@ it.effect('keeps a checked zero apart from an unfinished check of another accoun
     yield* f.file('two', 't-open')
     yield* f.app.db.advance()
     const zero = { status: 'missing' }
+    const downloads = () =>
+      candidates(f.app, {
+        partyIds: ['p'],
+        accountIds: [],
+        listings: [],
+        policy: 'all',
+        media: 'all'
+      }).pipe(
+        Effect.map((rows) =>
+          rows
+            .filter((row) => row.kind === 'new')
+            .map((row) => row.mappedId)
+            .sort()
+        )
+      )
+    expect(yield* downloads()).toEqual([])
     // No scan has finished, so every zero is open.
     expect(yield* f.ids(zero)).toEqual([])
     expect(yield* f.ids({ status: 'unverified' })).toEqual(['t-none', 'x-none'])
     yield* f.finish()
     expect(yield* f.ids(zero)).toEqual(['t-none', 'x-none'])
+    expect(yield* downloads()).toEqual(['t-none', 'x-none'])
     // A gap of one account leaves the other one certain. Files that were found stay counted.
     const { revision } = yield* f.db.metadata
     yield* f.finish(['tiktok'])
     expect((yield* f.db.metadata).revision).toBeGreaterThan(revision)
     expect(yield* f.ids(zero)).toEqual(['x-none'])
     expect(yield* f.ids({ status: 'unverified' })).toEqual(['t-none'])
+    expect(yield* downloads()).toEqual(['x-none'])
     expect(yield* f.ids({ status: 'uncounted' })).toEqual(['t-open'])
     expect(yield* f.ids({ status: 'partial' })).toEqual(['x-some'])
     expect((yield* f.detail('x-none')).checked).toBe(true)
@@ -119,6 +138,7 @@ it.effect('keeps a checked zero apart from an unfinished check of another accoun
     // A record without an account, or an interrupted scan, can concern any post.
     for (const open of [{ unattributed: 1 }, { incomplete: true }]) {
       yield* f.finish(['tiktok'], open)
+      expect(yield* downloads()).toEqual([])
       expect(yield* f.ids(zero)).toEqual([])
       yield* f.finish(['tiktok'])
       expect(yield* f.ids(zero)).toEqual(['x-none'])
