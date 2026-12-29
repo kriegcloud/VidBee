@@ -4,6 +4,10 @@ Use Bun (the version in `.bun-version`) for this workspace. Run `bun install`;
 prepare patches tsrs with Effect diagnostics and installs Lefthook. Desktop,
 CLI and browser extension are the applications; shared code belongs in packages.
 
+For desktop UI feedback, run **Preview VidBeep UI** in T3 Code or
+`bun run preview:ui` in the checkout. The [UI preview guide](docs/ui-preview.md)
+covers sample data, hot reload, worktree addresses and annotated feedback.
+
 Read [the Effect port guide](docs/effect-port/PORT-GUIDE.md) before changing a
 ported package. Build schemas first, then service contracts, implementations
 and tests. New third-party dependencies belong in the root catalog, with

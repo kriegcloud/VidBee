@@ -1,0 +1,173 @@
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+import { assert, expect, it } from '@effect/vitest'
+import { Registered } from '@renderer/transport/DocumentDelivery.model'
+import { Input, Output } from '@renderer/transport/ElectronRpc.model'
+import { DesktopPartiesRpcs } from '@shared/Desktop.rpc'
+import * as Exit from 'effect/Exit'
+import * as Rpc from 'effect/rpc/Rpc'
+import * as RpcSerialization from 'effect/rpc/RpcSerialization'
+import * as S from 'effect/Schema'
+import { createHost } from './bridge.mjs'
+import { previewCommand, previewIsRunning } from './launch.mjs'
+
+it('isolates Portless names and ignores inherited sharing options and fixed app ports', () => {
+  const env = {
+    PORT: '3333',
+    PORTLESS_URL: 'https://example.invalid',
+    PORTLESS_LAN: '1',
+    PORTLESS_TAILSCALE: '1',
+    PORTLESS_PREFIX: 'shared',
+    PORTLESS_UNPRIVILEGED: '1',
+    PORTLESS_PORT: '1357',
+    T3CODE_THREAD_ID: 'review'
+  }
+  const first = previewCommand('/one/same name', env, 'node', true)
+  const second = previewCommand('/two/same name', env, 'node', true)
+  assert.deepStrictEqual(previewCommand('/one/same name', env, 'node', true), first)
+  const prefix = first.cmd.indexOf('--prefix') + 1
+  assert.match(first.cmd[prefix], /^same-name-[0-9a-f]{8}$/)
+  assert.notEqual(first.cmd[prefix], second.cmd[prefix])
+  assert.equal(first.address, 'http://' + first.cmd[prefix] + '.vidbeep.localhost:1357')
+  assert.equal(first.cmd.at(-1), '--t3')
+  assert.equal(first.env.PORTLESS_PORT, '1357')
+  assert.equal(first.env.PORTLESS_LAN, '0')
+  assert.equal(first.env.PORTLESS_HTTPS, '0')
+  assert.equal(first.env.PORTLESS_SYNC_HOSTS, '0')
+  assert.equal(first.env.T3CODE_THREAD_ID, 'review')
+  for (const key of [
+    'PORT',
+    'PORTLESS_TAILSCALE',
+    'PORTLESS_URL',
+    'PORTLESS_PREFIX',
+    'PORTLESS_UNPRIVILEGED'
+  ]) {
+    assert.notProperty(first.env, key)
+  }
+  assert.throws(() => previewCommand('/one', { PORTLESS_PORT: '443' }, 'node'), /PORTLESS_PORT/)
+  const direct = previewCommand('/one', { ...env, PORTLESS: '0' }, 'node')
+  assert.deepStrictEqual(direct.cmd, ['node', join('/one', 'apps/desktop/scripts/preview-ui/server.mjs')])
+  assert.deepStrictEqual(direct.env, { T3CODE_THREAD_ID: 'review' })
+})
+
+it('reuses only a preview that identifies itself as this checkout', async () => {
+  const server = createServer((request, response) => {
+    if (request.headers.host?.startsWith('match.')) {
+      response.setHeader('X-VidBeep-Preview', 'http://' + request.headers.host)
+    }
+    response.end()
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const port = server.address().port
+    assert.isTrue(await previewIsRunning('http://match.vidbeep.localhost:' + port))
+    assert.isFalse(await previewIsRunning('http://other.vidbeep.localhost:' + port))
+  } finally {
+    server.close()
+  }
+})
+
+// Exercise the same codecs as the app, including the document handshake and registrations.
+async function connect(scenario = 'library') {
+  const notices = []
+  const { vidbeeRpc, api } = createHost(scenario, (channel) => notices.push(channel))
+  const { session, parties } = await vidbeeRpc.connect()
+  assert.isTrue(parties)
+  const frames = []
+  const release = vidbeeRpc.subscribe((raw) =>
+    frames.push(S.decodeUnknownSync(S.fromJsonString(Output))(raw))
+  )
+  let serial = 0
+  const request = async (tag, value) => {
+    const rpc = DesktopPartiesRpcs.requests.get(tag)
+    const payload = S.encodeUnknownSync(RpcSerialization.json.codecFor(rpc.payloadSchema))(value)
+    const id = ++serial
+    const message = { _tag: 'Request', id, tag, headers: [], payload }
+    vidbeeRpc.send(S.encodeSync(S.fromJsonString(Input))({ client: 1, session, message }))
+    await Promise.resolve()
+    const frame = frames.shift()
+    assert.equal(frame.client, 1)
+    assert.equal(frame.session, session)
+    assert.equal(frame.message.requestId, id)
+    if (frame.message._tag === 'Chunk') {
+      return S.decodeUnknownSync(Registered)(frame.message.values[0]).token
+    }
+    return S.decodeUnknownSync(RpcSerialization.json.codecFor(Rpc.exitSchema(rpc)))(frame.message.exit)
+  }
+  const read = async (tag, payload) => {
+    const result = await request(tag, payload)
+    assert.isTrue(Exit.isSuccess(result), tag)
+    if (tag.startsWith('Parties.')) return result.value
+    assert.deepStrictEqual(result.value.cuts, [])
+    assert.equal(result.value.exit._tag, 'Success')
+    return result.value.exit.value
+  }
+  return { read, request, api, notices, release }
+}
+
+it('links directory search, accounts and thumbnails to the sample library', async () => {
+  const { read, request, api, notices } = await connect()
+  const token = await request('Downloads.Watch')
+  assert.equal(token.family, 'downloads')
+  const history = await read('History.GetHistory', { token })
+  assert.lengthOf(history, 6)
+  const directory = await read('Parties.Find', { limit: 1 })
+  assert.equal(directory.total, 3)
+  const next = await read('Parties.Find', { cursor: directory.next })
+  assert.lengthOf(next.rows, 2)
+  const match = await read('Parties.Find', { search: '@NORTHLOOP' })
+  assert.equal(match.total, 1)
+  const partyId = match.rows[0].id
+  const party = await read('Parties.Get', { partyId })
+  const profiles = await read('Parties.Profiles', { partyId })
+  assert.equal(profiles.rows[0].owner.name, party.name)
+  const library = await read('Parties.Library', { partyId, kind: 'video' })
+  assert.equal(library.total, party.items)
+  const item = library.rows[0]
+  const file = history.find((row) => row.id === item.id)
+  assert.isTrue(await read('Files.FileExists', { filePath: item.path }))
+  assert.isFalse(await read('Files.FileExists', { filePath: '/outside-the-sample' }))
+  const cover = await read('Parties.TilePicture', { path: party.cover, width: 480, make: false })
+  assert.equal(cover.url, file.thumbnail)
+  assert.match(cover.url, /^data:image\/svg\+xml/)
+  assert.equal((await api.invoke('transcript.getForDownload', item.id)).title, file.title)
+  const feeds = await read('Subscriptions.List', { token: await request('Subscriptions.Changes') })
+  assert.lengthOf(feeds, 2)
+  assert.isEmpty(notices)
+})
+
+it('changes sample data only for the current document and rejects desktop operations', async () => {
+  const { read, request, api, notices, release } = await connect('empty')
+  assert.equal((await read('Parties.Find', {})).total, 0)
+  const created = await read('Parties.Create', { requestId: 'create-1', kind: 'person', name: 'Ada' })
+  assert.equal((await read('Parties.Get', { partyId: created.id })).name, 'Ada')
+  const settings = await request('Settings.WatchChanged')
+  await read('Settings.Set', { key: 'theme', value: 'light' })
+  assert.equal((await read('Settings.GetAll', { settings })).theme, 'light')
+  const fresh = await connect('empty')
+  assert.equal((await fresh.read('Parties.Find', {})).total, 0)
+  assert.equal(
+    (await fresh.read('Settings.GetAll', { settings: await fresh.request('Settings.WatchChanged') })).theme,
+    'system'
+  )
+  assert.isTrue(Exit.isFailure(await request('History.ClearHistory')))
+  await expect(api.invoke('ai.sendAgentMessage', 'private example')).rejects.toThrow(/desktop app/)
+  assert.deepStrictEqual(notices, ['History.ClearHistory', 'ai.sendAgentMessage'])
+  release()
+})
+
+it('renders distinct empty, downloading and failed states through the desktop contracts', async () => {
+  for (const scenario of ['empty', 'downloading', 'failed']) {
+    const { read, request, notices } = await connect(scenario)
+    const token = await request('Downloads.Watch')
+    const history = await read('History.GetHistory', { token })
+    const active = await read('Downloads.GetActiveDownloads', { token })
+    assert.equal(active.length, scenario === 'downloading' ? 1 : 0)
+    if (scenario === 'downloading') assert.equal(active[0].progress.percent, 62)
+    if (scenario === 'failed') assert.equal(history[0].status, 'error')
+    if (scenario === 'empty') assert.isEmpty(history)
+    assert.isEmpty(notices)
+  }
+})
