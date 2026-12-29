@@ -87,6 +87,7 @@ import { prepareVideoPublication } from './legacy/PartyCollection.driver'
 import {
   galleryPartyOptions,
   goneTaskFolder,
+  makeStagedOriginals,
   partyDestination,
   profileDestination,
   publishPartyOriginal,
@@ -144,7 +145,9 @@ const stagingHost: StagingHost = {
     Effect.runPromise(withPartyHost((host) => host.decidePartyUpdate(ref, files))),
   record: (taskId, result) =>
     Effect.runPromise(withPartyHost((host) => host.recordPartyUpdate(taskId, result))),
-  offer: offerGalleryMembers
+  offer: offerGalleryMembers,
+  // The profile folder is known only once the app runs.
+  originals: () => makeStagedOriginals(app.getPath('userData'))
 }
 
 const observeDesktopGallery = (executor: Executor): Executor =>
