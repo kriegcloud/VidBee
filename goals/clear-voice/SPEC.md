@@ -2,7 +2,7 @@
 type: Goal
 title: Hear the voice in a noisy video while it plays
 description: A Clear voice control in the video player that is off by default, with a safeguard, and a Close-up mode after it.
-status: active
+status: done
 from: explorations/audio-eraser
 ---
 
@@ -36,9 +36,9 @@ No saved copy, no sliders for voice, music and other sounds, and no new runtime.
 - [x] **The safeguard.** On fixed sounds an erased voice is never more than 15 dB down for longer than 2.5 s, and noise in a long pause is at least 10 dB down. Proved with the real model and with a fake one in tests.
 - [x] **Failure.** Killing the process in the middle of a video brings the original back within a second, and playback does not stop. Proved by the proof script.
 - [x] **Close-up.** On fixed sounds breaths and sips get louder, nothing moves between the ears and nothing is above the limit. Proved by a test.
-- [ ] `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check` pass on the merged head.
-- [ ] **Packaged.** The packaged app cleans a video on this workstation, proved beside the installed version and in a profile of its own.
+- [x] `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check` pass on the merged head. The receipts are on [#130](https://github.com/kriegcloud/VidBee/pull/130) and [#132](https://github.com/kriegcloud/VidBee/pull/132), and main holds the same files as the head of #132.
+- [x] **Packaged.** The packaged app cleans a video on this workstation, proved beside the installed version and in a profile of its own. The [numbers](history/2026-12-29-close-up.md) are from the proof script.
 
 ## Decisions
 
-[Clear voice first](../../explorations/audio-eraser/decisions/2026-12-28-clear-voice-comes-first.md), [30 dB with a safeguard](../../explorations/audio-eraser/decisions/2026-12-29-clear-voice-is-worth-building.md) and [build it now](../../explorations/audio-eraser/decisions/2026-12-29-build-clear-voice-now.md). How the sound flows is in [the fit into VidBeep](../../explorations/audio-eraser/research/04-fit-in-vidbeep.md).
+[Clear voice first](../../explorations/audio-eraser/decisions/2026-12-28-clear-voice-comes-first.md), [30 dB with a safeguard](../../explorations/audio-eraser/decisions/2026-12-29-clear-voice-is-worth-building.md) and [build it now](../../explorations/audio-eraser/decisions/2026-12-29-build-clear-voice-now.md). After the installation Benjamin chose that [Clear voice stays at 30 dB](../../explorations/audio-eraser/decisions/2026-12-29-keep-clear-voice-at-30-db.md) and [Close-up as strong as it is](../../explorations/audio-eraser/decisions/2026-12-29-keep-close-up-strength.md). How the sound flows is in [the fit into VidBeep](../../explorations/audio-eraser/research/04-fit-in-vidbeep.md).
