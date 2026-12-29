@@ -1080,7 +1080,7 @@ const postUrls = {
   vsco: 'https://vsco.co/owner/media/abcdef123456789012345678',
   snapchat: 'https://www.snapchat.com/@owner/spotlight/abcdefghijklmnopqrst'
 }
-const savedFixture = (platform, scenario) => {
+const savedFixture = (platform, scenario, postUrl = postUrls[platform]) => {
   const trace = []
   let serial = 0
   let adds = 0
@@ -1094,8 +1094,8 @@ const savedFixture = (platform, scenario) => {
     categories: {
       posts: {
         items: [
-          { id: 'second', url: postUrls[platform], title: 'second title', videos: 0 },
-          { id: 'first', url: postUrls[platform], title: 'first title', videos: 2 }
+          { id: 'second', url: postUrl, title: 'second title', videos: 0 },
+          { id: 'first', url: postUrl, title: 'first title', videos: 2 }
         ]
       }
     }
@@ -1183,6 +1183,41 @@ const savedFixture = (platform, scenario) => {
   }
   const queue = { on, add: primitive.addTask }
   return { trace, primitive, social, queue, on, enqueueSocial, convertSettings: toSharedSettings }
+}
+// The historical parity matrix below predates Reddit. Exercise the current
+// facade with its real URL validation and both queue entry points.
+for (const [platform, postUrl, route] of [
+  ['x', postUrls.x, 'social-add'],
+  ['tiktok', postUrls.tiktok, 'social-add'],
+  ['reddit', 'https://www.reddit.com/comments/abc123', 'social-add'],
+  ['reddit', 'https://www.reddit.com/comments/abc123/comment/def456', 'social-add'],
+  ['vsco', postUrls.vsco, 'add']
+]) {
+  test(`saved facade routes ${postUrl} through ${route}`, async () => {
+    const f = savedFixture(platform, 'with-profile-url', postUrl)
+    const result = await loadBase(f, currentFacadeCode).downloadSocialProfileItems(
+      'profile',
+      'posts',
+      ['first'],
+      '/saved'
+    )
+    const calls = f.trace.filter(([event]) => event === 'add' || event === 'social-add')
+    assert.deepEqual(calls.map(([event]) => event), [route])
+    assert.equal(result.count, 1)
+    const [, request, batch] = calls[0]
+    const options = route === 'add' ? request.input.options : request
+    assert.equal(route === 'add' ? request.input.url : request.url, postUrl)
+    assert.equal(options.customDownloadPath, '/saved')
+    assert.equal(route === 'add' ? options.batchTitle : batch.title, '@owner')
+    assert.equal(route === 'add' ? options.batchOrder : batch.order, 0)
+    assert.deepEqual(options.sourceContext, {
+      version: 1,
+      site: platform,
+      account: 'https://fixture.invalid/owner',
+      listing: 'posts',
+      post: 'first'
+    })
+  })
 }
 const runSaved = async (
   strict,
