@@ -3636,6 +3636,35 @@ it.live('steps from Close with arrows and keeps focus at both ends', () =>
   })
 )
 
+const playerPopup = () => {
+  const popup = document.createElement('div')
+  popup.hidden = true
+  popup.setAttribute('inert', '')
+  const menu = document.createElement('div')
+  menu.setAttribute('role', 'menu')
+  popup.append(menu)
+  return popup
+}
+
+it.live('keeps viewer arrows working beside a hidden player menu and yields to an open menu', () =>
+  workspace('viewer-menu', async ({ render }) => {
+    render()
+    await wait(() => expect(find('.party-tile')).toBeTruthy())
+    find('.party-tile').click()
+    await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+    const close = document.activeElement
+    const popup = playerPopup()
+    const open = playerPopup()
+    open.hidden = false
+    open.removeAttribute('inert')
+    find('.party-selected').append(popup, open)
+    expect(pressKey(close, 'ArrowRight').defaultPrevented).toBe(false)
+    open.remove()
+    expect(pressKey(close, 'ArrowRight').defaultPrevented).toBe(true)
+    await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('trail.jpg'))
+  })
+)
+
 it.live('leaves arrows to other controls, overlays and modified shortcuts', () =>
   workspace('viewer-controls', async ({ render }) => {
     render()
@@ -4096,10 +4125,12 @@ for (const action of ['hide', 'move']) {
   )
 }
 
-for (const goOn of ['nothing', 'search', 'wheel']) {
+for (const goOn of ['nothing', 'parked', 'dialog', 'search', 'wheel']) {
   it.live(
     {
       nothing: 'opens the video again after its transcript',
+      parked: 'restores a video while the transcript player still has a hidden menu',
+      dialog: 'leaves a dialog above the hidden transcript menu in charge of the return',
       search: 'keeps a search that was edited before the video of a transcript is back',
       wheel: 'leaves the video closed when someone scrolls before the library is back'
     }[goOn],
@@ -4128,9 +4159,24 @@ for (const goOn of ['nothing', 'search', 'wheel']) {
           await held.promise
           return read(query)
         })
-        render()
-        await wait(() => expect(library).toHaveBeenCalled())
-        expect(librarySearch().value).toBe('clip')
+        // The outgoing transcript player stays mounted through the first render of the library.
+        const popup = playerPopup()
+        const dialog = document.createElement('div')
+        dialog.setAttribute('role', 'dialog')
+        if (goOn === 'parked' || goOn === 'dialog') {
+          document.body.append(popup)
+        }
+        if (goOn === 'dialog') {
+          document.body.append(dialog)
+        }
+        try {
+          render()
+          await wait(() => expect(library).toHaveBeenCalled())
+          expect(librarySearch().value).toBe('clip')
+        } finally {
+          popup.remove()
+          dialog.remove()
+        }
         if (goOn === 'search') {
           librarySearch().focus()
           input(librarySearch(), 'lake')
@@ -4141,7 +4187,7 @@ for (const goOn of ['nothing', 'search', 'wheel']) {
         held.resolve()
         await wait(() => expect(find('.party-gallery').inert).toBe(false))
         await settle()
-        if (goOn === 'nothing') {
+        if (goOn === 'nothing' || goOn === 'parked') {
           await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
           expect(find('.party-inspector h2').textContent).toBe('clip.mp4')
           return

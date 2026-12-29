@@ -68,7 +68,19 @@ const focusable =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, audio[controls], video[controls], [tabindex]:not([tabindex="-1"])'
 const group =
   'ul, ol, tbody, fieldset, section, nav, details, form, [role="group"], [role="list"], [role="toolbar"], [role="radiogroup"]'
-const overlay = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+const overlay =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open]'
+
+/** The transcript player keeps its menu mounted inside a hidden popup while returning to Parties. */
+export const openOverlays = (page: Document) =>
+  Array.from(page.querySelectorAll(overlay)).filter(
+    (layer) =>
+      !(
+        layer.matches('[data-closed], [data-state="closed"]') ||
+        layer.closest('[hidden], [inert], [aria-hidden="true"]')
+      )
+  )
+
 /** How long a disabled control in the same group may take to become usable before the heading gets the focus. */
 const replacementWait = 1000
 
@@ -130,13 +142,10 @@ export function guardFocus(region: HTMLElement | null) {
   }
   // An open dialog or menu has the focus. This region only keeps its place until that closes.
   const isCovered = () => {
-    const layers = Array.from(page.querySelectorAll(overlay))
+    const layers = openOverlays(page)
     return layers
       .slice(layers.indexOf(region) + 1)
-      .some(
-        (layer) =>
-          !(layer.hasAttribute('data-closed') || layer.contains(region) || region.contains(layer))
-      )
+      .some((layer) => !(layer.contains(region) || region.contains(layer)))
   }
   const isLost = () => {
     const active = page.activeElement

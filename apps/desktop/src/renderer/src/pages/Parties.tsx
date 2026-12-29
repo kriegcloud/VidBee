@@ -82,6 +82,7 @@ import { PartyTraining } from './parties/PartyTraining'
 import {
   EmptyPartyView,
   guardFocus,
+  openOverlays,
   PartyCover,
   PartyError,
   PartyGallery,
@@ -269,9 +270,6 @@ const arrowControls = [
   'audio, video, .party-stage:not([data-kind="image"]), [role="slider"]',
   '.party-target-picker, [role="tablist"], [role="radiogroup"]'
 ].join(', ')
-const openOverlay =
-  ':is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open])' +
-  ':not([hidden], [aria-hidden="true"], [data-closed], [data-state="closed"])'
 
 /** Let fields with unsaved text handle Escape themselves. */
 const isPageEscape = (event: KeyboardEvent) => {
@@ -312,7 +310,7 @@ function createReturnGuard() {
       const idle =
         from?.acts === acts &&
         (!active || active === document.body || active === from.focus) &&
-        !document.querySelector(openOverlay)
+        openOverlays(document).length === 0
       failed = error !== undefined && (failed || idle)
       return idle || failed
     },
@@ -1343,7 +1341,7 @@ function PartyDetail({
       if (
         (target !== document.body && !panel.contains(target)) ||
         target.closest(arrowControls) ||
-        document.querySelector(openOverlay)
+        openOverlays(document).length > 0
       ) {
         return
       }
