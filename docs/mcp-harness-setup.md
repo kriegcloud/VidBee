@@ -203,17 +203,55 @@ loss, `partial` for incomplete galleries or `all` for outstanding work.
 Use `media: "all"` to include mixed and unknown posts alongside images and
 videos. The `image` and `video` filters select whole matching posts.
 
-Preview stores a temporary selection and leaves the download queue unchanged.
-Review eligible, excluded, duplicate and unavailable counts, known bytes,
-unknown sizes and free space at each destination. After confirmation, pass
-only the returned `token` to `start_party_downloads`. A stale or reused token
-requires a fresh preview and confirmation.
+Preview reads saved posts and leaves the queue unchanged. Tell the user how
+many posts and downloads the plan covers. A single post can require many
+downloads, and a gallery download can produce multiple files. Only give an
+expected file total when `files.unknown` is zero. Review exclusions, duplicates,
+known bytes, unknown sizes, destinations and available space. Count shared
+downloads once across parties.
 
-Read progress and pause reasons with `list_party_download_batches` using
-`{}` or a single `partyId`. Pass the batch `id` and an `action` to
-`control_party_downloads`. Use `pause` or `cancel` to stop further admissions.
-Tasks already queued stay in the download queue. Use `resume` to continue a
-paused batch or `retry` to try failed downloads again.
+The `eligible` count excludes whole-gallery repairs. Describe those separately
+using `repairs` and `galleries`. For example, one missing file can mean fetching
+up to ten files again. Omit `galleries` from the start request unless the user
+approves specific gallery IDs or explicitly approves the entire group. The
+group option `"all"` includes repairs beyond the first 500 shown. For each
+folder conflict in the chosen work, ask for one of the offered paths. Both
+parties will see the saved location. Existing files stay in place.
+
+After confirmation, call `start_party_downloads` with the single-use token
+and only the approved choices. A plan with no conflicts or gallery approvals
+needs just the token. An example with both choices follows.
+
+```json
+{
+  "token": "preview-token",
+  "galleries": ["gallery-id"],
+  "folders": [{ "conflictId": "folder-pair-id", "path": "/media/Archive" }]
+}
+```
+
+If the token expires or has already been used, preview again and confirm the
+new selection. Never substitute another folder or broaden a repair on retry.
+
+Read progress with `list_party_download_batches`. Use `partyId` for one
+party's results. For a shared batch, read its exact `id` without a party filter
+and show everyone affected before acting. Pass `id` and `action` to
+`control_party_downloads`. Include `partyId` for a party-only action so the
+service can reject it if the batch also affects others. Use `pause` or
+`cancel` to stop new admissions. Already queued tasks continue. Use `resume`
+after a pause or restart and `retry` for failed transfers.
+
+A completed transfer can still be missing files. Read `files` after the local
+check and use `id` with `itemState` set to `completed` for individual results.
+Pass `nextItemsOffset` as `itemsOffset` until it is null. Report inaccessible
+storage separately from missing files. Never start an automatic repair.
+
+A restored file counts as `present`. For changed work, read the items with
+`itemState` set to `review`, explain each reason and call
+`preview_party_downloads` with the original scope and
+`"review": { "batchId": "batch-id" }`. This covers only the held items.
+Confirm the new preview before starting them. Other approved work continues
+unless a safety pause applies.
 
 A batch pauses with the reason `repeated` after five posts of one site failed in
 a row for the same reason, for example a browser check. Read the error of a

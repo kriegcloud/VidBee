@@ -69,7 +69,17 @@ const forTool: Record<string, Record<string, string>> = {
   rename_party_website: { id: 'Website id from list_party_websites or add_party_websites.' },
   remove_party_website: { id: 'Website id from list_party_websites or add_party_websites.' },
   apply_party_recovery: { token: 'token from preview_party_recovery.' },
-  start_party_downloads: { token: 'token from preview_party_downloads.' },
+  preview_party_downloads: {
+    batchId: 'Batch id from list_party_download_batches with downloads that need review.',
+    taskIds:
+      'Ids from items[].taskId of list_party_download_batches for this batch with itemState=review.'
+  },
+  start_party_downloads: {
+    token: 'token from preview_party_downloads.',
+    galleries: 'Approved gallery ids from galleries[].id of preview_party_downloads.',
+    conflictId:
+      'Group id from conflicts[].id of preview_party_downloads. Use one of its offered paths.'
+  },
   forget_party_item: { token: 'token from preview_party_forget.' },
   list_party_download_batches: { id: 'Batch id from this tool or from start_party_downloads.' },
   control_party_downloads: {
@@ -111,6 +121,9 @@ export function withPartyIdRoles(tool: DesktopMcpTool): DesktopMcpTool {
   const definitions = isObject(inputSchema.$defs) ? inputSchema.$defs : {}
   const describe = (field: string, value: unknown): unknown => {
     const description = known[field]
+    if (description && isObject(value) && Array.isArray(value.anyOf)) {
+      return { ...value, anyOf: value.anyOf.map((choice) => describe(field, choice)) }
+    }
     const list = isObject(value) && isObject(value.items) ? value : undefined
     const key = definitionKey(list ? list.items : value)
     const definition = definitions[key]
