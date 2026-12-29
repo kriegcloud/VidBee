@@ -62,6 +62,24 @@ export const partyRouteHost = (general: () => string): RouteHost => ({
   general,
   subscription: (taskId, subscriptionId) =>
     orNull(() => subscriptionProfile(taskId, subscriptionId)),
+  linked: ({ site, account }) =>
+    orNull(() => {
+      if (!library.open) {
+        return false
+      }
+      const owners = Effect.runSync(
+        library.open.rows(
+          S.Struct({ party: S.String }),
+          `SELECT DISTINCT c.party_id party FROM account a JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+            WHERE a.site=? AND a.handle=? AND a.standing='live' AND (a.canonical IS NULL OR NOT EXISTS(
+              SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle AND b.standing='live'
+                AND b.canonical IS NULL)) LIMIT 2`,
+          site,
+          account
+        )
+      )
+      return owners.length === 1
+    }) === true,
   author: (site, post) => orNull(() => mappedAuthor(site, post))
 })
 

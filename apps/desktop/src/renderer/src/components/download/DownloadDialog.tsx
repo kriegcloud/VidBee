@@ -75,6 +75,7 @@ import {
   useProfileMapQueue
 } from '../../lib/map-queue-client'
 import { browserStartName, startName } from '../../lib/StartFailures.model'
+import { profileFolder } from '../../pages/parties/PartyLauncher'
 import { onlyFansRecovery } from '../../runtime/DownloadGroupsClient.entry'
 import { clearStartFailures } from '../../store/download-notices'
 import { addDownloadAtom, removeDownloadAtom } from '../../store/downloads'
@@ -109,6 +110,7 @@ import { SingleVideoDownload, type SingleVideoState } from './SingleVideoDownloa
 interface DownloadDialogProps {
   /** Only handle explicit profile launches outside Home. */
   profilesOnly?: boolean
+  partyId?: string
   onOpenSupportedSites?: () => void
   onOpenSettings?: () => void
 }
@@ -127,12 +129,14 @@ const followOnlyFansMap = (url: string, customDownloadPath?: string): void => {
 
 export function DownloadDialog({
   profilesOnly = false,
+  partyId,
   onOpenSupportedSites,
   onOpenSettings: _onOpenSettings
 }: DownloadDialogProps) {
   const { contentRef, popoverRef, transferToList } = useDownloadTransfer()
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const [linkedFolder, setLinkedFolder] = useState<string>()
   const [onlyFansUrl, setOnlyFansUrl] = useState<string | null>(null)
 
   const [socialUrl, setSocialUrl] = useState<string | null>(null)
@@ -608,15 +612,42 @@ export function DownloadDialog({
 
   // Any list row can ask for its profile's mapper; the parse route picks the right one.
   useEffect(() => {
+    let request = 0
     const openProfileMapper = (event: Event) => {
       const url: unknown = (event as CustomEvent<unknown>).detail
-      if (typeof url === 'string') {
-        void handleParseProfileUrl(url)
+      if (typeof url !== 'string') {
+        return
       }
+      if (!partyId) {
+        void handleParseProfileUrl(url)
+        return
+      }
+      const current = ++request
+      void profileFolder(url, partyId).then(
+        (folder) => {
+          if (current !== request) {
+            return
+          }
+          if (!folder) {
+            toast.error(t('parties.error_conflict'))
+            return
+          }
+          setLinkedFolder(folder)
+          void handleParseProfileUrl(url)
+        },
+        () => {
+          if (current === request) {
+            toast.error(t('parties.error_unavailable'))
+          }
+        }
+      )
     }
     window.addEventListener('vidbee:open-profile-mapper', openProfileMapper)
-    return () => window.removeEventListener('vidbee:open-profile-mapper', openProfileMapper)
-  }, [handleParseProfileUrl])
+    return () => {
+      request++
+      window.removeEventListener('vidbee:open-profile-mapper', openProfileMapper)
+    }
+  }, [handleParseProfileUrl, partyId, t])
 
   const handleFetchVideo = useCallback(async () => {
     const trimmedUrl = url.trim()
@@ -1421,7 +1452,10 @@ export function DownloadDialog({
                     className="h-9 w-[320px] text-sm"
                     dir="ltr"
                     id={profileUrlId}
-                    onChange={(event) => setProfileUrl(event.target.value)}
+                    onChange={(event) => {
+                      setLinkedFolder(undefined)
+                      setProfileUrl(event.target.value)
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                         event.preventDefault()
@@ -1437,6 +1471,7 @@ export function DownloadDialog({
               {activeTab === 'profile' && profileInspection && !profileInspectionLoading && (
                 <div className="flex min-w-0 items-center gap-2">
                   <Button
+                    aria-label={t('partyFolders.title')}
                     className="h-9 min-w-0 max-w-[220px] justify-start gap-2 px-0 font-normal text-muted-foreground text-sm hover:bg-transparent hover:text-foreground"
                     disabled={profileBusy}
                     onClick={async () => {
@@ -1450,11 +1485,13 @@ export function DownloadDialog({
                         toast.error(t('settings.directorySelectError'))
                       }
                     }}
-                    title={profileCustomDownloadPath || settings.downloadPath}
+                    title={profileCustomDownloadPath || linkedFolder || settings.downloadPath}
                     variant="ghost"
                   >
                     <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-                    <FolderName path={profileCustomDownloadPath || settings.downloadPath} />
+                    <FolderName
+                      path={profileCustomDownloadPath || linkedFolder || settings.downloadPath}
+                    />
                   </Button>
                 </div>
               )}
@@ -1710,6 +1747,7 @@ export function DownloadDialog({
           onMapAll={(directory) => requestCheck(onlyFansUrl, directory)}
           onMapStarted={followOnlyFansMap}
           recovery={onlyFansRecovery}
+          suggestedDirectory={linkedFolder}
           url={onlyFansUrl}
         />
       )}
@@ -1769,7 +1807,9 @@ export function DownloadDialog({
               await cancelMappingJob(job.id)
             }
           }}
-          destination={socialProfileDestination || settings.downloadPath}
+          destination={
+            socialProfileDestination || (linkedFolder ? undefined : settings.downloadPath)
+          }
           downloadItems={async (profileUrl, category, ids, destination) => {
             const result = await ipcServices.download.downloadSocialProfileItems(
               profileUrl,
@@ -1814,6 +1854,7 @@ export function DownloadDialog({
             socialProfileSource?.platform,
             socialProfileSource?.owner
           )}
+          suggestedDirectory={linkedFolder}
           tiktokSignIn={
             socialProfileSource?.platform === 'tiktok'
               ? {

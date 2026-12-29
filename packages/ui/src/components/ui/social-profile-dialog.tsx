@@ -17,6 +17,8 @@ import { type TikTokSignInPreference, TikTokSignInSelect } from './tiktok-sign-i
 
 interface Props {
   url: string
+  /** Effective folder at dispatch while the user has not chosen a different directory. */
+  suggestedDirectory?: string
   destination?: string
   onClose: () => void
   getProfile: (url: string) => Promise<SocialMappedProfile>
@@ -62,6 +64,7 @@ export { categoryLabelKey }
 /** Saved post references are mapped before any media download is queued. */
 export function SocialProfileDialog({
   url,
+  suggestedDirectory,
   destination,
   onClose,
   getProfile,
@@ -95,7 +98,8 @@ export function SocialProfileDialog({
       'posts'
   )
   const [selected, setSelected] = useState(new Set<string>())
-  const [directory, setDirectory] = useState(destination ?? '')
+  const [editedDirectory, setDirectory] = useState<string>()
+  const directory = editedDirectory ?? destination ?? ''
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -373,7 +377,7 @@ export function SocialProfileDialog({
           ))}
         </div>
         <ProfileDialogFooter
-          directory={directory}
+          directory={editedDirectory ?? suggestedDirectory ?? directory}
           inputId={`${inputId}-directory`}
           onDirectoryChange={setDirectory}
         >

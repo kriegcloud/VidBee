@@ -12,6 +12,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { logger } from '../../lib/logger'
+import { profileFolder } from '../../pages/parties/PartyLauncher'
 
 export type { SubscriptionFormData }
 
@@ -79,6 +80,7 @@ export function SubscriptionFormDialog({
       onSave={onSave}
       onSelectDirectory={handleSelectDirectory}
       open={open}
+      resolveProfileFolder={profileFolder}
       subscription={subscription}
       supportsSubtitleDownloads
     />

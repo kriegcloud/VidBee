@@ -251,22 +251,17 @@ function HeadingTotal({
   )
 }
 
-/** Whether Escape belongs to the page: nothing above it is open and no typed text would be lost. */
+const arrowControls = [
+  'input, textarea, select, [contenteditable], [role="textbox"], [role="combobox"]',
+  'audio, video, .party-stage:not([data-kind="image"]), [role="slider"]',
+  '.party-target-picker, [role="tablist"], [role="radiogroup"]'
+].join(', ')
+const openOverlay =
+  ':is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open])' +
+  ':not([hidden], [aria-hidden="true"], [data-closed], [data-state="closed"])'
+
+/** Let fields with unsaved text handle Escape themselves. */
 const isPageEscape = (event: KeyboardEvent) => {
-  if (
-    event.key !== 'Escape' ||
-    // Menus, dialogs and tooltips, also those of the player, claim the key before the window.
-    event.defaultPrevented ||
-    event.isComposing ||
-    event.repeat ||
-    event.altKey ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.shiftKey ||
-    document.fullscreenElement
-  ) {
-    return false
-  }
   const { target } = event
   if (target instanceof HTMLInputElement) {
     return /^(button|checkbox|radio|range|submit|reset)$/.test(target.type) || target.value === ''
@@ -917,14 +912,48 @@ function PartyDetail({
     setSkipAutoSelect(true)
   }, [selectViewer])
   const viewerOpen = shown !== undefined
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!viewerOpen) {
       return
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (isPageEscape(event)) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        document.fullscreenElement
+      ) {
+        return
+      }
+      if (event.key === 'Escape' && isPageEscape(event)) {
         event.preventDefault()
         closeViewer()
+        return
+      }
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+        return
+      }
+      const panel = stageHeading.current?.closest('.party-selected')
+      const target = event.target
+      if (
+        !panel ||
+        !(target instanceof Element) ||
+        (target !== document.body && !panel.contains(target)) ||
+        target.closest(arrowControls) ||
+        document.querySelector(openOverlay)
+      ) {
+        return
+      }
+      // Use the mounted control so busy states, paging and focus match a click.
+      const direction = event.key === 'ArrowLeft' ? 'previous' : 'next'
+      const control = panel.querySelector<HTMLButtonElement>(`[data-step="${direction}"]`)
+      if (control && !control.disabled) {
+        event.preventDefault()
+        control.click()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -1740,7 +1769,7 @@ export function Parties() {
   return (
     <div className="party-page" ref={guardFocus}>
       <ProfileChecks />
-      {partyId && <DownloadDialog profilesOnly />}
+      {partyId && <DownloadDialog key={partyId} partyId={partyId} profilesOnly />}
       {partyId ? (
         <PartyDetail
           index={index}

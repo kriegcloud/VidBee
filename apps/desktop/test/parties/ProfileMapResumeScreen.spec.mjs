@@ -654,41 +654,64 @@ it('turns the shared download choice off and on again from its box', async () =>
 })
 
 it.each([
+  ['the account has an override', undefined, {}, '/account', '/party'],
+  ['the party folder is inherited', undefined, {}, null, '/party'],
+  ['the general folder is inherited', undefined, {}, null, null],
   ['no folder is chosen', '', {}],
   ['a folder is chosen', '/fixture/media', { destination: '/fixture/media' }]
-])('starts every source of a profile from its dialog while %s', async (_name, folder, chosen) => {
-  const profile = 'https://x.com/fixture'
-  const { control } = connect(vi.fn())
-  Object.assign(fixture.ipc, {
-    download: {
-      getSocialProfile: async () => ({
-        platform: 'x',
-        owner: 'fixture',
-        profileUrl: profile,
-        categories: {}
-      }),
-      listMappingJobs: async () => []
-    },
-    settings: { getAll: async () => ({ downloadPath: '' }) }
-  })
-  mount(createElement(DownloadDialog, { profilesOnly: true }))
-  const field = () => document.querySelector('input[id$="-directory"]')
-  await vi.waitFor(() => {
-    window.dispatchEvent(new CustomEvent('vidbee:open-profile-mapper', { detail: profile }))
-    expect(field()).not.toBeNull()
-  })
-  const type = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
-  type.call(field(), folder)
-  field().dispatchEvent(new window.Event('input', { bubbles: true }))
-  await pressed('instagramResume.mapAll')
-  await vi.waitFor(() => expect(control).toHaveBeenCalled())
-  expect(control).toHaveBeenCalledExactlyOnceWith({
-    action: 'start',
-    replaceRunId: null,
-    url: profile,
-    ...chosen
-  })
-})
+])(
+  'starts every source of a profile from its dialog while %s',
+  async (_name, folder, chosen, directory, party) => {
+    const profile = 'https://x.com/fixture'
+    const { control } = connect(vi.fn())
+    Object.assign(fixture.ipc, {
+      download: {
+        getSocialProfile: async () => ({
+          platform: 'x',
+          owner: 'fixture',
+          profileUrl: profile,
+          categories: {}
+        }),
+        listMappingJobs: async () => []
+      },
+      settings: { getAll: async () => ({ downloadPath: '' }) }
+    })
+    fixture.client['Parties.ResolveAccounts'] = async () => [
+      {
+        state: 'claimed',
+        standing: 'live',
+        owner: { id: 'p' },
+        accountId: 'a'
+      }
+    ]
+    fixture.client['Parties.Folders'] = async () => ({
+      partyId: 'p',
+      directory: party,
+      general: '/general',
+      accounts: [{ accountId: 'a', directory }]
+    })
+    mount(createElement(DownloadDialog, { profilesOnly: true, partyId: 'p' }))
+    const field = () => document.querySelector('input[id$="-directory"]')
+    await vi.waitFor(() => {
+      window.dispatchEvent(new CustomEvent('vidbee:open-profile-mapper', { detail: profile }))
+      expect(field()).not.toBeNull()
+    })
+    const type = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    expect(field().value).toBe(directory ?? party ?? '/general')
+    if (folder !== undefined) {
+      type.call(field(), folder)
+      field().dispatchEvent(new window.Event('input', { bubbles: true }))
+    }
+    await pressed('instagramResume.mapAll')
+    await vi.waitFor(() => expect(control).toHaveBeenCalled())
+    expect(control).toHaveBeenCalledExactlyOnceWith({
+      action: 'start',
+      replaceRunId: null,
+      url: profile,
+      ...chosen
+    })
+  }
+)
 
 it.each([1, 2])(
   'shows an OnlyFans source while keeping counts for a batch of %i',

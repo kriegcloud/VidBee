@@ -66,11 +66,18 @@ export function partyNetwork(name: string, points: Point[], colors: Palette) {
 export default function PartyNetwork({ name, points, selected, onInspect }: Props) {
   const { t } = useTranslation()
   const container = useRef<HTMLDivElement>(null)
-  const callbacks = useRef({ selected, onInspect })
-  callbacks.current = { selected, onInspect }
-  const controller = useRef<{ reset: () => void; highlight: (id?: string) => void } | undefined>(
-    undefined
-  )
+  const callbacks = useRef({ name, points, selected, onInspect })
+  const controller = useRef<
+    | {
+        reset: () => void
+        update: () => void
+      }
+    | undefined
+  >(undefined)
+  useEffect(() => {
+    callbacks.current = { name, points, selected, onInspect }
+    controller.current?.update()
+  }, [name, points, selected, onInspect])
   const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
     const element = container.current
@@ -102,7 +109,8 @@ export default function PartyNetwork({ name, points, selected, onInspect }: Prop
         subtle: token('field'),
         accent: token('good')
       }
-      const graph = partyNetwork(name, points, colors)
+      let current = callbacks.current
+      let graph = partyNetwork(current.name, current.points, colors)
       const arrow = extremityArrow({ lengthRatio: 5, widthRatio: 4 })
       const renderer = new Sigma(graph, element, {
         settings: {
@@ -148,20 +156,34 @@ export default function PartyNetwork({ name, points, selected, onInspect }: Prop
         }
       })
       let prior: string | undefined
-      const highlight = (id?: string) => {
+      const update = () => {
+        const next = callbacks.current
+        // A refresh returns new objects even when the visible page is identical.
+        const changed =
+          next.name !== current.name ||
+          (next.points !== current.points &&
+            JSON.stringify(next.points) !== JSON.stringify(current.points))
+        current = next
+        if (changed) {
+          graph = partyNetwork(next.name, next.points, colors)
+          // Swap the data without tearing down the WebGL context or resetting the camera.
+          renderer.setGraph(graph)
+        } else if (prior === next.selected) {
+          return
+        }
         if (prior && graph.hasNode(prior)) {
           renderer.setNodeState(prior, { isHighlighted: false })
         }
-        if (id && graph.hasNode(id)) {
-          renderer.setNodeState(id, { isHighlighted: true })
+        if (next.selected && graph.hasNode(next.selected)) {
+          renderer.setNodeState(next.selected, { isHighlighted: true })
         }
-        prior = id
+        prior = next.selected
       }
       controller.current = {
         reset: () => void renderer.getCamera().reset({ duration: 0 }),
-        highlight
+        update
       }
-      highlight(callbacks.current.selected)
+      update()
       setUnavailable(false)
     }
     element.addEventListener('webglcontextlost', failed, true)
@@ -173,8 +195,7 @@ export default function PartyNetwork({ name, points, selected, onInspect }: Prop
       destroy?.()
       element.replaceChildren()
     }
-  }, [name, points])
-  useEffect(() => controller.current?.highlight(selected), [selected])
+  }, [])
   return (
     <>
       <div aria-hidden="true" className="party-network" hidden={unavailable} ref={container} />
