@@ -285,10 +285,67 @@ const isPageEscape = (event: KeyboardEvent) => {
   return !(target instanceof HTMLElement && target.isContentEditable)
 }
 
+/**
+ * Going back can wait for a read. Whoever clicks, types, scrolls or moves the focus in the meantime
+ * has gone on, so the return gives way for good. After a failed read only Retry can continue it.
+ */
+function createReturnGuard() {
+  const actions = ['click', 'keydown', 'pointerdown', 'wheel'] as const
+  let acts = 0
+  let from: { acts: number; focus: Element | null } | undefined
+  let failed = false
+  const act = (event: Event) => {
+    // A modifier does nothing by itself, for example Alt of the shortcut that goes back.
+    if (!(event instanceof KeyboardEvent && /^(Alt|Control|Meta|Shift)$/.test(event.key))) {
+      acts += 1
+    }
+  }
+  /** Wait from here on. A control that has the focus now may keep it. */
+  const begin = () => {
+    from = { acts, focus: document.activeElement }
+    failed = false
+  }
+  return {
+    begin,
+    mayContinue: (error?: FailureCode) => {
+      const active = document.activeElement
+      const idle =
+        from?.acts === acts &&
+        (!active || active === document.body || active === from.focus) &&
+        !document.querySelector(openOverlay)
+      failed = error !== undefined && (failed || idle)
+      return idle || failed
+    },
+    retry: () => {
+      if (failed) {
+        begin()
+      }
+    },
+    watch: () => {
+      begin()
+      for (const action of actions) {
+        document.addEventListener(action, act, { capture: true, passive: true })
+      }
+      return () => {
+        for (const action of actions) {
+          document.removeEventListener(action, act, { capture: true })
+        }
+      }
+    }
+  }
+}
+
+function useReturnGuard() {
+  const [guard] = useState(createReturnGuard)
+  useLayoutEffect(() => guard.watch(), [guard])
+  return guard
+}
+
 // Store only an entry key in navigation state. Handles and search terms stay in this window.
 interface DirectoryPoint {
   search: string
-  partyId: string
+  /** The row to return to. An edited search has none. */
+  partyId?: string
   offset?: number
   rows: number
 }
@@ -328,7 +385,8 @@ function Directory({
       Option.getOrUndefined(MutableHashMap.get(directoryPoints, entry)) ??
       Option.getOrUndefined(MutableHashMap.get(directoryPoints, origin))
   )
-  const restoreRow = useRef(point)
+  const restoreRow = useRef(point?.partyId ? point : undefined)
+  const guard = useReturnGuard()
   const [typed, setTyped] = useState(point?.search ?? '')
   const { search, onKeyDown } = usePartySearchField(typed)
   const directory = useRef<HTMLUListElement>(null)
@@ -376,13 +434,20 @@ function Directory({
   useLayoutEffect(() => {
     const target = restoreRow.current
     const list = directory.current
-    if (!(target && list) || waiting || rows.loading || rows.stale || !rows.data) {
+    if (!(target && list)) {
+      return
+    }
+    if (!guard.mayContinue(rows.error)) {
+      restoreRow.current = undefined
+      return
+    }
+    if (waiting || rows.loading || rows.error || rows.stale || !rows.data) {
       return
     }
     const row = Array.from(list.children).find(
       (el) => el.getAttribute('data-party') === target.partyId
     )
-    if (!row && rows.data.next && rows.data.rows.length < target.rows && !rows.error) {
+    if (!row && rows.data.next && rows.data.rows.length < target.rows) {
       rows.more()
       return
     }
@@ -396,7 +461,7 @@ function Directory({
     } else {
       ;(trigger ?? searchField.current)?.focus()
     }
-  }, [waiting, rows.loading, rows.stale, rows.data, rows.error, rows.more])
+  }, [guard, waiting, rows.loading, rows.stale, rows.data, rows.error, rows.more])
   return (
     <>
       <header className="party-row party-between party-directory-heading">
@@ -429,6 +494,8 @@ function Directory({
             maxLength={256}
             onChange={(event) => {
               restoreRow.current = undefined
+              // The next visit to this entry shows this search, not the one it came back with.
+              rememberDirectory(entry, { search: event.target.value, rows: 0 })
               setTyped(event.target.value)
             }}
             onKeyDown={onKeyDown}
@@ -444,7 +511,17 @@ function Directory({
           <PartyFaces />
         </PartyTools>
       </div>
-      <PartyError code={rows.error} retry={rows.retry} />
+      <PartyError
+        code={rows.error}
+        retry={() => {
+          if (restoreRow.current) {
+            // This button goes away. Keep the focus in place until the row is back.
+            searchField.current?.focus()
+            guard.retry()
+          }
+          rows.retry()
+        }}
+      />
       {rows.data?.rows.length === 0 && (
         <EmptyPartyView
           action={
@@ -643,6 +720,7 @@ function PartyDetail({
   const tileReturn = useRef<'loading' | 'extended' | undefined>(undefined)
   const libraryPoint = useRef<LibraryPoint | undefined>(undefined)
   const backToLibrary = useRef(false)
+  const guard = useReturnGuard()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const filtersId = useId()
   const moveScopeId = useId()
@@ -684,9 +762,26 @@ function PartyDetail({
   const selectViewer = useCallback((item?: Tile, focus?: ViewerFocus) => {
     advance.current = undefined
     tileReturn.current = undefined
+    if (!(item || focus)) {
+      // Nothing leads back to the tile of this file, for example after it was moved or hidden.
+      tilePoint.current = undefined
+      tileTrigger.current = null
+    }
     step.current = focus
     activeSession.current += 1
     setViewer({ session: activeSession.current, item, originalId: item?.id })
+  }, [])
+
+  /** Whoever goes on before a return has finished stays there, also on a later visit. */
+  const endReturn = useCallback(() => {
+    if (restore.current) {
+      restore.current = undefined
+      transcriptReturn = undefined
+    }
+    if (backToLibrary.current) {
+      backToLibrary.current = false
+      libraryPoint.current = undefined
+    }
   }, [])
 
   useEffect(() => {
@@ -832,8 +927,17 @@ function PartyDetail({
 
   useLayoutEffect(() => {
     const point = restore.current
+    if (!point) {
+      return
+    }
+    if (!guard.mayContinue(media.error)) {
+      endReturn()
+      // A review must not open its first file under someone who went on.
+      setSkipAutoSelect(true)
+      return
+    }
     // After a failure the user decides when to read on.
-    if (!point || media.loading || media.error || !media.data || !galleryTitle.current) {
+    if (media.loading || media.error || !media.data || !galleryTitle.current) {
       return
     }
     // The scroll position only fits when as many files are on the page as before.
@@ -866,7 +970,16 @@ function PartyDetail({
     tileTrigger.current =
       root?.querySelector<HTMLElement>('.party-tile[aria-pressed="true"]') ?? null
     control.focus({ preventScroll: true })
-  }, [media.data, media.error, media.loading, media.more, shown?.id, selectViewer])
+  }, [
+    endReturn,
+    guard,
+    media.data,
+    media.error,
+    media.loading,
+    media.more,
+    shown?.id,
+    selectViewer
+  ])
 
   const openTranscript = (taskId: string) => {
     if (!shown) {
@@ -900,7 +1013,7 @@ function PartyDetail({
       const trigger = tileTrigger.current
       const point = tilePoint.current
       const pending = tileReturn.current
-      const moved = pending && document.activeElement !== galleryTitle.current
+      const moved = pending && !guard.mayContinue()
       // An update can move the last picture to the next page. Read that page once
       // before falling back to a neighbour. A newer focus choice takes priority.
       if (point && view === 'library' && !moved && !media.error) {
@@ -910,6 +1023,7 @@ function PartyDetail({
           if (!pending) {
             // The viewer just unmounted. Give focus a stable home during the read.
             galleryTitle.current?.focus({ preventScroll: true })
+            guard.begin()
             tileReturn.current = 'loading'
           }
           if (!media.loading && extend) {
@@ -958,7 +1072,7 @@ function PartyDetail({
     ) {
       panel.scrollIntoView({ block: 'start' })
     }
-  }, [viewer.session, view, tiles, media.loading, media.error, media.data?.next, media.more])
+  }, [guard, viewer.session, view, tiles, media.loading, media.error, media.data?.next, media.more])
 
   useEffect(() => {
     const pending = advance.current
@@ -1061,7 +1175,7 @@ function PartyDetail({
   const changeFilters = (delta: Partial<ViewFilters>, reviewItem?: Tile) => {
     setToMove([])
     setMoveResult(undefined)
-    restore.current = undefined
+    endReturn()
     tilePoint.current = undefined
     selectViewer(reviewItem, reviewItem ? 'question' : undefined)
     setSkipAutoSelect(false)
@@ -1077,38 +1191,51 @@ function PartyDetail({
     tilePoint.current = undefined
     return { point, rows: media.data?.rows.length ?? 0, filters }
   }
+  /** Call this after `changeFilters`, which ends every earlier return. */
+  const returnToLibrary = (point: LibraryPoint) => {
+    libraryPoint.current = point
+    backToLibrary.current = true
+    guard.begin()
+  }
   const changeView = (next: View) => {
     if (next === view) {
       return
     }
     setTrail([])
     setPostTarget(undefined)
-    if (view === 'library') {
-      libraryPoint.current = rememberLibrary()
-    }
-    if (next === 'library' && libraryPoint.current) {
-      const earlier = libraryPoint.current
-      backToLibrary.current = true
+    const point = rememberLibrary() ?? libraryPoint.current
+    if (next === 'library' && point) {
       changeFilters({
-        ...earlier.filters,
-        kind: earlier.filters.kind,
+        ...point.filters,
+        kind: point.filters.kind,
         missing: filters.missing,
         status: filters.status
       })
+      returnToLibrary(point)
       return
     }
     changeFilters({ view: next })
+    libraryPoint.current = point
   }
   useLayoutEffect(() => {
     const prior = libraryPoint.current
-    if (
-      !(backToLibrary.current && prior) ||
-      view !== 'library' ||
-      !tiles ||
-      !galleryTitle.current ||
-      media.loading ||
-      media.error
-    ) {
+    const title = galleryTitle.current
+    if (!(backToLibrary.current && prior && title) || view !== 'library') {
+      return
+    }
+    if (!guard.mayContinue(media.error)) {
+      endReturn()
+      return
+    }
+    if (media.error) {
+      return
+    }
+    if (!tiles || media.loading) {
+      if (prior.point && document.activeElement === document.body) {
+        // The button that led here is gone. Give focus a stable home during the read.
+        title.focus({ preventScroll: true })
+        guard.begin()
+      }
       return
     }
     const found = prior.point && tiles.some((item) => item.id === prior.point?.id)
@@ -1119,23 +1246,22 @@ function PartyDetail({
       media.more()
       return
     }
-    backToLibrary.current = false
-    libraryPoint.current = undefined
-    if (prior.point && !restoreGallery(galleryTitle.current, prior.point, true)) {
-      galleryTitle.current.focus({ preventScroll: true })
+    endReturn()
+    if (prior.point && !restoreGallery(title, prior.point, true)) {
+      title.focus({ preventScroll: true })
     }
-  }, [view, tiles, media.data?.next, media.error, media.loading, media.more])
+  }, [endReturn, guard, view, tiles, media.data?.next, media.error, media.loading, media.more])
 
   const unfiltered = { ...defaultFilters, kind: undefined, status: undefined, verdict: undefined }
   /** Follow a link between Library and Posts. Back restores the filters and, in Posts, the post. */
   const followLink = (next: Partial<ViewFilters>, target?: PostTarget) => {
     const gallery = rememberLibrary()
-    if (gallery) {
-      libraryPoint.current = gallery
-    }
     setTrail((steps) => [...steps, { filters, target, gallery }])
     setPostTarget(undefined)
     changeFilters({ ...unfiltered, ...next })
+    if (gallery) {
+      libraryPoint.current = gallery
+    }
     requestAnimationFrame(() => trailButton.current?.focus())
   }
   const showPostResult = (destination: PostTarget) => {
@@ -1151,8 +1277,7 @@ function PartyDetail({
     setPostTarget(origin.target)
     changeFilters({ ...unfiltered, ...origin.filters })
     if (origin.gallery?.point) {
-      libraryPoint.current = origin.gallery
-      backToLibrary.current = true
+      returnToLibrary(origin.gallery)
     } else if (origin.filters.view !== 'mapped') {
       tileTrigger.current = null
       selectViewer(undefined, 'gallery')
@@ -1242,6 +1367,7 @@ function PartyDetail({
   }
   const openTile = (item: Tile, trigger: HTMLElement) => {
     setMoveResult(undefined)
+    endReturn()
     tileTrigger.current = trigger
     tilePoint.current = rememberGallery(trigger, trigger)
     selectViewer(item, 'heading')
@@ -1280,18 +1406,15 @@ function PartyDetail({
       // Only the unfiltered library shows exactly the counted files.
       setTrail([])
       setPostTarget(undefined)
-      libraryPoint.current = undefined
-      backToLibrary.current = false
       changeFilters({ ...defaultFilters, missing: filters.missing, kind: undefined })
+      libraryPoint.current = undefined
       tileTrigger.current = null
       selectViewer(undefined, 'gallery')
     }
   }
   /** After a face in another account's file was confirmed, `all` also drops the shared filters. */
   const showConfirmed = (all: boolean) => {
-    if (view === 'library') {
-      libraryPoint.current = rememberLibrary()
-    }
+    const point = rememberLibrary() ?? libraryPoint.current
     setTrail([])
     setPostTarget(undefined)
     changeFilters({
@@ -1299,6 +1422,7 @@ function PartyDetail({
       verdict: 'appears',
       ...(all ? { accountId: '', kind: undefined } : {})
     })
+    libraryPoint.current = point
     tileTrigger.current = null
     selectViewer(undefined, 'gallery')
     setSkipAutoSelect(true)
@@ -1536,7 +1660,12 @@ function PartyDetail({
                   void navigate({
                     to: '/parties',
                     search: {},
-                    state: (previous) => ({ ...previous, downloadBatch: id })
+                    // The dialog takes the focus there, so no row may ask for it as well.
+                    state: (previous) => ({
+                      ...previous,
+                      partyDirectory: undefined,
+                      downloadBatch: id
+                    })
                   })
                 }
                 partyId={partyId}
@@ -1826,6 +1955,7 @@ function PartyDetail({
                 retry={() => {
                   const control = stageHeading.current ?? galleryTitle.current
                   control?.focus()
+                  guard.retry()
                   media.retry()
                 }}
               />
