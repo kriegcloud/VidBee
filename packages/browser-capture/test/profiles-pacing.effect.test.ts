@@ -52,7 +52,7 @@ const response = (url: string, body: unknown, status = 200, headers: Record<stri
   header: (name) => headers[name] ?? null,
   json: Effect.succeed(body),
 });
-/** A post payload; media listed in `withheld` come back unviewable, the way a throttled response looks. */
+/** A post payload; media listed in `withheld` come back unviewable, with no reason given. */
 const post = (ids: ReadonlyArray<string>, withheld: ReadonlyArray<string> = []) =>
   response(postUrl, {
     id: 100,
@@ -412,15 +412,14 @@ describe("browser profile download refresh", () => {
   {
     const fixture = makeFixture([item("1"), item("2"), item("3")]);
     layer(fixture.layer)((it) => {
-      it.effect("a throttled post payload does not lock its siblings or downloaded media", () =>
+      it.effect("a withheld post payload does not lock its siblings or downloaded media", () =>
         Effect.gen(function* () {
           fixture.replies.push({ post: post(["1", "2", "3"]) }, { post: post(["1", "2", "3"], ["1", "2", "3"]) });
           yield* fixture.download("1");
           const failure = yield* Effect.flip(fixture.download("2"));
           expect(failure._tag).toBe("MediaWithheld");
-          expect(failure._tag === "MediaWithheld" && failure.throttled).toBe(true);
           expect(failure.legacyMessage).toBe(
-            "OnlyFans returned the post without its media, as it does when rate limiting or signed out. Retry later."
+            "OnlyFans returned the post without its media and gave no reason. Check in the dedicated browser that you are signed in and can open the post, then retry."
           );
           const expected = [
             ["1", "available", true],
@@ -606,6 +605,40 @@ describe("browser profile download pacing", () => {
           yield* fixture.download("1");
           expect(fixture.delays).toEqual([12_000]);
           expect(fixture.opened).toEqual([signed("1"), signed("1")]);
+        })
+      );
+    });
+  }
+
+  for (const [label, withheld, message] of [
+    [
+      "every media",
+      ["1", "2"],
+      "OnlyFans returned the post without its media and gave no reason. Check in the dedicated browser that you are signed in and can open the post, then retry.",
+    ],
+    ["the requested media", ["1"], "OnlyFans returned the post without this media. Retry later or remap the profile."],
+  ] as const) {
+    const fixture = makeFixture([item("1"), item("2")]);
+    layer(fixture.layer)((it) => {
+      it.effect(`a successful response without ${label} does not pause the site, but a later 429 does`, () =>
+        Effect.gen(function* () {
+          fixture.replies.push(
+            { post: post(["1", "2"], withheld) },
+            { post: post(["1", "2"], withheld) },
+            { post: response(postUrl, {}, 429) },
+            { post: post(["1", "2"]) }
+          );
+          for (let index = 0; index < 2; index += 1) {
+            const failure = yield* Effect.flip(fixture.download("1"));
+            expect(failure._tag).toBe("MediaWithheld");
+            expect(failure.legacyMessage).toBe(message);
+          }
+          // One visit per attempt, separated only by the ordinary gap.
+          expect(fixture.visited).toHaveLength(2);
+          expect(fixture.delays).toEqual([defaultPacingPolicy.baseGapMs]);
+          yield* fixture.download("2");
+          expect(fixture.delays).toEqual([defaultPacingPolicy.baseGapMs, defaultPacingPolicy.baseGapMs, 30_000]);
+          expect(fixture.opened).toEqual([signed("2")]);
         })
       );
     });

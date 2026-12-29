@@ -46,15 +46,15 @@ export class SiteRateLimited extends S.TaggedError<SiteRateLimited, { readonly b
   cause: S.optional(S.Defect()),
 }) {}
 
-/** A refreshed post came back without a downloadable file for media the saved map lists. */
+/**
+ * A successful post refresh had no downloadable file for media the saved map lists.
+ * The response does not say why, so this never counts as a rate limit.
+ */
 export class MediaWithheld extends S.TaggedError<MediaWithheld, { readonly brand: unique symbol }>(
   "@vidbee/browser-capture/MediaWithheld"
 )("MediaWithheld", {
   operation: S.String,
   legacyMessage: S.String,
-  /** Every media in the response was unviewable, which is how a throttled or signed-out response looks. */
-  throttled: S.Boolean,
-  retryAfterMs: S.optional(S.Finite),
   cause: S.optional(S.Defect()),
 }) {}
 

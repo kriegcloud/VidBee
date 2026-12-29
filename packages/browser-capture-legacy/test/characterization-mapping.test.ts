@@ -270,7 +270,8 @@ describe('refresh status and covered-media characterization', () => {
     fixture.page.evaluate.mockResolvedValue({ width: 1920, height: 1080 })
     // Amended 2026-12-05 (PLAN.md "Amendments (2026-12-05)", row 2): an available item whose refreshed
     // post has no media is withheld (retryable), not locked; was 'This media is locked or has no downloadable original.'
-    await expect(fixture.profiles.download(url, '1', fixture.directory, new AbortController().signal, vi.fn())).rejects.toThrow('OnlyFans returned the post without its media, as it does when rate limiting or signed out. Retry later.')
+    // Amended 2026-12-29 (row 8): the message no longer names an unconfirmed rate limit.
+    await expect(fixture.profiles.download(url, '1', fixture.directory, new AbortController().signal, vi.fn())).rejects.toThrow('OnlyFans returned the post without its media and gave no reason. Check in the dedicated browser that you are signed in and can open the post, then retry.')
     expect(fixture.profiles.get(url).items[0].state).toBe('available')
     expect(click).not.toHaveBeenCalled()
     expect(fixture.page.waitForResponse).toHaveBeenCalledOnce()

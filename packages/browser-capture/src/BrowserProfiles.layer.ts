@@ -1153,19 +1153,15 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           const url = Option.getOrUndefined(MutableHashMap.get(media, mediaKey(profile.username, mediaId)));
           if (url === undefined || !P.isTruthy(url)) {
             if (withheld && listedBefore) {
-              // Media the map lists as viewable came back unviewable all at once: treat it as throttling.
-              const retryAfterMs = yield* pacing.record(pacingKey, { _tag: "Throttled" });
+              // Without an HTTP 429 the cause is unconfirmed, so the site keeps its ordinary gap.
               return yield* MediaWithheld.make({
                 operation: "media",
-                throttled: true,
-                retryAfterMs,
-                legacyMessage: `${adapter.name} returned the post without its media, as it does when rate limiting or signed out. Retry later.`,
+                legacyMessage: `${adapter.name} returned the post without its media and gave no reason. Check in the dedicated browser that you are signed in and can open the post, then retry.`,
               });
             }
             if (!savedAvailable) return yield* mediaError("This media is locked or has no downloadable original.");
             return yield* MediaWithheld.make({
               operation: "media",
-              throttled: false,
               legacyMessage: `${adapter.name} returned the post without this media. Retry later or remap the profile.`,
             });
           }
