@@ -559,7 +559,7 @@ export const layer = Layer.effect(
           yield* finishError(result.failure.legacyMessage, false);
           return noop;
         }
-        const prepared = (host.prepareSettings?.(ctx.input) ?? Effect.succeed(undefined)).pipe(
+        const prepared = (host.prepareSettings?.(ctx.input) ?? Effect.undefined).pipe(
           Effect.matchEffect({
             onFailure: (error) => preflightFailure(error.legacyMessage, "unknown", true),
             onSuccess: Effect.fn("YtDlpExecutor.prepared")(function* (settings) {
