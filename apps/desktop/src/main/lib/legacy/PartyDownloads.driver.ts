@@ -803,9 +803,7 @@ export function makePartyDownloads(root: string): DownloadSource {
     if (next.settled) {
       return next.settled
     }
-    // The party can change its folder after the preview, and the account can get its own. The rest of
-    // the batch follows, as waiting downloads do. Any other change needs a new preview, and so does a
-    // folder that was chosen for several parties.
+    // Only pre-migration batches followed party folder changes. New plans require another preview.
     const moved =
       !approval.fixed && next.path !== target.path && (next.followed || isFormer(row, target))
     if (next.path !== target.path && !moved) {

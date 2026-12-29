@@ -87,6 +87,9 @@ const fixture = Effect.fnUntraced(function* () {
         if (problem) {
           return problem
         }
+        if (approval.fixed && folderOf(row.partyId) !== target.path) {
+          return 'destination'
+        }
         const bound = boundOf(row)
         if (
           (approval.files !== null && (bound === null || bound > approval.files)) ||
@@ -390,7 +393,7 @@ plan('counts a shared download once and applies one folder to each pair of folde
     ['only', a, 'alice']
   ])
   expect(f.calls.find(({ post }) => post === 'ab1').approval.fixed).toBe(true)
-  expect(f.calls.find(({ post }) => post === 'only').approval.fixed).toBe(false)
+  expect(f.calls.find(({ post }) => post === 'only').approval.fixed).toBe(true)
   expect(statSync(existing).size).toBe(4)
 })
 
@@ -662,10 +665,26 @@ plan('says why a download was skipped and never queues one twice', function* () 
   expect(f.calls).toHaveLength(3)
 })
 
-plan('moves a download to the folder that its party got after the preview', function* () {
+plan('holds a changed party folder until a fresh preview approves that destination', function* () {
+  const f = yield* fixture()
+  yield* f.map('alice', ['one'])
+  const { id, scope } = yield* f.start(yield* f.preview())
+  f.folders.alice = 'moved'
+  yield* f.step()
+  expect(f.calls).toHaveLength(0)
+  expect(yield* f.batch(id)).toMatchObject({ review: 1, items: [{ reason: 'destination' }] })
+  const fresh = yield* f.api.preview(f.app, { ...scope, review: { batchId: id } }, 1)
+  expect(fresh.destinations).toMatchObject([{ path: join(f.root, 'moved') }])
+  yield* f.api.start(f.app, { token: fresh.token }, 1)
+  yield* f.step()
+  expect(f.calls).toMatchObject([{ path: join(f.root, 'moved') }])
+})
+
+plan('preserves folder following for a legacy batch', function* () {
   const f = yield* fixture()
   yield* f.map('alice', ['one'])
   const { id } = yield* f.start(yield* f.preview())
+  yield* f.app.db.exec('UPDATE download_batch SET tracked=0')
   const moved = { path: join(f.root, 'moved'), free: 5, volume: f.volume }
   const { admit } = f.port
   f.port.admit = (...input) => Effect.as(admit(...input), moved)

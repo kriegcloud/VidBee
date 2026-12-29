@@ -156,18 +156,22 @@ function Planner({ partyId, name, plan, initialBatch: requested, onShared }: Pro
     [health.data, t, partyId, name]
   )
   const accounts = Object.keys(choices.accountIds).length
-  const batches = usePartyQuery(focusedBatch ?? partyId ?? '', 0, async () =>
-    (await partyClient())['Parties.DownloadBatches'](focusedBatch ? { id: focusedBatch } : filter)
-  )
+  const readTime = useRef(0)
+  const batches = usePartyQuery(focusedBatch ?? partyId ?? '', 0, async () => {
+    const began = performance.now()
+    const rows = await (await partyClient())['Parties.DownloadBatches'](
+      focusedBatch ? { id: focusedBatch } : filter
+    )
+    readTime.current = performance.now() - began
+    return rows
+  })
   const { data, loading, retry } = batches
-  // An agent can start or resume a batch while this dialog is open.
-  usePartyPoll(
-    { ...batches, loading: loading || controlling },
-    data ? true : undefined,
-    data?.some((row) => row.phase === 'running' || row.active > 0 || row.files?.waiting > 0)
-      ? 1500
-      : 5000
+  // Large history reads share the queue's admission permit. Leave room for handoffs and controls.
+  const moving = data?.some(
+    (row) => row.phase === 'running' || row.active > 0 || row.files?.waiting > 0
   )
+  const interval = Math.max(moving ? 1500 : 5000, Math.min(15_000, readTime.current * 5))
+  usePartyPoll({ ...batches, loading: loading || controlling }, data ? true : undefined, interval)
 
   function change(next: DownloadScope) {
     setReviewing(undefined)

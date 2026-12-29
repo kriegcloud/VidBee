@@ -166,7 +166,9 @@ const claim = Effect.fnUntraced(function* (db: Store) {
   if (batch === undefined) return;
   const item = yield* db.one(
     Item,
-    `SELECT batch,task,candidate,target,retry,files,gallery,conflict IS NOT NULL fixed FROM download_item
+    // A new approval covers the exact previewed folder. Only legacy batches followed party folder edits.
+    `SELECT batch,task,candidate,target,retry,files,gallery,
+      (SELECT tracked FROM download_batch WHERE id=batch) fixed FROM download_item
     WHERE batch=? AND state='pending' ORDER BY round,rowid LIMIT 1`,
     batch.id
   );
