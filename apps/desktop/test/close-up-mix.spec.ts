@@ -89,6 +89,19 @@ describe("the mixer of Close-up", () => {
       assert.closeTo(raised(left, quiet, from, to), raised(expected, loud, from, to), 0.01);
   });
 
+  it("keeps the lift while somebody turns the player down", () => {
+    const loud = scene();
+    // In the middle of a breath and of the millisecond for which the mixer works out a gain.
+    const place = seconds(6.6) + QUANTUM;
+    const turned = loud.map((sample, index) => (index < place ? sample : sample * 0.1));
+    const { left } = play(turned, turned, (from, mix) => {
+      if (from === place) mix.turn(0.1);
+    });
+    const expected = play(loud).left;
+    for (const from of [6.61, 6.62, 6.65, 6.7])
+      assert.closeTo(raised(left, turned, from, from + 0.01), raised(expected, loud, from, from + 0.01), 0.01);
+  });
+
   it("begins a word after a breath nearly as loud as it is", () => {
     const sound = hiss(seconds(4), -65);
     add(sound, 1, hiss(seconds(1.2), -46));

@@ -10,7 +10,7 @@ const MOST = 15;
 /** The room itself is not raised. The lift begins 3 dB above it and is complete at 12 dB. */
 const BEGIN = 3;
 const COMPLETE = 12;
-/** The room is the quietest fifth of a second of the last ten seconds. Below -90 dB it is a pause or a cut and no room. */
+/** The room is the quietest fifth of a second of the last ten seconds with sound. Below -90 dB is a pause or a cut. */
 const BLOCK = 200;
 const BLOCKS = 50;
 const NOTHING = 1e-9;
@@ -153,6 +153,8 @@ export const makeCloseUpMix = (): CloseUpMix => {
       }
     },
     turn: (next) => {
+      // The samples of the piece that is not full yet came at the volume from before.
+      power *= (next / volume) ** 2;
       volume = next;
     },
   };
