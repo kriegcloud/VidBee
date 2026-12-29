@@ -25,17 +25,19 @@ interface PlayerSoundControlProps {
 const isPress = ({ key }: KeyboardEvent): boolean => key === ' ' || key === 'Enter'
 
 interface SoundChoiceProps {
+  /** What can be set for it. */
+  readonly children?: ReactNode
   readonly mode: PlayerSoundMode
   readonly sound: PlayerSound
 }
 
 /** One way to change the sound. Switching it on switches the other one off. */
-const SoundChoice = ({ mode, sound }: SoundChoiceProps): ReactNode => {
+const SoundChoice = ({ children, mode, sound }: SoundChoiceProps): ReactNode => {
   const { t } = useTranslation()
   const title = useId()
   const hint = useId()
   return (
-    <div className="space-y-3">
+    <fieldset aria-labelledby={title} className="min-w-0 space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-medium text-sm" id={title}>
           {t(`videos.${mode}.title`)}
@@ -50,7 +52,8 @@ const SoundChoice = ({ mode, sound }: SoundChoiceProps): ReactNode => {
       <p className="text-muted-foreground text-xs" id={hint}>
         {t(`videos.${mode}.hint`)}
       </p>
-    </div>
+      {children}
+    </fieldset>
   )
 }
 
@@ -108,21 +111,22 @@ export const PlayerSoundControl = ({
           }
         }}
       >
-        <SoundChoice mode="clearVoice" sound={sound} />
-        <Slider
-          formatValue={(value) => t('videos.clearVoice.decibels', { value })}
-          label={t('videos.clearVoice.strength')}
-          max={30}
-          min={6}
-          onChange={(value) => {
-            if (typeof value === 'number') {
-              onStrength(ClearVoiceStrength.make(value))
-            }
-          }}
-          step={1}
-          value={strength}
-          variant="scrubber"
-        />
+        <SoundChoice mode="clearVoice" sound={sound}>
+          <Slider
+            formatValue={(value) => t('videos.clearVoice.decibels', { value })}
+            label={t('videos.clearVoice.strength')}
+            max={30}
+            min={6}
+            onChange={(value) => {
+              if (typeof value === 'number') {
+                onStrength(ClearVoiceStrength.make(value))
+              }
+            }}
+            step={1}
+            value={strength}
+            variant="scrubber"
+          />
+        </SoundChoice>
         <Separator />
         <SoundChoice mode="closeUp" sound={sound} />
         <Separator />

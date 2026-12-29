@@ -138,7 +138,8 @@ quiet room does not start to hiss. The left and the right side keep their places
 also takes away the lowest rumble and makes high tones a little brighter.
 
 It works best on a video from a quiet place. Steady rain or traffic covers the small
-sounds, and then it changes little. It needs no model and no network.
+sounds, and then it changes little. It also changes less when somebody cut the pauses
+of a recording to complete silence. It needs no model and no network.
 
 ## For agents
 

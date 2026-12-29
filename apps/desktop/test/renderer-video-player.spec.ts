@@ -1281,8 +1281,9 @@ describe("Clear voice and Close-up", () => {
     expect(text(host)).toBe("");
     expect(taken).toEqual([videoOf(host)]);
     expect(heard(0)).toEqual(["clear-voice"]);
+    orders.length = 0;
     await act(async () => videoOf(host).dispatchEvent(new Event("seeking")));
-    expect(orders.at(-1)).toEqual({ _tag: "Jump" });
+    expect(orders).toEqual([{ _tag: "Jump" }]);
 
     orders.length = 0;
     await update({ path: pathOf("c") });
@@ -1432,9 +1433,17 @@ describe("Clear voice and Close-up", () => {
     await eventually(() => expect(buttonOf(host, HOLD).disabled).toBe(false));
     expect([isOn(host), isOn(host, "Close-up")]).toEqual([false, true]);
     expect([heard(0), asked, text(host)]).toEqual([["close-up"], [], ""]);
+    orders.length = 0;
     await act(async () => videoOf(host).dispatchEvent(new Event("seeking")));
-    expect(orders.at(-1)).toEqual({ _tag: "Jump" });
+    expect(orders).toEqual([{ _tag: "Jump" }]);
+    // Its sound arrives as loud as the player is set, and at 0 nothing arrives.
+    orders.length = 0;
+    for (const volume of [0.5, 0]) await act(async () => void (videoOf(host).volume = volume));
+    expect(orders).toEqual([{ _tag: "Volume", volume: 0.5 }]);
+    await act(async () => void (videoOf(host).volume = 0.3));
+    orders.length = 0;
     await update({ path: pathOf("c") });
+    expect(orders).toEqual([{ _tag: "Volume", volume: videoOf(host).volume }, { _tag: "Jump" }]);
     expect([heard(0), heard(1)]).toEqual([["untouched"], ["close-up"]]);
 
     await act(async () => switchOf(host).click());

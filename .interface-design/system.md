@@ -39,7 +39,7 @@ pointer, and the rest stays out of the way.
   720 px. They stay for a screen reader and as a tooltip. The tooltip of
   “Subfolders” says what it does instead. “Move to trash” always shows its words.
 - The bar of the player also gives up the position in the list below 600 px. Below
-  520 px Clear voice, Repeat, Transcribe and “Add to VidBeep” move into its “…”
+  520 px the sound, Repeat, Transcribe and “Add to VidBeep” move into its “…”
   menu.
 
 ## The player

@@ -3,15 +3,34 @@ import {
   makePlayerSoundWay,
   openPlayerSound,
   type PlayerSoundListener,
+  type PlayerSoundOrder,
   type PlayerSoundSession,
   type PlayerSoundWay
 } from './player-sound'
+
+/** What the window tells its sound thread. */
+export type CloseUpOrder = PlayerSoundOrder | { readonly _tag: 'Volume'; readonly volume: number }
 
 /** Raise the small sounds of the videos in this window. It needs no other process and no download. */
 export const startCloseUp = ({ onEnd, onProgress }: PlayerSoundListener): PlayerSoundSession => {
   let media: HTMLMediaElement | null = null
   let over = false
-  let way: PlayerSoundWay | undefined
+  let sound: { readonly node: AudioWorkletNode; readonly way: PlayerSoundWay } | undefined
+
+  /** The sound of a video arrives as loud as the player is set. At 0 nothing arrives. */
+  const tellVolume = (): void => {
+    if (media && media.volume > 0) {
+      const order: CloseUpOrder = { _tag: 'Volume', volume: media.volume }
+      sound?.node.port.postMessage(order)
+    }
+  }
+  const attach = (next: HTMLMediaElement | null): void => {
+    media?.removeEventListener('volumechange', tellVolume)
+    media = next
+    media?.addEventListener('volumechange', tellVolume)
+    tellVolume()
+    sound?.way.attach(media)
+  }
 
   const open = async (): Promise<void> => {
     const audio = await openPlayerSound()
@@ -29,16 +48,17 @@ export const startCloseUp = ({ onEnd, onProgress }: PlayerSoundListener): Player
       outputChannelCount: [2]
     })
     rumble.connect(air).connect(node)
-    way = makePlayerSoundWay(audio, node, rumble)
-    way.attach(media)
-    way.show(1)
+    sound = { node, way: makePlayerSoundWay(audio, node, rumble) }
+    attach(media)
+    sound.way.show(1)
     onProgress({ _tag: 'On' })
   }
 
   const end = (): void => {
     if (!over) {
       over = true
-      way?.end()
+      media?.removeEventListener('volumechange', tellVolume)
+      sound?.way.end()
     }
   }
   open().catch((error: unknown) => {
@@ -50,13 +70,10 @@ export const startCloseUp = ({ onEnd, onProgress }: PlayerSoundListener): Player
   })
 
   return {
-    attach: (next) => {
-      media = next
-      way?.attach(next)
-    },
+    attach,
     compare: (held) => {
       if (!over) {
-        way?.show(held ? 0 : 1)
+        sound?.way.show(held ? 0 : 1)
       }
     },
     end

@@ -3,7 +3,7 @@ import type { ClearVoiceOutput } from '../../../shared/ClearVoice.model'
 import { makeClearVoiceMix } from './ClearVoiceMix.model'
 import { makeCloseUpMix } from './CloseUpMix.model'
 import type { ClearVoiceNews, ClearVoiceOrder } from './clear-voice-sound'
-import type { PlayerSoundOrder } from './player-sound'
+import type { CloseUpOrder } from './close-up-sound'
 
 // The types of a sound thread are not in the library of TypeScript.
 declare class AudioWorkletProcessor {
@@ -82,11 +82,17 @@ class CloseUpProcessor extends AudioWorkletProcessor {
 
   constructor() {
     super()
-    this.port.onmessage = ({ data }: MessageEvent<PlayerSoundOrder>) => {
-      if (data._tag === 'Jump') {
-        this.mix.jump()
-      } else {
-        this.ended = true
+    this.port.onmessage = ({ data }: MessageEvent<CloseUpOrder>) => {
+      switch (data._tag) {
+        case 'End':
+          this.ended = true
+          break
+        case 'Jump':
+          this.mix.jump()
+          break
+        default:
+          this.mix.turn(data.volume)
+          break
       }
     }
   }

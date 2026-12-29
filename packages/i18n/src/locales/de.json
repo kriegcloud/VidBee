@@ -3991,13 +3991,13 @@
         "download": "Klare Stimme konnte nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und den freien Speicherplatz und schalten Sie die Funktion wieder ein.",
         "start": "Klare Stimme konnte nicht gestartet werden. Sie hören den Originalton.",
         "stopped": "Klare Stimme wurde beendet. Sie hören den Originalton.",
-        "closeUp": "Ganz nah konnte nicht gestartet werden. Sie hören den Originalton."
+        "closeUp": "Nahaufnahme konnte nicht gestartet werden. Sie hören den Originalton."
       }
     },
     "closeUp": {
-      "both": "Klare Stimme und Ganz nah",
-      "title": "Ganz nah",
-      "isOn": "Ganz nah ist an",
+      "both": "Klare Stimme und Nahaufnahme",
+      "title": "Nahaufnahme",
+      "isOn": "Nahaufnahme ist an",
       "hint": "Hebt Atmen, Trinken und andere leise Geräusche hervor. Lautes bleibt, wie es ist."
     }
   }

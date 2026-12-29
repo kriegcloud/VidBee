@@ -40,8 +40,8 @@ const raised = (heard: Float32Array, sound: Float32Array, from: number, to: numb
   strengthOf(sound.slice(seconds(from), seconds(to)));
 
 /** A quiet room with a voice, three sips and two breaths. */
-const scene = (): Float32Array => {
-  const sound = hiss(seconds(10), -65);
+const scene = (room = -65): Float32Array => {
+  const sound = hiss(seconds(10), room);
   add(sound, 1, tone(seconds(2)));
   for (const second of [4, 4.4, 4.8]) add(sound, second, hiss(seconds(0.12), -42));
   for (const second of [6, 8]) add(sound, second, hiss(seconds(1.2), -46));
@@ -58,6 +58,45 @@ describe("the mixer of Close-up", () => {
     for (const second of [0.2, 5.5, 7.6, 9.5]) assert.closeTo(raised(left, sound, second, second + 0.4), 0, 0.5);
   });
 
+  it("does not raise the room right after a loud word", () => {
+    const sound = hiss(seconds(6), -65);
+    sound.set(tone(seconds(1)), seconds(2));
+    const { left } = play(sound);
+    for (let second = 3; second < 4; second += 0.05) assert.isBelow(raised(left, sound, second, second + 0.05), 0.5);
+  });
+
+  it("raises sips in a very quiet room too", () => {
+    const sound = hiss(seconds(8), -80);
+    for (let second = 1.1; second < 7; second += 1.3) add(sound, second, hiss(seconds(0.12), -42));
+    const { left } = play(sound);
+    for (let second = 1.1; second < 7; second += 1.3) assert.isAbove(raised(left, sound, second, second + 0.12), 6);
+  });
+
+  it("does the same when the player is turned down", () => {
+    const loud = scene();
+    const quiet = loud.map((sample) => sample * 0.1);
+    const { left } = play(quiet, quiet, (from, mix) => {
+      if (from === 0) mix.turn(0.1);
+    });
+    const expected = play(loud).left;
+    for (const [from, to] of [
+      [1, 3],
+      [4, 4.12],
+      [6, 7.2],
+      [7.6, 8],
+    ] as const)
+      assert.closeTo(raised(left, quiet, from, to), raised(expected, loud, from, to), 0.01);
+  });
+
+  it("begins a word after a breath nearly as loud as it is", () => {
+    const sound = hiss(seconds(4), -65);
+    add(sound, 1, hiss(seconds(1.2), -46));
+    sound.set(tone(seconds(1)), seconds(1.6));
+    const { left } = play(sound);
+    assert.isBelow(raised(left, sound, 1.6, 1.61), 6);
+    assert.isBelow(raised(left, sound, 1.62, 1.63), 1);
+  });
+
   it("moves nothing between the ears", () => {
     const sound = scene();
     // A breath close to the left ear, while the voice is in the middle.
@@ -69,6 +108,13 @@ describe("the mixer of Close-up", () => {
         (right[index] ?? 0) * (sound[index - DELAY] ?? 0),
         1e-9
       );
+  });
+
+  it("raises a breath that is in one ear only", () => {
+    const sound = scene();
+    const room = hiss(sound.length, -65);
+    assert.isAbove(raised(play(sound, room).left, sound, 6, 7.2), 10);
+    assert.isAbove(raised(play(room, sound).right, sound, 6, 7.2), 10);
   });
 
   it("lets nothing above the limit when something loud follows a breath", () => {
@@ -93,21 +139,24 @@ describe("the mixer of Close-up", () => {
   });
 
   it("does not take a cut to black for a quiet room", () => {
-    const sound = hiss(seconds(6), -55);
-    sound.fill(0, seconds(2), seconds(3.1));
-    const { left } = play(sound);
-    assert.closeTo(raised(left, sound, 3.1, 5.9), 0, 0.5);
-    assert.isTrue(left.slice(seconds(2) + DELAY, seconds(3.1)).every((sample) => sample === 0));
+    // The sound comes back near the end of a fifth of a second, and a pause of the player does the same.
+    for (const end of [3.1, 3.18, 3.2]) {
+      const sound = hiss(seconds(6), -55);
+      sound.fill(0, seconds(2), seconds(end));
+      const { left } = play(sound);
+      assert.closeTo(raised(left, sound, end, 5.9), 0, 0.5);
+      assert.isTrue(left.slice(seconds(2) + DELAY, seconds(end)).every((sample) => sample === 0));
+    }
   });
 
   it("forgets the room after a jump", () => {
     const sound = hiss(seconds(4), -65);
-    sound.set(hiss(seconds(2), -50), seconds(2));
+    sound.set(hiss(seconds(2) - 60 * QUANTUM, -50), seconds(2) + 60 * QUANTUM);
     const jumpAt = (place: number) => (from: number, mix: CloseUpMix) => {
       if (from === place) mix.jump();
     };
     // Without a jump the louder room is raised for a while, as a sound in the first one would be.
     assert.isAbove(raised(play(sound).left, sound, 2.5, 3.9), 8);
-    assert.closeTo(raised(play(sound, sound, jumpAt(seconds(2))).left, sound, 2.5, 3.9), 0, 0.5);
+    assert.closeTo(raised(play(sound, sound, jumpAt(seconds(2) + 60 * QUANTUM)).left, sound, 2.5, 3.9), 0, 0.5);
   });
 });

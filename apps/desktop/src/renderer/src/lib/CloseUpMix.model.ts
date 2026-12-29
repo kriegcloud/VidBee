@@ -10,10 +10,10 @@ const MOST = 15;
 /** The room itself is not raised. The lift begins 3 dB above it and is complete at 12 dB. */
 const BEGIN = 3;
 const COMPLETE = 12;
-/** The room is the quietest fifth of a second of the last ten seconds. Below -70 dB it is a cut and not a room. */
+/** The room is the quietest fifth of a second of the last ten seconds. Below -90 dB it is a pause or a cut and no room. */
 const BLOCK = 200;
 const BLOCKS = 50;
-const NOTHING = 1e-7;
+const NOTHING = 1e-9;
 /** The loudest sample that comes out, 1 dB below the most that a file can hold. */
 const CEILING = 10 ** (-1 / 20);
 const UNKNOWN = Number.POSITIVE_INFINITY;
@@ -22,7 +22,7 @@ const UNKNOWN = Number.POSITIVE_INFINITY;
 const pace = (milliseconds: number): number => 1 - Math.exp(-1 / milliseconds);
 const LOUDER = pace(10);
 const QUIETER = pace(50);
-const FALL = pace(20);
+const FALL = pace(5);
 const RISE = pace(60);
 
 const decibels = (power: number): number => 10 * Math.log10(power);
@@ -37,6 +37,9 @@ const between = (low: number, value: number, high: number): number => Math.min(h
  * as it is, and so does the steady sound of the room. Both sides always get the same gain, so nothing moves between the
  * ears. No sample comes out above the limit, because a loud sound can follow a raised one.
  *
+ * The sound arrives as loud as the player is set. `turn` tells that volume, above 0 and up to 1, so a voice still counts as
+ * loud when somebody turns the player down.
+ *
  * @category models
  * @since 0.0.0
  */
@@ -49,6 +52,7 @@ export interface CloseUpMix {
     outLeft: Float32Array,
     outRight: Float32Array
   ) => void;
+  readonly turn: (volume: number) => void;
 }
 
 /**
@@ -72,29 +76,37 @@ export const makeCloseUpMix = (): CloseUpMix => {
   const allowed = new Float64Array(AHEAD).fill(1);
   const blocks = new Float64Array(BLOCKS).fill(UNKNOWN);
   let room = UNKNOWN;
+  /** The milliseconds with sound since the last jump, and the power of those in the block that is not full yet. */
+  let heard = 0;
   let inBlock = 0;
+  let volume = 1;
   let written = 0;
   let power = 0;
   let peak = 0;
   let level = 0;
+  /** It follows the sound faster. After a word `level` passes every small sound on its way down to the room. */
+  let latest = 0;
   let lift = 1;
   let from = 1;
   let to = 1;
 
-  const measureRoom = (now: number, piece: number): void => {
+  const measureRoom = (now: number): void => {
+    if (now < NOTHING) return;
     inBlock += now / BLOCK;
-    if ((piece + 1) % BLOCK !== 0) return;
-    blocks[Math.floor(piece / BLOCK) % BLOCKS] = inBlock > NOTHING ? inBlock : UNKNOWN;
+    heard += 1;
+    if (heard % BLOCK !== 0) return;
+    blocks[(heard / BLOCK) % BLOCKS] = inBlock;
     room = Math.min(...blocks);
     inBlock = 0;
   };
   /** Work out the gain for the piece that comes out next. */
   const finish = (): void => {
     const piece = written / PIECE - 1;
-    const now = power / PIECE;
-    measureRoom(now, piece);
+    const now = power / PIECE / volume ** 2;
+    measureRoom(now);
     level += (now > level ? LOUDER : QUIETER) * (now - level);
-    const part = between(0, (decibels(level / room) - BEGIN) / (COMPLETE - BEGIN), 1);
+    latest += LOUDER * (now - latest);
+    const part = between(0, (decibels(Math.min(level, latest) / room) - BEGIN) / (COMPLETE - BEGIN), 1);
     const goal = 10 ** ((part * between(0, (NEAR - decibels(level)) * PART, MOST)) / 20);
     lift = goal < lift ? lift + FALL * (goal - lift) : goal;
     allowed[piece % AHEAD] = Math.min(lift, CEILING / peak);
@@ -109,6 +121,8 @@ export const makeCloseUpMix = (): CloseUpMix => {
     jump: () => {
       blocks.fill(UNKNOWN);
       room = UNKNOWN;
+      heard = 0;
+      inBlock = 0;
     },
     process: (left, right, outLeft, outRight) => {
       for (let index = 0; index < outLeft.length; index++) {
@@ -125,6 +139,9 @@ export const makeCloseUpMix = (): CloseUpMix => {
         written += 1;
         if (written % PIECE === 0) finish();
       }
+    },
+    turn: (next) => {
+      volume = next;
     },
   };
 };

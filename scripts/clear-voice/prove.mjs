@@ -212,20 +212,20 @@ const delayOf = ([sound, heard]) => {
   return { likeness: best.likeness, ms: best.at / (RATE / 1000) }
 }
 
-/** What Close-up did to the voice, and after it to the breaths and sips and to the room between them, in decibels. */
-const closeUpLevels = ([sound, heard], late) => {
+/** What Close-up did to the voice, to the breaths and sips and to the room around them all, in decibels. */
+const closeUpLevels = ([sound, heard], volume = 1) => {
   const powers = (samples, start) =>
     Array.from({ length: Math.floor((samples.length - AHEAD) / FRAME) }, (_, index) =>
       mean(samples.slice(start + index * FRAME, start + (index + 1) * FRAME).map((sample) => sample * sample))
     )
-  const after = powers(heard, late)
-  const frames = powers(sound, 0).map((power, index) => ({ after: after[index], level: decibels(power), power }))
+  const after = powers(heard, AHEAD)
+  const frames = powers(sound, 0).map((power, index) => ({ after: after[index], level: decibels(power / volume ** 2), power }))
   const isVoice = ({ level }) => level > -20
   const rest = frames.slice(frames.findLastIndex(isVoice) + 50)
-  // A breath begins and ends as quietly as the room, so only the room far from one counts.
-  const isRoom = (_, at) => rest.slice(Math.max(0, at - 30), at + 5).every(({ level }) => level < -62)
+  // A breath and a word begin and end as quietly as the room, so what is next to one does not count.
+  const isRoom = (_, at) => frames.slice(Math.max(0, at - 10), at + 5).every(({ level }) => level < -62)
   const levels = {
-    room: rest.filter(isRoom),
+    room: frames.filter(isRoom),
     small: rest.filter(({ level }) => level > -52),
     voice: frames.filter(isVoice)
   }
@@ -519,17 +519,23 @@ const prove = async (app, page) => {
   await until(() => probe(() => decodeURIComponent(document.querySelector("video").src).includes("quiet") && document.querySelector("video").currentTime > 0))
   check("the next video plays with it", (await isPlaying()) && (await page.locator('button[title="Close-up is on"]').count()) === 1)
   await wait(500)
-  await goTo(0)
-  const scene = await record(17)
-  const shift = delayOf(scene)
-  check("its sound comes 7 ms later", shift.likeness > 0.8 && Math.abs(shift.ms - 7) < 1, `${shift.ms.toFixed(1)} ms`)
-  const { room, small, voice } = closeUpLevels(scene, AHEAD)
-  const tell = ({ change, seconds }) => `${change.toFixed(1)} dB in ${seconds.toFixed(1)} s`
-  check("breaths and sips get louder", small.seconds > 2 && small.change > 6, tell(small))
-  check("a voice does not", voice.seconds > 0.5 && Math.abs(voice.change) < 1, tell(voice))
-  check("and the room does not", room.seconds > 2 && Math.abs(room.change) < 1, tell(room))
-  const loudest = scene[1].reduce((most, sample) => Math.max(most, Math.abs(sample)), 0)
-  check("nothing is above the limit", loudest <= 10 ** (-1 / 20), `${(20 * Math.log10(loudest)).toFixed(1)} dB`)
+  for (const volume of [0.2, 1]) {
+    await probe((value) => {
+      document.querySelector("video").volume = value
+    }, volume)
+    await goTo(0)
+    const scene = await record(17)
+    const shift = delayOf(scene)
+    console.log(`       the player is at ${volume * 100}% of its volume`)
+    check("its sound comes 7 ms later", shift.likeness > 0.8 && Math.abs(shift.ms - 7) < 1, `${shift.ms.toFixed(1)} ms`)
+    const { room, small, voice } = closeUpLevels(scene, volume)
+    const tell = ({ change, seconds }) => `${change.toFixed(1)} dB in ${seconds.toFixed(1)} s`
+    check("breaths and sips get louder", small.seconds > 2 && small.change > 6, tell(small))
+    check("a voice does not", voice.seconds > 0.5 && Math.abs(voice.change) < 1, tell(voice))
+    check("and the room does not", room.seconds > 2 && Math.abs(room.change) < 1, tell(room))
+    const loudest = scene[1].reduce((most, sample) => Math.max(most, Math.abs(sample)), 0)
+    check("nothing is above the limit", loudest <= 10 ** (-1 / 20), `${(20 * Math.log10(loudest)).toFixed(1)} dB`)
+  }
   check("and no process runs for it", (await processes()).length === 0)
   await page.mouse.move(310, 210)
   await page.locator('button[title="Close-up is on"]').click()
