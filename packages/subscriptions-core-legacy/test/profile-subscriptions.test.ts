@@ -115,6 +115,8 @@ test('Reddit and PimpBunny sources are canonical and never share a feed', () => 
     'https://www.reddit.com/r/one+two',
     'https://www.reddit.com/r/example/comments/1abc/title/',
     'https://www.reddit.com/user/example/saved',
+    'https://www.reddit.com/user/example/comments',
+    'https://www.reddit.com/user/example/submitted?sort=top&t=year',
     'https://pimpbunny.com/videos/example/'
   ]) {
     assert.equal(resolveFeedFromInput(input).sourceKind, 'feed', input)
