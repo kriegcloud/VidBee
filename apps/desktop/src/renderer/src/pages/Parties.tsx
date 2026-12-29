@@ -640,6 +640,7 @@ function PartyDetail({
   const [target, setTarget] = useState<Summary | undefined>(returning?.target)
   const [masonry, setMasonry] = useState(true)
   const tilePoint = useRef<GalleryPoint | undefined>(undefined)
+  const tileReturn = useRef<'loading' | 'extended' | undefined>(undefined)
   const libraryPoint = useRef<LibraryPoint | undefined>(undefined)
   const backToLibrary = useRef(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -682,6 +683,7 @@ function PartyDetail({
   // a file's ID within that session, even while a write is still pending.
   const selectViewer = useCallback((item?: Tile, focus?: ViewerFocus) => {
     advance.current = undefined
+    tileReturn.current = undefined
     step.current = focus
     activeSession.current += 1
     setViewer({ session: activeSession.current, item, originalId: item?.id })
@@ -894,18 +896,43 @@ function PartyDetail({
     if (!intent || viewer.session !== activeSession.current) {
       return
     }
-    step.current = undefined
     if (intent === 'gallery') {
       const trigger = tileTrigger.current
       const point = tilePoint.current
+      const pending = tileReturn.current
+      const moved = pending && document.activeElement !== galleryTitle.current
+      // An update can move the last picture to the next page. Read that page once
+      // before falling back to a neighbour. A newer focus choice takes priority.
+      if (point && view === 'library' && !moved && !media.error) {
+        const extend =
+          pending !== 'extended' && media.data?.next && !tiles?.some((tile) => tile.id === point.id)
+        if (media.loading || extend) {
+          if (!pending) {
+            // The viewer just unmounted. Give focus a stable home during the read.
+            galleryTitle.current?.focus({ preventScroll: true })
+            tileReturn.current = 'loading'
+          }
+          if (!media.loading && extend) {
+            tileReturn.current = 'extended'
+            media.more()
+          }
+          return
+        }
+      }
+      step.current = undefined
       tilePoint.current = undefined
-      if (point && galleryTitle.current && restoreGallery(galleryTitle.current, point, true)) {
+      tileReturn.current = undefined
+      if (
+        moved ||
+        (point && galleryTitle.current && restoreGallery(galleryTitle.current, point, true))
+      ) {
         return
       }
       const control = trigger?.isConnected ? trigger : galleryTitle.current
       control?.focus()
       return
     }
+    step.current = undefined
     const heading = stageHeading.current
     const panel = heading?.closest('.party-selected')
     const action = panel?.querySelector<HTMLButtonElement>(`[data-step="${intent}"]`)
@@ -931,7 +958,7 @@ function PartyDetail({
     ) {
       panel.scrollIntoView({ block: 'start' })
     }
-  }, [viewer.session])
+  }, [viewer.session, view, tiles, media.loading, media.error, media.data?.next, media.more])
 
   useEffect(() => {
     const pending = advance.current
@@ -1035,6 +1062,7 @@ function PartyDetail({
     setToMove([])
     setMoveResult(undefined)
     restore.current = undefined
+    tilePoint.current = undefined
     selectViewer(reviewItem, reviewItem ? 'question' : undefined)
     setSkipAutoSelect(false)
     setNotice(undefined)
@@ -2141,7 +2169,7 @@ export function Parties() {
   return (
     <div className={partyId ? 'party-page party-detail' : 'party-page'} ref={guardFocus}>
       <ProfileChecks />
-      {partyId && <DownloadDialog key={`download-${partyId}`} partyId={partyId} profilesOnly />}
+      {partyId && <DownloadDialog key={`downloads:${partyId}`} partyId={partyId} profilesOnly />}
       {partyId ? (
         <PartyDetail
           index={index}

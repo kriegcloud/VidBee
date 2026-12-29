@@ -41,7 +41,10 @@ export async function observe(mutation) {
           'checkInterval'
         ]) {
           // Named state bindings only; no hook indexes enter the expectation.
-          const token = `value={${field}}`
+          const token =
+            field === 'downloadDirectory'
+              ? 'value={linkedDirectory ?? downloadDirectory}'
+              : `value={${field}}`
           assert(text.includes(token), `Form state adapter needs updating: ${field}`)
           text = text.replaceAll(token, `data-probe="${field}" ${token}`)
         }
