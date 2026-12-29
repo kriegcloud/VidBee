@@ -12,6 +12,7 @@ import type { TFunction } from 'i18next'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MapLabel, MapQueueState } from '../../../../shared/PartyMapQueue.model'
+import { parsePartyProfile } from '../../../../shared/PartySourceUrls.model'
 import {
   profileMapBusy,
   profileMapQueue,
@@ -22,8 +23,25 @@ import { partySite } from '../../lib/party-site'
 import { usePartyQuery } from '../../pages/parties/PartyQueries'
 import { partyClient } from '../../runtime/PartyClient.entry'
 
+const profileName = (account: string) => {
+  const profile = parsePartyProfile(account)
+  if (profile) {
+    return `@${profile.account} · ${partySite(profile.site)}`
+  }
+  if (URL.canParse(account)) {
+    return new URL(account).hostname
+  }
+  return account
+}
+
 export const labelText = (t: TFunction, { account, site, category, labelKey }: MapLabel) =>
-  [account, site && partySite(site), labelKey ? t(labelKey) : category].filter(Boolean).join(' · ')
+  [
+    site ? account : profileName(account),
+    site && partySite(site),
+    labelKey ? t(labelKey) : category
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
 type MapError = MapQueueState['errors'][number]
 /** What a site can answer instead of a finished map. */
@@ -125,8 +143,7 @@ export function ProfileMapBatchStatus({ scope }: { scope: string }) {
     Boolean(named?.partyId)
   )
   const ownerName =
-    party.data?.name ??
-    (named?.url && !named.current ? named.url.replace(/^https?:\/\/|\/$/g, '') : undefined)
+    party.data?.name ?? (named?.url && !named.current ? profileName(named.url) : undefined)
   if (busy && state && scope !== 'directory' && !scope.startsWith('party:') && owner !== scope) {
     return (
       <p className="text-muted-foreground text-sm" role="status">
@@ -244,15 +261,21 @@ function Failures({ state }: { state: MapQueueState }) {
     (error) => error.stepId && (review === 'all' || selected.includes(error.stepId))
   )
   const rows = review ? targets : state.errors
+  const legacy = rows.length > 1 && rows.every((row) => row.code === 'previousFailure')
   return (
     <section className="space-y-2">
       <h3 className="font-medium">
         {t(review ? 'profileChecks.targets' : 'profileChecks.unresolved')} · {rows.length}
       </h3>
+      {legacy && <p className="text-muted-foreground">{t('profileMapBatch.previousFailure')}</p>}
       <ul className="max-h-64 divide-y overflow-auto">
         {rows.slice(0, limit).map((error) => {
           const id = error.stepId
-          const name = error.label && labelText(t, error.label)
+          const label = error.label
+          const category = label?.labelKey ? t(label.labelKey) : label?.category
+          const name =
+            label &&
+            (state.url && label.account === state.url && category ? category : labelText(t, label))
           return (
             <li className="flex items-start gap-2 break-words py-2" key={error.id}>
               {retryable && id && !review && (
@@ -271,8 +294,13 @@ function Failures({ state }: { state: MapQueueState }) {
                 />
               )}
               <div className="min-w-0">
-                {name && <strong>{name} · </strong>}
-                <ErrorText error={error} />
+                {name && (
+                  <strong>
+                    {name}
+                    {!legacy && ' · '}
+                  </strong>
+                )}
+                {!legacy && <ErrorText error={error} />}
               </div>
             </li>
           )

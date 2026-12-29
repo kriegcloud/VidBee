@@ -870,3 +870,79 @@ it('can report restored steps without fabricating an earlier timestamp or cause'
   expect(preview).toContain('Earlier check did not retain a reason.')
   expect(preview).not.toMatch(/1970|fixture|https:|network|sign-in/i)
 })
+
+it.each([true, false])(
+  'only offers a fresh check for an account still linked (live=%s)',
+  async (live) => {
+    vi.resetModules()
+    const { CheckLog } = await import('../../src/renderer/src/pages/parties/ProfileChecks')
+    const status = { autoDownload: false, queue: null, history: [evidence] }
+    const control = vi.fn(async () => ({ ...status, accepted: true }))
+    fixture.client = {
+      'Parties.MapQueue': async () => status,
+      'Parties.ControlMapQueue': control,
+      'Parties.Profiles': async () => ({
+        rows: live
+          ? [{ standing: 'live', accountId: evidence.accountId, account: 'current_handle' }]
+          : [],
+        next: null
+      })
+    }
+    const { host } = mount(createElement(CheckLog, { scope: null }))
+    await vi.waitFor(() => expect(host.querySelector('summary')).toBeTruthy())
+    host.querySelector('summary').click()
+    await pressed('profileChecks.fresh')
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain(
+        live ? 'profileChecks.newWarning' : 'profileMapBatch.reason_missing'
+      )
+    )
+    expect(control).not.toHaveBeenCalled()
+    const start = [...host.querySelectorAll('button')].find((b) =>
+      b.textContent.includes('profileChecks.confirmNew')
+    )
+    if (!live) {
+      expect(start).toBeUndefined()
+      return
+    }
+    expect(start.textContent).toContain('current_handle')
+    start.click()
+    await vi.waitFor(() =>
+      expect(control).toHaveBeenCalledExactlyOnceWith({
+        action: 'start',
+        partyId: evidence.partyId,
+        accountId: evidence.accountId
+      })
+    )
+  }
+)
+
+it('names a restored standalone profile once and keeps its two category labels', async () => {
+  const errors = ['stories', 'highlights'].map((category, id) =>
+    failure({ code: 'previousFailure', label: { ...label, account: url, category } }, id)
+  )
+  fixture.client = {
+    'Parties.MapQueue': async () => ({
+      autoDownload: false,
+      queue: {
+        runId: 'old',
+        partyId: null,
+        url,
+        phase: 'finished',
+        errorCount: 2,
+        errors,
+        processed: 1,
+        total: 1
+      }
+    })
+  }
+  const { host } = await open('directory')
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(2))
+  expect(host.textContent.match(/@fixture/g)).toHaveLength(1)
+  expect(host.textContent).not.toContain('https:')
+  expect(host.textContent.match(/profileMapBatch.previousFailure/g)).toHaveLength(1)
+  expect([...host.querySelectorAll('li')].map((row) => row.textContent)).toEqual([
+    'stories',
+    'highlights'
+  ])
+})
