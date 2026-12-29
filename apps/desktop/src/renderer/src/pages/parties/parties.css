@@ -416,6 +416,13 @@ div:has(> .party-page) {
   color: var(--party-meta);
   justify-self: end;
 }
+.party-entry-match {
+  display: block;
+  color: var(--party-dim);
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
 .party-entry strong,
 .party-tile-label strong {
   font-size: 0.875rem;
@@ -2678,4 +2685,214 @@ button.party-link-option {
   max-block-size: 16rem;
   margin-block-start: 0.5rem;
   border-radius: 0.375rem;
+}
+
+/* Let media use the whole pane. Keep secondary actions and filters available on demand. */
+.party-page.party-detail {
+  max-inline-size: none;
+  padding-block-start: 0;
+  padding-inline: clamp(0.75rem, 1.2vw, 1.5rem);
+}
+.party-detail .party-breadcrumb {
+  margin-block-end: 0;
+}
+.dark .party-detail {
+  --party-ground: #09090b;
+  --party-step: #141416;
+  --party-raised: #29292c;
+}
+.party-detail .party-heading .party-tools-toggle {
+  flex: 0 0 var(--party-hit);
+  padding-inline: 0;
+}
+.party-detail .party-portrait-camera {
+  opacity: 0;
+}
+.party-detail
+  .party-portrait-button:is(:hover, :focus-visible)
+  .party-portrait-camera {
+  opacity: 1;
+}
+.party-detail .party-heading {
+  background: transparent;
+  padding: 0.125rem 0;
+}
+.party-detail .party-heading h1 {
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+.party-detail .party-heading .party-cover {
+  block-size: 3.25rem;
+  inline-size: 3.25rem;
+  border-radius: 50%;
+}
+.party-heading .party-muted + .party-parts {
+  margin-inline-start: 0.5rem;
+}
+.party-heading .party-grow > .party-muted {
+  display: inline;
+}
+.party-detail .party-tools-toggle,
+.party-detail .party-filter-toggle {
+  display: inline-flex;
+}
+.party-detail .party-tools {
+  flex-basis: 100%;
+  align-items: center;
+  border-block-start: 1px solid var(--party-line);
+  padding-block-start: 0.625rem;
+}
+.party-detail .party-tools-toggle[aria-expanded="false"] + .party-tools,
+.party-toolbar:has(.party-filter-toggle[aria-expanded="false"]) .party-filters {
+  display: none;
+}
+.party-detail .party-tools .party-folder {
+  margin-inline-start: auto;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.party-detail .party-tools .party-folder[open] {
+  flex-basis: 100%;
+}
+.party-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
+  border-block-end: 1px solid var(--party-line);
+  margin-block: 0.375rem 0.875rem;
+}
+.party-controls .party-tabs {
+  margin: 0;
+  gap: 0 1.5rem;
+  border: 0;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+.party-tabs .party-accounts-trigger {
+  flex: 0 1 auto;
+}
+.party-tabs .party-count {
+  margin-inline-start: 0.25rem;
+  padding: 0.125rem 0.375rem;
+}
+.party-tab-count::after {
+  content: attr(data-count);
+  margin-inline-start: 0.375rem;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
+}
+.party-detail .party-tabs button[aria-current] {
+  border-color: var(--party-good);
+}
+.party-tabs button[aria-current] .party-tab-count {
+  color: var(--party-good);
+}
+.party-detail .party-toolbar {
+  justify-content: flex-end;
+  flex: 1 1 28rem;
+  min-inline-size: 0;
+  gap: 0.5rem;
+  padding-block: 0.375rem;
+}
+.party-detail .party-library-search {
+  max-inline-size: 19rem;
+  flex-basis: 11rem;
+}
+.party-toolbar:has(.party-filter-toggle[aria-expanded="true"]),
+.party-toolbar:has(.party-segments) {
+  flex-basis: 100%;
+  justify-content: start;
+}
+.party-toolbar:has(.party-filter-toggle) .party-filters {
+  order: 2;
+  flex-basis: 100%;
+  padding-block: 0.25rem;
+}
+.party-layout {
+  display: inline-flex;
+  border: 1px solid var(--party-line);
+  border-radius: 0.5rem;
+  color: var(--party-dim);
+  padding: 2px;
+  gap: 2px;
+}
+.party-layout button {
+  display: grid;
+  place-items: center;
+  border-radius: 0.3125rem;
+  width: calc(var(--party-hit) - 6px);
+  height: calc(var(--party-hit) - 6px);
+}
+.party-layout button:hover,
+.party-layout button[aria-pressed="true"] {
+  color: var(--party-ink);
+  background: var(--party-raised);
+}
+.party-detail .party-view-content {
+  margin-block-start: 0;
+}
+.party-gallery.party-masonry[data-packed] {
+  grid-auto-rows: 4px;
+  row-gap: 0;
+}
+.party-masonry .party-tile {
+  gap: 0.375rem;
+}
+.party-masonry .party-tile-media:has(img[src]) {
+  aspect-ratio: auto;
+}
+.party-masonry .party-tile-media img {
+  position: static;
+  inline-size: 100%;
+  block-size: auto;
+  max-block-size: 42rem;
+  object-fit: contain;
+}
+.party-masonry .party-tile-poster:has(img[src]) {
+  position: static;
+  inline-size: 100%;
+}
+.party-detail .party-tile-label strong {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.party-viewer-source {
+  margin-block: 0.25rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  .party-gallery:not(:has(:checked))
+    li:not(:hover, :focus-within)
+    .party-file-select:enabled {
+    opacity: 0;
+  }
+}
+@container parties (max-width: 60rem) {
+  .party-detail .party-toolbar {
+    justify-content: flex-start;
+  }
+  .party-detail .party-library-search {
+    max-inline-size: none;
+  }
+  .party-controls .party-tabs {
+    gap: 0 1rem;
+  }
+}
+@container parties (max-width: 34rem) {
+  .party-controls .party-tabs {
+    inline-size: 100%;
+    gap: 0 0.75rem;
+    justify-content: flex-start;
+  }
+  .party-controls .party-tabs button {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  .party-detail .party-library-search {
+    flex-basis: 100%;
+  }
+  .party-detail .party-layout {
+    margin-inline-start: auto;
+  }
 }

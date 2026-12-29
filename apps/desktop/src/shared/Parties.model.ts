@@ -307,6 +307,7 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
  */
 export const Summary = S.Struct({
   ...PartyLabel.fields,
+  matchedAccounts: S.optionalKey(S.Array(S.Struct({ site: Locator, account: Locator })).check(S.isMaxLength(4))),
   accounts: Count,
   items: Count.annotate({ description: "Files in the party library, without hidden and withheld files." }),
   waiting: Count.annotate({

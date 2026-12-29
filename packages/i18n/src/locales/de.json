@@ -2909,6 +2909,11 @@
     "libraryChanged": "Die Bibliothek hat sich zwischenzeitlich geändert. Versuchen Sie es erneut, um die aktuellen Bilder zu laden.",
     "libraryChangedEdit": "Die Bibliothek hat sich zwischenzeitlich geändert. Versuchen Sie es erneut, um die aktuellen Bilder zu laden. Ihre Änderungen bleiben dabei erhalten."
   },
+  "partyGallery": {
+    "layout": "Galerieansicht",
+    "grid": "Gleichmäßiges Raster",
+    "masonry": "Mauerwerk"
+  },
   "parties": {
     "moveAccount": "Kontodateien verschieben…",
     "moveSelected": "Verschieben ({{count}})",

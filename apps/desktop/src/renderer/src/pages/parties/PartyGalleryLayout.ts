@@ -1,0 +1,175 @@
+import * as MutableHashSet from 'effect/MutableHashSet'
+import * as Schema from 'effect/Schema'
+import type { KeyboardEvent } from 'react'
+import { GalleryMove, tileAfterMove } from '../../lib/VideoGallery.model'
+
+/** The item is stable even when the next update inserts files before it. */
+export interface GalleryPoint {
+  id: string
+  offset: number
+  index: number
+}
+
+function scrollPane(element: Element) {
+  return element.closest('.party-page')?.parentElement
+}
+
+export function rememberGallery(element: Element, chosen?: HTMLElement): GalleryPoint | undefined {
+  const pane = scrollPane(element)
+  const list = element.closest('.party-page')?.querySelector('.party-view-content .party-gallery')
+  if (!(pane && list)) {
+    return
+  }
+  const bounds = pane.getBoundingClientRect()
+  const tiles = Array.from(list.querySelectorAll<HTMLElement>('.party-tile'))
+  const tile =
+    chosen ??
+    tiles.find((button) => {
+      const rect = button.getBoundingClientRect()
+      return rect.bottom > bounds.top && rect.top < bounds.bottom
+    })
+  if (!tile?.dataset.item) {
+    return
+  }
+  return {
+    id: tile.dataset.item,
+    offset: tile.getBoundingClientRect().top - bounds.top,
+    index: tiles.indexOf(tile)
+  }
+}
+
+export function restoreGallery(element: Element, point: GalleryPoint, focus: boolean) {
+  const pane = scrollPane(element)
+  const list = element.closest('.party-page')?.querySelector('.party-view-content .party-gallery')
+  if (!(pane && list) || list.closest('[inert]')) {
+    return false
+  }
+  const tiles = Array.from(list.querySelectorAll<HTMLElement>('.party-tile'))
+  const tile =
+    tiles.find((button) => button.dataset.item === point.id) ??
+    tiles[Math.min(point.index, tiles.length - 1)]
+  if (!tile) {
+    return false
+  }
+  const top = tile.getBoundingClientRect().top - pane.getBoundingClientRect().top
+  pane.scrollTop += top - point.offset
+  if (focus) {
+    tile.focus({ preventScroll: true })
+    const box = tile.getBoundingClientRect()
+    const bounds = pane.getBoundingClientRect()
+    if (box.bottom <= bounds.top || box.top >= bounds.bottom) {
+      tile.scrollIntoView({ block: 'nearest' })
+    }
+  }
+  return true
+}
+
+// A normal grid keeps tab order, selection and the original list semantics. Each item
+// spans enough 4px tracks for its actual picture and caption, plus a 12px gutter.
+// Measure the content, never the grid area, so changing the span cannot resize the item.
+export function packGallery(list: HTMLUListElement) {
+  const children = Array.from(list.querySelectorAll<HTMLElement>(':scope > li'))
+  if (!children.length) {
+    return
+  }
+  const place = (changes: ReadonlyArray<{ child: HTMLElement; height: number }>) => {
+    const active = document.activeElement
+    const focused =
+      active instanceof HTMLElement && active.matches('.party-tile') && list.contains(active)
+        ? active
+        : undefined
+    const pane = scrollPane(list)
+    const anchor =
+      pane && list.getBoundingClientRect().top < pane.getBoundingClientRect().top
+        ? rememberGallery(list, focused)
+        : undefined
+    for (const { child, height } of changes) {
+      if (height > 0) {
+        child.style.gridRowEnd = `span ${Math.ceil((height + 12) / 4)}`
+      }
+    }
+    if (changes.some(({ height }) => height > 0)) {
+      list.dataset.packed = 'true'
+    }
+    if (anchor) {
+      restoreGallery(list, anchor, false)
+    }
+  }
+  place(children.map((child) => ({ child, height: child.getBoundingClientRect().height })))
+  // Writing a grid span in the observer can resize another observed frame
+  // during the same delivery. Batch only changed spans at the next paint.
+  const waiting = MutableHashSet.empty<HTMLElement>()
+  let frame = 0
+  const observer = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      if (!(entry.target instanceof HTMLElement)) {
+        continue
+      }
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
+      if (entry.target.style.gridRowEnd !== `span ${Math.ceil((height + 12) / 4)}`) {
+        MutableHashSet.add(waiting, entry.target)
+      }
+    }
+    if (!frame && MutableHashSet.size(waiting)) {
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        place(
+          Array.from(waiting, (child) => ({ child, height: child.getBoundingClientRect().height }))
+        )
+        MutableHashSet.clear(waiting)
+      })
+    }
+  })
+  for (const child of children) {
+    observer.observe(child)
+  }
+  return () => {
+    observer.disconnect()
+    cancelAnimationFrame(frame)
+    delete list.dataset.packed
+    for (const child of children) {
+      child.style.removeProperty('grid-row-end')
+    }
+  }
+}
+
+// Derive geometry only on a navigation key. The shared video gallery already
+// knows how to find a neighbour across columns of unequal height.
+export function moveInGallery(event: KeyboardEvent<HTMLUListElement>) {
+  if (
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.defaultPrevented ||
+    !(event.target instanceof HTMLButtonElement) ||
+    !Schema.is(GalleryMove)(event.key)
+  ) {
+    return
+  }
+  const list = event.currentTarget
+  const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>('.party-tile'))
+  const from = buttons.indexOf(event.target)
+  if (from < 0) {
+    return
+  }
+  const boxes = buttons.map((button) => button.getBoundingClientRect())
+  const lefts = boxes
+    .map((box) => box.left)
+    .filter((left, index, all) => all.indexOf(left) === index)
+    .sort((a, b) => a - b)
+  const columns = lefts.map((): number[] => [])
+  const tiles = boxes.map(({ left, top, width, height }, index) => {
+    const column = lefts.indexOf(left)
+    columns[column]?.push(index)
+    return { column, top, left, width, height, path: buttons[index]?.dataset.item ?? '' }
+  })
+  const next = tileAfterMove({
+    from,
+    layout: { columns, tiles, height: list.clientHeight },
+    move: event.key,
+    page: scrollPane(list)?.clientHeight ?? window.innerHeight
+  })
+  event.preventDefault()
+  buttons[next]?.focus()
+}

@@ -255,7 +255,7 @@ async function renameJourney(u, file) {
 }
 
 async function link(u, { saved, paste }, { parties: p, partyAccounts: a } = l) {
-  await u.click(p.accounts, { scope: '.party-heading', prefix: true })
+  await u.click(p.accounts, { scope: tabs, prefix: true })
   await u.click(a.addLinks, { scope: dialog, selector: 'nav button' })
   await u.first('textarea', dialog)
   if (saved) await u.click(saved, { scope: dialog, selector: 'input[type="checkbox"]' })
@@ -291,7 +291,7 @@ async function websitesJourney(u, owned, profile) {
     db.prepare('SELECT url, label FROM party_website ORDER BY rowid').all().map((row) => ({ ...row })))
   const links = '.party-heading .party-websites'
   const boxed = () => u.view(`document.querySelector('${dialog} textarea')?.value`)
-  await u.click(p.accounts, { scope: '.party-heading', prefix: true })
+  await u.click(p.accounts, { scope: tabs, prefix: true })
   await u.click(a.addLinks, { scope: dialog, selector: 'nav button' })
   await u.field(`${dialog} textarea`, [
     profile, 'imdb.com/name/nm0000000/?ref_=demo', `${portfolio}?utm_source=demo`,
@@ -969,6 +969,7 @@ async function negativeJourney(u, observer, owned) {
   await headingCounts(u, 1)
   await refresh(u)
   await galleryNames(u, [names.a])
+  await u.expand('.party-tools-toggle')
   await u.click(l.partyHealth.title, { scope: '.party-tools' })
   await u.expectText(`${dialog} .party-gaps`, l.partyHealth.account)
   assert.equal(await u.count(null, '.party-gaps'), 1, 'Repeated notice for an unfinished account')
@@ -1222,15 +1223,15 @@ async function localizedJourney(u, observer, owned) {
   await link(u, { paste: accounts.instagram }, locale)
   await u.expectText('.party-heading', fill(copy.accountCount_other, { count: 2 }))
   await localizedSocial(u, observer, locale.partySocial, tabTo, focused, checkLayout)
-  // Widening replaces each disclosure with its controls. Narrowing must preserve
-  // the focused control, including when it is the return target for a dialog.
+  // The library keeps filters behind the same control at both widths. The directory
+  // still reveals tools inline on a wide pane. Both need a stable keyboard target.
   const resize = (width, height = 960) => u.cdp.resize(width, height)
   const filter = '.party-filters select'
   await tabTo('.party-filter-toggle')
   await resize(1600)
-  await until('wide library has no filter disclosure', () =>
-    u.view("document.querySelector('.party-filter-toggle').offsetWidth === 0"))
-  await until('widening moves focus from Filters to the account filter', () => focused(filter))
+  await until('wide library keeps focus on Filters', () => focused('.party-filter-toggle'))
+  await u.expand('.party-filter-toggle')
+  await tabTo(filter)
   await resize(680)
   await u.first('.party-filter-toggle')
   await until('filter stays focused when the library narrows', () => focused(filter))

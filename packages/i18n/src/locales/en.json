@@ -2909,6 +2909,11 @@
     "libraryChanged": "The library changed while this was open. Try again to load the current images.",
     "libraryChangedEdit": "The library changed while this was open. Try again to load the current images. Your edits stay here."
   },
+  "partyGallery": {
+    "layout": "Gallery layout",
+    "grid": "Uniform grid",
+    "masonry": "Masonry"
+  },
   "parties": {
     "moveAccount": "Move account files…",
     "moveSelected": "Move ({{count}})",

@@ -556,9 +556,11 @@ it.live(
         expect(fixture.navigate).toHaveBeenCalledWith({
           to: '/parties/$partyId',
           params: { partyId: guest.id },
-          search: { link: fixture.link }
+          search: { link: fixture.link },
+          state: expect.any(Function)
         })
       )
+      expect(fixture.navigate.mock.calls[0][0].state({})).toEqual({ partyDirectory: 'entry' })
       expect(client['Parties.Create']).toHaveBeenCalledWith({
         name: 'Rei',
         kind: 'person',

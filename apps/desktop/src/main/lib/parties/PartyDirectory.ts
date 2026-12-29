@@ -47,6 +47,18 @@ const summaryColumns = `p.id,p.name,p.kind,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND g.verdict='appears') confirmed,
   (SELECT o.path FROM reference r JOIN occurrence o ON r.item_id=o.item_id AND o.available=1
     WHERE r.party_id=p.id AND r.cover=1 ORDER BY o.saved DESC LIMIT 1) cover`;
+// Search both sides of a joined account. Keep the site beside each matching handle,
+// with an exact match ahead of longer handles. Never fetch the party's entire account list.
+const FindRow = S.Struct({
+  ...M.Summary.fields,
+  matchedAccounts: S.fromJsonString(M.Summary.fields.matchedAccounts),
+});
+const matches = `CASE WHEN ?='' THEN '[]' ELSE (
+  SELECT json_group_array(json_object('site',site,'account',handle)) FROM (
+    SELECT DISTINCT a.site,a.handle FROM claim c CROSS JOIN account a ON ${joinedAccount}
+    WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0
+    ORDER BY (lower(a.handle)=?) DESC,a.site,a.handle LIMIT 4
+  )) END matchedAccounts`;
 const partyQuery = `SELECT ${summaryColumns},
   (SELECT count(*) FROM mapped_page WHERE party_id=p.id AND account_id='') mapped,
   (SELECT count(*) FROM observation s JOIN claim c ON c.account_id=s.account_id
@@ -187,11 +199,12 @@ export const makeDirectory = ({
     db.read(
       Effect.gen(function* () {
         const search = searchText(input.search);
-        const from = `FROM party p WHERE (instr(lower(p.name),?)>0 OR EXISTS(
+        const handle = Str.replace(/^@/, "")(search);
+        const from = `FROM party p WHERE (instr(lower(p.name),?)>0 OR (?<>'' AND EXISTS(
       SELECT 1 FROM claim c CROSS JOIN account a ON ${joinedAccount}
-        WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0)) AND (? IS NULL OR p.kind=?)`;
+        WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0))) AND (? IS NULL OR p.kind=?)`;
         const kind = input.kind ?? null;
-        const filter = [search, search, kind, kind];
+        const filter = [search, handle, handle, kind, kind];
         const total = yield* db.number(`SELECT count(*) n ${from}`, ...filter);
         const meta = yield* pageMeta(db);
         return yield* session.page(
@@ -202,8 +215,11 @@ export const makeDirectory = ({
           total,
           (after, limit) =>
             db.rows(
-              M.Summary,
-              `SELECT ${summaryColumns} ${from} AND (p.name COLLATE NOCASE,p.id)>(?,?) ORDER BY p.name COLLATE NOCASE,p.id LIMIT ?`,
+              FindRow,
+              `SELECT ${summaryColumns},${matches} ${from} AND (p.name COLLATE NOCASE,p.id)>(?,?) ORDER BY p.name COLLATE NOCASE,p.id LIMIT ?`,
+              handle,
+              handle,
+              handle,
               ...filter,
               after?.rank ?? "",
               after?.id ?? "",

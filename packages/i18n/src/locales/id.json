@@ -2909,6 +2909,11 @@
     "libraryChanged": "Pustaka berubah saat tampilan ini terbuka. Coba lagi untuk memuat gambar terkini.",
     "libraryChangedEdit": "Pustaka berubah saat tampilan ini terbuka. Coba lagi untuk memuat gambar terkini. Perubahan Anda tetap ada di sini."
   },
+  "partyGallery": {
+    "layout": "Tata letak galeri",
+    "grid": "Kisi seragam",
+    "masonry": "Kolom bertingkat"
+  },
   "parties": {
     "moveAccount": "Pindahkan berkas akun…",
     "moveSelected": "Pindahkan ({{count}})",

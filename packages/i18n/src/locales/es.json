@@ -2964,6 +2964,11 @@
     "libraryChanged": "La biblioteca cambió mientras esto estaba abierto. Vuelve a intentarlo para cargar las imágenes actuales.",
     "libraryChangedEdit": "La biblioteca cambió mientras esto estaba abierto. Vuelve a intentarlo para cargar las imágenes actuales. Tus cambios se conservan."
   },
+  "partyGallery": {
+    "layout": "Diseño de la galería",
+    "grid": "Cuadrícula uniforme",
+    "masonry": "Mosaico en columnas"
+  },
   "parties": {
     "moveAccount": "Mover archivos de la cuenta…",
     "moveSelected": "Mover ({{count}})",
