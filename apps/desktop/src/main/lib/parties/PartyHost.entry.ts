@@ -28,11 +28,13 @@ import { completionState, isCurrentCompletion, scanLibrary } from "./PartyScan.j
 import { makePartyServices } from "./PartyServices.js";
 import { isAgent } from "./PartySession.js";
 import { fail, failUnexpected, failureDetail, logFailure, TextId } from "./PartyStore.js";
+import { decidePartyUpdate, planPartyUpdate, recordPartyUpdate } from "./PartyUpdateFiles.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type * as ManagedRuntime from "effect/ManagedRuntime";
 import type { DesktopChange } from "../../../shared/DesktopEvents.model.js";
 import type {
   AddLinksResult,
+  DownloadScope,
   LinkResult,
   PartyFailure,
   Portrait,
@@ -63,6 +65,7 @@ import type { PartyFiles } from "./PartyMedia.js";
 import type { StorageOwner } from "./PartyRecovery.js";
 import type { PartyQueue } from "./PartyScan.js";
 import type { PartyServices } from "./PartyServices.js";
+import type { PartyUpdateRef, StagedFile, UpdateRecord } from "./PartyUpdateFiles.js";
 
 /** The operations take their folder from PartyChosenPath. Without one they open the dialog themselves. */
 interface FolderPort {
@@ -540,7 +543,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   ) => (batches === undefined ? fail("unavailable") : read((app) => run(app, batches)));
   // A preview can wait for a drive that no longer answers. Closing must not wait with it, because it needs every permit
   // of the gate. A second preview waits before the gate, so that waiting ones cannot use up its permits.
-  const previewDownloads = (input: Request<"PreviewDownloads">, clientId: number) =>
+  const previewDownloads = (input: DownloadScope, clientId: number) =>
     withDownloads((app, manager) => manager.preview(app, input, clientId)).pipe(
       previews.withPermit,
       Effect.raceFirst(Effect.andThen(Deferred.await(closing), fail("cancelled")))
@@ -1154,6 +1157,13 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     downloadBatches: (input: Request<"DownloadBatches">) => withDownloads((app, manager) => manager.list(app, input)),
     controlDownloads: (input: Request<"ControlDownloads">) =>
       withDownloads((app, manager) => manager.control(app, input)),
+    /** The verified files and the open posts of one party update, also after a restart. */
+    partyUpdateFiles: (updateId: string) => withDownloads((app, manager) => manager.updateFiles(app, updateId)),
+    /** What the staging of a party update asks and reports. Nothing else may call these. */
+    planPartyUpdate: (ref: PartyUpdateRef) => read((app) => planPartyUpdate(app, ref)),
+    decidePartyUpdate: (ref: PartyUpdateRef, staged: ReadonlyArray<StagedFile>) =>
+      read((app) => decidePartyUpdate(app, ref, staged)),
+    recordPartyUpdate: (taskId: string, result: UpdateRecord) => read((app) => recordPartyUpdate(app, taskId, result)),
     health: (input: Request<"Health">) =>
       read((app) => Effect.flatMap(healthScan(app).status, (scan) => readHealth(app, input, scan))),
     faces: (input: FaceCommand) =>

@@ -36,6 +36,7 @@ import type { Candidate, Outcome, Target } from '../parties/PartyDownloadPort'
 import { withLost } from '../parties/PartyEvidence'
 import type { PartyServices } from '../parties/PartyServices'
 import { failureDetail } from '../parties/PartyStore'
+import type { PartyUpdateRef } from '../parties/PartyUpdateFiles'
 import { peekDesktopTaskQueueRef } from '../queue-ref'
 import { retryOptions } from '../retry-options'
 import { isDesktopTaskQueueReady } from '../task-queue-host'
@@ -50,6 +51,7 @@ import {
   routePartyTask,
   routes
 } from './PartyDestinations.driver'
+import { canStage, partyUpdateOption } from './PartyUpdateStaging.driver'
 
 type Request = Parameters<TaskQueueAPI['add']>[0]
 type Settings = ReturnType<typeof settingsManager.getAll>
@@ -376,6 +378,11 @@ function queued(queue: TaskQueueAPI) {
   queues.set(queue, { index, recovered })
   return index
 }
+/** The party update that a task belongs to. */
+const updateOf = ({ options }: TaskInput) =>
+  S.is(S.Struct({ updateId: S.String }))(options?.partyUpdate)
+    ? options.partyUpdate.updateId
+    : undefined
 function duplicate(queue: TaskQueueAPI, input: TaskInput, row: Candidate, id: string) {
   for (const other of lookup(queued(queue), identity(input)) ?? []) {
     if (id === other) {
@@ -388,7 +395,10 @@ function duplicate(queue: TaskQueueAPI, input: TaskInput, row: Candidate, id: st
     if (
       task.status !== 'completed' ||
       row.kind === 'new' ||
-      (row.receipt && task.input.options?.recoveryOf === row.receipt)
+      (row.receipt &&
+        task.input.options?.recoveryOf === row.receipt &&
+        // A later update may look for the files that an earlier one could not bring back.
+        (row.partyUpdateId === undefined || updateOf(task.input) === row.partyUpdateId))
     ) {
       return true
     }
@@ -654,6 +664,10 @@ export function makePartyDownloads(root: string): DownloadSource {
       return
     }
     const { path, followed } = first
+    // An update never writes beside its stage, so it leaves out what it cannot redirect.
+    if (row.partyUpdateId !== undefined && !requests.every(({ input }) => canStage(input))) {
+      return
+    }
     const seen = H.empty<string>()
     const resolved = routed
       .flatMap((next) => next?.request ?? [])
@@ -752,6 +766,22 @@ export function makePartyDownloads(root: string): DownloadSource {
     if ((current.value.free ?? 0) < Math.max(row.bytes ?? 0, 1)) {
       return 'space' as const
     }
+    const { partyUpdateId } = row
+    const update: PartyUpdateRef | undefined =
+      partyUpdateId === undefined
+        ? undefined
+        : {
+            version: 1,
+            updateId: partyUpdateId,
+            partyId: row.partyId,
+            accountId: row.accountId,
+            mappedId: row.mappedId,
+            receipt: row.receipt,
+            path: next.path,
+            volume: current.value.volume
+          }
+    const staged = (options: TaskInput['options']): TaskInput['options'] =>
+      update === undefined ? options : { ...options, partyUpdate: partyUpdateOption(id, update) }
     const handOff = async (): Promise<Outcome> => {
       const group = next.requests[0].groupKey
       if (
@@ -777,14 +807,19 @@ export function makePartyDownloads(root: string): DownloadSource {
           return 'unavailable'
         }
         if (again && (existing.status === 'failed' || existing.status === 'cancelled')) {
-          await queue.retryManual(id, retryOptions(existing))
+          await queue.retryManual(id, staged(retryOptions(existing)))
         }
         return status(id)
       }
       if (duplicate(queue, request.input, row, id)) {
         return 'skipped'
       }
-      const added = await queue.add({ ...request, id })
+      const { input } = request
+      const added = await queue.add({
+        ...request,
+        id,
+        input: update === undefined ? input : { ...input, options: staged(input.options) }
+      })
       return added.id === id ? 'queued' : 'skipped'
     }
     return yield* Effect.promise(() =>

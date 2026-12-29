@@ -6469,7 +6469,7 @@
           },
           "required": ["partyIds", "accountIds", "listings", "policy", "media"],
           "additionalProperties": false,
-          "title": "DownloadScope",
+          "title": "ManualDownloadScope",
           "description": "Intersect owner, account and listing selections. Empty lists allow all values.",
           "$defs": {
             "vidbee/shared/Parties.model/Id": {
@@ -6497,7 +6497,7 @@
               "title": "DownloadMedia",
               "description": "Select whole posts whose known media matches this filter."
             },
-            "vidbee/shared/Parties.model/DownloadScope": {
+            "vidbee/shared/Parties.model/ManualDownloadScope": {
               "type": "object",
               "properties": {
                 "partyIds": {
@@ -6539,7 +6539,7 @@
                 "media"
               ],
               "additionalProperties": false,
-              "title": "DownloadScope",
+              "title": "ManualDownloadScope",
               "description": "Intersect owner, account and listing selections. Empty lists allow all values."
             }
           }

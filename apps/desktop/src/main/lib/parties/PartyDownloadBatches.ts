@@ -11,6 +11,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as M from "../../../shared/Parties.model.js";
 import { candidates, currentCandidate } from "./PartyDownloadCandidates.js";
 import { fail, key, logFailure, TextId } from "./PartyStore.js";
+import { partyUpdateFiles } from "./PartyUpdateFiles.js";
 import type { FailureStreak } from "@vidbee/downloader-core/DownloadFailure.model";
 import type { Candidate, DownloadPort, Outcome } from "./PartyDownloadPort.js";
 import type { PartyServices } from "./PartyServices.js";
@@ -41,6 +42,7 @@ const Item = S.Struct({
     S.Struct({
       also: Part.pipe(S.Array, S.optionalKey),
       member: S.optionalKey(S.String),
+      partyUpdateId: S.optionalKey(S.String),
       key: S.String,
       partyId: S.String,
       accountId: S.String,
@@ -176,7 +178,10 @@ const stage = Effect.fnUntraced(function* (
     S.Struct({ completed: S.String }),
     "SELECT json_group_array(task) completed FROM download_item WHERE state='completed'"
   );
-  const rows = yield* candidates(app, scope);
+  const { partyUpdateId } = scope;
+  const found = yield* candidates(app, scope);
+  const rows: ReadonlyArray<Candidate> =
+    partyUpdateId === undefined ? found : A.map(found, (row) => ({ ...row, partyUpdateId }));
   // This waits for files, so it must stay outside the transaction and the admissions permit. Other library work
   // would fail meanwhile, and running batches would stand still.
   const items = yield* Effect.forEach(rows, prepare, { concurrency: 1 }).pipe(Effect.map(A.flatten));
@@ -492,6 +497,7 @@ export const makeDownloadBatches = (port: DownloadSource) => {
     start,
     list: (app: PartyServices, input: M.Request<"DownloadBatches">) => admissions.withPermit(list(app, input, port)),
     control,
+    updateFiles: (app: PartyServices, partyUpdateId: string) => partyUpdateFiles(app, partyUpdateId, port.status),
     step,
     interrupt,
     clear,

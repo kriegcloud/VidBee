@@ -1,0 +1,227 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from '@effect/vitest'
+import * as Effect from 'effect/Effect'
+import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import {
+  decidePartyUpdate,
+  partyUpdateFiles,
+  planPartyUpdate,
+  recordPartyUpdate
+} from '../../src/main/lib/parties/PartyUpdateFiles.js'
+
+const sha = (letter) => letter.repeat(64)
+const ref = {
+  ...{ version: 1, updateId: 'u', partyId: 'p', accountId: 'a', mappedId: 'm' },
+  ...{ receipt: 'old', path: '/media', volume: '1' }
+}
+const fixture = Effect.fnUntraced(function* (expected = 3) {
+  const root = mkdtempSync(join(tmpdir(), 'party-update-files-'))
+  const storage = makePartyStorage(root)
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      storage.close()
+      rmSync(root, { recursive: true, force: true })
+    })
+  )
+  const db = yield* storage.open
+  yield* db.exec("INSERT INTO party VALUES('p','Rei','person','first')")
+  yield* db.exec(
+    "INSERT INTO account(id,site,handle,url) VALUES('a','x','rei','https://x.com/rei')"
+  )
+  yield* db.exec("INSERT INTO claim VALUES('a','p')")
+  yield* db.exec(
+    `INSERT INTO mapped_post(id,observed_id,listing,post,url,expected) VALUES('m','a','posts','1','url',${expected})`
+  )
+  const app = makePartyServices({ db, storage, files: {}, liveTask: () => false })
+  /** One saved file: its digest, member ID, whether it is still there, and the task that saved it. */
+  const file = Effect.fnUntraced(function* (
+    letter,
+    member,
+    here,
+    task = 'old',
+    state = 'supported'
+  ) {
+    yield* db.exec(`INSERT INTO content(id,kind,sha) VALUES('${letter}','image','${sha(letter)}')`)
+    yield* db.exec(
+      `INSERT INTO occurrence(id,item_id,path,stamp,saved,available)
+      VALUES('${letter}','${letter}','/media/${letter}.jpg','1:1:${letter.charCodeAt(0)}:1:1:1',5,${here ? 1 : 0})`
+    )
+    yield* db.exec(
+      `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      VALUES('${letter}','${letter}','a','a','posts','1','${member}','${task}','test','${state}')`
+    )
+  })
+  yield* db.advance()
+  const decide = (files, target = ref) =>
+    Effect.map(decidePartyUpdate(app, target, files), ({ decisions, missing }) => ({
+      answers: decisions.map((decision) => decision.outcome ?? decision.reason),
+      missing
+    }))
+  return { app, db, file, decide }
+})
+
+it.effect(
+  'recognizes a lost file by its key or bytes, whatever its position is',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture()
+    yield* file('a', '1', true)
+    yield* file('b', '2', false)
+    yield* file('c', '3', false)
+    yield* db.advance()
+    expect(yield* planPartyUpdate(app, ref)).toEqual({ wanted: ['2', '3'] })
+    expect(
+      yield* decide([
+        { sha: sha('c') },
+        { sha: sha('9'), member: '2' },
+        { sha: sha('8'), member: '1' }
+      ])
+    ).toEqual({ answers: ['restored', 'restored', 'present'], missing: [] })
+    // Two files with one key: neither is proven.
+    expect(
+      yield* decide([
+        { sha: sha('9'), member: '2' },
+        { sha: sha('8'), member: '2' },
+        { sha: sha('c') },
+        { sha: sha('c') }
+      ])
+    ).toEqual({
+      answers: ['unproven', 'unproven', 'restored', 'repeated'],
+      missing: [{ member: '2' }]
+    })
+    expect(yield* decide([{ sha: sha('b'), member: '2', post: 'other' }])).toEqual({
+      answers: ['unrelated'],
+      missing: [{ member: '2' }, { member: '3' }]
+    })
+  })
+)
+
+it.effect(
+  'accepts a file without a key only as the last one of a complete post',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture()
+    yield* file('a', '', true)
+    yield* file('b', '', false)
+    yield* file('c', '', true)
+    yield* db.advance()
+    expect(yield* planPartyUpdate(app, ref)).toEqual({ wanted: [] })
+    const [a, c, other] = [{ sha: sha('a') }, { sha: sha('c') }, { sha: sha('9') }]
+    expect((yield* decide([other, c, a])).answers).toEqual(['restored', 'present', 'present'])
+    expect((yield* decide([other, a])).answers).toEqual(['unproven', 'present'])
+    expect((yield* decide([other, { sha: sha('8') }, a])).answers).toEqual([
+      'unproven',
+      'unproven',
+      'present'
+    ])
+  })
+)
+
+it.effect(
+  'respects hidden, forgotten, dismissed, withdrawn, changed and offline files',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture(9)
+    yield* file('a', '1', false)
+    yield* file('b', '2', true)
+    yield* file('c', '3', true)
+    yield* file('d', '4', false, 'old', 'dismissed')
+    yield* file('e', '5', false)
+    yield* db.exec("INSERT INTO exclusion VALUES('p','a')")
+    yield* db.exec("INSERT INTO health_probe VALUES('b','changed'),('c','unavailable')")
+    yield* db.exec("INSERT INTO mapped_member VALUES('m','6',0)")
+    yield* db.exec(`INSERT INTO ignored VALUES('${sha('f')}')`)
+    yield* db.exec(`INSERT INTO forgotten_file VALUES('old','${sha('f')}',1)`)
+    yield* db.advance()
+    const files = ['1', '2', '3', '4', '6'].map((member) => ({ sha: sha(`${member}`), member }))
+    expect((yield* decide(files)).answers).toEqual([
+      'excluded',
+      'changed',
+      'offline',
+      'dismissed',
+      'withdrawn'
+    ])
+    // A new key can be the forgotten file with other bytes, until that one has come as it was.
+    const fresh = { sha: sha('7'), member: '7' }
+    expect((yield* decide([fresh])).answers).toEqual(['unproven'])
+    expect((yield* decide([fresh, { sha: sha('f') }])).answers).toEqual(['new', 'forgotten'])
+
+    yield* db.exec("INSERT INTO exclusion VALUES('p','e')")
+    yield* db.advance()
+    expect(yield* planPartyUpdate(app, ref)).toEqual({ reason: 'excluded' })
+    yield* db.exec('DELETE FROM claim')
+    yield* db.advance()
+    expect((yield* Effect.flip(planPartyUpdate(app, ref))).code).toBe('missing')
+  })
+)
+
+it.effect(
+  'plans no transfer for a post whose open files are all forgotten',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture(2)
+    const partial = { ...ref, receipt: null }
+    expect(yield* planPartyUpdate(app, partial)).toEqual({ wanted: [] })
+    expect((yield* decide([{ sha: sha('1') }, { sha: sha('2') }], partial)).answers).toEqual([
+      'new',
+      'new'
+    ])
+    yield* file('a', '1', true)
+    yield* db.exec("INSERT INTO mapped_member VALUES('m','1',1),('m','2',1)")
+    yield* db.advance()
+    expect(yield* planPartyUpdate(app, partial)).toEqual({ wanted: ['2'] })
+    yield* db.exec(`INSERT INTO ignored VALUES('${sha('f')}')`)
+    yield* db.exec(`INSERT INTO forgotten_file VALUES('old','${sha('f')}',1)`)
+    expect(yield* planPartyUpdate(app, partial)).toEqual({ reason: 'forgotten' })
+  })
+)
+
+it.effect(
+  'counts a file only once its exact bytes are visible in the party',
+  Effect.fnUntraced(function* () {
+    const { app, db, file } = yield* fixture(1)
+    const candidate = JSON.stringify({
+      ...{ partyId: 'p', accountId: 'a', mappedId: 'm', site: 'x', listing: 'posts' },
+      ...{ post: '1', url: 'url' }
+    })
+    yield* db.exec(
+      `INSERT INTO download_batch(id,scope,created,phase) VALUES('b','{"partyUpdateId":"u"}',1,'running')`
+    )
+    yield* db.exec(
+      `INSERT INTO download_item(batch,identity,party,round,candidate,target,task,state)
+      VALUES('b','i','p',1,'${candidate}','{}','task','active')`
+    )
+    const status = () => 'session'
+    const read = partyUpdateFiles(app, 'u', status)
+    expect(yield* read).toMatchObject({ settled: false, files: [], items: [{ state: 'active' }] })
+    yield* recordPartyUpdate(app, 'task', {
+      files: [{ sha: sha('a'), member: '1', outcome: 'new' }],
+      unresolved: []
+    })
+    yield* db.exec("UPDATE download_item SET state='completed'")
+    expect(yield* read).toMatchObject({
+      settled: false,
+      files: [],
+      items: [{ state: 'verifying' }]
+    })
+    yield* file('a', '1', true, 'other')
+    yield* db.advance()
+    expect((yield* read).files).toEqual([])
+    yield* db.exec("UPDATE observation SET task_id='task'")
+    yield* db.exec('UPDATE content SET sha=NULL')
+    expect((yield* read).files).toEqual([])
+    yield* db.exec(`UPDATE content SET sha='${sha('a')}'`)
+    expect(yield* read).toMatchObject({
+      settled: true,
+      items: [{ state: 'verified' }],
+      files: [{ itemId: 'a', member: '1', outcome: 'new', post: '1', taskId: 'task', batchId: 'b' }]
+    })
+    expect((yield* partyUpdateFiles(app, 'v', status)).items).toEqual([])
+    yield* db.exec(
+      "UPDATE download_item SET state='failed',candidate=json_remove(candidate,'$.update')"
+    )
+    expect(yield* read).toMatchObject({
+      settled: true,
+      items: [{ state: 'failed', reason: 'session' }]
+    })
+  })
+)
