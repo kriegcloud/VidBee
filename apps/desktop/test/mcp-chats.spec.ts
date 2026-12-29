@@ -111,7 +111,11 @@ describe('Desktop conversation tools', () => {
     const target = { threadId: 'thread-1' }
     const text = 'a'.repeat(10_000)
     const runs = Array.from({ length: 21 }, (_, index) =>
-      run({ id: `run-${index}`, sessionEntries: ['private session'], instruction: 'private prompt' })
+      run({
+        id: `run-${index}`,
+        sessionEntries: ['private session'],
+        instruction: 'private prompt'
+      })
     )
     store.get.mockReturnValue(
       conversation({
@@ -119,7 +123,7 @@ describe('Desktop conversation tools', () => {
         messages: [
           { ...reply, id: 'parent', role: 'user', runId: null, text: 'Question' },
           { ...reply, id: 'other', parentId: 'parent', text: 'Other', thinking: 'private thought' },
-          { ...reply, parentId: 'parent', text: text + 'b', thinking: 'hidden' }
+          { ...reply, parentId: 'parent', text: `${text}b`, thinking: 'hidden' }
         ],
         runs
       })
@@ -134,17 +138,25 @@ describe('Desktop conversation tools', () => {
       ],
       runs: runs.slice(1).map(({ id }) => ({ id }))
     })
-    expect(JSON.stringify(state)).not.toMatch(/private session|private prompt|hidden|private thought/)
-    expect(await invoke('get_agent_thread', { ...target, allBranches: true, offset: 1, limit: 1 }))
-      .toMatchObject({ items: [{ id: 'other', text: 'Other' }] })
-    expect(await invoke('get_agent_message', { ...target, messageId: reply.id, offset: 10_000 }))
-      .toMatchObject({ text: 'b', nextOffset: null })
+    expect(JSON.stringify(state)).not.toMatch(
+      /private session|private prompt|hidden|private thought/
+    )
+    expect(
+      await invoke('get_agent_thread', { ...target, allBranches: true, offset: 1, limit: 1 })
+    ).toMatchObject({ items: [{ id: 'other', text: 'Other' }] })
+    expect(
+      await invoke('get_agent_message', { ...target, messageId: reply.id, offset: 10_000 })
+    ).toMatchObject({ text: 'b', nextOffset: null })
     const other = { ...target, messageId: 'other', offset: 5, limit: 3 }
     expect(await invoke('get_agent_message', other)).toMatchObject({
-      text: '', thinking: undefined, nextOffset: null
+      text: '',
+      thinking: undefined,
+      nextOffset: null
     })
     expect(await invoke('get_agent_message', { ...other, includeThinking: true })).toMatchObject({
-      text: '', thinking: 'te ', nextOffset: 8
+      text: '',
+      thinking: 'te ',
+      nextOffset: 8
     })
   })
 
