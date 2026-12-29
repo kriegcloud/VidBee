@@ -207,6 +207,8 @@ export interface RouteHost {
   readonly general: () => string
   /** The profile that a subscription follows. */
   readonly subscription?: (taskId: string, subscriptionId?: string) => Account | null
+  /** A linked account can inherit the general folder even when there are no saved routes. */
+  readonly linked?: (profile: Account) => boolean
   /** The linked account that a post without an author in its address was mapped from. */
   readonly author?: (site: string, post: string) => Account | null
 }
@@ -251,8 +253,40 @@ const routed = [
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
 const settingsPath = S.Struct({ downloadPath: S.String })
 
+/** Mapped batches can dispatch before subscription_items records the task ID. */
+function subscriptionAccount({ input, taskId }: Context, host?: RouteHost) {
+  const options = input.options
+  const source = options?.sourceContext
+  if (text(options?.batchId)?.startsWith('subscription_') && S.is(contextSchema)(source)) {
+    return parsePartyProfile(source.account) ?? source
+  }
+  return host?.subscription?.(taskId, text(input.subscriptionId) ?? text(options?.subscriptionId))
+}
+
+/** Instagram adds Instagram/<handle>/<category> before dispatch. Other sites pass the root. */
+function inheritedRoot(kind: string, path: string, bases: readonly (string | undefined)[]) {
+  for (const base of bases) {
+    if (!base) {
+      continue
+    }
+    const root = join(base, 'Subscriptions')
+    if (
+      resolve(path) === resolve(root) ||
+      (kind === 'instagram-profile-category' &&
+        dirname(dirname(resolve(path))) === resolve(root, 'Instagram'))
+    ) {
+      return root
+    }
+  }
+  return undefined
+}
+
 /** The accounts that a task can belong to, the most certain first. */
-function* taskAccounts({ input, taskId }: Context, host?: RouteHost): Generator<Account> {
+function* taskAccounts(
+  { input }: Context,
+  subscription: Account | null | undefined,
+  host?: RouteHost
+): Generator<Account> {
   const options = input.options ?? {}
   if (typeof options.profileCreator === 'string' && typeof options.onlyFansProfile === 'string') {
     yield {
@@ -264,10 +298,6 @@ function* taskAccounts({ input, taskId }: Context, host?: RouteHost): Generator<
   if (S.is(contextSchema)(source)) {
     yield parsePartyProfile(source.account) ?? source
   }
-  const subscription = host?.subscription?.(
-    taskId,
-    text(input.subscriptionId) ?? text(options.subscriptionId)
-  )
   if (subscription) {
     yield subscription
   }
@@ -318,8 +348,35 @@ function taskParties(
 export function routeTask(saved: Routes, context: Context, host?: RouteHost): Context {
   const { input } = context
   const options = input.options
-  if (!(options && isRouted(input)) || Object.keys(saved).length === 0) {
+  if (!(options && isRouted(input))) {
     return context
+  }
+  const chosen = text(options.customDownloadPath) ?? text(options.downloadPath)
+  const kept = S.is(settingsPath)(options.settings)
+    ? text(options.settings.downloadPath)
+    : undefined
+  const general = host?.general()
+  const inherited = chosen && inheritedRoot(input.kind, chosen, [kept, general])
+  if (!inherited && Object.keys(saved).length === 0) {
+    return context
+  }
+  const subscription = subscriptionAccount(context, host)
+  // A subscription picker choice is authoritative, even below the general folder or with a flat override.
+  if (subscription && chosen && !inherited) {
+    return context
+  }
+  const subscriptionRoot = subscription ? inherited : undefined
+  if (subscription && subscriptionRoot) {
+    const { site, account } = subscription
+    if (
+      !(
+        saved[memberKey(site, account)] ||
+        accountFolder(saved, site, account) ||
+        host?.linked?.(subscription)
+      )
+    ) {
+      return context
+    }
   }
   const at = (changes: Record<string, unknown>): Context => ({
     ...context,
@@ -328,7 +385,7 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
   let flat: string | undefined = saved[assetKey(input)]
   const members: string[] = []
   if (!flat) {
-    for (const { site, account } of taskAccounts(context, host)) {
+    for (const { site, account } of taskAccounts(context, subscription, host)) {
       flat = accountFolder(saved, site, account)
       const member = saved[memberKey(site, account)]
       if (member) {
@@ -348,11 +405,6 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
       galleryDlDirectorySegments: undefined
     })
   }
-  const general = host?.general()
-  const kept = S.is(settingsPath)(options.settings)
-    ? text(options.settings.downloadPath)
-    : undefined
-  const chosen = text(options.customDownloadPath) ?? text(options.downloadPath)
   const pastedInto =
     kept && kept !== general && (chosen === undefined || isInside(kept, chosen)) ? kept : undefined
   const parties = taskParties(saved, options, members, pastedInto)
@@ -382,6 +434,9 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
       : base
   }
   const move = (path: string) => {
+    if (subscriptionRoot && isInside(subscriptionRoot, path)) {
+      return join(folder ?? general ?? dirname(subscriptionRoot), relative(subscriptionRoot, path))
+    }
     const root = rootOf(path)
     const target = folder ?? (root !== undefined && formers.includes(root) ? general : undefined)
     const rest = root && target ? belowGeneral(target, [root], path) : undefined
@@ -451,8 +506,9 @@ export const goneTaskFolder = (
     return
   }
   const saved = routes(root)
-  const accounts = Array.from(taskAccounts(context, host), ({ site, account }) =>
-    accountFolder(saved, site, account)
+  const accounts = Array.from(
+    taskAccounts(context, subscriptionAccount(context, host), host),
+    ({ site, account }) => accountFolder(saved, site, account)
   )
   const named = (prefix: string) =>
     Object.entries(saved).flatMap(([key, folder]) => (key.startsWith(prefix) ? [folder] : []))

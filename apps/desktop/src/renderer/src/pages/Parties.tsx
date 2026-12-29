@@ -1740,7 +1740,7 @@ export function Parties() {
   return (
     <div className="party-page" ref={guardFocus}>
       <ProfileChecks />
-      {partyId && <DownloadDialog profilesOnly />}
+      {partyId && <DownloadDialog key={partyId} partyId={partyId} profilesOnly />}
       {partyId ? (
         <PartyDetail
           index={index}
