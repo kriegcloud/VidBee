@@ -1,14 +1,42 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
-import { MapErrorCode, MapLabel } from "../../../shared/PartyMapQueue.model.js";
+import * as Struct from "effect/Struct";
+import { CheckAttempt, MapErrorCode, MapLabel } from "../../../shared/PartyMapQueue.model.js";
 
 const $I = $DesktopId.create("main/lib/parties/PartyMapQueue.model");
-const Step = S.Struct({ key: S.String, label: MapLabel }).pipe(
-  $I.annoteSchema("Step", { description: "One category of an account, by the key that its site adapter uses." })
+const Incident = S.Struct({
+  ...CheckAttempt.mapFields(Struct.pick(["incidentId", "stage", "code", "state", "message", "omitted", "saved"]))
+    .fields,
+  sequence: S.Int,
+}).pipe($I.annoteSchema("Incident", { description: "The last known cause of a step that has not recovered yet." }));
+/**
+ * Decoded cause of an unresolved step.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type MapIncident = typeof Incident.Type;
+const Step = S.Struct({
+  key: S.String,
+  label: MapLabel,
+  id: S.optionalKey(S.String),
+  incident: S.optionalKey(Incident),
+}).pipe(
+  $I.annoteSchema("Step", {
+    description: "One category of an account by the key of its site adapter, or the account itself without a key.",
+  })
 );
 /**
- * An account waiting in the mapping queue. Its name is the handle, or the address of a single profile.
+ * Decoded step. An earlier version saved it without an id and a cause.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type MapStep = typeof Step.Type;
+/**
+ * An account waiting in the mapping queue. Its name is the handle, or the address of a single profile. Only a linked
+ * account has an `accountId`.
  *
  * **Example** (Queue one profile address)
  *
@@ -25,6 +53,7 @@ export const MapAccount = S.Struct({
   name: S.String,
   site: S.NullOr(S.String),
   destination: S.optionalKey(S.String),
+  accountId: S.optionalKey(S.String),
 }).pipe($I.annoteSchema("MapAccount", { description: "A profile to map, with an optional download folder." }));
 /**
  * Decoded queued account. See {@link MapAccount} for the codec.
@@ -40,9 +69,16 @@ const Entry = S.Struct({
   done: S.Array(S.String),
   failed: S.Array(Step),
   pending: S.Array(Step),
-}).pipe($I.annoteSchema("Entry", { description: "Settled, failed and download-pending categories of one account." }));
+  retry: Step.pipe(S.Array, S.optionalKey),
+  only: S.optionalKey(S.Boolean),
+}).pipe(
+  $I.annoteSchema("Entry", {
+    description: "Settled, failed and download-pending categories of one account, and the failed ones being retried.",
+  })
+);
 /**
- * Decoded progress of one account.
+ * Decoded progress of one account. A step under `retry` failed before and has not settled again. With `only` the account
+ * is visited for those steps and for nothing else.
  *
  * @category models
  * @since 0.0.0
@@ -52,6 +88,7 @@ export type MapEntry = typeof Entry.Type;
 /**
  * One run of the queue. `entries` stays null until the accounts of its party have been read, and `enabled` keeps the
  * automatic download choice made when the run started. `accountId` limits the run to one account of its party.
+ * `problem` is why the accounts could not be read, until they can.
  *
  * **Example** (Count settled accounts)
  *
@@ -71,6 +108,7 @@ export const MapBatch = S.Struct({
   url: S.NullOr(S.String),
   enabled: S.Boolean,
   entries: Entry.pipe(S.Array, S.NullOr),
+  problem: S.optionalKey(Step),
 }).pipe($I.annoteSchema("MapBatch", { description: "A resumable mapping run for a party or a single profile." }));
 /**
  * Decoded run. See {@link MapBatch} for the codec.
@@ -105,6 +143,30 @@ export const SavedMapQueue = S.fromJsonString(
  * @since 0.0.0
  */
 export type SavedMapQueue = typeof SavedMapQueue.Type;
+
+/**
+ * Contents of the file with recent attempts. It is apart from the checkpoint, so losing it never costs a recovery.
+ *
+ * **Example** (Start without attempts)
+ *
+ * ```ts
+ * import type { SavedCheckHistory } from "./PartyMapQueue.model.js"
+ * export const none: SavedCheckHistory = { version: 1, attempts: [] }
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const SavedCheckHistory = S.fromJsonString(
+  S.Struct({ version: S.Literal(1), attempts: S.Array(CheckAttempt) })
+).pipe($I.annoteSchema("SavedCheckHistory", { description: "The recent failed and recovered attempts on disk." }));
+/**
+ * Decoded attempts file. See {@link SavedCheckHistory} for the codec.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SavedCheckHistory = typeof SavedCheckHistory.Type;
 
 const WindowStep = S.Struct({ key: S.String, label: S.String }).pipe(
   $I.annoteSchema("WindowStep", { description: "A category with the translated label that the window stored." })

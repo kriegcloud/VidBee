@@ -1,101 +1,108 @@
-import { useId, useRef, useState } from 'react'
+import { type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AccountGap, Party } from '../../../../shared/Parties.model'
+import type { AccountGap } from '../../../../shared/Parties.model'
+import { useCheckReplacement } from '../../components/download/ProfileMapBatchStatus'
 import { Button } from '../../components/ui/button'
-import { mapPartyAccount, profileMapBusy, useProfileMapQueue } from '../../lib/map-queue-client'
-import { PartyMapProgress } from './PartyMapAccounts'
-import { partyListing, partySite } from './PartyUI'
+import {
+  mapPartyAccount,
+  profileMapBusy,
+  useHasProfileCheck,
+  useProfileMapQueue
+} from '../../lib/map-queue-client'
+import { gapText } from './PartyUI'
 
-// A handle keeps its own direction inside a sentence in any language.
-const isolate = (text: string) => `\u2068${text}\u2069`
+/** Ask for the list of profile checks, for one account or, without one, for all of them. */
+const openProfileChecks = (detail?: { partyId: string; accountId: string }) =>
+  window.dispatchEvent(new CustomEvent('open-profile-checks', { detail }))
 
-/** Name the accounts of a party that are not fully checked, with the action that can complete each. */
-export function PartyGaps({
-  party,
-  onCheckFiles
+/**
+ * A button that starts a profile check. Only one check runs at a time, so a blocked button says so and leads to the
+ * current one. The section keeps the keyboard focus here when that link goes away.
+ */
+export function PartyCheckStart({
+  children,
+  className,
+  describedBy,
+  disabled = false,
+  onStart,
+  size = 'sm'
 }: {
-  party: Pick<Party, 'id' | 'gaps'>
-  onCheckFiles: (gap: AccountGap) => void
+  children: ReactNode
+  className?: string
+  describedBy?: string
+  /** Unavailable for a reason other than the current check. */
+  disabled?: boolean
+  onStart: (runId: string | null) => void
+  size?: 'sm' | 'default'
+}) {
+  const { t } = useTranslation()
+  const queue = useProfileMapQueue()
+  const replacement = useCheckReplacement(queue)
+  const busy = profileMapBusy(queue)
+  const busyId = useId()
+  const blocked = busy && !disabled
+  return (
+    <section className="party-check-start">
+      <Button
+        aria-describedby={[describedBy, blocked && busyId].filter(Boolean).join(' ') || undefined}
+        className={className}
+        disabled={disabled || busy}
+        onClick={() => replacement.request(onStart)}
+        size={size}
+        variant="outline"
+      >
+        {children}
+      </Button>
+      {replacement.dialog}
+      {blocked && (
+        <>
+          <span className="party-muted" id={busyId}>
+            {t('partyAccounts.checkBusy')}
+          </span>
+          <Button className="px-0" onClick={() => openProfileChecks()} size="sm" variant="link">
+            {t('partyAccounts.openChecks')}
+          </Button>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** The unfinished post check of one linked account, with its saved check or, without one, a new check. */
+export function PartyAccountGap({
+  disabled,
+  gap,
+  partyId
+}: {
+  disabled: boolean
+  gap: AccountGap
+  partyId: string
 }) {
   const { t, i18n } = useTranslation()
-  const queue = useProfileMapQueue()
-  const listId = useId()
-  const action = useRef<HTMLButtonElement>(null)
-  const [expanded, setExpanded] = useState(false)
-  const scope = `party:${party.id}`
-  const [first, ...others] = party.gaps
-  if (!first) {
-    return null
-  }
-  const describe = (gap: AccountGap) => {
-    const names = { account: isolate(`@${gap.account}`), site: partySite(gap.site) }
-    if (gap.cause === 'files') {
-      return t('parties.gapFiles', { ...names, count: gap.count })
-    }
-    return gap.listings.length === 0
-      ? t('parties.gapMap', names)
-      : t('parties.gapMapLists', {
-          ...names,
-          lists: new Intl.ListFormat(i18n.language, { style: 'short', type: 'unit' }).format(
-            gap.listings.map((listing) => partyListing(t, listing))
-          )
-        })
-  }
-  const line = (gap: AccountGap, index: number) => {
-    const textId = `${listId}-${index}`
-    return (
-      <>
-        <span id={textId}>{describe(gap)}</span>
-        {gap.cause === 'map' ? (
-          <Button
-            aria-describedby={textId}
-            disabled={profileMapBusy(queue)}
-            onClick={() => void mapPartyAccount(party.id, gap.accountId)}
-            ref={index === 0 ? action : undefined}
-            size="sm"
-            variant="outline"
-          >
-            {t('parties.gapCheckAgain')}
-          </Button>
-        ) : (
-          <Button
-            aria-describedby={textId}
-            onClick={() => onCheckFiles(gap)}
-            ref={index === 0 ? action : undefined}
-            size="sm"
-            variant="outline"
-          >
-            {t('partyHealth.title')}
-          </Button>
-        )}
-      </>
-    )
-  }
+  const textId = useId()
+  const { accountId } = gap
+  const hasCheck = useHasProfileCheck(partyId, accountId)
   return (
-    <div className="party-gaps">
-      <PartyMapProgress returnTo={action} scope={scope}>
-        <div className="party-gap">
-          {line(first, 0)}
-          {others.length > 0 && (
-            <Button
-              aria-controls={listId}
-              aria-expanded={expanded}
-              onClick={() => setExpanded(!expanded)}
-              size="sm"
-              variant="ghost"
-            >
-              {t('parties.gapMore', { count: others.length })}
-            </Button>
-          )}
-        </div>
-        <ul hidden={!expanded} id={listId}>
-          {others.map((gap, index) => (
-            <li className="party-gap" key={`${gap.accountId}:${gap.cause}`}>
-              {line(gap, index + 1)}
-            </li>
-          ))}
-        </ul>
-      </PartyMapProgress>
+    <div className="party-gap">
+      <span id={textId}>{gapText(t, i18n.language, gap)}</span>
+      {hasCheck ? (
+        <Button
+          aria-describedby={textId}
+          onClick={() => openProfileChecks({ partyId, accountId })}
+          size="sm"
+          variant="outline"
+        >
+          {t('partyAccounts.viewCheck')}
+        </Button>
+      ) : (
+        <PartyCheckStart
+          describedBy={textId}
+          disabled={disabled}
+          onStart={(runId) => void mapPartyAccount(partyId, accountId, runId)}
+        >
+          {t('parties.gapCheckAgain')}
+        </PartyCheckStart>
+      )}
     </div>
   )
 }

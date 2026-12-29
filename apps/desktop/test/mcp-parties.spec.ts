@@ -643,6 +643,35 @@ describe('Party MCP parity', () => {
     expect(mocks.operations.SetFolder).toHaveBeenCalledTimes(3)
   })
 
+  it('keeps the local attempt history out of both agent queue responses', async () => {
+    const errors = Array.from({ length: 105 }, (_, id) => ({
+      id,
+      stepId: 'local',
+      code: 'failed',
+      state: null,
+      label: null,
+      message: null
+    }))
+    const status = {
+      autoDownload: false,
+      queue: { errors, errorCount: 105 },
+      history: [{ message: 'private history' }]
+    }
+    mocks.operations.MapQueue.mockReturnValueOnce(Effect.succeed(status))
+    mocks.operations.ControlMapQueue.mockReturnValueOnce(
+      Effect.succeed({ ...status, accepted: false })
+    )
+    for (const result of [
+      await answer('get_map_queue', {}),
+      await answer('control_map_queue', { action: 'pause' })
+    ]) {
+      expect(result).not.toHaveProperty('history')
+      expect(result).toHaveProperty('queue.errorCount', 105)
+      expect(result).toHaveProperty('queue.errors.length', 100)
+      expect(result).not.toHaveProperty('queue.errors.0.stepId')
+    }
+  })
+
   it('maps every queue action to the shared queue and refuses mixed fields', async () => {
     const url = 'https://vsco.co/rei'
     for (const [input, expected] of [
@@ -761,6 +790,26 @@ describe('Party MCP parity', () => {
       startFailureCount: 0,
       startFailures: []
     })
+  })
+
+  it('gives an agent the first hundred failures and no log of earlier attempts', async () => {
+    const errors = Array.from({ length: 120 }, (_, id) => ({ id, code: 'failed' }))
+    const status = {
+      autoDownload: true,
+      queue: { runId: 'run', errorCount: 120, errors },
+      history: [{ attemptId: 'attempt' }]
+    }
+    mocks.operations.MapQueue.mockReturnValueOnce(Effect.succeed({ ...status, downloads: [] }))
+    mocks.operations.ControlMapQueue.mockReturnValueOnce(
+      Effect.succeed({ ...status, accepted: true })
+    )
+    for (const shown of [
+      await answer('get_map_queue', {}),
+      await answer('control_map_queue', { action: 'retry', runId: 'run' })
+    ]) {
+      expect(shown).not.toHaveProperty('history')
+      expect(shown.queue).toEqual({ ...status.queue, errors: errors.slice(0, 100) })
+    }
   })
 
   it('reports PartyFailure codes with a recovery hint', async () => {

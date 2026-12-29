@@ -4,7 +4,12 @@ import { resolveDownloadWorkflow } from '@vidbee/ui/lib/download-workflow'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
-import { type MapDownload, MapQueueState } from '../../shared/PartyMapQueue.model'
+import {
+  type MapDownload,
+  type MapQueueResult,
+  MapQueueState,
+  type MapQueueStatus
+} from '../../shared/PartyMapQueue.model'
 import { browserRoute } from '../../shared/PartySourceUrls.model'
 import { canMapProfile } from '../lib/legacy/PartyMapQueue.driver'
 import { absolute, call, type FailureHints, read } from './party-tool-runtime'
@@ -88,6 +93,20 @@ const shownStartFailures = 100
 const samePart = (a: MapDownload, b: MapDownload) =>
   a.url === b.url && (browserRoute(a.url) !== null || a.label.category === b.label.category)
 
+// The attempt log belongs to the local Checks dialog. Keep the existing agent
+// contract bounded even when the renderer can select every failed step.
+const agentStatus = ({ queue, autoDownload }: MapQueueStatus) => ({
+  autoDownload,
+  queue: queue
+    ? {
+        ...queue,
+        errors: queue.errors
+          .slice(0, 100)
+          .map(({ id, label, code, state, message }) => ({ id, label, code, state, message }))
+      }
+    : null
+})
+
 /** The queue with the parts whose last downloads did not start, which Home shows as notices. */
 const readQueue = async (signal: AbortSignal) => {
   let failed: MapDownload[] = []
@@ -101,7 +120,7 @@ const readQueue = async (signal: AbortSignal) => {
     const last = downloads.at(-1)
     if (last === undefined || downloads.length < partsPerAnswer) {
       return {
-        ...status,
+        ...agentStatus(status),
         startFailureCount: failed.length,
         startFailures: failed.toReversed().slice(0, shownStartFailures)
       }
@@ -125,6 +144,10 @@ export function createMcpPartyMappingTools(): DesktopMcpTool[] {
       "Control the shared mapping queue. start maps every category of all live accounts linked to partyId (from find_parties), or of the one profile at url (from list_party_profiles, or any supported profile address; refused for a former name with standing=historical until it is restored); with autoDownload on it also downloads what is new. It returns at once: follow the run with get_map_queue, which also reports an unknown party. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed; the answer holds the current queue. Give runId with pause, resume, retry and cancel, because the user or another agent may have started a new run since you read the queue: if runId is not the current run, the action is refused, and without it the action applies to whichever run is current, also one you did not start. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused or finished one. set_auto_download with enabled changes the choice for the window's maps too: turning it off also stops further downloads of the current run, and turning it on again lets a run that was started with it on download again; a run started with it off never downloads. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account. If saving fails with unavailable, a choice set by set_auto_download lasts only until VidBeep closes.",
       queueInput,
       async (input, signal) => {
+        const result = (reply: MapQueueResult) => ({
+          ...agentStatus(reply),
+          accepted: reply.accepted
+        })
         if (input.action === 'start') {
           if (input.url !== undefined) {
             await refuseFormerName(input.url, signal)
@@ -140,7 +163,7 @@ export function createMcpPartyMappingTools(): DesktopMcpTool[] {
               : { action: 'start', partyId: input.partyId },
             signal,
             queueHints
-          )
+          ).then(result)
         }
         return call(
           'ControlMapQueue',
@@ -152,7 +175,7 @@ export function createMcpPartyMappingTools(): DesktopMcpTool[] {
               },
           signal,
           queueHints
-        )
+        ).then(result)
       },
       // A run visits the sites and may download, and cancel drops its saved progress.
       { openWorldHint: true, destructiveHint: true }

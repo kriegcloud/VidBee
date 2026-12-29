@@ -64,6 +64,7 @@ vi.mock('../../src/renderer/src/lib/map-queue-client.js', () => ({
   profileMapBusy: (state) => state?.phase === 'mapping' || state?.phase === 'loading',
   profileMapQueue: {},
   profileMapScope: (state) => `party:${state.partyId}`,
+  useHasProfileCheck: () => false,
   useMapAutoDownload: () => false,
   useProfileMapQueue: () => useSyncExternalStore(fixture.subscribe, () => fixture.queue.state)
 }))
@@ -768,15 +769,17 @@ it.live('names the unfinished account, checks only it, and is silent once it is 
   screen('one', { items: 1, gaps: [mapGap] }, '/parties/one', async ({ party }) => {
     const sentence =
       'The post check of @northline.fixture on Instagram is not finished (Posts, Reels).'
+    await wait(() => expect(text('.party-accounts-trigger')).toBe('Accounts Needs attention · 1'))
+    expect(document.body.textContent).not.toContain('is not finished')
+    find('.party-accounts-trigger').click()
     await wait(() => expect(text('.party-gap > span')).toBe(sentence))
     expect(all('.party-gap')).toHaveLength(1)
-    expect(button('1 more')).toBeUndefined()
     const again = button(p.gapCheckAgain)
     expect(document.getElementById(again.getAttribute('aria-describedby'))).toBe(
       find('.party-gap > span')
     )
     again.click()
-    expect(fixture.queue.check).toHaveBeenCalledExactlyOnceWith('one', mapGap.accountId)
+    expect(fixture.queue.check).toHaveBeenCalledExactlyOnceWith('one', mapGap.accountId, null)
 
     const running = {
       runId: 'run',
@@ -789,8 +792,7 @@ it.live('names the unfinished account, checks only it, and is silent once it is 
       errorCount: 0
     }
     fixture.setQueue(running)
-    await wait(() => expect(text('.party-gaps [role="status"]')).toBeTruthy())
-    expect(button(p.gapCheckAgain).disabled).toBe(true)
+    await wait(() => expect(button(p.gapCheckAgain).disabled).toBe(true))
 
     // The main process scans again after the check. That scan decides, not the end of the run.
     fixture.setQueue({ ...running, phase: 'finished', processed: 1 })
@@ -798,8 +800,8 @@ it.live('names the unfinished account, checks only it, and is silent once it is 
     party.gaps = []
     fixture.revision = 2
     button(p.refresh).click()
-    await wait(() => expect(find('.party-gaps')).toBeNull())
-    expect(document.body.textContent).not.toContain('is not finished')
+    await wait(() => expect(find('.party-gap')).toBeNull())
+    expect(text('.party-accounts-trigger')).toBe('Accounts ')
   })
 )
 
@@ -832,10 +834,12 @@ it.live('says on the page of a party which of its accounts have downloads that d
         urls: ['https://x.com/northline_two', 'https://x.com/someone']
       })
       button(p.gapCheckAgain).click()
-      expect(fixture.queue.check).toHaveBeenCalledExactlyOnceWith('stuck', 'account-b')
+      expect(fixture.queue.check).toHaveBeenCalledExactlyOnceWith('stuck', 'account-b', null)
       // One check runs at a time.
       fixture.setQueue({ partyId: 'stuck', phase: 'mapping', results: [] })
       await wait(() => expect(button(p.gapCheckAgain).disabled).toBe(true))
+      expect(notice().textContent).toContain(review.checkBusy)
+      expect(button(review.openChecks)).toBeTruthy()
       report('x:northline_three:media', '@northline_three')
       await wait(() => expect(all('[data-download-notice]')).toHaveLength(2))
       // The other notice stays while the accounts of a shorter list are looked up.
@@ -854,30 +858,31 @@ it.live('says on the page of a party which of its accounts have downloads that d
   })
 )
 
-it.live('names the first of several accounts and opens the list of the others', () =>
+it.live('names the downloads with missing files in Check files and opens their account', () =>
   screen(
     'several',
     { items: 1, gaps: [mapGap, filesGap] },
     '/parties/several',
     async ({ client }) => {
-      await wait(() => expect(button('1 more')).toBeTruthy())
-      const more = button('1 more')
-      const list = document.getElementById(more.getAttribute('aria-controls'))
-      expect(more.getAttribute('aria-expanded')).toBe('false')
-      expect(list.hidden).toBe(true)
-      more.click()
-      await wait(() => expect(more.getAttribute('aria-expanded')).toBe('true'))
-      expect(list.hidden).toBe(false)
-      expect(text('.party-gaps li > span')).toBe(
-        '3 downloads of @northline_two on X are missing files.'
+      await wait(() => expect(button(en.partyHealth.title)).toBeTruthy())
+      expect(find('.party-gaps')).toBeNull()
+      button(en.partyHealth.title).click()
+      await wait(() =>
+        expect(text('.party-gaps')).toContain(
+          '3 downloads of @northline_two on X are missing files.'
+        )
       )
-      list.querySelector('button').click()
+      expect(all('.party-gaps li')).toHaveLength(1)
+      const open = find('[data-testid="health-gap"]')
+      expect(open.getAttribute('aria-label')).toBe('Account · X · northline_two')
+      open.click()
       await wait(() =>
         expect(client['Parties.Health']).toHaveBeenCalledWith(
           expect.objectContaining({ partyId: 'several', accountId: 'account-b' })
         )
       )
-      expect(text('[role="dialog"]')).toContain('X · northline_two')
+      expect(text('[role="dialog"] h3')).toBe('X · northline_two')
+      expect(find('.party-gaps')).toBeNull()
     }
   )
 )
