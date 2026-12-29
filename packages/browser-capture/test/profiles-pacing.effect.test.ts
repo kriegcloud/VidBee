@@ -571,7 +571,8 @@ describe("browser profile download pacing", () => {
 describe("browser profile enqueue", () => {
   const queue = (existing: Task | undefined, retried: string[]): DownloadQueueOperations => ({
     identity: {},
-    get: () => Effect.succeed(existing),
+    get: () =>
+      Effect.sync(() => (existing === undefined || retried.length === 0 ? existing : task(existing.id, "queued"))),
     list: () => Effect.succeed({ tasks: [], nextCursor: null }),
     add: () => Effect.succeed({ id: "added" }),
     retryManual: (id) => Effect.sync(() => void retried.push(id)),
@@ -607,6 +608,22 @@ describe("browser profile enqueue", () => {
           expect(result.count).toBe(1);
           expect(retried).toHaveLength(1);
           expect(retried[0]).toMatch(/^onlyfans_example_1_/);
+        })
+      );
+    });
+  }
+  {
+    const fixture = makeFixture([item("1")]);
+    layer(fixture.layer)((it) => {
+      it.effect("does not count a download that the queue refuses to retry", () =>
+        Effect.gen(function* () {
+          const profiles = yield* BrowserProfiles;
+          const exhausted = task("existing", "failed");
+          const result = yield* profiles.enqueue(
+            { ...queue(exhausted, []), get: () => Effect.succeed(exhausted) },
+            { url: profileUrl, itemIds: ["1"], newOnly: true }
+          );
+          expect(result.count).toBe(0);
         })
       );
     });

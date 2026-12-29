@@ -200,7 +200,9 @@ export const facadeHostLayer = Layer.succeed(
     startQueue: startDesktopTaskQueue,
     getTask: (id) => getDesktopTaskQueue().get(id),
     addTask: (request) => getDesktopTaskQueue().add(request),
-    retryTask: (id, options) => getDesktopTaskQueue().retryManual(id, options),
+    // Only the window calls this service. Agents and MCP clients retry through the management host.
+    retryTask: (id, options) =>
+      getDesktopTaskQueue().retryManual(id, options, { initiator: 'user' }),
     parseSocialOptions: (value) => SocialMediaOptionsSchema.parse(value),
     readRuntimeSettings: () => toSharedSettings(settingsManager.getAll()),
     readSettings: () => settingsManager.getAll(),

@@ -3,7 +3,7 @@ import type { InspectionCacheEntry, InstagramEnqueueInput } from "./InstagramEnq
 
 export { InspectionCacheEntry, InstagramEnqueueInput } from "./InstagramEnqueue.model.js";
 
-import { PRIORITY_USER } from "@vidbee/task-queue/types";
+import { PRIORITY_USER, retryWasRefused } from "@vidbee/task-queue/types";
 import { sha256 } from "@vidbee/task-queue/util/sha256";
 import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
@@ -44,6 +44,7 @@ export const enqueueInstagramProfileDownload = Effect.fn("Instagram.enqueue")(fu
   defaultDownloadDir,
   batch,
   priority = PRIORITY_USER,
+  automatic = false,
 }: InstagramEnqueueInput) {
   const inspector = yield* InstagramInspectionLookup;
   const queue = yield* DownloadQueue;
@@ -141,7 +142,19 @@ export const enqueueInstagramProfileDownload = Effect.fn("Instagram.enqueue")(fu
       )
         continue;
       if (existing !== undefined && existing.status !== "failed" && existing.status !== "cancelled") continue;
-      if (existing !== undefined) yield* queue.retryManual(id, { ...existing.input.options, settings: input.settings });
+      if (existing !== undefined) {
+        yield* queue.retryManual(
+          id,
+          { ...existing.input.options, settings: input.settings },
+          {
+            initiator: batch === undefined ? "profile-readmission" : "subscription",
+            budget: automatic || input.newOnly === true ? "keep" : "renew",
+          }
+        );
+        // The queue refuses an automatic retry of a download that has used its attempts.
+        const retried = yield* queue.get(id);
+        if (retryWasRefused(existing, retried)) continue;
+      }
       const member =
         summary.items !== undefined &&
         "assetIds" in reference &&

@@ -759,7 +759,7 @@ const legacyRetryTranscription = async (downloadTaskId: string): Promise<Transcr
     ) {
       return startTranscriptionForDownload(downloadTaskId, true)
     }
-    await queue.retryManual(latest.id)
+    await queue.retryManual(latest.id, undefined, { initiator: 'transcription' })
   } else {
     return startTranscriptionForDownload(downloadTaskId, false)
   }

@@ -4,6 +4,7 @@ import { parseRetryAfter } from "@vidbee/task-queue/classifier";
 import { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
 import { make as makePacing } from "@vidbee/task-queue/SourcePacing.layer";
 import { SourcePacing } from "@vidbee/task-queue/SourcePacing.service";
+import { retryWasRefused } from "@vidbee/task-queue/types";
 import { sha256 } from "@vidbee/task-queue/util/sha256";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
@@ -837,9 +838,12 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             continue;
           }
           if (existing !== undefined && !A.contains(["failed", "cancelled"], existing.status)) continue;
-          if (existing !== undefined)
+          if (existing !== undefined) {
             yield* queue.retryManual(taskId).pipe(Effect.mapError((error) => failure("queue retry", error.cause)));
-          else {
+            // The queue refuses an automatic retry of a download that has used its attempts.
+            const retried = yield* queue.get(taskId);
+            if (retryWasRefused(existing, retried)) continue;
+          } else {
             const url = yield* attempt("queue URL", () => adapter.queueUrl(item, profile));
             yield* queue
               .add({

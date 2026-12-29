@@ -138,8 +138,12 @@ export const downloadQueue = ({
     list: Effect.fnUntraced(function* (options: { readonly limit: number; readonly cursor: string | null }) {
       return yield* queue.list({ limit: options.limit, cursor: options.cursor });
     }),
-    retryManual: Effect.fnUntraced(function* (id: string, options?: Parameters<TaskQueueShape["retryManual"]>[1]) {
-      return yield* adopt(queue.retryManual(id, options), "desktop:profile:queue-retry").pipe(
+    retryManual: Effect.fnUntraced(function* (
+      id: string,
+      options?: Parameters<TaskQueueShape["retryManual"]>[1],
+      request?: Parameters<TaskQueueShape["retryManual"]>[2]
+    ) {
+      return yield* adopt(queue.retryManual(id, options, request), "desktop:profile:queue-retry").pipe(
         Effect.mapError(asDownload("retry", original))
       );
     }),

@@ -1,6 +1,6 @@
 import * as Context from "effect/Context";
 import type { TaskQueueEvent } from "@vidbee/task-queue/Events.model";
-import type { Task } from "@vidbee/task-queue/Task.model";
+import type { RetryRequest, Task, TaskInput } from "@vidbee/task-queue/Task.model";
 import type { AddTaskRequest, ListOptions } from "@vidbee/task-queue/TaskQueue.model";
 import type { QueueError } from "@vidbee/task-queue/TaskQueue.service";
 import type { TaskPage } from "@vidbee/task-queue/TaskStore.service";
@@ -21,7 +21,11 @@ export class TranscriptionQueue extends Context.Service<
     readonly list: (options?: ListOptions) => Effect.Effect<TaskPage, TranscriptionQueueError>;
     readonly add: (request: AddTaskRequest) => Effect.Effect<{ id: string }, TranscriptionQueueError>;
     readonly cancel: (id: string, reason?: string) => Effect.Effect<void, TranscriptionQueueError>;
-    readonly retryManual: (id: string) => Effect.Effect<void, TranscriptionQueueError>;
+    readonly retryManual: (
+      id: string,
+      options?: TaskInput["options"],
+      request?: RetryRequest
+    ) => Effect.Effect<void, TranscriptionQueueError>;
     readonly subscribe: (
       sink: TranscriptionQueueSink
     ) => Effect.Effect<TranscriptionQueueSubscription, TranscriptionQueueError>;

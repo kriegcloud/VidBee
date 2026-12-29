@@ -125,7 +125,11 @@ export const CliLocalLive = Layer.effect(
               Effect.mapError(failure)
             ),
           resume: (value) => id(value).pipe(Effect.flatMap(queue.resume), Effect.mapError(failure)),
-          retry: (value) => id(value).pipe(Effect.flatMap(queue.retryManual), Effect.mapError(failure)),
+          retry: (value) =>
+            id(value).pipe(
+              Effect.flatMap((taskId) => queue.retryManual(taskId, undefined, { initiator: "cli" })),
+              Effect.mapError(failure)
+            ),
         };
         return session;
       }),
