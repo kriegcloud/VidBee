@@ -1175,8 +1175,27 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         desktop.faces === undefined ? fail("unavailable") : faceMedia(app.db, id, desktop.faces, files.inspect)
       ),
     // A scan reads every file of a folder, so it does not hold up the library.
-    originals: (input: OriginalCommand, clientId: number) =>
-      desktop.destinations?.originals?.(input, clientId) ?? fail("unavailable"),
+    originals: (input: OriginalCommand, clientId: number) => {
+      const run = () => desktop.destinations?.originals?.(input, clientId) ?? fail("unavailable");
+      if (input.action !== "repair" && input.action !== "restore") return run();
+      // Folder changes share this gate. Refresh source links after the worker commits.
+      return exclusive(
+        Effect.gen(function* () {
+          if (stopped) return yield* fail("cancelled");
+          maintaining = true;
+          return yield* cancelScan.pipe(
+            Effect.andThen(run),
+            Effect.ensuring(
+              Effect.sync(() => {
+                maintaining = false;
+                schedule();
+                if (enqueued) pump();
+              })
+            )
+          );
+        })
+      );
+    },
     // It reads only the picture itself, so it does not wait for the library.
     tilePicture: (input: TileRequest) => desktop.tilePicture?.(input) ?? fail("unavailable"),
     scanHealth,

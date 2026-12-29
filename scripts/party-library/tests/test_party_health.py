@@ -68,6 +68,20 @@ class HealthTest(unittest.TestCase):
         self.assertNotIn("token", self.command("status"))
         self.assertEqual(image.read_bytes(), before)
 
+    def test_confirmation_includes_every_match_beyond_status_limit(self):
+        image = self.root / "one.mp4"
+        image.write_bytes(b"fixture")
+        db = originals.receipts(self.data / "party-originals.sqlite")
+        with db:
+            for i in range(52):
+                db.execute("INSERT INTO sources VALUES(?,?,?)",
+                           (str(image), f"https://onlyfans.com/{i}/fixture", originals.digest(image)))
+        db.close()
+        self.assertTrue(self.command("scan")["truncated"])
+        preview = self.command("preview")
+        self.assertEqual(len(preview["rows"]), 52)
+        self.assertIn("token", preview)
+
     def test_disconnected_folder_is_never_recreated(self):
         self.command("scan")
         moved = self.root.rename(self.root.parent / "moved")

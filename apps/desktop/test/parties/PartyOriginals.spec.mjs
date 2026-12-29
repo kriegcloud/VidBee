@@ -1,10 +1,14 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
+import Database from 'better-sqlite3'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as S from 'effect/Schema'
+import { vi } from 'vitest'
+import { makeMediaDestinations } from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makePartyHost } from '../../src/main/lib/parties/PartyHost.entry.js'
 import { OriginalCommand, OriginalReport } from '../../src/shared/Parties.model.js'
@@ -92,4 +96,63 @@ it.effect(
     })
     expect(yield* S.decodeUnknownEffect(OriginalReport)(report)).toEqual(report)
   })
+)
+
+it.skipIf(process.platform !== 'linux')(
+  'binds a real scan and a single repair to the configured folder and window',
+  async () => {
+    const root = mkdtempSync('/tmp/party-originals-')
+    const profile = mkdtempSync('/dev/shm/party-profile-')
+    const file = join(root, 'one.mp4')
+    const source = 'https://onlyfans.com/42/fixture'
+    const cwd = process.cwd()
+    try {
+      vi.spyOn(process, 'cwd').mockReturnValue(join(cwd, 'apps', 'desktop'))
+      writeFileSync(join(profile, 'party-destinations.json'), JSON.stringify({ 'party:p': root }))
+      writeFileSync(file, 'one')
+      const db = new Database(join(profile, 'party-originals.sqlite'))
+      try {
+        db.exec(
+          'CREATE TABLE originals(root TEXT,origin TEXT,path TEXT,tagged TEXT,PRIMARY KEY(root,origin))'
+        )
+        db.exec('CREATE TABLE sources(path TEXT,source TEXT,tagged TEXT,PRIMARY KEY(path,source))')
+        db.prepare('INSERT INTO sources VALUES(?,?,?)').run(
+          file,
+          source,
+          createHash('sha256').update('one').digest('hex')
+        )
+      } finally {
+        db.close()
+      }
+      const port = makeMediaDestinations(
+        profile,
+        async () => root,
+        () => undefined,
+        async () => {},
+        () => root
+      )
+      const run = (action, token, client = 1) =>
+        port.originals({ partyId: 'p', action, token }, client)
+      expect(await Effect.runPromise(run('scan'))).toMatchObject({
+        state: 'complete',
+        files: 1,
+        linked: 1
+      })
+      const { token } = await Effect.runPromise(run('preview'))
+      expect(token).toBeTruthy()
+      expect((await Effect.runPromise(Effect.flip(run('repair', token, 2)))).code).toBe(
+        'stalePreview'
+      )
+      expect(await Effect.runPromise(run('repair', token))).toMatchObject({
+        repaired: 0,
+        linked: 1
+      })
+      expect((await Effect.runPromise(Effect.flip(run('repair', token)))).code).toBe('stalePreview')
+    } finally {
+      vi.restoreAllMocks()
+      rmSync(root, { recursive: true, force: true })
+      rmSync(profile, { recursive: true, force: true })
+    }
+  },
+  20_000
 )

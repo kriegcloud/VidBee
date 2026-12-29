@@ -26,7 +26,12 @@ import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import * as Semaphore from 'effect/Semaphore'
-import { PartyFailure, PartyLabel } from '../../../shared/Parties.model'
+import {
+  type OriginalCommand,
+  OriginalReport,
+  PartyFailure,
+  PartyLabel
+} from '../../../shared/Parties.model'
 import {
   browserRoute,
   parsePartyPost,
@@ -994,6 +999,7 @@ export function makeMediaDestinations(
   const ask = io(choose)
   return {
     choose: ask,
+    originals: makeOriginalsPanel(root),
     check: Effect.fnUntraced(function* (db, { partyId, scope }, resolved) {
       yield* db.one(TextId, 'SELECT id FROM party WHERE id=?', partyId)
       if ('accountId' in scope) {
@@ -1341,4 +1347,90 @@ export const tagMappedOriginals = async (
     console.warn('Could not verify source metadata for some mapped images.')
   }
   return stdout.trim() === 'changed'
+}
+
+// A preview grants one operation to the same window, party and configured
+// destination. The worker independently recomputes the plan before writing.
+const makeOriginalsPanel = (userData: string) => {
+  const approvals = MutableHashMap.empty<
+    string,
+    { token: string; plan: string; folder: string; action: 'repair' | 'restore' }
+  >()
+  const decode = S.decodeUnknownSync(S.fromJsonString(OriginalReport))
+  return (input: OriginalCommand, client: number) =>
+    Effect.tryPromise({
+      try: async (signal) => {
+        const folder = routes(userData)[partyKey(input.partyId)]
+        if (!(folder && isAbsolute(folder)) || process.platform !== 'linux') {
+          return emptyOriginalReport
+        }
+        const canonical = await realpath(folder)
+        if (nestedParties(userData, folder).length > 0) {
+          return emptyOriginalReport
+        }
+        const keyFor = (operation: string) => JSON.stringify([client, input.partyId, operation])
+        const key = keyFor(input.action === 'restore' ? 'restore' : 'repair')
+        const approval = Option.getOrUndefined(MutableHashMap.get(approvals, key))
+        const { action } = input
+        const writing = action === 'repair' || action === 'restore'
+        if (
+          writing &&
+          (!approval ||
+            approval.token !== input.token ||
+            approval.action !== action ||
+            approval.folder !== canonical)
+        ) {
+          throw PartyFailure.make({ code: 'stalePreview' })
+        }
+        if (writing || action === 'scan' || action === 'preview') {
+          MutableHashMap.remove(approvals, key)
+        }
+        const { program, worker } = originalWorker()
+        const pending = runOriginalWorker(
+          program,
+          ['-I', '-B', join(dirname(worker), 'library_health.py')],
+          { windowsHide: true, signal, maxBuffer: 4 * 1024 * 1024 }
+        )
+        pending.child.stdin?.on('error', () => undefined)
+        pending.child.stdin?.end(
+          JSON.stringify({
+            root: canonical,
+            data: userData,
+            action,
+            token: writing ? approval?.plan : undefined
+          })
+        )
+        const report = decode((await pending).stdout)
+        if (writing && report.state === 'unavailable') {
+          throw PartyFailure.make({ code: 'unavailable' })
+        }
+        if (report.token && (action === 'preview' || action === 'repair' || action === 'status')) {
+          const token = randomUUID()
+          MutableHashMap.set(approvals, keyFor(action === 'preview' ? 'repair' : 'restore'), {
+            token,
+            plan: report.token,
+            folder: canonical,
+            action: action === 'preview' ? 'repair' : 'restore'
+          })
+          return { ...report, token }
+        }
+        return report
+      },
+      catch: (cause) =>
+        cause instanceof PartyFailure ? cause : PartyFailure.make({ code: 'unavailable' })
+    })
+}
+
+const emptyOriginalReport: OriginalReport = {
+  state: 'unavailable',
+  files: 0,
+  bytes: 0,
+  linked: 0,
+  unknown: 0,
+  metadataGaps: 0,
+  multiSource: 0,
+  duplicateGroups: 0,
+  derivativePairs: 0,
+  review: 0,
+  rows: []
 }

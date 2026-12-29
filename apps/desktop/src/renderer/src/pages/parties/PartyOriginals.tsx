@@ -105,6 +105,7 @@ export function PartyOriginals({
   const { t, i18n } = useTranslation()
   const heading = useId()
   const [latest, setLatest] = useState<OriginalReport>()
+  const [currentUndo, setCurrentUndo] = useState<string | null>()
   const [compared, setCompared] = useState(false)
   const [running, setRunning] = useState<Action>()
   const [error, setError] = useState<FailureCode>()
@@ -115,7 +116,10 @@ export function PartyOriginals({
   const query = usePartyQuery(partyId, 0, () => send('status'))
   const report = latest ?? query.data
   const busy = running !== undefined
-  const undo = Option.getOrUndefined(MutableHashMap.get(repairs, partyId))
+  const undo =
+    currentUndo === undefined
+      ? (query.data?.token ?? Option.getOrUndefined(MutableHashMap.get(repairs, partyId)))
+      : currentUndo
   const readable = report?.state === 'complete' || report?.state === 'partial'
   const number = (value: number) => value.toLocaleString(i18n.language)
 
@@ -124,10 +128,12 @@ export function PartyOriginals({
       setConfirmation({ action: 'repair', token: next.token, report: next })
     } else if (action === 'repair') {
       if (next.token) {
+        setCurrentUndo(next.token)
         MutableHashMap.set(repairs, partyId, next.token)
       }
       setMessage(t('partyOriginals.repaired', { total: number(next.repaired ?? 0) }))
     } else if (action === 'restore') {
+      setCurrentUndo(null)
       MutableHashMap.remove(repairs, partyId)
       setMessage(t('partyOriginals.restored', { total: number(next.restored ?? 0) }))
     } else if (action === 'export') {

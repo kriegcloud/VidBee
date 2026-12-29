@@ -192,3 +192,20 @@ it.live('says that the check is unavailable and starts nothing', () =>
     }
   })
 )
+
+it.live('offers recovery after restarting with a prior repair and consumes it once', () =>
+  scenario(
+    'restarted',
+    { status: { ...report, token: 'recovered' }, restore: { ...report, restored: 1 } },
+    async () => {
+      await click('restore')
+      await click('confirm')
+      await vi.waitFor(() => expect(get('restore')).toBeNull())
+      expect(send).toHaveBeenLastCalledWith({
+        partyId: 'restarted',
+        action: 'restore',
+        token: 'recovered'
+      })
+    }
+  )
+)

@@ -177,6 +177,11 @@ def run(root, data, action, token=None):
             limited = {**complete, "rows": visible, "truncated": len(visible) < len(complete["rows"])}
             guard.check(force=True)
             save(summary, limited)
+            if action == "preview":
+                # The window paginates these rows. Never authorize editing a
+                # source omitted from the confirmation by the status row cap.
+                rows = [row for row in complete["rows"] if row["kind"] == "match"]
+                return {**complete, "rows": rows, **result}
             return {**limited, **result}
     finally:
         guard.close()
