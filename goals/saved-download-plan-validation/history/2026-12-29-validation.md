@@ -37,11 +37,19 @@ All eight journeys and the instrumented shared run passed on `eab8efa87fcaad8931
 
 During the transfer, Connections stayed at the same position across 62 frames. No frame lost the list or detached the canvas. Arrow navigation, focus return and the empty recovery preview also passed.
 
+### Integrated Linux package
+
+The shared Linux package built from `0326d45ef24e25336e36493f24dc2783e0083176` had an `app.asar` SHA-256 of `d6a5837866b5e99f2cd0cfd5730c3fed2a4ebd9f6122b187b4670791f5aa3e35`. All eight journeys passed in isolated profiles on this build. They covered two file health scenarios, two download orchestration scenarios and four saved plan scenarios, including review after restart.
+
+A separate instrumented run on the same package confirmed that Right Arrow advanced the viewer, Left Arrow returned to the original file and Escape restored gallery focus. Across 62 frames during a download completion, Connections moved zero pixels, the list stayed visible and the graph remained mounted. The linked and unlinked folder checks and empty recovery preview also passed. These results apply only to this package.
+
 ## Source checks
 
 The implementation gate on `246b4fbba` passed the source check, 1,373 Parties tests and 4,416 transport tests before interruption. No final receipt was produced for that run. The optional CodeRabbit review was cancelled.
 
-The closure PR carries the complete `bun run gate` receipt on the combined revision, including #139–142 and the viewer guard cleanup. It covers `bun run check`, `bun run test`, `bun run port:check`, `bun run deps:check` and `bun run packets:check`. The package results above were obtained independently.
+On `7caa74b3f`, `bun run check` failed because Biome rejected the formatting of `loopback--retry-completed.json` and `transcription--retry.json`. The gate continued into tests. Three groups passed with 40, 1,402 and 181 tests respectively before SIGTERM interrupted the transport stage. This run produced no complete receipt.
+
+The closure PR still requires a fresh `bun run gate` receipt on the repaired, integrated revision. Before merging, post the results of `bun run check`, `bun run test`, `bun run port:check`, `bun run deps:check` and `bun run packets:check` on the PR.
 
 The Parties suites cover delayed verification, recovery after interruption, folder changes, repeated media, unknown historical owners, low space, duplicate queue entries and the 50,000-item candidate, scheduling and summary fixtures. Renderer tests cover focus return, keyboard dismissal, exact shared navigation, review renewal and keeping the selected file page and keyboard focus after reconnect. Agent tests exercise the preview token, approval choices and scoped review identifiers. The locale checker covers 14 languages.
 
