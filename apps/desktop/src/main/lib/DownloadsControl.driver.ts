@@ -1348,7 +1348,7 @@ const downloadSavedProfileTasksWith = Effect.fnUntraced(function* <E, F extends 
       listing: input.category,
       post,
     });
-  if (profile.platform !== "x" && profile.platform !== "tiktok") {
+  if (profile.platform !== "reddit" && profile.platform !== "x" && profile.platform !== "tiktok") {
     yield* sync(host.restore);
     yield* adopt(operation, () => host.start());
     for (const [index, item] of items.entries()) {
