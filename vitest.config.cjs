@@ -26,7 +26,8 @@ module.exports = {
     // Wait for a host-wide slot, so several worktrees testing at once cannot use up the memory.
     globalSetup: join(__dirname, "scripts/test-slot.mjs"),
     // Many cases load whole parts of the app, compile sources or open real databases. Vitest's 5 s
-    // default measured how busy the host was, not a hang.
+    // default measured how busy the host was, not a hang. Packages that start their tests in their
+    // own folder do not read this file.
     testTimeout: 30_000,
   },
   resolve: {

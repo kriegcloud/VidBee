@@ -647,7 +647,7 @@ it.effect(
         }
       }
     }),
-  20000
+  30000
 );
 
 it.effect("cap zero falls back to 4 and download directories keep today's strings", () =>
@@ -703,7 +703,7 @@ it.effect(
       const disposed = yield* harness("memory", 3, noopCaps, { dispose: true });
       expect(disposed.disposedUseFailed).toBe(true);
     }),
-  20000
+  30000
 );
 
 it.effect(
@@ -715,7 +715,7 @@ it.effect(
       expect(Arr.filter(actual.owners, (owner) => owner === "queue").length).toBe(1);
       expect(Arr.filter(actual.owners, (owner) => owner === "admission").length).toBe(1);
     }),
-  20000
+  30000
 );
 
 it.effect(
@@ -728,7 +728,7 @@ it.effect(
       const actual = yield* harness("persistent", 3, liveCaps);
       expect(actual.trace).toEqual(row.trace);
     }),
-  20000
+  30000
 );
 
 const readClients = Effect.fn("DesktopQueueHost.readClients")(function* (client: "borrowed" | "node") {
@@ -756,7 +756,7 @@ it.effect(
       expect(node.beginImmediate).toBe(true);
       expect(node.plainBegin).toBe(false);
     }),
-  20000
+  30000
 );
 
 it.effect("applyConcurrency swallows cap failures like legacy void", () =>

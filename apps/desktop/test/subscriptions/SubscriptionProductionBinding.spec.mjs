@@ -424,7 +424,7 @@ it.effect(
       })
     ),
   // Compiling and mounting the renderer twice can take over 5 s on a busy machine.
-  { timeout: 20_000 }
+  { timeout: 30_000 }
 );
 
 it.effect("visible binding shares authenticated Downloads and Changes registrations with the queue RPC", () =>

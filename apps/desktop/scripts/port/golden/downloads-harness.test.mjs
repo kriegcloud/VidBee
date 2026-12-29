@@ -591,7 +591,7 @@ it('observes both endpoints closing a dedicated SSE transport', async () => {
     server.closeAllConnections()
     await promisify(server.close.bind(server))()
   }
-}, 15_000)
+})
 
 const projectionBase = '01458e78'
 const projectionSource = 'packages/task-queue/src/projection/index.ts'

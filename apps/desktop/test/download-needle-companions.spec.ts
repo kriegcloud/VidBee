@@ -350,7 +350,7 @@ it.effect(
       assert.equal(strict.readsAfterUnmount, 0)
       assert.equal(legacy.readsAfterUnmount, 0)
     }),
-  { timeout: 20_000 }
+  { timeout: 30_000 }
 )
 
 const pack = (store: ReturnType<typeof createStore>) => ({
@@ -520,5 +520,5 @@ it.effect(
       }
     }),
   // The first import compiles the renderer, which can take over 5 s on a busy machine.
-  { timeout: 20_000 }
+  { timeout: 30_000 }
 )
