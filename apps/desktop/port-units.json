@@ -338,6 +338,18 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/pages/parties/ProfileChecks.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/check-report.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyGaps.tsx",
       "partition": "legacy",
       "capability": "parties",
@@ -7947,6 +7959,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/parties/MappingEnds.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyMapHistory.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "test"]

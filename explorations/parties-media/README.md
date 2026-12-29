@@ -2,12 +2,12 @@
 type: Exploration
 title: Parties media management
 description: Direct implementation request from Benjamin on 2026-12-16.
-status: active
-stage: shape
-next: Validate saved download plans and interruption recovery.
+status: graduated
+stage: graduated
+next: Verify profile-checks against both screenshot scenarios.
 ---
 
-No open product questions block the requested work.
+No open questions block the [profile checks goal](../../goals/profile-checks/SPEC.md). Benjamin launched implementation on December 29. The saved download plan validation remains separate.
 
 ## Trail
 
@@ -16,4 +16,12 @@ No open product questions block the requested work.
 - 2026-12-18 Benjamin requested persistent mapping and chose [paused recovery](decisions/2026-12-18-mapping-restart.md).
 - 2026-12-19 Benjamin requested [Library Health](../../goals/parties-library-health/SPEC.md) for scoped coverage and recovery.
 - 2026-12-19 Benjamin requested [persistent download orchestration](../../goals/parties-download-orchestration/SPEC.md) for saved maps.
+- 2026-12-28 Benjamin chose [Checks in the Parties directory](decisions/2026-12-28-checks-home.md).
+- 2026-12-28 Benjamin chose [A count on Accounts](decisions/2026-12-28-checks-accounts.md).
+- 2026-12-28 Benjamin chose [Preview with optional account names](decisions/2026-12-28-checks-report.md).
+- 2026-12-28 Benjamin chose [30 days of local history](decisions/2026-12-28-checks-history.md).
+- 2026-12-28 Benjamin chose [Choose failed steps or retry all](decisions/2026-12-28-checks-retry.md).
+- 2026-12-28 [Benjamin confirmed the profile checks brief](decisions/2026-12-28-checks-confirmation.md).
+- 2026-12-28 Graduated the [brief](BRIEF.md) into [profile-checks](../../goals/profile-checks/SPEC.md) with both Library and Manage accounts regressions.
+- 2026-12-29 Benjamin requested execution through completion. Follow the [plan](../../goals/profile-checks/PLAN.md).
 - 2026-12-29 Benjamin chose [verified reuse for identical downloads](decisions/2026-12-29-identical-downloads.md).

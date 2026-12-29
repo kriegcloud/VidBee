@@ -2,6 +2,7 @@ import { Activity, ChevronLeft, ChevronRight, Pause, Play, ScanSearch } from 'lu
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
+  AccountGap,
   FailureCode,
   HealthCounts,
   HealthPreview,
@@ -20,7 +21,14 @@ import {
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyDialog } from './PartyMaintenance'
 import { failureCode, usePartyPoll, usePartyQuery, usePartyRetained } from './PartyQueries'
-import { PartyDialogContent, PartyError, partyListing, partyProfile } from './PartyUI'
+import {
+  gapText,
+  PartyDialogContent,
+  PartyError,
+  partyListing,
+  partyProfile,
+  partySite
+} from './PartyUI'
 
 const states = [
   'missing',
@@ -46,6 +54,8 @@ interface HealthProps {
   revision: number
   /** Start at a part of the party, such as one account. */
   initial?: HealthSelection
+  /** What is incomplete for the accounts of the party. */
+  gaps?: readonly AccountGap[]
 }
 
 export function PartyHealth(props: HealthProps) {
@@ -69,31 +79,9 @@ export function PartyHealth(props: HealthProps) {
   )
 }
 
-/** The same check, opened by another control for a part of the party. */
-export function PartyHealthDialog({ close, ...props }: HealthProps & { close: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open) {
-          close()
-        }
-      }}
-      open
-    >
-      <PartyDialogContent className="party-health">
-        <DialogHeader>
-          <DialogTitle>{t('partyHealth.title')}</DialogTitle>
-          <DialogDescription>{t('partyHealth.description')}</DialogDescription>
-        </DialogHeader>
-        <HealthPanel {...props} />
-      </PartyDialogContent>
-    </Dialog>
-  )
-}
-
-function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
-  const { t } = useTranslation()
+function HealthPanel({ partyId, name, revision, initial, gaps = [] }: HealthProps) {
+  const { t, i18n } = useTranslation()
+  const fileGaps = gaps.filter(({ cause }) => cause === 'files')
   const base: HealthScope = partyId ? { partyId } : {}
   const [selection, setSelection] = useState<HealthSelection | undefined>(initial)
   const scope = selection?.scope ?? base
@@ -192,6 +180,30 @@ function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
           </Button>
         )}
       </div>
+      {!selection && partyId && fileGaps.length > 0 && (
+        <ul className="party-gaps">
+          {fileGaps.map((gap) => {
+            const account = `${partySite(gap.site)} · ${gap.account}`
+            return (
+              <li className="party-gap" key={gap.accountId}>
+                <span>{gapText(t, i18n.language, gap)}</span>
+                <Button
+                  aria-label={`${t('partyHealth.account')} · ${account}`}
+                  data-testid="health-gap"
+                  disabled={busy}
+                  onClick={() =>
+                    change({ scope: { partyId, accountId: gap.accountId }, label: account })
+                  }
+                  size="sm"
+                  variant="outline"
+                >
+                  {t('partyHealth.account')}
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       <PartyError code={query.error} retry={query.retry} />
       <PartyError code={error} />
       {result && (

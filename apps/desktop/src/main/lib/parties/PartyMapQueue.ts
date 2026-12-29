@@ -12,6 +12,7 @@ import { uuidV4Unsafe } from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
 import * as O from "effect/Option";
 import * as P from "effect/Predicate";
@@ -21,10 +22,12 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { browserRoute, parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
+import { diagnose, makeMapHistory, safeLabel } from "./PartyMapHistory.js";
 import { CheckpointProblem, MapProblem, SavedMapQueue, WindowBatch } from "./PartyMapQueue.model.js";
 import { fail } from "./PartyStore.js";
 import type { PartyFailure, Request } from "../../../shared/Parties.model.js";
 import type {
+  CheckAttempt,
   MapDownload,
   MapLabel,
   MapQueueChange,
@@ -34,7 +37,8 @@ import type {
   MapQueueStatus,
 } from "../../../shared/PartyMapQueue.model.js";
 import type { DownloadPart } from "./PartyDownloadPort.js";
-import type { MapAccount, MapBatch, MapEntry, MapOutcome } from "./PartyMapQueue.model.js";
+import type { MapFile } from "./PartyMapHistory.js";
+import type { MapAccount, MapBatch, MapEntry, MapIncident, MapOutcome, MapStep } from "./PartyMapQueue.model.js";
 
 /**
  * One category of an account. `key` is its address when it is mapped on a page of its own. `map` ends when the site is
@@ -50,7 +54,8 @@ export interface MapSource {
   readonly map: (wanted: Effect.Effect<boolean, MapProblem>) => Effect.Effect<MapOutcome, MapProblem>;
 }
 /**
- * Everything the queue borrows from the application: a party's accounts, the mappers and the checkpoint file.
+ * Everything the queue borrows from the application: a party's accounts, the mappers, the checkpoint file and the file
+ * with recent attempts.
  *
  * @category models
  * @since 0.0.0
@@ -58,6 +63,8 @@ export interface MapSource {
 export interface MapQueuePort {
   /** The linked accounts of a party, or only the one with this id. */
   readonly accounts: (partyId: string, accountId?: string) => Effect.Effect<ReadonlyArray<MapAccount>, MapProblem>;
+  /** The failed and recovered attempts of the last weeks. The queue works without them. */
+  readonly attempts: MapFile;
   readonly canMap: (partyId: string | null, url: string) => Effect.Effect<boolean, MapProblem>;
   /** Hear that a run started, ended, paused or was cancelled. It must not throw. */
   readonly changed?: (state: MapQueueState) => void;
@@ -69,16 +76,11 @@ export interface MapQueuePort {
   readonly download: (
     account: MapAccount,
     key: string,
-    wanted: Effect.Effect<boolean, MapProblem>
+    wanted: Effect.Effect<boolean, MapProblem>,
+    retrying: boolean
   ) => Effect.Effect<boolean, MapProblem>;
   readonly sources: (account: MapAccount) => Stream.Stream<MapSource, MapProblem>;
-  readonly store: {
-    /** Null when no file exists. A failure means that the file may still be good, so it stays where it is. */
-    readonly read: Effect.Effect<string | null, CheckpointProblem>;
-    /** Move an unreadable file out of the way of the next write. */
-    readonly setAside: Effect.Effect<void>;
-    readonly write: (text: string) => Effect.Effect<void, CheckpointProblem>;
-  };
+  readonly store: MapFile;
 }
 /**
  * The shared queue as the host offers it, and the action that leaves a paused run behind when the application quits.
@@ -95,10 +97,8 @@ export interface PartyMapQueue {
 }
 
 type Failure = MapQueueState["errors"][number];
-type Step = MapEntry["failed"][number];
 type Owner = Pick<MapQueueState, "runId" | "partyId" | "url">;
 type View = Omit<MapQueueState, keyof Owner | "stopping" | "errorCount" | "errors">;
-const shownErrors = 100;
 const shownDownloads = 500;
 const shownText = 1000;
 const partyScope = "party:";
@@ -126,7 +126,30 @@ const pagesOf = ({ listing, profile }: DownloadPart): ReadonlyArray<string> => {
 };
 // The id lives in memory only: a client that saw a run before a restart has to read the queue again.
 const newOwner = (partyId: string | null, url: string | null): Owner => ({ runId: uuidV4Unsafe(), partyId, url });
-const has = (steps: MapEntry["failed"], key: string) => A.some(steps, (step) => step.key === key);
+const has = (steps: ReadonlyArray<MapStep>, key: string) => A.some(steps, (step) => step.key === key);
+const without = (steps: ReadonlyArray<MapStep>, key: string) => A.filter(steps, (step) => step.key !== key);
+const retried = (entry: MapEntry) => entry.retry ?? [];
+/** The steps that have to visit the account again. A failed download has its map already. */
+const unmapped = (entry: MapEntry) => A.filter(retried(entry), ({ key }) => !A.contains(entry.done, key));
+/** The cause of a step that an earlier version saved without one. */
+const unknownIncident = (mapped: boolean): MapIncident => ({
+  incidentId: uuidV4Unsafe(),
+  sequence: 0,
+  stage: mapped ? "download" : "map",
+  code: "previousFailure",
+  state: null,
+  message: null,
+  saved: mapped ? "map" : null,
+});
+/** The ids are random, because a report shows them and must not lead to the account. */
+const identified = (entry: MapEntry): MapEntry => ({
+  ...entry,
+  failed: A.map(entry.failed, (step) => ({
+    ...step,
+    id: step.id ?? uuidV4Unsafe(),
+    incident: step.incident ?? unknownIncident(A.contains(entry.done, step.key)),
+  })),
+});
 const unexpected = MapProblem.make({ code: "failed", state: null, message: null });
 // The message of an error can hold a name, an address or a path, so only its code reaches the log.
 const errorCode = (error: unknown) =>
@@ -143,7 +166,8 @@ const onlyFailures = (batch: MapBatch) =>
   anyFailed(batch) &&
   A.every(
     batch.entries ?? [],
-    (entry) => entry.complete && A.every(entry.pending, (step) => has(entry.failed, step.key))
+    (entry) =>
+      entry.complete && retried(entry).length === 0 && A.every(entry.pending, (step) => has(entry.failed, step.key))
   );
 
 const fromWindow = (saved: WindowBatch, describe: MapQueuePort["describe"]): MapBatch => {
@@ -212,6 +236,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   let owner = newOwner(null, null);
   let view: View | null = null;
   let errors: ReadonlyArray<Failure> = [];
+  const history = makeMapHistory(port.attempts);
   // The latest one of every part, oldest first. A window that was closed or reads another run still finds them here.
   let downloads: ReadonlyArray<MapDownload> = [];
   const latest = () => O.match(A.last(downloads), { onNone: () => 0, onSome: ({ at }) => at });
@@ -247,10 +272,8 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   };
   const report = (): MapQueueStatus => ({
     autoDownload: choice ?? true,
-    queue:
-      view === null
-        ? null
-        : { ...owner, ...view, ...counts(), stopping, errorCount: errors.length, errors: A.take(errors, shownErrors) },
+    queue: view === null ? null : { ...owner, ...view, ...counts(), stopping, errorCount: errors.length, errors },
+    ...(history.attempts().length === 0 ? {} : { history: history.attempts() }),
   });
   const announce = (change: Partial<MapQueueState> = {}) => {
     const { queue } = report();
@@ -264,37 +287,70 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     )
   );
   const trySave = Effect.isSuccess(save);
-  const adopt = (saved: MapBatch) => {
-    batch = saved;
-    owner = newOwner(saved.partyId, saved.url);
-    errors = A.map(
-      A.flatMap(saved.entries ?? [], (entry) => entry.failed),
-      ({ label }, id): Failure => ({ id, label, code: "previousFailure", state: null, message: null })
-    );
-    show({ phase: onlyFailures(saved) ? "finished" : "paused" });
+  const addError = (error: Omit<Failure, "id">) => {
+    errors = A.append(errors, {
+      ...error,
+      id: O.match(A.last(errors), { onNone: () => 0, onSome: ({ id }) => id + 1 }),
+    });
   };
+  const dropErrors = (steps: ReadonlyArray<MapStep>) => {
+    errors = A.filter(errors, ({ stepId }) => !A.some(steps, ({ id }) => id !== undefined && id === stepId));
+  };
+  /** Show a failure of an earlier session, with the cause that was kept. */
+  const recall = ({ id, incident, label }: MapStep) =>
+    addError({
+      label,
+      code: incident?.code ?? "previousFailure",
+      ...(incident?.stage === "download" ? { downloadOnly: true } : {}),
+      state: incident?.state ?? null,
+      message: incident?.message ?? null,
+      ...(id === undefined ? {} : { stepId: id }),
+    });
+  const adopt = (saved: MapBatch) => {
+    // An earlier version saved failures without an id.
+    const entries = saved.entries === null ? null : A.map(saved.entries, identified);
+    batch = { ...saved, entries };
+    owner = newOwner(saved.partyId, saved.url);
+    errors = [];
+    if (saved.problem?.incident !== undefined) {
+      const { code, message, state } = saved.problem.incident;
+      addError({
+        label: null,
+        code,
+        state,
+        message,
+        ...(saved.problem.id !== undefined ? { stepId: saved.problem.id } : {}),
+      });
+    }
+    A.forEach(
+      A.flatMap(entries ?? [], (entry) => A.appendAll(entry.failed, retried(entry))),
+      recall
+    );
+    show({ phase: onlyFailures(batch) ? "finished" : "paused" });
+    return A.some(saved.entries ?? [], (entry) => A.some(entry.failed, ({ id }) => id === undefined));
+  };
+  const open = Effect.gen(function* () {
+    // The next request reads again. Only a file that was read and makes no sense is set aside.
+    const text = yield* Effect.catch(port.store.read, () => fail("unavailable"));
+    const saved = text === null ? O.some<SavedMapQueue>({ version: 1, autoDownload: null, batch: null }) : decode(text);
+    if (O.isSome(saved)) {
+      choice = saved.value.autoDownload;
+      // The new ids have to be the same after the next restart.
+      if (saved.value.batch !== null && adopt(saved.value.batch)) yield* trySave;
+    } else {
+      choice = O.getOrElse(
+        O.map(decodeChoice(text), (value) => value.autoDownload),
+        () => null
+      );
+      yield* Effect.logWarning("The mapping checkpoint failed", { action: "read", code: "invalid" });
+      yield* port.store.setAside;
+      if (choice !== null) yield* trySave;
+      show({ problem: "invalid" });
+    }
+    opened = true;
+  });
   const load = opening.withPermit(
-    Effect.gen(function* () {
-      if (opened) return;
-      // The next request reads again. Only a file that was read and makes no sense is set aside.
-      const text = yield* Effect.catch(port.store.read, () => fail("unavailable"));
-      const saved =
-        text === null ? O.some<SavedMapQueue>({ version: 1, autoDownload: null, batch: null }) : decode(text);
-      if (O.isSome(saved)) {
-        choice = saved.value.autoDownload;
-        if (saved.value.batch !== null) adopt(saved.value.batch);
-      } else {
-        choice = O.getOrElse(
-          O.map(decodeChoice(text), (value) => value.autoDownload),
-          () => null
-        );
-        yield* Effect.logWarning("The mapping checkpoint failed", { action: "read", code: "invalid" });
-        yield* port.store.setAside;
-        if (choice !== null) yield* trySave;
-        show({ problem: "invalid" });
-      }
-      opened = true;
-    }).pipe(Effect.uninterruptible)
+    Effect.suspend(() => (opened ? Effect.void : open)).pipe(Effect.andThen(history.load), Effect.uninterruptible)
   );
 
   const change = (index: number, edit: (entry: MapEntry) => MapEntry) => {
@@ -307,15 +363,92 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   const entryAt = (index: number) => A.get(batch?.entries ?? [], index);
   const shown = ({ message }: MapProblem) =>
     message === null || message === "" ? null : Str.slice(0, shownText)(sanitizeOutput(message));
-  const complain = (label: MapLabel | null, problem: MapProblem) =>
+  const complain = (
+    label: MapLabel | null,
+    problem: MapProblem,
+    code: MapIncident["code"],
+    stepId?: string,
+    downloadOnly = false
+  ) =>
     Effect.suspend(() => {
-      const { code, state } = problem;
-      errors = A.append(errors, { id: errors.length, label, code, state, message: shown(problem) });
+      const { state } = problem;
+      addError({
+        label,
+        code,
+        state,
+        message: shown(problem),
+        ...(downloadOnly ? { downloadOnly } : {}),
+        ...(stepId === undefined ? {} : { stepId }),
+      });
       // Without a key the category is a text the window saved, which can hold the name of the account.
       const category = label === null || label.labelKey === null ? null : label.category;
       return Effect.logWarning("A mapping step failed", { category, code, state });
     });
-  const remember = Effect.fnUntraced(function* (account: MapAccount, { key, label }: Step, message: string | null) {
+  const attempt = Effect.fnUntraced(function* (
+    run: MapBatch,
+    step: MapStep,
+    outcome: CheckAttempt["outcome"],
+    accountId?: string
+  ) {
+    const { sequence, ...cause } = step.incident ?? unknownIncident(false);
+    const solved = { state: null, message: null, omitted: false, saved: cause.stage === "accounts" ? null : "map" };
+    const { omitted, ...kept } = outcome === "succeeded" ? { ...cause, ...solved } : cause;
+    const made: CheckAttempt = {
+      ...kept,
+      ...(omitted === true ? { omitted } : {}),
+      attemptId: uuidV4Unsafe(),
+      stepId: step.id ?? uuidV4Unsafe(),
+      sequence: outcome === "failed" ? sequence : sequence + 1,
+      at: yield* Clock.currentTimeMillis,
+      partyId: run.partyId,
+      accountId: accountId ?? run.accountId ?? null,
+      label: safeLabel(step.label),
+      outcome,
+    };
+    return made;
+  });
+  /** Add how a step ended that had failed before. A step without an earlier failure is no news. */
+  const conclude = Effect.fnUntraced(function* (
+    account: MapAccount,
+    steps: ReadonlyArray<MapStep>,
+    outcome: "succeeded" | "discarded"
+  ) {
+    const run = batch;
+    if (run === null) return;
+    const ended = yield* Effect.forEach(steps, (step) => attempt(run, step, outcome, account.accountId), {
+      concurrency: 1,
+    });
+    yield* history.record(ended);
+  });
+  /** The recovery of everything that still failed in this run is gone. */
+  const abandon = Effect.fnUntraced(function* (run: MapBatch) {
+    const steps = A.flatMap(run.entries ?? [], (entry) =>
+      A.map(A.appendAll(entry.failed, retried(entry)), (step) => ({ accountId: entry.account.accountId, step }))
+    );
+    const lost = run.problem === undefined ? steps : A.append(steps, { accountId: undefined, step: run.problem });
+    const ended = yield* Effect.forEach(lost, ({ accountId, step }) => attempt(run, step, "discarded", accountId), {
+      concurrency: 1,
+    });
+    yield* history.record(ended);
+  });
+  /** The cause of a failure as another attempt of the same incident, unless another stage failed before. */
+  const incidentOf = (
+    problem: MapProblem,
+    stage: MapIncident["stage"],
+    before: MapIncident | undefined
+  ): MapIncident => {
+    const same = before?.stage === stage ? before : undefined;
+    const partial = problem.state === "partial" ? "partial" : null;
+    const mapped = problem.code === "downloadFailed";
+    return {
+      ...diagnose(problem),
+      incidentId: same?.incidentId ?? uuidV4Unsafe(),
+      sequence: (same?.sequence ?? 0) + 1,
+      stage,
+      saved: mapped ? "map" : partial,
+    };
+  };
+  const remember = Effect.fnUntraced(function* (account: MapAccount, { key, label }: MapStep, message: string | null) {
     const url = Str.includes("://")(key) ? key : account.url;
     // Two within a millisecond, or a clock that was set back, must not hide the later one from a reader.
     const now = yield* Clock.currentTimeMillis;
@@ -327,19 +460,62 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     );
     downloads = A.append(others, { at: Math.max(now, latest() + 1), label, message, url });
   });
-  const failStep = Effect.fnUntraced(function* (index: number, account: MapAccount, step: Step, problem: MapProblem) {
-    change(index, (entry) => ({ ...entry, failed: A.append(entry.failed, step) }));
-    yield* complain(step.label, problem);
+  const failStep = Effect.fnUntraced(function* (
+    index: number,
+    account: MapAccount,
+    { id, key, label }: MapStep,
+    problem: MapProblem,
+    stage: MapIncident["stage"]
+  ) {
+    const before = O.flatMap(entryAt(index), (entry) => A.findFirst(retried(entry), (step) => step.key === key));
+    const last = O.getOrUndefined(before);
+    const incident = incidentOf(problem, stage, last?.incident);
+    // The map that failed before has worked now. Only its download is left.
+    if (last !== undefined && stage === "download" && last.incident?.stage === "map")
+      yield* conclude(account, [last], "succeeded");
+    const step = { key, label, id: last?.id ?? id ?? uuidV4Unsafe(), incident };
+    change(index, (entry) => ({ ...entry, failed: A.append(entry.failed, step), retry: without(retried(entry), key) }));
+    dropErrors([step]);
+    yield* complain(label, problem, incident.code, step.id, stage === "download");
+    if (batch !== null) yield* history.record([yield* attempt(batch, step, "failed", account.accountId)]);
     if (problem.code === "downloadFailed") yield* remember(account, step, shown(problem) ?? "");
-  });
+  }, Effect.uninterruptible);
+  /** A step that failed before is settled. A step that never failed needs nothing. */
+  const settleStep = Effect.fnUntraced(function* (
+    index: number,
+    account: MapAccount,
+    key: string,
+    outcome: "succeeded" | "discarded"
+  ) {
+    const steps = O.match(entryAt(index), {
+      onNone: () => [],
+      onSome: (entry) => A.filter(retried(entry), (step) => step.key === key),
+    });
+    if (steps.length === 0) return;
+    change(index, (entry) => ({ ...entry, retry: without(retried(entry), key) }));
+    dropErrors(steps);
+    yield* conclude(account, steps, outcome);
+  }, Effect.uninterruptible);
+  /** The accounts can be read again. */
+  const settleProblem = Effect.gen(function* () {
+    if (batch?.problem === undefined) return;
+    const { problem, ...run } = batch;
+    batch = run;
+    yield* history.record([yield* attempt(run, problem, "succeeded")]);
+  }).pipe(Effect.uninterruptible);
   // Mappers stop before this queue does when the application quits. What they then return is not a result.
   const unlessEnding = Effect.suspend(() => (ending() ? Effect.interrupt : Effect.void));
 
   const mapSource = Effect.fnUntraced(function* (index: number, account: MapAccount, source: MapSource) {
     yield* unlessEnding;
     const { key } = source;
-    const skip = O.exists(entryAt(index), (entry) => A.contains(entry.done, key) || has(entry.failed, key));
-    if (skip || !(yield* eligible(account, key))) return;
+    const skip = O.exists(
+      entryAt(index),
+      (entry) =>
+        A.contains(entry.done, key) || has(entry.failed, key) || (entry.only === true && !has(retried(entry), key))
+    );
+    if (skip) return;
+    if (!(yield* eligible(account, key))) return yield* settleStep(index, account, key, "discarded");
     // A single chat URL can expand to several pages, including the creator timeline.
     const label = {
       ...accountLabel(account),
@@ -347,40 +523,75 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       category: source.category,
       labelKey: source.labelKey,
     };
+    // Its download is still the same step when its map had failed before.
+    const known = O.flatMap(entryAt(index), (entry) => A.findFirst(retried(entry), (old) => old.key === key));
+    const id = O.getOrUndefined(known)?.id;
+    const step = { key, label, ...(id === undefined ? {} : { id }) };
     show({ phase: "mapping", current: label });
     const mapped = yield* source.map(wanted(account, key)).pipe(guarded, Effect.result);
     yield* unlessEnding;
-    if (Result.isFailure(mapped)) yield* failStep(index, account, { key, label }, mapped.failure);
-    else {
+    const started = Result.isSuccess(mapped) && mapped.success === "started";
+    // The map worked, so a retry only has to start its downloads.
+    const unstarted = Result.isFailure(mapped) && mapped.failure.code === "downloadFailed";
+    const later = unstarted || (Result.isSuccess(mapped) && mapped.success === "later");
+    if (Result.isSuccess(mapped) || unstarted)
       change(index, (entry) => ({
         ...entry,
         done: A.append(entry.done, key),
-        pending: mapped.success === "later" ? A.append(entry.pending, { key, label }) : entry.pending,
+        pending: later ? A.append(entry.pending, step) : entry.pending,
       }));
-      if (mapped.success === "started") yield* remember(account, { key, label }, null);
-    }
+    if (Result.isFailure(mapped)) yield* failStep(index, account, step, mapped.failure, unstarted ? "download" : "map");
+    else yield* settleStep(index, account, key, "succeeded");
+    if (started) yield* remember(account, step, null);
     yield* save;
   });
-  const mapAccount = Effect.fnUntraced(function* (index: number, { account, complete }: MapEntry) {
+  const mapAccount = Effect.fnUntraced(function* (index: number, { account, complete, only }: MapEntry) {
     if (complete) return;
     if (!(yield* port.canMap(batch?.partyId ?? null, account.url))) {
-      change(index, (entry) => ({ ...entry, complete: true, pending: [], failed: [] }));
+      const lost = O.match(entryAt(index), {
+        onNone: () => [],
+        onSome: (entry) => A.appendAll(entry.failed, retried(entry)),
+      });
+      change(index, (entry) => ({ ...entry, complete: true, pending: [], failed: [], retry: [] }));
+      dropErrors(lost);
+      yield* conclude(account, lost, "discarded");
+      yield* save;
       return;
     }
     yield* unlessEnding;
+    yield* settleProblem;
     const label = accountLabel(account);
     show({ phase: "mapping", current: label });
-    yield* Stream.runForEach(port.sources(account), (source) => mapSource(index, account, source)).pipe(
-      guarded,
-      Effect.catchTag("MapProblem", (problem) =>
-        Effect.andThen(unlessEnding, failStep(index, account, { key: "", label }, problem))
+    const left = () => O.match(entryAt(index), { onNone: () => [], onSome: unmapped });
+    const visit = port.sources(account).pipe(
+      Stream.runForEachWhile((source) =>
+        // What the account offers after the chosen steps is not looked at.
+        Effect.map(mapSource(index, account, source), () => only !== true || left().length > 0)
       )
     );
-    change(index, (entry) => ({ ...entry, complete: true }));
+    const failure = yield* visit.pipe(guarded, Effect.flip, Effect.option);
+    if (O.isSome(failure)) {
+      const problem = failure.value;
+      if (problem._tag === "CheckpointProblem") return yield* problem;
+      yield* unlessEnding;
+      // A visit for chosen steps fails for those that it did not reach, any other one for the account.
+      for (const step of only === true ? left() : [{ key: "", label }])
+        yield* failStep(index, account, step, problem, "map");
+    } else yield* settleStep(index, account, "", "succeeded");
+    // The account did not offer these again, so nothing was tried and they still fail for the same reason.
+    const unreached = left();
+    change(index, (entry) => ({
+      ...entry,
+      complete: true,
+      failed: A.appendAll(entry.failed, unreached),
+      retry: A.filter(retried(entry), ({ key }) => A.contains(entry.done, key)),
+    }));
+
     yield* save;
   });
   // Browser downloads share the mapper's session, so they wait until every map has ended.
-  const downloadPending = Effect.fnUntraced(function* (index: number, { account, failed, pending }: MapEntry) {
+  const downloadPending = Effect.fnUntraced(function* (index: number, entry: MapEntry) {
+    const { account, failed, pending } = entry;
     for (const step of pending) {
       const { key, label } = step;
       if (has(failed, key)) continue;
@@ -390,7 +601,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
         Effect.flatMap((allowed) => {
           if (!allowed) return Effect.succeed(false);
           show({ phase: "downloading", current: label });
-          return port.download(account, key, check);
+          return port.download(account, key, check, has(retried(entry), key));
         }),
         guarded,
         Effect.result
@@ -400,12 +611,27 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
         const { code, state, message } = queued.failure;
         // The map worked, so an unknown failure is about the download. A map that is not whole keeps its own reason.
         const reason = code === "failed" ? "downloadFailed" : code;
-        yield* failStep(index, account, step, MapProblem.make({ code: reason, state, message }));
+        yield* failStep(index, account, step, MapProblem.make({ code: reason, state, message }), "download");
+        yield* save;
+        continue;
+      }
+      // A preference change during a retry or paused restart must leave the download recoverable.
+      if (!queued.success && (choice === false || batch?.enabled === false) && has(retried(entry), key)) {
+        change(index, (current) => ({
+          ...current,
+          failed: A.appendAll(
+            current.failed,
+            A.filter(retried(current), (item) => item.key === key)
+          ),
+          retry: without(retried(current), key),
+        }));
         yield* save;
         continue;
       }
       if (queued.success) yield* remember(account, step, null);
-      change(index, (entry) => ({ ...entry, pending: A.filter(entry.pending, (other) => other.key !== key) }));
+      change(index, (entry) => ({ ...entry, pending: without(entry.pending, key) }));
+      // Nothing started when the download was not wanted any more.
+      yield* settleStep(index, account, key, queued.success ? "succeeded" : "discarded");
       yield* save;
     }
   });
@@ -417,6 +643,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       const accounts = yield* guarded(port.accounts(partyId, accountId));
       yield* unlessEnding;
       batch = { ...batch, entries: A.map(accounts, newEntry) };
+      yield* settleProblem;
       yield* save;
     }
     yield* Effect.forEach(batch?.entries ?? [], (entry, index) => mapAccount(index, entry), {
@@ -434,7 +661,16 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     let phase: View["phase"] = Exit.isSuccess(exit) ? "finished" : "paused";
     let problem = unsaved || failure?._tag === "CheckpointProblem" ? ("storageError" as const) : null;
     if (discarding) phase = "cancelled";
-    else if (failure?._tag === "MapProblem") yield* complain(null, failure);
+    else if (failure?._tag === "MapProblem" && batch !== null && !ending()) {
+      const { url } = batch;
+      const label = { account: url ?? "", site: null, category: null, labelKey: null };
+      const incident = incidentOf(failure, "accounts", batch.problem?.incident);
+      const step = { key: "", label, id: batch.problem?.id ?? uuidV4Unsafe(), incident };
+      batch = { ...batch, problem: step };
+      yield* complain(null, failure, incident.code, step.id);
+      yield* history.record([yield* attempt(batch, step, "failed")]);
+      if (!(yield* trySave)) problem = "storageError";
+    }
     if (discarding || (phase === "finished" && !anyFailed(batch))) {
       const settled = counts();
       const kept = batch;
@@ -447,6 +683,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       } else {
         problem = null;
         show(settled);
+        if (kept !== null) yield* abandon(kept);
       }
     }
     show({ phase, problem });
@@ -459,8 +696,8 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     stopping = false;
     discarding = false;
     unsaved = false;
-    // Without entries the only error is that the accounts could not be read, and this run reads them again.
-    if (batch?.entries === null) errors = [];
+    // The one error without a label is that the accounts could not be read, and this run reads them again.
+    errors = A.filter(errors, ({ label }) => label !== null);
     show({ phase: batch?.entries === null ? "loading" : "mapping" });
     // Started at once so that a pause always reaches `settle`, but the first step waits until `worker` is set.
     worker = yield* Effect.andThen(Effect.yieldNow, run).pipe(
@@ -484,6 +721,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   };
   const start = Effect.fnUntraced(function* (partyId: string | null, account: MapAccount | null, accountId?: string) {
     if (worker !== undefined || view?.phase === "paused" || ending()) return false;
+    const replaced = batch;
     errors = [];
     view = null;
     const url = account?.url ?? null;
@@ -495,21 +733,50 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       enabled: choice ?? true,
       entries: account === null ? null : [newEntry(account)],
     };
+    // Only one run is kept, so what failed in the last one can no longer be retried.
+    if (replaced !== null) yield* abandon(replaced);
     return yield* begin;
   });
-  const retry = Effect.gen(function* () {
+  const retry = Effect.fnUntraced(function* ({
+    runId,
+    stepIds,
+  }: Extract<MapQueueChange, { readonly action: "retry" }>) {
     if (worker !== undefined || ending() || batch === null || batch.entries === null) return false;
     if (!anyFailed(batch)) return false;
+    const chosen = stepIds === undefined ? undefined : HashSet.fromIterable(stepIds);
+    const picked = ({ id }: MapStep) => chosen === undefined || (id !== undefined && HashSet.has(chosen, id));
+    const taken = A.filter(
+      A.flatMap(batch.entries, (entry) => entry.failed),
+      picked
+    );
+    // The checkpoint owns download recovery even after every diagnostic has expired.
+    if (
+      (choice === false || !batch.enabled) &&
+      A.some(batch.entries, (entry) => A.some(entry.failed, (step) => picked(step) && A.contains(entry.done, step.key)))
+    )
+      return false;
+    // A choice made on an outdated view is refused as a whole, and so is one that would also continue other work.
+    if (chosen !== undefined) {
+      const known = taken.length > 0 && taken.length === HashSet.size(chosen);
+      if (runId === undefined || !known || !onlyFailures(batch)) return false;
+    }
     batch = {
       ...batch,
-      entries: A.map(batch.entries, (entry) => ({
-        ...entry,
-        // A failed download keeps its map. Every other failure has to visit the account again.
-        complete: entry.complete && A.every(entry.failed, (step) => A.contains(entry.done, step.key)),
-        failed: [],
-      })),
+      entries: A.map(batch.entries, (entry) => {
+        const again = A.filter(entry.failed, picked);
+        if (again.length === 0) return entry;
+        return {
+          ...entry,
+          // A failed download keeps its map. Every other failure has to visit the account again.
+          complete: entry.complete && A.every(again, (step) => A.contains(entry.done, step.key)),
+          failed: A.filter(entry.failed, (step) => !picked(step)),
+          retry: A.appendAll(retried(entry), again),
+          // The account itself failed, so its other categories may not have had their turn.
+          only: chosen !== undefined && !has(again, ""),
+        };
+      }),
     };
-    errors = [];
+    // Retrying steps stay unresolved until they settle, including through a paused restart.
     return yield* begin;
   });
   const discard = Effect.gen(function* () {
@@ -523,6 +790,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     }
     // A run that waited as paused ends here. One that had ended was announced then.
     if (view?.phase === "paused") announce({ phase: "cancelled" });
+    if (batch !== null) yield* abandon(batch);
     batch = null;
     view = null;
     errors = [];
@@ -595,7 +863,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
             ? begin
             : Effect.succeed(false)
         ),
-      retry: () => retry,
+      retry,
       pause: () => Effect.sync(() => worker !== undefined && !stopping && interrupt(worker)),
       cancel: () => cancel,
       autoDownload: (input) => choose(input.enabled),
@@ -614,7 +882,10 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       }),
     control: Effect.fn("PartyMapQueue.control")(function* (input: MapQueueChange) {
       const known = Effect.suspend(() =>
-        "runId" in input && input.runId !== owner.runId ? Effect.succeed(false) : apply(input)
+        ("runId" in input && input.runId !== owner.runId) ||
+        ("replaceRunId" in input && input.replaceRunId !== (batch !== null && errors.length > 0 ? owner.runId : null))
+          ? Effect.succeed(false)
+          : apply(input)
       );
       const change = Effect.map(Effect.andThen(load, known), (accepted) => ({ ...report(), accepted }));
       return yield* commands.withPermit(Effect.uninterruptible(change));

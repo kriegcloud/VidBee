@@ -555,6 +555,7 @@ describe('Desktop social MCP boundaries', () => {
     for (const { names: solved, tool, input } of calls) {
       const queue = makePartyMapQueue({
         accounts: () => Effect.succeed([]),
+        attempts: { read: Effect.succeed(null), setAside: Effect.void, write: () => Effect.void },
         canMap: () => Effect.succeed(true),
         closing: () => false,
         describe: () => null,

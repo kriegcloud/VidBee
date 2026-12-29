@@ -44,15 +44,13 @@ import { PartyCuration } from './parties/PartyCuration'
 import { type DownloadPlan, PartyDownloads } from './parties/PartyDownloads'
 import { PartyFaces } from './parties/PartyFaces'
 import { PartyFolder, unmovedFiles, usePartyFolders } from './parties/PartyFolder'
-import { PartyGaps } from './parties/PartyGaps'
-import { type HealthSelection, PartyHealth, PartyHealthDialog } from './parties/PartyHealth'
+import { PartyHealth } from './parties/PartyHealth'
 import {
   ForgetPartyItem,
   PartyExclusions,
   PartyMaintenance,
   PartyUnavailable
 } from './parties/PartyMaintenance'
-import { PartyMapProgress } from './parties/PartyMapAccounts'
 import { PartyMapped } from './parties/PartyMapped'
 import { type PartyFiles, PartyParts, requestedFiles } from './parties/PartyParts'
 import { PartyPortrait } from './parties/PartyPortrait'
@@ -77,11 +75,11 @@ import {
   PartyError,
   PartyGallery,
   PartyPageFooter,
-  partyProfile,
-  partySite
+  partyProfile
 } from './parties/PartyUI'
 import { PartyViewer } from './parties/PartyViewer'
 import { PartyWebsiteLinks } from './parties/PartyWebsites'
+import { ChecksButton, ProfileChecks } from './parties/ProfileChecks'
 import { RenameParty } from './parties/RenameParty'
 import { usePartyPaste } from './parties/usePartyPaste'
 import './parties/parties.css'
@@ -307,12 +305,14 @@ function Directory({
             waiting={waiting}
           />
         </h1>
-        <Button onClick={create}>
-          <Plus aria-hidden="true" />
-          {t('parties.create')}
-        </Button>
+        <div className="party-row">
+          <ChecksButton />
+          <Button onClick={create}>
+            <Plus aria-hidden="true" />
+            {t('parties.create')}
+          </Button>
+        </div>
       </header>
-      <PartyMapProgress returnTo={searchField} scope="directory" />
       {link && (
         <p className="party-notice">
           {t('parties.chooseForLink', { url: link.replaceAll('\n', ', ') })}
@@ -501,7 +501,6 @@ function PartyDetail({
   const [accountsSection, setAccountsSection] = useState<'review' | undefined>(
     requested === 'waiting' ? 'review' : undefined
   )
-  const [healthCheck, setHealthCheck] = useState<HealthSelection>()
   const [exclusionsOpen, setExclusionsOpen] = useState(false)
   const [unavailableOpen, setUnavailableOpen] = useState(requested === 'unavailable')
   const [plan, setPlan] = useState<DownloadPlan>()
@@ -1065,6 +1064,8 @@ function PartyDetail({
     </p>
   )
   const data = party.data
+  // An account has one gap for each cause. Missing files belong to Check files.
+  const uncheckedAccounts = data?.gaps.filter(({ cause }) => cause === 'map').length ?? 0
   usePartyPaste(data)
   const hasOtherFiles = !!data && data.waiting + data.unavailable + data.withheld > 0
   const filterCount = [
@@ -1163,6 +1164,12 @@ function PartyDetail({
                   {t('parties.toReview', { count: data.waiting })}
                 </span>
               )}
+              {data.waiting > 0 && uncheckedAccounts > 0 && ' '}
+              {uncheckedAccounts > 0 && (
+                <span className="party-count">
+                  {t('partyAccounts.unfinished', { count: uncheckedAccounts })}
+                </span>
+              )}
             </Button>
             <PartyTools>
               {view === 'library' && (
@@ -1184,7 +1191,12 @@ function PartyDetail({
                 partyId={partyId}
                 plan={plan}
               />
-              <PartyHealth name={data.name} partyId={partyId} revision={index.revision} />
+              <PartyHealth
+                gaps={data.gaps}
+                name={data.name}
+                partyId={partyId}
+                revision={index.revision}
+              />
               {data.kind === 'person' && (
                 <>
                   <PartyFaces name={data.name} partyId={partyId} />
@@ -1215,15 +1227,6 @@ function PartyDetail({
             ))}
           </nav>
           <PartyStartFailures partyId={partyId} revision={index.revision} />
-          <PartyGaps
-            onCheckFiles={(gap) =>
-              setHealthCheck({
-                scope: { partyId, accountId: gap.accountId },
-                label: `${partySite(gap.site)} · ${gap.account}`
-              })
-            }
-            party={data}
-          />
           <PartyError
             code={profiles.error ?? lookup.error}
             retry={profiles.error ? profiles.retry : lookup.retry}
@@ -1594,15 +1597,6 @@ function PartyDetail({
           revision={index.revision}
         />
       )}
-      {healthCheck && (
-        <PartyHealthDialog
-          close={() => setHealthCheck(undefined)}
-          initial={healthCheck}
-          name={data?.name}
-          partyId={partyId}
-          revision={index.revision}
-        />
-      )}
       {exclusionsOpen && (
         <PartyExclusions
           close={() => setExclusionsOpen(false)}
@@ -1648,6 +1642,7 @@ export function Parties() {
   const handleStatus = (status: Status) => index.acceptStatus(status)
   return (
     <div className="party-page" ref={guardFocus}>
+      <ProfileChecks />
       {partyId && <DownloadDialog profilesOnly />}
       {partyId ? (
         <PartyDetail
