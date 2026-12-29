@@ -10,6 +10,8 @@
     "nextRetryAt": null,
     "error": null,
     "filename": "cli-pause.mp4",
+    "lifetimeAttempts": 2,
+    "retryCycles": { "count": 0, "recent": [] },
     "automaticRetry": false,
     "children": [],
     "childrenNextCursor": null,

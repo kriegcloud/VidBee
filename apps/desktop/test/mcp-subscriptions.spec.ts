@@ -17,7 +17,11 @@ vi.mock('../src/main/lib/subscriptions-host', () => ({
 vi.mock('../src/main/settings.compatibility', () => ({
   settingsManager: { getAll: () => ({ downloadPath: '/library' }) }
 }))
-vi.mock('../src/main/download-engine/args-builder', () => ({ sanitizeFilenameTemplate: vi.fn() }))
+vi.mock('../src/main/download-engine/args-builder', () => ({
+  formatYtDlpCommand: vi.fn(),
+  sanitizeFilenameTemplate: vi.fn(),
+  toSharedSettings: vi.fn()
+}))
 vi.mock('../src/main/lib/asr-model-task', () => ({ enqueueAsrModelDownload: vi.fn() }))
 vi.mock('../src/main/lib/database', () => ({ getDatabaseConnection: vi.fn() }))
 vi.mock('../src/main/lib/download-facade', () => ({

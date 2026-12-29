@@ -173,6 +173,50 @@ export const ClassifiedError = S.Struct({
 });
 export type ClassifiedError = typeof ClassifiedError.Type;
 
+/** Who or what started a retry cycle. `unknown` means that the caller did not say. */
+export const RetryInitiator = LiteralKit([
+  "user",
+  "agent",
+  "mcp",
+  "automation",
+  "cli",
+  "group-resume",
+  "party-batch",
+  "browser-readmission",
+  "profile-readmission",
+  "subscription",
+  "file-recovery",
+  "transcription",
+  "unknown",
+]);
+export type RetryInitiator = typeof RetryInitiator.Type;
+
+/** `renew` starts a new attempt budget; `keep` spends what the task has left and is refused when nothing is. */
+export const RetryBudget = LiteralKit(["renew", "keep"]);
+export type RetryBudget = typeof RetryBudget.Type;
+
+export const RetryRequest = S.Struct({
+  initiator: S.optional(RetryInitiator).pipe(S.mutableKey),
+  /** Defaults to `renew`. Automatic callers must pass `keep`. */
+  budget: S.optional(RetryBudget).pipe(S.mutableKey),
+});
+export type RetryRequest = typeof RetryRequest.Type;
+
+export const RetryCycle = S.Struct({
+  startedAt: S.mutableKey(S.Finite),
+  initiator: S.mutableKey(RetryInitiator),
+  /** Attempts the task had started before this cycle. */
+  attemptsBefore: S.mutableKey(S.Finite),
+});
+export type RetryCycle = typeof RetryCycle.Type;
+
+/** Every retry cycle counts in `count`; `recent` holds the latest ones, oldest first. */
+export const RetryHistory = S.Struct({
+  count: S.mutableKey(S.Finite),
+  recent: S.Array(RetryCycle).pipe(S.mutableKey),
+});
+export type RetryHistory = typeof RetryHistory.Type;
+
 export const Task = S.Struct({
   id: S.mutableKey(S.String),
   kind: S.mutableKey(TaskKind),
@@ -186,6 +230,9 @@ export const Task = S.Struct({
   enteredStatusAt: S.mutableKey(S.Finite),
   attempt: S.mutableKey(S.Finite),
   maxAttempts: S.mutableKey(S.Finite),
+  /** Attempts started since the task exists. `attempt` counts only the present budget. */
+  lifetimeAttempts: S.optional(S.Finite).pipe(S.mutableKey),
+  retryHistory: S.optional(RetryHistory).pipe(S.mutableKey),
   nextRetryAt: S.Union([S.Finite, S.Null]).pipe(S.mutableKey),
   progress: S.mutableKey(TaskProgress),
   output: S.Union([TaskOutput, S.Null]).pipe(S.mutableKey),
@@ -243,6 +290,8 @@ export const TaskReadonly = S.Struct({
   enteredStatusAt: S.readonlyKey(Task.fields.enteredStatusAt),
   attempt: S.readonlyKey(Task.fields.attempt),
   maxAttempts: S.readonlyKey(Task.fields.maxAttempts),
+  lifetimeAttempts: S.readonlyKey(Task.fields.lifetimeAttempts),
+  retryHistory: S.readonlyKey(Task.fields.retryHistory),
   nextRetryAt: S.readonlyKey(Task.fields.nextRetryAt),
   progress: S.readonlyKey(Task.fields.progress),
   output: S.readonlyKey(Task.fields.output),

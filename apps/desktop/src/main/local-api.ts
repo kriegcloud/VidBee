@@ -342,7 +342,7 @@ const handleAutomationRequest = async (
         await queue.resume(body.id as string)
         return writeJson(res, 200, { ok: true })
       case 'retry':
-        await queue.retryManual(body.id as string)
+        await queue.retryManual(body.id as string, undefined, { initiator: 'automation' })
         return writeJson(res, 200, { ok: true })
       case 'setMaxConcurrency':
         await queue.setMaxConcurrency(body.n as number)

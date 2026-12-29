@@ -2964,6 +2964,11 @@
     "libraryChanged": "Nel frattempo la libreria è cambiata. Riprova per caricare le immagini attuali.",
     "libraryChangedEdit": "Nel frattempo la libreria è cambiata. Riprova per caricare le immagini attuali. Le tue modifiche restano qui."
   },
+  "partyGallery": {
+    "layout": "Disposizione della galleria",
+    "grid": "Griglia uniforme",
+    "masonry": "Mosaico a colonne"
+  },
   "parties": {
     "moveAccount": "Sposta i file dell’account…",
     "moveSelected": "Sposta ({{count}})",

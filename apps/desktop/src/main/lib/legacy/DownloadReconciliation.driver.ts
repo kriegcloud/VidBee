@@ -434,7 +434,11 @@ export const restoreMissingDownload = async (
     MutableHashSet.add(pendingRestorations, id)
     try {
       if (existing !== undefined) {
-        await queue.retryManual(id, { ...existing.input.options, ...options })
+        await queue.retryManual(
+          id,
+          { ...existing.input.options, ...options },
+          { initiator: 'file-recovery' }
+        )
         // A concurrent retry can win and make retryManual a no-op.
         const accepted = queue.get(id)
         if (!accepted || accepted.status === 'failed' || accepted.status === 'cancelled') {

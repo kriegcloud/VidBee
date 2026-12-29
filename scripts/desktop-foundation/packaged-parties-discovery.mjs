@@ -281,7 +281,7 @@ export async function discoveryJourney(u, observer, owned, {
   const tab = (label) => u.click(label, {scope:dialog, selector:'nav button'})
   const inReview = label => u.click(label,{scope:discover})
   const open = async () => {
-    await u.click(p.accounts, {scope:'.party-heading',prefix:true})
+    await u.click(p.accounts, {scope:'.party-tabs',prefix:true})
     await tab(d.title)
     await u.first(discover)
   }

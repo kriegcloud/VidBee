@@ -203,7 +203,7 @@ export async function createLocalClient(opts: LocalClientOptions = {}): Promise<
       await api.resume(id)
     },
     retry: async (id) => {
-      await api.retryManual(id)
+      await api.retryManual(id, undefined, { initiator: 'cli' })
     }
   }
 }

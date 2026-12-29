@@ -2909,6 +2909,11 @@
     "libraryChanged": "Bu ekran açıkken kütüphane değişti. Güncel görselleri yüklemek için tekrar deneyin.",
     "libraryChangedEdit": "Bu ekran açıkken kütüphane değişti. Güncel görselleri yüklemek için tekrar deneyin. Düzenlemeleriniz burada kalır."
   },
+  "partyGallery": {
+    "layout": "Galeri düzeni",
+    "grid": "Eşit ızgara",
+    "masonry": "Duvar düzeni"
+  },
   "parties": {
     "moveAccount": "Hesap dosyalarını taşı…",
     "moveSelected": "Taşı ({{count}})",

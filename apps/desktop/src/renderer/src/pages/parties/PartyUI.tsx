@@ -26,6 +26,7 @@ import { useLocalPoster } from '../../hooks/use-local-poster'
 import { toLocalFileSrc } from '../../lib/local-file-src'
 import { partySite } from '../../lib/party-site'
 import { cn } from '../../lib/utils'
+import { followFocus, moveInGallery, packGallery } from './PartyGalleryLayout'
 import { PartyPicture } from './PartyPicture'
 import { fileName } from './PartyQueries'
 
@@ -585,7 +586,7 @@ export function TilePreview({ item, small }: { item: Tile; small?: boolean }) {
   )
 }
 
-export function TileLabel({ item }: { item: Tile }) {
+export function TileLabel({ item, compact = false }: { item: Tile; compact?: boolean }) {
   const { t } = useTranslation()
   // Such a file comes from another account. Say why it is here.
   const appearance = item.direct === false && item.verdict === 'appears'
@@ -594,7 +595,12 @@ export function TileLabel({ item }: { item: Tile }) {
       <strong title={fileName(item.path)}>
         {fileName(item.path) || t(`parties.kind_${item.kind}`)}
       </strong>
-      <small className="party-tile-origin">
+      <small
+        className={cn(
+          'party-tile-origin',
+          compact && item.direct !== false && item.sourceCount === 1 && item.sources[0] && 'sr-only'
+        )}
+      >
         {item.sources[0] ? (
           <>
             <span className="sr-only">{t(`parties.kind_${item.kind}`)} · </span>
@@ -639,6 +645,7 @@ interface FileSelection {
 
 export function PartyGallery({
   items,
+  masonry = false,
   shown,
   busy,
   stale,
@@ -648,6 +655,7 @@ export function PartyGallery({
   children
 }: {
   items?: readonly Tile[]
+  masonry?: boolean
   shown?: string
   busy?: boolean
   /** The items answer an earlier search or filter. Show them, but take no action on them. */
@@ -660,6 +668,15 @@ export function PartyGallery({
 }) {
   const { t } = useTranslation()
   const hintId = useId()
+  const gallery = useRef<HTMLUListElement>(null)
+  const itemKeys = JSON.stringify(items?.map((item) => item.id))
+  useLayoutEffect(() => {
+    if (!(gallery.current && masonry && itemKeys)) {
+      return
+    }
+    return packGallery(gallery.current)
+  }, [masonry, itemKeys])
+  useEffect(() => (gallery.current ? followFocus(gallery.current) : undefined), [])
   const moveBar = useRef<HTMLDivElement>(null)
   const lastCheck = useRef<HTMLInputElement | null>(null)
   const pendingCheck = useRef<HTMLInputElement | null>(null)
@@ -707,13 +724,20 @@ export function PartyGallery({
     <>
       <ul
         aria-busy={busy}
-        className={cn('party-gallery', shown && 'party-gallery-compact', kept && 'party-kept')}
+        className={cn(
+          'party-gallery',
+          masonry && 'party-masonry',
+          shown && !masonry && 'party-gallery-compact',
+          kept && 'party-kept'
+        )}
         inert={stale}
+        onKeyDown={moveInGallery}
+        ref={gallery}
       >
         {items?.map((item) => {
           const checked = HashSet.has(selected, item.id)
           return (
-            <li key={item.id}>
+            <li data-gallery-id={item.id} key={item.id}>
               {selection && (
                 <input
                   aria-label={t('parties.selectMove', {
@@ -733,11 +757,12 @@ export function PartyGallery({
               <button
                 aria-pressed={shown === item.id}
                 className="party-tile"
+                data-item={item.id}
                 onClick={(event) => onOpen(item, event.currentTarget)}
                 type="button"
               >
                 <TilePreview item={item} small />
-                <TileLabel item={item} />
+                <TileLabel compact={masonry} item={item} />
               </button>
             </li>
           )

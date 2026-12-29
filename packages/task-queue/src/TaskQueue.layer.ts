@@ -327,8 +327,7 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       error,
       at: yield* timers.now,
     });
-    const max = Math.max(task?.maxAttempts ?? 0, defaultMaxAttempts(error.category));
-    if (error.retryable && (task?.attempt ?? 0) < max) {
+    if (error.retryable && (task?.attempt ?? 0) < attemptBudget(task, error.category)) {
       const rng = error.suggestedRetryAfterMs !== null && error.suggestedRetryAfterMs >= 0 ? 0 : yield* random.next;
       const wait = Retry.computeBackoffMs(task?.attempt ?? 0, error.suggestedRetryAfterMs, () => rng);
       const nextRetryAt = (yield* timers.now) + wait;
@@ -428,7 +427,8 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       }
       if (event.type === "progress") {
         const current = yield* store.get(id);
-        if (current === undefined || HashSet.has(TERMINAL_STATUSES, current.status)) return;
+        // A cancelled run can still report while its task already waits for the next attempt.
+        if (current?.status !== "running" && current?.status !== "processing") return;
         yield* applyProgress(id, event.progress).pipe(Effect.orDie);
         yield* watchdog.bump(id);
         if (event.enteredProcessing) yield* enterProcessing(id, attemptId);
@@ -974,13 +974,19 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       const combined = Str.trim(A.join(parts, "\n"));
       return combined.length > 0 ? combined : null;
     }),
-    retryManual: Effect.fnUntraced(function* (id, opts) {
+    retryManual: Effect.fnUntraced(function* (id, opts, request) {
       const task = yield* store.get(id);
       if (task === undefined || (task.status !== "failed" && task.status !== "cancelled")) return;
+      const automatic = request?.budget === "keep";
+      if (automatic && task.attempt >= attemptBudget(task, task.lastError?.category)) return;
       yield* applyTransition(
         id,
         "queued",
-        { trigger: task.status === "failed" ? "retry-manual" : "requeue", reason: "manual" },
+        {
+          trigger: task.status === "failed" ? "retry-manual" : "requeue",
+          reason: automatic ? "readmission" : "manual",
+          retry: request,
+        },
         P.isTruthy(opts) && opts !== undefined ? { ...task.input, options: opts } : undefined
       );
       yield* putInLine(id, task.priority);
@@ -1055,6 +1061,8 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
     on: bus.on,
   });
 });
+const attemptBudget = (task: Readonly<T.Task> | undefined, category: T.ErrorCategory | undefined): number =>
+  Math.max(task?.maxAttempts ?? 0, category === undefined ? 0 : defaultMaxAttempts(category));
 const defaultGroupKey = (input: T.TaskInput): string => {
   if (input.kind === "transcription") return TRANSCRIPTION_GROUP_KEY;
   if (P.isTruthy(input.subscriptionId) && input.subscriptionId !== undefined) return `sub:${input.subscriptionId}`;

@@ -115,6 +115,24 @@ while it waits. With
 `newOnly=true`, `download_browser_profile` leaves out items whose file was deleted
 later.
 
+In `get_task`, `attempt` tracks the current retry budget and `lifetimeAttempts`
+counts starts across cycles and restarts. Older tasks without attempt records
+start from the saved counter. `retryCycles.count` counts requeues since tracking
+began. Its `recent` list keeps the latest 20 cycles with the initiator, start
+time and preceding attempt count. Automatic profile downloads respect the
+remaining budget. Use an explicit retry to give a failed task a new budget.
+A new attempt clears stale transfer progress. A paused transfer keeps it.
+
+On retry, a browser profile download checks the routed party folder before
+opening the browser. A matching media ID, source page and file checksum can
+confirm an existing original even if the profile save was interrupted. For
+older OnlyFans chat photos without media ID receipts, recovery requires a
+complete map with one saved attachment for the message, a unique receipt,
+matching embedded source metadata and a matching checksum. Ambiguous or
+changed files fall back to the regular download. A successful post response
+with missing media does not trigger a site-wide rate limit. Check the saved
+error in `get_task` and confirm access in the dedicated browser.
+
 Use `inspect_social_media` and `download_social_media` for supported X, Reddit and
 TikTok collections, including media/date/post filters. Other gallery-dl URLs use
 `download_media`, which already selects the Desktop gallery executor. Credentials,
