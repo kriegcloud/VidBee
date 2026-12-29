@@ -455,7 +455,8 @@ it('verifies a deletion on demand and restores it once into the selected directo
   expect(await restore(root)).toBe(true)
   expect(queue.retryManual).toHaveBeenCalledWith(
     failedId,
-    expect.objectContaining({ customDownloadPath: root })
+    expect.objectContaining({ customDownloadPath: root }),
+    { initiator: 'file-recovery' }
   )
   expect(queue.add).toHaveBeenCalledTimes(3)
 })

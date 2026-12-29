@@ -87,6 +87,8 @@ it('serializes automatic and manual selections across folders and keeps missing 
     { url, itemIds: ['4'], customDownloadPath: '/automatic', newOnly: true },
     { url, itemIds: ['5'], customDownloadPath: '/default', newOnly: true }
   ])
+  // Media that a person chose gets new attempts, a download after a map does not.
+  expect(host.enqueue.mock.calls.map(([, automatic]) => automatic)).toEqual([true, false])
   expect(command('status').requests[0]).toMatchObject({
     phase: 'done',
     queued: 1,

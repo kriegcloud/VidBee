@@ -86,7 +86,8 @@ for (const file of [false, true]) {
     assert.equal(statements[0], 'BEGIN IMMEDIATE')
     assert.equal(statements.at(-1), 'COMMIT')
     assert.equal(await persist.hasTask('root'), true)
-    assert.deepEqual(await persist.loadAllTasks(), [original])
+    // A task without attempt rows, as a migration leaves it, counts its present attempts.
+    assert.deepEqual(await persist.loadAllTasks(), [{ ...original, lifetimeAttempts: 1 }])
     await assert.rejects(persist.insertTask(original), { name: 'SqliteError', code: 'SQLITE_CONSTRAINT_PRIMARYKEY' })
     assert.equal(statements.at(-1), 'ROLLBACK')
 
@@ -101,7 +102,7 @@ for (const file of [false, true]) {
     assert.ok(loaded)
     // ON CONFLICT preserves created_at, and progress uses SQLite's wall clock,
     // overwriting the caller's updatedAt (at whole-second resolution).
-    assert.deepEqual({ ...loaded, updatedAt: 2 }, { ...changed, createdAt: 1, progress })
+    assert.deepEqual({ ...loaded, updatedAt: 2 }, { ...changed, createdAt: 1, progress, lifetimeAttempts: 1 })
     assert.equal(loaded.updatedAt % 1000, 0)
     assert.ok(loaded.updatedAt >= Math.floor(beforeWrite / 1000) * 1000)
     assert.ok(loaded.updatedAt <= Date.now())

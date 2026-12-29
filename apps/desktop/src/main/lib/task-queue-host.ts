@@ -298,7 +298,8 @@ export const getDesktopOnlyFansRecovery = () => {
             .historicalProfile(url)
             .items.some((item) => item.id === id && item.state === 'available')
       ),
-    enqueue: (input) => getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input),
+    enqueue: (input, automatic) =>
+      getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input, automatic),
     // Home drops its notice that the downloads of this map did not start.
     started: (url) =>
       Effect.runFork(

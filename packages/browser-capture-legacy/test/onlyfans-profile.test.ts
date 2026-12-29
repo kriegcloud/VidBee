@@ -2,7 +2,9 @@ import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { isOutputComplete } from '@vidbee/task-queue-legacy'
+import { isOutputComplete, TaskQueueAPI } from '@vidbee/task-queue-legacy'
+import { virtualError } from '@vidbee/task-queue-legacy/classifier'
+import { MemoryPersistAdapter } from '@vidbee/task-queue-legacy/persist'
 import { afterEach, describe, expect, it } from '@effect/vitest'
 import { vi } from 'vitest'
 import {
@@ -578,6 +580,57 @@ describe('OnlyFans browser mapping', () => {
     expect(profiles.get(url).items).toHaveLength(3)
     expect(readFileSync(path.join(dir, 'example.json'), 'utf8')).not.toContain('Signature')
     expect(new OnlyFansProfiles(dir, () => dir).list()[0].items).toHaveLength(3)
+    await profiles.stop()
+  })
+
+  it('a download after each map does not renew the attempts of media that keeps failing', async () => {
+    const { profiles } = setup()
+    const url = 'https://onlyfans.com/example'
+    await profiles.command({ url, action: 'map' })
+    await vi.waitFor(() => expect(profiles.get(url).state).toBe('complete'), { timeout: 2500 })
+    let runs = 0
+    const queue = new TaskQueueAPI({
+      persist: new MemoryPersistAdapter(),
+      idleQueueKickMs: 0,
+      executor: {
+        run(ctx, events) {
+          runs += 1
+          setImmediate(() =>
+            events.onFinish({
+              ...ctx,
+              closedAt: 1,
+              stdoutTail: '',
+              stderrTail: '',
+              result: { type: 'error', error: virtualError('not-found', 'gone'), exitCode: 1 }
+            })
+          )
+          return { cancel: async () => undefined, pause: async () => undefined }
+        }
+      }
+    })
+    await queue.start()
+    const input = { url, itemIds: ['1'] }
+    const ended = () =>
+      vi.waitFor(() => expect(queue.list({ limit: 5 }).tasks[0]?.status).toBe('failed'))
+    const counts: number[] = []
+    for (let map = 0; map < 8; map += 1) {
+      counts.push((await profiles.enqueue(queue, { ...input, newOnly: true })).count)
+      await ended()
+    }
+    const [task] = queue.list({ limit: 5 }).tasks
+    // The first download and the attempts it had left, then nothing more.
+    expect(runs).toBe(task?.maxAttempts)
+    expect(counts.filter((count) => count > 0)).toHaveLength(runs)
+    expect(counts.at(-1)).toBe(0)
+    expect(task?.retryHistory?.recent.at(-1)?.initiator).toBe('browser-readmission')
+    // Media that a person chose again gets a new budget.
+    expect((await profiles.enqueue(queue, input)).count).toBe(1)
+    await ended()
+    expect(queue.list({ limit: 5 }).tasks[0]).toMatchObject({
+      attempt: 1,
+      lifetimeAttempts: runs
+    })
+    await queue.stop()
     await profiles.stop()
   })
 

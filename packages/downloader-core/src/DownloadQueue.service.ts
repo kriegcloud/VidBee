@@ -1,6 +1,6 @@
 import * as Context from "effect/Context";
 import type { AddTaskRequest } from "@vidbee/task-queue/TaskQueue.model";
-import type { Task } from "@vidbee/task-queue/types";
+import type { RetryRequest, Task } from "@vidbee/task-queue/types";
 import type * as Effect from "effect/Effect";
 import type { HostFailure } from "./Downloader.errors.js";
 export interface DownloadQueueOperations {
@@ -15,7 +15,11 @@ export interface DownloadQueueOperations {
     task: Readonly<Task>,
     options?: Task["input"]["options"]
   ) => Effect.Effect<string | undefined, HostFailure>;
-  readonly retryManual: (id: string, options?: Task["input"]["options"]) => Effect.Effect<void, HostFailure>;
+  readonly retryManual: (
+    id: string,
+    options?: Task["input"]["options"],
+    request?: RetryRequest
+  ) => Effect.Effect<void, HostFailure>;
   readonly setMaxPerGroup: (group: string, maximum: number | null) => Effect.Effect<void, HostFailure>;
 }
 /** The adapter borrows the host queue; it never creates a queue or database. */

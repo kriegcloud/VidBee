@@ -74,12 +74,23 @@ function savedTask(id: string, status: import('@vidbee/task-queue-legacy').Task[
 for (const status of ['failed', 'cancelled', 'queued', 'completed'] as const) it(`Instagram existing ${status} task retry/add order and identity`, async () => {
   const q = queue(); const { api, id } = await inspection(); const trace: unknown[] = []
   vi.spyOn(q, 'setMaxPerGroup').mockResolvedValue()
-  vi.spyOn(q, 'get').mockImplementation((key) => savedTask(key, status))
+  vi.spyOn(q, 'get').mockImplementation((key) => savedTask(key, trace.length > 0 ? 'queued' : status))
   vi.spyOn(q, 'retryManual').mockImplementation(async (...args) => { trace.push(['retry', ...args]) })
   vi.spyOn(q, 'add').mockImplementation(async (request) => { trace.push(['add', request.id]); return { id: request.id ?? 'generated' } })
   const result = await enqueueInstagramProfileDownload({ queue: q, inspector: api, input: { inspectionId: id, categories: ['posts'], settings: { proxy: 'http://proxy.invalid' } }, defaultDownloadDir: '/fixture/out', batch: { id: 'batch', title: 'Batch' } })
-  if (status === 'failed' || status === 'cancelled') { expect(trace.map((entry) => Array.isArray(entry) ? entry[0] : entry)).toEqual(['retry', 'add']); expect(trace[0]).toEqual(['retry', result.tasks[0]?.downloadId, { previous: true, settings: { proxy: 'http://proxy.invalid' } }]) }
+  if (status === 'failed' || status === 'cancelled') { expect(trace.map((entry) => Array.isArray(entry) ? entry[0] : entry)).toEqual(['retry', 'add']); expect(trace[0]).toEqual(['retry', result.tasks[0]?.downloadId, { previous: true, settings: { proxy: 'http://proxy.invalid' } }, { initiator: 'subscription', budget: 'renew' }]) }
   else { expect(trace).toEqual([]); expect(result.tasks).toEqual([]) }
+})
+for (const [automatic, newOnly] of [[true, false], [false, true]] as const) it(`Instagram automatic=${automatic} newOnly=${newOnly} keeps the attempts and skips an item the queue refuses`, async () => {
+  const q = queue(); const { api, id } = await inspection()
+  vi.spyOn(q, 'setMaxPerGroup').mockResolvedValue()
+  vi.spyOn(q, 'get').mockImplementation((key) => savedTask(key, 'failed'))
+  const retry = vi.spyOn(q, 'retryManual').mockResolvedValue()
+  const add = vi.spyOn(q, 'add')
+  const result = await enqueueInstagramProfileDownload({ queue: q, inspector: api, input: { inspectionId: id, categories: ['posts'], newOnly }, defaultDownloadDir: '/fixture/out', automatic })
+  expect(retry.mock.calls.length).toBeGreaterThan(0)
+  for (const call of retry.mock.calls) expect(call[2]).toEqual({ initiator: 'profile-readmission', budget: 'keep' })
+  expect(add).not.toHaveBeenCalled(); expect(result.tasks).toEqual([])
 })
 it('Instagram restore paginates synchronously, deduplicates group keys, then awaits caps in insertion order', async () => {
   const q = queue(); const trace: unknown[] = []
