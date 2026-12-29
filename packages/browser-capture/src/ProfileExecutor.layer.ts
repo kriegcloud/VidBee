@@ -41,19 +41,18 @@ const originalFailure = (cause: Cause.Cause<CaptureError>): unknown => {
   return new Error(error.legacyMessage);
 };
 /**
- * Task error category for a failed browser-profile download. Rate limits and withheld
- * media are retryable; media missing from the map is not an authentication problem.
+ * Task error category for a failed browser-profile download. Only a confirmed HTTP 429 is a
+ * rate limit. Withheld media has no known cause: it stays retryable, but is neither a rate limit
+ * nor a connection failure. Media missing from the map is not an authentication problem.
  */
 const classifyFailure = (cause: Cause.Cause<CaptureError>, message: string): ClassifiedError => {
   const error = Cause.findErrorOption(cause).pipe(Option.getOrUndefined);
-  const rateLimited = (retryAfterMs: number | undefined): ClassifiedError => {
-    const base = virtualError("http-429", message);
-    return { ...base, suggestedRetryAfterMs: retryAfterMs ?? base.suggestedRetryAfterMs };
-  };
   if (S.is(HostFailure)(error) && error.operation === "publish media") return virtualError("unknown", message);
-  if (S.is(SiteRateLimited)(error)) return rateLimited(error.retryAfterMs);
-  if (S.is(MediaWithheld)(error))
-    return error.throttled ? rateLimited(error.retryAfterMs) : virtualError("network-transient", message);
+  if (S.is(SiteRateLimited)(error)) {
+    const base = virtualError("http-429", message);
+    return { ...base, suggestedRetryAfterMs: error.retryAfterMs ?? base.suggestedRetryAfterMs };
+  }
+  if (S.is(MediaWithheld)(error)) return virtualError("unknown", message);
   if (S.is(MediaUnavailable)(error) && error.legacyMessage === notMappedMessage)
     return virtualError("not-found", message);
   return virtualError("auth-required", message);
