@@ -149,8 +149,25 @@ export function sampleParties(downloads) {
       }
       case 'Parties.Profiles':
         return page(
-          profiles.filter((row) => (!partyId || row.owner.id === partyId) && matches(row.account))
+          profiles.filter(
+            (row) =>
+              (!partyId || row.owner.id === partyId) &&
+              (!accountId || row.accountId === accountId) &&
+              // No sample party has a second account on the same site.
+              !query.renamedFrom &&
+              matches(row.account)
+          )
         )
+      case 'Parties.SetAccountUpdates': {
+        const index = profiles.findIndex((row) => row.accountId === accountId)
+        if (index < 0 || profiles[index].owner.id !== partyId) {
+          throw PartyFailure.make({ code: 'changed' })
+        }
+        const { updatesStopped: _stopped, ...row } = profiles[index]
+        profiles[index] = query.stopped ? { ...row, updatesStopped: true } : row
+        revision++
+        return { revision }
+      }
       case 'Parties.Folders':
         return { partyId, general: directory, directory: null, accounts: [] }
       case 'Parties.Library':

@@ -57,6 +57,8 @@ export const partyOperations = {
   Rename: (input: Request<"Rename">, _client: number) => edit((app) => app.directory.rename(input)),
   SetPortrait: (input: Request<"SetPortrait">, _client: number) => withPartyHost((host) => host.setPortrait(input)),
   Profiles: (input: Request<"Profiles">, client: number) => library((app) => app.directory.profiles(client, input)),
+  SetAccountUpdates: (input: Request<"SetAccountUpdates">, _client: number) =>
+    edit((app) => app.directory.setAccountUpdates(input)),
   ResolveAccounts: (input: Request<"ResolveAccounts">, _client: number) =>
     library((app) => app.db.read(app.directory.resolve(input.urls))),
   DiscoverAccounts: (input: Request<"DiscoverAccounts">, client: number) =>

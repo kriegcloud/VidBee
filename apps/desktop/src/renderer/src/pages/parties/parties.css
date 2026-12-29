@@ -1379,6 +1379,46 @@ button.party-link-option {
   justify-items: start;
   gap: 0.5rem;
 }
+.party-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  inline-size: 100%;
+  min-block-size: var(--party-hit);
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  text-align: start;
+}
+.party-account-row > svg {
+  flex-shrink: 0;
+}
+[dir="rtl"] .party-account-row > svg {
+  transform: scaleX(-1);
+}
+.party-account-row strong {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.party-account-row:hover:enabled,
+.party-account-row[aria-current] {
+  background: var(--party-raised);
+}
+.party-accounts-dialog .party-account-list > li:has(> .party-account-row) {
+  padding-block: 0.5rem;
+}
+.party-account-updates,
+.party-account-decisions > li {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+.party-account-decisions button {
+  block-size: auto;
+  min-block-size: var(--party-hit);
+  max-inline-size: 100%;
+  white-space: normal;
+}
 .party-accounts-dialog .party-account-impact {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));

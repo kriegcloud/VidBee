@@ -1,5 +1,11 @@
 import * as Effect from 'effect/Effect'
 
+/** Before version 24. */
+export const beforeAccountUpdates = Effect.fnUntraced(function* (db) {
+  yield* db.exec('DROP TABLE IF EXISTS claim_updates')
+  yield* db.exec('DROP TABLE IF EXISTS correction_stopped')
+})
+
 // The downgrade fixtures start with a fresh database. Remove the current additions
 // so the old schema goes through the same migration as a real pre-review library.
 export const beforeDiscovery = Effect.fnUntraced(function* (db) {
@@ -12,6 +18,7 @@ export const beforeDiscovery = Effect.fnUntraced(function* (db) {
   ]) {
     yield* db.exec(`DROP TRIGGER ${trigger}`)
   }
+  yield* beforeAccountUpdates(db)
   yield* db.exec('DROP VIEW discovery_current')
   yield* db.exec('DROP VIEW discovery_batch')
   yield* db.exec('DROP VIEW discovery_resolved')

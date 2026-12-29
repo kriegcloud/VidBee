@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 23;
+export const schemaVersion = 24;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -1207,6 +1207,30 @@ export const twentyThirdSchema: ReadonlyArray<string> = [
 ];
 
 /**
+ * Let a party stop the updates of one linked account. The choice belongs to the claim and goes with it, so a later
+ * owner starts without it. A correction that ended a stopped claim keeps note of that, and its undo stops it again.
+ * Every claim without a row in `claim_updates` can be updated, as before.
+ *
+ * **Example** (Check the update choice migration version)
+ *
+ * ```ts
+ * import { twentyFourthSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentyFourthSchema.at(-1) === "PRAGMA user_version=24"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentyFourthSchema: ReadonlyArray<string> = [
+  `CREATE TABLE claim_updates (
+    account_id TEXT PRIMARY KEY REFERENCES claim ON DELETE CASCADE,
+    stopped INTEGER NOT NULL CHECK(stopped IN (0,1)), version INTEGER NOT NULL DEFAULT 1
+  ) STRICT`,
+  "CREATE TABLE correction_stopped(correction_id TEXT PRIMARY KEY REFERENCES correction ON DELETE CASCADE) STRICT",
+  "PRAGMA user_version=24",
+];
+
+/**
  * List the statements needed to upgrade an existing library or seed a fresh one.
  * Face preview builds used versions 15–17 for a different sequence of tables.
  *
@@ -1250,4 +1274,5 @@ export const migrationStatements = ({
   ...(current < 21 ? twentyFirstSchema : []),
   ...(current < 22 ? twentySecondSchema : []),
   ...(current < 23 ? twentyThirdSchema : []),
+  ...(current < 24 ? twentyFourthSchema : []),
 ];

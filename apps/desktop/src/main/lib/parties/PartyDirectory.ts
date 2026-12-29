@@ -113,6 +113,60 @@ const byAccount = `SELECT count(DISTINCT o.item_id) n FROM observation s JOIN oc
   JOIN content i ON i.id=o.item_id WHERE s.account_id=? AND o.available=1 AND ${visible}`;
 
 /**
+ * One account that updates of its party include. `link` changes with the ownership or identity of the account and each
+ * time its updates are stopped or resumed, so work that was planned before can tell that it is out of date.
+ *
+ * **Example** (Name the account of a planned step)
+ *
+ * ```ts
+ * import type { UpdateLink } from "./PartyDirectory.js"
+ * export const label = ({ account, site }: UpdateLink) => `${account} on ${site}`
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const UpdateLink = S.Struct({
+  partyId: S.String,
+  accountId: S.String,
+  site: S.String,
+  account: S.String,
+  url: S.String,
+  link: S.String,
+});
+/**
+ * A decoded account that updates of its party include. See {@link UpdateLink} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type UpdateLink = typeof UpdateLink.Type;
+/**
+ * Read the accounts that updates of a party include: live, linked and not stopped. Joined former names are part of
+ * their account and have no row. This says nothing about what a site supports. Add conditions with `AND`.
+ *
+ * **Example** (Count the accounts of one party that can be updated)
+ *
+ * ```ts
+ * import { updateLinkQuery } from "./PartyDirectory.js"
+ * import type { Store } from "./PartyStore.js"
+ * export const count = (db: Store) => (partyId: string) =>
+ *   db.number(`SELECT count(*) n FROM (${updateLinkQuery} AND c.party_id=?)`, partyId)
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const updateLinkQuery = `SELECT c.party_id partyId,a.id accountId,a.site,a.handle account,a.url,
+    a.version||'.'||coalesce(u.version,0) link
+  FROM claim c JOIN account a ON a.id=c.account_id LEFT JOIN claim_updates u ON u.account_id=c.account_id
+  WHERE a.standing='live' AND a.canonical IS NULL AND coalesce(u.stopped,0)=0`;
+// Accounts that the account in the last parameter can be joined to. The rules are those of a join preview.
+const renameTarget = `a.standing='live' AND EXISTS(SELECT 1 FROM account r JOIN claim k ON k.account_id=r.id
+  WHERE k.party_id=c.party_id AND r.site=a.site AND r.id<>a.id AND r.canonical IS NULL AND r.standing='live'
+    AND NOT EXISTS(SELECT 1 FROM account WHERE canonical=r.id) AND r.id=?)`;
+
+/**
  * Build the party directory over a single library. Claims are exclusive and correction drafts must match their preview revision.
  *
  * **Example** (List the first twelve parties for one document)
@@ -268,16 +322,21 @@ export const makeDirectory = ({
       posts,
       files,
       state: owner === null ? "unclaimed" : "claimed",
+      ...(row.stopped === 1 ? { updatesStopped: true as const } : {}),
     };
   });
   const profiles = (client: number, input: M.Request<"Profiles">) =>
     db.read(
       Effect.gen(function* () {
         const search = searchText(input.search);
-        const where = `WHERE a.canonical IS NULL AND (? IS NULL OR c.party_id=?) AND
+        const account = input.accountId ?? null;
+        const renamed = input.renamedFrom ?? null;
+        const where = `WHERE a.canonical IS NULL AND (? IS NULL OR c.party_id=?) AND (? IS NULL OR a.id=?)
+      AND (? IS NULL OR (${renameTarget})) AND
       (instr(lower(a.handle),?)>0 OR instr(a.site,?)>0 OR instr(lower(a.url),?)>0
        OR EXISTS(SELECT 1 FROM account b WHERE b.canonical=a.id AND (instr(lower(b.handle),?)>0 OR instr(lower(b.url),?)>0)))`;
-        const args = [input.partyId ?? null, input.partyId ?? null, search, search, search, search, search];
+        const partyId = input.partyId ?? null;
+        const args = [partyId, partyId, account, account, renamed, renamed, search, search, search, search, search];
         const total = yield* db.number(
           `SELECT count(*) n FROM account a LEFT JOIN claim c ON c.account_id=a.id ${where}`,
           ...args
@@ -302,6 +361,37 @@ export const makeDirectory = ({
               .pipe(Effect.flatMap(Effect.forEach(profileFor, { concurrency: 1 }))),
           (row) => ({ id: row.accountId ?? "", rank: row.account })
         );
+      })
+    );
+  /** Every account of a party that its updates include. */
+  const updateLinks = (partyId: string) =>
+    db.rows(UpdateLink, `${updateLinkQuery} AND c.party_id=? ORDER BY a.handle,a.id`, partyId);
+  /** Whether a planned account is still the same link and its updates were never stopped since. */
+  const canUpdate = ({ accountId, link, partyId }: Pick<UpdateLink, "accountId" | "link" | "partyId">) =>
+    db
+      .number(
+        `SELECT EXISTS(SELECT 1 FROM (${updateLinkQuery} AND c.party_id=? AND a.id=?) WHERE link=?) n`,
+        partyId,
+        accountId,
+        link
+      )
+      .pipe(Effect.map((n) => n === 1));
+  const setAccountUpdates = (input: M.Request<"SetAccountUpdates">) =>
+    db.write(
+      Effect.gen(function* () {
+        const account = yield* load(input.accountId);
+        if (account.canonical !== null || account.owner !== input.partyId) return yield* fail("changed");
+        // Nothing updates a former account, and its choice has to survive until it is restored.
+        if (account.standing !== "live") return yield* fail("conflict");
+        const stopped = input.stopped ? 1 : 0;
+        if (account.stopped === stopped) return { revision: (yield* db.metadata).revision };
+        yield* db.exec(
+          `INSERT INTO claim_updates(account_id,stopped) VALUES(?,?)
+          ON CONFLICT(account_id) DO UPDATE SET stopped=excluded.stopped,version=version+1`,
+          account.id,
+          stopped
+        );
+        return yield* db.advance();
       })
     );
   const resolve = Effect.fnUntraced(function* (
@@ -729,6 +819,13 @@ export const makeDirectory = ({
       yield* returnName(change.id);
       yield* setStanding(source.id, "historical");
     } else yield* claim(source.id, change.old_owner);
+    // A claim that came back is stopped again. One that was there all along keeps its present choice.
+    yield* db.exec(
+      `INSERT OR IGNORE INTO claim_updates(account_id,stopped) SELECT c.account_id,1 FROM claim c
+      WHERE c.account_id=? AND EXISTS(SELECT 1 FROM correction_stopped WHERE correction_id=?)`,
+      source.id,
+      change.id
+    );
     yield* db.exec("DELETE FROM correction WHERE id=?", change.id);
     if (change.action === "split" && target !== null) yield* db.exec("DELETE FROM account WHERE id=?", target.id);
   });
@@ -789,6 +886,8 @@ export const makeDirectory = ({
         source.url
       );
       yield* claim(targetId, input.partyId);
+      // Both halves have the address that was stopped.
+      if (source.stopped === 1) yield* db.exec("INSERT INTO claim_updates(account_id,stopped) VALUES(?,1)", targetId);
       yield* db.exec("UPDATE account SET version=version+1 WHERE id=?", source.id);
     } else if (input.action === "join") {
       targetId = input.targetId ?? "";
@@ -809,6 +908,8 @@ export const makeDirectory = ({
       source.id,
       targetId
     );
+    if (source.stopped === 1 && ["unlink", "transfer", "join"].includes(input.action))
+      yield* db.exec("INSERT INTO correction_stopped(correction_id) VALUES(?)", id);
     if (input.action === "restore") yield* takeName(source.id, id);
     if (targetId !== null) {
       const ids = input.action === "split" ? (input.observationIds ?? []) : [];
@@ -868,6 +969,9 @@ export const makeDirectory = ({
     rename,
     find,
     profiles,
+    updateLinks,
+    canUpdate,
+    setAccountUpdates,
     resolve,
     canMap,
     prepare,

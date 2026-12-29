@@ -435,6 +435,11 @@ export const Profile = S.Struct({
   state: LiteralKit(["unclaimed", "claimed", "ambiguous", "invalid", "duplicate"]),
   files: Count,
   posts: Count,
+  updatesStopped: S.optionalKey(
+    S.Literal(true).annotate({
+      description: "The owner stopped the party updates of this account. Absent when updates include it.",
+    })
+  ),
 }).pipe(
   $I.annoteSchema("Profile", {
     description: "An account locator and its current claim, including ambiguous and duplicate inputs.",
@@ -2172,7 +2177,23 @@ export const requests = {
     S.Struct({ ...party, action: S.Literal("file") }),
     S.Struct({ ...party, action: S.Literal("remove") }),
   ]),
-  Profiles: S.Struct({ ...paging, ...optionalParty, search: S.optionalKey(Search) }),
+  Profiles: S.Struct({
+    ...paging,
+    ...optionalParty,
+    search: S.optionalKey(Search),
+    accountId: S.optionalKey(Id.annotate({ description: "Only this account." })),
+    renamedFrom: S.optionalKey(
+      Id.annotate({
+        description:
+          "Only accounts that can take over the account with this accountId after a change of username: live ones of the same site and party. Empty when that account cannot be joined.",
+      })
+    ),
+  }),
+  SetAccountUpdates: S.Struct({
+    ...party,
+    accountId: Id,
+    stopped: S.Boolean.annotate({ description: "true stops the updates of this account, false resumes them." }),
+  }),
   ResolveAccounts: S.Struct({ urls: S.Array(Locator).check(S.isMaxLength(100)) }),
   PreviewAccounts: AccountDraft,
   ApplyAccounts: ActionToken,

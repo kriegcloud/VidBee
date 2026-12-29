@@ -277,6 +277,7 @@ export const parityTable: Record<string, Route> = {
   'Parties.ConnectionPreview': tool('get_party_connection_preview'),
   'Parties.PreviewAccounts': tool('preview_party_accounts'),
   'Parties.ApplyAccounts': tool('apply_party_accounts'),
+  'Parties.SetAccountUpdates': tool('set_party_account_updates'),
   'Parties.Websites': tool('list_party_websites'),
   'Parties.AddWebsites': tool('add_party_websites'),
   'Parties.RenameWebsite': tool('rename_party_website'),

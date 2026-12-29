@@ -372,7 +372,7 @@ for (const version of [15, 16, 17]) {
         yield* beforeDiscovery(db)
         yield* db.exec(`PRAGMA user_version=${version}`)
         yield* db.initialize(false)
-        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
+        expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
         expect(
           yield* db.number(
             "SELECT count(*) n FROM pragma_table_info('account') WHERE name='standing'"
@@ -407,7 +407,7 @@ it.effect('adds an empty face index to a v15 historical account database', () =>
     yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=15')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
     expect(yield* db.number('SELECT enabled n FROM face_settings')).toBe(0)
     expect(yield* db.number('SELECT count(*) n FROM face_sample')).toBe(0)
     yield* db.validate()
@@ -474,7 +474,7 @@ it.effect('adds an empty ignore list to a reviewed v20 index', () =>
     yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=20')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
     expect(yield* command('list')).toEqual(before)
     expect((yield* command('list', { queue: 'ignored' })).total).toBe(0)
     expect(yield* db.number('SELECT count(*) n FROM face_rejection')).toBe(1)
@@ -499,7 +499,7 @@ it.effect(
       storage.close()
 
       const reopened = yield* storage.open
-      expect(yield* reopened.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
+      expect(yield* reopened.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
       const revision = yield* reopened.number('SELECT revision n FROM face_settings')
       expect(yield* faceCommand(reopened, { action: 'list', queue: 'ignored', revision })).toEqual(
         ignored

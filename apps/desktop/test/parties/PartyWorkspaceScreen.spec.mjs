@@ -293,6 +293,16 @@ const openLinked = async () => {
   await wait(() => expect(find('.party-account-list li')).toBeTruthy())
   return find('[role="dialog"]')
 }
+const accountRow = (account = 'publisher') =>
+  [...document.querySelectorAll('.party-account-row')].find((node) =>
+    node.textContent.replaceAll(/[\u2068\u2069]/g, '').startsWith(`${account} on `)
+  )
+/** Opens one linked account of the open dialog. Everything that changes it is in there. */
+const openAccount = async (account) => {
+  await wait(() => expect(accountRow(account)?.disabled).toBe(false))
+  accountRow(account).click()
+  await wait(() => expect(button(en.partyAccountActions.remove)?.disabled).toBe(false))
+}
 /** No part of the shared run may show: not its owner, its failures or the controls that change it. */
 const expectNoSharedRun = (region) => {
   const copy = en.profileMapBatch
@@ -419,9 +429,9 @@ it.live('shows an affected account that the linked list has not loaded yet', () 
     const rows = () => [...dialog.querySelectorAll('.party-account-list > li')]
     await wait(() => expect(rows()).toHaveLength(2))
     expect(rows()[1].textContent).toContain('past_first_page')
-    expect(button(en.partyAccounts.unlink, rows()[1])).toBeUndefined()
+    expect(accountRow('past_first_page')).toBeUndefined()
     button(en.partyAccounts.moreProfiles).click()
-    await wait(() => expect(button(en.partyAccounts.unlink, rows()[1])).toBeTruthy())
+    await wait(() => expect(accountRow('past_first_page')).toBeTruthy())
     expect(rows()).toHaveLength(2)
     expect(dialog.querySelectorAll('.party-gap')).toHaveLength(1)
   })
@@ -1383,12 +1393,20 @@ it.live('puts the way back first and the unlink last, marked as a removal', () =
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(a.unlink)?.disabled).toBe(false))
-    button(a.unlink).click()
-    await wait(() => expect(button(a.applyUnlink)).toBeTruthy())
-    const actions = [...button(a.applyUnlink).parentElement.children]
-    expect(actions.map((node) => node.textContent)).toEqual([a.cancelPreview, a.applyUnlink])
+    await openAccount()
+    const copy = en.partyAccountActions
+    button(copy.remove).click()
+    await wait(() => expect(button(copy.removeConfirm)).toBeTruthy())
+    const actions = [...button(copy.removeConfirm).parentElement.children]
+    expect(actions.map((node) => node.textContent)).toEqual([a.cancelPreview, copy.removeConfirm])
     expect(actions[1].className).toContain('bg-destructive')
+    const impact = find('.party-account-impact').textContent
+    expect(impact).toContain('Files leaving Northline · 3')
+    expect(impact).toContain(copy.removeDisk)
+    // Back returns to the account and saves nothing.
+    actions[0].click()
+    await wait(() => expect(button(copy.remove)).toBeTruthy())
+    expect(client['Parties.ApplyAccounts']).toBeUndefined()
   })
 )
 
@@ -1399,8 +1417,8 @@ it.live('shows the empty saved list when only historical profiles match', () =>
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
-    button(en.partyAccounts.addLinks).click()
+    await wait(() => expect(button(en.partyAccountActions.linkAccount)).toBeTruthy())
+    button(en.partyAccountActions.linkAccount).click()
     await wait(() =>
       expect(find('[role="dialog"]').textContent).toContain(en.partyAccounts.noSaved)
     )
@@ -1426,8 +1444,8 @@ it.live('selects a saved profile from anywhere in its row', () =>
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
-    button(en.partyAccounts.addLinks).click()
+    await wait(() => expect(button(en.partyAccountActions.linkAccount)).toBeTruthy())
+    button(en.partyAccountActions.linkAccount).click()
     const dialog = find('[role="dialog"]')
     const rows = () => dialog.querySelectorAll('.party-account-list > li')
     await wait(() => expect(rows()).toHaveLength(2))
@@ -2276,7 +2294,11 @@ it.live('labels a former account without mapping or folder controls', () =>
       expect(find('[role="dialog"]')?.textContent).toContain(en.partyAccounts.former)
     )
     expect(button(en.profileMapBatch.mapLinked).disabled).toBe(true)
+    await openAccount()
     expect(button(en.partyAccounts.restore)).toBeTruthy()
+    for (const label of ['stop', 'renamed', 'reused']) {
+      expect(button(en.partyAccountActions[label])).toBeUndefined()
+    }
     expect(button(en.partyAccounts.openProfile)).toBeUndefined()
     expect(find('[role="dialog"] .party-folder')).toBeNull()
   })
@@ -2294,6 +2316,7 @@ it.live('gives a linked account its own folder inside the account list', () =>
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
+    await openAccount()
     await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
     const control = find('[role="dialog"] .party-folder')
     expect(folderSummary(control.parentElement).textContent).toContain(copy.party)
@@ -2322,6 +2345,7 @@ it.live('shows folders that someone else changed while the library stays as it i
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
+    await openAccount()
     await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
     const reads = client['Parties.Library'].mock.calls.length
     const account = find('[role="dialog"] .party-folder summary')
@@ -2351,6 +2375,7 @@ it.live('says that another party holds an account whose folder cannot change', (
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
+    await openAccount()
     await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
     const control = find('[role="dialog"] .party-folder')
     button(en.partyFolders.choose, control).click()
@@ -2396,8 +2421,8 @@ it.live('keeps the loaded party and typed addresses after a reload that fails fo
     render()
     await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
-    button(en.partyAccounts.addLinks).click()
+    await wait(() => expect(button(en.partyAccountActions.linkAccount)).toBeTruthy())
+    button(en.partyAccountActions.linkAccount).click()
     await wait(() => expect(find('[role="dialog"] textarea')).toBeTruthy())
     const field = find('[role="dialog"] textarea')
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(
@@ -2735,8 +2760,8 @@ const typeAddresses = (text) => {
 const previewAddresses = async (text) => {
   await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
   find('.party-accounts-trigger').click()
-  await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
-  button(en.partyAccounts.addLinks).click()
+  await wait(() => expect(button(en.partyAccountActions.linkAccount)).toBeTruthy())
+  button(en.partyAccountActions.linkAccount).click()
   await wait(() => expect(find('[role="dialog"] textarea')).toBeTruthy())
   typeAddresses(text)
   await wait(() => expect(button(en.partyAccounts.previewLink)?.disabled).toBe(false))
@@ -2774,7 +2799,7 @@ it.live('says that pasted accounts are already linked and offers the way back', 
     expect(review().textContent).not.toContain(a.previewNothing)
     expect(button(a.saveLinks, review())).toBeUndefined()
     button(a.backToLinked).click()
-    await wait(() => expect(button(a.openProfile)).toBeTruthy())
+    await wait(() => expect(accountRow()).toBeTruthy())
   })
 )
 
@@ -4183,3 +4208,200 @@ it('uses the same one-hop page for the graph with incoming, outgoing and mutual 
   expect(graph.getNodeAttribute('record/0', 'color')).toBe('#751')
   expect(graph.nodes()).toEqual(['focus', ...points.map((point) => point.id)])
 })
+
+/** A library whose linked accounts fill several pages of two rows. */
+const manyAccounts = async (client, names) => {
+  const owner = await client['Parties.Get']()
+  const library = { revision: 1, owner, stopped: [] }
+  library.rows = names.map((account) => ({
+    ...source,
+    account,
+    accountId: account,
+    owner,
+    standing: 'live',
+    state: 'claimed',
+    url: `https://www.instagram.com/${account}/`,
+    files: 1,
+    posts: 1
+  }))
+  client['Parties.Status'] = async () => ({ revision: library.revision, pending: 0 })
+  client['Parties.Library'].mockImplementation(async () => page(photos, library.revision))
+  client['Parties.Websites'].mockImplementation(async () => page([], library.revision))
+  client['Parties.Profiles'] = vi.fn(async ({ partyId, accountId, renamedFrom, cursor }) => {
+    const rows = partyId
+      ? library.rows
+          .filter((row) => !accountId || row.accountId === accountId)
+          .filter((row) => !renamedFrom || row.accountId !== renamedFrom)
+          .map((row) =>
+            library.stopped.includes(row.accountId) ? { ...row, updatesStopped: true } : row
+          )
+      : []
+    const start = Number(cursor ?? 0)
+    return {
+      ...page(rows.slice(start, start + 2), library.revision),
+      total: rows.length,
+      next: start + 2 < rows.length ? String(start + 2) : null
+    }
+  })
+  return library
+}
+const focused = (account) => expect(document.activeElement).toBe(accountRow(account))
+
+it.live('goes to a newly linked account that stands past the first page', () =>
+  workspace('landing', async ({ client, render }) => {
+    const library = await manyAccounts(client, ['ann', 'bea', 'cas', 'dee'])
+    const [first] = library.rows
+    const added = {
+      ...first,
+      account: 'zoe',
+      accountId: 'zoe',
+      url: 'https://www.instagram.com/zoe/'
+    }
+    client['Parties.PreviewAccounts'] = async () =>
+      accountDraft([{ ...added, accountId: null, owner: null, state: 'unclaimed' }], {
+        changes: 1,
+        revision: library.revision,
+        token: 'preview'
+      })
+    client['Parties.ApplyAccounts'] = vi.fn(async () => {
+      library.rows = [...library.rows, added]
+      library.revision += 1
+      return { revision: library.revision }
+    })
+    render()
+    await previewAddresses(added.url)
+    await saveAddresses()
+    await wait(() => focused('zoe'))
+    expect(accountRow('zoe').getAttribute('aria-current')).toBe('true')
+    expect(accountRow('ann').hasAttribute('aria-current')).toBe(false)
+    expect(mapPartyAccount).not.toHaveBeenCalled()
+    expect(mapAllPartyAccounts).not.toHaveBeenCalled()
+    expect(client['Parties.ApplyAccounts']).toHaveBeenCalledTimes(1)
+  })
+)
+
+it.live('stops and resumes the updates of one account from its details', () =>
+  workspace('updates', async ({ client, render }) => {
+    const copy = en.partyAccountActions
+    const library = await manyAccounts(client, ['ann', 'bea', 'cas'])
+    client['Parties.SetAccountUpdates'] = vi.fn(async ({ accountId, stopped }) => {
+      library.stopped = stopped ? [accountId] : []
+      library.revision += 1
+      return { revision: library.revision }
+    })
+    render()
+    await openLinked()
+    // The list itself changes nothing.
+    for (const label of ['stop', 'remove', 'reused', 'renamed']) {
+      expect(button(copy[label])).toBeUndefined()
+    }
+    await wait(() => expect(button(en.partyAccounts.moreProfiles)?.disabled).toBe(false))
+    button(en.partyAccounts.moreProfiles).click()
+    await wait(() => expect(accountRow('cas')).toBeTruthy())
+    await openAccount('cas')
+    const stop = button(copy.stop)
+    stop.focus()
+    stop.click()
+    await wait(() => expect(button(copy.resume)?.getAttribute('aria-disabled')).toBe('false'))
+    // The same button takes the choice back, so it keeps the focus.
+    expect(document.activeElement).toBe(button(copy.resume))
+    expect(find('[role="dialog"]').textContent).toContain(copy.updatesOff)
+    expect(client['Parties.SetAccountUpdates']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'updates',
+      accountId: 'cas',
+      stopped: true
+    })
+    button(en.partyAccounts.backToLinked).click()
+    await wait(() => focused('cas'))
+    expect(accountRow('cas').textContent).toContain(copy.updatesStopped)
+    expect(accountRow('ann').textContent).not.toContain(copy.updatesStopped)
+
+    await openAccount('cas')
+    client['Parties.SetAccountUpdates'].mockRejectedValueOnce({ code: 'changed' })
+    button(copy.resume).click()
+    await wait(() => expect(find('[role="dialog"]').textContent).toContain(copy.changed))
+    await wait(() => expect(button(copy.resume)?.getAttribute('aria-disabled')).toBe('false'))
+    button(copy.resume).click()
+    await wait(() => expect(button(copy.stop)).toBeTruthy())
+  })
+)
+
+it.live('offers a change of username only with another name to choose, and goes back', () =>
+  workspace('renamed', async ({ client, render }) => {
+    const copy = en.partyAccountActions
+    const library = await manyAccounts(client, ['ann', 'bea', 'cas', 'dee'])
+    client['Parties.PreviewAccounts'] = vi.fn(async () =>
+      accountDraft([library.rows[0], library.rows[3]], { changes: 1, token: 'preview' })
+    )
+    render()
+    await openLinked()
+    await openAccount('ann')
+    await wait(() => expect(button(copy.renamed)?.disabled).toBe(false))
+    button(copy.renamed).click()
+    const select = () => find('[role="dialog"] select')
+    await wait(() => expect(select()).toBeTruthy())
+    await wait(() => expect(button(en.partyAccounts.moreProfiles)?.disabled).toBe(false))
+    button(en.partyAccounts.moreProfiles).click()
+    await wait(() => expect(select().querySelector('[value="dee"]')).toBeTruthy())
+    expect(select().querySelector('[value="ann"]')).toBeNull()
+    select().value = 'dee'
+    select().dispatchEvent(new Event('change', { bubbles: true }))
+    await wait(() => expect(button(en.partyAccounts.previewJoin).disabled).toBe(false))
+    button(en.partyAccounts.previewJoin).click()
+    await wait(() => expect(button(en.partyAccounts.applyJoin)).toBeTruthy())
+    expect(client['Parties.PreviewAccounts']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'renamed',
+      action: 'join',
+      accountId: 'ann',
+      targetId: 'dee'
+    })
+    const [old, current] = document.querySelectorAll('[role="dialog"] .party-account-list > li')
+    expect(old.textContent).toContain(copy.oldName)
+    expect(current.textContent).toContain(copy.currentName)
+    button(en.partyAccounts.cancelPreview).click()
+    await wait(() => expect(button(copy.backToAccount)).toBeTruthy())
+    button(copy.backToAccount).click()
+    await wait(() => expect(button(copy.remove)).toBeTruthy())
+
+    button(en.partyAccounts.backToLinked).click()
+    library.rows = library.rows.slice(0, 1)
+    library.revision += 1
+    await wait(() => focused('ann'))
+    await openAccount('ann')
+    await wait(() => expect(button(copy.reused)).toBeTruthy())
+    await wait(() => expect(button(copy.renamed)).toBeUndefined())
+  })
+)
+
+it.live('reviews a reused username for the chosen account only and leaves it unchanged', () =>
+  workspace('reused', async ({ client, render }) => {
+    const copy = en.partyAccountActions
+    await manyAccounts(client, ['ann', 'bea'])
+    client['Parties.PreviewAccounts'] = vi.fn()
+    client['Parties.Sources'] = vi.fn(async () =>
+      page([
+        {
+          ...source,
+          id: 'observation',
+          version: 1,
+          account: 'ann',
+          path: '/fixture/Moonrise.jpg',
+          post: 'Moon1',
+          reason: 'report',
+          state: 'supported'
+        }
+      ])
+    )
+    render()
+    await openLinked()
+    await openAccount('ann')
+    button(copy.reused).click()
+    await wait(() => expect(find('[role="dialog"]').textContent).toContain('Moonrise.jpg'))
+    expect(client['Parties.Sources']).toHaveBeenCalledWith(
+      expect.objectContaining({ partyId: 'reused', accountId: 'ann', state: 'supported' })
+    )
+    button(copy.backToAccount).click()
+    await wait(() => expect(button(copy.reused)).toBeTruthy())
+    expect(client['Parties.PreviewAccounts']).not.toHaveBeenCalled()
+  })
+)
