@@ -62,6 +62,25 @@ test('capture timeout remains failure when asynchronous stop releases retained o
   } finally {fs.rmSync(work,{recursive:true,force:true})}
 })
 
+test('Show Home survives earlier unrelated effects and requires a unique subscription with cleanup', async () => {
+  const expected = JSON.parse(fs.readFileSync(new URL('./audit.expected.json',import.meta.url),'utf8'))
+  const observe = (change: (source: string) => string) => lifecycleObservations((source,file) =>
+    file.endsWith('/app-layout.tsx') ? change(source) : source)
+  const registration = 'foundationEvents.on(APP_ICON_SHOW_HOME_CHANNEL,'
+  const hook = '  useEffect(() => {'
+  const earlier = await observe(source => source.replaceAll(hook,
+    `  useEffect(() => { throw Error("unrelated effect") }, [])\n${hook}`))
+  assert.deepEqual(structuredClone(earlier.home), expected.lifecycle.home)
+  await assert.rejects(observe(source => source.replace(registration, "foundationEvents.on('unused',")),
+    /expected one Show Home effect/)
+  await assert.rejects(observe(source => source.replace(hook,
+    `  useEffect(() => { ${registration} () => {}) }, [])\n${hook}`)),
+    /expected one Show Home effect/)
+  await assert.rejects(observe(source => source.replace(
+    'foundationEvents.removeListener(APP_ICON_SHOW_HOME_CHANNEL, unsubscribe)', 'void unsubscribe')),
+    /Show Home listener after cleanup/)
+})
+
 test('actual lifecycle observer rejects the same value sequence redirected to unused state', async () => {
   const expected=behavior(JSON.parse(fs.readFileSync(new URL('./audit.expected.json',import.meta.url),'utf8')))
   const changed=await lifecycleObservations((source,file)=>file.endsWith('/TranscriptShareImageDialog.tsx') ? source.replace('  useEffect(() => {','  const [unused, setUnused] = useState(null)\n  useEffect(() => {').replace('setPlatform(value)','setUnused(value)') : source)
