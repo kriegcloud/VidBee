@@ -19,6 +19,8 @@
       "suggestedRetryAfterMs": null
     },
     "filename": null,
+    "lifetimeAttempts": 1,
+    "retryCycles": { "count": 0, "recent": [] },
     "automaticRetry": true,
     "children": [],
     "childrenNextCursor": null,
