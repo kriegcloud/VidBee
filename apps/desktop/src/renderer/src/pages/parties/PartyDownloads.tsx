@@ -1,3 +1,4 @@
+import * as HashSet from 'effect/HashSet'
 import type { TFunction } from 'i18next'
 import { Download } from 'lucide-react'
 import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -650,6 +651,9 @@ function Review({
     ({ id }) => selected === 'all' || selected[id] === true
   )
   const all = selected === 'all'
+  const additionalPosts = all
+    ? preview.repairs.additionalPosts
+    : HashSet.size(HashSet.fromIterable(chosen.flatMap((gallery) => gallery.additionalPosts)))
   const count = preview.eligible + (all ? preview.repairs.downloads : chosen.length)
   const expected =
     preview.files?.unknown === 0 &&
@@ -714,7 +718,7 @@ function Review({
           {preview.posts !== undefined && (
             <>
               {t('partyDownloads.posts', {
-                count: preview.posts + (all ? preview.repairs.posts : chosen.length)
+                count: preview.posts + additionalPosts
               })}{' '}
               ·{' '}
             </>
@@ -729,7 +733,7 @@ function Review({
             t('partyDownloads.reviewOnly')
           ) : (
             <>
-              {t(`partyDownloads.${scope.policy}`)} · {t(`partyDownloads.${scope.media}`)}
+              {t(`partyDownloads.${scope.policy}`)} · {t(`partyDownloads.media_${scope.media}`)}
             </>
           )}
         </p>
@@ -1112,7 +1116,7 @@ function Batch({
               <BatchItems
                 id={id}
                 itemState="completed"
-                key={batch.completed}
+                key={JSON.stringify(batch.files)}
                 partyId={partyId}
                 revision={batch.completed - (batch.files.waiting ?? 0)}
               />

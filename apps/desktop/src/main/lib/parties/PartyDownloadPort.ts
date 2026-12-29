@@ -129,6 +129,8 @@ export type DownloadPort = {
   readonly blocked?: (row: Candidate, target: Target) => Effect.Effect<"storage" | "space" | undefined>;
   /** The files of a finished download. Null when the queue no longer has it, undefined while it cannot tell. */
   readonly receipt?: (taskId: string) => Receipt | null | undefined;
+  /** Keep a live queue task under its original id, even if the saved post has changed since handoff. */
+  readonly continueExisting?: (taskId: string) => Effect.Effect<Outcome | undefined, PartyFailure>;
   readonly status: (taskId: string) => Outcome;
   /** Why a download failed, when other posts of its site can fail for the same reason. */
   readonly cause: (taskId: string) => Option.Option<FailureCause>;

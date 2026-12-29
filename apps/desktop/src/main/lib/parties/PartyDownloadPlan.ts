@@ -197,7 +197,7 @@ const collect = (sources: ReadonlyArray<Source>) => {
 
 const Ids = S.String.pipe(S.Array, S.fromJsonString);
 const { conflictId: _conflictId, partyIds: _partyIds, ...plainGallery } = M.DownloadGallery.fields;
-const Gallery = S.Struct({ ...plainGallery, conflictId: S.NullOr(S.String), partyIds: Ids });
+const Gallery = S.Struct({ ...plainGallery, conflictId: S.NullOr(S.String), partyIds: Ids, additionalPosts: Ids });
 // A lost file has a known size, but the files that are fetched again with it do not.
 const size = "CASE WHEN i.gallery=0 OR i.files=i.candidate->>'$.missing' THEN i.candidate->>'$.bytes' END";
 const eligible = "CASE WHEN i.gallery=0 THEN i.task END";
@@ -223,6 +223,8 @@ const describe = Effect.fnUntraced(function* (db: Store, token: string) {
       coalesce(sum(bytes) FILTER(WHERE gallery=0),0) knownBytes,
       count(*) FILTER(WHERE gallery=0 AND bytes IS NULL) unknownSizes,
       json_object('downloads',count(*) FILTER(WHERE gallery=1),'posts',(SELECT count(*) FROM sources WHERE gallery=1),
+        'additionalPosts',(SELECT count(*) FROM (SELECT site,post FROM sources WHERE gallery=1
+          EXCEPT SELECT site,post FROM sources WHERE gallery=0)),
         'missing',coalesce(sum(missing) FILTER(WHERE gallery=1),0),
         'unknownMissing',count(*) FILTER(WHERE gallery=1 AND missing IS NULL),
         'files',coalesce(sum(files) FILTER(WHERE gallery=1),0),
@@ -257,10 +259,17 @@ const describe = Effect.fnUntraced(function* (db: Store, token: string) {
   const folders = A.groupBy(offered, ({ id }) => id);
   const galleries = yield* db.rows(
     Gallery,
-    `SELECT i.task id,i.candidate->>'$.site' site,i.candidate->>'$.post' post,i.candidate->>'$.url' url,
+    `WITH ordinary AS MATERIALIZED (
+       SELECT DISTINCT p.site,p.post FROM download_part p JOIN download_item i ON p.task=i.task
+       WHERE p.batch=? AND i.gallery=0)
+    SELECT i.task id,i.candidate->>'$.site' site,i.candidate->>'$.post' post,i.candidate->>'$.url' url,
+      (SELECT json_group_array(DISTINCT CAST(json_array(p.site,p.post) AS TEXT) || '') FROM download_part p
+        LEFT JOIN ordinary o ON o.site=p.site AND o.post=p.post
+        WHERE p.task=i.task AND o.site IS NULL) additionalPosts,
       i.candidate->>'$.present' present,i.candidate->>'$.missing' missing,i.files,${size} bytes,i.path,
       i.conflict conflictId,(SELECT json_group_array(DISTINCT party) FROM download_part WHERE task=i.task) partyIds
     FROM download_item i WHERE i.batch=? AND i.gallery=1 ORDER BY i.rowid LIMIT 500`,
+    token,
     token
   );
   const parties = yield* db.rows(

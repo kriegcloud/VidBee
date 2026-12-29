@@ -771,6 +771,18 @@ export function makePartyDownloads(root: string): DownloadSource {
     },
     Effect.orElseSucceed(() => 'storage' as const)
   )
+  const continueExisting = Effect.fnUntraced(function* (id: string) {
+    const queue = peekDesktopTaskQueueRef()
+    const task = queue && isDesktopTaskQueueReady() ? queue.get(id) : undefined
+    if (!(queue && task)) {
+      return
+    }
+    if (isHeld(task)) {
+      yield* io(() => queue.resume(id))
+      return status(id)
+    }
+    return outcome(task) === 'queued' ? ('queued' as const) : undefined
+  })
   const admit = Effect.fnUntraced(function* (
     services: PartyServices,
     row: Candidate,
@@ -885,6 +897,7 @@ export function makePartyDownloads(root: string): DownloadSource {
     startOver: startOverFailedGroups,
     prepare: (services, row) => begin()(services, row),
     admit,
+    continueExisting,
     blocked,
     receipt: receiptOf
   }

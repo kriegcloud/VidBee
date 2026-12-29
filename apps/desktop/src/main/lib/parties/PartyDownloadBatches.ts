@@ -265,6 +265,9 @@ export const makeDownloadBatches = (port: DownloadSource) => {
   // Look at the post again, because its files, its account or its folder can have changed since the approval.
   const handOff = Effect.fnUntraced(function* (app: PartyServices, item: typeof Item.Type) {
     const { candidate, target, task } = item;
+    // A group pause gives up a batch slot, but the original task is still in Downloads.
+    const live = yield* port.continueExisting?.(task) ?? Effect.void;
+    if (live !== undefined) return live;
     const checked = yield* checkCandidate(app, candidate);
     if (checked.state === "present") return checked.state;
     // A drive that is away or full stops the batch. It must not turn into an exception of each download.

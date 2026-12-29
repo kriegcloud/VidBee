@@ -207,12 +207,21 @@ const plans = {
     id,
     partyIds: ['A'],
     post: id,
+    additionalPosts: [id],
     site: 'x',
     missing: 1,
     files: i ? null : 10,
     bytes: null
   })),
-  repairs: { downloads: 2, posts: 2, files: 10, unknownFiles: 1, unknownSizes: 2, knownBytes: 0 },
+  repairs: {
+    downloads: 2,
+    posts: 2,
+    additionalPosts: 2,
+    files: 10,
+    unknownFiles: 1,
+    unknownSizes: 2,
+    knownBytes: 0
+  },
   conflicts: []
 }
 
@@ -237,6 +246,28 @@ it.live('leaves whole galleries out until selected, including after the group is
     await vi.waitFor(() =>
       expect(calls.start).toHaveBeenCalledExactlyOnceWith({ token: 'reviewed' })
     )
+  })
+)
+
+it.live('counts each post once across ordinary work and overlapping gallery repairs', () =>
+  scenario({}, async () => {
+    calls.preview.mockResolvedValueOnce({
+      ...plans,
+      galleries: plans.galleries.map((gallery, index) => ({
+        ...gallery,
+        additionalPosts: index ? ['shared'] : ['shared', 'other']
+      })),
+      repairs: { ...plans.repairs, posts: 3, additionalPosts: 2 }
+    })
+    await click('preview')
+    await click('gallery')
+    await vi.waitFor(() => expect(get('counts').textContent).toContain('3 posts · 2 downloads'))
+    await click('gallery', 1)
+    await vi.waitFor(() => expect(get('counts').textContent).toBe('3 posts · 3 downloads'))
+    await click('gallery-all')
+    await vi.waitFor(() => expect(get('counts').textContent).toContain('1 post · 1 download'))
+    await click('gallery-all')
+    await vi.waitFor(() => expect(get('counts').textContent).toBe('3 posts · 3 downloads'))
   })
 )
 
@@ -389,6 +420,42 @@ it.live('loads file evidence only on demand and keeps the party on each page', (
   }, [batch])
 })
 
+it.live(
+  'updates open file details after the disconnected drive returns',
+  () => {
+    const offline = { ...verified, files: { unavailable: 1, expected: null, waiting: 0 } }
+    return scenario({}, async () => {
+      await vi.waitFor(() => expect(get('file-details')).toBeTruthy())
+      let connected = false
+      calls.list.mockImplementation(async ({ itemState }) => {
+        const batch = connected ? verified : offline
+        const files = connected
+          ? { state: 'incomplete', present: 2, expected: 3 }
+          : { state: 'unavailable' }
+        return itemState
+          ? [
+              {
+                ...batch,
+                items: [{ taskId: 't', site: 'x', post: 'Lake', state: 'completed', files }]
+              }
+            ]
+          : [batch]
+      })
+      const details = get('file-details').closest('details')
+      details.open = true
+      details.dispatchEvent(new Event('toggle'))
+      await vi.waitFor(() => expect(details.textContent).toContain('partyDownloads.drive'))
+      connected = true
+      await vi.waitFor(() => expect(details.textContent).toContain('Lake — 2 of 3 files present'), {
+        timeout: 8500
+      })
+      expect(details.open).toBe(true)
+      expect(calls.start).not.toHaveBeenCalled()
+    }, [offline])
+  },
+  12_000
+)
+
 it.live('uses the party breakdown even when the global summary includes other failures', () =>
   scenario({ partyId: 'A', name: 'Alice', onShared: vi.fn() }, async () => {
     await vi.waitFor(() => expect(get('verification')?.textContent).toBe('2 of 3 files present'))
@@ -453,6 +520,7 @@ it.live('reviews intersecting library filters and invalidates a preview on edits
     await vi.waitFor(() => expect(get('review')?.textContent).toContain('/archive'))
     await vi.waitFor(() => expect(document.activeElement).toBe(get('review')))
     expect(get('review').textContent).toContain('partyDownloads.unchecked')
+    expect(get('review').textContent).toContain('partyDownloads.media_image')
     expect(calls.preview).toHaveBeenCalledWith({
       partyIds: ['A', 'B'],
       accountIds: ['A1', 'B1'],

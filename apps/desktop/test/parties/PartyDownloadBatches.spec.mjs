@@ -706,6 +706,31 @@ it.effect(
 )
 
 it.effect(
+  'resumes the existing held task when the saved source changed while it waited',
+  Effect.fnUntraced(function* () {
+    const f = yield* fixture(group('a', 1))
+    const { id } = yield* f.start()
+    yield* f.api.step(f.app)
+    const [{ task, key }] = f.calls
+    f.statuses[task] = 'repeated'
+    yield* f.api.step(f.app)
+    f.app.stale.push(key)
+    const resumed = []
+    f.port.continueExisting = (held) =>
+      Effect.sync(() => {
+        resumed.push(held)
+        f.statuses[held] = 'queued'
+        return 'queued'
+      })
+    yield* f.api.control(f.app, { id, action: 'resume' })
+    yield* f.api.step(f.app)
+    expect(resumed).toEqual([task])
+    expect(f.calls).toHaveLength(1)
+    expect(yield* f.api.list(f.app, { id })).toMatchObject([{ active: 1, review: 0 }])
+  })
+)
+
+it.effect(
   'does not keep a post of a cancelled batch that waits in the queue',
   Effect.fnUntraced(function* () {
     const f = yield* fixture(group('a', 6))

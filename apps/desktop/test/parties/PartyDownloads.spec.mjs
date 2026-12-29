@@ -317,6 +317,8 @@ it('continues a task that the queue paused after repeated failures, and no other
 
     task.statusReason = 'repeated-failure:browser-check'
     expect(port.status('task')).toBe('repeated')
+    expect(await run(port.continueExisting('task'))).toBe('queued')
+    expect(await run(port.continueExisting('absent'))).toBeUndefined()
     expect(await admit(row, target)).toBe('queued')
     expect(queue.resume).toHaveBeenCalledExactlyOnceWith('task')
     expect(queue.add).toHaveBeenCalledTimes(1)

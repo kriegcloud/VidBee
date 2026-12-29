@@ -19,6 +19,7 @@
               "repairs": {
                 "downloads": 0,
                 "posts": 0,
+                "additionalPosts": 0,
                 "missing": 0,
                 "unknownMissing": 0,
                 "files": 0,
@@ -54,6 +55,7 @@
         "repairs": {
           "downloads": 0,
           "posts": 0,
+          "additionalPosts": 0,
           "missing": 0,
           "unknownMissing": 0,
           "files": 0,

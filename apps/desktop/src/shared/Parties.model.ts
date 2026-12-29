@@ -1863,6 +1863,8 @@ export type DownloadScope = typeof DownloadScope.Type;
 export const DownloadGallery = S.Struct({
   /** Pass it in `galleries` of StartDownloads. */
   id: Id,
+  /** Count the union of these keys across approved galleries in addition to the eligible posts. */
+  additionalPosts: S.Array(S.String),
   partyIds: S.Array(Id),
   site: S.String,
   post: S.String,
@@ -1903,6 +1905,8 @@ export type DownloadGallery = typeof DownloadGallery.Type;
 export const DownloadRepairs = S.Struct({
   downloads: Count,
   posts: Count,
+  /** Distinct gallery posts not covered by an eligible download. */
+  additionalPosts: Count,
   // Sum of the known values, and the galleries without one.
   missing: Count,
   unknownMissing: Count,

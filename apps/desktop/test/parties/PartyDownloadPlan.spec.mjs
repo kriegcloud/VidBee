@@ -504,6 +504,23 @@ plan('starts a repair of a whole gallery only when it was approved', function* (
   expect(f.calls.at(-1)).toMatchObject({ post: 'open', approval: { files: null, gallery: true } })
 })
 
+plan('counts the union of posts when several receipts repair one gallery', function* () {
+  const f = yield* fixture()
+  yield* f.map('alice', ['album'], { expected: 5 })
+  yield* f.save('alice', 'album', 'single', ['one'], ['one'])
+  yield* f.save('alice', 'album', 'first', ['two', 'three'], ['two'])
+  yield* f.save('alice', 'album', 'second', ['four', 'five'], ['four'])
+  Object.assign(f.sizes, { single: 1, first: 2, second: 2 })
+  const preview = yield* f.preview()
+  expect(preview).toMatchObject({
+    posts: 1,
+    eligible: 1,
+    repairs: { posts: 1, downloads: 2, additionalPosts: 0 }
+  })
+  expect(preview.galleries.map((row) => row.additionalPosts)).toEqual([[], []])
+  expect(yield* f.start(preview, { galleries: 'all' })).toMatchObject({ total: 3, posts: 1 })
+})
+
 plan('asks for a folder only for the shared galleries that were approved', function* () {
   const f = yield* fixture()
   Object.assign(f.folders, { alice: 'a', bob: 'b' })
