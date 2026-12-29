@@ -22,7 +22,8 @@ export async function savedPlanJourney(u, observer, owned, context) {
   const paths = savedPlanPaths(path.dirname(owned.run), variant)
   assert(env.split('\0').includes('GALLERY_DL_PATH=' + paths.gallery))
   const plan = helpers(u, observer, owned, { ...context, paths })
-  if (variant === 'saved-plan') await verifyJourney(u, plan)
+  if (variant === 'saved-plan-update') await updateJourney(u, plan, context)
+  else if (variant === 'saved-plan') await verifyJourney(u, plan)
   else if (variant === 'saved-plan-shared') await sharedJourney(u, plan)
   else if (variant === 'saved-plan-review') await reviewJourney(u, plan)
   else await reviewRestartJourney(u, plan)
@@ -204,7 +205,7 @@ async function verifyJourney(u, plan) {
   const index = await until('saved post with a gap', async () => {
     const found = await u.evaluate((label) => [...document.querySelectorAll('.party-post button')]
       .filter(node => node.textContent.trim() === label)
-      .findIndex(node => node.closest('.party-post').querySelector('strong').textContent === '75004'), p.planDownload)
+      .findIndex(node => node.closest('.party-post').querySelector('.party-post-open').textContent === '75004'), p.planDownload)
     return found >= 0 && [found]
   })
   await u.click(p.planDownload, { selector: '.party-post button', index: index[0] })
@@ -517,4 +518,70 @@ async function reviewRestartJourney(u, plan) {
     assert.equal(await plan.exists(savedFile(paths.general, 'sp_gallery', post, 10)), false)
   }
   await plan.untouched(paths.general)
+}
+
+/** Exercise the desktop command, real mapping queue, file staging and receipts together. */
+async function updateJourney(u, plan, { locale, fill }) {
+  const { paths, until, parties, tasks, requests, batches } = plan
+  const copy = locale.partyUpdate
+  const owners = ['moth_trail', 'moth_ridge']
+  const listings = ['tweets', 'media', 'with_replies', 'highlights', 'timeline', 'likes', 'following', 'followers']
+  const checks = owners.flatMap(owner => listings.map(listing => owner + '/' + listing))
+  const notice = '.party-update-notice'
+  const read = () => parties('SELECT body FROM party_update ORDER BY rowid').map(row => JSON.parse(row.body))
+  const snapshot = async file => {
+    const { ino, mtimeMs, size } = await fs.stat(file)
+    return { ino, mtimeMs, size, sha: digest(await fs.readFile(file)) }
+  }
+  const update = async (added, restored) => {
+    const prior = read().length
+    await u.click(copy.start, { selector: '.party-update-button' })
+    const outcome = await until('the desktop update result', () => {
+      const jobs = read()
+      if (jobs.length === prior) return
+      assert.equal(jobs.length, prior + 1)
+      const { result } = jobs.at(-1)
+      return ['finished', 'paused', 'cancelled'].includes(result.phase) && result
+    }, 80_000)
+    assert.equal(outcome.phase, 'finished', JSON.stringify(outcome))
+    assert.deepEqual(outcome.issues, [])
+    assert.equal(outcome.reason, null, JSON.stringify(outcome))
+    assert.equal(outcome.checked, 2)
+    assert.equal(outcome.added, added)
+    assert.equal(outcome.restored, restored)
+    assert.equal(outcome.missing + outcome.unverified + outcome.partial, 0)
+    const seen = (await fs.readFile(path.join(paths.root, 'checks'), 'utf8')).trim().split('\n')
+    assert.deepEqual(seen.sort(), Array.from({ length: prior + 1 }, () => checks).flat().sort())
+    const message = added ? fill(copy.added, { count: added })
+      : restored ? fill(copy.restored, { count: restored }) : copy.noNew
+    await u.expectText(notice, message)
+    await until('three saved gallery tiles', async () => await u.count(null, '.party-tile') === 3)
+    await u.screenshot(added ? 'new-files' : restored ? 'restored-file' : 'up-to-date')
+  }
+
+  await plan.connect('Moth', owners.map(profile))
+  assert.deepEqual(read(), [])
+  assert.deepEqual(await requests(), [])
+  assert.equal(await u.count(null, '.party-update-button'), 1)
+  await update(3, 0)
+  assert.deepEqual((await requests()).sort(), ['78001', '78002'])
+  assert.equal(batches().length, 1)
+  const first = savedFile(paths.general, owners[0], '78001', 1)
+  const second = savedFile(paths.general, owners[0], '78001', 2)
+  const original = await snapshot(first)
+  const missing = await snapshot(second)
+  await fs.rename(second, path.join(paths.root, 'disconnected.png'))
+  assert.equal(await plan.exists(second), false)
+  // No separate scan or approval between the loss and the next update.
+  await update(0, 1)
+  assert.deepEqual(await snapshot(first), original, 'The companion file changed')
+  assert.equal((await snapshot(second)).sha, missing.sha)
+  assert.deepEqual((await requests()).sort(), ['78001', '78001', '78002'])
+  assert.equal(batches().length, 2)
+  const before = tasks()
+  await update(0, 0)
+  assert.deepEqual(await snapshot(first), original)
+  assert.deepEqual(tasks(), before)
+  assert.deepEqual((await requests()).sort(), ['78001', '78001', '78002'])
+  await plan.quiet()
 }

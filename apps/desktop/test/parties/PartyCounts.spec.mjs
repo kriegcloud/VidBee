@@ -688,7 +688,7 @@ const reopenOlder = Effect.fnUntraced(function* ({ root, storage }, statements, 
 it.effect('brings a filled version 14 library to the schema of a new one', () =>
   Effect.gen(function* () {
     const { root, db, storage } = yield* fixture()
-    expect(schemaVersion).toBe(24)
+    expect(schemaVersion).toBe(25)
     expect(seventeenthSchema.at(-1)).toBe('PRAGMA user_version=17')
     const fresh = yield* schemaOf(db)
     const upgraded = yield* reopenOlder(

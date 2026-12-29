@@ -3432,12 +3432,12 @@
     "chooseName": "选择当前用户名",
     "noNames": "没有其他已关联的账号可以作为当前用户名。",
     "reused": "其他人用过此用户名",
-    "reusedHelp": "选择来自其他人的文件。在您确认之前，不会有任何更改。",
+    "reusedHelp": "选择来自其他人的文件。确认前不会有任何更改。",
     "remove": "从此对象中移除…",
     "removeHelp": "在决定之前，先查看有多少文件会离开图库。",
     "removeConfirm": "从此对象中移除",
     "removeFiles": "将离开 {{name}} 的文件 · {{lost}}",
-    "removeDisk": "文件仍会保留在您的磁盘上。"
+    "removeDisk": "文件仍会保留在磁盘上。"
   },
   "partyFolders": {
     "title": "下载文件夹",

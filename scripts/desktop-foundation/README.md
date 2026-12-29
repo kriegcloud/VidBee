@@ -451,6 +451,15 @@ keeps a real sample and its manual worksheet separate. Never substitute real
 photographs in the scripted journey. It records screenshots and sets fixture
 verdicts automatically.
 
+### Update party
+
+Run `node scripts/test-slot.mjs node "$runner" --update "${candidate[@]}"` for a separate offline library.
+Two linked X handles start with no mapped posts. The synthetic provider responds to profile checks
+and file requests only. Pressing **Update party** finds three files. The fixture then removes
+one file of a pair and checks the next update restores it without changing the other one.
+A third update must check both accounts again without requesting any files.
+The fixture exercises the installed queue and file handling, with no real provider session.
+
 ### Foundation comparisons and scale
 
 The foundation comparison with `--parties` requires exactly 27 insertions of

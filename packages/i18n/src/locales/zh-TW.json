@@ -2934,7 +2934,7 @@
     "occupied": "正在更新其他對象。",
     "stale": "帳號或更新已變更。請查看目前的詳細資料。",
     "downloads": "請在「下載」中檢查部分檔案。",
-    "interrupted": "更新已中斷，您可以隨時繼續。",
+    "interrupted": "更新已中斷，可隨時繼續。",
     "queued": "已接受的下載工作會保留在「下載」中。",
     "cancelled": "已取消更新",
     "empty": "請先連結帳號或恢復帳號更新。",
@@ -3432,12 +3432,12 @@
     "chooseName": "選擇目前的使用者名稱",
     "noNames": "沒有其他已連結的帳號可以作為目前的使用者名稱。",
     "reused": "其他人用過此使用者名稱",
-    "reusedHelp": "選擇來自其他人的檔案。在您確認之前，不會有任何變更。",
+    "reusedHelp": "選擇來自其他人的檔案。確認前不會有任何變更。",
     "remove": "從此對象移除…",
     "removeHelp": "在決定之前，先查看有多少檔案會離開圖庫。",
     "removeConfirm": "從此對象移除",
     "removeFiles": "將離開 {{name}} 的檔案 · {{lost}}",
-    "removeDisk": "檔案仍會保留在您的磁碟上。"
+    "removeDisk": "檔案仍會保留在磁碟上。"
   },
   "partyFolders": {
     "title": "下載資料夾",

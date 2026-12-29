@@ -4,6 +4,7 @@
 // Add --discovery for offline account review, restart, correction and selected-record MCP.
 // Add --orchestration for offline batch preview, admission, restart and resume, then the saved plans.
 // Add --saved-plan for only the saved plans: file checks, shared batches and repairs under review.
+// Add --update for two linked profiles, automatic recovery and a no-op repeat.
 // Add --health for isolated file loss, scan, restart and recovery admission.
 // Add --curation for the two-launch synthetic still review and native export.
 // Add --pilot to exercise isolated folder intake, review, restart and reporting.
@@ -41,7 +42,7 @@ const ownNamespaces = async (pid) =>
 async function runWorker() {
   const owned = await verifyWorker({ run: option('--run'), identity: option('--identity') })
   const variant = option('--journey')
-  assert(['discovery', 'discovery-restart', 'faces-load', 'faces', 'faces-restart', 'faces-cleared', 'orchestration', 'orchestration-restart', 'saved-plan', 'saved-plan-shared', 'saved-plan-review', 'saved-plan-review-restart', 'health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
+  assert(['discovery', 'discovery-restart', 'faces-load', 'faces', 'faces-restart', 'faces-cleared', 'orchestration', 'orchestration-restart', 'saved-plan', 'saved-plan-shared', 'saved-plan-review', 'saved-plan-review-restart', 'saved-plan-update', 'health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
   const root = path.join(path.dirname(owned.run), variant === 'negative' ? 'negative' : 'main')
   const fixture = JSON.parse(await fs.readFile(path.join(root, 'fixture.json'), 'utf8'))
   assert.equal(fixture.root, root)
@@ -95,11 +96,13 @@ async function runParent() {
   const pilot = args.includes('--pilot')
   const discovery = args.includes('--discovery')
   if (discovery) {
-    assert(!faces && !curation && !pilot && !['--measure', '--social', '--localized', '--health', '--orchestration', '--saved-plan'].some(flag => args.includes(flag)))
+    assert(!faces && !curation && !pilot && !['--measure', '--social', '--localized', '--health', '--orchestration', '--saved-plan', '--update'].some(flag => args.includes(flag)))
   }
   const health = args.includes('--health')
   const orchestration = args.includes('--orchestration')
-  const savedPlan = orchestration || args.includes('--saved-plan')
+  const update = args.includes('--update')
+  if (update) assert(!orchestration && !args.includes('--saved-plan'))
+  const savedPlan = orchestration || args.includes('--saved-plan') || update
   if (health || savedPlan) {
     assert(!(health && savedPlan) && !faces && !curation && !pilot &&
       !['--measure', '--social', '--localized'].some(flag => args.includes(flag)))
@@ -110,10 +113,10 @@ async function runParent() {
   const savedPlanJourneys = []
   if (savedPlan) {
     const { createSavedPlanSeed, plans } = await import('./packaged-parties-saved-plan-fixture.mjs')
-    for (const variant of Object.keys(plans)) {
+    for (const variant of update ? ['saved-plan-update'] : Object.keys(plans)) {
       savedPlanJourneys.push([variant, main, await createSavedPlanSeed(work, main, variant)])
     }
-    savedPlanJourneys.push(['saved-plan-review-restart', main, ''])
+    if (!update) savedPlanJourneys.push(['saved-plan-review-restart', main, ''])
   }
   const healthSeed = health
     ? await (await import('./packaged-parties-health.mjs')).createHealthSeed(work, main)

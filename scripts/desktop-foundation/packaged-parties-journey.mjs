@@ -989,7 +989,10 @@ async function accountJourney(u, restarting) {
     await u.click(c.backToAccount, { scope: dialog })
     await u.click(c.remove, { scope: dialog })
     await u.expectText('.party-account-impact', c.removeDisk)
-    await u.expectText('.party-account-impact', fill(c.removeFiles, { name: 'Northline', lost: 2 }))
+    // A also comes from Instagram, and the video has a confirmed appearance. Only B leaves.
+    await u.expectText('.party-account-impact', fill(c.removeFiles, { name: 'Northline', lost: 1 }))
+    await u.expectText('.party-account-impact', fill(a.keptSources, { source: 1 }))
+    await u.expectText('.party-account-impact', fill(a.keptAppearances, { appearance: 1 }))
     await u.screenshot('preview-removing-account')
     await u.click(a.cancelPreview, { scope: dialog })
   }

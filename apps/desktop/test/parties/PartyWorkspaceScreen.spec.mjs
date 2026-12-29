@@ -3609,6 +3609,78 @@ it.live('leaves arrows to other controls, overlays and modified shortcuts', () =
   })
 )
 
+it.live('reads saved comments for the open picture only and returns to the same tile', () =>
+  workspace('picture-comments', async ({ client, render }) => {
+    const canyon = {
+      ...photos[1],
+      path: '/fixture/Red canyon.jpg',
+      sources: [{ site: 'x', account: 'moth_studio', listing: 'media' }]
+    }
+    const items = [photos[0], canyon, photos[2]]
+    client['Parties.Library'].mockImplementation(async () => page(items))
+    client['Parties.OpenMedia'] = async ({ itemId }) => items.find((row) => row.id === itemId)
+    client['Parties.Collect'] = vi.fn()
+    client['Parties.SocialEvidence'] = vi.fn(async ({ itemId, section }) =>
+      page(
+        itemId === canyon.id && section === 'comments'
+          ? [
+              {
+                id: 'one',
+                kind: 'comment',
+                account: 'trail_reader',
+                site: 'x',
+                text: 'I remember that bend in the trail.',
+                observedAt: 1
+              }
+            ]
+          : []
+      )
+    )
+    render()
+    await wait(() =>
+      expect(document.querySelectorAll('.party-masonry .party-tile')).toHaveLength(3)
+    )
+    const visit = async (index, item) => {
+      const tile = document.querySelectorAll('.party-tile')[index]
+      tile.focus()
+      tile.click()
+      await wait(() =>
+        expect(find('.party-inspector h2')?.textContent).toBe(item.path.split('/').at(-1))
+      )
+      expect(find('.party-viewer-source').textContent).toContain(item.sources[0].account)
+      const details = find('details.party-social-disclosure')
+      details.open = true
+      details.dispatchEvent(new Event('toggle'))
+      await wait(() => expect(button(en.partySocial.section.comments, details)).toBeTruthy())
+      button(en.partySocial.section.comments, details).click()
+      await wait(() =>
+        expect(client['Parties.SocialEvidence']).toHaveBeenCalledWith({
+          partyId: 'picture-comments',
+          itemId: item.id,
+          section: 'comments',
+          limit: 24
+        })
+      )
+      if (item === canyon) {
+        await wait(() =>
+          expect(details.textContent).toContain('I remember that bend in the trail.')
+        )
+      } else {
+        await wait(() => expect(details.textContent).toContain(en.partySocial.emptyEvidence))
+        expect(details.textContent).not.toContain('I remember that bend in the trail.')
+      }
+      pressEscape(document.activeElement)
+      await wait(() => expect(document.activeElement).toBe(tile))
+    }
+    await visit(1, canyon)
+    await visit(2, items[2])
+    expect(client['Parties.Collect']).not.toHaveBeenCalled()
+    expect(
+      client['Parties.UpdateParty'].mock.calls.every(([input]) => input.action === 'status')
+    ).toBe(true)
+  })
+)
+
 it.live('closes the viewer with Escape and returns to its tile', () =>
   workspace('escape', async ({ render }) => {
     render()
