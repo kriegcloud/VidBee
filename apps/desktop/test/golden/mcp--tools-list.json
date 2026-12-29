@@ -6520,7 +6520,7 @@
                     "minLength": 1,
                     "maxLength": 160
                   },
-                  "description": "Download ids from list_tasks or list_download_history."
+                  "description": "Held download ids from items[].taskId of list_party_download_batches with itemState=review."
                 }
               },
               "required": ["batchId"],

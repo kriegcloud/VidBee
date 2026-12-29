@@ -1288,8 +1288,8 @@ describe('Party MCP parity', () => {
       expect(schema).toContain('candidate.runId from the same row')
     }
     const startSchema = JSON.stringify(toolNamed('start_party_downloads').definition.inputSchema)
-    expect(startSchema).toContain('galleries[].id of preview_party_downloads')
-    expect(startSchema).toContain('conflicts[].id of preview_party_downloads')
+    expect(startSchema).toContain('id from galleries of the preview')
+    expect(startSchema).toContain('id from conflicts of the preview')
     expect(JSON.stringify(toolNamed('preview_party_downloads').definition.inputSchema)).toContain(
       'items[].taskId of list_party_download_batches'
     )
