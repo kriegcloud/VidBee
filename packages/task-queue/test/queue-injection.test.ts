@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import { isOutputComplete } from "../src/complete.js";
 import { LegacyTiming } from "../src/LegacyTiming.service.js";
 import { OutputProbe } from "../src/OutputProbe.service.js";
 import { ClockTickRate, LinuxProcessIdentity } from "../src/ProcessControl.model.js";
@@ -24,6 +25,7 @@ import { TaskQueue, TaskQueueHooks } from "../src/TaskQueue.service.js";
 import { layer as storeLayer } from "../src/TaskStore.layer.js";
 import { task } from "./fixtures.js";
 import type { ExecutorContext } from "../src/Executor.model.js";
+import type { TaskOutput } from "../src/Task.model.js";
 import type { ExecutorSink } from "../src/TaskExecutor.service.js";
 
 const calls: string[] = [];
@@ -185,6 +187,51 @@ layer(testLayer)((it) => {
       expect(finished?.status).toBe("completed");
       yield* queue.stop;
       expect(calls).toContain("retry-stop");
+    })
+  );
+});
+
+layer(testLayer)((it) => {
+  it.effect("checks the reused original for a single profile photo without a collection manifest", () =>
+    Effect.gen(function* () {
+      const queue = yield* TaskQueue;
+      yield* queue.start;
+      const path = "/fixture/original.jpg";
+      const photo = {
+        filePath: path,
+        memberPaths: [path],
+        fileCount: 1,
+        skippedCount: 1,
+        size: 12,
+        durationMs: null,
+        sha256: null,
+      };
+      for (const [id, output, expected] of [
+        ["original", photo, true],
+        ["gone-photo", { ...photo, filePath: "/fixture/gone.mp4", memberPaths: ["/fixture/gone.mp4"] }, false],
+        ["empty-photo", { ...photo, size: 0 }, false],
+        ["different-member", { ...photo, memberPaths: ["/fixture/other.jpg"] }, false],
+        ["missing-manifest", { ...photo, skippedCount: 0 }, false],
+        ["collection", { ...photo, outputDirectory: "/fixture" }, false],
+        ["failed-member", { ...photo, failedCount: 1 }, false],
+      ] satisfies Array<[string, TaskOutput, boolean]>) {
+        yield* queue.add({ id, input: { kind: "social-media", url: `https://example.com/${id}` } });
+        if (sink === undefined) throw new Error("Missing executor sink");
+        yield* sink.emit({
+          type: "finish",
+          taskId: id,
+          attemptId: "injection-attempt",
+          closedAt: 1001,
+          stdoutTail: "",
+          stderrTail: "",
+          result: { type: "success", output },
+        });
+        yield* Effect.yieldNow;
+        const finished = yield* queue.get(id);
+        expect(finished?.status, id).toBe(expected ? "completed" : "failed");
+        expect(isOutputComplete("social-media", output, { filePresent: (file) => file === path }), id).toBe(expected);
+      }
+      yield* queue.stop;
     })
   );
 });

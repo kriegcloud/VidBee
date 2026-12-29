@@ -1,4 +1,5 @@
 import { dual } from "effect/Function";
+import { isReusedProfileFile } from "./reused-profile-file.js";
 /**
  * Kind-specific success guards for `running/processing → completed`.
  *
@@ -17,7 +18,7 @@ export const isOutputComplete: {
   (kind: TaskKind, output: TaskOutput, check: OutputCompleteCheck): boolean;
   (output: TaskOutput, check: OutputCompleteCheck): (kind: TaskKind) => boolean;
 } = dual(3, (kind: TaskKind, output: TaskOutput, check: OutputCompleteCheck): boolean => {
-  if (kind === "social-media") {
+  if (kind === "social-media" && !isReusedProfileFile(output)) {
     return Boolean(
       output.collectionSummary &&
         output.collectionSummary.reason !== "incomplete" &&
