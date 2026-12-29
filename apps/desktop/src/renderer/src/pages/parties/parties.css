@@ -1874,6 +1874,21 @@ button.party-link-option {
   display: block;
   color: var(--party-dim);
 }
+.party-download-item {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 0.5rem;
+}
+.party-download-item + .party-download-item {
+  border-block-start: 1px solid var(--party-line);
+}
+.party-download-item small {
+  color: var(--party-dim);
+}
+.party-download-card summary {
+  cursor: pointer;
+  font-weight: 500;
+}
 .party-download-gallery-list {
   max-block-size: min(30dvh, 18rem);
   overflow-y: auto;

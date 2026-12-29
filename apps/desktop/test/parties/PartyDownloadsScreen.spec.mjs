@@ -335,6 +335,60 @@ it.live(
     ])
 )
 
+it.live('loads file evidence only on demand and keeps the party on each page', () => {
+  const party = { ...verified, partyId: 'A', name: 'Alice', folders: [] }
+  const batch = { ...verified, shared: true, partiesKnown: true, parties: [party] }
+  const item = {
+    taskId: 'original',
+    state: 'completed',
+    site: 'x',
+    post: 'River',
+    path: '/shared',
+    partyId: 'B',
+    partyIds: ['A', 'B'],
+    files: { state: 'incomplete', expected: 3, present: 2 }
+  }
+  return scenario({ partyId: 'A', name: 'Alice' }, async () => {
+    await vi.waitFor(() => expect(get('file-details')).toBeTruthy())
+    expect(calls.list).toHaveBeenCalledExactlyOnceWith({ partyId: 'A' })
+    calls.list.mockResolvedValueOnce([
+      {
+        ...batch,
+        nextItemsOffset: 1,
+        items: [item, { ...item, taskId: 'other', partyIds: ['B'], path: '/private' }]
+      }
+    ])
+    const details = get('file-details').closest('details')
+    details.open = true
+    details.dispatchEvent(new Event('toggle'))
+    await vi.waitFor(() => expect(details.textContent).toContain('River — 2 of 3 files present'))
+    expect(details.textContent).toContain('/shared')
+    expect(details.textContent).not.toContain('/private')
+    expect(calls.list).toHaveBeenLastCalledWith({
+      id: 'batch',
+      partyId: 'A',
+      itemState: 'completed',
+      itemsOffset: 0
+    })
+    calls.list.mockResolvedValueOnce([
+      {
+        ...batch,
+        nextItemsOffset: null,
+        items: [{ ...item, post: 'Hill', files: { state: 'unavailable', expected: null } }]
+      }
+    ])
+    details.querySelector('button:last-child').click()
+    await vi.waitFor(() => expect(details.textContent).toContain('Hill — partyDownloads.drive'))
+    expect(calls.list).toHaveBeenLastCalledWith({
+      id: 'batch',
+      partyId: 'A',
+      itemState: 'completed',
+      itemsOffset: 1
+    })
+    expect(calls.start).not.toHaveBeenCalled()
+  }, [batch])
+})
+
 it.live('uses the party breakdown even when the global summary includes other failures', () =>
   scenario({ partyId: 'A', name: 'Alice', onShared: vi.fn() }, async () => {
     await vi.waitFor(() => expect(get('verification')?.textContent).toBe('2 of 3 files present'))

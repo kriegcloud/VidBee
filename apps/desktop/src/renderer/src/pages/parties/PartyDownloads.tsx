@@ -4,6 +4,7 @@ import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from 
 import { useTranslation } from 'react-i18next'
 import type {
   DownloadBatch,
+  DownloadBatchItem,
   DownloadPreview,
   DownloadScope,
   FailureCode,
@@ -860,53 +861,91 @@ function FileResults({ files }: { readonly files: DownloadBatch['files'] }) {
   )
 }
 
-function ReviewItems({
+function itemResult(t: TFunction, item: DownloadBatchItem) {
+  if (item.state === 'review') {
+    switch (item.reason) {
+      case 'wider':
+        return t('partyHealth.warning')
+      case 'destination':
+        return t('partyDownloads.folderChanged')
+      case 'source':
+      case 'account':
+        return t('partyDownloads.sourceChanged')
+      case 'files':
+        return t('partyDownloads.repairChanged')
+      default:
+        return t('partyDownloads.planChanged')
+    }
+  }
+  const { files } = item
+  if (files?.state === 'unavailable') {
+    return t('partyDownloads.drive')
+  }
+  if (files?.state === 'waiting') {
+    return t('partyDownloads.checking')
+  }
+  if (!files || files.state === 'unknown') {
+    return t('partyDownloads.unknownFiles')
+  }
+  if (files.expected != null) {
+    return t('partyDownloads.verified', { count: files.expected, present: files.present })
+  }
+  return files.missing > 0
+    ? t('partyHealth.missingCount', { missing: files.missing })
+    : t('partyDownloads.unknownFiles')
+}
+
+function BatchItems({
   id,
-  review,
-  partyId
+  partyId,
+  itemState,
+  revision
 }: {
   readonly id: string
-  readonly review: number
   readonly partyId?: string
+  readonly itemState: 'completed' | 'review'
+  readonly revision: number
 }) {
   const { t } = useTranslation()
   const [pages, setPages] = useState([0])
   const itemsOffset = pages.at(-1) ?? 0
-  const result = usePartyQuery(JSON.stringify([id, partyId, itemsOffset]), review, async () =>
-    (await partyClient())['Parties.DownloadBatches']({
-      id,
-      ...(partyId ? { partyId } : {}),
-      itemState: 'review',
-      itemsOffset
-    })
+  const result = usePartyQuery(
+    JSON.stringify([id, partyId, itemState, itemsOffset]),
+    revision,
+    async () =>
+      (await partyClient())['Parties.DownloadBatches']({
+        id,
+        ...(partyId ? { partyId } : {}),
+        itemState,
+        itemsOffset
+      })
   )
-  const page = result.data?.[0]
+  const page = result.data?.find((row) => row.id === id)
   const next = page?.nextItemsOffset
   return (
-    <div className="party-notice" data-testid="downloads-exceptions">
-      <strong>
-        {t('partyDownloads.needsReview')} · {review}
-      </strong>
+    <div className="party-health-progress">
       <PartyError code={result.error} retry={result.retry} />
       {result.loading && <span role="status">{t('parties.loading')}</span>}
-      <ul>
+      <ul className="party-download-gallery-list">
         {page?.items
-          ?.filter((item) => item.state === 'review')
-          .map(({ taskId, site, post, reason }) => (
-            <li key={taskId}>
-              <bdi>
-                {site} · {post}
-              </bdi>{' '}
-              —{' '}
-              {reason === 'wider'
-                ? t('partyHealth.warning')
-                : reason === 'destination'
-                  ? t('partyDownloads.folderChanged')
-                  : reason === 'source' || reason === 'account'
-                    ? t('partyDownloads.sourceChanged')
-                    : reason === 'files'
-                      ? t('partyDownloads.repairChanged')
-                      : t('partyDownloads.planChanged')}
+          ?.filter(
+            (item) =>
+              item.state === itemState &&
+              (!partyId || item.partyId === partyId || item.partyIds.includes(partyId))
+          )
+          .map((item) => (
+            <li className="party-download-item" key={item.taskId}>
+              <span>
+                <bdi>
+                  {item.site} · {item.post}
+                </bdi>{' '}
+                — {itemResult(t, item)}
+              </span>
+              {item.path && (
+                <small>
+                  <bdi>{item.path}</bdi>
+                </small>
+              )}
             </li>
           ))}
       </ul>
@@ -954,6 +993,7 @@ function Batch({
   previewBusy
 }: BatchProps) {
   const { t, i18n } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
   const { id, phase, scope, reason } = whole
   const local = partyId ? whole.parties?.find((party) => party.partyId === partyId) : undefined
   const batch = local ?? whole
@@ -1059,7 +1099,23 @@ function Batch({
           </div>
         ))}
       </dl>
-      {batch.completed > 0 && batch.files && <FileResults files={batch.files} />}
+      {batch.completed > 0 && batch.files && (
+        <div className="party-health-progress">
+          <FileResults files={batch.files} />
+          <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
+            <summary data-testid="downloads-file-details">{t('parties.fileDetails')}</summary>
+            {expanded && (
+              <BatchItems
+                id={id}
+                itemState="completed"
+                key={batch.completed}
+                partyId={partyId}
+                revision={batch.completed - (batch.files.waiting ?? 0)}
+              />
+            )}
+          </details>
+        </div>
+      )}
       {batch.present > 0 && (
         <p>
           {t('partyDownloads.alreadyPresent')} · {batch.present}
@@ -1067,7 +1123,18 @@ function Batch({
       )}
       {batch.review > 0 && (
         <>
-          <ReviewItems id={id} key={batch.review} partyId={partyId} review={batch.review} />
+          <div className="party-notice" data-testid="downloads-exceptions">
+            <strong>
+              {t('partyDownloads.needsReview')} · {batch.review}
+            </strong>
+            <BatchItems
+              id={id}
+              itemState="review"
+              key={batch.review}
+              partyId={partyId}
+              revision={batch.review}
+            />
+          </div>
           {!shared && (
             <Button
               data-testid="downloads-review-changes"
