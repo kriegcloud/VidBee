@@ -5,7 +5,7 @@ import { createServer } from "node:net"
 import { test } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
-import { acquireSlot } from "./test-slot.mjs"
+import { acquireSlot, temporaryFolder } from "./test-slot.mjs"
 
 const GIB = 1024 * 1024
 const script = fileURLToPath(new URL("./test-slot.mjs", import.meta.url))
@@ -50,6 +50,15 @@ test("a machine smaller than the rule still runs one stage", linux, async () => 
   await release()
 })
 
+test("temporary files go to memory where there is room, else stay where they were", () => {
+  const folders = ["/disk", "/full-memory", "/memory"]
+  assert.equal(temporaryFolder(folders, (folder) => folder === "/memory"), "/memory")
+  assert.equal(temporaryFolder(folders, () => true), "/disk")
+  assert.equal(temporaryFolder(folders, () => false), "/disk")
+  // A folder that cannot be read is no reason to fail.
+  assert.equal(temporaryFolder(["/vidbee-no-such-folder"]), "/vidbee-no-such-folder")
+})
+
 const wrapped = (args, env = {}) => {
   const { VIDBEE_TEST_SLOT: _held, ...clean } = process.env
   const child = spawn(process.execPath, [script, ...args], { env: { ...clean, ...env }, stdio: ["ignore", "pipe", "pipe"] })
@@ -65,6 +74,12 @@ test("the wrapper keeps the exit code and marks nested commands as held", async 
   const [code] = await once(child, "close")
   assert.equal(code, 7)
   assert.equal(output.trim(), "held")
+})
+
+test("a nested command keeps the temporary folder of its parent", async () => {
+  const child = wrapped([process.execPath, "-e", "console.log(process.env.TMPDIR)"], { ...held, TMPDIR: "/vidbee-sandbox" })
+  const [output] = await once(child.stdout, "data")
+  assert.equal(output.trim(), "/vidbee-sandbox")
 })
 
 test("a missing command fails", async () => {

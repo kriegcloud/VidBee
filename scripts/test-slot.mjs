@@ -7,9 +7,9 @@
 // however it ends, so there is no lock file to go stale. Only one stage holds a
 // slot at a time, so free memory is checked again before each one.
 import { spawn } from "node:child_process"
-import { readFileSync, realpathSync } from "node:fs"
+import { accessSync, constants as access, readFileSync, realpathSync, statfsSync } from "node:fs"
 import { createServer } from "node:net"
-import { constants } from "node:os"
+import { constants, tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
 
 const SLOTS = 3
@@ -34,6 +34,26 @@ export const limitThreads = (env) => {
   env.TOKIO_WORKER_THREADS ??= "4"
   return env
 }
+
+/** The type that `statfs` reports for a folder in memory. */
+const TMPFS = 0x01021994
+
+const isRoomyMemory = (folder) => {
+  try {
+    accessSync(folder, access.W_OK | access.X_OK)
+    const { type, bavail, bsize } = statfsSync(folder)
+    return type === TMPFS && bavail * bsize >= STAGE_KIB * 1024
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The suites flush many small files, so on a busy disk tests went past their time limits.
+ * Agents set TMPDIR to a folder on disk. Use one in memory instead, where there is room.
+ */
+export const temporaryFolder = (folders = [tmpdir(), "/tmp", "/dev/shm"], fits = isRoomyMemory) =>
+  folders.find(fits) ?? folders[0]
 
 const readMemory = () => {
   const text = readFileSync("/proc/meminfo", "utf8")
@@ -111,6 +131,7 @@ export default async function setup(project) {
   if (!needsSlot() || project.config.watch) return undefined
   const release = await acquireSlot()
   process.env[HELD] = "held"
+  process.env.TMPDIR = temporaryFolder()
   return async () => {
     delete process.env[HELD]
     await release()
@@ -122,9 +143,14 @@ const run = async ([command, ...args]) => {
     process.stderr.write("Usage: node scripts/test-slot.mjs <command> [args...]\n")
     return 2
   }
-  // The slot stays with this process until it exits, after the command has.
-  if (needsSlot()) await acquireSlot()
-  const child = spawn(command, args, { stdio: "inherit", env: limitThreads({ ...process.env, [HELD]: "held" }) })
+  const env = limitThreads({ ...process.env, [HELD]: "held" })
+  // Nested commands keep the folder of their parent, which a sandbox may have chosen.
+  if (needsSlot()) {
+    // The slot stays with this process until it exits, after the command has.
+    await acquireSlot()
+    env.TMPDIR = temporaryFolder()
+  }
+  const child = spawn(command, args, { stdio: "inherit", env })
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal))
   return new Promise((resolve) => {
     child.once("error", (error) => {
