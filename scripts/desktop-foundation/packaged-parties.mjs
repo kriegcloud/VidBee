@@ -2,7 +2,8 @@
 //                                  --sha256 <app.asar hash> --scratch <lane scratch>
 // Fixture-only: node packaged-parties.mjs --fixture-only --scratch <lane scratch>
 // Add --discovery for offline account review, restart, correction and selected-record MCP.
-// Add --orchestration for offline batch preview, admission, restart and resume.
+// Add --orchestration for offline batch preview, admission, restart and resume, then the saved plans.
+// Add --saved-plan for only the saved plans: file checks, shared batches and repairs under review.
 // Add --health for isolated file loss, scan, restart and recovery admission.
 // Add --curation for the two-launch synthetic still review and native export.
 // Add --pilot to exercise isolated folder intake, review, restart and reporting.
@@ -19,6 +20,7 @@ import { containedLaunch } from './containment.mjs'
 import { namespace, verifyWorker } from './isolation.mjs'
 import { captureOwned, descendantPid, launchOwned, stopOwned } from './owned-process.mjs'
 import { createFixture, verifyOriginals } from './packaged-parties-fixture.mjs'
+import { savedPlanPaths } from './packaged-parties-saved-plan-fixture.mjs'
 import { offlineGallery } from './packaged-parties-social.mjs'
 import { scratchIO } from './scratch-io.mjs'
 
@@ -39,7 +41,7 @@ const ownNamespaces = async (pid) =>
 async function runWorker() {
   const owned = await verifyWorker({ run: option('--run'), identity: option('--identity') })
   const variant = option('--journey')
-  assert(['discovery', 'discovery-restart', 'faces-load', 'faces', 'faces-restart', 'faces-cleared', 'orchestration', 'orchestration-restart', 'health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
+  assert(['discovery', 'discovery-restart', 'faces-load', 'faces', 'faces-restart', 'faces-cleared', 'orchestration', 'orchestration-restart', 'saved-plan', 'saved-plan-shared', 'saved-plan-review', 'saved-plan-review-restart', 'health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
   const root = path.join(path.dirname(owned.run), variant === 'negative' ? 'negative' : 'main')
   const fixture = JSON.parse(await fs.readFile(path.join(root, 'fixture.json'), 'utf8'))
   assert.equal(fixture.root, root)
@@ -93,17 +95,26 @@ async function runParent() {
   const pilot = args.includes('--pilot')
   const discovery = args.includes('--discovery')
   if (discovery) {
-    assert(!faces && !curation && !pilot && !['--measure', '--social', '--localized', '--health', '--orchestration'].some(flag => args.includes(flag)))
+    assert(!faces && !curation && !pilot && !['--measure', '--social', '--localized', '--health', '--orchestration', '--saved-plan'].some(flag => args.includes(flag)))
   }
   const health = args.includes('--health')
   const orchestration = args.includes('--orchestration')
-  if (health || orchestration) {
-    assert(!(health && orchestration) && !curation && !pilot &&
+  const savedPlan = orchestration || args.includes('--saved-plan')
+  if (health || savedPlan) {
+    assert(!(health && savedPlan) && !faces && !curation && !pilot &&
       !['--measure', '--social', '--localized'].some(flag => args.includes(flag)))
   }
   const orchestrationSeed = orchestration
     ? await (await import('./packaged-parties-orchestration.mjs')).createOrchestrationSeed(work, main)
     : undefined
+  const savedPlanJourneys = []
+  if (savedPlan) {
+    const { createSavedPlanSeed, plans } = await import('./packaged-parties-saved-plan-fixture.mjs')
+    for (const variant of Object.keys(plans)) {
+      savedPlanJourneys.push([variant, main, await createSavedPlanSeed(work, main, variant)])
+    }
+    savedPlanJourneys.push(['saved-plan-review-restart', main, ''])
+  }
   const healthSeed = health
     ? await (await import('./packaged-parties-health.mjs')).createHealthSeed(work, main)
     : undefined
@@ -176,7 +187,9 @@ set -- --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swift
     : faces
     ? [['faces', main, main.seed], ['faces-restart', main, ''], ['faces-cleared', main, '']]
     : orchestration
-    ? [['orchestration', main, orchestrationSeed], ['orchestration-restart', main, '']]
+    ? [['orchestration', main, orchestrationSeed], ['orchestration-restart', main, ''], ...savedPlanJourneys]
+    : savedPlan
+    ? savedPlanJourneys
     : health
     ? [['health', main, healthSeed], ['health-restart', main, '']]
     : pilot
@@ -199,6 +212,7 @@ set -- --no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swift
       const run = path.join(work, variant === 'negative' ? 'incomplete' : variant)
       const prior = variant === 'discovery-restart' ? 'discovery' :
         variant === 'faces-cleared' ? 'faces-restart' : variant === 'faces-restart' ? 'faces' : variant === 'orchestration-restart' ? 'orchestration' :
+        variant === 'saved-plan-review-restart' ? 'saved-plan-review' :
         variant === 'health-restart' ? 'health' : variant === 'pilot' ? pilotDirectory :
         variant === 'pilot-restart' ? 'pilot' : variant === 'curation-restart' ? 'curation' : null
       const setup = path.join(work, `${variant}-setup.sh`)
@@ -212,7 +226,8 @@ rmdir userdata
 mv -T ../${prior}/userdata userdata` : ''}
 ${variant === 'orchestration-restart' ? `# Snapshot the closed queue before the new process can admit work.
 ${quote(process.execPath)} -p "JSON.stringify(new (require('node:sqlite').DatabaseSync)('userdata/vidbee.db',{readOnly:true}).prepare('SELECT id FROM tasks ORDER BY id').all().map(row=>row.id))" > closed-queue.json` : ''}
-${health || orchestration || discovery ? 'export GALLERY_DL_PATH=/usr/bin/false' : ''}
+${variant.startsWith('saved-plan') ? 'export GALLERY_DL_PATH=' + quote(savedPlanPaths(work, variant).gallery)
+  : health || orchestration || discovery ? 'export GALLERY_DL_PATH=/usr/bin/false' : ''}
 ${variant === 'social' ? 'export GALLERY_DL_PATH=' + quote(path.join(work, 'synthetic-gallery')) : ''}
 ${variant === 'measure' ? quote(process.execPath) + ' ' + quote(path.join(checkout, 'scripts/desktop-foundation/packaged-parties-measure.mjs')) + ' --synthetic --schema-current' : ''}
 Xvfb -displayfd 1 -screen 0 2400x1080x24 -nolisten tcp > display-number 2> display.log &
