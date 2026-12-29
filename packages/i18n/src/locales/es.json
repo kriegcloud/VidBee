@@ -3548,6 +3548,10 @@
     "showOtherMatches_many": "Mostrar también {{count}} de coincidencias de archivos que no están en espera",
     "showOtherMatches_other": "Mostrar también {{count}} coincidencias de archivos que no están en espera",
     "gaps": "No todas las cuentas vinculadas se han comprobado por completo. Aún pueden aparecer más archivos y fuentes.",
+    "unfinished": "{{count}} sin comprobar del todo",
+    "viewCheck": "Ver comprobación",
+    "checkBusy": "Solo se puede hacer una comprobación a la vez.",
+    "openChecks": "Abrir comprobaciones",
     "evidence": {
       "collection": "Obtenido del perfil seleccionado",
       "publisher": "Cuenta que publicó el contenido según el sitio",

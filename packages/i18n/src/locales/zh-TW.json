@@ -3249,6 +3249,10 @@
     "showOtherMatches_one": "同時顯示非等待檔案的 {{count}} 個相符項目",
     "showOtherMatches_other": "同時顯示非等待檔案的 {{count}} 個相符項目",
     "gaps": "部分已連結的帳號尚未檢查完畢，之後可能還會出現更多檔案和來源。",
+    "unfinished": "未檢查完 {{count}} 個",
+    "viewCheck": "查看檢查",
+    "checkBusy": "一次只能執行一項檢查。",
+    "openChecks": "開啟檢查列表",
     "evidence": {
       "collection": "從所選個人檔案收集",
       "publisher": "網站記錄的發佈帳號",
