@@ -1470,8 +1470,9 @@ const shiftVideoWindowSite = shiftSite([
 // 2026-12-28 (feat/video-window-follow-up): the main process decides whether it stays when its last video window
 // closes. The existing calls did not change.
 const shiftVideoFollowUpSite = shiftSite([
-  [mainSite, 433, 820, 24],
-  [mainSite, 821, 99_999, 25],
+  [mainSite, 435, 820, 32],
+  [mainSite, 821, 1438, 33],
+  [mainSite, 1439, 99_999, 37],
 ]);
 const shiftLatestSite = (site: CensusAnchor) =>
   shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site)));

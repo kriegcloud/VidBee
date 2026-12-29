@@ -58,4 +58,4 @@ window, and a gallery of pictures.
 - 2026-12-26 — Benjamin used the mockup and settled the four choices. Building started.
 - 2026-12-26 — Merged as [#115](https://github.com/kriegcloud/VidBee/pull/115) and installed on the workstation.
 - 2026-12-28 — Benjamin settled what comes next and confirmed the shared understanding.
-- 2026-12-28 — Repeat, quitting, continuing and the sound of the main window were built.
+- 2026-12-28 — Repeat, quitting, continuing and the sound of the main window were built in [#118](https://github.com/kriegcloud/VidBee/pull/118).

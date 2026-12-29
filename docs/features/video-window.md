@@ -77,8 +77,10 @@ remembers it, as it does with the volume and the speed.
 
 A video that is longer than five minutes goes on where it was left, and a note
 offers to start over. VidBeep keeps the paths and places of the last 100 long
-videos on this computer. A file that was renamed, moved or replaced by one of
-another length starts at the beginning, and so does one that failed while it played.
+videos on this computer. It keeps no place within five seconds of the beginning or
+the end. A file that was renamed, moved or replaced by one whose length differs by
+more than a second starts at the beginning, and so does one that failed while it
+played.
 
 A video that starts pauses a recording that plays in the main window. Other video
 windows go on.

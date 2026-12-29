@@ -185,13 +185,13 @@ describe("afterLastVideoWindow", () => {
             { mainShown: false, mainWasShown: true },
             { mainShown: true, mainWasShown: true },
           ],
-          (main) => ({ closeToTray, inBackground, platform: "linux", working, ...main })
+          (main) => ({ closeToTray, inBackground, platform: "linux", working, workKnown: true, ...main })
         )
       )
     )
   );
   const leading = (outcome: string) => A.filter(states, (state) => afterLastVideoWindow(state) === outcome);
-  const hidden = { inBackground: false, mainShown: false, platform: "linux" };
+  const hidden = { inBackground: false, mainShown: false, platform: "linux", workKnown: true };
 
   it("ends an app that was started for its videos, even when it closes to the tray", () => {
     assert.deepStrictEqual(leading("quit"), [
@@ -211,6 +211,16 @@ describe("afterLastVideoWindow", () => {
       { ...hidden, closeToTray: false, mainWasShown: false, working: true },
       { ...hidden, closeToTray: true, mainWasShown: false, working: true },
     ]);
+  });
+
+  it("waits with the end of such an app until its work is known", () => {
+    for (const state of states) {
+      const known = afterLastVideoWindow(state);
+      assert.strictEqual(
+        afterLastVideoWindow({ ...state, workKnown: false }),
+        known === "quit" && !state.mainWasShown ? "wait" : known
+      );
+    }
   });
 
   it("leaves a shown main window, one in the tray and an app in the background alone", () => {

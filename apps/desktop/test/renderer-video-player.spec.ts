@@ -1247,6 +1247,21 @@ describe("the sound of the main window", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(heard).not.toHaveBeenCalled();
   });
+
+  it("hears of a file without a picture once it is known to have only sound", async () => {
+    const heard = vi.fn();
+    onTestFinished(onVideoPlaying(heard));
+    const broken = await mount();
+    await loadMetadata(videoOf(broken.host), 0);
+    expect(videoOf(broken.host).paused).toBe(false);
+    await broken.update({ library: libraryOf([clip("b", { facts: known("b") })]) });
+    const sound = await mount();
+    await loadMetadata(videoOf(sound.host), 0);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(heard).not.toHaveBeenCalled();
+    await sound.update({ library: libraryOf([clip("b", { facts: { _tag: "Unreadable", path: pathOf("b") } })]) });
+    await vi.waitFor(() => expect(heard).toHaveBeenCalled());
+  });
 });
 
 describe("a video that VidBeep cannot play", () => {

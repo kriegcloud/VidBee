@@ -355,6 +355,37 @@ test('work that waits for its turn, its next try or the start of the app keeps a
     } })
 })
 
+test('an app whose video closes during the start looks for the work of an earlier run before it ends', async (t) => {
+  const folder = videoFolder(t)
+  const stays = { asked: false, kept: false, quits: false }
+  const quits = (take) => ofKind(take(), 'quit').length
+  await bootObservations('video-start', { argv: ['a.mp4'], folder,
+    observe: async ({ finishTools, take, videos }) => {
+      assert.deepEqual(closeVideos({ take, videos }), stays)
+      await finishTools()
+      assert.equal(quits(take), 1)
+    } })
+  await bootObservations('video-start', { argv: ['a.mp4'], folder,
+    observe: async ({ app, finishTools, take, videos }) => {
+      assert.deepEqual(closeVideos({ take, videos }), stays)
+      videos.tasks.queued = 1
+      await finishTools()
+      videos.tasks.queued = 0
+      app.emit('second-instance', {}, ['vidbee', 'b.mkv'], folder)
+      assert.deepEqual(closeVideos({ take, videos }), stays)
+      assert.equal(quits(take), 0)
+    } })
+  // Another video came before the work was known, so its own end decides.
+  await bootObservations('video-start', { argv: ['a.mp4'], folder,
+    observe: async ({ app, finishTools, take, videos }) => {
+      assert.deepEqual(closeVideos({ take, videos }), stays)
+      app.emit('second-instance', {}, ['vidbee', 'b.mkv'], folder)
+      await finishTools()
+      assert.equal(quits(take), 0)
+      assert.deepEqual(closeVideos({ take, videos }), { asked: true, kept: false, quits: true })
+    } })
+})
+
 test('an app that was started for a video finishes its work in the tray and stays there', async (t) => {
   const folder = videoFolder(t)
   const stays = { asked: false, kept: false, quits: false }

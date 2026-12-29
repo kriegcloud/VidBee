@@ -296,6 +296,8 @@ interface PlayerBridgeProps {
   readonly path: string
   /** Start again at the end. */
   readonly repeat: boolean
+  /** The file is known to have only sound. */
+  readonly soundOnly: boolean
   /** The element that holds the bar and the player. */
   readonly surface: HTMLElement | null
 }
@@ -308,6 +310,7 @@ const PlayerBridge = ({
   onNoPicture,
   path,
   repeat,
+  soundOnly,
   surface
 }: PlayerBridgeProps): ReactNode => {
   const container = useContainer()
@@ -335,13 +338,15 @@ const PlayerBridge = ({
     }
   }, [media, repeat])
 
-  // The player starts before it knows the file. One that VidBeep cannot open never plays, so it says nothing.
+  // The player starts before it knows the file. One that VidBeep cannot open never plays, so it says nothing. One
+  // without a picture waits until it is known to be a sound file, because a notice replaces a broken video.
   useEffect(() => {
     if (!(media instanceof HTMLVideoElement)) {
       return
     }
     const announce = (): void => {
-      if (!media.paused && media.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      const opened = media.readyState >= HTMLMediaElement.HAVE_METADATA
+      if (!media.paused && opened && (media.videoWidth > 0 || soundOnly)) {
         announceVideoPlaying()
       }
     }
@@ -352,7 +357,7 @@ const PlayerBridge = ({
       media.removeEventListener('loadedmetadata', announce)
       media.removeEventListener('play', announce)
     }
-  }, [media])
+  }, [media, soundOnly])
 
   useEffect(() => {
     if (!(media instanceof HTMLVideoElement)) {
@@ -597,6 +602,7 @@ const VideoStage = ({
             onNoPicture={handleNoPicture}
             path={path}
             repeat={settings.repeat}
+            soundOnly={soundOnly}
             surface={surface}
           />
         }
