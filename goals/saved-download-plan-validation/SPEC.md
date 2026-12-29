@@ -2,7 +2,7 @@
 type: Goal
 title: Validate saved download plans
 description: Show what was approved, what transferred and which files are present for each party.
-status: active
+status: done
 from: explorations/saved-download-plan-validation
 carriedFrom: goals/parties-download-orchestration
 ---
@@ -23,31 +23,33 @@ Preserve [download orchestration](../parties-download-orchestration/SPEC.md) and
 
 ## Acceptance
 
+See the [acceptance record](history/2026-12-29-validation.md) for the merged revision, packaged results by slice, source gate and regression suites.
+
 ### 1. Preview and verify
 
-- [ ] In Accounts, link a fictional profile, check it and select saved posts. Open Download posts without another provider check. Preview shows destinations, known sizes, unknowns and free space. Nothing queues before approval.
-- [ ] In Download posts, test “12 posts · 18 downloads” and “Start 18 downloads”, one post with 100 downloads and one download with several files. Count transfers by download and checks by file. Show expected totals only when known.
-- [ ] In Download posts, complete a three-file gallery transfer with two files on disk. Show the transfer result immediately, then “2 of 3 files present”. Verify only affected paths and leave unrelated records untouched. Repeat with all three present and with unknown expected coverage.
-- [ ] Repeat with storage disconnected. Show “Drive unavailable” without declaring files missing. Neither this case nor a confirmed gap queues a repair.
+- [x] In Accounts, link a fictional profile, check it and select saved posts. Open Download posts without another provider check. Preview shows destinations, known sizes, unknowns and free space. Nothing queues before approval.
+- [x] In Download posts, test “12 posts · 18 downloads” and “Start 18 downloads”, one post with 100 downloads and one download with several files. Count transfers by download and checks by file. Show expected totals only when known.
+- [x] In Download posts, complete a three-file gallery transfer with two files on disk. Show the transfer result immediately, then “2 of 3 files present”. Verify only affected paths and leave unrelated records untouched. Repeat with all three present and with unknown expected coverage.
+- [x] Repeat with storage disconnected. Show “Drive unavailable” without declaring files missing. Neither this case nor a confirmed gap queues a repair.
 
 ### 2. Shared batches and destinations
 
-- [ ] In Parties → Download posts, preview Alice and Bob with repeated media across posts. Count each shared download once globally. Group destination conflicts by folder pair and apply one explicit choice to every item in that group. Verify separate pairs independently and leave existing files in place.
-- [ ] In each party’s Download posts dialog, show only that party’s progress and issues, including shared results and chosen locations even when every item overlaps. Preserve controls for Alice-only batches.
-- [ ] With two shared batches visible, “View shared batch” opens the exact batch in Parties → Download posts. Show all affected parties before enabling whole-batch actions there. No shared batch controls appear in a single party’s dialog.
+- [x] In Parties → Download posts, preview Alice and Bob with repeated media across posts. Count each shared download once globally. Group destination conflicts by folder pair and apply one explicit choice to every item in that group. Verify separate pairs independently and leave existing files in place.
+- [x] In each party’s Download posts dialog, show only that party’s progress and issues, including shared results and chosen locations even when every item overlaps. Preserve controls for Alice-only batches.
+- [x] With two shared batches visible, “View shared batch” opens the exact batch in Parties → Download posts. Show all affected parties before enabling whole-batch actions there. No shared batch controls appear in a single party’s dialog.
 
 ### 3. Repairs and changed plans
 
-- [ ] In Download posts, a gallery with nine files present shows “1 missing · up to 10 files may download again” when the provider requires a full retry. Leave such retries unchecked. Test individual and group approval, unknown totals and starting unrelated work alone.
-- [ ] Restore one file after approval, expand a second repair to a whole gallery and leave a third download unchanged. At handoff, show “Already present” for the first, “Needs review” with a reason for the second and queue only the third. A fresh preview includes only held work and requires new approval.
-- [ ] Exercise stale desktop and agent requests with changed sources, destinations and duplicates. Prevent unapproved substitutions and duplicate transfers. In Download posts, verify drive and low-space pauses still take precedence.
+- [x] In Download posts, a gallery with nine files present shows “1 missing · up to 10 files may download again” when the provider requires a full retry. Leave such retries unchecked. Test individual and group approval, unknown totals and starting unrelated work alone.
+- [x] Restore one file after approval, expand a second repair to a whole gallery and leave a third download unchanged. At handoff, show “Already present” for the first, “Needs review” with a reason for the second and queue only the third. A fresh preview includes only held work and requires new approval.
+- [x] Exercise stale desktop and agent requests with changed sources, destinations and duplicates. Prevent unapproved substitutions and duplicate transfers. In Download posts, verify drive and low-space pauses still take precedence.
 
 ### Regression and delivery
 
-- [ ] In Download posts, interrupt before and after queue handoff, during verification and during review. Reopen with selections and exceptions intact. Require explicit Resume for pending transfers. Preserve work already in Downloads and avoid repeat submissions. Open legacy batches without inventing ownership or verified files.
-- [ ] Run the existing 50,000-item plan fixture and bounded queue tests. Verify keyboard navigation, focus return, translated counts and warnings in the preview, shared batch and review dialogs.
-- [ ] Run `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check`, `bun run packets:check` and `bun run gate` on the delivery revision. Record source results separately from isolated packaged desktop journeys for all three slices.
-- [ ] Verify merged implementation PRs on main and record their revisions and acceptance evidence in goal history.
+- [x] In Download posts, interrupt before and after queue handoff, during verification and during review. Reopen with selections and exceptions intact. Require explicit Resume for pending transfers. Preserve work already in Downloads and avoid repeat submissions. Open legacy batches without inventing ownership or verified files.
+- [x] Run the existing 50,000-item plan fixture and bounded queue tests. Verify keyboard navigation, focus return, translated counts and warnings in the preview, shared batch and review dialogs.
+- [x] Run `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check`, `bun run packets:check` and `bun run gate` on the delivery revision. Record source results separately from isolated packaged desktop journeys for all three slices.
+- [x] Verify merged implementation PRs on main and record their revisions and acceptance evidence in goal history.
 
 ## Decisions
 
