@@ -22,7 +22,8 @@ export const onlyFansPurchasedResponse=(url:URL,userId:string):boolean=>Pure.onl
 export type { ChatVideoAttachment, BrowserProfileAdapter } from '@vidbee/browser-capture/onlyfans-profile'
 const queueFailure=(cause:unknown)=>DownloadHostFailure.make({operation:'profile queue',cause,legacyMessage:cause instanceof Error?cause.message:String(cause)})
 export interface SavedProfileRecovery {
-  readonly publish?: (destination: string, target: string, source: string) => Promise<{ readonly path: string; readonly reused: boolean } | undefined>
+  readonly lookup?: (destination: string, source: string, member: string, single: boolean) => Promise<{ readonly path: string; readonly size: number } | undefined>
+  readonly publish?: (destination: string, target: string, source: string, member?: string) => Promise<{ readonly path: string; readonly reused: boolean } | undefined>
   readonly enqueueNew?: (input: OnlyFansDownload) => Promise<{count: number}>
   readonly missing: (url: string, mediaId: string) => boolean
   readonly restore: (task: Readonly<import('@vidbee/task-queue-legacy').Task>) => Promise<string | undefined>
@@ -43,7 +44,7 @@ export class OnlyFansProfiles {
   private readonly runtime:ManagedRuntime.ManagedRuntime<BrowserProfiles,never>
   constructor(storageDir:string,defaultDownloadDir:()=>string,adapter:BrowserProfileAdapter=onlyFansAdapter, private readonly recovery?: SavedProfileRecovery) {
     this.adapter=adapter
-    this.runtime=makeProfileRuntime(storageDir,defaultDownloadDir,adapter,recovery?.missing,recovery?.publish)
+    this.runtime=makeProfileRuntime(storageDir,defaultDownloadDir,adapter,recovery?.missing,recovery?.publish,recovery?.lookup)
   }
   /** Includes mapping on other sources and the final session cleanup window. */
   isMapping(): boolean {

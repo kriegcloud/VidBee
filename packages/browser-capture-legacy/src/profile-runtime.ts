@@ -18,7 +18,7 @@ import { makeMediaTransportLayer } from './MediaTransport.layer.js'
 import { ProfileCodecLegacy, profileHostLayer } from './ProfileHost.layer.js'
 import { captureError } from './errors.js'
 
-export const makeProfileRuntime=(storageDir:string,defaultDirectory:()=>string,adapter:BrowserProfileAdapter, missingDownload?: (url: string, mediaId: string) => boolean, publish?: SavedProfileRecovery['publish']):ManagedRuntime.ManagedRuntime<BrowserProfiles,never>=>{
+export const makeProfileRuntime=(storageDir:string,defaultDirectory:()=>string,adapter:BrowserProfileAdapter, missingDownload?: (url: string, mediaId: string) => boolean, publish?: SavedProfileRecovery['publish'], lookup?: SavedProfileRecovery['lookup']):ManagedRuntime.ManagedRuntime<BrowserProfiles,never>=>{
   let runtime:ManagedRuntime.ManagedRuntime<BrowserProfiles,never>
   const basePlatform=makeCapturePlatformLayer(()=>runtime,captureError)
   const host=Layer.effect(CaptureHost,Effect.map(CaptureHost,host=>({...host,browser:(preference?:string)=>Effect.sync(()=>resolveBrowserExecutable(preference)),available:Effect.sync(()=>isBrowserCaptureAvailable())}))).pipe(Layer.provide(basePlatform))
@@ -27,9 +27,13 @@ export const makeProfileRuntime=(storageDir:string,defaultDirectory:()=>string,a
   const callbacks=Layer.succeed(BrowserCallbacks,{sync:effect=>{runLegacySync(runtime,effect,captureError)},promise:effect=>runLegacyPromise(runtime,effect,captureError)})
   const playwright=PlaywrightLive.pipe(Layer.provide(Layer.mergeAll(platform,timing,callbacks)))
   runtime=ManagedRuntime.make(browserProfilesLayer({storageDir,adapter,
+    ...(lookup === undefined ? {} : {
+      lookup: (destination, source, member, single) =>
+        Effect.tryPromise(() => lookup(destination, source, member, single)).pipe(Effect.orElseSucceed(() => undefined))
+    }),
     ...(publish === undefined ? {} : {
-      publish: (destination, target, source) => Effect.tryPromise({
-        try: () => publish(destination, target, source),
+      publish: (destination, target, source, member) => Effect.tryPromise({
+        try: () => publish(destination, target, source, member),
         catch: () => {
           const legacyMessage = 'Could not safely save the party file. Check the folder and retry.'
           return HostFailure.make({ operation: 'publish media', cause: new Error(legacyMessage), legacyMessage })

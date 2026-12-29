@@ -31,7 +31,8 @@ import {
   QueueRollbackFailure,
   routePartyTask,
   routes,
-  saveRoutes
+  saveRoutes,
+  verifiedPartyOriginal
 } from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import { makePartyFolders } from '../../src/main/lib/legacy/PartyFolders.driver.js'
 import { lendLibrary, partyRouteHost } from '../../src/main/lib/legacy/PartyRoutes.driver.js'
@@ -2360,13 +2361,19 @@ it('returns the existing party file to the browser executor and ignores general 
     expect(existsSync(`${target}.part`)).toBe(true)
     const cwd = process.cwd()
     vi.spyOn(process, 'cwd').mockReturnValue(join(cwd, 'apps', 'desktop'))
-    expect(await publishPartyOriginal(root, dirname(target), target, page)).toEqual({
+    expect(await publishPartyOriginal(root, dirname(target), target, page, '456')).toEqual({
       path: prior,
       reused: true
     })
     expect(existsSync(`${target}.part`)).toBe(false)
     expect(existsSync(target)).toBe(false)
     expect(readFileSync(prior, 'utf8')).toBe('same')
+    expect(await verifiedPartyOriginal(root, folder, page, '456', false)).toEqual({
+      path: prior,
+      size: 4
+    })
+    expect(await verifiedPartyOriginal(root, folder, page, '457', false)).toBeUndefined()
+    expect(await verifiedPartyOriginal(root, root, page, '456', false)).toBeUndefined()
     vi.stubEnv('VIDBEE_COLLECTION_PYTHON', join(root, 'missing-python'))
     writeFileSync(`${target}.part`, 'same')
     expect(await publishPartyOriginal(root, folder, target, page)).toEqual({

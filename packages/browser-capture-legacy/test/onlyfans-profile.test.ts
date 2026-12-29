@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { isOutputComplete } from '@vidbee/task-queue-legacy'
@@ -735,6 +735,37 @@ describe('OnlyFans browser mapping', () => {
       profiles.download(url, '1', dir, new AbortController().signal, vi.fn())
     ).rejects.toThrow('instead of a media file')
     expect(profiles.get(url).items[0].downloaded).toBe(false)
+    await profiles.stop()
+  })
+
+  it('reconciles a previously saved chat photo on retry without launching a browser', async () => {
+    const { dir } = setup()
+    const profileUrl = 'https://onlyfans.com/my/chats/chat/123'
+    const url = `${profileUrl}?firstId=456`
+    const original = path.join(dir, 'original.jpg')
+    writeFileSync(original, new Uint8Array([255, 216, 255, 217]))
+    writeFileSync(path.join(dir, '123.json'), JSON.stringify({
+      username: '123', chatId: '123', profileUrl, state: 'complete', updatedAt: 1, pages: 1,
+      items: [{ id: '789', postId: '456', category: 'photos', state: 'available', downloaded: true }]
+    }))
+    const lookup = vi.fn(async () => ({ path: original, size: 4 }))
+    const profiles = new OnlyFansProfiles(dir, () => dir, undefined, {
+      lookup, missing: () => false, restore: async () => undefined
+    })
+    const executor = new OnlyFansBrowserExecutor(profiles, { run: vi.fn() }, () => dir)
+    const events = { onSpawn: vi.fn(), onProgress: vi.fn(), onStd: vi.fn(), onFinish: vi.fn() }
+    executor.run({
+      taskId: 'photo', attemptId: 'retry', attemptNumber: 2,
+      input: { url, kind: 'social-media', options: { onlyFansProfile: profileUrl, onlyFansMediaId: '789' } }
+    }, events)
+    await vi.waitFor(() => expect(events.onFinish).toHaveBeenCalledOnce())
+    expect(lookup).toHaveBeenCalledWith(dir, url, '789', true)
+    expect(mocks.launch).not.toHaveBeenCalled()
+    const result = events.onFinish.mock.calls[0][0].result
+    expect(result.type).toBe('success')
+    expect(result.output).toMatchObject({ filePath: original, memberPaths: [original], skippedCount: 1 })
+    expect(isOutputComplete('social-media', result.output, { filePresent: existsSync })).toBe(true)
+    expect(existsSync(`${original}.manifest.json`)).toBe(false)
     await profiles.stop()
   })
 

@@ -28,6 +28,7 @@ import { ProfileCodecLive } from "../src/ProfileCodec.layer.js";
 import type { DownloadQueueOperations } from "@vidbee/downloader-core/DownloadQueue.service";
 import type { OnlyFansItem } from "@vidbee/downloader-core/onlyfans-profile";
 import type { Task } from "@vidbee/task-queue/types";
+import type { ProfileOptions } from "../src/BrowserProfiles.service.js";
 import type { MediaResponse } from "../src/MediaTransport.service.js";
 import type { BrowserPage, BrowserSession, LocatorRef, ResponseRef } from "../src/Playwright.service.js";
 
@@ -93,15 +94,28 @@ const task = (id: string, status: Task["status"]): Task => ({
 
 const makeFixture = (
   items: ReadonlyArray<OnlyFansItem>,
-  options: { readonly fansly?: boolean; readonly shared?: boolean; readonly lockedAt?: Record<string, number> } = {}
+  options: {
+    readonly lookup?: ProfileOptions["lookup"];
+    readonly chat?: boolean;
+    readonly fansly?: boolean;
+    readonly shared?: boolean;
+    readonly lockedAt?: Record<string, number>;
+  } = {}
 ) => {
   const adapter = options.fansly === true ? fanslyAdapter : onlyFansAdapter;
-  const profileUrl = `${adapter.origin}/example`;
+  const profileUrl = options.chat === true ? "https://onlyfans.com/my/chats/chat/123" : `${adapter.origin}/example`;
   const files = MutableHashMap.empty<string, string>();
-  const profileFile = `${storageDir}/example.json`;
+  const profileFile = `${storageDir}/${options.chat === true ? "123" : "example"}.json`;
   const provenanceFile = `${storageDir}/lock-provenance/example.json`;
   const seeded = (file: string) => file === profileFile || (file === provenanceFile && options.lockedAt !== undefined);
-  const initial = { username: "example", profileUrl, state: "complete", updatedAt: 1, pages: 1, items };
+  const initial = {
+    ...(options.chat === true ? { username: "123", chatId: "123" } : { username: "example" }),
+    profileUrl,
+    state: "complete",
+    updatedAt: 1,
+    pages: 1,
+    items,
+  };
   // The saved map is encoded on first read, then lives in the in-memory file table.
   const readFile = Effect.fn("fixture.readFile")(function* (file: string) {
     const stored = MutableHashMap.get(files, file);
@@ -256,7 +270,11 @@ const makeFixture = (
     Path.layer,
     options.shared === false ? Layer.empty : Pacing.layer(pacingPolicy)
   );
-  const layer = browserProfilesLayer({ storageDir, adapter }).pipe(Layer.provide(dependencies));
+  const layer = browserProfilesLayer({
+    storageDir,
+    adapter,
+    ...(options.lookup === undefined ? {} : { lookup: options.lookup }),
+  }).pipe(Layer.provide(dependencies));
   const announced: number[] = [];
   const download = (mediaId: string) =>
     Effect.flatMap(BrowserProfiles, (profiles) =>
@@ -277,6 +295,65 @@ const makeFixture = (
   );
   return { layer, replies, mediaStatuses, delays, announced, opened, visited, download, states, savedStates };
 };
+
+describe("local profile receipts", () => {
+  const seen: string[] = [];
+  const fixture = makeFixture([item("1", "available", true), item("2", "available", true)], {
+    lookup: (destination, source, member, single) =>
+      Effect.sync(() => {
+        seen.push(A.join([destination, source, member, String(single)], "|"));
+        return member === "1" ? { path: "/synthetic/out/original.jpg", size: 14 } : undefined;
+      }),
+  });
+  layer(fixture.layer)((it) => {
+    it.effect("a verified original finishes locally while its unverified sibling refreshes", () =>
+      Effect.gen(function* () {
+        const local = yield* fixture.download("1");
+        expect(local).toEqual({
+          filePath: "/synthetic/out/original.jpg",
+          size: 14,
+          reused: true,
+        });
+        expect(fixture.visited).toEqual([]);
+        expect(fixture.opened).toEqual([]);
+        fixture.replies.push({ post: post(["1", "2"]) });
+        yield* fixture.download("2");
+        expect(fixture.opened).toEqual([signed("2")]);
+        expect(seen).toEqual([
+          "/synthetic/out|https://onlyfans.com/100/example|1|false",
+          "/synthetic/out|https://onlyfans.com/100/example|2|false",
+        ]);
+      })
+    );
+  });
+});
+
+describe("historical chat receipts", () => {
+  for (const siblings of [false, true]) {
+    const recorded: boolean[] = [];
+    const fixture = makeFixture([item("1", "available", true), ...(siblings ? [item("2")] : [])], {
+      chat: true,
+      lookup: (_destination, source, member, single) =>
+        Effect.sync(() => {
+          expect(source).toBe("https://onlyfans.com/my/chats/chat/123?firstId=100");
+          expect(member).toBe("1");
+          recorded.push(single);
+          return { path: "/synthetic/verified.jpg", size: 17 };
+        }),
+    });
+    layer(fixture.layer)((it) => {
+      it.effect(`allows page-only evidence only for a unique attachment (siblings: ${siblings})`, () =>
+        Effect.gen(function* () {
+          const result = yield* fixture.download("1");
+          expect(result.reused).toBe(true);
+          expect(recorded).toEqual([!siblings]);
+          expect(fixture.visited).toEqual([]);
+          expect(fixture.opened).toEqual([]);
+        })
+      );
+    });
+  }
+});
 
 describe("Fansly photo refresh", () => {
   const fixture = makeFixture([item("8"), item("9")], { fansly: true });
