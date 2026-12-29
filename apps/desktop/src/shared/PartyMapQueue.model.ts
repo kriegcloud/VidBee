@@ -86,7 +86,9 @@ export type MapErrorCode = typeof MapErrorCode.Type;
 
 /**
  * Progress of the one mapping queue that the window and agents share. It belongs to a party or to one profile address.
- * A queue restored after a restart waits as `paused`. `errors` holds the first hundred of `errorCount` failures.
+ * A queue restored after a restart waits as `paused`. `errors` holds every one of the `errorCount` failures that still
+ * need an action. `stepId` names a failed step across retries and restarts. A failure without it concerns the whole run,
+ * and a resume tries that again.
  * `runId` names the run until it is replaced or the application restarts. A pause, resume or retry keeps it.
  *
  * **Example** (Check whether another start would be refused)
@@ -118,8 +120,9 @@ export const MapQueueState = S.Struct({
       code: MapErrorCode,
       state: S.NullOr(S.String),
       message: S.NullOr(S.String),
+      stepId: S.optionalKey(id),
     })
-  ).check(S.isMaxLength(100)),
+  ),
 }).pipe(
   $I.annoteSchema("MapQueueState", {
     description: "The run, owner, phase, account counts, current step and failures of the shared mapping queue.",
@@ -134,8 +137,60 @@ export const MapQueueState = S.Struct({
 export type MapQueueState = typeof MapQueueState.Type;
 
 /**
+ * One dated attempt at a queue step that failed, or that recovered from a failure. It outlives its run and a restart.
+ *
+ * `stepId` names the step and `incidentId` one failure of it with all attempts until it is resolved. A step whose map
+ * recovers but whose download then fails has two incidents. `stage` is the part that ran: reading the linked
+ * `accounts`, the `map` or the `download`. `succeeded` ends an incident, and `discarded` means that its recovery was
+ * given up; both keep the `code` of the failure that they end.
+ *
+ * `message` is one of a few fixed English sentences and never the text of a site. `omitted` marks an attempt whose own
+ * text or state was left out. `saved` is `map` when the found posts are saved, `partial` when a part of them is, and null
+ * when that is not known. `sequence` counts the attempts of one incident from 1, so a gap shows that earlier ones expired.
+ *
+ * **Example** (Find the failures that were solved)
+ *
+ * ```ts
+ * import type { CheckAttempt } from "./PartyMapQueue.model.js"
+ * export const solved = (attempt: CheckAttempt) => attempt.outcome === "succeeded"
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const CheckAttempt = S.Struct({
+  incidentId: id,
+  attemptId: id,
+  stepId: id,
+  sequence: S.optionalKey(count),
+  at: S.Finite,
+  partyId: S.NullOr(S.String),
+  accountId: S.NullOr(S.String),
+  label: MapLabel,
+  stage: LiteralKit(["accounts", "map", "download"]),
+  code: MapErrorCode,
+  state: S.NullOr(S.String),
+  message: S.NullOr(S.String),
+  omitted: S.optionalKey(S.Boolean),
+  outcome: LiteralKit(["failed", "succeeded", "discarded"]),
+  saved: S.NullOr(S.String),
+}).pipe(
+  $I.annoteSchema("CheckAttempt", {
+    description: "A failed, recovered or discarded attempt at one queue step, without text from a site.",
+  })
+);
+/**
+ * Decoded attempt. See {@link CheckAttempt} for the codec.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type CheckAttempt = typeof CheckAttempt.Type;
+
+/**
  * The shared queue, or null when nothing was mapped or the last run was discarded, and the choice to download what a
- * map finds.
+ * map finds. `history` has the attempts of the last 30 days, oldest first, up to a size limit. It is absent when there
+ * are none. It is evidence only: what can still be retried is in the errors of the queue.
  *
  * **Example** (Read the choice before starting a queue)
  *
@@ -147,8 +202,14 @@ export type MapQueueState = typeof MapQueueState.Type;
  * @category schemas
  * @since 0.0.0
  */
-export const MapQueueStatus = S.Struct({ autoDownload: S.Boolean, queue: S.NullOr(MapQueueState) }).pipe(
-  $I.annoteSchema("MapQueueStatus", { description: "The shared mapping queue and the automatic download choice." })
+export const MapQueueStatus = S.Struct({
+  autoDownload: S.Boolean,
+  queue: S.NullOr(MapQueueState),
+  history: CheckAttempt.pipe(S.Array, S.optionalKey),
+}).pipe(
+  $I.annoteSchema("MapQueueStatus", {
+    description: "The shared mapping queue, the automatic download choice and the recent failed attempts.",
+  })
 );
 /**
  * Decoded queue status. See {@link MapQueueStatus} for the codec.
@@ -227,7 +288,9 @@ export type MapQueueReading = typeof MapQueueReading.Type;
  * Every way to change the shared queue. A start maps all categories of a party's linked accounts or of one profile.
  * With `accountId` it maps only that linked account of the party.
  * `cancel` stops a running queue and discards a paused or finished one. With `runId` a change counts only for that run,
- * because another client may have started a new one since the caller read the queue. `import` hands over the state that
+ * because another client may have started a new one since the caller read the queue. `retry` repeats every failed step, or
+ * only those in `stepIds`. That choice needs `runId`, a run without unfinished work and only steps that still fail.
+ * Otherwise nothing changes. The steps that it leaves out stay failed. `import` hands over the state that
  * an earlier version kept in the window's storage, once.
  *
  * **Example** (Start the queue for one party)
@@ -247,7 +310,8 @@ export const MapQueueChange = S.Union([
     url,
     destination: S.optionalKey(S.NonEmptyString.check(S.isMaxLength(4096))),
   }),
-  S.Struct({ action: LiteralKit(["pause", "resume", "retry", "cancel"]), runId: S.optionalKey(id) }),
+  S.Struct({ action: LiteralKit(["pause", "resume", "cancel"]), runId: S.optionalKey(id) }),
+  S.Struct({ action: S.Literal("retry"), runId: S.optionalKey(id), stepIds: id.pipe(S.Array, S.optionalKey) }),
   S.Struct({ action: S.Literal("autoDownload"), enabled: S.Boolean }),
   S.Struct({
     action: S.Literal("import"),
