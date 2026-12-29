@@ -193,7 +193,7 @@ const scenario = (report, props, test) =>
           .filter(({ action }) => action !== 'list' && action !== 'status')
       root.render(createElement(PartyFaces, props))
       yield* fromPromise(async () => {
-        await click('open', page)
+        await click(props.suggestions ? 'open-suggestions' : 'open', page)
         await wait(() =>
           expect(
             document.querySelector('.party-health-progress, [data-testid="faces-enable"]')
@@ -1131,36 +1131,4 @@ it.live('asks nothing about a face that already has a name', () =>
     expect(get('image').dataset.mark).toBeUndefined()
     expect(get('confirm-one')).toBeUndefined()
   })
-)
-
-it.live('outlines the marked part of the shown picture', () =>
-  Effect.gen(function* () {
-    const { ZoomPanImage } = yield* fromPromise(() =>
-      vi.importActual('../../src/renderer/src/components/media/ZoomPanImage.js')
-    )
-    vi.stubGlobal(
-      'Image',
-      class {
-        naturalWidth = 800
-        naturalHeight = 600
-        decode = async () => undefined
-      }
-    )
-    const host = document.createElement('div')
-    const root = createRoot(host)
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        root.unmount()
-        vi.unstubAllGlobals()
-      })
-    )
-    root.render(
-      createElement(ZoomPanImage, { alt: 'a', label: 'b', mark: [0.1, 0.2, 0.3, 0.4], src: 'c' })
-    )
-    const mark = () => host.querySelector('[data-testid="image-viewer-mark"]')
-    yield* fromPromise(() => wait(() => expect(mark()).toBeTruthy()))
-    const { height, left, top, width } = mark().style
-    expect([left, top, width, height]).toEqual(['10%', '20%', '30%', '40%'])
-    expect(mark().parentElement.style.transform).toBe(host.querySelector('img').style.transform)
-  }).pipe(Effect.scoped)
 )

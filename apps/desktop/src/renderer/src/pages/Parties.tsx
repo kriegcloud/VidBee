@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleDashed,
   Ellipsis,
   FolderInput,
   LayoutDashboard,
@@ -85,6 +86,7 @@ import {
   partyProfile,
   partySite
 } from './parties/PartyUI'
+import { PartyUpdateAction, PartyUpdateSummary, usePartyUpdate } from './parties/PartyUpdate'
 import { PartyViewer } from './parties/PartyViewer'
 import { PartyWebsiteLinks } from './parties/PartyWebsites'
 import { ChecksButton, ProfileChecks } from './parties/ProfileChecks'
@@ -1084,6 +1086,10 @@ function PartyDetail({
     changeFilters({ ...unfiltered, ...next })
     requestAnimationFrame(() => trailButton.current?.focus())
   }
+  const showPostResult = (destination: PostTarget) => {
+    followLink({ view: 'mapped' }, postTarget)
+    setPostTarget(destination)
+  }
   const origin = trail.at(-1)
   const goBack = () => {
     if (!origin) {
@@ -1193,6 +1199,11 @@ function PartyDetail({
   }
   /** After a face in another account's file was confirmed, `all` also drops the shared filters. */
   const showConfirmed = (all: boolean) => {
+    if (view === 'library') {
+      libraryPoint.current = rememberLibrary()
+    }
+    setTrail([])
+    setPostTarget(undefined)
     changeFilters({
       view: 'appearances',
       verdict: 'appears',
@@ -1298,6 +1309,7 @@ function PartyDetail({
     </p>
   )
   const data = party.data
+  const update = usePartyUpdate(partyId, index.revision, index.acceptRevision)
   // An account has one gap for each cause. Missing files belong to Check files.
   const uncheckedAccounts = data?.gaps.filter(({ cause }) => cause === 'map').length ?? 0
   usePartyPaste(data)
@@ -1395,8 +1407,20 @@ function PartyDetail({
                 {t('parties.accountCount', { count: data.accounts })}
               </p>
               <PartyParts counts={data} onOpen={openFiles} />
+              {!!data.partialPosts && (
+                <button
+                  className="party-partial-posts"
+                  onClick={() => followLink({ view: 'mapped', status: 'partial' }, postTarget)}
+                  type="button"
+                >
+                  <CircleDashed aria-hidden="true" size={14} />
+                  {t('partyUpdate.partial', { count: data.partialPosts })}
+                  <ChevronRight aria-hidden="true" size={13} />
+                </button>
+              )}
               <PartyWebsiteLinks onMore={() => openAccounts()} websites={websites.data} />
             </div>
+            {data.accounts > 0 && <PartyUpdateAction update={update} />}
             <PartyTools compact>
               {view === 'library' && (
                 <PartySocial
@@ -1438,6 +1462,11 @@ function PartyDetail({
               )}
             </PartyTools>
           </header>
+          <PartyUpdateSummary
+            onAccounts={() => openAccounts()}
+            openPosts={showPostResult}
+            update={update}
+          />
           <PartyError code={folders.error} retry={folders.retry} />
           <PartyError code={websites.error} retry={websites.retry} />
           <div className="party-controls">
@@ -1846,6 +1875,18 @@ function PartyDetail({
                 kept={!(waiting || media.error)}
                 masonry={view === 'library' && masonry}
                 onOpen={openTile}
+                onPost={
+                  view === 'library'
+                    ? (mappedId, trigger) => {
+                        const tile =
+                          trigger.parentElement?.querySelector<HTMLButtonElement>('.party-tile')
+                        if (tile) {
+                          tilePoint.current = rememberGallery(tile, tile)
+                        }
+                        showPostResult({ mappedId })
+                      }
+                    : undefined
+                }
                 selection={
                   view === 'library'
                     ? {

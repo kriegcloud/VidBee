@@ -17,8 +17,8 @@ The [acceptance criteria](SPEC.md) follow the [implementation sequence](../../do
 | 7 | [Plan one update for the whole party](../../docs/plans/party-library/16-party-page-plan.md#step-7) | doing |
 | 8 | [Save new files and recover individual losses](../../docs/plans/party-library/16-party-page-plan.md#step-8) | doing |
 | 9 | [Recover one member of a larger download](../../docs/plans/party-library/16-party-page-plan.md#step-9) | doing |
-| 10 | [Show one action and explain the outcome](../../docs/plans/party-library/16-party-page-plan.md#step-10) | todo |
-| 11 | [Finish TikTok after successful sign-in](../../docs/plans/party-library/16-party-page-plan.md#step-11) | todo |
+| 10 | [Show one action and explain the outcome](../../docs/plans/party-library/16-party-page-plan.md#step-10) | doing |
+| 11 | [Finish TikTok after successful sign-in](../../docs/plans/party-library/16-party-page-plan.md#step-11) | doing |
 | 12 | [Confirm who appears and save references](../../docs/plans/party-library/16-party-page-plan.md#step-12) | doing |
 | 13 | [Find the saved training selection](../../docs/plans/party-library/16-party-page-plan.md#step-13) | doing |
 | 14 | [Review one suggested face in context](../../docs/plans/party-library/16-party-page-plan.md#step-14) | doing |
@@ -27,6 +27,6 @@ The [acceptance criteria](SPEC.md) follow the [implementation sequence](../../do
 
 ## Current work
 
-No blocking product questions. Use the existing synthetic routes and preserve historical evidence. The gallery and file status checks can proceed independently.
+The gallery, directory, post details, update coordinator, sign-in and people tools are under test on the implementation branch. Account controls and staged file recovery still need integration. No blocking product questions.
 
 The first gallery and directory checks used 34 offline Moth illustrations in the desktop renderer. At widths of 1600, 1280, 680 and 420 pixels the gallery showed seven, five, three and two columns with no overlap or horizontal overflow. Closing the viewer restored the original tile and keyboard focus. Packaged verification is still ahead.

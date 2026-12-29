@@ -112,6 +112,7 @@ const reads = (id) => {
     accounts: 1,
     items: 1,
     mapped: 4,
+    partialPosts: 1,
     waiting: 0,
     cover: null,
     unavailable: 0,
@@ -129,11 +130,13 @@ const reads = (id) => {
     copies: 1,
     sources: [origin],
     sourceCount: 1,
+    partialPost: { id: 'trail', expected: 2, saved: 1 },
     verdict: 'unjudged',
     reference: false
   }
   return {
     'Parties.Status': async () => ({ revision: 1, pending: 0 }),
+    'Parties.UpdateParty': vi.fn(async () => null),
     'Parties.Get': async () => owner,
     'Parties.Profiles': async () => page([profile]),
     'Parties.Websites': async () => page([]),
@@ -377,3 +380,93 @@ it.live('opens one post of an exact result, lists the rest and says which are go
       )
   )
 })
+
+it.live('opens a partial post from its file badge and returns without updating', () =>
+  screen('badge', async ({ client }) => {
+    await wait(() => expect(find('.party-post-badge')?.textContent).toContain('1 of 2 saved'))
+    find('.party-post-badge').click()
+    await wait(() => expect(find('.party-post-members')?.textContent).toContain('Trail bend.jpg'))
+    button(d.backToFiles).click()
+    await wait(() => expect(find('.party-tile')).toBeTruthy())
+    const calls = client['Parties.UpdateParty'].mock.calls
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.every(([request]) => request.action === 'status')).toBe(true)
+  })
+)
+
+it.live('one party update opens its frozen posts and sends only the chosen sign-in notice', () =>
+  screen('update', async ({ client }) => {
+    const op = client['Parties.UpdateParty']
+    let current = null
+    op.mockImplementation(async (input) => {
+      if (input.action === 'start') {
+        current = {
+          partyId: 'update',
+          updateId: 'run',
+          phase: 'finished',
+          reason: null,
+          startedAt: 1,
+          finishedAt: 2,
+          checked: 4,
+          total: 4,
+          revision: 1,
+          added: 2,
+          restored: 1,
+          partial: 1,
+          unverified: 3,
+          pending: 0,
+          missing: 2,
+          noticeId: 'offer',
+          issues: [
+            {
+              accountId: 'tt',
+              account: 'moth.clips',
+              site: 'tiktok',
+              reason: 'signIn',
+              canSignIn: true
+            }
+          ]
+        }
+      } else if (input.action === 'signIn') {
+        current = { ...current, issues: [], noticeId: null, restored: 2 }
+      }
+      return current
+    })
+    await wait(() => expect(button('Update party')).toBeTruthy())
+    button('Update party').click()
+    await wait(() => expect(button('Restored · 1')).toBeTruthy())
+    expect(op.mock.calls.filter(([input]) => input.action !== 'status')).toEqual([
+      [{ action: 'start', partyId: 'update', requestId: expect.any(String) }]
+    ])
+    button('Restored · 1').click()
+    await wait(() => expect(rowButton('trail')).toBeTruthy())
+    expect(client['Parties.Mapped']).toHaveBeenLastCalledWith({
+      partyId: 'update',
+      update: { updateId: 'run', result: 'restored' },
+      limit: 48
+    })
+    rowButton('trail').click()
+    await wait(() => expect(find('.party-post-members')).toBeTruthy())
+    button(d.backToPosts).click()
+    await wait(() => expect(document.activeElement).toBe(rowButton('trail')))
+    button(d.backToFiles).click()
+    await wait(() => expect(find('.party-tile')).toBeTruthy())
+    button('Sign in to finish TikTok · @moth.clips').click()
+    await wait(() => expect(button('Restored · 2')).toBeTruthy())
+    expect(
+      op.mock.calls.filter(([input]) => input.action !== 'status').map(([input]) => input.action)
+    ).toEqual(['start', 'signIn'])
+    expect(op).toHaveBeenCalledWith({
+      action: 'signIn',
+      partyId: 'update',
+      updateId: 'run',
+      accountId: 'tt',
+      noticeId: 'offer'
+    })
+    find('.party-update-dismiss').click()
+    await wait(() => expect(find('.party-update-notice')).toBeNull())
+    expect(find('.party-update-time').getAttribute('aria-expanded')).toBe('false')
+    find('.party-update-time').click()
+    await wait(() => expect(button('Restored · 2')).toBeTruthy())
+  })
+)

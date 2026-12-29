@@ -223,6 +223,7 @@ const screen = (id, counts, path, check) =>
           unattributed: 0
         })),
         'Parties.Refresh': vi.fn(async () => ({ revision: fixture.revision, pending: 0 })),
+        'Parties.UpdateParty': vi.fn(async () => null),
         'Parties.Get': vi.fn(async () => party),
         'Parties.Find': vi.fn(async () => page([party])),
         'Parties.Websites': async () => page([]),

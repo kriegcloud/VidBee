@@ -160,6 +160,7 @@ const workspace = (id, check) =>
       const url = 'https://www.instagram.com/publisher/'
       const client = {
         'Parties.Status': async () => ({ revision: 1, pending: 0 }),
+        'Parties.UpdateParty': vi.fn(async () => null),
         'Parties.Get': async () => owner,
         'Parties.Find': async () => page([guest]),
         'Parties.Profiles': async () =>

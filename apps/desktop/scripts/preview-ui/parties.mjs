@@ -32,6 +32,7 @@ function party(id, name, kind, files) {
 
 export function sampleParties(downloads) {
   const parties = []
+  const updates = new Map()
   const profiles = []
   const tiles = []
   let revision = 1
@@ -87,6 +88,19 @@ export function sampleParties(downloads) {
       }
     }
     switch (tag) {
+      case 'Parties.UpdateParty': {
+        if (query.action === 'status') return updates.get(partyId) ?? null
+        if (query.action !== 'start') return unsupported(tag)
+        // The sample is offline. Only describe its local files.
+        const now = Date.now()
+        const result = {
+          partyId, updateId: query.requestId, phase: 'finished', reason: null, startedAt: now, finishedAt: now,
+          total: 1, checked: 1, added: 0, restored: 0, partial: 0, missing: 0, unverified: 0,
+          pending: 0, issues: [], noticeId: null, revision
+        }
+        updates.set(partyId, result)
+        return result
+      }
       case 'Parties.MapQueue':
         return { autoDownload: false, queue: null, downloads: [] }
       case 'Parties.DownloadBatches':
