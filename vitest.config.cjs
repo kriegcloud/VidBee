@@ -25,6 +25,9 @@ module.exports = {
     maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
     // Wait for a host-wide slot, so several worktrees testing at once cannot use up the memory.
     globalSetup: join(__dirname, "scripts/test-slot.mjs"),
+    // Many cases load whole parts of the app, compile sources or open real databases. Vitest's 5 s
+    // default measured how busy the host was, not a hang.
+    testTimeout: 30_000,
   },
   resolve: {
     dedupe: ["react", "react-dom"],

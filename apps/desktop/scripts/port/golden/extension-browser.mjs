@@ -492,6 +492,12 @@ export async function runExtensionBrowser({
             { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
             popup.sessionId
           )
+          // Past the last control the browser takes the focus and hands it back. For up to a few
+          // milliseconds the popup has no focused element.
+          await until(
+            () => cdp.evaluate(popup.sessionId, 'document.activeElement !== document.body'),
+            'focus in the popup after Tab'
+          )
           focus.push(
             await cdp.evaluate(
               popup.sessionId,
