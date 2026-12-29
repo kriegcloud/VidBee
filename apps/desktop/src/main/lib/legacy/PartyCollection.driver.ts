@@ -9,11 +9,19 @@ import { PartyFailure } from '../../../shared/Parties.model'
 import { parsePartyPost } from '../../../shared/PartySourceUrls.model'
 import { type CollectionJob, SocialEvent } from '../parties/PartyCollection.model'
 import { namedStamp, physicalStamp } from '../parties/PartyFilesNode'
+import { isInside } from './PartyDestinations.driver'
 
 interface ReaderConfiguration {
   readonly program: string
   readonly controller: string
   readonly destination: string
+  readonly publication?:
+    | {
+        readonly root: string
+        readonly database: string
+        readonly excluded: readonly string[]
+      }
+    | undefined
   readonly gallery?: string
   readonly video?: string
   readonly browser?: string
@@ -185,6 +193,15 @@ function launch(job: CollectionJob, config: ReaderConfiguration) {
     throw unavailable()
   }
   const folder = join(options.destination, job.site)
+  const allowed = (path: string) => {
+    const publication = options.publication
+    if (!publication) {
+      return dirname(path) === folder
+    }
+    return (
+      isInside(publication.root, path) && !publication.excluded.some((dir) => isInside(dir, path))
+    )
+  }
   const child = spawn(program, ['-I', '-B', controller], {
     env: readerEnvironment(),
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -222,7 +239,7 @@ function launch(job: CollectionJob, config: ReaderConfiguration) {
       if (
         message.type === 'member' &&
         (message.metadata.site !== job.site ||
-          dirname(message.path) !== folder ||
+          !allowed(message.path) ||
           (await realpath(message.path)) !== message.path ||
           (await namedStamp(message.path)) !== message.stamp)
       ) {

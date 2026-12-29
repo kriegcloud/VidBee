@@ -569,7 +569,9 @@ const insert = Effect.fnUntraced(function* (db: Store, job: typeof Job.Type, fac
     yield* db.exec("UPDATE face_sample SET cluster=?,moment=? WHERE id=?", visit.cluster, visit.moment, id);
     return yield* match(db, "a.id IN (?)", id);
   }
-  // Only a group representative participates. Grouping never assigns a named identity.
+  // Only a group representative participates. After splitting off a rejected example,
+  // identical scores must favor the established group over a random singleton.
+  // Grouping never assigns a named identity.
   const group = yield* db.first(
     TextId,
     `WITH scores AS MATERIALIZED (
@@ -577,7 +579,9 @@ const insert = Effect.fnUntraced(function* (db: Store, job: typeof Job.Type, fac
       WHERE b.id=b.cluster AND (b.staging IS NULL OR b.staging=?) AND b.dismissed=0 AND b.id<>?
     ) SELECT id FROM scores WHERE cosine>=0.60 AND NOT EXISTS(
       SELECT 1 FROM face_sample peer WHERE peer.item_id=? AND peer.seconds=? AND peer.cluster=scores.id
-    ) ORDER BY cosine DESC LIMIT 1`,
+    ) ORDER BY cosine DESC,
+      (SELECT count(*) FROM face_sample member WHERE member.cluster=scores.id AND member.dismissed=0) DESC,
+      scores.id LIMIT 1`,
     embedding,
     job.ticket,
     id,

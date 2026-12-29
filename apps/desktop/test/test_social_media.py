@@ -65,7 +65,7 @@ class Fixture(Extractor):
 
     def items(self):
         for i in range(self.count):
-            data = {'tweet_id': str(i + 1), 'author': {'name': 'reply' if self.alternate_authors and i else 'fixture'}, 'num': 1,
+            data = {'tweet_id': str(i + 1), 'media_id': str(i + 1), 'author': {'name': 'reply' if self.alternate_authors and i else 'fixture'}, 'num': 1,
                     'date': f'2026-09-{15+i}',
                     'extension': self.extension, 'width': self.width, 'height': 1}
             yield Message.Directory, '', data
@@ -123,6 +123,84 @@ class SocialMediaTest(unittest.TestCase):
         events = [json.loads(line[len(social.PREFIX):]) for line in output.getvalue().splitlines() if line.startswith(social.PREFIX)]
         self.assertTrue(events, output.getvalue())
         return download.status, events[-1]['summary']
+
+    def test_generic_gallery_file_hook_reuses_bytes_before_finalization(self):
+        root = Path(self.temp.name)
+        prior = root / "previous.png"
+        prior.write_bytes(PNG)
+        collision = root / "1.png"
+        collision.write_bytes(b"unrelated")
+        hook = MODULE.with_name("party_publication.py")
+        Fixture.count = 1
+        with tempfile.TemporaryDirectory() as profile:
+            options = dict(root=str(root), excluded=[], database=str(Path(profile) / "receipts.sqlite"))
+            for key, value in {
+                    "vidbee-publication": options, "base-directory": str(root), "directory": [],
+                    "filename": "{tweet_id}.{extension}", "postprocessors": [
+                        dict(name="python", event="prepare", function=str(hook) + ":prepare"),
+                        dict(name="python", event="file", function=str(hook) + ":publish")],
+            }.items():
+                config.set(("extractor", "twitter"), key, value)
+            download = job.DownloadJob(Fixture.from_url("https://x.com/fixture/status/1"))
+            download.run()
+            self.assertEqual(download.status, 0)
+            self.assertEqual(download.pathfmt.path, str(prior))
+            self.assertEqual(collision.read_bytes(), b"unrelated")
+            self.assertEqual(sorted(root.iterdir()), [collision, prior])
+            again = job.DownloadJob(Fixture.from_url("https://x.com/fixture/status/1"))
+            again.run()
+            self.assertEqual(again.pathfmt.path, str(prior))
+            self.assertEqual(Handler.requests, 1)
+            prior.write_bytes(b"changed")
+            refreshed = job.DownloadJob(Fixture.from_url("https://x.com/fixture/status/1"))
+            refreshed.run()
+            self.assertEqual(Handler.requests, 2)
+            self.assertEqual(prior.read_bytes(), b"changed")
+            self.assertEqual(collision.read_bytes(), b"unrelated")
+
+    def test_social_quality_failure_cannot_touch_original_with_global_gallery_hooks(self):
+        root = Path(self.temp.name)
+        original = root / "original.png"
+        original.write_bytes(PNG)
+        hook = MODULE.with_name("party_publication.py")
+        with tempfile.TemporaryDirectory() as profile:
+            options = dict(root=str(root), excluded=[], database=str(Path(profile) / "receipts.sqlite"))
+            config.set(("extractor", "vidbee-social"), "publication", options)
+            config.set(("extractor",), "vidbee-publication", options)
+            config.set(("extractor",), "postprocessors", [
+                dict(name="python", event="prepare", function=str(hook) + ":prepare"),
+                dict(name="python", event="file", function=str(hook) + ":publish")])
+            Fixture.width = 2
+            status, result = self.run_download()
+            self.assertNotEqual(status, 0)
+            self.assertEqual(original.read_bytes(), PNG)
+            self.assertFalse(Path(options["database"]).exists())
+            Fixture.width = 1
+            status, result = self.run_download()
+            self.assertEqual((status, result["existing"], result["downloaded"]), (0, 1, 1))
+            self.assertTrue(original.exists())
+            self.assertTrue((root / "X/fixture/2_1.png").exists())
+
+    def test_party_reuses_existing_bytes_without_overwriting_an_unrelated_name(self):
+        root = Path(self.temp.name)
+        previous = root / "elsewhere.png"
+        previous.write_bytes(PNG)
+        collision = root / "X/fixture/2_1.png"
+        collision.parent.mkdir(parents=True)
+        collision.write_bytes(b"keep")
+        with tempfile.TemporaryDirectory() as profile:
+            receipts = Path(profile) / "party-originals.sqlite"
+            config.set(("extractor", "vidbee-social"), "publication",
+                       dict(root=str(root), excluded=[], database=str(receipts)))
+            status, result = self.run_download()
+            self.assertEqual((status, result["existing"], result["downloaded"]), (0, 1, 1))
+            self.assertEqual(collision.read_bytes(), b"keep")
+            self.assertFalse((collision.parent / "1_1.png").exists())
+            with contextlib.closing(sqlite3.connect(receipts)) as db:
+                self.assertEqual(db.execute("SELECT source FROM sources WHERE path=?", (str(previous),)).fetchone(),
+                                 ("https://x.com/i/web/status/1",))
+            status, result = self.run_download()
+            self.assertEqual((status, result["existing"], Handler.requests), (0, 2, 2))
 
     def test_download_refresh_and_missing_file_recovery(self):
         status, result = self.run_download()
@@ -193,6 +271,31 @@ class SocialMediaTest(unittest.TestCase):
         self.assertEqual(result['existing'], 1)
         self.assertEqual(result['downloaded'], 0)
         self.assertEqual(Handler.requests, 1)
+
+    def test_refresh_recovers_a_hash_named_image_after_a_library_scan(self):
+        _, result = self.run_download(maxPosts=1)
+        first = Path(self.temp.name) / 'X/fixture/1_1.png'
+        renamed = first.with_name(social.digest(first) + '.png')
+        first.rename(renamed)
+        for _ in range(2):
+            status, result = self.run_download(maxPosts=1)
+            self.assertEqual(status, 0)
+            self.assertEqual(result['existing'], 1)
+            self.assertEqual(Handler.requests, 1)
+            self.assertFalse(first.exists())
+        with contextlib.closing(sqlite3.connect(result['manifestPath'])) as db:
+            self.assertEqual(db.execute("SELECT path FROM assets").fetchone()[0], str(renamed))
+
+    def test_hash_named_file_with_different_bytes_is_left_alone(self):
+        self.run_download(maxPosts=1)
+        first = Path(self.temp.name) / 'X/fixture/1_1.png'
+        renamed = first.with_name(social.digest(first) + '.png')
+        first.rename(renamed)
+        renamed.write_bytes(b'x' * len(PNG))
+        status, result = self.run_download(maxPosts=1)
+        self.assertEqual(status, 0)
+        self.assertEqual(result['downloaded'], 1)
+        self.assertEqual(renamed.read_bytes(), b'x' * len(PNG))
 
     def test_smaller_image_is_not_success(self):
         Fixture.width = 2000
@@ -451,6 +554,37 @@ class SocialMediaTest(unittest.TestCase):
         result = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type',
                                  '-of', 'json', str(filename)], capture_output=True, text=True, check=True)
         self.assertEqual({stream['codec_type'] for stream in json.loads(result.stdout)['streams']}, {'video', 'audio'})
+
+    def test_party_ytdl_video_uses_private_directory_before_publication(self):
+        video = self.video_fixture() / "source.mp4"
+        root = Path(self.temp.name) / "party"
+        root.mkdir()
+        collision = root / "fixture.mp4"
+        collision.write_bytes(b"unrelated")
+        hook = MODULE.with_name("party_publication.py")
+        options = dict(root=str(root), excluded=[], database=str(root.parent / "receipts.sqlite"))
+        for key, value in {
+                "vidbee-publication": options, "base-directory": str(root), "directory": [],
+                "filename": "fixture.{extension}", "postprocessors": [
+                    dict(name="python", event="prepare", function=str(hook) + ":prepare"),
+                    dict(name="python", event="file", function=str(hook) + ":publish")],
+        }.items():
+            config.set(("extractor", "twitter"), key, value)
+
+        def items(child):
+            yield Message.Directory, "", {}
+            yield Message.Url, "ytdl:" + child.asset_url + "/video/source.mp4", {"extension": "mp4"}
+
+        with patch.object(Fixture, "items", items):
+            download = job.DownloadJob(Fixture.from_url("https://x.com/fixture/status/1"))
+            download.run()
+        self.assertEqual(download.status, 0)
+        saved = Path(download.pathfmt.path)
+        self.assertEqual(saved.parent, root)
+        self.assertNotEqual(saved, collision)
+        self.assertEqual(collision.read_bytes(), b"unrelated")
+        self.assert_video_and_audio(saved)
+        self.assertEqual(set(root.iterdir()), {collision, saved})
 
     def test_pinned_reddit_dash_download_preserves_video_and_audio(self):
         directory = self.video_fixture()

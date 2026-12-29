@@ -2111,6 +2111,27 @@ describe('the sites of the queue', () => {
     }
   )
 
+  it('names the creator when Posts fails in a check started from a chat', async () => {
+    const url = 'https://onlyfans.com/my/chats/chat/123/'
+    const creator = 'https://onlyfans.com/sample'
+    engine.onlyFansProfileCommand.mockImplementation(async (input: OnlyFansCommand) => ({
+      state: input.url === creator ? 'partial' : 'complete',
+      creatorUsername: 'sample',
+      items: []
+    }))
+    const { queue } = await openDesktop()
+    await send(queue, { action: 'start', url })
+    await reaches(queue, 'finished')
+    expect(engine.onlyFansProfileCommand).toHaveBeenCalledWith({
+      action: 'map',
+      url: creator,
+      category: 'posts'
+    })
+    expect((await view(queue))?.errors).toMatchObject([
+      { code: 'incomplete', label: { account: creator, category: 'profile' } }
+    ])
+  })
+
   it('maps OnlyFans posts and six linked chat routes before admitting browser downloads', async () => {
     const url = 'https://onlyfans.com/sample'
     const chat = 'https://onlyfans.com/my/chats/chat/123'

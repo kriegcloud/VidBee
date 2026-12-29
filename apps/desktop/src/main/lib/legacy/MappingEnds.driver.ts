@@ -1,4 +1,5 @@
 import type { OnlyFansProfiles } from '@vidbee/browser-capture-legacy/onlyfans-profile'
+import type { OnlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import type { InstagramProfileInspector } from '@vidbee/downloader-core-legacy'
 import type { SocialProfileManager } from '@vidbee/downloader-core-legacy/social-profile-manager'
 import { announceMappingEnd } from '../parties/MappingEnds'
@@ -73,13 +74,20 @@ export const announceSocialMaps = <
 /** Report every OnlyFans or Fansly map of this owner once the browser session is released. */
 export const announceBrowserMaps = <T extends Pick<OnlyFansProfiles, 'command' | 'get'>>(
   profiles: T,
-  waitMs = pollMs
+  waitMs = pollMs,
+  onComplete?: (profile: OnlyFansProfile) => Promise<void>
 ): T => {
   const { command } = profiles
   profiles.command = async (input) => {
     const profile = await command.apply(profiles, [input])
     if (input.action === 'map') {
-      announceOnce(() => profiles.get(input.url).state !== 'mapping', waitMs)
+      announceOnce(() => {
+        const saved = profiles.get(input.url)
+        if (saved.state === 'complete' && onComplete) {
+          void onComplete(saved).catch(() => console.warn('Could not update saved image sources.'))
+        }
+        return saved.state !== 'mapping'
+      }, waitMs)
     }
     return profile
   }

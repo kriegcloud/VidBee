@@ -99,7 +99,7 @@ interface GalleryDlTaskOptions extends YtDlpTaskOptions {
 export interface GalleryDlExecutorOptions {
   resolveBinaryPath: () => string
   defaultDownloadDir: string
-  resolveExtraArgs?: (settings?: DownloadRuntimeSettings, url?: string) => readonly string[]
+  resolveExtraArgs?: (settings?: DownloadRuntimeSettings, url?: string, destination?: string) => readonly string[]
   resolveFfmpegLocation?: () => string | undefined
   killGraceMs?: number
   clock?: () => number
@@ -369,7 +369,7 @@ export class GalleryDlExecutor implements Executor {
     const filter = taskOptions.galleryDlFilter?.trim()
     const expectedAssetCount = Math.max(taskOptions.expectedAssetCount ?? 0, 0)
     const extraArgs = [
-      ...(this.options.resolveExtraArgs?.(taskOptions.settings, ctx.input.url) ??
+      ...(this.options.resolveExtraArgs?.(taskOptions.settings, ctx.input.url, configuredOutputDirectory) ??
         buildGalleryDlRuntimeArgs(taskOptions.settings))
     ]
     const extractorArgs = resolveExtractorArgs({

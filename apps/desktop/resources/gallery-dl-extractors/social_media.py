@@ -13,6 +13,8 @@ import re
 import sqlite3
 import struct
 import time
+import tempfile
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 import html
 
@@ -142,6 +144,37 @@ def dimensions(filename):
     raise ValueError("Unrecognized or unreadable image; highest-quality verification failed")
 
 
+class PartyPublication:
+    """Only the desktop can opt a routed download into the party receipt store."""
+    def __init__(self, options, destination):
+        location = Path(__file__).resolve().parents[1] / "party-collection" / "originals.py"
+        spec = importlib.util.spec_from_file_location("vidbee_originals", location)
+        self.worker = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.worker)
+        self.root = Path(options["root"]).resolve(strict=True)
+        self.excluded = tuple(Path(item).resolve() for item in options["excluded"])
+        self.database = Path(options["database"])
+        self.destination = Path(destination)
+        if not self.allowed(self.destination) or self.database.resolve().is_relative_to(self.root):
+            raise ValueError("Unsafe party configuration")
+        self.stage = tempfile.TemporaryDirectory(dir=self.destination / ".vidbee", prefix="incoming-")
+
+    def allowed(self, path):
+        return path.is_relative_to(self.root) and not any(path.is_relative_to(item) for item in self.excluded)
+
+    def publish(self, data, filename):
+        part = Path(filename)
+        target = self.destination / part.relative_to(self.stage.name)
+        record = source_metadata.party.collect(data)
+        page = record["page"] if record and source_metadata.party.stable_page(record) else data.get("vb_page_url")
+        try:
+            source = self.worker.source_page(page)
+        except ValueError:
+            source = None
+        return self.worker.publish_staged(self.root, target, part, source, self.database, self.excluded,
+                                          tag_new_media=source_metadata.tag_staged)
+
+
 class Manifest:
     def __init__(self, root, run_id):
         private = os.path.join(root, ".vidbee")
@@ -168,7 +201,7 @@ class Manifest:
         result = self.db.execute("INSERT OR IGNORE INTO seen VALUES (?,?)", (kind, str(value)))
         return result.rowcount == 1
 
-    def verified(self, key, path, width, height, allow_account_alias=False):
+    def verified(self, key, path, width, height, allow_account_alias=False, publication=None):
         row = self.db.execute("SELECT path,size,sha256,width,height,quality FROM assets WHERE id=?", (key,)).fetchone()
         if not row or row[5] != "highest-v1":
             return None
@@ -180,15 +213,32 @@ class Manifest:
         account_directory = os.path.dirname(path)
         account_alias = (allow_account_alias and
                          os.path.commonpath((saved, account_directory)) == account_directory)
-        if not (same_asset_path or account_alias) or os.path.realpath(saved) != saved:
+        # The desktop library can rename a new image to its content hash.
+        # Only follow the exact hash name under this asset's own directory,
+        # and prove the bytes before changing the saved path.
+        suffix = os.path.splitext(saved)[1].lower()
+        if (size <= 0 or (width and saved_width < width) or (height and saved_height < height)):
             return None
-        try:
-            if (os.path.isfile(saved) and os.path.getsize(saved) == size and size > 0 and
-                    (not width or saved_width >= width) and (not height or saved_height >= height) and
-                    digest(saved) == sha256):
-                return saved
-        except OSError:
-            pass
+        choices = []
+        if publication and not publication.allowed(Path(saved)):
+            return None
+        if same_asset_path or account_alias or publication:
+            choices.append(saved)
+        if (os.path.dirname(saved) == account_directory and suffix[1:] in IMAGE_EXTENSIONS
+                and re.fullmatch("[a-f0-9]{64}", sha256 or "")):
+            choices.append(os.path.join(account_directory, sha256 + suffix))
+        for candidate in choices:
+            try:
+                if (os.path.realpath(candidate) != candidate or not os.path.isfile(candidate)
+                        or os.path.getsize(candidate) != size or digest(candidate) != sha256):
+                    continue
+                if candidate != saved:
+                    self.db.execute("UPDATE assets SET path=? WHERE id=? AND path=? AND sha256=?",
+                                    (candidate, key, saved, sha256))
+                    self.db.commit()
+                return candidate
+            except OSError:
+                continue
         return None
 
     def duplicate_content(self, path, width, height):
@@ -266,6 +316,8 @@ class VidBeeSocialExtractor(Extractor):
             self.filename_fmt = "{vb_post}_{vb_asset}.{extension}"
         self.root_directory = os.path.realpath(self.config("destination"))
         self.manifest = Manifest(self.root_directory, self.config("run-id"))
+        options = self.config("publication")
+        self.publication = PartyPublication(options, self.root_directory) if options and not self.inspect_mode else None
         self.summary = {"posts": 0, "images": 0, "videos": 0, "downloaded": 0,
                         "existing": 0, "failed": 0, "totalSize": 0, "reason": "incomplete",
                         "manifestPath": self.manifest.path, "startedAt": int(time.time() * 1000)}
@@ -284,7 +336,7 @@ class VidBeeSocialExtractor(Extractor):
         config.set(("extractor", self.category), "skip", False)
         config.set(("extractor", self.category), "directory", list(self.directory_fmt))
         config.set(("extractor", self.category), "filename", self.filename_fmt)
-        config.set(("extractor", self.category), "base-directory", self.root_directory)
+        config.set(("extractor", self.category), "base-directory", self.publication.stage.name if self.publication else self.root_directory)
         self._configure_sites()
 
     def _configure_sites(self):
@@ -336,6 +388,8 @@ class VidBeeSocialExtractor(Extractor):
         filename = os.path.realpath(filename)
         if os.path.commonpath((filename, self.root_directory)) != self.root_directory:
             raise ValueError("Media path escaped the download directory")
+        if self.publication and not Path(filename).is_relative_to(self.publication.stage.name):
+            raise ValueError("Social quality checks require a private staged file")
         width = height = 0
         if data["vb_kind"] == "image":
             try:
@@ -349,6 +403,21 @@ class VidBeeSocialExtractor(Extractor):
                 self.log.error("Image quality verification failed; lower-quality copies are not accepted")
                 self.event("progress")
                 return
+        if self.publication:
+            original = digest(filename)
+            result = self.publication.publish(data, filename)
+            saved = result["path"]
+            # Metadata changes affect every saved source pointing at this original.
+            self.manifest.db.execute("UPDATE assets SET sha256=?,size=? WHERE path=? AND sha256=?",
+                                     (digest(saved), os.path.getsize(saved), saved, result["previous"]))
+            size = self.manifest.record(data["vb_key"], saved, width, height, original)
+            source_metadata.tag_asset(data, saved, existing=True)
+            self.asset(saved, data["vb_kind"])
+            self.asset_done = True
+            self.summary["existing" if result["reused"] else "downloaded"] += 1
+            self.summary["totalSize"] += size
+            self.event("progress")
+            return
         if data["vb_platform"] == "X":
             duplicate = self.manifest.duplicate_content(filename, width, height)
             if duplicate:
@@ -572,7 +641,7 @@ class VidBeeSocialExtractor(Extractor):
                     self.event("progress")
                     continue
                 if verified_path := self.manifest.verified(
-                        key, filename, width, height, child.category == "twitter"):
+                        key, filename, width, height, child.category == "twitter", self.publication):
                     self.summary["existing"] += 1
                     self.summary["totalSize"] += os.path.getsize(verified_path)
                     if child.category in ("tiktok", "instagram"):
@@ -601,3 +670,5 @@ class VidBeeSocialExtractor(Extractor):
             self.summary["finishedAt"] = int(time.time() * 1000)
             self.event("complete")
             self.manifest.db.close()
+            if self.publication:
+                self.publication.stage.cleanup()

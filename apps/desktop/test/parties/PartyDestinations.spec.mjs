@@ -27,6 +27,7 @@ import {
   partyDestination,
   partyFolderIsGone,
   profileDestination,
+  publishPartyOriginal,
   QueueRollbackFailure,
   routePartyTask,
   routes,
@@ -2248,3 +2249,110 @@ describe('party folders', () => {
       expect(routes(root)).toMatchObject({ [handle]: own, 'party:p': folder })
     }))
 })
+
+it('returns the existing party file to the browser executor and ignores general downloads', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'party-originals-'))
+  const folder = join(root, 'ORIGINAL')
+  const target = join(folder, 'OnlyFans', 'sample', 'videos', '123_456.mp4')
+  const prior = join(folder, 'prior.mp4')
+  const page = 'https://onlyfans.com/123/sample'
+  try {
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(prior, 'same')
+    writeFileSync(`${target}.part`, 'same')
+    writeFileSync(join(root, 'party-destinations.json'), JSON.stringify({ 'party:p': folder }))
+    expect(await publishPartyOriginal(root, root, target, page)).toBeUndefined()
+    expect(existsSync(`${target}.part`)).toBe(true)
+    const cwd = process.cwd()
+    vi.spyOn(process, 'cwd').mockReturnValue(join(cwd, 'apps', 'desktop'))
+    expect(await publishPartyOriginal(root, dirname(target), target, page)).toEqual({
+      path: prior,
+      reused: true
+    })
+    expect(existsSync(`${target}.part`)).toBe(false)
+    expect(existsSync(target)).toBe(false)
+    expect(readFileSync(prior, 'utf8')).toBe('same')
+    vi.stubEnv('VIDBEE_COLLECTION_PYTHON', join(root, 'missing-python'))
+    writeFileSync(`${target}.part`, 'same')
+    expect(await publishPartyOriginal(root, folder, target, page)).toEqual({
+      path: prior,
+      reused: true
+    })
+    // Some launchers exist but have no working Python interpreter.
+    vi.stubEnv('VIDBEE_COLLECTION_PYTHON', process.execPath)
+    writeFileSync(target, 'keep')
+    writeFileSync(`${target}.part`, 'different')
+    const fresh = await publishPartyOriginal(root, folder, target, page)
+    expect(fresh.reused).toBe(false)
+    expect(readFileSync(fresh.path, 'utf8')).toBe('different')
+    expect(readFileSync(target, 'utf8')).toBe('keep')
+  } finally {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('keeps a reused fresh image at its original path through nameImages and a second download', () =>
+  fixture(async ({ root, db, file, make }) => {
+    const moved = []
+    const owner = make(async (from, to) => moved.push([from, to]))
+    const target = join(root, 'new.jpg')
+    const page = 'https://onlyfans.com/123/sample'
+    writeFileSync(join(root, 'party-destinations.json'), JSON.stringify({ 'party:p': root }))
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    rmSync(file)
+    writeFileSync(file, 'fixture')
+    await Effect.runPromise(
+      db.exec('UPDATE occurrence SET stamp=?,saved=?', await namedStamp(file), Date.now())
+    )
+    const cwd = process.cwd()
+    vi.spyOn(process, 'cwd').mockReturnValue(join(cwd, 'apps', 'desktop'))
+    try {
+      for (let index = 0; index < 2; index++) {
+        writeFileSync(`${target}.part`, 'fixture')
+        expect(await publishPartyOriginal(root, root, target, page)).toEqual({
+          path: file,
+          reused: true
+        })
+        await Effect.runPromise(owner.nameImages(db))
+        expect(moved).toEqual([])
+        expect(existsSync(target)).toBe(false)
+        expect(readFileSync(file, 'utf8')).toBe('fixture')
+      }
+    } finally {
+      vi.restoreAllMocks()
+    }
+  }))
+
+it.skipIf(process.platform === 'win32')(
+  'excludes a nested party when the outer folder is an alias',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'party-alias-'))
+    const outer = join(root, 'outer')
+    const alias = join(root, 'link')
+    const inner = join(outer, 'other-party')
+    const target = join(alias, 'new.mp4')
+    try {
+      mkdirSync(inner, { recursive: true })
+      symlinkSync(outer, alias)
+      writeFileSync(join(inner, 'existing.mp4'), 'same')
+      writeFileSync(`${target}.part`, 'same')
+      writeFileSync(
+        join(root, 'party-destinations.json'),
+        JSON.stringify({ 'party:p': alias, 'party:q': inner })
+      )
+      vi.stubEnv('VIDBEE_COLLECTION_PYTHON', join(root, 'no-python'))
+      expect(
+        await publishPartyOriginal(root, alias, target, 'https://onlyfans.com/123/sample')
+      ).toEqual({
+        path: join(outer, 'new.mp4'),
+        reused: false
+      })
+      expect(readFileSync(join(inner, 'existing.mp4'), 'utf8')).toBe('same')
+    } finally {
+      vi.unstubAllEnvs()
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)

@@ -1,0 +1,200 @@
+"""Offline party publication checks. No desktop profile or network required."""
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+SCRIPT = Path(__file__).resolve().parents[3] / "apps/desktop/resources/party-collection/originals.py"
+SPEC = importlib.util.spec_from_file_location("originals", SCRIPT)
+originals = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(originals)
+TOOL = shutil.which("exiftool") or shutil.which("/usr/bin/vendor_perl/exiftool")
+SOURCE = "https://onlyfans.com/123/example"
+
+
+class OriginalTest(unittest.TestCase):
+    def setUp(self):
+        base = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.db = base / "receipts.sqlite"
+        self.root = base / "ORIGINAL"
+        self.target = self.root / "OnlyFans/example/photos/123_2.jpg"
+        self.target.parent.mkdir(parents=True)
+        self.part = Path(str(self.target) + ".part")
+
+    def publish(self, data, source=SOURCE):
+        self.part.write_bytes(data)
+        return originals.publish(self.root, self.target, source, self.db)
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_reuse_and_cross_post(self):
+        original = self.root / "old.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:green", str(original)], check=True)
+        data = original.read_bytes()
+        self.assertEqual(self.publish(data), original)
+        self.assertFalse(self.part.exists())
+        self.assertFalse(self.target.exists())
+        tags = originals.read_tags(TOOL, original)
+        saved = self.db.parent / "party-original-backups" / originals.hashlib.sha256(data).hexdigest()
+        self.assertEqual(saved.read_bytes(), data)
+        self.assertEqual(tags["Source"], SOURCE)
+        self.assertEqual(tags["UserComment"], SOURCE)
+        second = "https://onlyfans.com/456/example"
+        self.assertEqual(self.publish(data, second), original)
+        tags = originals.read_tags(TOOL, original)
+        self.assertEqual(tags["UserComment"], SOURCE)
+        self.assertIn(second, tags["Relation"])
+        tagged = original.read_bytes()
+        self.assertEqual(self.publish(data, second), original)
+        self.assertEqual(original.read_bytes(), tagged)
+        original.write_bytes(b"unrelated")
+        self.assertEqual(self.publish(data), self.target)
+        self.assertEqual(original.read_bytes(), b"unrelated")
+
+    def test_existing_name_and_unrelated_files_are_preserved(self):
+        self.target.write_bytes(b"1111")
+        outside = self.root.parent / "outside.jpg"
+        outside.write_bytes(b"2222")
+        (self.root / "alias.jpg").symlink_to(outside)
+        with patch.dict(os.environ, VIDBEE_EXIFTOOL="/missing/tool"):
+            saved = self.publish(b"2222")
+        self.assertNotEqual(saved, self.target)
+        self.assertEqual(saved.read_bytes(), b"2222")
+        self.assertEqual(self.target.read_bytes(), b"1111")
+        self.assertTrue((self.root / "alias.jpg").is_symlink())
+
+    def test_nested_video_is_reused(self):
+        video = self.root / "VIDEOS/old.mp4"
+        video.parent.mkdir()
+        video.write_bytes(b"original")
+        self.target = self.target.with_suffix(".mp4")
+        self.part = Path(str(self.target) + ".part")
+        self.assertEqual(self.publish(b"original"), video)
+        self.assertFalse(self.part.exists())
+
+    def test_changed_original_does_not_consume_incoming_file(self):
+        old = self.root / "prior.jpg"
+        old.write_bytes(b"file")
+        with patch.object(originals, "embed", side_effect=lambda *_: old.write_bytes(b"changed")):
+            with self.assertRaises(ValueError):
+                self.publish(b"file")
+        self.assertEqual(self.part.read_bytes(), b"file")
+
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_remap_verifies_before_tagging_and_preserves_a_comment(self):
+        original = self.root / "old.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:red", str(original)], check=True)
+        subprocess.run([TOOL, "-q", "-overwrite_original", "-EXIF:UserComment=keep", str(original)], check=True)
+        raw = original.read_bytes()
+        item = {"path": str(original), "sha": "0" * 64, "source": SOURCE}
+        self.assertFalse(originals.remap(self.root, [item], self.db))
+        self.assertEqual(original.read_bytes(), raw)
+        item["sha"] = originals.digest(original)
+        self.assertTrue(originals.remap(self.root, [item], self.db))
+        tags = originals.read_tags(TOOL, original)
+        self.assertEqual(tags["Source"], SOURCE)
+        self.assertEqual(tags["UserComment"], "keep")
+        self.assertFalse(originals.remap(self.root, [item], self.db))
+        self.assertEqual(self.publish(raw), original)
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_restart_after_tag_replacement_and_folder_move(self):
+        old = self.root / "old.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:red", str(old)], check=True)
+        data = old.read_bytes()
+        replace = os.replace
+
+        def interrupt(copy, path):
+            replace(copy, path)
+            if path == old:
+                raise KeyboardInterrupt()
+
+        with patch.object(originals.os, "replace", interrupt), self.assertRaises(KeyboardInterrupt):
+            self.publish(data)
+        self.assertNotEqual(data, old.read_bytes())
+        self.assertEqual(self.publish(data), old)
+        renamed = old.rename(self.root / (originals.digest(old) + ".jpg"))
+        root = self.root.rename(self.root.parent / "moved")
+        self.target = root / self.target.relative_to(self.root)
+        self.part = Path(str(self.target) + ".part")
+        self.root = root
+        self.assertEqual(self.publish(data, "https://onlyfans.com/456/example"), root / renamed.name)
+        self.assertFalse(self.target.exists())
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_remap_multiple_sources_at_once(self):
+        old = self.root / "prior.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:blue", str(old)], check=True)
+        urls = [SOURCE, "https://onlyfans.com/456/example"]
+        rows = [dict(path=str(old), source=url, sha=originals.digest(old)) for url in urls]
+        self.assertTrue(originals.remap(self.root, rows, self.db))
+        tags = originals.read_tags(TOOL, old)
+        self.assertEqual(tags["Source"], urls[0])
+        self.assertIn(urls[1], tags["Relation"])
+        self.assertFalse(originals.remap(self.root, rows, self.db))
+
+    def test_reuse_flag_distinguishes_identical_target_and_collision(self):
+        self.target.write_bytes(b"original")
+        with patch.dict(os.environ, VIDBEE_EXIFTOOL="/missing/tool"):
+            self.part.write_bytes(b"original")
+            result = originals.publish_result(self.root, self.target, SOURCE, self.db)
+            self.assertEqual(result, {"path": str(self.target), "reused": True})
+            self.part.write_bytes(b"other")
+            result = originals.publish_result(self.root, self.target, SOURCE, self.db)
+            self.assertFalse(result["reused"])
+            self.assertNotEqual(result["path"], str(self.target))
+            self.assertEqual(self.target.read_bytes(), b"original")
+
+    def test_browser_links_exclude_signed_urls(self):
+        for value in ("https://onlyfans.com/my/chats/chat/1?firstId=2",
+                      "https://onlyfans.com/my/collections/user-lists/purchased/posts/1?postType=photos#media=2",
+                      "https://fansly.com/example/posts"):
+            self.assertEqual(originals.browser_source(value), value)
+        for value in (SOURCE + "?signature=private", "https://example.com/path",
+                      "https://user:pass@onlyfans.com/post", "https://onlyfans.com/my/chats/chat/1?firstId=2&token=x"):
+            with self.assertRaises(ValueError):
+                self.publish(b"incoming", value)
+            self.assertFalse(self.target.exists())
+            self.assertEqual(self.part.read_bytes(), b"incoming")
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_backup_failure_keeps_existing_image_and_source_link(self):
+        old = self.root / "prior.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:red", str(old)], check=True)
+        data = old.read_bytes()
+        with patch.object(originals, "backup", side_effect=OSError("full")):
+            self.assertEqual(self.publish(data), old)
+        self.assertEqual(old.read_bytes(), data)
+        db = originals.receipts(self.db)
+        try:
+            self.assertEqual(db.execute("SELECT source FROM sources").fetchall(), [(SOURCE,)])
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM edits").fetchone()[0], 0)
+        finally:
+            db.close()
+
+    def test_nested_party_is_not_an_original_even_with_a_receipt(self):
+        nested = self.root / "nested"
+        nested.mkdir()
+        existing = nested / "saved.jpg"
+        existing.write_bytes(b"same")
+        with patch.dict(os.environ, VIDBEE_EXIFTOOL="/missing/tool"):
+            self.assertEqual(self.publish(b"same"), existing)
+            self.part.write_bytes(b"same")
+            result = originals.publish_result(self.root, self.target, SOURCE, self.db, [nested])
+            self.assertFalse(result["reused"])
+            self.assertEqual(existing.read_bytes(), b"same")
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_remap_through_symlink_and_before_library_rescan(self):
+        alias = self.root.parent / "alias"
+        alias.symlink_to(self.root, target_is_directory=True)
+        existing = self.root / "saved.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:red", str(existing)], check=True)
+        sha = originals.digest(existing)
+        for path, page in ((alias / existing.name, SOURCE), (existing, "https://onlyfans.com/234/example")):
+            self.assertTrue(originals.remap(alias, [dict(path=str(path), sha=sha, source=page)], self.db))
+        self.assertIn("https://onlyfans.com/234/example", originals.read_tags(TOOL, existing)["Relation"])

@@ -50,6 +50,7 @@ const classifyFailure = (cause: Cause.Cause<CaptureError>, message: string): Cla
     const base = virtualError("http-429", message);
     return { ...base, suggestedRetryAfterMs: retryAfterMs ?? base.suggestedRetryAfterMs };
   };
+  if (S.is(HostFailure)(error) && error.operation === "publish media") return virtualError("unknown", message);
   if (S.is(SiteRateLimited)(error)) return rateLimited(error.retryAfterMs);
   if (S.is(MediaWithheld)(error))
     return error.throttled ? rateLimited(error.retryAfterMs) : virtualError("network-transient", message);
@@ -124,8 +125,13 @@ const makeProfileExecutor = Effect.fn("makeProfileExecutor")(function* () {
         );
         yield* forwardHeld;
         const output = yield* transfer;
-        const completed: TaskOutput = { ...output, durationMs: null, sha256: null };
-        if (ctx.input.kind === "social-media") {
+        const completed: TaskOutput = { filePath: output.filePath, size: output.size, durationMs: null, sha256: null };
+        // A reused original may already have a manifest belonging to another source.
+        if (output.reused === true) {
+          completed.memberPaths = [output.filePath];
+          completed.fileCount = 1;
+          completed.skippedCount = 1;
+        } else if (ctx.input.kind === "social-media") {
           const manifestPath = `${output.filePath}.manifest.json`;
           const startedAt = yield* timers.now;
           const finishedAt = yield* timers.now;
