@@ -2948,7 +2948,7 @@
   "partyGallery": {
     "layout": "갤러리 레이아웃",
     "grid": "균일한 격자",
-    "masonry": "벽돌형 배열"
+    "masonry": "높이가 다른 타일"
   },
   "parties": {
     "moveAccount": "계정 파일 이동…",

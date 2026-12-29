@@ -1523,6 +1523,7 @@ function PartyDetail({
     </p>
   )
   const data = party.data
+  const viewCounts = { library: data?.items, mapped: data?.mapped, appearances: undefined }
   const update = usePartyUpdate(partyId, index.revision, index.acceptRevision)
   // An account has one gap for each cause. Missing files belong to Check files.
   const uncheckedAccounts = data?.gaps.filter(({ cause }) => cause === 'map').length ?? 0
@@ -1726,15 +1727,20 @@ function PartyDetail({
                   )}
                   <button
                     aria-current={view === value ? 'page' : undefined}
+                    aria-label={
+                      viewCounts[value] === undefined
+                        ? undefined
+                        : `${t(`parties.${value}`)} ${viewCounts[value]}`
+                    }
                     onClick={() => changeView(value)}
                     type="button"
                   >
                     {t(`parties.${value}`)}
-                    {value !== 'appearances' && (
+                    {viewCounts[value] !== undefined && (
                       <span
                         aria-hidden="true"
                         className="party-tab-count"
-                        data-count={value === 'library' ? data.items : data.mapped}
+                        data-count={viewCounts[value]}
                       />
                     )}
                   </button>

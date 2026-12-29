@@ -2948,7 +2948,7 @@
   "partyGallery": {
     "layout": "ギャラリーのレイアウト",
     "grid": "均等グリッド",
-    "masonry": "石積みレイアウト"
+    "masonry": "タイル表示（高さ可変）"
   },
   "parties": {
     "moveAccount": "アカウントのファイルを移動…",

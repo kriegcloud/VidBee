@@ -2940,6 +2940,7 @@ button.party-link-option {
 .party-layout button {
   display: grid;
   place-items: center;
+  border: 1px solid transparent;
   border-radius: 0.3125rem;
   width: calc(var(--party-hit) - 6px);
   height: calc(var(--party-hit) - 6px);
@@ -2948,6 +2949,9 @@ button.party-link-option {
 .party-layout button[aria-pressed="true"] {
   color: var(--party-ink);
   background: var(--party-raised);
+}
+.party-layout button[aria-pressed="true"] {
+  border-color: currentcolor;
 }
 .party-detail .party-view-content {
   margin-block-start: 0;

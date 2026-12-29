@@ -2948,7 +2948,7 @@
   "partyGallery": {
     "layout": "Galerieansicht",
     "grid": "Gleichmäßiges Raster",
-    "masonry": "Mauerwerk"
+    "masonry": "Versetzte Spalten"
   },
   "parties": {
     "moveAccount": "Kontodateien verschieben…",

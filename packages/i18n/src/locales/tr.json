@@ -2948,7 +2948,7 @@
   "partyGallery": {
     "layout": "Galeri düzeni",
     "grid": "Eşit ızgara",
-    "masonry": "Duvar düzeni"
+    "masonry": "Kademeli sütunlar"
   },
   "parties": {
     "moveAccount": "Hesap dosyalarını taşı…",

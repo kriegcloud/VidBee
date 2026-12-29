@@ -678,8 +678,12 @@ it.live('creates a group without an account and finds it after leaving a search'
 )
 
 it.live('keeps file order, keyboard navigation and selection while switching the layout', () =>
-  screen('masonry', { items: 3 }, '/parties/masonry', async ({ client }) => {
+  screen('masonry', { items: 3, mapped: 2 }, '/parties/masonry', async ({ client }) => {
     await wait(() => expect(all('.party-masonry .party-tile')).toHaveLength(3))
+    expect(button(p.library).getAttribute('aria-label')).toBe(`${p.library} 3`)
+    expect(button(p.mapped).getAttribute('aria-label')).toBe(`${p.mapped} 2`)
+    expect(named(en.partyGallery.masonry).getAttribute('aria-pressed')).toBe('true')
+    expect(named(en.partyGallery.grid).getAttribute('aria-pressed')).toBe('false')
     const ids = () => all('.party-tile').map((tile) => tile.dataset.item)
     const expected = ['saved0', 'saved1', 'saved2']
     expect(ids()).toEqual(expected)
@@ -696,6 +700,8 @@ it.live('keeps file order, keyboard navigation and selection while switching the
     find('.party-file-select').click()
     named(en.partyGallery.grid).click()
     await wait(() => expect(find('.party-masonry')).toBeNull())
+    expect(named(en.partyGallery.masonry).getAttribute('aria-pressed')).toBe('false')
+    expect(named(en.partyGallery.grid).getAttribute('aria-pressed')).toBe('true')
     expect(ids()).toEqual(expected)
     expect(find('.party-file-select').checked).toBe(true)
     named(en.partyGallery.masonry).click()
