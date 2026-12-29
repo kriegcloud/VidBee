@@ -51,8 +51,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../components/ui/dropdown-menu'
-import { useClearVoice } from '../../hooks/use-clear-voice'
 import { useFullscreen } from '../../hooks/use-fullscreen'
+import { usePlayerSound } from '../../hooks/use-player-sound'
 import type { VideoActions } from '../../hooks/use-video-actions'
 import type { VideoLibrary } from '../../hooks/use-video-library'
 import { formatClock } from '../../lib/format-clock'
@@ -62,7 +62,7 @@ import { cn } from '../../lib/utils'
 import type { GalleryVideo } from '../../lib/VideoGallery.model'
 import { videoPosition, withVideoPosition } from '../../lib/VideoPosition.model'
 import { announceVideoPlaying } from '../../lib/video-playing'
-import { ClearVoiceControl } from './ClearVoiceControl'
+import { PlayerSoundControl } from './PlayerSoundControl'
 
 /** How the last video was played. The next one, and the next window, start the same way. */
 const PlayerSettings = S.Struct({
@@ -767,7 +767,7 @@ export const VideoPlayerView = ({
   const [surface, setSurface] = useState<HTMLElement | null>(null)
   const [menuLayer, setMenuLayer] = useState<HTMLDivElement | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [clearVoiceOpen, setClearVoiceOpen] = useState(false)
+  const [soundOpen, setSoundOpen] = useState(false)
   const [media, setMedia] = useState<HTMLVideoElement | null>(null)
   const [controlsVisible, setControlsVisible] = useState(true)
   const fullscreen = useFullscreen() !== null
@@ -783,8 +783,8 @@ export const VideoPlayerView = ({
       writeStored(SETTINGS_KEY, JSON.stringify({ ...readSettings(), ...part }))
     }
   }, [])
-  const clearVoice = useClearVoice(media, settings.clearVoice)
-  const clearVoiceLabel = t(clearVoice.on ? 'videos.clearVoice.isOn' : 'videos.clearVoice.title')
+  const sound = usePlayerSound(media, settings.clearVoice)
+  const soundLabel = t(sound.mode ? `videos.${sound.mode}.isOn` : 'videos.closeUp.both')
   const handleRate = useCallback((rate: number) => change({ rate }), [change])
   const handleVolume = useCallback(
     ({ muted, volume }: Pick<PlayerSettings, 'muted' | 'volume'>) => change({ muted, volume }),
@@ -797,11 +797,11 @@ export const VideoPlayerView = ({
 
   const video = library.videos.find((item) => item.path === path) ?? null
   const facts = video?.facts?._tag === 'Known' ? video.facts : null
-  /** Nothing can be cleaned in a video that is known to have no sound here. */
+  /** Nothing can be changed in a video that is known to have no sound here. */
   const hasSound = facts === null || (facts.audioCodec !== null && !isSilent(facts.audioCodec))
   // The facts can arrive while the panel is open. It goes away then, and must not come back with the next video.
-  if (clearVoiceOpen && !hasSound) {
-    setClearVoiceOpen(false)
+  if (soundOpen && !hasSound) {
+    setSoundOpen(false)
   }
   const name = fileName(path)
   const index = order.indexOf(path)
@@ -988,7 +988,7 @@ export const VideoPlayerView = ({
     >
       <VideoStage
         key={path}
-        locked={menuOpen || clearVoiceOpen}
+        locked={menuOpen || soundOpen}
         missing={missing}
         onControlsVisible={setControlsVisible}
         onFailure={() => library.refresh(path)}
@@ -1002,9 +1002,9 @@ export const VideoPlayerView = ({
         surface={surface}
         video={video}
       >
-        {clearVoice.problem && !clearVoiceOpen ? (
-          <PlayerNote onClose={clearVoice.dismiss}>
-            <span>{t(`videos.clearVoice.problem.${clearVoice.problem}`)}</span>
+        {sound.problem && !soundOpen ? (
+          <PlayerNote onClose={sound.dismiss}>
+            <span>{t(`videos.clearVoice.problem.${sound.problem}`)}</span>
           </PlayerNote>
         ) : null}
       </VideoStage>
@@ -1060,18 +1060,18 @@ export const VideoPlayerView = ({
         {/* The row of a window moves the window, so a long name leaves a part of it free. */}
         <span className="min-w-4 flex-1 min-[400px]:min-w-16" />
         {hasSound ? (
-          <ClearVoiceControl
-            clearVoice={clearVoice}
+          <PlayerSoundControl
             container={menuLayer}
-            onOpenChange={setClearVoiceOpen}
+            onOpenChange={setSoundOpen}
             onStrength={(strength) => change({ clearVoice: strength })}
-            open={clearVoiceOpen}
+            open={soundOpen}
+            sound={sound}
             strength={settings.clearVoice}
             trigger={
               <BarButton
-                className={cn(ROOMY, clearVoice.on ? SWITCHED_ON : SWITCHED_OFF)}
+                className={cn(ROOMY, sound.mode ? SWITCHED_ON : SWITCHED_OFF)}
                 icon={AudioLines}
-                label={clearVoiceLabel}
+                label={soundLabel}
               />
             }
           />
@@ -1130,9 +1130,9 @@ export const VideoPlayerView = ({
             >
               <DropdownMenuPrimitive.Group className={IN_MENU}>
                 {hasSound ? (
-                  <DropdownMenuItem onSelect={() => setClearVoiceOpen(true)}>
+                  <DropdownMenuItem onSelect={() => setSoundOpen(true)}>
                     <AudioLines />
-                    {clearVoiceLabel}
+                    {soundLabel}
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuCheckboxItem checked={settings.repeat} onCheckedChange={toggleRepeat}>

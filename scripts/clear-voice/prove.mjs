@@ -1,4 +1,5 @@
-// Plays a video with Clear voice in the real app, breaks what can break, and prints what came out of the player.
+// Plays a video with Clear voice and one with Close-up in the real app, breaks what can break, and prints what came out
+// of the player.
 //
 //   bun run build && node scripts/clear-voice/prove.mjs [--minutes 1] [--app <linux-unpacked>]
 //
@@ -29,7 +30,10 @@ const RATE = 48_000
 const FRAME = RATE / 100
 /** The sound of the cleaning comes 95 ms later than the video, which is 9.5 frames. */
 const LATE = 9
+/** Close-up looks this many samples ahead, which is 7 ms. */
+const AHEAD = 336
 const HOLD = "Hold to hear the original"
+const BUTTON = 'button[title="Clear voice and Close-up"]'
 /** The numbers that the probe sends for each frame. */
 const NUMBERS = 4
 
@@ -37,11 +41,16 @@ const run = mkdtempSync(join(tmpdir(), "clear-voice-"))
 process.on("exit", () => rmSync(run, { force: true, recursive: true }))
 const models = join(run, "models")
 const clip = join(run, "clip.mp4")
+/** The player goes on to it, because its name comes later. */
+const quiet = join(run, "quiet.mp4")
 /** The voice of the clip alone, for the tests with the real model. */
 const speech = join(run, "speech.f32")
 
-/** 45 seconds: a voice, a pause, the voice again and a long pause, over steady wind-like noise. */
-const makeClip = () => {
+/**
+ * 45 seconds: a voice, a pause, the voice again and a long pause, over steady wind-like noise. Then 18 seconds in a quiet
+ * room: a voice, three breaths and three sips. These have no high tones, because Close-up raises those a little anyway.
+ */
+const makeClips = () => {
   const voice = join(run, "voice.wav")
   const text = "The weather is lovely today. We walked along the river, and then we had lunch near the old bridge."
   execFileSync("espeak-ng", ["-v", "en-us", "-s", "150", "-w", voice, text])
@@ -54,6 +63,20 @@ const makeClip = () => {
       "[v][2]amix=inputs=2:normalize=0,aformat=channel_layouts=stereo[s]",
     ...["-map", "0", "-map", "[s]", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"],
     ...["-c:a", "aac", "-b:a", "192k", clip]
+  ])
+  const swell = ([from, length]) => `between(t,${from},${from + length})*sin(PI*(t-${from})/${length})`
+  const small = [[9, 1.2], [11.5, 1.2], [14, 1.2], [16, 0.12], [16.4, 0.12], [16.8, 0.12]].map(swell).join("+")
+  const hiss = (seed) => `anoisesrc=color=pink:sample_rate=48000:duration=18:amplitude=0.5:seed=${seed}`
+  execFileSync("ffmpeg", [
+    ...["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=18", "-i", voice],
+    ...["-f", "lavfi", "-i", hiss(2), "-f", "lavfi", "-i", hiss(3)],
+    "-filter_complex",
+    "[1]aresample=48000,volume=0.7,atrim=end=7,apad=whole_dur=18[v];" +
+      "[2]highpass=300,lowpass=1500,volume=-43dB[room];" +
+      `[3]highpass=300,lowpass=1500,asetnsamples=48,volume='0.12*(${small})':eval=frame[small];` +
+      "[v][room][small]amix=inputs=3:normalize=0,pan=stereo|c0=c0|c1=c0[s]",
+    ...["-map", "0", "-map", "[s]", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"],
+    ...["-c:a", "aac", "-b:a", "192k", quiet]
   ])
 }
 
@@ -189,6 +212,31 @@ const delayOf = ([sound, heard]) => {
   return { likeness: best.likeness, ms: best.at / (RATE / 1000) }
 }
 
+/** What Close-up did to the voice, to the breaths and sips and to the room around them all, in decibels. */
+const closeUpLevels = ([sound, heard], volume = 1) => {
+  const powers = (samples, start) =>
+    Array.from({ length: Math.floor((samples.length - AHEAD) / FRAME) }, (_, index) =>
+      mean(samples.slice(start + index * FRAME, start + (index + 1) * FRAME).map((sample) => sample * sample))
+    )
+  const after = powers(heard, AHEAD)
+  const frames = powers(sound, 0).map((power, index) => ({ after: after[index], level: decibels(power / volume ** 2), power }))
+  const isVoice = ({ level }) => level > -20
+  const rest = frames.slice(frames.findLastIndex(isVoice) + 50)
+  // A breath and a word begin and end as quietly as the room, so what is next to one does not count.
+  const isRoom = (_, at) => frames.slice(Math.max(0, at - 10), at + 5).every(({ level }) => level < -62)
+  const levels = {
+    room: frames.filter(isRoom),
+    small: rest.filter(({ level }) => level > -52),
+    voice: frames.filter(isVoice)
+  }
+  return Object.fromEntries(
+    Object.entries(levels).map(([kind, part]) => {
+      const [before, now] = [mean(part.map(({ power }) => power)), mean(part.map((frame) => frame.after))]
+      return [kind, { change: decibels(now / before), seconds: part.length / 100 }]
+    })
+  )
+}
+
 const failures = []
 const check = (what, passed, value = "") => {
   console.log(`${passed ? "ok    " : "FAILED"} ${what}${value === "" ? "" : `: ${value}`}`)
@@ -207,7 +255,7 @@ const prove = async (app, page) => {
     app.evaluate(({ app: electron }) => electron.getAppMetrics().filter(({ name }) => name === "VidBeep Clear voice"))
   const panel = page.locator('[data-slot="popover-content"]')
   const status = panel.locator('[role="status"]')
-  const flip = () => page.getByRole("switch").click()
+  const flip = (name = "Clear voice") => page.getByRole("switch", { name }).click()
   const isReady = () => page.getByRole("button", { name: HOLD }).isEnabled()
   /** Wait for something that takes a moment, and tell how long it took. */
   const until = async (test, limit = 5000) => {
@@ -248,7 +296,7 @@ const prove = async (app, page) => {
   check("no sound of its own before the first use", (await probe(() => window.clearVoiceProbe.contexts)) === 0)
 
   await page.mouse.move(300, 200)
-  await page.locator('button[title="Clear voice"]').click()
+  await page.locator(BUTTON).click()
   const download = "Clear voice could not be downloaded."
   await app.evaluate(() => {
     globalThis.realFetch = globalThis.fetch
@@ -294,14 +342,18 @@ const prove = async (app, page) => {
   const files = readdirSync(models, { recursive: true }).filter((name) => name.endsWith(".onnx"))
   check("the model is in its folder", files.length === 1, files.join(", "))
 
+  /** Every sample of the next seconds, of the video and of what is heard. */
+  const record = async (seconds) => {
+    await probe((samples) => {
+      window.clearVoiceProbe.raw = null
+      window.clearVoiceProbe.node.port.postMessage(samples)
+    }, RATE * seconds)
+    await until(() => probe(() => window.clearVoiceProbe.raw !== null), seconds * 1000 + 5000)
+    return probe(() => window.clearVoiceProbe.raw.map((part) => Array.from(part)))
+  }
   await wait(500)
-  await probe(() => {
-    document.querySelector("video").currentTime = 0
-    window.clearVoiceProbe.node.port.postMessage(48_000 * 3)
-  })
-  await until(() => probe(() => window.clearVoiceProbe.raw !== null))
-  const raw = await probe(() => window.clearVoiceProbe.raw.map((part) => Array.from(part)))
-  const delay = delayOf(raw)
+  await goTo(0)
+  const delay = delayOf(await record(3))
   check("the sound comes 95 ms later", delay.likeness > 0.8 && Math.abs(delay.ms - 95) < 1, `${delay.ms.toFixed(1)} ms`)
 
   await frames()
@@ -373,7 +425,7 @@ const prove = async (app, page) => {
   await wait(1000)
   check("a new page starts without it, and the process ends", (await until(async () => (await processes()).length === 0)) !== null)
   await page.mouse.move(300, 200)
-  await page.locator('button[title="Clear voice"]').click()
+  await page.locator(BUTTON).click()
   await flip()
   await until(isReady)
   await goTo(20)
@@ -416,16 +468,19 @@ const prove = async (app, page) => {
   await flip()
   const model = join(models, files[0])
   check("switched off, the process ends", (await until(async () => (await processes()).length === 0, 3000)) !== null)
-  await wait(500)
-  await frames()
-  await wait(1000)
-  const direct = pairs(await frames(), 0).filter(({ sound }) => sound > SOUND)
-  const difference = Math.max(...direct.map(({ heard: out, sound }) => Math.abs(decibels(out) - decibels(sound))))
-  check(
-    "and the video goes straight to the speakers",
-    direct.length > 80 && difference < 0.01,
-    `${difference.toFixed(3)} dB apart in ${direct.length * 10} ms`
-  )
+  const checkDirect = async () => {
+    await wait(500)
+    await frames()
+    await wait(1000)
+    const direct = pairs(await frames(), 0).filter(({ sound }) => sound > SOUND)
+    const difference = Math.max(...direct.map(({ heard: out, sound }) => Math.abs(decibels(out) - decibels(sound))))
+    check(
+      "and the video goes straight to the speakers",
+      direct.length > 80 && difference < 0.01,
+      `${difference.toFixed(3)} dB apart in ${direct.length * 10} ms`
+    )
+  }
+  await checkDirect()
   await goTo(20)
   await wait(500)
   await frames()
@@ -455,9 +510,48 @@ const prove = async (app, page) => {
   const test = ["--bun", "vitest", "run", "apps/desktop/test/clear-voice.spec.ts", "-t", "the real model"]
   const tests = spawnSync("bunx", test, { cwd: root, encoding: "utf8", env: { ...process.env, VIDBEE_CLEAR_VOICE_MODEL: model, VIDBEE_CLEAR_VOICE_SPEECH: speech } })
   check("the tests with the real model pass", tests.status === 0 && tests.stdout.includes("2 passed"))
+
+  await flip("Close-up")
+  check("Close-up takes the place of Clear voice", (await until(async () => (await processes()).length === 0)) !== null)
+  check("and plays at once", (await until(isReady)) !== null && !(await page.getByRole("switch", { name: "Clear voice" }).isChecked()))
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Next video" }).click()
+  await until(() => probe(() => decodeURIComponent(document.querySelector("video").src).includes("quiet") && document.querySelector("video").currentTime > 0))
+  check("the next video plays with it", (await isPlaying()) && (await page.locator('button[title="Close-up is on"]').count()) === 1)
+  await wait(500)
+  for (const volume of [0.2, 1]) {
+    await probe((value) => {
+      document.querySelector("video").volume = value
+    }, volume)
+    await goTo(0)
+    const scene = await record(17)
+    const shift = delayOf(scene)
+    console.log(`       the player is at ${volume * 100}% of its volume`)
+    check("its sound comes 7 ms later", shift.likeness > 0.8 && Math.abs(shift.ms - 7) < 1, `${shift.ms.toFixed(1)} ms`)
+    const { room, small, voice } = closeUpLevels(scene, volume)
+    const tell = ({ change, seconds }) => `${change.toFixed(1)} dB in ${seconds.toFixed(1)} s`
+    check("breaths and sips get louder", small.seconds > 2 && small.change > 6, tell(small))
+    check("a voice does not", voice.seconds > 0.5 && Math.abs(voice.change) < 1, tell(voice))
+    check("and the room does not", room.seconds > 2 && Math.abs(room.change) < 1, tell(room))
+    const loudest = scene[1].reduce((most, sample) => Math.max(most, Math.abs(sample)), 0)
+    check("nothing is above the limit", loudest <= 10 ** (-1 / 20), `${(20 * Math.log10(loudest)).toFixed(1)} dB`)
+  }
+  check("and no process runs for it", (await processes()).length === 0)
+  await page.mouse.move(310, 210)
+  await page.locator('button[title="Close-up is on"]').click()
+  await goTo(0)
+  await page.getByRole("button", { name: HOLD }).hover()
+  await page.mouse.down()
+  await wait(200)
+  const original = delayOf(await record(3))
+  await page.mouse.up()
+  check("holding the button plays the original of it too", original.likeness > 0.999 && original.ms === 0, `${original.ms.toFixed(1)} ms`)
+  await flip("Close-up")
+  await goTo(0)
+  await checkDirect()
 }
 
-makeClip()
+makeClips()
 const home = join(run, "home")
 for (const folder of ["home/.config", "home/.cache", "home/.local/share", "userdata", "tmp"])
   mkdirSync(join(run, folder), { recursive: true })

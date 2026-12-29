@@ -5,17 +5,18 @@ import { ClearVoiceStrength } from '../../../../shared/ClearVoice.model'
 import { Button } from '../../components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { Progress } from '../../components/ui/progress'
+import { Separator } from '../../components/ui/separator'
 import { Slider } from '../../components/ui/slider'
 import { Switch } from '../../components/ui/switch'
-import type { ClearVoice } from '../../hooks/use-clear-voice'
+import type { PlayerSound, PlayerSoundMode } from '../../hooks/use-player-sound'
 
-interface ClearVoiceControlProps {
-  readonly clearVoice: ClearVoice
+interface PlayerSoundControlProps {
   /** The element that holds the panel. The page itself is not visible in full screen. */
   readonly container: HTMLElement | null
   readonly onOpenChange: (open: boolean) => void
   readonly onStrength: (strength: ClearVoiceStrength) => void
   readonly open: boolean
+  readonly sound: PlayerSound
   readonly strength: ClearVoiceStrength
   /** The button in the bar. A narrow window hides it, and the panel still opens at its place. */
   readonly trigger: ReactNode
@@ -23,20 +24,52 @@ interface ClearVoiceControlProps {
 
 const isPress = ({ key }: KeyboardEvent): boolean => key === ' ' || key === 'Enter'
 
-/** The panel of Clear voice: on or off, how strong, and the original for as long as a button is held. */
-export const ClearVoiceControl = ({
-  clearVoice: { compare, on, problem, progress, toggle },
+interface SoundChoiceProps {
+  /** What can be set for it. */
+  readonly children?: ReactNode
+  readonly mode: PlayerSoundMode
+  readonly sound: PlayerSound
+}
+
+/** One way to change the sound. Switching it on switches the other one off. */
+const SoundChoice = ({ children, mode, sound }: SoundChoiceProps): ReactNode => {
+  const { t } = useTranslation()
+  const title = useId()
+  const hint = useId()
+  return (
+    <fieldset aria-labelledby={title} className="min-w-0 space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-medium text-sm" id={title}>
+          {t(`videos.${mode}.title`)}
+        </h2>
+        <Switch
+          aria-describedby={hint}
+          aria-labelledby={title}
+          checked={sound.mode === mode}
+          onToggle={() => sound.toggle(mode)}
+        />
+      </div>
+      <p className="text-muted-foreground text-xs" id={hint}>
+        {t(`videos.${mode}.hint`)}
+      </p>
+      {children}
+    </fieldset>
+  )
+}
+
+/** The panel for the sound: two ways to change it, and the original for as long as a button is held. */
+export const PlayerSoundControl = ({
   container,
   onOpenChange,
   onStrength,
   open,
+  sound,
   strength,
   trigger
-}: ClearVoiceControlProps): ReactNode => {
+}: PlayerSoundControlProps): ReactNode => {
   const { t } = useTranslation()
-  const title = useId()
-  const hint = useId()
   const download = useId()
+  const { compare, problem, progress } = sound
   const percent =
     progress?._tag === 'Fetching' && progress.total
       ? Math.round((progress.received / progress.total) * 100)
@@ -61,7 +94,7 @@ export const ClearVoiceControl = ({
       </PopoverAnchor>
       <PopoverContent
         align="end"
-        aria-labelledby={title}
+        aria-label={t('videos.closeUp.both')}
         className="no-drag flex max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto overscroll-contain motion-reduce:animate-none"
         collisionPadding={8}
         container={container}
@@ -78,29 +111,25 @@ export const ClearVoiceControl = ({
           }
         }}
       >
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-medium text-sm" id={title}>
-            {t('videos.clearVoice.title')}
-          </h2>
-          <Switch aria-describedby={hint} aria-labelledby={title} checked={on} onToggle={toggle} />
-        </div>
-        <p className="text-muted-foreground text-xs" id={hint}>
-          {t('videos.clearVoice.hint')}
-        </p>
-        <Slider
-          formatValue={(value) => t('videos.clearVoice.decibels', { value })}
-          label={t('videos.clearVoice.strength')}
-          max={30}
-          min={6}
-          onChange={(value) => {
-            if (typeof value === 'number') {
-              onStrength(ClearVoiceStrength.make(value))
-            }
-          }}
-          step={1}
-          value={strength}
-          variant="scrubber"
-        />
+        <SoundChoice mode="clearVoice" sound={sound}>
+          <Slider
+            formatValue={(value) => t('videos.clearVoice.decibels', { value })}
+            label={t('videos.clearVoice.strength')}
+            max={30}
+            min={6}
+            onChange={(value) => {
+              if (typeof value === 'number') {
+                onStrength(ClearVoiceStrength.make(value))
+              }
+            }}
+            step={1}
+            value={strength}
+            variant="scrubber"
+          />
+        </SoundChoice>
+        <Separator />
+        <SoundChoice mode="closeUp" sound={sound} />
+        <Separator />
         <Button
           className="h-auto min-h-8 whitespace-normal py-1"
           disabled={!isPlaying}
@@ -128,7 +157,7 @@ export const ClearVoiceControl = ({
           {t('videos.clearVoice.compare')}
         </Button>
         {/* It stays in the page while it is empty, because a screen reader reads only what changes in it. */}
-        <div className="text-xs empty:-mt-3" role="status">
+        <div className="text-xs empty:-mt-3 has-[>.sr-only]:-mt-3" role="status">
           {problem ? <p>{t(`videos.clearVoice.problem.${problem}`)}</p> : null}
           {progress && !isPlaying && percent === null ? (
             <p className="text-muted-foreground">{t('videos.clearVoice.starting')}</p>
