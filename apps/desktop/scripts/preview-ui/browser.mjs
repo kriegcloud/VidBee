@@ -4,7 +4,7 @@ import './preview.css'
 
 const requested = new URL(location.href).searchParams.get('scenario')
 const scenario = Object.hasOwn(scenarios, requested) ? requested : 'library'
-document.title = 'VidBeep · Preview · ' + scenarios[scenario]
+document.title = `VidBeep · Preview · ${scenarios[scenario]}`
 
 const notice = document.createElement('div')
 notice.id = 'preview-notice'
@@ -35,7 +35,7 @@ const toggle = document.createElement('button')
 toggle.id = 'preview-samples'
 toggle.type = 'button'
 toggle.textContent = 'Sample'
-toggle.title = 'Preview with sample data · ' + scenarios[scenario]
+toggle.title = `Preview with sample data · ${scenarios[scenario]}`
 toggle.setAttribute('aria-label', 'Sample data and preview options')
 
 const menu = document.createElement('nav')
@@ -49,15 +49,21 @@ menu.innerHTML = `<p><strong>Sample data only</strong>
 for (const [key, label] of Object.entries(scenarios)) {
   const link = document.createElement('a')
   link.textContent = label
-  if (key === scenario) link.setAttribute('aria-current', 'true')
+  if (key === scenario) {
+    link.setAttribute('aria-current', 'true')
+  }
   // The app owns the hash. Download scenarios are visible on Home. Leave detail pages
   // when changing data sets so a bookmarked item cannot vanish under the user.
   const update = () => {
     const url = new URL(location.href)
     url.searchParams.set('scenario', key)
-    if (key === 'downloading' || key === 'failed') url.hash = '/'
-    else if (url.hash.startsWith('#/parties/')) url.hash = '/parties'
-    else if (url.hash.startsWith('#/downloads/')) url.hash = '/'
+    if (key === 'downloading' || key === 'failed') {
+      url.hash = '/'
+    } else if (url.hash.startsWith('#/parties/')) {
+      url.hash = '/parties'
+    } else if (url.hash.startsWith('#/downloads/')) {
+      url.hash = '/'
+    }
     link.href = url.href
   }
   update()

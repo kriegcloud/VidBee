@@ -60,7 +60,7 @@ function poster(index) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 144" width="256" height="144">
     <defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset="1" stop-color="${light}"/></linearGradient></defs>
     <rect width="256" height="144" fill="url(#g)"/><g fill="${shade}">${art}</g></svg>`
-  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
 const words = [
@@ -97,7 +97,7 @@ const words = [
 
 function transcript({ id, title, downloadedAt }, index) {
   const segments = words[index].map((text, i) => ({
-    id: id + '-' + i,
+    id: `${id}-${i}`,
     sortIndex: i,
     startMs: i * 7600,
     endMs: i * 7600 + 6800,
@@ -106,7 +106,7 @@ function transcript({ id, title, downloadedAt }, index) {
     confidence: null
   }))
   const record = {
-    id: 'captions-' + id,
+    id: `captions-${id}`,
     sourceKind: 'captions',
     language: 'en',
     resultKind: 'transcript',
@@ -123,7 +123,14 @@ function transcript({ id, title, downloadedAt }, index) {
     record,
     sourceKind: 'captions',
     sources: [
-      { key: 'en', selected: true, auto: false, kind: 'captions', language: 'English', languageCode: 'en' }
+      {
+        key: 'en',
+        selected: true,
+        auto: false,
+        kind: 'captions',
+        language: 'English',
+        languageCode: 'en'
+      }
     ],
     sourceFilePath: null,
     error: null,
@@ -136,10 +143,10 @@ function transcript({ id, title, downloadedAt }, index) {
 
 function subscription({ id, channel, url, downloadedAt }) {
   return {
-    id: 'feed-' + id,
+    id: `feed-${id}`,
     title: channel,
     sourceUrl: url,
-    feedUrl: url + '/rss',
+    feedUrl: `${url}/rss`,
     platform: 'custom',
     keywords: [],
     tags: [],
@@ -161,22 +168,22 @@ export function makeSamples(scenario, origin = '') {
     scenario === 'empty'
       ? []
       : media.map(([title, channel, duration, size, type], i) => {
-          const time = now - [4, 32, 93, 1540, 2053, 3970][i] * 60000
+          const time = now - [4, 32, 93, 1540, 2053, 3970][i] * 60_000
           const savedFileName = title + (type === 'video' ? '.webm' : '.ogg')
           return {
-            id: 'sample-' + i,
+            id: `sample-${i}`,
             thumbnail: poster(i),
             title,
             channel,
             uploader: channel,
             type,
             duration,
-            fileSize: size * 1048576,
-            url: 'https://example.invalid/sample-' + i,
+            fileSize: size * 1_048_576,
+            url: `https://example.invalid/sample-${i}`,
             status: 'completed',
             savedFileName,
-            filePath: origin + directory + '/' + savedFileName,
-            createdAt: time - 30000,
+            filePath: `${origin}${directory}/${savedFileName}`,
+            createdAt: time - 30_000,
             downloadedAt: time,
             completedAt: time
           }
@@ -190,7 +197,7 @@ export function makeSamples(scenario, origin = '') {
     thumbnail: poster(1),
     channel: 'The Listening Room',
     type: 'audio',
-    createdAt: now - 34000
+    createdAt: now - 34_000
   }
   if (scenario === 'downloading') {
     active.push({

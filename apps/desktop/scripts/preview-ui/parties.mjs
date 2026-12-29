@@ -38,13 +38,13 @@ export function sampleParties(downloads) {
   if (downloads.length) {
     for (const [id, name, kind, indices] of examples) {
       const files = indices.map((i) => downloads[i])
-      const account = '@' + id
+      const account = `@${id}`
       parties.push(party(id, name, kind, files))
       profiles.push({
         standing: 'live',
         site: 'youtube',
         account,
-        url: 'https://example.invalid/' + id,
+        url: `https://example.invalid/${id}`,
         accountId: id,
         owner: { id, name, kind },
         state: 'claimed',
@@ -93,7 +93,9 @@ export function sampleParties(downloads) {
         return []
       case 'Parties.Faces':
         // Opening a video checks recognition status even when recognition is off.
-        if (query.action !== 'status') return unsupported(tag)
+        if (query.action !== 'status') {
+          return unsupported(tag)
+        }
         return {
           enabled: false,
           paused: false,
@@ -128,22 +130,27 @@ export function sampleParties(downloads) {
           parties.filter(
             (row) =>
               (!kind || kind === row.kind) &&
-              (matches(row.name) || profiles.some((p) => p.owner.id === row.id && matches(p.account)))
+              (matches(row.name) ||
+                profiles.some((p) => p.owner.id === row.id && matches(p.account)))
           )
         )
       case 'Parties.Get': {
         const row = parties.find((entry) => entry.id === partyId)
-        if (!row) throw PartyFailure.make({ code: 'missing' })
+        if (!row) {
+          throw PartyFailure.make({ code: 'missing' })
+        }
         return row
       }
       case 'Parties.Create': {
-        const row = party('new-' + revision, query.name, kind, [])
+        const row = party(`new-${revision}`, query.name, kind, [])
         parties.push(row)
         revision++
         return row
       }
       case 'Parties.Profiles':
-        return page(profiles.filter((row) => (!partyId || row.owner.id === partyId) && matches(row.account)))
+        return page(
+          profiles.filter((row) => (!partyId || row.owner.id === partyId) && matches(row.account))
+        )
       case 'Parties.Folders':
         return { partyId, general: directory, directory: null, accounts: [] }
       case 'Parties.Library':
@@ -151,7 +158,7 @@ export function sampleParties(downloads) {
         return page(
           tiles.filter(
             (tile) =>
-              tile.sources[0].account === '@' + partyId &&
+              tile.sources[0].account === `@${partyId}` &&
               (!accountId || accountId === partyId) &&
               (tag === 'Parties.Library' || tile.kind !== 'audio') &&
               (!kind || tile.kind === kind) &&
@@ -168,14 +175,20 @@ export function sampleParties(downloads) {
       case 'Parties.OpenMedia':
       case 'Parties.Details': {
         const tile = tiles.find(
-          (entry) => entry.id === query.itemId && entry.sources[0].account === '@' + partyId
+          (entry) => entry.id === query.itemId && entry.sources[0].account === `@${partyId}`
         )
-        if (!tile) throw PartyFailure.make({ code: 'missing' })
-        if (tag === 'Parties.OpenMedia') return { ...tile, taskId: tile.id }
+        if (!tile) {
+          throw PartyFailure.make({ code: 'missing' })
+        }
+        if (tag === 'Parties.OpenMedia') {
+          return { ...tile, taskId: tile.id }
+        }
         const { id, version, verdict, cover } = tile
-        const path = directory + '/' + downloads.find((file) => file.id === id).savedFileName
+        const path = `${directory}/${downloads.find((file) => file.id === id).savedFileName}`
         const { section } = query
-        if (section === 'copies') return page([{ id, section, path, available: true }])
+        if (section === 'copies') {
+          return page([{ id, section, path, available: true }])
+        }
         if (section === 'parties') {
           const party = profiles.find((profile) => profile.owner.id === partyId).owner
           return page([{ id, section, party, verdict, version, cover }])
@@ -185,7 +198,7 @@ export function sampleParties(downloads) {
           id,
           path,
           version,
-          post: 'task:' + id,
+          post: `task:${id}`,
           reason: 'task-output',
           state: 'supported',
           accountId: partyId

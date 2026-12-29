@@ -29,7 +29,7 @@ it('isolates Portless names and ignores inherited sharing options and fixed app 
   const prefix = first.cmd.indexOf('--prefix') + 1
   assert.match(first.cmd[prefix], /^same-name-[0-9a-f]{8}$/)
   assert.notEqual(first.cmd[prefix], second.cmd[prefix])
-  assert.equal(first.address, 'http://' + first.cmd[prefix] + '.vidbeep.localhost:1357')
+  assert.equal(first.address, `http://${first.cmd[prefix]}.vidbeep.localhost:1357`)
   assert.equal(first.cmd.at(-1), '--t3')
   assert.equal(first.env.PORTLESS_PORT, '1357')
   assert.equal(first.env.PORTLESS_LAN, '0')
@@ -47,14 +47,17 @@ it('isolates Portless names and ignores inherited sharing options and fixed app 
   }
   assert.throws(() => previewCommand('/one', { PORTLESS_PORT: '443' }, 'node'), /PORTLESS_PORT/)
   const direct = previewCommand('/one', { ...env, PORTLESS: '0' }, 'node')
-  assert.deepStrictEqual(direct.cmd, ['node', join('/one', 'apps/desktop/scripts/preview-ui/server.mjs')])
+  assert.deepStrictEqual(direct.cmd, [
+    'node',
+    join('/one', 'apps/desktop/scripts/preview-ui/server.mjs')
+  ])
   assert.deepStrictEqual(direct.env, { T3CODE_THREAD_ID: 'review' })
 })
 
 it('reuses only a preview that identifies itself as this checkout', async () => {
   const server = createServer((request, response) => {
     if (request.headers.host?.startsWith('match.')) {
-      response.setHeader('X-VidBeep-Preview', 'http://' + request.headers.host)
+      response.setHeader('X-VidBeep-Preview', `http://${request.headers.host}`)
     }
     response.end()
   })
@@ -62,8 +65,8 @@ it('reuses only a preview that identifies itself as this checkout', async () => 
   await once(server, 'listening')
   try {
     const port = server.address().port
-    assert.isTrue(await previewIsRunning('http://match.vidbeep.localhost:' + port))
-    assert.isFalse(await previewIsRunning('http://other.vidbeep.localhost:' + port))
+    assert.isTrue(await previewIsRunning(`http://match.vidbeep.localhost:${port}`))
+    assert.isFalse(await previewIsRunning(`http://other.vidbeep.localhost:${port}`))
   } finally {
     server.close()
   }
@@ -72,7 +75,11 @@ it('reuses only a preview that identifies itself as this checkout', async () => 
 // Exercise the same codecs as the app, including the document handshake and registrations.
 async function connect(scenario = 'library') {
   const notices = []
-  const { vidbeeRpc, api } = createHost(scenario, (channel) => notices.push(channel), 'http://ui.localhost')
+  const { vidbeeRpc, api } = createHost(
+    scenario,
+    (channel) => notices.push(channel),
+    'http://ui.localhost'
+  )
   const { session, parties } = await vidbeeRpc.connect()
   assert.isTrue(parties)
   const frames = []
@@ -94,12 +101,16 @@ async function connect(scenario = 'library') {
     if (frame.message._tag === 'Chunk') {
       return S.decodeUnknownSync(Registered)(frame.message.values[0]).token
     }
-    return S.decodeUnknownSync(RpcSerialization.json.codecFor(Rpc.exitSchema(rpc)))(frame.message.exit)
+    return S.decodeUnknownSync(RpcSerialization.json.codecFor(Rpc.exitSchema(rpc)))(
+      frame.message.exit
+    )
   }
   const read = async (tag, payload) => {
     const result = await request(tag, payload)
     assert.isTrue(Exit.isSuccess(result), tag)
-    if (tag.startsWith('Parties.')) return result.value
+    if (tag.startsWith('Parties.')) {
+      return result.value
+    }
     assert.deepStrictEqual(result.value.cuts, [])
     assert.equal(result.value.exit._tag, 'Success')
     return result.value.exit.value
@@ -151,12 +162,17 @@ it('opens only sample clips with consistent file details and no recognition work
   assert.equal((await attach(media.path)).playablePath, media.path)
   assert.equal((await attach('/outside-the-sample')).playablePath, '')
   const details = (section) => read('Parties.Details', { partyId, itemId, section })
-  assert.equal((await details('copies')).rows[0].path, media.path.slice('http://ui.localhost'.length))
+  assert.equal(
+    (await details('copies')).rows[0].path,
+    media.path.slice('http://ui.localhost'.length)
+  )
   assert.equal((await details('sources')).rows[0].source.account, '@northloop')
   assert.equal((await details('parties')).rows[0].party.id, partyId)
   assert.isFalse((await read('Parties.Faces', { action: 'status' })).enabled)
   assert.isEmpty(notices)
-  assert.isTrue(Exit.isFailure(await request('Parties.OpenMedia', { ...identity, partyId: 'mararivera' })))
+  assert.isTrue(
+    Exit.isFailure(await request('Parties.OpenMedia', { ...identity, partyId: 'mararivera' }))
+  )
   assert.isTrue(Exit.isFailure(await request('Parties.Faces', { action: 'enable' })))
   assert.deepStrictEqual(notices, ['Parties.Faces'])
 })
@@ -164,7 +180,11 @@ it('opens only sample clips with consistent file details and no recognition work
 it('changes sample data only for the current document and rejects desktop operations', async () => {
   const { read, request, api, notices, release } = await connect('empty')
   assert.equal((await read('Parties.Find', {})).total, 0)
-  const created = await read('Parties.Create', { requestId: 'create-1', kind: 'person', name: 'Ada' })
+  const created = await read('Parties.Create', {
+    requestId: 'create-1',
+    kind: 'person',
+    name: 'Ada'
+  })
   assert.equal((await read('Parties.Get', { partyId: created.id })).name, 'Ada')
   const settings = await request('Settings.WatchChanged')
   await read('Settings.Set', { key: 'theme', value: 'light' })
@@ -172,7 +192,11 @@ it('changes sample data only for the current document and rejects desktop operat
   const fresh = await connect('empty')
   assert.equal((await fresh.read('Parties.Find', {})).total, 0)
   assert.equal(
-    (await fresh.read('Settings.GetAll', { settings: await fresh.request('Settings.WatchChanged') })).theme,
+    (
+      await fresh.read('Settings.GetAll', {
+        settings: await fresh.request('Settings.WatchChanged')
+      })
+    ).theme,
     'system'
   )
   assert.isTrue(Exit.isFailure(await request('History.ClearHistory')))
@@ -188,9 +212,15 @@ it('renders distinct empty, downloading and failed states through the desktop co
     const history = await read('History.GetHistory', { token })
     const active = await read('Downloads.GetActiveDownloads', { token })
     assert.equal(active.length, scenario === 'downloading' ? 1 : 0)
-    if (scenario === 'downloading') assert.equal(active[0].progress.percent, 62)
-    if (scenario === 'failed') assert.equal(history[0].status, 'error')
-    if (scenario === 'empty') assert.isEmpty(history)
+    if (scenario === 'downloading') {
+      assert.equal(active[0].progress.percent, 62)
+    }
+    if (scenario === 'failed') {
+      assert.equal(history[0].status, 'error')
+    }
+    if (scenario === 'empty') {
+      assert.isEmpty(history)
+    }
     assert.isEmpty(notices)
   }
 })

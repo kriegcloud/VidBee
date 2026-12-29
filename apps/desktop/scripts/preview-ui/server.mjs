@@ -11,7 +11,7 @@ const port = publicUrl ? Number(process.env.PORT) : 0
 if (publicUrl && !/^http:\/\/[a-z0-9-]+\.vidbeep\.localhost:\d+$/.test(publicUrl)) {
   throw new Error('The preview requires a local Portless address. Try PORTLESS=0 for direct Vite.')
 }
-if (publicUrl && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+if (publicUrl && (!Number.isInteger(port) || port < 1 || port > 65_535)) {
   throw new Error('Portless did not supply a valid renderer port.')
 }
 
@@ -20,7 +20,7 @@ if (publicUrl && (!Number.isInteger(port) || port < 1 || port > 65535)) {
 const cacheRoot = resolve(desktop, '../../.cache/preview-ui')
 mkdirSync(cacheRoot, { recursive: true })
 const cacheDir = publicUrl
-  ? resolve(cacheRoot, 'portless-' + new URL(publicUrl).port)
+  ? resolve(cacheRoot, `portless-${new URL(publicUrl).port}`)
   : mkdtempSync(resolve(cacheRoot, `direct-${process.pid}-`))
 if (!publicUrl) {
   process.once('exit', () => rmSync(cacheDir, { recursive: true, force: true }))
@@ -43,10 +43,10 @@ const workers = "worker-src 'self' blob:"
 // Map only the six fictional download URLs to original silent clips. Vite handles byte
 // ranges for seeking. No part of a request is used to construct a filesystem path.
 const clips = makeSamples('library').downloads.map((file) => {
-  const name = file.type === 'audio' ? 'silence.ogg' : file.id + '.webm'
+  const name = file.type === 'audio' ? 'silence.ogg' : `${file.id}.webm`
   return {
     url: encodeURI(file.filePath),
-    asset: '/@fs/' + normalizePath(resolve(import.meta.dirname, 'clips', name))
+    asset: `/@fs/${normalizePath(resolve(import.meta.dirname, 'clips', name))}`
   }
 })
 const preview = {
@@ -54,7 +54,9 @@ const preview = {
   configureServer(server) {
     server.middlewares.use((request, _response, next) => {
       const clip = clips.find(({ url }) => url === request.url)
-      if (clip) request.url = clip.asset
+      if (clip) {
+        request.url = clip.asset
+      }
       next()
     })
   },
@@ -69,7 +71,7 @@ const preview = {
             tag: 'script',
             attrs: {
               type: 'module',
-              src: '/@fs/' + normalizePath(resolve(import.meta.dirname, 'browser.mjs'))
+              src: `/@fs/${normalizePath(resolve(import.meta.dirname, 'browser.mjs'))}`
             },
             injectTo: 'head'
           }
@@ -115,4 +117,6 @@ const server = await createServer({
 await server.listen()
 const address = publicUrl ?? server.resolvedUrls.local[0]
 showPreview(address, process.argv.includes('--t3'))
-if (publicUrl) console.log('  Vite port for T3 agents: ' + port)
+if (publicUrl) {
+  console.log(`  Vite port for T3 agents: ${port}`)
+}

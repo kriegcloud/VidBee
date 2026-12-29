@@ -37,7 +37,9 @@ function documentBridge(read) {
     subscribe(receiver) {
       receive = receiver
       return () => {
-        if (receive === receiver) receive = undefined
+        if (receive === receiver) {
+          receive = undefined
+        }
       }
     },
     disconnect() {
@@ -46,7 +48,9 @@ function documentBridge(read) {
     send(raw) {
       const { message, client } = decode(raw)
       // The preview has no pending work or live event producers to acknowledge or cancel.
-      if (message._tag !== 'Request') return
+      if (message._tag !== 'Request') {
+        return
+      }
       const { id, tag } = message
       const reply = (data) => {
         const frame = encode({ client, session, message: { requestId: id, ...data } })
@@ -67,20 +71,26 @@ function documentBridge(read) {
         return
       }
       const rpc = DesktopPartiesRpcs.requests.get(tag)
-      if (!rpc) throw new Error('Unknown preview RPC ' + tag)
+      if (!rpc) {
+        throw new Error(`Unknown preview RPC ${tag}`)
+      }
       const encodeExit = S.encodeUnknownSync(codec(Rpc.exitSchema(rpc)))
       try {
         const payload = S.decodeUnknownSync(codec(rpc.payloadSchema))(message.payload)
         const value = read(tag, payload)
         // Parties returns the domain value directly. The other groups wrap a completion.
-        const result = tag.startsWith('Parties.') ? value : { exit: { _tag: 'Success', value }, cuts: [] }
+        const result = tag.startsWith('Parties.')
+          ? value
+          : { exit: { _tag: 'Success', value }, cuts: [] }
         reply({ _tag: 'Exit', exit: encodeExit(Exit.succeed(result)) })
       } catch (error) {
         if (!(error instanceof PartyFailure || error instanceof DesktopOnly)) {
-          console.warn('Invalid preview request or sample data for ' + tag)
+          console.warn(`Invalid preview request or sample data for ${tag}`)
         }
         const failure =
-          error instanceof PartyFailure ? Exit.fail(error) : Exit.die('Unavailable in the UI preview')
+          error instanceof PartyFailure
+            ? Exit.fail(error)
+            : Exit.die('Unavailable in the UI preview')
         reply({ _tag: 'Exit', exit: encodeExit(failure) })
       }
     }
@@ -101,11 +111,15 @@ export function createHost(scenario, notify, origin) {
   let settings = initialSettings()
   const unsupported = (channel) => {
     notify(channel)
-    if (channel.startsWith('Parties.')) throw PartyFailure.make({ code: 'unavailable' })
+    if (channel.startsWith('Parties.')) {
+      throw PartyFailure.make({ code: 'unavailable' })
+    }
     throw new DesktopOnly('This action needs the desktop app.')
   }
   const vidbeeRpc = documentBridge((tag, payload) => {
-    if (tag.startsWith('Parties.')) return parties(tag, payload, unsupported)
+    if (tag.startsWith('Parties.')) {
+      return parties(tag, payload, unsupported)
+    }
     switch (tag) {
       case 'App.GetVersion':
         return version
@@ -130,7 +144,9 @@ export function createHost(scenario, notify, origin) {
       case 'Thumbnail.GetThumbnailPath':
         return null
       case 'Thumbnail.GetLocalPoster':
-        return downloads.find((file) => file.filePath === payload.request?.filePath)?.thumbnail ?? null
+        return (
+          downloads.find((file) => file.filePath === payload.request?.filePath)?.thumbnail ?? null
+        )
       case 'BrowserCookies.GetExtensionConnection':
         return { connected: false, sites: [], sources: [] }
       case 'Player.Attach':
@@ -149,7 +165,9 @@ export function createHost(scenario, notify, origin) {
         settings[payload.key] = payload.value
         return
       case 'Settings.SetAll':
-        for (const entry of payload.settings) settings[entry.key] = entry.value
+        for (const entry of payload.settings) {
+          settings[entry.key] = entry.value
+        }
         return
       case 'Settings.Reset':
         settings = initialSettings()
@@ -222,7 +240,11 @@ export function createHost(scenario, notify, origin) {
         case 'ai.getAgentThinkingOptions':
           return thinking
         case 'ai.getAgentComposerOptions':
-          return { models: [{ value: 'cloud', label: 'VidBee Cloud' }], selected: 'cloud', thinking }
+          return {
+            models: [{ value: 'cloud', label: 'VidBee Cloud' }],
+            selected: 'cloud',
+            thinking
+          }
         case 'ai.createAgentThread':
         case 'ai.getAgentThread':
           return {

@@ -9,21 +9,22 @@ import { makeSamples } from './samples.mjs'
 
 it('serves the preview host before the app and lets Vite reconnect after a restart', async () => {
   // Use the direct fallback. Running the suite must never register or stop a Portless route.
-  const env = { ...process.env, NODE_ENV: 'development' }
-  delete env.PORTLESS_URL
+  const { PORTLESS_URL: _portlessUrl, ...env } = process.env
   const child = spawn(pinnedNode(), [join(import.meta.dirname, 'server.mjs')], {
-    env,
+    env: { ...env, NODE_ENV: 'development' },
     stdio: ['ignore', 'pipe', 'inherit']
   })
   const exited = once(child, 'exit')
   const root = join(import.meta.dirname, '../../../../.cache/preview-ui')
   let privateCache
-  const timeout = setTimeout(() => child.kill(), 15000)
+  const timeout = setTimeout(() => child.kill(), 15_000)
   const lines = createInterface({ input: child.stdout })
   try {
     for await (const line of lines) {
       const address = line.trim()
-      if (!address.startsWith('http://127.0.0.1:')) continue
+      if (!address.startsWith('http://127.0.0.1:')) {
+        continue
+      }
       const response = await fetch(address)
       const html = await response.text()
       assert.equal(response.status, 200)
@@ -44,7 +45,10 @@ it('serves the preview host before the app and lets Vite reconnect after a resta
         assert.equal(clip.status, 206, file.title)
         const video = file.type === 'video'
         assert.equal(clip.headers.get('Content-Type'), video ? 'video/webm' : 'audio/ogg')
-        assert.equal(Buffer.from(await clip.arrayBuffer()).toString('hex'), video ? '1a45dfa3' : '4f676753')
+        assert.equal(
+          Buffer.from(await clip.arrayBuffer()).toString('hex'),
+          video ? '1a45dfa3' : '4f676753'
+        )
       }
       return
     }
@@ -54,6 +58,8 @@ it('serves the preview host before the app and lets Vite reconnect after a resta
     lines.close()
     child.kill()
     await exited
-    if (privateCache) assert.isFalse(existsSync(privateCache))
+    if (privateCache) {
+      assert.isFalse(existsSync(privateCache))
+    }
   }
 })
