@@ -267,6 +267,11 @@ export const makeLinks = ({
         deferred = true;
         continue;
       }
+      const forgotten = yield* Effect.result(evidence.ignored(digest.success));
+      if (Result.isFailure(forgotten)) {
+        deferred = true;
+        continue;
+      }
       found.push({ path, stamp, digest: digest.success });
     }
     if (found.length === 0 && copies.length === 0) return;

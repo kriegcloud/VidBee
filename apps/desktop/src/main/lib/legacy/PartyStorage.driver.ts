@@ -13,6 +13,7 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { releaseHandle, runtimeForHandle } from '@vidbee/db/legacy'
 import Database from 'better-sqlite3'
@@ -195,6 +196,7 @@ const connect = (
 
 const decodeEdits = S.decodeUnknownEffect(S.Array(MetadataEdit))
 const Digest = S.Struct({ sha: S.String })
+const decodeDigests = S.decodeUnknownEffect(S.Array(Digest))
 const ForgottenFiles = S.Struct({ taskId: S.String, files: S.Int })
 const PendingGap = S.Struct({
   taskId: S.String,
@@ -323,11 +325,18 @@ export const withPartyChangeStore = <A>(
     (connection) => Effect.sync(() => close(connection))
   )
 
+const gone = S.is(S.Struct({ code: S.Literals(['ENOENT', 'ENOTDIR']) }))
+/** The path without symbolic links, or the path itself when the file is gone. */
+const canonical = (path: string) =>
+  Effect.tryPromise({ try: () => realpath(path), catch: (cause) => cause }).pipe(
+    Effect.catch((cause) => (gone(cause) ? Effect.succeed(path) : storageFailure(cause)))
+  )
+
 // The metadata editor owns this file and can write to it at any time. A missing file or table holds no
 // receipts. Any other problem fails, so that no caller mistakes an edited file for a different one.
 const editReceipts = (userData: string): EditReceipts => {
   const path = join(userData, 'party-originals.sqlite')
-  const read = (condition: string, value: string | number) =>
+  const query = (sql: string, ...values: (string | number)[]) =>
     operation((): unknown => {
       if (!existsSync(path)) {
         return []
@@ -337,17 +346,33 @@ const editReceipts = (userData: string): EditReceipts => {
         return handle
           .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='edits'")
           .get()
-          ? handle
-              .prepare(`SELECT rowid id,path,"before","after" FROM edits WHERE ${condition}`)
-              .all(value)
+          ? handle.prepare(sql).all(...values)
           : []
       } finally {
         handle.close()
       }
-    }).pipe(Effect.flatMap(decodeEdits), Effect.catch(storageFailure))
+    })
+  const read = (condition: string, ...values: (string | number)[]) =>
+    query(`SELECT rowid id,path,"before","after" FROM edits WHERE ${condition}`, ...values).pipe(
+      Effect.flatMap(decodeEdits),
+      Effect.catch(storageFailure)
+    )
   return {
-    at: (file) => read('path=?', file),
-    page: (after) => read('rowid>? ORDER BY rowid LIMIT 256', after)
+    // The editor resolves the party folder before it saves a path. The library keeps the path as it was reported.
+    at: (file) =>
+      canonical(file).pipe(Effect.flatMap((resolved) => read('path IN (?,?)', file, resolved))),
+    page: (after) => read('rowid>? ORDER BY rowid LIMIT 256', after),
+    // UNION drops versions that were seen before, so a restored original ends the walk.
+    ancestors: (digest) =>
+      query(
+        `WITH RECURSIVE former(sha) AS (SELECT "before" FROM edits WHERE "after"=?
+          UNION SELECT e."before" FROM former f JOIN edits e ON e."after"=f.sha) SELECT sha FROM former`,
+        digest
+      ).pipe(
+        Effect.flatMap(decodeDigests),
+        Effect.map((rows) => rows.map(({ sha }) => sha)),
+        Effect.catch(storageFailure)
+      )
   }
 }
 
