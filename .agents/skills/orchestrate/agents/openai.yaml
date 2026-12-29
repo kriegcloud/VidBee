@@ -1,0 +1,4 @@
+interface:
+  display_name: "Orchestrate"
+  short_description: "Coordinate VidBee's sessions, pull requests and merges"
+  default_prompt: "Use $orchestrate to take over the orchestrator role for VidBee, then route open work and merge what is ready."

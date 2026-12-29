@@ -63,7 +63,7 @@ export async function orchestrationJourney(u, observer, owned, {
     await u.select(selector('media'), 'image')
     await click('preview')
     await u.first(selector('review'))
-    await u.expectText(selector('start'), fill(locale.partyDownloads.start, { total }))
+    await u.expectText(selector('start'), fill(locale.partyDownloads.start_other, { count: total }))
     await u.screenshot('orchestration-preview')
     const preview = await observer.read()
     observer.check(preview)

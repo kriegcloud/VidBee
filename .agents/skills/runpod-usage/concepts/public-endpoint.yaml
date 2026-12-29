@@ -1,0 +1,71 @@
+id: public-endpoint
+name: Public Endpoint
+kind: catalog
+summary: >
+  A model API hosted by Runpod, for image, video, audio or text, that you call
+  with your API key and pay for per output, with nothing to deploy.
+product: public-endpoints
+is_a: null
+part_of: runpod-platform
+aliases: [public endpoints, pay-per-use model API]
+
+surfaces:
+  mcp: [list-public-endpoints, run-endpoint, runsync-endpoint, get-job-status]
+  console: Public Endpoints
+
+relations:
+  - { type: requires, target: api-key, cardinality: "1" }
+  - { type: billed_by, target: serverless-billing, cardinality: "1" }
+  - { type: constrained_by, target: api-rate-limit, cardinality: "1" }
+
+rules:
+  - id: public-endpoint.no-deploy
+    statement: >
+      There is nothing to create. List the available models, then call
+      `https://api.runpod.ai/v2/<model-slug>/run` or `/runsync` with your API
+      key. Requests use the same job API as your own endpoints.
+    status: documented
+    see: [job.run-vs-runsync]
+    evidence:
+      - { source: public-docs, url: "https://docs.runpod.io/public-endpoints/overview" }
+      - { source: public-docs, url: "https://docs.runpod.io/public-endpoints/requests" }
+      - { source: skill, path: plugins/runpod/skills/runpod-mcp/SKILL.md, note: Public endpoints section. }
+
+  - id: public-endpoint.pay-per-output
+    statement: >
+      Pricing is per output (per megapixel, per second of video, per million
+      tokens or per thousand characters), not per GPU time. Failed generations
+      are not charged.
+    status: documented
+    evidence:
+      - { source: public-docs, url: "https://docs.runpod.io/public-endpoints/overview", note: See the pricing section. }
+
+  - id: public-endpoint.spend-in-billing
+    statement: >
+      Public Endpoint spend appears in `GET /v2/billing/endpoints`.
+    status: documented
+    see: [serverless-billing.endpoints-route-is-public-endpoints]
+    evidence:
+      - { source: rest-v2-spec, ref: "EndpointBillingRecord; GET /v2/billing/endpoints", seen: "2026-09-28" }
+
+  - id: public-endpoint.structured-output
+    statement: >
+      On the OpenAI-compatible route
+      `https://api.runpod.ai/v2/<model-slug>/openai/v1/chat/completions`,
+      `response_format` set to `{"type": "json_object"}` returns a JSON object,
+      and `{"type": "json_schema"}` constrains the output to the schema's
+      `required`, `additionalProperties`, `enum`, string `minLength` and
+      `maxLength`, and array `minItems` and `maxItems`. Both modes hold on
+      GLM-5.3 (`b1dd8hy2hqo1nb`), `granite-4-0-h-small` and `qwen3-32b-awq`.
+    status: verified
+    evidence:
+      - { source: live-probe, ref: "POST /v2/b1dd8hy2hqo1nb/openai/v1/chat/completions, /v2/granite-4-0-h-small/openai/v1/chat/completions and /v2/qwen3-32b-awq/openai/v1/chat/completions with response_format json_object and json_schema; a schema that contradicts the prompt still produced schema-conforming output", seen: "2026-11-30" }
+      - { source: skill, path: plugins/runpod/skills/runpod/golden-paths/11-public-endpoints/README.md, note: Step 4 and gotchas 8 and 9. }
+
+  - id: public-endpoint.output-urls-expire
+    statement: >
+      Output URLs (`image_url`, `video_url` and `audio_url`) expire after 7
+      days. Download anything you need to keep.
+    status: documented
+    evidence:
+      - { source: public-docs, url: "https://docs.runpod.io/public-endpoints/requests" }

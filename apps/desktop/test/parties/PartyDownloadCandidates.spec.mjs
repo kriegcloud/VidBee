@@ -5,7 +5,7 @@ import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makeDownloadBatches } from '../../src/main/lib/parties/PartyDownloadBatches.js'
-import { candidates, currentCandidate } from '../../src/main/lib/parties/PartyDownloadCandidates.js'
+import { candidates, checkCandidate } from '../../src/main/lib/parties/PartyDownloadCandidates.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
 import {
   loadPartySourceIndex,
@@ -13,6 +13,8 @@ import {
 } from '../../src/main/lib/parties/PartySources.driver.js'
 import { beforeDiscovery } from './before-discovery.mjs'
 
+const currentCandidate = (app, row) =>
+  Effect.map(checkCandidate(app, row), ({ state }) => state === 'current')
 const scope = { partyIds: [], accountIds: [], listings: [], policy: 'all', media: 'all' }
 const profile = { site: 'x', account: 'rei', url: 'https://x.com/rei' }
 const fixture = Effect.fnUntraced(function* () {
@@ -31,7 +33,15 @@ const fixture = Effect.fnUntraced(function* () {
   yield* db.exec(`INSERT INTO account(id,site,handle,url) VALUES
     ('a','x','rei','https://x.com/rei'),('b','x','sol','https://x.com/sol')`)
   yield* db.exec("INSERT INTO claim VALUES('a','p'),('b','q')")
-  return { ...makePartyServices({ db, storage, files: {}, liveTask: () => false }), root }
+  // What is on disk: the stamp of each path.
+  const disk = {}
+  const files = {
+    probe: (path) =>
+      Effect.sync(() =>
+        disk[path] === undefined ? { state: 'missing' } : { state: 'present', stamp: disk[path] }
+      )
+  }
+  return { ...makePartyServices({ db, storage, files, liveTask: () => false }), root, disk }
 })
 
 it.effect(
@@ -74,7 +84,7 @@ it.effect(
     yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=9')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
     expect(
       yield* db.number("SELECT count(*) n FROM mapped_post WHERE id='m' AND media IS NULL")
     ).toBe(1)
@@ -121,7 +131,7 @@ it.effect(
     yield* db.exec('PRAGMA user_version=10')
     expect(yield* db.number(graph)).toBe(0)
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
     expect(yield* db.number(graph)).toBe(1)
     yield* db.validate()
   })
@@ -162,7 +172,7 @@ it.effect(
     yield* db.exec('PRAGMA user_version=13')
     expect(yield* db.number(graph)).toBe(0)
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(23)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
     expect(yield* db.number(graph)).toBe(1)
     expect(yield* db.number("SELECT count(*) n FROM party_link WHERE task_id='task'")).toBe(1)
     yield* db.validate()
@@ -306,6 +316,7 @@ it.effect(
     }
     yield* db.exec("INSERT INTO promoted_member VALUES('a',1,12,'a'),('a',1,12,'b')")
     yield* db.advance()
+    app.disk.d = '1:2:3:123:4:5'
     const rows = yield* candidates(app, scope)
     expect(rows).toMatchObject([
       { kind: 'missing', partial: true, receipt: 'a', saved: 12, bytes: 246, media: 'image' },
@@ -355,6 +366,7 @@ it.effect(
       prepare: () =>
         Effect.succeed({
           state: 'eligible',
+          files: 1,
           target: { path: '/test', volume: 'fixture', free: 1_000_000 }
         }),
       admit: (_, item) =>

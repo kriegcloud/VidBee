@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Download,
   FolderInput,
   Plus,
   RefreshCw,
@@ -35,8 +36,10 @@ import type {
 } from '../../../shared/Parties.model'
 import { PartyFailure } from '../../../shared/Parties.model'
 import { DownloadDialog } from '../components/download/DownloadDialog'
+import { labelText } from '../components/download/ProfileMapBatchStatus'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { useProfileMapQueue } from '../lib/map-queue-client'
 import { partyClient } from '../runtime/PartyClient.entry'
 import { CreateParty } from './parties/CreateParty'
 import { PartyAccounts } from './parties/PartyAccounts'
@@ -111,10 +114,16 @@ function focusRevealedControl(event: FocusEvent<HTMLButtonElement>) {
   }
 }
 
-function PartyTools({ children }: { children: ReactNode }) {
+function PartyTools({
+  children,
+  initiallyOpen = false
+}: {
+  children: ReactNode
+  initiallyOpen?: boolean
+}) {
   const { t } = useTranslation()
   // A resize must keep a focused tool (or a dialog's return target) visible.
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(initiallyOpen)
   const toolsId = useId()
   return (
     <>
@@ -279,6 +288,24 @@ function Directory({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const [batchId] = useState(
+    useLocation({
+      select: ({ state }) =>
+        'downloadBatch' in state && typeof state.downloadBatch === 'string'
+          ? state.downloadBatch
+          : undefined
+    })
+  )
+  useEffect(() => {
+    if (batchId) {
+      void navigate({
+        to: '/parties',
+        search: link ? { link } : {},
+        state: (previous) => ({ ...previous, downloadBatch: undefined }),
+        replace: true
+      })
+    }
+  }, [batchId, navigate, link])
   const [typed, setTyped] = useState('')
   const search = usePartySearch(typed)
   const searchField = useRef<HTMLInputElement>(null)
@@ -331,8 +358,8 @@ function Directory({
             value={typed}
           />
         </label>
-        <PartyTools>
-          <PartyDownloads />
+        <PartyTools initiallyOpen={!!batchId}>
+          <PartyDownloads initialBatch={batchId} />
           <PartyHealth revision={index.revision} />
           <PartyFaces />
         </PartyTools>
@@ -1149,6 +1176,10 @@ function PartyDetail({
                 {t('parties.accountCount', { count: data.accounts })}
               </p>
               <PartyParts counts={data} onOpen={openFiles} />
+              <PartyActivity
+                downloads={index.error ? undefined : index.status?.downloads}
+                partyId={partyId}
+              />
               <PartyWebsiteLinks onMore={() => openAccounts()} websites={websites.data} />
             </div>
             <Button
@@ -1188,6 +1219,13 @@ function PartyDetail({
               <PartyDownloads
                 name={data.name}
                 onPlanClose={() => setPlan(undefined)}
+                onShared={(id) =>
+                  void navigate({
+                    to: '/parties',
+                    search: {},
+                    state: (previous) => ({ ...previous, downloadBatch: id })
+                  })
+                }
                 partyId={partyId}
                 plan={plan}
               />
@@ -1633,11 +1671,69 @@ function PartyDetail({
   )
 }
 
+function PartyActivity({
+  partyId,
+  downloads
+}: {
+  partyId: string
+  downloads: Status['downloads']
+}) {
+  const { t } = useTranslation()
+  const queue = useProfileMapQueue()
+  const check =
+    queue?.partyId === partyId &&
+    (queue.phase === 'loading' || queue.phase === 'mapping' || queue.phase === 'downloading')
+      ? queue
+      : null
+  const own = downloads?.partyId === partyId ? downloads : undefined
+  if (!(check || own?.active || own?.waiting)) {
+    return null
+  }
+  return (
+    <div
+      className="party-row font-medium text-sm tabular-nums"
+      data-testid="party-activity"
+      role="status"
+    >
+      {check && (
+        <span className="party-break">
+          <RefreshCw
+            aria-hidden="true"
+            className="mr-1 inline motion-safe:animate-spin"
+            size={14}
+          />
+          {t(`profileMapBatch.${check.stopping ? 'stopping' : check.phase}`, {
+            processed: check.processed,
+            total: check.total
+          })}
+          {check.current && (
+            <>
+              {' '}
+              · <bdi>{labelText(t, check.current)}</bdi>
+            </>
+          )}
+        </span>
+      )}
+      {own && own.active > 0 && (
+        <span>
+          <Download aria-hidden="true" className="mr-1 inline" size={14} />
+          {t('subscriptions.items.status.downloading')} · {own.active}
+        </span>
+      )}
+      {own && own.waiting > 0 && (
+        <span>
+          {t('partySocial.status.queued')} · {own.waiting}
+        </span>
+      )}
+    </div>
+  )
+}
+
 export function Parties() {
   const { partyId } = useParams({ strict: false })
   const search = useSearch({ strict: false })
   const link = partyProfileLinks(search.link).join('\n') || undefined
-  const index = usePartyStatus()
+  const index = usePartyStatus(partyId)
   const [maintenance, setMaintenance] = useState(false)
   const openMaintenance = () => setMaintenance(true)
   const handleStatus = (status: Status) => index.acceptStatus(status)

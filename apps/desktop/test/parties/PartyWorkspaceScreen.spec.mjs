@@ -50,7 +50,7 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
 }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, className }) => createElement('a', { className, href: '/parties' }, children),
-  useLocation: ({ select }) => select({ state: { key: 'entry' } }),
+  useLocation: ({ select }) => select({ state: { key: 'entry', ...fixture.history } }),
   useNavigate: () => fixture.navigate,
   useParams: () => ({ partyId: fixture.partyId }),
   useSearch: () => ({ link: fixture.link })
@@ -137,6 +137,7 @@ const workspace = (id, check) =>
           root.unmount()
           host.remove()
           fixture.navigate.mockReset()
+          fixture.history = undefined
           fixture.mapping = undefined
           fixture.checked = undefined
           vi.mocked(mapAllPartyAccounts).mockReset()
@@ -184,7 +185,7 @@ const workspace = (id, check) =>
         await i18n.init({ lng: 'en', resources: { en: { translation: en } } })
         const render = (element = createElement(Parties)) =>
           root.render(createElement(I18nextProvider, { i18n }, element))
-        await check({ client, render })
+        await check({ client, render, i18n })
       })
     })
   )
@@ -229,6 +230,41 @@ const removableFiles = (client, rows = photos) => {
   client['Parties.Forget'] = vi.fn(async ({ token }) => remove(token.slice('preview-'.length)))
   return remove
 }
+
+it.live(
+  'shows only this party’s live checks and downloads in the header and clears idle activity',
+  () =>
+    workspace('owner', async ({ client, render }) => {
+      let downloads = { partyId: 'owner', active: 2, waiting: 4 }
+      client['Parties.Status'] = vi.fn(async () => ({ revision: 1, pending: 0, downloads }))
+      fixture.mapping = {
+        ...accountCheck,
+        processed: 1,
+        current: { account: 'river', site: 'instagram', category: 'Stories', labelKey: null }
+      }
+      render()
+      const activity = () => find('.party-heading [data-testid="party-activity"]')
+      await wait(() => expect(activity()?.textContent).toContain('Checking accounts · 1 of 3'))
+      expect(activity().textContent).toContain('river')
+      expect(activity().textContent).toContain('Stories')
+      expect(activity().textContent).toContain('Downloading · 2')
+      expect(activity().textContent).toContain('Queued · 4')
+      expect(client['Parties.Status']).toHaveBeenCalledWith({ partyId: 'owner' })
+      expect(activity().querySelector('button')).toBeNull()
+      fixture.mapping = { ...accountCheck, partyId: 'other' }
+      render()
+      await wait(() => expect(activity()?.textContent).not.toContain('Checking accounts'))
+      expect(activity().textContent).toContain('Downloading · 2')
+      downloads = { ...downloads, partyId: 'other' }
+      await wait(() => expect(activity()).toBeNull(), { timeout: 3000 })
+      fixture.mapping = { ...accountCheck, phase: 'downloading' }
+      render()
+      await wait(() => expect(activity()?.textContent).toContain(en.profileMapBatch.downloading))
+      fixture.mapping = { ...accountCheck, phase: 'finished' }
+      render()
+      await wait(() => expect(activity()).toBeNull())
+    })
+)
 
 it.live('opens the current check from the directory and returns to its permanent trigger', () =>
   workspace(undefined, async ({ client, render }) => {
@@ -3072,7 +3108,7 @@ it.live('shows the first websites below the name and the others in the dialog', 
 )
 
 it.live('plans the download of a post that was never saved', () =>
-  workspace('unsaved', async ({ client, render }) => {
+  workspace('unsaved', async ({ client, render, i18n }) => {
     const url = 'https://www.instagram.com/publisher/'
     const post = {
       ...source,
@@ -3100,13 +3136,46 @@ it.live('plans the download of a post that was never saved', () =>
           standing
         }))
       )
-    client['Parties.DownloadBatches'] = async () => []
+    const batches = []
+    client['Parties.DownloadBatches'] = async () => [...batches]
     client['Parties.Health'] = async () => ({
       sources: [
         { partyId: 'unsaved', accountId: 'one', party: 'Northline', standing: 'live', ...source }
       ]
     })
-    client['Parties.PreviewDownloads'] = vi.fn(async () => new Promise(() => undefined))
+    client['Parties.PreviewDownloads'] = vi.fn(async () => ({
+      token: 'saved-gallery',
+      posts: 1,
+      eligible: 1,
+      files: { known: 2, unknown: 0 },
+      knownBytes: 200,
+      unknownSizes: 0,
+      excluded: 0,
+      duplicates: 0,
+      unavailable: 0,
+      destinations: [{ path: '/saved/gallery', free: 1024, downloads: 1 }],
+      galleries: [],
+      conflicts: [],
+      repairs: { downloads: 0 }
+    }))
+    client['Parties.StartDownloads'] = vi.fn(async () => {
+      const batch = {
+        id: 'saved-batch',
+        createdAt: 1000,
+        phase: 'complete',
+        shared: false,
+        scope: client['Parties.PreviewDownloads'].mock.lastCall[0],
+        completed: 1,
+        total: 1,
+        active: 0,
+        pending: 0,
+        failed: 0,
+        skipped: 0,
+        files: { present: 1, expected: 2, incomplete: 1, missing: 1 }
+      }
+      batches.push(batch)
+      return batch
+    })
     render()
     await wait(() => expect(button(p.mapped)).toBeTruthy())
     button(p.mapped).click()
@@ -3124,6 +3193,85 @@ it.live('plans the download of a post that was never saved', () =>
         media: 'all'
       })
     )
+    await wait(() => expect(button('Start 1 download')).toBeTruthy())
+    expect(find('[data-testid="downloads-counts"]').textContent).toBe(
+      '1 post · 1 download · 2 expected files'
+    )
+    expect(find('[data-testid="downloads-destinations"]').textContent).toContain('/saved/gallery')
+    expect(client['Parties.StartDownloads']).not.toHaveBeenCalled()
+    i18n.addResourceBundle('de', 'translation', de)
+    await i18n.changeLanguage('de')
+    await wait(() => expect(button('1 Download starten')).toBeTruthy())
+    expect(find('[data-testid="downloads-counts"]').textContent).toBe(
+      '1 Beitrag · 1 Download · 2 erwartete Dateien'
+    )
+    button('1 Download starten').click()
+    await wait(() =>
+      expect(find('[data-testid="downloads-verification"]')?.textContent).toBe(
+        '1 von 2 Dateien vorhanden'
+      )
+    )
+    expect(client['Parties.StartDownloads']).toHaveBeenCalledExactlyOnceWith({
+      token: 'saved-gallery'
+    })
+    expect(client['Parties.PreviewDownloads']).toHaveBeenCalledTimes(1)
+    expect(mapPartyAccount).not.toHaveBeenCalled()
+    expect(mapAllPartyAccounts).not.toHaveBeenCalled()
+  })
+)
+
+it.live('takes a shared download from the party to its directory batch exactly once', () =>
+  workspace('alice', async ({ client, render }) => {
+    const shared = {
+      id: 'shared-2',
+      createdAt: 1000,
+      phase: 'paused',
+      scope: {
+        partyIds: ['alice', 'bob'],
+        accountIds: [],
+        listings: [],
+        policy: 'new',
+        media: 'all'
+      },
+      total: 2,
+      active: 0,
+      pending: 2,
+      completed: 0,
+      failed: 0,
+      skipped: 0
+    }
+    client['Parties.DownloadBatches'] = vi.fn(async () => [shared])
+    client['Parties.Health'] = async () => ({
+      sources: ['alice', 'bob'].map((id) => ({
+        partyId: id,
+        party: id,
+        accountId: id,
+        standing: 'live',
+        ...source
+      }))
+    })
+    render()
+    await wait(() => expect(find('[data-testid="downloads-open"]')).toBeTruthy())
+    find('[data-testid="downloads-open"]').click()
+    await wait(() => expect(button(en.partyDownloads.viewShared)).toBeTruthy())
+    expect(find('[data-testid="downloads-resume"]')).toBeFalsy()
+    button(en.partyDownloads.viewShared).click()
+    await wait(() => expect(fixture.navigate).toHaveBeenCalled())
+    const navigation = fixture.navigate.mock.lastCall[0]
+    expect(navigation.to).toBe('/parties')
+    fixture.history = navigation.state({})
+    expect(fixture.history.downloadBatch).toBe(shared.id)
+    fixture.partyId = undefined
+    render()
+    await wait(() =>
+      expect(client['Parties.DownloadBatches']).toHaveBeenCalledWith({ id: shared.id })
+    )
+    await wait(() => expect(find('[data-testid="downloads-resume"]')).toBeTruthy())
+    expect(find('[data-testid="downloads-batch"]').textContent).toContain('alice, bob')
+    expect(find('.party-tools-toggle').getAttribute('aria-expanded')).toBe('true')
+    const consumed = fixture.navigate.mock.lastCall[0]
+    expect(consumed.replace).toBe(true)
+    expect(consumed.state(fixture.history).downloadBatch).toBeUndefined()
   })
 )
 
