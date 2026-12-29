@@ -14,7 +14,7 @@ subscriptions read-only and refuses to create them
 | Threads | media | `threads_web.py`, Settings cookies |
 | Snapchat | stories (current story + saved highlights), spotlight | `snapchat_web.py`, no login |
 | Reddit | posts for a community (`r/name`), submitted for a user (`user/name`) | `social_media.py` |
-| PimpBunny | videos | `pimpbunny.driver.ts`, temporary Chrome or Chromium session |
+| PimpBunny | videos | `pimpbunny.driver.ts`, dedicated Chrome or Chromium profile |
 
 The catalog lives in `PROFILE_SUBSCRIPTION_CATEGORIES`
 (`packages/subscriptions-core/src/types.ts`). The resolver, the form dialog,
@@ -22,6 +22,10 @@ input validation and the desktop fetcher all read it. A Reddit community and a
 Reddit user offer different listings, so those readers narrow the catalog for
 one feed with `profileCatalogFor` (`profile-source.ts`). A community and a user
 with the same name are separate subscriptions.
+
+On Reddit, choose **Posts** in a community or **Submitted posts** on a user
+profile to subscribe. Hot, Top, Comments and Saved are manual views. Switch
+back to the newest posts to see **Subscribe**.
 
 ## How a check works
 
@@ -36,7 +40,9 @@ with the same name are separate subscriptions.
    - X, TikTok, Threads and Reddit refresh incrementally. Once a category has completed
      one full map, a check stops after 12 consecutive already-saved posts.
    - Instagram uses its inspector's own incremental cursor.
-   - PimpBunny reads every page of the creator on each check, up to 200.
+   - PimpBunny follows up to 200 creator pages and resumes interrupted numbered
+     listings. After a complete map, a refresh can stop after 12 consecutive
+     known videos.
 3. `decideProfileDownloads` (`profile-policy.ts`) merges the mapped items into
    `subscription_items` with ids `<category>:<platform id>`. It queues every
    id it has not seen before, once per URL.
