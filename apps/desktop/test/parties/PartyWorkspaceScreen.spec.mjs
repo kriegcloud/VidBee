@@ -15,6 +15,7 @@ import {
   mapPartyAccount
 } from '../../src/renderer/src/lib/map-queue-client.js'
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
+import { PartyConnections } from '../../src/renderer/src/pages/parties/PartyConnections.js'
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
 import { partyNetwork } from '../../src/renderer/src/pages/parties/PartyNetwork.js'
@@ -3946,6 +3947,96 @@ it.live('reviews a mixed paste offline, opens the evidence and applies only the 
   })
 )
 
+it.live('retains the Connections camera across refreshes and isolates cursors and filters', () =>
+  workspace('connection-pages', async ({ client, render }) => {
+    const created = vi.fn()
+    const kill = vi.fn()
+    const setGraph = vi.fn()
+    vi.stubGlobal('WebGL2RenderingContext', class {})
+    vi.doMock('sigma', () => ({
+      DEFAULT_STYLES: { nodes: {}, edges: {} },
+      Sigma: class {
+        constructor(graph) {
+          created(graph)
+        }
+        on() {}
+        kill = kill
+        setGraph = setGraph
+      }
+    }))
+    vi.doMock('sigma/rendering', () => ({ extremityArrow: () => ({ name: 'arrow' }) }))
+    try {
+      const item = {
+        id: 'fact/one',
+        kind: 'fact',
+        direction: 'out',
+        relation: 'name',
+        label: '',
+        value: 'Northline',
+        acquired: null,
+        observed: null,
+        choice: 'ready'
+      }
+      const draw = (revision) =>
+        render(
+          createElement(PartyConnections, {
+            partyId: 'connection-pages',
+            generation: 1,
+            name: 'Northline',
+            revision,
+            busy: false
+          })
+        )
+      const refresh = Promise.withResolvers()
+      const filtered = Promise.withResolvers()
+      const read = vi
+        .fn()
+        .mockResolvedValueOnce({ ...page([item]), next: 'page-two' })
+        .mockResolvedValueOnce({ ...page([{ ...item }]), next: 'page-three' })
+        .mockReturnValueOnce(refresh.promise)
+        .mockReturnValueOnce(filtered.promise)
+      client['Parties.Connections'] = read
+      draw(1)
+      await wait(() => expect(created).toHaveBeenCalledTimes(1))
+      const panel = find('.party-connections')
+      button(p.next, panel).click()
+      await wait(() => expect(button(p.previous, panel)?.disabled).toBe(false))
+      expect(read.mock.lastCall[0].cursor).toBe('page-two')
+      const entry = find('.party-connection-open')
+      entry.focus()
+      draw(2)
+      await wait(() => expect(read).toHaveBeenCalledTimes(3))
+      expect(read.mock.lastCall[0]).not.toHaveProperty('cursor')
+      expect(button(p.next, panel).disabled).toBe(true)
+      expect(document.activeElement).toBe(entry)
+      expect(setGraph).not.toHaveBeenCalled()
+      refresh.resolve(page([{ ...item, id: 'fact/two', value: 'Updated' }], 2))
+      await wait(() => expect(setGraph).toHaveBeenCalledTimes(1))
+      expect(setGraph.mock.lastCall[0].hasNode('fact/two')).toBe(true)
+      expect(created).toHaveBeenCalledTimes(1)
+      expect(kill).not.toHaveBeenCalled()
+      const kind = find('.party-connection-filter')
+      kind.value = 'media'
+      kind.dispatchEvent(new Event('change', { bubbles: true }))
+      await wait(() => expect(read).toHaveBeenCalledTimes(4))
+      expect(read.mock.lastCall[0]).toEqual({
+        partyId: 'connection-pages',
+        limit: 18,
+        kind: 'media'
+      })
+      expect(find('.party-connection-open')).toBeNull()
+      expect(find('.party-network')).toBeNull()
+      expect(kill).toHaveBeenCalledTimes(1)
+      filtered.resolve(page([], 2))
+      await wait(() => expect(panel.textContent).toContain(en.partyDiscovery.empty))
+    } finally {
+      vi.doUnmock('sigma')
+      vi.doUnmock('sigma/rendering')
+      vi.unstubAllGlobals()
+    }
+  })
+)
+
 it.live('keeps the same suggestion review available from the Connections list without WebGL', () =>
   workspace('network', async ({ client, render }) => {
     const d = en.partyDiscovery
@@ -3993,6 +4084,8 @@ it.live('keeps the same suggestion review available from the Connections list wi
       url,
       coverage: 'complete'
     }
+    let revision = 1
+    client['Parties.Status'] = async () => ({ revision, pending: 0 })
     client['Parties.Connections'] = vi.fn(async () => page([item]))
     client['Parties.ReviewAccounts'] = vi.fn(async () => page([profile]))
     client['Parties.ReviewHistory'] = async () => page([])
@@ -4020,8 +4113,22 @@ it.live('keeps the same suggestion review available from the Connections list wi
     const entry = find('.party-connection-open')
     expect(entry.textContent).toContain('rei')
     entry.focus()
-    expect(document.activeElement).toBe(entry)
     entry.click()
+    await wait(() => expect(button(d.reviewOne)?.disabled).toBe(false))
+    const refresh = Promise.withResolvers()
+    client['Parties.Connections'].mockReturnValueOnce(refresh.promise)
+    revision++
+    await wait(() => expect(find('.party-connection-list')?.getAttribute('aria-busy')).toBe('true'))
+    expect(find('.party-connection-open')).toBe(entry)
+    expect(find('.party-connections').textContent).toContain(d.graphFallback)
+    expect(document.activeElement).toBe(entry)
+    expect(button(d.reviewOne).disabled).toBe(true)
+    refresh.resolve(page([{ ...item }], revision))
+    await wait(() =>
+      expect(find('.party-connection-list')?.getAttribute('aria-busy')).toBe('false')
+    )
+    expect(find('.party-connection-open')).toBe(entry)
+    expect(document.activeElement).toBe(entry)
     await wait(() => expect(button(d.reviewOne)?.disabled).toBe(false))
     expect(client['Parties.ReviewAccounts']).toHaveBeenCalledWith({
       partyId: 'network',
