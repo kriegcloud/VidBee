@@ -79,6 +79,8 @@
       "apps/desktop/test/renderer-video-window.spec.ts",
       "apps/desktop/test/local-videos-driver.spec.ts",
       "apps/desktop/test/video-windows-driver.spec.ts",
+      "apps/desktop/src/renderer/src/lib/VideoPosition.model.ts",
+      "apps/desktop/test/video-position-model.spec.ts",
       "apps/desktop/src/shared/DownloadGroups.model.ts",
       "apps/desktop/src/shared/PartySourceUrls.model.ts",
       "apps/desktop/src/shared/DownloadFileDeletion.model.ts",

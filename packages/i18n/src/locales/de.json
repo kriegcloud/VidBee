@@ -3927,7 +3927,10 @@
       "silent": "VidBeep kann den Ton dieses Videos nicht abspielen ({{codec}}).",
       "missing": "VidBeep kann dieses Video nicht finden",
       "empty": "Diese Datei ist leer",
-      "denied": "Sie haben keine Berechtigung, diese Datei zu lesen"
+      "denied": "Sie haben keine Berechtigung, diese Datei zu lesen",
+      "repeat": "Wiederholen",
+      "continued": "Weiter bei {{time}}",
+      "startOver": "Von vorn beginnen"
     }
   }
 }

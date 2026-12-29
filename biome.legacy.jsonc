@@ -161,6 +161,8 @@
       "!**/test/renderer-video-window.spec.ts",
       "!**/test/local-videos-driver.spec.ts",
       "!**/test/video-windows-driver.spec.ts",
+      "!**/src/renderer/src/lib/VideoPosition.model.ts",
+      "!**/test/video-position-model.spec.ts",
       "!**/src/shared/DownloadGroups.model.ts",
       "!**/src/shared/PartySourceUrls.model.ts",
       "!**/src/shared/DownloadFileDeletion.model.ts",

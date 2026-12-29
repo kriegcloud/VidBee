@@ -593,6 +593,8 @@
     "test/video-window-model.spec.ts",
     "test/video-gallery-model.spec.ts",
     "test/video-windows.spec.ts",
+    "src/renderer/src/lib/VideoPosition.model.ts",
+    "test/video-position-model.spec.ts",
     "src/shared/DownloadGroups.model.ts",
     "src/shared/PartySourceUrls.model.ts",
     "src/shared/DownloadFileDeletion.model.ts",

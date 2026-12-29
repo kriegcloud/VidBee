@@ -4,7 +4,7 @@ title: Playing videos and browsing folders in VidBeep
 description: How should VidBeep open a video like any desktop player and show a folder as a gallery?
 status: active
 stage: shape
-next: Nothing open. Build and review the pull request.
+next: Show the design review with pictures from before and after.
 ---
 
 # Playing videos and browsing folders in VidBeep
@@ -23,11 +23,21 @@ and the installed launcher registered no video types.
 - [Opened videos and folders get their own window](decisions/2026-12-25-player-window.md).
 - [An opened folder shows the videos of its subfolders too](decisions/2026-12-25-folder-scope.md).
 - [Tiles show the whole picture and the length](decisions/2026-12-25-tile-look.md).
+- [A video repeats until its repeat switch is turned off](decisions/2026-12-28-end-of-video.md).
+- [A VidBeep started for a video quits with its last video window](decisions/2026-12-28-close-means-quit.md).
+- [Videos longer than five minutes continue where they stopped](decisions/2026-12-28-continue-long-videos.md).
+- [Starting a video pauses the main window and no other video window](decisions/2026-12-28-sound-of-the-main-window.md).
+- [VidBeep asks before every move to the trash](decisions/2026-12-28-trash-asks.md).
+- [VLC stays the player for a double-click](decisions/2026-12-28-default-player.md).
+- [The look of the video window is reviewed and shown before it changes](decisions/2026-12-28-design-review.md).
+- [No new feature until Benjamin has used the video window](decisions/2026-12-28-use-before-more.md).
+- [The follow-up is agreed, with its smaller details](decisions/2026-12-28-shared-understanding.md).
+- [The follow-up is installed while VidBeep is closed](decisions/2026-12-28-install-after-merge.md).
 
-Smaller choices follow the research. One video plays at a time, because eight at
+Smaller choices follow the research. One tile plays at a time, because eight at
 once drop frames. A video that cannot be shown is still a tile and can be opened
-with another player. Moving files to the trash always asks first and checks that
-the file is still the one that was listed. VLC stays the default player.
+with another player. A move to the trash checks that the file is still the one
+that was listed.
 
 Left for later: renaming a file from the gallery, dropping files into a video
 window, and a gallery of pictures.
@@ -46,3 +56,6 @@ window, and a gallery of pictures.
 
 - 2026-12-25 — Request captured. Playback and folder reading measured.
 - 2026-12-26 — Benjamin used the mockup and settled the four choices. Building started.
+- 2026-12-26 — Merged as [#115](https://github.com/kriegcloud/VidBee/pull/115) and installed on the workstation.
+- 2026-12-28 — Benjamin settled what comes next and confirmed the shared understanding.
+- 2026-12-28 — Repeat, quitting, continuing and the sound of the main window were built in [#118](https://github.com/kriegcloud/VidBee/pull/118).

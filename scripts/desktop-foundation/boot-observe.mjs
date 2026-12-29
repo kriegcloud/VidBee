@@ -31,7 +31,7 @@ export async function bootObservations(onlyMode, start) {
     }
     Window.getAllWindows=()=>windows.filter(window=>!window.destroyed)
     const log=Object.fromEntries(['info','warn','error','initialize'].map(k=>[k,record(`log:${k}`)]));log.scope=()=>log
-    const noop=()=>{},videos={opened:0}
+    const noop=()=>{},videos={opened:0,tasks:{queued:0,'retry-scheduled':0,running:0}}
     const overrides={
       $process:{argv:['fixture',...(start?.argv??(mode==='background'?['--background']:mode==='from-cli'?['--from-cli']:[]))],cwd:()=>start?.folder??'/synthetic/start',env:{},platform:mode==='windows-login'?'win32':mode==='macos'?'darwin':'linux',on:record('process:on')},
       $setTimeout:(fn,ms)=>{timers.push({fn,ms});return{unref(){}}},
@@ -67,6 +67,8 @@ export async function bootObservations(onlyMode, start) {
       './utils/auto-launch':{applyAutoLaunchSetting:record('login')},'./utils/dock':{applyDockVisibility:record('dock')},
       './lib/share-capture-window':{destroyShareCaptureWindow:record('capture:destroy'),isAppWindow:()=>true},
       './lib/quit-confirmation-host':{deferAppQuitIfNeeded:()=>{trace.push(['confirm',confirm]);return confirm}},
+      './lib/quit-confirmation':sourceLoader()('apps/desktop/src/main/lib/quit-confirmation.ts'),
+      './lib/queue-ref':{peekDesktopTaskQueueRef:()=>({stats:()=>({byStatus:videos.tasks})})},
       './lib/app-quit':quitHost,
       './lib/player-host':{stopPlayerHost:record('player:stop'),trimPlayerPreviews:noop},
       './lib/extension-cookies':{removeLiveCookieFiles:noop,removeOldTempFiles:noop},

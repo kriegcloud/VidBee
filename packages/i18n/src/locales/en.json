@@ -3927,7 +3927,10 @@
       "silent": "VidBeep can't play the sound of this video ({{codec}}).",
       "missing": "VidBeep can't find this video",
       "empty": "This file is empty",
-      "denied": "You do not have permission to read this file"
+      "denied": "You do not have permission to read this file",
+      "repeat": "Repeat",
+      "continued": "Continues at {{time}}",
+      "startOver": "Start over"
     }
   }
 }

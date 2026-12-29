@@ -56,11 +56,12 @@ import {
   PROGRESS_IPC_INTERVAL_MS
 } from './lib/ipc-coalescer'
 import {
+  type AfterVideos,
+  afterLastVideoWindow,
   type LaunchPathKind,
   type LaunchTargets,
   launchTargets,
-  launchWindows,
-  quitsWithLastVideoWindow
+  launchWindows
 } from './lib/LaunchTargets.model'
 import { recordDesktopEvent, startDesktopEventLog } from './lib/legacy/DesktopEventLog.entry'
 import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
@@ -77,7 +78,8 @@ import {
   installPrivilegedSchemeCollector,
   TRUSTWORTHY_CUSTOM_ORIGINS
 } from './lib/privileged-schemes'
-import { getDesktopTaskQueueRef } from './lib/queue-ref'
+import { getDesktopTaskQueueRef, peekDesktopTaskQueueRef } from './lib/queue-ref'
+import { countInProgressTasks } from './lib/quit-confirmation'
 import { deferAppQuitIfNeeded } from './lib/quit-confirmation-host'
 import { createRendererConsoleLogGate } from './lib/renderer-console-log'
 import { retryOptions } from './lib/retry-options'
@@ -206,8 +208,13 @@ let isRendererReady = false
 let isRendererUnresponsive = false
 let isMainWindowReadyToShow = false
 let shouldKeepMainWindowHiddenAtStartup = false
-/** Started without a window on purpose, and nobody has asked for one since. */
+/** Runs without a window on purpose, and nobody has asked for one since. */
 let runsInBackground = false
+let mainWindowWasShown = false
+/** The queue has read the work that an earlier run has left, or it could not start. */
+let isSavedWorkKnown = false
+/** The last video window closed before that. */
+let decidesOnceWorkIsKnown = false
 let rendererRecoveryPromise: Promise<void> | null = null
 
 /**
@@ -379,13 +386,42 @@ const isMainWindowShown = (): boolean =>
     mainWindow.isMinimized() ||
     !(shouldKeepMainWindowHiddenAtStartup || (isMainWindowReadyToShow && isRendererReady)))
 
-const quitsAfterVideos = (): boolean =>
-  quitsWithLastVideoWindow({
+/**
+ * Downloads and transcriptions share one queue. One that waits for its turn or for its next try is
+ * work as well, and so is a file that waits to be imported until the app has started.
+ */
+const isWorking = (): boolean => {
+  if (pendingMediaPaths.length > 0) {
+    return true
+  }
+  const queue = peekDesktopTaskQueueRef()
+  if (queue === null) {
+    return false
+  }
+  const { byStatus } = queue.stats()
+  return countInProgressTasks(byStatus) + byStatus.queued + byStatus['retry-scheduled'] > 0
+}
+
+const afterVideos = (): AfterVideos =>
+  afterLastVideoWindow({
     closeToTray: settingsManager.get('closeToTray'),
     inBackground: runsInBackground,
     mainShown: isMainWindowShown(),
-    platform: process.platform
+    mainWasShown: mainWindowWasShown,
+    platform: process.platform,
+    working: isWorking(),
+    workKnown: isSavedWorkKnown
   })
+
+const endVideos = (): void => {
+  const next = afterVideos()
+  decidesOnceWorkIsKnown = next === 'wait'
+  if (next === 'quit') {
+    app.quit()
+  } else if (next === 'background') {
+    runsInBackground = true
+  }
+}
 
 /** The look and the web preferences that the windows of the app share. */
 const appWindowOptions = (): BrowserWindowConstructorOptions => {
@@ -426,12 +462,8 @@ const videoWindows = startVideoWindows({
   changed: () => applyDockVisibility(settingsManager.get('hideDockIcon')),
   entryUrl: rendererEntryUrl,
   isQuitting: isAppQuitting,
-  keepsLast: () => quitsAfterVideos() && deferAppQuitIfNeeded(),
-  lastClosed: () => {
-    if (quitsAfterVideos()) {
-      app.quit()
-    }
-  },
+  keepsLast: () => afterVideos() === 'quit' && deferAppQuitIfNeeded(),
+  lastClosed: endVideos,
   // An opaque background would switch off the see-through material of macOS and Windows.
   options: () => ({
     ...appWindowOptions(),
@@ -818,6 +850,7 @@ export function createWindow(startHidden = false): void {
 
   mainWindow.on('show', () => {
     runsInBackground = false
+    mainWindowWasShown = true
     applyDockVisibility(settingsManager.get('hideDockIcon'))
   })
 
@@ -1435,6 +1468,10 @@ app.whenReady().then(async () => {
     void flushPendingMediaImports()
   } catch (err) {
     log.warn('Desktop task-queue / transcription failed to start:', err)
+  }
+  isSavedWorkKnown = true
+  if (decidesOnceWorkIsKnown && videoWindows.count() === 0) {
+    endVideos()
   }
 
   if (isAppQuitting()) {

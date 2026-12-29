@@ -3927,7 +3927,10 @@
       "silent": "VidBeep tidak dapat memutar suara video ini ({{codec}}).",
       "missing": "VidBeep tidak dapat menemukan video ini",
       "empty": "Berkas ini kosong",
-      "denied": "Anda tidak memiliki izin untuk membaca berkas ini"
+      "denied": "Anda tidak memiliki izin untuk membaca berkas ini",
+      "repeat": "Ulangi",
+      "continued": "Dilanjutkan dari {{time}}",
+      "startOver": "Mulai dari awal"
     }
   }
 }

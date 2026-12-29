@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@effect/
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { onTestFinished, vi } from "vitest";
+import { onVideoPlaying } from "../src/renderer/src/lib/video-playing.js";
 import type { VideoActions } from "../src/renderer/src/hooks/use-video-actions.js";
 import type { VideoLibrary } from "../src/renderer/src/hooks/use-video-library.js";
 import type { GalleryVideo } from "../src/renderer/src/lib/VideoGallery.model.js";
@@ -12,6 +13,7 @@ import type { VideoPlayerViewProps } from "../src/renderer/src/pages/videos/Vide
 // The first import sends the whole player through the Vite transform.
 const COLD_TRANSFORM_TIMEOUT_MS = 60_000;
 const STORED = "vidbee.videos.player";
+const PLACES = "vidbee.videos.positions";
 const UNSUPPORTED = "VidBeep can't play this video";
 const MISSING = "VidBeep can't find this video";
 const NETWORK_NO_SOURCE = 3;
@@ -224,11 +226,32 @@ const loadMetadata = (video: HTMLVideoElement, width: number, duration = 100) =>
       videoWidth: { configurable: true, value: width },
     });
     tellLength(video, duration);
+    // The listeners of the player are older. A browser lets React take a failed video away before the next listener
+    // runs, and the video is empty then.
+    video.addEventListener("error", () => {
+      Object.defineProperties(video, {
+        duration: { configurable: true, value: Number.NaN },
+        error: { configurable: true, value: null },
+      });
+    });
     video.dispatchEvent(new Event("loadedmetadata"));
   });
+/** Where a long video was left, as an earlier window has stored it. */
+const leaveAt = (name: string, seconds: number, duration: number): void =>
+  localStorage.setItem(PLACES, JSON.stringify({ [pathOf(name)]: { duration, seconds, updatedAt: 1 } }));
+const storedPlace = (name: string): number | undefined =>
+  JSON.parse(localStorage.getItem(PLACES) ?? "{}")[pathOf(name)]?.seconds;
+/** A note about the video, which has a button that closes it. */
+const noteOf = (host: HTMLElement) => host.querySelector<HTMLElement>('[role="status"][data-interactive]');
 /** The browser reads none of the sources. */
 const failFile = (video: HTMLVideoElement) =>
   act(async () => video.querySelector("source")?.dispatchEvent(new Event("error")));
+/** The browser opened the file, but cannot go on in it. */
+const breakFile = (video: HTMLVideoElement) =>
+  act(async () => {
+    Object.defineProperty(video, "error", { configurable: true, value: { code: 3, message: "damaged" } });
+    video.dispatchEvent(new Event("error"));
+  });
 const barVisible = (host: HTMLElement) =>
   buttonOf(host, "Folder").closest("[data-visible]")?.getAttribute("data-visible");
 // The player has menus of its own. This is the one of the bar.
@@ -366,7 +389,7 @@ describe("the player of the video window", () => {
     expect(played).toHaveLength(6);
     expect(started).toEqual([b, a, c]);
 
-    // The end of a video stays the end.
+    // The end of a video never starts the next one.
     await act(async () => videoOf(host).dispatchEvent(new Event("ended")));
     expect(played).toHaveLength(6);
   });
@@ -995,6 +1018,252 @@ describe("the bar of the player", () => {
   });
 });
 
+describe("a video that comes to its end", () => {
+  it("starts again until the button turns that off, also for the next video and in the next window", async () => {
+    const { host, update } = await mount();
+    const repeat = () => buttonOf(host, "Repeat");
+    expect(videoOf(host).loop).toBe(true);
+    expect(repeat().getAttribute("aria-pressed")).toBe("true");
+
+    await clickOn(repeat());
+    expect(repeat().getAttribute("aria-pressed")).toBe("false");
+    expect(videoOf(host).loop).toBe(false);
+    expect(videoOf(host).paused).toBe(false);
+    await update({ path: pathOf("c") });
+    expect(videoOf(host).loop).toBe(false);
+    await close();
+
+    const later = (await mount()).host;
+    expect(videoOf(later).loop).toBe(false);
+    await clickOn(buttonOf(later, "Repeat"));
+    expect(videoOf(later).loop).toBe(true);
+  });
+
+  it("remembers the last choice, whatever another window plays after it", async () => {
+    const { host, update } = await mount();
+    // The other window turned repeating off after this one was opened.
+    const elsewhere = { muted: false, rate: 1, repeat: false, volume: 1 };
+    localStorage.setItem(STORED, JSON.stringify(elsewhere));
+    await update({ path: pathOf("c") });
+    await loadMetadata(videoOf(host), 640);
+    expect(JSON.parse(localStorage.getItem(STORED) ?? "")).toEqual(elsewhere);
+    await act(async () => {
+      videoOf(host).playbackRate = 1.5;
+    });
+    expect(JSON.parse(localStorage.getItem(STORED) ?? "")).toEqual({ ...elsewhere, rate: 1.5 });
+  });
+
+  it("starts again with settings from before there was a button, and keeps them", async () => {
+    localStorage.setItem(STORED, JSON.stringify({ muted: true, rate: 1.5, volume: 0.4 }));
+    const video = videoOf((await mount()).host);
+    expect({ loop: video.loop, muted: video.muted, rate: video.playbackRate, volume: video.volume }).toEqual({
+      loop: true,
+      muted: true,
+      rate: 1.5,
+      volume: 0.4,
+    });
+  });
+});
+
+describe("a video that is longer than five minutes", () => {
+  it("goes on where it was left, says so and starts over on request", async () => {
+    leaveAt("b", 125, 600);
+    const { host } = await mount();
+    const video = videoOf(host);
+    expect(noteOf(host)).toBeNull();
+    await loadMetadata(video, 640, 600);
+    expect(video.currentTime).toBe(125);
+    expect(noteOf(host)?.textContent).toContain("Continues at 2:05");
+
+    await press("k");
+    expect(video.paused).toBe(true);
+    await clickOn(buttonOf(host, "Start over"));
+    expect(video.currentTime).toBe(0);
+    expect(video.paused).toBe(false);
+    expect(noteOf(host)).toBeNull();
+    await focusReturns(host);
+    // The next window starts at the beginning as well.
+    expect(storedPlace("b")).toBeUndefined();
+  });
+
+  it("starts at the beginning after it failed, so nobody gets stuck at a damaged part", async () => {
+    leaveAt("b", 125, 600);
+    const { host } = await mount();
+    const video = videoOf(host);
+    await loadMetadata(video, 640, 600);
+    expect(storedPlace("b")).toBe(125);
+    await breakFile(video);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(UNSUPPORTED);
+    expect(storedPlace("b")).toBeUndefined();
+    await close();
+
+    const later = videoOf((await mount()).host);
+    await loadMetadata(later, 640, 600);
+    expect(later.currentTime).toBe(0);
+  });
+
+  it("does not repeat the note for a file that took the place of a damaged one", async () => {
+    leaveAt("b", 125, 600);
+    const { host, update } = await mount();
+    await loadMetadata(videoOf(host), 640, 600);
+    expect(noteOf(host)).not.toBeNull();
+    await breakFile(videoOf(host));
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await update({ library: libraryOf([clip("b", { mtimeMs: 2, size: 2 })]) });
+    await loadMetadata(videoOf(host), 640, 600);
+    expect(videoOf(host).currentTime).toBe(0);
+    expect(noteOf(host)).toBeNull();
+  });
+
+  it("closes the note under a pointer that lies still, but not under one that moves", async () => {
+    vi.useFakeTimers({ toFake: ["clearInterval", "setInterval"] });
+    leaveAt("b", 125, 600);
+    const { host } = await mount();
+    await loadMetadata(videoOf(host), 640, 600);
+    const wait = () => act(async () => vi.advanceTimersByTime(8000));
+    // The note appeared under the pointer, which the browser reports without a move.
+    const note = noteOf(host);
+    await act(async () => note?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
+    await act(async () => note?.dispatchEvent(new PointerEvent("pointermove", { bubbles: true })));
+    await wait();
+    expect(noteOf(host)).not.toBeNull();
+    await wait();
+    expect(noteOf(host)).toBeNull();
+  });
+
+  it("closes the note by itself, but not while it has the focus", async () => {
+    vi.useFakeTimers({ toFake: ["clearInterval", "setInterval"] });
+    leaveAt("b", 125, 600);
+    const { host } = await mount();
+    await loadMetadata(videoOf(host), 640, 600);
+    const wait = () => act(async () => vi.advanceTimersByTime(8000));
+    await act(async () => buttonOf(host, "Start over").focus());
+    await wait();
+    expect(noteOf(host)).not.toBeNull();
+    surfaceOf(host).focus();
+    await wait();
+    expect(noteOf(host)).toBeNull();
+    expect(videoOf(host).currentTime).toBe(125);
+  });
+
+  it("says nothing about the last video when the next one starts", async () => {
+    leaveAt("b", 125, 600);
+    const { host, update } = await mount();
+    await loadMetadata(videoOf(host), 640, 600);
+    await update({ path: pathOf("c") });
+    await loadMetadata(videoOf(host), 640, 600);
+    expect(noteOf(host)).toBeNull();
+    expect(videoOf(host).currentTime).toBe(0);
+  });
+
+  it.each([
+    ["is shorter", 125, 300],
+    ["has another length than the one that was left", 125, 700],
+    ["was left at its end", 598, 600],
+  ])("starts at the beginning when it %s", async (_, seconds, duration) => {
+    leaveAt("b", seconds, duration === 300 ? 300 : 600);
+    const { host } = await mount();
+    await loadMetadata(videoOf(host), 640, duration);
+    expect(videoOf(host).currentTime).toBe(0);
+    expect(noteOf(host)).toBeNull();
+  });
+
+  it("stores its place once a second while it plays, and at once after a pause", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { host } = await mount();
+    const video = videoOf(host);
+    await loadMetadata(video, 640, 600);
+    // Playing changes the time without a seek.
+    eventsOnTheWay = true;
+    const playTo = (seconds: number, event = "timeupdate") => {
+      video.currentTime = seconds;
+      video.dispatchEvent(new Event(event));
+    };
+    playTo(60);
+    expect(storedPlace("b")).toBe(60);
+    playTo(60.25);
+    expect(storedPlace("b")).toBe(60);
+    vi.setSystemTime(Date.now() + 1000);
+    playTo(61);
+    expect(storedPlace("b")).toBe(61);
+    video.currentTime = 61.5;
+    await press("k");
+    expect(storedPlace("b")).toBe(61.5);
+    playTo(90, "seeked");
+    expect(storedPlace("b")).toBe(90);
+  });
+
+  it("leaves no trace of a short video", async () => {
+    const { host } = await mount();
+    const video = videoOf(host);
+    await loadMetadata(video, 640, 300);
+    video.currentTime = 100;
+    await press("k");
+    expect(localStorage.getItem(PLACES)).toBeNull();
+  });
+
+  it("goes on in a recording that does not say how long it is, once its length was found", async () => {
+    leaveAt("b", 125, 600);
+    const { host } = await mount();
+    const video = videoOf(host);
+    await loadMetadata(video, 640, Number.POSITIVE_INFINITY);
+    expect(video.currentTime).toBeGreaterThan(600);
+    expect(noteOf(host)).toBeNull();
+    await act(async () => tellLength(video, 600));
+    expect(video.currentTime).toBe(125);
+    expect(noteOf(host)?.textContent).toContain("Continues at 2:05");
+    // Looking for the end is not watching it.
+    expect(storedPlace("b")).toBe(125);
+  });
+});
+
+describe("the sound of the main window", () => {
+  it("hears of every start of a video, and of nothing else", async () => {
+    const heard = vi.fn();
+    onTestFinished(onVideoPlaying(heard));
+    const { host } = await mount();
+    await loadMetadata(videoOf(host), 640);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalled());
+    // Messages of the start that are still on their way.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    heard.mockClear();
+    // The video still plays while the button draws the player again.
+    await clickOn(buttonOf(host, "Repeat"));
+    surfaceOf(host).focus();
+    await press("k");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(heard).not.toHaveBeenCalled();
+    surfaceOf(host).focus();
+    await press("k");
+    await vi.waitFor(() => expect(heard).toHaveBeenCalled());
+  });
+
+  it("hears nothing of a file that VidBeep cannot play", async () => {
+    const heard = vi.fn();
+    onTestFinished(onVideoPlaying(heard));
+    const { host } = await mount();
+    await vi.waitFor(() => expect(videoOf(host).paused).toBe(false));
+    await failFile(videoOf(host));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("hears of a file without a picture once it is known to have only sound", async () => {
+    const heard = vi.fn();
+    onTestFinished(onVideoPlaying(heard));
+    const broken = await mount();
+    await loadMetadata(videoOf(broken.host), 0);
+    expect(videoOf(broken.host).paused).toBe(false);
+    await broken.update({ library: libraryOf([clip("b", { facts: known("b") })]) });
+    const sound = await mount();
+    await loadMetadata(videoOf(sound.host), 0);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(heard).not.toHaveBeenCalled();
+    await sound.update({ library: libraryOf([clip("b", { facts: { _tag: "Unreadable", path: pathOf("b") } })]) });
+    await vi.waitFor(() => expect(heard).toHaveBeenCalled());
+  });
+});
+
 describe("a video that VidBeep cannot play", () => {
   /** What stands in for the video. */
   const noticeOf = (host: HTMLElement): HTMLElement => {
@@ -1377,7 +1646,7 @@ describe("a video that VidBeep cannot play", () => {
     const { host } = await mount({ library: libraryOf([clip("b", { facts: known("b", codec) })]) });
     await loadMetadata(videoOf(host), 640);
     expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.querySelector('[role="status"][data-interactive]')).toBeNull();
+    expect(noteOf(host)).toBeNull();
     expect(videoOf(host).paused).toBe(false);
   });
 
@@ -1388,7 +1657,7 @@ describe("a video that VidBeep cannot play", () => {
     await update({ library: silent });
     expect(videoOf(host)).toBe(video);
     expect(video.paused).toBe(false);
-    const note = () => host.querySelector<HTMLElement>('[role="status"][data-interactive]');
+    const note = () => noteOf(host);
     expect(note()?.textContent).toContain("VidBeep can't play the sound of this video (AC3).");
     await click(note() ?? host, "Dismiss");
     expect(note()).toBeNull();

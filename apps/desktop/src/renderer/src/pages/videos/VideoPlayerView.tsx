@@ -8,6 +8,7 @@ import {
   useMedia,
   usePlayer
 } from '@videojs/react'
+import * as Effect from 'effect/Effect'
 import * as O from 'effect/Option'
 import * as S from 'effect/Schema'
 import {
@@ -24,6 +25,7 @@ import {
   type LucideIcon,
   Music,
   Plus,
+  Repeat,
   Trash2,
   X
 } from 'lucide-react'
@@ -48,41 +50,54 @@ import {
 } from '../../components/ui/dropdown-menu'
 import type { VideoActions } from '../../hooks/use-video-actions'
 import type { VideoLibrary } from '../../hooks/use-video-library'
+import { formatClock } from '../../lib/format-clock'
 import { fileName, toLocalFileSrc } from '../../lib/LocalFiles.model'
 import { DEFAULT_PLAYBACK_RATE } from '../../lib/transcript-playback'
 import { cn } from '../../lib/utils'
 import type { GalleryVideo } from '../../lib/VideoGallery.model'
+import { videoPosition, withVideoPosition } from '../../lib/VideoPosition.model'
+import { announceVideoPlaying } from '../../lib/video-playing'
 
 /** How the last video was played. The next one, and the next window, start the same way. */
 const PlayerSettings = S.Struct({
   muted: S.Boolean,
   rate: S.Finite,
+  // Settings from before the repeat button have no answer.
+  repeat: S.Boolean.pipe(S.withDecodingDefaultKey(Effect.succeed(true))),
   volume: S.Finite.check(S.isBetween({ maximum: 1, minimum: 0 }))
 })
 type PlayerSettings = typeof PlayerSettings.Type
 
 const SETTINGS_KEY = 'vidbee.videos.player'
-const DEFAULT_SETTINGS: PlayerSettings = { muted: false, rate: DEFAULT_PLAYBACK_RATE, volume: 1 }
+/** Where the long videos were left. */
+const POSITIONS_KEY = 'vidbee.videos.positions'
+const DEFAULT_SETTINGS: PlayerSettings = {
+  muted: false,
+  rate: DEFAULT_PLAYBACK_RATE,
+  repeat: true,
+  volume: 1
+}
 const decodeSettings = S.decodeUnknownOption(S.fromJsonString(PlayerSettings))
+const isSameSettings = S.toEquivalence(PlayerSettings)
 
-const readSettings = (): PlayerSettings => {
+const readStored = (key: string): string | null => {
   try {
-    return O.getOrElse(
-      decodeSettings(globalThis.localStorage.getItem(SETTINGS_KEY)),
-      () => DEFAULT_SETTINGS
-    )
+    return globalThis.localStorage.getItem(key)
   } catch {
-    return DEFAULT_SETTINGS
+    return null
   }
 }
 
-const writeSettings = (settings: PlayerSettings): void => {
+const writeStored = (key: string, text: string): void => {
   try {
-    globalThis.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+    globalThis.localStorage.setItem(key, text)
   } catch {
     // Without storage the settings still hold until the window closes.
   }
 }
+
+const readSettings = (): PlayerSettings =>
+  O.getOrElse(decodeSettings(readStored(SETTINGS_KEY)), () => DEFAULT_SETTINGS)
 
 /** The sound that Electron can decode, next to plain PCM. Other sound stays silent without an error. */
 const SOUND_CODECS: readonly string[] = ['aac', 'flac', 'mp3', 'opus', 'vorbis']
@@ -202,9 +217,13 @@ const keepFocus = (surface: HTMLElement): (() => void) => {
   }
 }
 
-/** A recording made by a browser does not say how long it is. Its end tells, and the time line needs it. */
-const findLength = (media: HTMLVideoElement): void => {
+/**
+ * A recording made by a browser does not say how long it is. Its end tells, and the time line needs it.
+ * `whenKnown` runs when the length is known and the video is back where it was, or at once for another video.
+ */
+const findLength = (media: HTMLVideoElement, whenKnown: () => void): void => {
   if (media.duration !== Number.POSITIVE_INFINITY) {
+    whenKnown()
     return
   }
   const start = media.currentTime
@@ -216,11 +235,49 @@ const findLength = (media: HTMLVideoElement): void => {
         once: true
       })
       media.currentTime = start
+      whenKnown()
     }
   }
   player?.setAttribute(FINDING_LENGTH, '')
   media.addEventListener('durationchange', goBack)
   media.currentTime = PAST_THE_END
+}
+
+/** The place in a long video is stored this often while it plays, in milliseconds. */
+const STORE_PLACE_MS = 1000
+
+/**
+ * Go on where a long video was left, and store its place from now on. The result is that place, or null.
+ * A video that fails loses its place. It would go on right before a damaged part and fail there every time.
+ */
+const keepPlace = (media: HTMLVideoElement, path: string): number | null => {
+  const place = videoPosition({ duration: media.duration, path, stored: readStored(POSITIONS_KEY) })
+  if (place !== null) {
+    media.currentTime = place
+  }
+  let storedAt = 0
+  const store = ({ type }: Event): void => {
+    const now = Date.now()
+    if (type === 'timeupdate' && Math.abs(now - storedAt) < STORE_PLACE_MS) {
+      return
+    }
+    storedAt = now
+    const text = withVideoPosition({
+      duration: media.duration,
+      now,
+      path,
+      seconds: media.error ? 0 : media.currentTime,
+      stored: readStored(POSITIONS_KEY)
+    })
+    if (text !== null) {
+      writeStored(POSITIONS_KEY, text)
+    }
+  }
+  // The player listens for errors too, and takes the video away before other listeners run. Capture runs first.
+  for (const event of ['error', 'pause', 'seeked', 'timeupdate']) {
+    media.addEventListener(event, store, { capture: true })
+  }
+  return place
 }
 
 const noop = (): void => undefined
@@ -231,9 +288,16 @@ const startPlaying = (controls: { readonly play: () => void }): void => controls
 interface PlayerBridgeProps {
   /** Keep the controls on screen, as long as a menu of the bar is open. */
   readonly locked: boolean
+  /** A long video goes on where it was left, at this second. */
+  readonly onContinue: (seconds: number) => void
   readonly onControlsVisible: (visible: boolean) => void
   /** The file was opened, but Chromium found no picture in it. */
   readonly onNoPicture: () => void
+  readonly path: string
+  /** Start again at the end. */
+  readonly repeat: boolean
+  /** The file is known to have only sound. */
+  readonly soundOnly: boolean
   /** The element that holds the bar and the player. */
   readonly surface: HTMLElement | null
 }
@@ -241,8 +305,12 @@ interface PlayerBridgeProps {
 /** Connects the player to the element around it, which outlives the player when the next video starts. */
 const PlayerBridge = ({
   locked,
+  onContinue,
   onControlsVisible,
   onNoPicture,
+  path,
+  repeat,
+  soundOnly,
   surface
 }: PlayerBridgeProps): ReactNode => {
   const container = useContainer()
@@ -265,6 +333,33 @@ const PlayerBridge = ({
   useEffect(() => (locked ? requestControlsLock?.() : undefined), [locked, requestControlsLock])
 
   useEffect(() => {
+    if (media instanceof HTMLVideoElement) {
+      media.loop = repeat
+    }
+  }, [media, repeat])
+
+  // The player starts before it knows the file. One that VidBeep cannot open never plays, so it says nothing. One
+  // without a picture waits until it is known to be a sound file, because a notice replaces a broken video.
+  useEffect(() => {
+    if (!(media instanceof HTMLVideoElement)) {
+      return
+    }
+    const announce = (): void => {
+      const opened = media.readyState >= HTMLMediaElement.HAVE_METADATA
+      if (!media.paused && opened && (media.videoWidth > 0 || soundOnly)) {
+        announceVideoPlaying()
+      }
+    }
+    announce()
+    media.addEventListener('loadedmetadata', announce)
+    media.addEventListener('play', announce)
+    return () => {
+      media.removeEventListener('loadedmetadata', announce)
+      media.removeEventListener('play', announce)
+    }
+  }, [media, soundOnly])
+
+  useEffect(() => {
     if (!(media instanceof HTMLVideoElement)) {
       return
     }
@@ -272,7 +367,12 @@ const PlayerBridge = ({
       if (media.videoWidth === 0) {
         onNoPicture()
       }
-      findLength(media)
+      findLength(media, () => {
+        const place = keepPlace(media, path)
+        if (place !== null) {
+          onContinue(place)
+        }
+      })
     }
     if (media.readyState >= HTMLMediaElement.HAVE_METADATA) {
       inspect()
@@ -288,7 +388,7 @@ const PlayerBridge = ({
         media.load()
       }
     }
-  }, [media, onNoPicture])
+  }, [media, onContinue, onNoPicture, path])
 
   return (
     <>
@@ -320,6 +420,50 @@ const VideoNotice = ({ children, detail, title }: VideoNoticeProps): ReactNode =
     </div>
   </div>
 )
+
+/** How long a note stays that closes by itself, in milliseconds. */
+const NOTE_MS = 8000
+
+interface PlayerNoteProps {
+  readonly children: ReactNode
+  /** Close the note after a while, but not under a pointer that moves, or under the keyboard. */
+  readonly closesItself?: boolean
+  readonly onClose: () => void
+}
+
+/** Says something about the video that plays, below the bar. */
+const PlayerNote = ({ children, closesItself = false, onClose }: PlayerNoteProps): ReactNode => {
+  const { t } = useTranslation()
+  const note = useRef<HTMLDivElement>(null)
+  /** The note may appear under a pointer that lies still. Nobody uses it then. */
+  const pointed = useRef(false)
+  useEffect(() => {
+    if (!closesItself) {
+      return
+    }
+    const timer = window.setInterval(() => {
+      if (!(pointed.current || note.current?.contains(document.activeElement))) {
+        onClose()
+      }
+      pointed.current = false
+    }, NOTE_MS)
+    return () => window.clearInterval(timer)
+  }, [closesItself, onClose])
+  return (
+    <div
+      className="pointer-events-auto flex max-w-full items-center gap-2 rounded-md bg-black/80 py-1.5 ps-3 pe-1.5 text-sm text-white"
+      data-interactive
+      onPointerMove={() => {
+        pointed.current = true
+      }}
+      ref={note}
+      role="status"
+    >
+      {children}
+      <BarButton icon={X} label={t('downloadNotice.dismiss')} onClick={onClose} />
+    </div>
+  )
+}
 
 interface VideoStageProps {
   readonly locked: boolean
@@ -357,7 +501,10 @@ const VideoStage = ({
   const [start, setStart] = useState(settings)
   const [failed, setFailed] = useState(false)
   const [pictureless, setPictureless] = useState(false)
-  const [noteClosed, setNoteClosed] = useState(false)
+  const [silentClosed, setSilentClosed] = useState(false)
+  /** The second at which the video went on, as long as the note about it is open. */
+  const [continued, setContinued] = useState<number | null>(null)
+  const closeContinued = useCallback(() => setContinued(null), [])
   const facts = video?.facts?._tag === 'Known' ? video.facts : null
   const unplayable = failed || (pictureless && facts !== null)
   const blocked = missing || video?.size === 0 || video?.facts?._tag === 'Denied'
@@ -391,6 +538,7 @@ const VideoStage = ({
       // A failure reads the list again. Without the return, a file that still grows would be tried all the time.
       setFailed(false)
       setPictureless(false)
+      setContinued(null)
       setOpened(file)
       setReturned(false)
       setAttempt(attempt + 1)
@@ -406,6 +554,15 @@ const VideoStage = ({
   const soundOnly = pictureless && measured === 'Unreadable'
   const handleNoPicture = useCallback(() => setPictureless(true), [])
   const silentCodec = facts?.audioCodec && isSilent(facts.audioCodec) ? facts.audioCodec : null
+
+  const startOver = (): void => {
+    const media = surface?.querySelector('video')
+    if (media) {
+      media.currentTime = 0
+      media.play().catch(() => undefined)
+    }
+    closeContinued()
+  }
 
   const openDefault = (
     <Button disabled={!video} onClick={onOpenDefault} size="sm" variant="secondary">
@@ -440,8 +597,12 @@ const VideoStage = ({
         bridge={
           <PlayerBridge
             locked={locked}
+            onContinue={setContinued}
             onControlsVisible={onControlsVisible}
             onNoPicture={handleNoPicture}
+            path={path}
+            repeat={settings.repeat}
+            soundOnly={soundOnly}
             surface={surface}
           />
         }
@@ -471,21 +632,22 @@ const VideoStage = ({
           className="pointer-events-none absolute inset-x-0 top-1/4 mx-auto size-16 text-white/40"
         />
       ) : null}
-      {silentCodec && !noteClosed ? (
-        <div
-          className="absolute inset-x-0 top-25 z-10 mx-auto flex w-fit max-w-[calc(100%-1rem)] items-center gap-2 rounded-md bg-black/80 py-1.5 ps-3 pe-1.5 text-sm text-white"
-          data-interactive
-          role="status"
-        >
-          <span>{t('videos.player.silent', { codec: silentCodec.toUpperCase() })}</span>
-          {openDefault}
-          <BarButton
-            icon={X}
-            label={t('downloadNotice.dismiss')}
-            onClick={() => setNoteClosed(true)}
-          />
-        </div>
-      ) : null}
+      <div className="pointer-events-none absolute inset-x-0 top-25 z-10 flex flex-col items-center gap-2 px-2">
+        {continued === null ? null : (
+          <PlayerNote closesItself onClose={closeContinued}>
+            <span>{t('videos.player.continued', { time: formatClock(continued) })}</span>
+            <Button onClick={startOver} size="sm" variant="secondary">
+              {t('videos.player.startOver')}
+            </Button>
+          </PlayerNote>
+        )}
+        {silentCodec && !silentClosed ? (
+          <PlayerNote onClose={() => setSilentClosed(true)}>
+            <span>{t('videos.player.silent', { codec: silentCodec.toUpperCase() })}</span>
+            {openDefault}
+          </PlayerNote>
+        ) : null}
+      </div>
     </>
   )
 }
@@ -551,16 +713,22 @@ export const VideoPlayerView = ({
   const [menuOpen, setMenuOpen] = useState(false)
   const [controlsVisible, setControlsVisible] = useState(true)
   const [settings, setSettings] = useState(readSettings)
-  const handleRate = useCallback(
-    (rate: number) => setSettings((current) => ({ ...current, rate })),
-    []
-  )
+  const latest = useRef(settings)
+  /** Store only what changed. Another window may have stored another choice since this one was opened. */
+  const change = useCallback((part: Partial<PlayerSettings>) => {
+    const changed = { ...latest.current, ...part }
+    // The player reports the volume of every video that starts.
+    if (!isSameSettings(changed, latest.current)) {
+      latest.current = changed
+      setSettings(changed)
+      writeStored(SETTINGS_KEY, JSON.stringify({ ...readSettings(), ...part }))
+    }
+  }, [])
+  const handleRate = useCallback((rate: number) => change({ rate }), [change])
   const handleVolume = useCallback(
-    ({ muted, volume }: Pick<PlayerSettings, 'muted' | 'volume'>) =>
-      setSettings((current) => ({ ...current, muted, volume })),
-    []
+    ({ muted, volume }: Pick<PlayerSettings, 'muted' | 'volume'>) => change({ muted, volume }),
+    [change]
   )
-  useEffect(() => writeSettings(settings), [settings])
   useEffect(() => {
     surface?.focus()
     return surface ? keepFocus(surface) : undefined
@@ -785,6 +953,13 @@ export const VideoPlayerView = ({
           {name}
         </span>
         <span className="flex-1" />
+        <BarButton
+          aria-pressed={settings.repeat}
+          className="aria-pressed:bg-white/15 aria-pressed:text-white"
+          icon={Repeat}
+          label={t('videos.player.repeat')}
+          onClick={() => change({ repeat: !settings.repeat })}
+        />
         {video?.library?.transcript ? (
           <BarButton
             icon={FileText}
