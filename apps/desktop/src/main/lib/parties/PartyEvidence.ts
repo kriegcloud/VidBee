@@ -937,36 +937,40 @@ export const makeEvidenceWith = ({
         if ((yield* changed) !== before) yield* db.advance();
       })
     );
+  const linkedFiles = `SELECT s.occurrence_id,m.observed_id,c.account_id,m.listing,m.post,s.task_id,
+      -- A record without a queued download cannot be repeated, so prefer one that names it.
+      min(s.task_id GLOB '*:*')
+    FROM mapped_link k CROSS JOIN mapped_post m ON m.id=k.mapped_id
+    CROSS JOIN account a ON a.id=m.observed_id AND a.standing='live'
+    CROSS JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+    CROSS JOIN mapped_post n ON n.post=k.post
+    CROSS JOIN account origin ON origin.id=n.observed_id AND origin.site=k.site
+    CROSS JOIN observation s ON s.observed_id=n.observed_id AND s.listing=n.listing AND s.post=n.post
+    CROSS JOIN occurrence o ON o.id=s.occurrence_id AND o.current=1
+    LEFT JOIN mapped_member l ON l.mapped_id=n.id AND l.member=s.member
+    WHERE k.post IS NOT NULL AND s.state IN ('supported','attached') AND l.listed IS NOT 0
+      AND NOT EXISTS(SELECT 1 FROM observation x WHERE x.occurrence_id=o.id AND x.observed_id=m.observed_id
+        AND x.listing=m.listing AND x.post=m.post)
+    GROUP BY s.occurrence_id,m.id`;
   /**
    * Let the files of a publication also stand for the posts that name it as their source, such as a Reddit post that
    * links to RedGIFs. This follows only a link of a claimed account to a saved post. It never claims the author of the
    * linked publication. The copied record names the same download, so one repair restores the file for every post.
    */
-  const projectLinks = db.write(
-    Effect.gen(function* () {
-      yield* db.exec(
-        `INSERT OR IGNORE INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
-        SELECT lower(hex(randomblob(16))),occurrence_id,observed_id,account_id,listing,post,'',task_id,
-          'linked-media:library','supported'
-        FROM (SELECT s.occurrence_id,m.observed_id,c.account_id,m.listing,m.post,s.task_id,
-            -- A record without a queued download cannot be repeated, so prefer one that names it.
-            min(s.task_id GLOB '*:*')
-          FROM mapped_link k CROSS JOIN mapped_post m ON m.id=k.mapped_id
-          CROSS JOIN account a ON a.id=m.observed_id AND a.standing='live'
-          CROSS JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
-          CROSS JOIN mapped_post n ON n.post=k.post
-          CROSS JOIN account origin ON origin.id=n.observed_id AND origin.site=k.site
-          CROSS JOIN observation s ON s.observed_id=n.observed_id AND s.listing=n.listing AND s.post=n.post
-          CROSS JOIN occurrence o ON o.id=s.occurrence_id AND o.current=1
-          LEFT JOIN mapped_member l ON l.mapped_id=n.id AND l.member=s.member
-          WHERE k.post IS NOT NULL AND s.state IN ('supported','attached') AND l.listed IS NOT 0
-            AND NOT EXISTS(SELECT 1 FROM observation x WHERE x.occurrence_id=o.id AND x.observed_id=m.observed_id
-              AND x.listing=m.listing AND x.post=m.post)
-          GROUP BY s.occurrence_id,m.id)`
-      );
-      if ((yield* db.number("SELECT changes() n")) > 0) yield* db.advance();
-    })
-  );
+  const projectLinks = Effect.gen(function* () {
+    // Most scans find nothing new, and those must not write.
+    if ((yield* db.number(`SELECT EXISTS(${linkedFiles}) n`)) === 0) return;
+    yield* db.write(
+      Effect.gen(function* () {
+        yield* db.exec(
+          `INSERT OR IGNORE INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+          SELECT lower(hex(randomblob(16))),occurrence_id,observed_id,account_id,listing,post,'',task_id,
+            'linked-media:library','supported' FROM (${linkedFiles})`
+        );
+        if ((yield* db.number("SELECT changes() n")) > 0) yield* db.advance();
+      })
+    );
+  });
   // Raised with each saved or cleared mark. These marks do not advance the revision of the library.
   let probeChanges = 0;
   const probeState = Effect.fnUntraced(function* (file: Location, state: "unavailable" | "changed" | null) {

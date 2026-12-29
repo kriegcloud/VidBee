@@ -37,9 +37,10 @@ vi.mock('../../src/main/lib/legacy/DownloadReconciliation.entry.js', () => ({
 const all = { partyIds: [], accountIds: [], listings: [], policy: 'all', media: 'all' }
 const idle = { phase: 'idle', checked: 0, total: 0, updatedAt: 0, scope: {} }
 const clip = 'https://www.redgifs.com/watch/quietdemo'
-const submission = (id) => `https://www.reddit.com/r/demo/comments/${id}/title/`
+// The mapper saves this short address of a submission.
+const submission = (id) => `https://www.reddit.com/comments/${id}`
 const profiles = {
-  reddit: 'https://www.reddit.com/user/atlas/',
+  reddit: 'https://www.reddit.com/user/atlas',
   redgifs: 'https://www.redgifs.com/users/river'
 }
 
@@ -81,7 +82,7 @@ const fixture = Effect.fnUntraced(function* () {
   }
   setDesktopTaskQueueRef(queue)
   const f = { root, db, app, tasks }
-  f.map = (site, owner, items) => {
+  f.map = (site, owner, category, items) => {
     mkdirSync(join(root, 'social-profiles'), { recursive: true })
     writeFileSync(
       join(root, 'social-profiles', `${site}.json`),
@@ -91,7 +92,7 @@ const fixture = Effect.fnUntraced(function* () {
         owner,
         updatedAt: Date.now(),
         categories: {
-          posts: {
+          [category]: {
             state: 'complete',
             items: items.map((item) => ({ author: owner, images: 0, videos: 1, ...item }))
           }
@@ -102,7 +103,9 @@ const fixture = Effect.fnUntraced(function* () {
   f.reddit = (items) =>
     f.map(
       'reddit',
-      'atlas',
+      // The mapper names a user by its path, because a subreddit can share the name.
+      'user/atlas',
+      'submitted',
       items.map(([id, externalUrl, originalAuthor]) => ({
         id,
         url: submission(id),
@@ -110,7 +113,7 @@ const fixture = Effect.fnUntraced(function* () {
         originalAuthor
       }))
     )
-  f.redgifs = () => f.map('redgifs', 'river', [{ id: 'QuietDemo', url: clip }])
+  f.redgifs = () => f.map('redgifs', 'river', 'posts', [{ id: 'QuietDemo', url: clip }])
   /** The queue finished this address with one file. */
   f.done = (id, url) => {
     const filePath = join(root, `${id}.mp4`)
@@ -254,8 +257,11 @@ scenario('an account without a RedGIFs map downloads the original once', functio
   const queued = [...f.tasks.values()]
   expect(queued.map(({ input }) => input.url).sort()).toEqual([submission('plain'), clip].sort())
   const original = queued.find(({ input }) => input.url === clip)
-  // The post that asked for the original stays on record.
-  expect(original.input.options.sourceContext).toMatchObject({ site: 'reddit', post: 'one' })
+  // One of the posts that asked for the original stays on record. Their order is not fixed.
+  expect(original.input.options.sourceContext).toMatchObject({
+    site: 'reddit',
+    post: expect.stringMatching(/^(?:one|two)$/)
+  })
   // Its file then stands for both posts, although nobody mapped the RedGIFs account.
   f.done(original.id, clip)
   yield* f.scan()
@@ -287,7 +293,7 @@ scenario('waits for a download of the same post that uses its Reddit address', f
     id: 'running',
     kind: 'social-media',
     status: 'running',
-    input: { url: submission('one'), kind: 'social-media' }
+    input: { url: 'https://www.reddit.com/r/demo/comments/one/title/', kind: 'social-media' }
   })
   expect(yield* f.batches.preview(f.app, all, 1)).toMatchObject({ eligible: 0, duplicates: 1 })
 })
