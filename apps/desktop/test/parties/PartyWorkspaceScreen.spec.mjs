@@ -15,6 +15,7 @@ import {
   mapPartyAccount
 } from '../../src/renderer/src/lib/map-queue-client.js'
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
+import { PartyAccounts } from '../../src/renderer/src/pages/parties/PartyAccounts.js'
 import { PartyConnections } from '../../src/renderer/src/pages/parties/PartyConnections.js'
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
@@ -3024,6 +3025,75 @@ it.live('says that the accounts are saved when only the websites fail', () =>
     )
     expect(dialog.querySelector('[role="status"]').textContent).toBe(a.accountChanged)
     expect(dialog.querySelector('textarea').value).toBe('new.example.org')
+  })
+)
+
+it.live('keeps website actions out of the way until the first account rows settle', () =>
+  workspace('late-accounts', async ({ client, render }) => {
+    const partyId = 'late-accounts'
+    const pending = Promise.withResolvers()
+    const profiles = client['Parties.Profiles']
+    client['Parties.Profiles'] = (query) => (query.limit === 25 ? pending.promise : profiles(query))
+    client['Parties.Websites'].mockResolvedValue(
+      page([{ id: 'w', partyId, url: 'https://portfolio.example.org/', label: null }])
+    )
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() =>
+      expect(client['Parties.Websites']).toHaveBeenCalledWith({ partyId, limit: 100 })
+    )
+    const dialog = find('[role="dialog"]')
+    expect(dialog.textContent).toContain(en.partyAccounts.loading)
+    expect(button(en.partyAccounts.websiteRename, dialog)).toBeUndefined()
+    expect(button(en.partyAccounts.websiteRemove, dialog)).toBeUndefined()
+    pending.resolve(await profiles({ partyId }))
+    await wait(() => expect(button(en.partyAccounts.websiteRename, dialog)).toBeTruthy())
+    expect(accountRow()).toBeTruthy()
+    button(en.partyAccounts.websiteRename, dialog).click()
+    await wait(() =>
+      expect(dialog.querySelector('form input')?.placeholder).toBe('portfolio.example.org')
+    )
+  })
+)
+
+it.live('keeps an open website editor still and focused while the account list refreshes', () =>
+  workspace('refresh-accounts', async ({ client, render }) => {
+    const partyId = 'refresh-accounts'
+    const pending = Promise.withResolvers()
+    const profiles = await client['Parties.Profiles']({ partyId })
+    client['Parties.Websites'].mockResolvedValue(
+      page([{ id: 'w', partyId, url: 'https://portfolio.example.org/', label: null }], 2)
+    )
+    const show = (revision) =>
+      render(
+        createElement(PartyAccounts, {
+          partyId,
+          open: true,
+          revision,
+          onChanged: vi.fn(),
+          onOpenChange: vi.fn(),
+          onFolderChanged: vi.fn()
+        })
+      )
+    show(1)
+    await wait(() => expect(button(en.partyAccounts.websiteRename)).toBeTruthy())
+    button(en.partyAccounts.websiteRename).click()
+    const dialog = find('[role="dialog"]')
+    await wait(() => expect(dialog.querySelector('form input')).toBeTruthy())
+    const field = dialog.querySelector('form input')
+    field.focus()
+    input(field, 'Draft stays')
+    const list = accountRow().closest('ul')
+    client['Parties.Profiles'] = () => pending.promise
+    show(2)
+    await wait(() => expect(list.getAttribute('aria-busy')).toBe('true'))
+    expect(dialog.textContent).not.toContain(en.partyAccounts.loading)
+    expect(document.activeElement).toBe(field)
+    pending.resolve({ ...profiles, revision: 2 })
+    await wait(() => expect(list.getAttribute('aria-busy')).toBe('false'))
+    expect(field.value).toBe('Draft stays')
+    expect(document.activeElement).toBe(field)
   })
 )
 

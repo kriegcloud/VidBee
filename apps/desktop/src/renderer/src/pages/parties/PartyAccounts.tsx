@@ -251,6 +251,14 @@ function AccountDialog({
     const client = await partyClient()
     return { party: await client['Parties.Get']({ partyId }) }
   })
+  // A late account row can move Rename or Remove out from under the pointer.
+  // Wait only on opening. Later reads must keep website drafts and their focus.
+  const [showWebsites, setShowWebsites] = useState(false)
+  useEffect(() => {
+    if (!(linked.loading || membership.loading)) {
+      setShowWebsites(true)
+    }
+  }, [linked.loading, membership.loading])
   const urls = accountDraftUrls(paste)
   const validUrls = canPreviewAccountUrls(urls)
   const pasted = sortPastedAddresses(urls)
@@ -627,7 +635,8 @@ function AccountDialog({
               <Button disabled={busy} onClick={() => chooseSection('link')} size="sm">
                 {t('partyAccountActions.linkAccount')}
               </Button>
-              {readMessage(linked)}
+              {/* A background read must not insert a loading line above the controls. */}
+              {(!linked.data || linked.error) && readMessage(linked)}
               <PartyMapAccounts
                 disabled={
                   busy ||
@@ -639,11 +648,11 @@ function AccountDialog({
                 }
                 partyId={partyId}
               />
-              {linkedRows.length === 0 && !linked.loading && !linked.error && (
+              {linked.data && linkedRows.length === 0 && !linked.error && (
                 <p className="text-muted-foreground text-sm">{t('partyAccounts.noLinked')}</p>
               )}
               {linkedRows.length > 0 && (
-                <ul className="party-account-list" ref={list}>
+                <ul aria-busy={linked.loading} className="party-account-list" ref={list}>
                   {linkedRows.map((profile) => {
                     const id = profile.accountId
                     const gap = mapGaps.find(({ accountId }) => accountId === id)
@@ -736,17 +745,19 @@ function AccountDialog({
                 </div>
               )}
               {websites.error && readMessage(websites)}
-              <PartyWebsiteList
-                busy={busy}
-                change={(save, text) =>
-                  run(async () => {
-                    await save(await partyClient())
-                    setNotice(text)
-                    updateAfterCommit()
-                  })
-                }
-                websites={websites}
-              />
+              {showWebsites && (
+                <PartyWebsiteList
+                  busy={busy}
+                  change={(save, text) =>
+                    run(async () => {
+                      await save(await partyClient())
+                      setNotice(text)
+                      updateAfterCommit()
+                    })
+                  }
+                  websites={websites}
+                />
+              )}
             </>
           )}
 
