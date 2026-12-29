@@ -146,9 +146,9 @@ const control = async (input: MapQueueChange): Promise<void> => {
   try {
     await ready()
     const client = await partyClient()
-    const { autoDownload, queue } = await client['Parties.ControlMapQueue'](input)
+    const { autoDownload, queue, history } = await client['Parties.ControlMapQueue'](input)
     if (sent === changes) {
-      publish({ autoDownload, queue })
+      publish({ autoDownload, queue, history })
     }
   } catch (error) {
     const code = failureCode(error)
@@ -195,7 +195,8 @@ export const useStartNoticeUpdates = (): void => {
 export const profileMapQueue = {
   pause: (runId: string) => control({ action: 'pause', runId }),
   resume: (runId: string) => control({ action: 'resume', runId }),
-  retry: (runId: string) => control({ action: 'retry', runId }),
+  retry: (runId: string, stepIds?: readonly string[]) =>
+    control({ action: 'retry', runId, ...(stepIds ? { stepIds } : {}) }),
   cancel: (runId: string) => control({ action: 'cancel', runId })
 }
 
@@ -231,3 +232,13 @@ export const setMapAutoDownload = (enabled: boolean): Promise<void> => {
   }
   return control({ action: 'autoDownload', enabled })
 }
+
+const emptyHistory = [] as const
+
+export const useCheckHistory = () =>
+  useSyncExternalStore(subscribe, () => status?.history ?? emptyHistory)
+
+export const useHasProfileCheck = (partyId: string, accountId: string): boolean =>
+  useCheckHistory().some(
+    (attempt) => attempt.partyId === partyId && attempt.accountId === accountId
+  )

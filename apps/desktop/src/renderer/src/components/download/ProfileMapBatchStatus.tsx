@@ -9,7 +9,7 @@ import type {
 import type { SocialProfileState } from '@vidbee/downloader-core/ProfilePersistence.model'
 import { Button } from '@vidbee/ui/components/ui/button'
 import type { TFunction } from 'i18next'
-import { type Ref, useId } from 'react'
+import { type Ref, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MapLabel, MapQueueState } from '../../../../shared/PartyMapQueue.model'
 import {
@@ -22,7 +22,7 @@ import { partySite } from '../../lib/party-site'
 import { usePartyQuery } from '../../pages/parties/PartyQueries'
 import { partyClient } from '../../runtime/PartyClient.entry'
 
-const labelText = (t: TFunction, { account, site, category, labelKey }: MapLabel) =>
+export const labelText = (t: TFunction, { account, site, category, labelKey }: MapLabel) =>
   [account, site && partySite(site), labelKey ? t(labelKey) : category].filter(Boolean).join(' · ')
 
 type MapError = MapQueueState['errors'][number]
@@ -64,12 +64,16 @@ const messageReasons = [
   ]
 ] as const
 
-const errorText = (t: TFunction, { code, label, message, state }: MapError): string => {
+export const errorText = (t: TFunction, { code, label, message, state }: MapError): string => {
   switch (code) {
     case 'rateLimited':
-      return t('instagramProfile.rateLimitedHint')
+      return t(
+        label?.site === 'instagram'
+          ? 'instagramProfile.rateLimitedHint'
+          : 'profileMapBatch.reason_limited'
+      )
     case 'authRequired':
-      return t('instagramProfile.partialHint')
+      return t('profileMapBatch.reason_signIn')
     case 'unsupported':
       return t('profileMapBatch.unsupported')
     case 'invalid':
@@ -115,7 +119,7 @@ export function ProfileMapBatchStatus({
   progressRef?: Ref<HTMLFieldSetElement>
 }) {
   const statusId = useId()
-  const scopeId = useId()
+
   const { t } = useTranslation()
   const state = useProfileMapQueue()
   const busy = profileMapBusy(state)
@@ -131,13 +135,16 @@ export function ProfileMapBatchStatus({
   const ownerName =
     party.data?.name ??
     (named?.url && !named.current ? named.url.replace(/^https?:\/\/|\/$/g, '') : undefined)
-  if (!state || (!busy && owner !== scope && !state.errorCount)) {
+  if (busy && state && scope !== 'directory' && !scope.startsWith('party:') && owner !== scope) {
+    return (
+      <p className="text-muted-foreground text-sm" role="status">
+        {t('profileChecks.busy')}
+      </p>
+    )
+  }
+  if (!state || (scope !== 'directory' && (scope.startsWith('party:') || owner !== scope))) {
     return null
   }
-  // Only one run exists, so say whose it is before offering its controls here.
-  const otherCheck = scope !== 'directory' && owner !== '' && owner !== scope
-  const otherProfile = otherCheck && state.partyId === null
-  const separateProfile = otherProfile && scope.startsWith('party:')
   const singleOnlyFans =
     state.phase === 'mapping' &&
     !state.stopping &&
@@ -145,26 +152,26 @@ export function ProfileMapBatchStatus({
     state.partyId === null &&
     state.url &&
     onlyFansProfile(state.url)
-  const description = otherCheck ? scopeId : undefined
+
   const className = 'space-y-2 rounded-md border p-3 text-sm'
   const content = (
     <>
-      {otherCheck && (
-        <p className="font-medium" id={scopeId}>
-          {t(otherProfile ? 'profileMapBatch.otherProfile' : 'profileMapBatch.otherParty')}
-        </p>
-      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p id={progressRef ? statusId : undefined} role="status">
           {singleOnlyFans
             ? t('onlyFans.mapping')
-            : t(`profileMapBatch.${state.stopping ? 'stopping' : state.phase}`, {
-                processed: state.processed,
-                total: state.total,
-                errors: state.errorCount
-              })}
+            : t(
+                state.phase === 'finished' && state.errorCount
+                  ? 'profileChecks.summary'
+                  : `profileMapBatch.${state.stopping ? 'stopping' : state.phase}`,
+                {
+                  processed: state.processed,
+                  total: state.total,
+                  errors: state.errorCount
+                }
+              )}
           {ownerName && <bdi className="block break-words font-medium">{ownerName}</bdi>}
-          {state.current && !separateProfile && (
+          {state.current && (
             <span className="block break-all text-muted-foreground">
               {labelText(t, state.current)}
             </span>
@@ -172,17 +179,12 @@ export function ProfileMapBatchStatus({
         </p>
         <div className="flex flex-wrap gap-2">
           {state.phase === 'paused' && state.problem !== 'invalid' && (
-            <Button
-              aria-describedby={description}
-              onClick={() => void profileMapQueue.resume(state.runId)}
-              size="sm"
-            >
+            <Button onClick={() => void profileMapQueue.resume(state.runId)} size="sm">
               {t('profileMapBatch.resume')}
             </Button>
           )}
           {busy && state.phase !== 'paused' && state.phase !== 'downloading' && (
             <Button
-              aria-describedby={description}
               disabled={state.stopping}
               onClick={() => void profileMapQueue.pause(state.runId)}
               size="sm"
@@ -191,44 +193,15 @@ export function ProfileMapBatchStatus({
               {t('profileMapBatch.pause')}
             </Button>
           )}
-          {state.phase === 'finished' && state.errorCount > 0 && (
-            <Button
-              aria-describedby={description}
-              onClick={() => void profileMapQueue.retry(state.runId)}
-              size="sm"
-            >
-              {t('profileMapBatch.retry')}
-            </Button>
-          )}
-          {/* The errors of a run that ended, also of a cancelled one, stay until someone discards it. */}
-          {(busy || state.errorCount > 0) && (
-            <Button
-              aria-describedby={description}
-              disabled={state.stopping}
-              onClick={() => void profileMapQueue.cancel(state.runId)}
-              size="sm"
-              variant="outline"
-            >
-              {state.phase === 'paused' || !busy
-                ? t('profileMapBatch.discard')
-                : t('profileMapBatch.cancel')}
-            </Button>
-          )}
+          {(busy || state.errorCount > 0) && <StopCheck key={state.runId} state={state} />}
         </div>
       </div>
       {state.problem && <p role="alert">{t(`profileMapBatch.${state.problem}`)}</p>}
       {state.errorCount > 0 && (
-        <details>
-          <summary>{t('profileMapBatch.errors', { count: state.errorCount })}</summary>
-          <ul className="max-h-40 list-disc space-y-1 overflow-auto ps-5">
-            {state.errors.map((error) => (
-              <li className="break-words" key={error.id}>
-                {error.label && !separateProfile && `${labelText(t, error.label)} · `}
-                <ErrorText error={error} />
-              </li>
-            ))}
-          </ul>
-        </details>
+        <Failures
+          key={JSON.stringify([state.runId, state.phase, state.errors.map((e) => e.stepId)])}
+          state={state}
+        />
       )}
     </>
   )
@@ -237,7 +210,6 @@ export function ProfileMapBatchStatus({
   }
   return (
     <fieldset
-      aria-describedby={description}
       aria-labelledby={statusId}
       className={`min-w-0 scroll-my-1 ${className}`}
       ref={progressRef}
@@ -245,5 +217,124 @@ export function ProfileMapBatchStatus({
     >
       {content}
     </fieldset>
+  )
+}
+
+function StopCheck({ state }: { state: MapQueueState }) {
+  const { t } = useTranslation()
+  const [confirm, setConfirm] = useState(false)
+  const discard = state.phase === 'paused' || !profileMapBusy(state)
+  if (confirm && discard) {
+    return (
+      <div className="space-y-2">
+        <p>{t('profileChecks.discardWarning')}</p>
+        <Button onClick={() => setConfirm(false)} size="sm" variant="outline">
+          {t('profileChecks.back')}
+        </Button>
+        <Button
+          onClick={() => void profileMapQueue.cancel(state.runId)}
+          size="sm"
+          variant="destructive"
+        >
+          {t('profileChecks.confirmDiscard')}
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <Button
+      disabled={state.stopping}
+      onClick={() => (discard ? setConfirm(true) : void profileMapQueue.cancel(state.runId))}
+      size="sm"
+      variant="outline"
+    >
+      {t(discard ? 'profileMapBatch.discard' : 'profileMapBatch.cancel')}
+    </Button>
+  )
+}
+
+function Failures({ state }: { state: MapQueueState }) {
+  const { t } = useTranslation()
+  const [selected, setSelected] = useState<readonly string[]>([])
+  const [review, setReview] = useState<'all' | 'selected' | null>(null)
+  const [limit, setLimit] = useState(25)
+  const retryable =
+    state.phase === 'finished' && !state.problem && state.errors.some((error) => error.stepId)
+  const targets = state.errors.filter(
+    (error) => error.stepId && (review === 'all' || selected.includes(error.stepId))
+  )
+  const rows = review ? targets : state.errors
+  return (
+    <section className="space-y-2">
+      <h3 className="font-medium">
+        {t(review ? 'profileChecks.targets' : 'profileChecks.unresolved')} · {rows.length}
+      </h3>
+      <ul className="max-h-64 divide-y overflow-auto">
+        {rows.slice(0, limit).map((error) => {
+          const id = error.stepId
+          const name = error.label && labelText(t, error.label)
+          return (
+            <li className="flex items-start gap-2 break-words py-2" key={error.id}>
+              {retryable && id && !review && (
+                <input
+                  aria-label={name || t('profileChecks.select')}
+                  checked={selected.includes(id)}
+                  className="mt-1"
+                  onChange={(event) =>
+                    setSelected(
+                      event.target.checked
+                        ? [...selected, id]
+                        : selected.filter((key) => key !== id)
+                    )
+                  }
+                  type="checkbox"
+                />
+              )}
+              <div className="min-w-0">
+                {name && <strong>{name} · </strong>}
+                <ErrorText error={error} />
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {rows.length > limit && (
+        <Button onClick={() => setLimit(limit + 25)} size="sm" variant="outline">
+          {t('profileChecks.more')}
+        </Button>
+      )}
+      {retryable && (
+        <div className="flex flex-wrap gap-2">
+          {review ? (
+            <>
+              <Button onClick={() => setReview(null)} size="sm" variant="outline">
+                {t('profileChecks.back')}
+              </Button>
+              <Button
+                disabled={!targets.length}
+                onClick={() =>
+                  void profileMapQueue.retry(
+                    state.runId,
+                    targets.flatMap((row) => (row.stepId ? [row.stepId] : []))
+                  )
+                }
+                size="sm"
+              >
+                {t('profileChecks.confirm')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button disabled={!selected.length} onClick={() => setReview('selected')} size="sm">
+                {t('profileChecks.selected', { count: selected.length })}
+              </Button>
+              <Button onClick={() => setReview('all')} size="sm" variant="outline">
+                {t('profileChecks.retryAll')}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+    </section>
   )
 }

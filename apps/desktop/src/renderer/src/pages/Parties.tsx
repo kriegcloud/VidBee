@@ -52,7 +52,6 @@ import {
   PartyMaintenance,
   PartyUnavailable
 } from './parties/PartyMaintenance'
-import { PartyMapProgress } from './parties/PartyMapAccounts'
 import { PartyMapped } from './parties/PartyMapped'
 import { type PartyFiles, PartyParts, requestedFiles } from './parties/PartyParts'
 import { PartyPortrait } from './parties/PartyPortrait'
@@ -82,6 +81,7 @@ import {
 } from './parties/PartyUI'
 import { PartyViewer } from './parties/PartyViewer'
 import { PartyWebsiteLinks } from './parties/PartyWebsites'
+import { ChecksButton, ProfileChecks } from './parties/ProfileChecks'
 import { RenameParty } from './parties/RenameParty'
 import { usePartyPaste } from './parties/usePartyPaste'
 import './parties/parties.css'
@@ -307,12 +307,14 @@ function Directory({
             waiting={waiting}
           />
         </h1>
-        <Button onClick={create}>
-          <Plus aria-hidden="true" />
-          {t('parties.create')}
-        </Button>
+        <div className="party-row">
+          <ChecksButton />
+          <Button onClick={create}>
+            <Plus aria-hidden="true" />
+            {t('parties.create')}
+          </Button>
+        </div>
       </header>
-      <PartyMapProgress returnTo={searchField} scope="directory" />
       {link && (
         <p className="party-notice">
           {t('parties.chooseForLink', { url: link.replaceAll('\n', ', ') })}
@@ -1648,6 +1650,7 @@ export function Parties() {
   const handleStatus = (status: Status) => index.acceptStatus(status)
   return (
     <div className="party-page" ref={guardFocus}>
+      <ProfileChecks />
       {partyId && <DownloadDialog profilesOnly />}
       {partyId ? (
         <PartyDetail

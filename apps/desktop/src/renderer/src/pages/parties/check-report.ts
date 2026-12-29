@@ -1,0 +1,88 @@
+import type { CheckAttempt } from '../../../../shared/PartyMapQueue.model'
+
+import { parsePartyProfile } from '../../../../shared/PartySourceUrls.model'
+
+// Reports cross a privacy boundary. Render only recognized vocabulary and local aliases.
+// A provider's free text, an account address and an opaque step key can all contain secrets.
+const vocabulary =
+  /^(?:instagram|facebook|threads|x|vk|youtube|tiktok|snapchat|linkedin|vsco|pinterest|redgifs|onlyfans|fansly|posts|stories|highlights|tagged|reels|videos|photos|opened|purchased|gallery|messages|media|pins|shorts|streams|likes|profile|chat|feed|timeline|wall|albums|clips|saved|map|mapping|download|downloading|discovery|listing|inspect|account|queue|rateLimited|authRequired|unsupported|invalid|chatMissing|downloadFailed|previousFailure|failed|succeeded|discarded|incomplete|rate-limited|auth-required|not-found|network|binary-missing|unavailable|error|partial|cancelled|unscanned|idle|ready|empty|complete|ok|success|unknown|pending|none)$/i
+const term = (value: string | null) => (value && vocabulary.test(value) ? value : 'unknown')
+const reference = (id: string, fallback: number) =>
+  /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? id : String(fallback)
+
+const safeHandle = (account: string) => {
+  const match = /^@?([\p{L}\p{N}_.-]{1,64})$/u.exec(account)
+  return match ? `@${match[1]}` : null
+}
+
+export function checkReport(attempts: readonly CheckAttempt[], version: string, names: boolean) {
+  const accounts: string[] = []
+  const incidents: string[] = []
+  const lines = [
+    `VidBeep ${/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version) ? version : 'unknown'}`,
+    'Profile check · retained attempts (oldest first)',
+    'Private or unrecognized fields are omitted. Earlier attempts may have expired.'
+  ]
+  for (const [index, item] of attempts.entries()) {
+    const { label, incidentId } = item
+    const identity = JSON.stringify([item.partyId, item.accountId, label?.site, label?.account])
+    if (!accounts.includes(identity)) {
+      accounts.push(identity)
+    }
+    if (!incidents.includes(incidentId)) {
+      incidents.push(incidentId)
+    }
+    const alias = `Account ${accounts.indexOf(identity) + 1}`
+    const profile = label && !label.site ? parsePartyProfile(label.account) : null
+    const handle = names && label && safeHandle(profile?.account ?? label.account)
+    const date = new Date(item.at)
+    lines.push(
+      '',
+      `Incident ${reference(incidentId, incidents.indexOf(incidentId) + 1)} · Attempt ${reference(item.attemptId, index + 1)} · ${Number.isFinite(date.getTime()) ? date.toISOString() : 'unknown'}`,
+      `${handle || alias} · ${term(label?.site ?? profile?.site ?? null)} · ${term(label?.category ?? null)}`,
+      `${term(item.stage)} · ${term(item.outcome)} · code=${term(item.code)} · state=${term(item.state)}`,
+      `Saved work: ${term(item.saved)}`,
+      `Diagnostic: ${diagnostic(item)}`
+    )
+  }
+  return lines.join('\n')
+}
+
+function diagnostic(item: CheckAttempt) {
+  if (item.outcome === 'succeeded') {
+    return 'Step completed.'
+  }
+  if (item.outcome === 'discarded') {
+    return 'Recovery discarded.'
+  }
+  switch (item.code) {
+    case 'previousFailure':
+      return 'Earlier check did not retain a reason.'
+    case 'downloadFailed':
+      return 'Mapping finished but the download did not start.'
+    case 'unsupported':
+      return 'Unsupported profile.'
+    case 'rateLimited':
+      return 'Site limited requests.'
+    case 'authRequired':
+      return 'Sign-in required.'
+    default:
+      break
+  }
+  switch (item.state) {
+    case 'network':
+      return 'Could not reach the site.'
+    case 'auth-required':
+      return 'Sign-in required.'
+    case 'rate-limited':
+      return 'Site limited requests.'
+    case 'binary-missing':
+      return 'Required tool missing.'
+    case 'not-found':
+      return 'Account or category not found.'
+    case 'partial':
+      return 'Check stopped before completion.'
+    default:
+      return item.message ? 'Unrecognized detail omitted.' : 'No further detail recorded.'
+  }
+}
