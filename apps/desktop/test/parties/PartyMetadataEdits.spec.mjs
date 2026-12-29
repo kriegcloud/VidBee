@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, it } from '@effect/vitest'
@@ -22,8 +32,14 @@ const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const Text = S.Struct({ text: S.NullOr(S.String) })
 const live = (name, body) => it.live(name, body, 20_000)
 
-const fixture = Effect.fnUntraced(function* () {
-  const root = mkdtempSync(join(tmpdir(), 'vidbee-party-edits-'))
+/** With `linked`, the library knows its files through a symbolic link to the folder that the editor names. */
+const fixture = Effect.fnUntraced(function* ({ linked = false } = {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'vidbee-party-edits-')))
+  const folder = linked ? join(root, 'party') : root
+  if (linked) {
+    mkdirSync(join(root, 'volume'))
+    symlinkSync(join(root, 'volume'), folder)
+  }
   const storage = makePartyStorage(root)
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
@@ -58,7 +74,7 @@ const fixture = Effect.fnUntraced(function* () {
     subscription: () => null
   }
   const save = Effect.fnUntraced(function* (name, bytes = name) {
-    const path = join(root, name)
+    const path = join(folder, name)
     writeFileSync(path, bytes)
     tasks.push({
       id: `task-${name}`,
@@ -112,7 +128,7 @@ const fixture = Effect.fnUntraced(function* () {
     renameSync(`${path}.staged`, path)
   }
   const edit = (path, bytes) => {
-    receipts([{ path, before: readFileSync(path), after: bytes }])
+    receipts([{ path: realpathSync(path), before: readFileSync(path), after: bytes }])
     write(path, bytes)
   }
   const at = (path) => app.evidence.location(path)
@@ -157,13 +173,27 @@ const fixture = Effect.fnUntraced(function* () {
   })
   const shareWithGuest = (path) =>
     app.links.link({ partyIds: [guest], taskIds: [`task-${basename(path)}`], linked: true }, queue)
+  const forget = Effect.fnUntraced(function* (path) {
+    const { itemId } = yield* at(path)
+    const { version } = yield* app.library.tile(partyId, itemId)
+    const { token } = yield* app.library.previewForget(1, { partyId, itemId, version })
+    yield* app.recovery.forget(1, token)
+  })
+  /** Clear the only entry of the ignore list, as the owner does in the list of forgotten files. */
+  const clear = Effect.fnUntraced(function* () {
+    const { revision, rows, total } = yield* app.recovery.list(1, {})
+    expect(total).toBe(1)
+    yield* app.recovery.clear(1, { id: rows[0].id, revision })
+  })
   return {
     app,
     at,
+    clear,
     cover,
     db,
     decided,
     edit,
+    forget,
     guest,
     hashed,
     judge,
@@ -183,8 +213,8 @@ const all = { verdict: 'appears', cover: 1, guests: 1 }
 const none = { verdict: null, cover: 0 }
 
 /** One image with a judgment, a cover, a hand link and evidence of its post. */
-const decidedImage = Effect.fnUntraced(function* () {
-  const f = yield* fixture()
+const decidedImage = Effect.fnUntraced(function* (options) {
+  const f = yield* fixture(options)
   const path = yield* f.save('one.jpg')
   yield* f.scan()
   yield* f.shareWithGuest(path)
@@ -440,5 +470,230 @@ live('keeps the item when a link settles ahead of the scan', () =>
     yield* app.links.settle({ get: queue.get, thorough: false })
     expect(yield* at(path)).toMatchObject({ itemId: file.itemId, sha: sha('edited') })
     expect(yield* decided(path)).toEqual(all)
+  })
+)
+
+live('keeps the decisions when the library knows the edited file through a symbolic link', () =>
+  Effect.gen(function* () {
+    const f = yield* decidedImage({ linked: true })
+    const { at, decided, edit, file, path, scan } = f
+    expect(realpathSync(path)).not.toBe(path)
+    edit(path, 'first edit')
+    yield* scan()
+    expect(yield* at(path)).toMatchObject({
+      id: file.id,
+      itemId: file.itemId,
+      sha: sha('first edit')
+    })
+    expect(yield* decided(path)).toEqual(all)
+
+    // The viewer and a link can both meet the edited file ahead of the next scan.
+    edit(path, 'second edit')
+    const opened = yield* f.app.media.open({
+      partyId: f.partyId,
+      itemId: file.itemId,
+      version: file.version
+    })
+    expect(opened).toMatchObject({ id: file.itemId, path, verdict: 'appears' })
+    yield* f.db.exec('UPDATE party_link SET completed=NULL')
+    edit(path, 'third edit')
+    yield* f.app.links.settle({ get: f.queue.get, thorough: false })
+    expect(yield* at(path)).toMatchObject({ itemId: file.itemId, sha: sha('third edit') })
+    expect(yield* decided(path)).toEqual(all)
+  })
+)
+
+live('treats an edit without a receipt behind a symbolic link as a different picture', () =>
+  Effect.gen(function* () {
+    const { at, file, path, receipts, scan, write } = yield* decidedImage({ linked: true })
+    receipts([{ path: realpathSync(path), before: 'one.jpg', after: 'prepared' }])
+    write(path, 'repainted')
+    yield* scan()
+    expect((yield* at(path)).itemId).not.toBe(file.itemId)
+  })
+)
+
+live('keeps a forgotten file away after its metadata was edited until its entry is cleared', () =>
+  Effect.gen(function* () {
+    const { at, clear, db, edit, forget, path, scan } = yield* decidedImage()
+    yield* forget(path)
+    edit(path, 'first edit')
+    edit(path, 'second edit')
+    yield* scan()
+    yield* scan()
+    expect(yield* at(path)).toBeUndefined()
+    expect(yield* db.number('SELECT count(*) n FROM content')).toBe(0)
+    expect(yield* db.number('SELECT partial n FROM library')).toBe(0)
+    // Only the version that the owner chose is in the list, also for the count of the download.
+    expect(yield* db.rows(Text, 'SELECT sha text FROM ignored')).toEqual([{ text: sha('one.jpg') }])
+    expect(yield* db.rows(Text, 'SELECT DISTINCT sha text FROM forgotten_file')).toEqual([
+      { text: sha('one.jpg') }
+    ])
+
+    yield* clear()
+    yield* scan()
+    expect(yield* at(path)).toMatchObject({ available: 1, sha: sha('second edit') })
+    expect(yield* db.number('SELECT count(*) n FROM forgotten_file')).toBe(0)
+  })
+)
+
+live('recognizes a forgotten picture that is downloaded and tagged at another path', () =>
+  Effect.gen(function* () {
+    const f = yield* decidedImage()
+    yield* f.forget(f.path)
+    f.edit(f.path, 'edited')
+    const two = yield* f.save('two.jpg', 'edited')
+    yield* f.shareWithGuest(two)
+    yield* f.scan()
+    expect(yield* f.at(two)).toBeUndefined()
+    expect(yield* f.db.number('SELECT count(*) n FROM content')).toBe(0)
+    yield* f.clear()
+    yield* f.scan()
+    expect(yield* f.at(two)).toMatchObject({ available: 1, sha: sha('edited') })
+  })
+)
+
+live('keeps a forgotten edit away after the original was restored', () =>
+  Effect.gen(function* () {
+    const { app, at, clear, edit, forget, path, scan } = yield* decidedImage()
+    edit(path, 'edited')
+    yield* scan()
+    yield* forget(path)
+    // The way back is a receipt too, so the receipts now form a cycle.
+    edit(path, 'one.jpg')
+    yield* scan()
+    expect(yield* at(path)).toBeUndefined()
+    expect(yield* app.evidence.ignored(sha('one.jpg'))).toBe(1)
+    expect(yield* app.evidence.ignored(sha('edited'))).toBe(1)
+    yield* clear()
+    yield* scan()
+    expect(yield* at(path)).toMatchObject({ sha: sha('one.jpg') })
+  })
+)
+
+live('shows a file that no receipt leads to from the forgotten one', () =>
+  Effect.gen(function* () {
+    const { app, at, forget, path, receipts, scan, write } = yield* decidedImage()
+    yield* forget(path)
+    receipts([
+      { path, before: 'one.jpg', after: 'prepared' },
+      { path, before: 'other', after: 'repainted' },
+      // The forgotten version came out of this one. That does not forget the former picture.
+      { path, before: 'source', after: 'one.jpg' }
+    ])
+    expect(yield* app.evidence.ignored(sha('source'))).toBe(0)
+    write(path, 'repainted')
+    yield* scan()
+    expect(yield* at(path)).toMatchObject({ available: 1, sha: sha('repainted') })
+  })
+)
+
+live('hides a possibly forgotten file while the receipts cannot be read', () =>
+  Effect.gen(function* () {
+    const f = yield* decidedImage()
+    yield* f.forget(f.path)
+    f.edit(f.path, 'edited')
+    const file = join(f.root, 'party-originals.sqlite')
+    const saved = readFileSync(file)
+    writeFileSync(file, 'not a database, and long enough to be refused'.repeat(20))
+    const two = yield* f.save('two.jpg', 'another picture')
+    yield* f.shareWithGuest(two)
+    yield* f.scan()
+    expect(yield* f.at(f.path)).toBeUndefined()
+    expect(yield* f.at(two)).toBeUndefined()
+    expect(yield* f.db.number('SELECT partial n FROM library')).toBe(1)
+
+    writeFileSync(file, saved)
+    yield* f.scan()
+    expect(yield* f.at(f.path)).toBeUndefined()
+    expect(yield* f.at(two)).toMatchObject({ available: 1, sha: sha('another picture') })
+    expect(yield* f.db.number('SELECT partial n FROM library')).toBe(0)
+  })
+)
+
+live('keeps an edited copy that the owner did not forget with the former version', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const one = yield* f.save('one.jpg', 'same picture')
+    const two = yield* f.save('two.jpg', 'same picture')
+    yield* f.scan()
+    yield* f.judge(one)
+    f.edit(one, 'edited')
+    yield* f.scan()
+    const kept = yield* f.at(one)
+    yield* f.forget(two)
+    yield* f.scan()
+    expect(yield* f.at(one)).toEqual(kept)
+    expect(yield* f.at(two)).toBeUndefined()
+    for (const bytes of ['edited again', 'edited']) {
+      f.edit(one, bytes)
+      yield* f.scan()
+      expect(yield* f.at(one)).toMatchObject({ itemId: kept.itemId, available: 1, sha: sha(bytes) })
+      expect((yield* f.decided(one)).verdict).toBe('appears')
+    }
+  })
+)
+
+live('does not carry a record through a version that was forgotten', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const one = yield* f.save('one.jpg', 'source')
+    const two = yield* f.save('two.jpg', 'forgotten')
+    yield* f.scan()
+    yield* f.forget(two)
+    f.edit(one, 'forgotten')
+    f.edit(one, 'edited')
+    yield* f.scan()
+    expect(yield* f.at(one)).toMatchObject({ available: 0, sha: sha('source') })
+  })
+)
+
+live('refuses a collected file whose former version was forgotten', () =>
+  Effect.gen(function* () {
+    const f = yield* decidedImage()
+    yield* f.forget(f.path)
+    f.edit(f.path, 'edited')
+    const [{ accountId }] = yield* f.app.directory.resolve([profile.url])
+    const { collections } = f.app
+    yield* collections.enqueue({
+      partyId: f.partyId,
+      accountId,
+      requestId: 'collect',
+      listings: ['posts']
+    })
+    const job = yield* collections.start((yield* collections.next).id)
+    const collect = Effect.fnUntraced(function* (name, bytes) {
+      const path = join(f.root, name)
+      writeFileSync(path, bytes)
+      yield* collections.receive(job, {
+        type: 'member',
+        metadata: {
+          site: 'instagram',
+          page: `https://www.instagram.com/p/${name}/`,
+          post: name,
+          nativePost: null,
+          member: '1',
+          ordinal: 1,
+          expected: 1,
+          publishedAt: 1000,
+          author: { handle: 'northline', native: '1' },
+          caption: '',
+          commentCount: null,
+          hashtags: [],
+          coauthors: [],
+          fileTags: [],
+          postTags: [],
+          embedding: 'sidecar'
+        },
+        path,
+        stamp: yield* Effect.promise(() => namedStamp(path)),
+        sha256: sha(bytes),
+        bytes: bytes.length,
+        savedAt: 2000
+      })
+      return path
+    })
+    expect(yield* f.at(yield* collect('hidden.jpg', 'edited'))).toBeUndefined()
+    expect(yield* f.at(yield* collect('shown.jpg', 'unrelated'))).toMatchObject({ available: 1 })
   })
 )

@@ -382,20 +382,29 @@ export type Shortage = {
 };
 
 /**
- * Record source facts and task-bound reports separately. Publishing a digest can collapse exact copies while retaining every occurrence.
+ * Evidence that also recognizes a forgotten file after its metadata was edited.
  *
- * **Example** (Reconcile a previously indexed path)
+ * **Example** (Recognize the edits that a storage owner knows)
  *
  * ```ts
- * import { makeEvidence } from "./PartyEvidence.js"
+ * import { makeEvidenceWith } from "./PartyEvidence.js"
+ * import type { StorageOwner } from "./PartyRecovery.js"
  * import type { Store } from "./PartyStore.js"
- * export const current = (db: Store) => (path: string) => makeEvidence(db).location(path)
+ * export const evidence = (db: Store, storage: StorageOwner) =>
+ *   makeEvidenceWith({ db, ancestors: storage.edits?.ancestors })
  * ```
  *
  * @category services
  * @since 0.0.0
  */
-export const makeEvidence = (db: Store) => {
+export const makeEvidenceWith = ({
+  db,
+  ancestors,
+}: {
+  readonly db: Store;
+  /** Every version that verified metadata edits turned into this one. Without it a digest stands only for itself. */
+  readonly ancestors?: ((digest: string) => Effect.Effect<ReadonlyArray<string>, PartyFailure>) | undefined;
+}) => {
   const social = makeSocial(db);
   const accounts = (profile: SourceProfile, standing: Standing = "live") =>
     db.rows(
@@ -622,8 +631,25 @@ export const makeEvidence = (db: Store) => {
   const fillPicture = (profile: SourceProfile, picture: Portrait) => writePicture(profile, picture, false);
   const location = (path: string) => db.first(Location, `${locationQuery} WHERE o.path=? AND o.current=1`, path);
   const current = (id: string) => db.first(Location, `${locationQuery} WHERE o.id=? AND o.current=1`, id);
-  const ignored = (sha: string) => db.number("SELECT EXISTS(SELECT 1 FROM ignored WHERE sha=?) n", sha);
+  /** Every current file that the library knows by this digest. */
+  const holding = (sha: string) =>
+    db.rows(Location, `${locationQuery} WHERE i.sha=? AND o.current=1 ORDER BY o.id`, sha);
   const hasIgnores = db.number("SELECT EXISTS(SELECT 1 FROM ignored) n");
+  /** Whether the ignore list names exactly this digest. */
+  const listed = (sha: string) => db.number("SELECT EXISTS(SELECT 1 FROM ignored WHERE sha=?) n", sha);
+  /**
+   * The entry of the ignore list that covers these bytes: their own digest, or a former version whose metadata was
+   * edited. It is looked up each time and never saved for the later version, so clearing that entry is enough to let
+   * the file return. An edited version that the library still holds was not forgotten with the former one.
+   */
+  const forgottenAs = Effect.fnUntraced(function* (sha: string) {
+    if ((yield* listed(sha)) === 1) return sha;
+    if (ancestors === undefined || (yield* hasIgnores) === 0) return undefined;
+    if ((yield* db.number("SELECT EXISTS(SELECT 1 FROM content WHERE sha=?) n", sha)) === 1) return undefined;
+    for (const former of yield* ancestors(sha)) if ((yield* listed(former)) === 1) return former;
+    return undefined;
+  });
+  const ignored = (sha: string) => Effect.map(forgottenAs(sha), (entry) => (entry === undefined ? 0 : 1));
   const sameLocation = (path: string, itemId: string) =>
     db.first(TextId, "SELECT id FROM occurrence WHERE path=? AND item_id=? ORDER BY saved DESC LIMIT 1", path, itemId);
   const reconnect = (id: string, stamp: string, saved: number) =>
@@ -769,9 +795,10 @@ export const makeEvidence = (db: Store) => {
         );
       return;
     }
-    if (digest !== undefined && (yield* ignored(digest)) === 1) {
+    const forgotten = digest === undefined ? undefined : yield* forgottenAs(digest);
+    if (forgotten !== undefined) {
       yield* db.exec("DELETE FROM pending_member WHERE path=? AND stamp=?", source.path, stamp);
-      yield* db.exec("INSERT OR IGNORE INTO forgotten_file(task_id,sha,files) VALUES(?,?,1)", source.taskId, digest);
+      yield* db.exec("INSERT OR IGNORE INTO forgotten_file(task_id,sha,files) VALUES(?,?,1)", source.taskId, forgotten);
       return;
     }
     if (digest === undefined && (yield* hasIgnores) === 1) {
@@ -1075,7 +1102,7 @@ export const makeEvidence = (db: Store) => {
       Effect.gen(function* () {
         const row = yield* current(old.id);
         if (row === undefined || row.stamp !== old.stamp || row.path !== old.path || row.sha !== old.sha) return false;
-        if (row.sha === digest || (yield* ignored(digest)) === 1) return false;
+        if (row.sha === digest || (yield* listed(digest)) === 1) return false;
         if (
           (yield* db.first(TextId, "SELECT id FROM occurrence WHERE path=? AND stamp=?", row.path, stamp)) !== undefined
         )
@@ -1115,7 +1142,7 @@ export const makeEvidence = (db: Store) => {
         return true;
       })
     );
-  /** Remove an item whose digest `sha` is in the ignore list. Its downloads keep only the number of its files. */
+  /** Remove an item that the entry `sha` of the ignore list covers. Its downloads keep only the number of its files. */
   const forgetContent = Effect.fnUntraced(function* (id: string, sha: string) {
     yield* db.exec(
       `INSERT INTO forgotten_file(task_id,sha,files)
@@ -1178,8 +1205,9 @@ export const makeEvidence = (db: Store) => {
           if (row.sha !== digest) return yield* fail("changed");
           return row.itemId;
         }
-        if ((yield* ignored(digest)) === 1) {
-          yield* forgetContent(row.itemId, digest);
+        const forgotten = yield* forgottenAs(digest);
+        if (forgotten !== undefined) {
+          yield* forgetContent(row.itemId, forgotten);
           yield* db.advance();
           return null;
         }
@@ -1491,6 +1519,8 @@ export const makeEvidence = (db: Store) => {
     ingest,
     location,
     newOccurrence,
+    holding,
+    listed,
     ignored,
     current,
     renumber,
@@ -1517,6 +1547,21 @@ export const makeEvidence = (db: Store) => {
     forgetContent,
   };
 };
+/**
+ * Record source facts and task-bound reports separately. Publishing a digest can collapse exact copies while retaining every occurrence.
+ *
+ * **Example** (Reconcile a previously indexed path)
+ *
+ * ```ts
+ * import { makeEvidence } from "./PartyEvidence.js"
+ * import type { Store } from "./PartyStore.js"
+ * export const current = (db: Store) => (path: string) => makeEvidence(db).location(path)
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
+export const makeEvidence = (db: Store) => makeEvidenceWith({ db });
 /**
  * Reads and transactional updates for source inventory, saved files and pending reports.
  *

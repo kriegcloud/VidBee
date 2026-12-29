@@ -110,7 +110,9 @@ export const MetadataEdit = S.Struct({ id: S.Int, path: S.String, before: S.Stri
  * @since 0.0.0
  */
 export interface EditReceipts {
-  /** Every receipt for exactly this path. */
+  /** Every version, at any path, that edits turned into this digest. The digest itself can be among them. */
+  readonly ancestors: (digest: string) => Effect.Effect<ReadonlyArray<string>, M.PartyFailure>;
+  /** Every receipt for the file at this path. The editor names it without symbolic links. */
   readonly at: (path: string) => Effect.Effect<ReadonlyArray<typeof MetadataEdit.Type>, M.PartyFailure>;
   /** The next receipts after this ID. An empty page is the end. */
   readonly page: (after: number) => Effect.Effect<ReadonlyArray<typeof MetadataEdit.Type>, M.PartyFailure>;
@@ -190,7 +192,10 @@ export const makeEdits = ({
     if (!A.some(edits, (edit) => edit.before === before)) return false;
     const after = yield* files.verify(file.path, stamp, priority);
     if ((yield* files.inspect(file.path)) !== stamp) return yield* fail("changed");
-    return leadsTo({ edits, before, after }) && (yield* evidence.carryEdit(file, stamp, after));
+    // An edit of a version that was forgotten must not bring the picture back under this record.
+    const kept: Array<typeof MetadataEdit.Type> = [];
+    for (const edit of edits) if ((yield* evidence.listed(edit.after)) === 0) kept.push(edit);
+    return leadsTo({ edits: kept, before, after }) && (yield* evidence.carryEdit(file, stamp, after));
   });
   /** Follow every applied edit that the library does not know yet. False when some could not be checked. */
   const follow = Effect.gen(function* () {
@@ -201,14 +206,15 @@ export const makeEdits = ({
       const page = yield* Effect.result(receipts.page(after));
       if (Result.isFailure(page)) return false;
       if (page.success.length === 0) return complete;
-      for (const { id, path, before } of page.success) {
+      for (const { id, before } of page.success) {
         after = id;
-        const file = yield* evidence.location(path);
-        if (file?.sha !== before) continue;
-        const stamp = yield* files.inspect(path);
-        if (stamp === null || stamp === file.stamp) continue;
-        const carried = yield* Effect.result(carry(file, stamp));
-        if (Result.isFailure(carried)) complete = false;
+        // The library can know the file by a path with a symbolic link, so start from its digest.
+        for (const file of yield* evidence.holding(before)) {
+          const stamp = yield* files.inspect(file.path);
+          if (stamp === null || stamp === file.stamp) continue;
+          const carried = yield* Effect.result(carry(file, stamp));
+          if (Result.isFailure(carried)) complete = false;
+        }
       }
       yield* Effect.sleep(1);
     }

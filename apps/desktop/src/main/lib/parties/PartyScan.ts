@@ -403,6 +403,12 @@ const matchCompleted = Effect.fnUntraced(function* (
           findings.transient = true;
           continue;
         }
+        // Nobody can tell yet whether these bytes were forgotten under a former digest.
+        const forgotten = yield* Effect.result(evidence.ignored(verified.success));
+        if (Result.isFailure(forgotten)) {
+          findings.transient = true;
+          continue;
+        }
         inputs.push({ source, stamp, digest: verified.success });
       }
       if ((yield* db.metadata).generation !== generation) {
@@ -439,6 +445,11 @@ const matchCompleted = Effect.fnUntraced(function* (
           if (stamp === null) continue;
           const digest = yield* Effect.result(files.verify(path, stamp, false));
           if (Result.isFailure(digest) || (yield* files.inspect(path)) !== stamp) continue;
+          const forgotten = yield* Effect.result(evidence.ignored(digest.success));
+          if (Result.isFailure(forgotten)) {
+            findings.transient = true;
+            continue;
+          }
           yield* db.write(
             Effect.gen(function* () {
               if ((yield* evidence.ignored(digest.success)) === 1 || (yield* evidence.location(path)) !== undefined)

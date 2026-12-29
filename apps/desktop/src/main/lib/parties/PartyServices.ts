@@ -1,7 +1,7 @@
 import { makeCollections } from "./PartyCollections.js";
 import { makeConnections } from "./PartyConnections.js";
 import { makeDirectory } from "./PartyDirectory.js";
-import { makeEvidence } from "./PartyEvidence.js";
+import { makeEvidenceWith } from "./PartyEvidence.js";
 import { makeLibrary } from "./PartyLibrary.js";
 import { makeLinks } from "./PartyLinks.js";
 import { makeEdits, makeMedia } from "./PartyMedia.js";
@@ -36,7 +36,7 @@ export const makePartyServices = (options: {
 }) => {
   const { db } = options;
   const session = makeSession();
-  const evidence = makeEvidence(db);
+  const evidence = makeEvidenceWith({ db, ancestors: options.storage.edits?.ancestors });
   const directory = makeDirectory({ db, evidence, session });
   const websites = makeWebsites({ db, directory, session });
   const library = makeLibrary({ db, directory, session });
