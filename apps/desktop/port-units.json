@@ -314,6 +314,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyOriginals.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyFaces.tsx",
       "partition": "legacy",
       "capability": "parties",

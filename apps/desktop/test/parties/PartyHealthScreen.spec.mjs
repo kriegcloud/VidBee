@@ -11,17 +11,21 @@ const calls = vi.hoisted(() => ({
   health: vi.fn(),
   scan: vi.fn(),
   preview: vi.fn(),
-  apply: vi.fn()
+  apply: vi.fn(),
+  originals: vi.fn()
 }))
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   partyClient: async () => ({
     'Parties.Health': calls.health,
     'Parties.ScanHealth': calls.scan,
     'Parties.PreviewRecovery': calls.preview,
-    'Parties.ApplyRecovery': calls.apply
+    'Parties.ApplyRecovery': calls.apply,
+    'Parties.Originals': calls.originals
   })
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key) => key, i18n: { language: 'en' } })
+}))
 // Posters need the desktop bridge, which this screen does not.
 vi.mock('../../src/renderer/src/hooks/use-local-poster.js', () => ({ useLocalPoster: vi.fn() }))
 vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
@@ -94,6 +98,19 @@ const scenario = (props, test) =>
         failed: 1
       })
       calls.apply.mockResolvedValue({ admitted: 1, skipped: 1, failed: 0 })
+      calls.originals.mockResolvedValue({
+        state: 'unscanned',
+        files: 0,
+        bytes: 0,
+        linked: 0,
+        unknown: 0,
+        metadataGaps: 0,
+        multiSource: 0,
+        duplicateGroups: 0,
+        derivativePairs: 0,
+        review: 0,
+        rows: []
+      })
       root.render(createElement(PartyHealth, { revision: 1, ...props }))
       yield* fromPromise(async () => {
         await click('open')
@@ -291,3 +308,29 @@ it.live('reads a running scan again after a failed read', () =>
     })
   })
 )
+
+it.live('shows the original files of a whole party only', () =>
+  scenario({}, async () => {
+    const originals = () => document.querySelector('[data-testid="originals"]')
+    expect(originals()).toBeNull()
+    expect(calls.originals).not.toHaveBeenCalled()
+    get('sources').click()
+    await click('party')
+    await vi.waitFor(() => expect(originals()).toBeTruthy())
+    expect(calls.originals).toHaveBeenCalledExactlyOnceWith({ partyId: 'P', action: 'status' })
+    await vi.waitFor(() => expect(get('sources')).toBeTruthy())
+    get('sources').click()
+    await click('account')
+    await vi.waitFor(() => expect(originals()).toBeNull())
+  })
+)
+
+it.live('closes before it hands missing files to the download planner', () => {
+  const onMissing = vi.fn()
+  return scenario({ partyId: 'P', name: 'Taylor', onMissing }, async () => {
+    document.querySelector('[data-testid="originals-missing"]').click()
+    await vi.waitFor(() => expect(get('post')).toBeNull())
+    expect(onMissing).toHaveBeenCalledExactlyOnceWith(get('open'))
+    expect(calls.apply).not.toHaveBeenCalled()
+  })
+})
