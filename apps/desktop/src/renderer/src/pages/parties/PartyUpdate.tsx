@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { FailureCode } from '../../../../shared/Parties.model'
 import type { PartyUpdate, PartyUpdateCommand } from '../../../../shared/PartyUpdate.model'
 import { Button } from '../../components/ui/button'
+import { partyListing, partySite } from '../../lib/party-site'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { openProfileChecks } from './PartyGaps'
 import type { PostTarget } from './PartyMapped'
@@ -346,13 +347,13 @@ export function PartyUpdateSummary({
               {issues.map(([id, { site, account, reason: why, listing }]) => (
                 <li key={id}>
                   <bdi>
-                    {site} · {'@'}
+                    {partySite(site)} · {'@'}
                     {account.replace(/^@/, '')}
                   </bdi>
                   {listing && (
                     <span>
                       {' '}
-                      · <bdi>{listing}</bdi>
+                      · <bdi>{partyListing(t, listing)}</bdi>
                     </span>
                   )}
                   {' · '}

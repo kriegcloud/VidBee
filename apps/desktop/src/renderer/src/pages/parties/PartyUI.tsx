@@ -24,7 +24,7 @@ import { Button } from '../../components/ui/button'
 import { DialogClose, DialogContent } from '../../components/ui/dialog'
 import { useLocalPoster } from '../../hooks/use-local-poster'
 import { toLocalFileSrc } from '../../lib/local-file-src'
-import { partySite } from '../../lib/party-site'
+import { knownListing, partyListing, partySite } from '../../lib/party-site'
 import { cn } from '../../lib/utils'
 import { followFocus, moveInGallery, packGallery } from './PartyGalleryLayout'
 import { PartyPicture } from './PartyPicture'
@@ -393,7 +393,7 @@ export function EmptyPartyView({ children, action }: { children: ReactNode; acti
   )
 }
 
-export { partySite }
+export { knownListing, partyListing, partySite }
 
 /** A former account says so, because another account can have its name now. */
 export const partyProfile = (
@@ -407,30 +407,6 @@ export const partyProfile = (
   [partySite(site), account, standing === 'historical' && t('partyAccounts.former')]
     .filter(Boolean)
     .join(' · ')
-
-const listingCode = /^[a-z][a-z_]*$/
-
-// A saved listing may be a site-specific title. Translate known categories and
-// preserve other titles without treating them as arbitrary translation paths.
-export function partyListing(t: TFunction, listing: string) {
-  if (!listingCode.test(listing)) {
-    return listing
-  }
-  return t(
-    [
-      `partySocial.listing.${listing}`,
-      `socialMedia.categories.${listing}`,
-      `onlyFans.routes.${listing}`
-    ],
-    { defaultValue: listing }
-  )
-}
-
-/** An older record can hold an internal word instead of a list. It says nothing to a person. */
-export function knownListing(t: TFunction, listing: string) {
-  const label = partyListing(t, listing)
-  return label === listing && listingCode.test(listing) ? '' : label
-}
 
 /** The same record names its download where a post belongs. */
 export const knownPost = (post: string) => (post.startsWith('task:') ? '' : post)

@@ -422,6 +422,7 @@ it.live('one party update opens its frozen posts and sends only the chosen sign-
               accountId: 'tt',
               account: 'moth.clips',
               site: 'tiktok',
+              listing: 'tagged',
               reason: 'signIn',
               canSignIn: true
             }
@@ -435,6 +436,9 @@ it.live('one party update opens its frozen posts and sends only the chosen sign-
     await wait(() => expect(button('Update party')).toBeTruthy())
     button('Update party').click()
     await wait(() => expect(button('Restored · 1')).toBeTruthy())
+    expect(find('.party-update-details li')?.textContent).toBe(
+      'TikTok · @moth.clips · Tagged posts · Sign-in required'
+    )
     expect(op.mock.calls.filter(([input]) => input.action !== 'status')).toEqual([
       [{ action: 'start', partyId: 'update', requestId: expect.any(String) }]
     ])
