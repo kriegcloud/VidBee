@@ -223,7 +223,9 @@ if (sample) {
 it.effect('marks a face in its photo, and a confirmation changes the appearance only', () =>
   Effect.gen(function* () {
     const { db, command, photo, visits } = yield* fixture()
-    yield* db.exec("INSERT INTO account(id,site,handle,url) VALUES('maker','instagram','publisher','u')")
+    yield* db.exec(
+      "INSERT INTO account(id,site,handle,url) VALUES('maker','instagram','publisher','u')"
+    )
     yield* db.exec(
       `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
       VALUES('seen','a','maker','maker','posts','','','','','supported')`
