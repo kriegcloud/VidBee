@@ -4,6 +4,9 @@
 //
 // The app gets a new profile in the temporary folder, runs without a screen and stays silent. It fetches the model once,
 // 10 MB. Needs ffmpeg and espeak-ng for the video. `--app` takes a packaged app in place of the last build.
+//
+// Where agents run tests, put `systemd-run --user --scope --slice=app.slice` in front of `node`. The app then has its own
+// share of the processors, like an installed one. Without it Clear voice may stop, because its process waits too long.
 import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"

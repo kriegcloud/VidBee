@@ -15,7 +15,7 @@ description: The steps to a Clear voice control in the video player, with the pr
 | 3 | done | Cleaning in a process of its own, with the safeguard and a reset. [Tests](../../apps/desktop/test/clear-voice.spec.ts) with a fake model and with the real one. |
 | 4 | done | The path of the sound in the window: worklet, first use, off, jump, repeat, speed, failure. |
 | 5 | done | The control in the player, with all locales. |
-| 6 | todo | The proof script in Electron: ten minutes, delay, no gap, not silent, killed process. |
+| 6 | done | The proof script in Electron: ten minutes, delay, no gap, not silent, killed process. [Numbers](history/2026-12-29-clear-voice.md) from the packaged app. |
 | 7 | todo | Close-up beside Clear voice. |
 | 8 | todo | Proof in the packaged app, then Benjamin compares the sound in the player. |
 
@@ -29,7 +29,7 @@ description: The steps to a Clear voice control in the video player, with the pr
 - **The panel closes with a click on the picture,** like the “…” menu beside it, and that click does not pause the video.
 - **A voice that is only in the difference of left and right** cannot be heard by the model, which gets the middle of both. The mix then takes the careful 12 dB, as it does when a voice may be erased.
 - **Pieces of sound are copied on their way to the process.** Electron delivers a message that hands its memory over as nothing at all. Tests with stand-ins cannot show that, and the proof script did.
-- **A cleaned piece that comes too late is covered up.** On a busy computer the process often waits 15 to 70 ms for its turn, and once it waited for about 0.9 s. Only 30 ms are spare. The original then begins as loud as the cleaned sound was and is at its full level after half a second. Before that, such a moment let a burst of noise through.
+- **A cleaned piece that comes too late is covered up.** The process can wait for its turn, and only 30 ms are spare. That is rare for an installed app and common for one that shares its processors with tests, see [the numbers](history/2026-12-29-clear-voice.md#its-own-share-of-the-processors). The original then begins as loud as the cleaned sound was and is at its full level after half a second. Before that, such a moment let a burst of noise through.
 - **Clear voice gives up when a computer cannot keep up.** That is after three seconds without cleaned sound, or when more than a sixth of it is late for a while. Linux without PulseAudio plays 43 ms at a time, so pieces are late there even on an idle computer.
 - **The sound thread counts its late pieces** and writes the sum to the log of the window at the end. Covered holes are hard to hear and hard to measure, so the proof script reads that line.
 - **A cancel needs no note.** The specification asked for one, but a person who switches it off knows why. The box now says so.

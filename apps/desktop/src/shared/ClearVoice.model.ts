@@ -33,6 +33,13 @@ export type ClearVoiceStrength = typeof ClearVoiceStrength.Type;
 /**
  * The strength before anybody chose one.
  *
+ * **Example** (Start with the strongest setting)
+ *
+ * ```ts
+ * import { defaultClearVoiceStrength } from "./ClearVoice.model.js"
+ * defaultClearVoiceStrength // => 30
+ * ```
+ *
  * @category constants
  * @since 0.0.0
  */
@@ -162,6 +169,15 @@ export type ClearVoiceOutput = typeof ClearVoiceOutput.Type;
 
 /**
  * The channel on which a window sends its port, first to its preload script and then to the application.
+ *
+ * **Example** (Ask for Clear voice)
+ *
+ * ```ts
+ * import { clearVoiceChannel } from "./ClearVoice.model.js"
+ * const { port1, port2 } = new MessageChannel()
+ * port1.onmessage = ({ data }) => console.info(data)
+ * window.postMessage(clearVoiceChannel, "/", [port2])
+ * ```
  *
  * @category constants
  * @since 0.0.0
