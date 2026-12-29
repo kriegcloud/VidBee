@@ -5,6 +5,7 @@ import * as Result from "effect/Result";
 import { vi } from "vitest";
 import { makeQualifiedSherpaNativeLoader, SherpaLive } from "../../src/Sherpa.driver.js";
 import { Sherpa, SherpaLoader } from "../../src/Sherpa.service.js";
+import { speechDenoiseConfig } from "../../src/SpeechDenoise.model.js";
 import { TranscriptionTime } from "../../src/TranscriptionTime.service.js";
 import type { HostFailure } from "../../src/Transcription.errors.js";
 
@@ -54,8 +55,36 @@ class FakeDiarizer {
     return [];
   }
 }
+/** Gives every piece back one piece later, like the real one. */
+class FakeDenoiser {
+  readonly sampleRate = 48_000;
+  private last: Float32Array | undefined;
+  reset() {
+    this.last = undefined;
+  }
+  run({
+    enableExternalBuffer,
+    sampleRate,
+    samples,
+  }: {
+    enableExternalBuffer?: boolean;
+    sampleRate: number;
+    samples: Float32Array;
+  }): unknown {
+    expect({ enableExternalBuffer, sampleRate }).toEqual({ enableExternalBuffer: false, sampleRate: 48_000 });
+    if (samples.length === 1) return { samples: "broken" };
+    const cleaned = this.last ?? new Float32Array();
+    this.last = samples;
+    return { sampleRate, samples: cleaned };
+  }
+}
 const loader = Layer.succeed(SherpaLoader, {
-  load: Effect.succeed({ OfflineRecognizer: FakeRecognizer, Vad: FakeVad, OfflineSpeakerDiarization: FakeDiarizer }),
+  load: Effect.succeed({
+    OfflineRecognizer: FakeRecognizer,
+    Vad: FakeVad,
+    OfflineSpeakerDiarization: FakeDiarizer,
+    OnlineSpeechDenoiser: FakeDenoiser,
+  }),
   readResult: (recognizer, stream) => recognizer.getResult(stream),
 });
 const time = Layer.succeed(TranscriptionTime, {
@@ -92,6 +121,20 @@ layer(SherpaLive.pipe(Layer.provide(Layer.mergeAll(loader, time))))((it) => {
       const decoded = yield* session.decode({ sampleRate: 16000, samples: new Float32Array(1) });
       expect(decoded.text).toBe("fixture");
       expect(trace).toEqual(["createStream", "acceptWaveform", "decode", "getResult"]);
+    })
+  );
+  it.effect("cleans a sound piece by piece and forgets it after a reset", () =>
+    Effect.gen(function* () {
+      const sherpa = yield* Sherpa;
+      const session = yield* sherpa.denoiser(speechDenoiseConfig("model.onnx"));
+      const first = Float32Array.of(1, 2);
+      const nothing = yield* session.run(first);
+      const second = yield* session.run(Float32Array.of(3, 4));
+      yield* session.reset;
+      const afterReset = yield* session.run(first);
+      expect([nothing.length, second, afterReset.length]).toEqual([0, first, 0]);
+      const broken = yield* session.run(new Float32Array(1)).pipe(Effect.flip);
+      expect(broken._tag).toBe("BoundaryDecodeError");
     })
   );
   it.effect("rejects malformed native observations and preserves thrown addon identity", () =>

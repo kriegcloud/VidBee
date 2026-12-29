@@ -3977,6 +3977,21 @@
       "repeat": "Repeat",
       "continued": "Continues at {{time}}",
       "startOver": "Start over"
+    },
+    "clearVoice": {
+      "title": "Clear voice",
+      "isOn": "Clear voice is on",
+      "hint": "Lowers wind, traffic and other noise behind a voice. Music gets quieter too.",
+      "strength": "Strength",
+      "decibels": "{{value}} dB",
+      "compare": "Hold to hear the original",
+      "starting": "Getting ready…",
+      "fetching": "Downloading once, 10 MB: {{percent}}%",
+      "problem": {
+        "download": "Clear voice could not be downloaded. Check your connection and free disk space, then switch it on again.",
+        "start": "Clear voice could not start. You hear the original sound.",
+        "stopped": "Clear voice stopped. You hear the original sound."
+      }
     }
   }
 }

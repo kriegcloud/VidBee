@@ -1,6 +1,7 @@
 // Fictional, page-local examples. Images are inline so a review never needs a media host.
 export const scenarios = {
   library: 'Sample library',
+  player: 'Video player',
   downloading: 'Download in progress',
   failed: 'Failed download',
   empty: 'Empty library'

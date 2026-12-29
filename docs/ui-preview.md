@@ -5,8 +5,9 @@
    is missing, import it from [t3.json](../t3.json) under **Settings → Projects
    → Actions**, or run `bun run preview:ui --t3` in the T3 terminal.
 2. Use **Sample** above the sidebar logo to choose a library, a download in
-   progress, a failed download or an empty library. Try **Parties → North Loop
-   Studio** for linked media, or open a thumbnail on **Home** to read captions.
+   progress, a failed download, an empty library or the video player. Try
+   **Parties → North Loop Studio** for linked media, or open a thumbnail on
+   **Home** to read captions.
 3. Use **Annotate preview** in the T3 browser toolbar. Select the element or
    draw on the area, attach it to the composer and describe the change. Include
    the screen, scenario and panel size so the agent can reproduce it.
@@ -25,7 +26,8 @@ Neither has access to your live Parties directory, history, credentials or files
 You can try dialogs, change settings and create a sample party. Play or seek
 through the silent samples to review the player and captions. The videos
 hold the original thumbnail illustrations on screen. The audio tracks contain
-silence. Downloads, playback of your files, AI calls and native file or window
+silence. **Clear voice** in the player shows its download and its controls, but
+no model runs. Downloads, playback of your files, AI calls and native file or window
 operations require the desktop app. Use isolated Electron tests for those
 behaviors. Never pass secrets, a live profile or a desktop bridge token to
 the preview.
@@ -40,7 +42,7 @@ can run together. Starting the same checkout again reuses its server.
 
 To reproduce a screen, append a scenario before the desktop hash route, such
 as `/?scenario=library#/parties`, `/?scenario=empty#/parties`,
-`/?scenario=downloading#/` or `/?scenario=failed#/`. Use your own checkout's
+`/?scenario=downloading#/`, `/?scenario=failed#/` or `/?scenario=player`. Use your own checkout's
 address when following feedback from a different worktree.
 
 Portless runs over HTTP on loopback port 1356 with separate per-user state. It

@@ -1,5 +1,7 @@
+import { clearVoiceChannel } from '@shared/ClearVoice.model'
+import { isVideoWindowHash, videoWindowHash } from '@shared/VideoWindow.model'
 import { createHost } from './bridge.mjs'
-import { scenarios } from './samples.mjs'
+import { directory, makeSamples, scenarios } from './samples.mjs'
 import './preview.css'
 
 const requested = new URL(location.href).searchParams.get('scenario')
@@ -19,8 +21,38 @@ function notify(channel) {
   }, 4000)
 }
 
+// The video window is a document of its own. The app reads its address once, at the start.
+if (scenario === 'player' && !isVideoWindowHash(location.hash)) {
+  const play = makeSamples(scenario, location.origin).downloads[0].filePath
+  const source = { _tag: 'Folder', path: directory, recursive: false }
+  history.replaceState(null, '', `#${videoWindowHash({ source, play })}`)
+}
+
 // Module scripts run in document order. Install the host before main.tsx imports the IPC facade.
 Object.assign(window, createHost(scenario, notify, location.origin))
+
+// Clear voice asks with a message, because a port cannot go through the preload. No model runs
+// here: the download is pretended once, and every piece of sound comes back as it is.
+let fetched = 0
+window.addEventListener('message', ({ data, ports: [port], source }) => {
+  if (source !== window || data !== clearVoiceChannel) {
+    return
+  }
+  const total = 10_000_000
+  const step = () => {
+    if (fetched < total) {
+      port.postMessage({ _tag: 'Fetching', received: fetched, total })
+      fetched += total / 20
+      setTimeout(step, 150)
+      return
+    }
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = ({ data: { at, samples } }) => port1.postMessage({ at, doubt: 0, samples })
+    port.postMessage({ _tag: 'Connected' }, [port2])
+  }
+  step()
+})
+
 function keepLinksLocal(event) {
   const link = event.target.closest?.('a[href]')
   if (link && link.origin !== location.origin) {
@@ -57,7 +89,7 @@ for (const [key, label] of Object.entries(scenarios)) {
   const update = () => {
     const url = new URL(location.href)
     url.searchParams.set('scenario', key)
-    if (key === 'downloading' || key === 'failed') {
+    if (key === 'downloading' || key === 'failed' || isVideoWindowHash(url.hash)) {
       url.hash = '/'
     } else if (url.hash.startsWith('#/parties/')) {
       url.hash = '/parties'

@@ -63,6 +63,7 @@ import {
   launchTargets,
   launchWindows
 } from './lib/LaunchTargets.model'
+import { startClearVoice } from './lib/legacy/ClearVoice.driver'
 import { recordDesktopEvent, startDesktopEventLog } from './lib/legacy/DesktopEventLog.entry'
 import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
 import { resumeFailedGroups, startFailurePause } from './lib/legacy/FailurePause.driver'
@@ -471,6 +472,8 @@ const videoWindows = startVideoWindows({
   }),
   raise: raiseWindow
 })
+
+startClearVoice()
 
 ipcMain.on('app:renderer-ready', (event) => {
   const window = getActiveMainWindow()

@@ -39,7 +39,8 @@ pointer, and the rest stays out of the way.
   720 px. They stay for a screen reader and as a tooltip. The tooltip of
   “Subfolders” says what it does instead. “Move to trash” always shows its words.
 - The bar of the player also gives up the position in the list below 600 px. Below
-  520 px Repeat, Transcribe and “Add to VidBeep” move into its “…” menu.
+  520 px Clear voice, Repeat, Transcribe and “Add to VidBeep” move into its “…”
+  menu.
 
 ## The player
 
@@ -55,6 +56,9 @@ pointer, and the rest stays out of the way.
 - A player below 512 px has no room for all controls in one row. Picture in picture
   and full screen lie right above the others, and the veil is 152 px high.
 - A button that can never be used here is not shown.
+- A panel of a button in the bar opens below it, also when that button has moved into
+  the “…” menu. Like that menu, it closes with a click on the picture, and that click
+  does not pause the video. The player gets the keys back.
 
 ## States
 

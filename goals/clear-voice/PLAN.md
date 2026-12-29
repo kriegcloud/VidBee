@@ -11,14 +11,27 @@ description: The steps to a Clear voice control in the video player, with the pr
 | # | Status | Step and exit evidence |
 | --- | --- | --- |
 | 1 | done | Trial on three outdoor videos, which can stop the work. The [report](../../explorations/audio-eraser/research/08-outdoor-trial.md) finds nothing against it. |
-| 2 | todo | Schemas for the settings, the messages between the window and the process, and the state that the control shows. Then the contract of a `denoiser` in the Sherpa service and the model in the catalog. |
-| 3 | todo | Cleaning in a process of its own, with strength, the safeguard and a reset. Tests with a fake model and with the real one. |
-| 4 | todo | The path of the sound in the window: worklet, first use, off, jump, repeat, speed, failure. |
-| 5 | todo | The control in the player, with all locales. |
-| 6 | todo | The proof script in Electron: ten minutes, delay, no gap, not silent, killed process. |
+| 2 | done | Schemas for the settings, the messages between the window and the process, and the state that the control shows. Then the contract of a `denoiser` in the Sherpa service and the model in the catalog. |
+| 3 | done | Cleaning in a process of its own, with the safeguard and a reset. [Tests](../../apps/desktop/test/clear-voice.spec.ts) with a fake model and with the real one. |
+| 4 | done | The path of the sound in the window: worklet, first use, off, jump, repeat, speed, failure. |
+| 5 | done | The control in the player, with all locales. |
+| 6 | done | The proof script in Electron: ten minutes, delay, no gap, not silent, killed process. [Numbers](history/2026-12-29-clear-voice.md) from the packaged app. |
 | 7 | todo | Close-up beside Clear voice. |
 | 8 | todo | Proof in the packaged app, then Benjamin compares the sound in the player. |
 
 ## Choices along the way
 
 - The brief wanted Benjamin to compare the three trial videos. The answer to the dialog said that the agent tries them, and Benjamin had asked for the agent’s judgement before. So the numbers decided, and Benjamin hears the result in the player at step 8.
+- **On stays on for the next videos of the same window,** also after a visit to the gallery. A new window starts without it, so nothing happens that nobody asked for in that window. The strength is remembered everywhere, like the volume.
+- **Switching off does not stop the download.** It goes on in the background, and the next try joins it. A download that stands still for 20 seconds is given up.
+- **The model file is checked at every start.** The manager checks it only when it fetches it, so a damaged file would have switched Clear voice off for good.
+- **The strength is applied in the window,** not in the process, so the slider and the comparison act at once.
+- **The panel closes with a click on the picture,** like the “…” menu beside it, and that click does not pause the video.
+- **A voice that is only in the difference of left and right** cannot be heard by the model, which gets the middle of both. The mix then takes the careful 12 dB, as it does when a voice may be erased.
+- **Pieces of sound are copied on their way to the process.** Electron delivers a message that hands its memory over as nothing at all. Tests with stand-ins cannot show that, and the proof script did.
+- **A cleaned piece that comes too late is covered up.** The process can wait for its turn, and only 30 ms are spare. That is rare for an installed app and common for one that shares its processors with tests, see [the numbers](history/2026-12-29-clear-voice.md#its-own-share-of-the-processors). The original then begins as loud as the cleaned sound was and is at its full level after half a second. Before that, such a moment let a burst of noise through.
+- **Clear voice gives up when a computer cannot keep up.** That is after three seconds without cleaned sound, or when more than a sixth of it is late for a while. Linux without PulseAudio plays 43 ms at a time, so pieces are late there even on an idle computer.
+- **The sound thread counts its late pieces** and writes the sum to the log of the window at the end. Covered holes are hard to hear and hard to measure, so the proof script reads that line.
+- **A cancel needs no note.** The specification asked for one, but a person who switches it off knows why. The box now says so.
+- **The video has holes of its own.** Every jump leaves 10 to 45 ms of silence in the sound of the video itself. The proof script tells them from a gap that Clear voice makes.
+- **The panel was looked at in the UI preview** with `?scenario=player`, at 1000 × 640 and 420 × 520 pixels, in full screen and in Arabic. It showed the download, a failure and the held button.

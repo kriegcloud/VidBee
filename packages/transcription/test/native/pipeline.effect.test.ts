@@ -101,6 +101,7 @@ const sherpa = Layer.effect(
   Effect.gen(function* () {
     const state = yield* Calls;
     const operations: SherpaOperations = {
+      denoiser: unused,
       embeddingAvailable: Effect.succeed(false),
       punctuationAvailable: Effect.succeed(true),
       recognizer: Effect.fn("fixture.recognizer")((config: Record<string, unknown>) =>

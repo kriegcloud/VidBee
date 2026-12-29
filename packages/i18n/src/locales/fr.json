@@ -4070,6 +4070,21 @@
       "repeat": "Répéter",
       "continued": "Reprise à {{time}}",
       "startOver": "Recommencer"
+    },
+    "clearVoice": {
+      "title": "Voix claire",
+      "isOn": "Voix claire est activée",
+      "hint": "Réduit le vent, la circulation et les autres bruits derrière une voix. La musique devient aussi moins forte.",
+      "strength": "Intensité",
+      "decibels": "{{value}} dB",
+      "compare": "Maintenir pour entendre l’original",
+      "starting": "Préparation…",
+      "fetching": "Téléchargement unique, 10 Mo : {{percent}} %",
+      "problem": {
+        "download": "Impossible de télécharger Voix claire. Vérifiez votre connexion et l’espace disque disponible, puis réactivez cette fonction.",
+        "start": "Voix claire n’a pas pu démarrer. Vous entendez le son d’origine.",
+        "stopped": "Voix claire s’est arrêtée. Vous entendez le son d’origine."
+      }
     }
   }
 }

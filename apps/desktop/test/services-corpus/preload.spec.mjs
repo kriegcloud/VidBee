@@ -4,7 +4,9 @@ import { sourceLoader } from '../../../../scripts/desktop-foundation/source-harn
 it('installs the additional narrow bridge on the actual preload without adding legacy proxy groups', async () => {
   const exposed = {},
     listeners = [],
+    passed = [],
     sent = []
+  const page = new EventTarget()
   const ipcRenderer = {
     on: (channel, listener) => listeners.push([channel, listener]),
     removeListener: (channel, listener) => {
@@ -13,12 +15,14 @@ it('installs the additional narrow bridge on the actual preload without adding l
         listeners.splice(index, 1)
       }
     },
+    postMessage: (...args) => passed.push(args),
     send: (...args) => sent.push(args),
     invoke: async (channel) => ({ channel })
   }
   sourceLoader({
     $includeFoundationBridge: true,
     $process: { contextIsolated: true },
+    $window: page,
     '@better-auth/electron/preload': { setupRenderer: () => {} },
     '@electron-toolkit/preload': { electronAPI: { ipcRenderer } },
     '@vidbee/logger/legacy/client': { logger: { error: () => {} } },
@@ -53,4 +57,13 @@ it('installs the additional narrow bridge on the actual preload without adding l
   exposed.vidbeeRpc.disconnect('document')
   expect(sent).toContainEqual(['vidbee:rpc:message:v1', 'message'])
   expect(sent).toContainEqual(['vidbee:rpc:end:v1', 'document'])
+
+  // Clear voice gives the application a port. Another page must not, and nothing else goes this way.
+  const say = (data, source) =>
+    page.dispatchEvent(Object.assign(new Event('message'), { data, ports: ['port'], source }))
+  say('vidbeep:clear-voice', {})
+  say('vidbee:rpc:message:v1', page)
+  expect(passed).toEqual([])
+  say('vidbeep:clear-voice', page)
+  expect(passed).toEqual([['vidbeep:clear-voice', null, ['port']]])
 })

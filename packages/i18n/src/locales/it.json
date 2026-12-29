@@ -4070,6 +4070,21 @@
       "repeat": "Ripeti",
       "continued": "Riprende da {{time}}",
       "startOver": "Ricomincia"
+    },
+    "clearVoice": {
+      "title": "Voce chiara",
+      "isOn": "Voce chiara è attiva",
+      "hint": "Attenua il vento, il traffico e gli altri rumori dietro una voce. Anche la musica diventa più bassa.",
+      "strength": "Intensità",
+      "decibels": "{{value}} dB",
+      "compare": "Tieni premuto per sentire l’originale",
+      "starting": "Preparazione…",
+      "fetching": "Download una sola volta, 10 MB: {{percent}}%",
+      "problem": {
+        "download": "Impossibile scaricare Voce chiara. Controlla la connessione e lo spazio libero su disco, poi riattivala.",
+        "start": "Impossibile avviare Voce chiara. Stai ascoltando l’audio originale.",
+        "stopped": "Voce chiara si è interrotta. Stai ascoltando l’audio originale."
+      }
     }
   }
 }

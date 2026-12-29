@@ -21,6 +21,12 @@ export interface DiarizerSession {
 export interface EmbeddingSession {
   readonly compute: (wave: PcmWave) => Effect.Effect<Float32Array | null, TranscriptionError>;
 }
+/** Cleans one sound piece by piece. It remembers the sound before, so another sound needs a `reset` first. */
+export interface DenoiserSession {
+  readonly reset: Effect.Effect<void, TranscriptionError>;
+  /** Gives the samples that are ready. They belong to an earlier moment than the ones that went in. */
+  readonly run: (samples: Float32Array) => Effect.Effect<Float32Array, TranscriptionError>;
+}
 export class SherpaLoader extends Context.Service<
   SherpaLoader,
   {
@@ -29,6 +35,7 @@ export class SherpaLoader extends Context.Service<
   }
 >()("@vidbee/transcription/Sherpa.service/SherpaLoader") {}
 export interface SherpaOperations {
+  readonly denoiser: (config: Record<string, unknown>) => Effect.Effect<DenoiserSession, TranscriptionError>;
   readonly diarizer: (config: Record<string, unknown>) => Effect.Effect<DiarizerSession, TranscriptionError>;
   readonly embedding: (config: Record<string, unknown>) => Effect.Effect<EmbeddingSession | null, TranscriptionError>;
   readonly embeddingAvailable: Effect.Effect<boolean, TranscriptionError>;
