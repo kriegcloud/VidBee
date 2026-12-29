@@ -1,9 +1,9 @@
-import { Button } from '@vidbee/ui/components/ui/button'
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MapAutoDownloadToggle } from '../../components/download/MapAutoDownloadToggle'
 import { ProfileMapBatchStatus } from '../../components/download/ProfileMapBatchStatus'
-import { mapAllPartyAccounts, profileMapBusy, useProfileMapQueue } from '../../lib/map-queue-client'
+import { mapAllPartyAccounts, useProfileMapQueue } from '../../lib/map-queue-client'
+import { PartyCheckStart } from './PartyGaps'
 
 // Checking accounts can disable or remove the focused button. Keep the next
 // action within reach without interrupting someone using a different control.
@@ -72,31 +72,18 @@ export function PartyMapProgress({
   )
 }
 
-export function PartyMapAccounts({
-  partyId,
-  disabled,
-  fallback
-}: {
-  partyId: string
-  disabled: boolean
-  fallback: RefObject<HTMLElement | null>
-}) {
+export function PartyMapAccounts({ partyId, disabled }: { partyId: string; disabled: boolean }) {
   const { t } = useTranslation()
-  const state = useProfileMapQueue()
-  const start = useRef<HTMLButtonElement>(null)
   return (
-    <PartyMapProgress fallback={fallback} returnTo={start} scope={`party:${partyId}`}>
-      <div className="party-row party-between">
-        <Button
-          disabled={disabled || profileMapBusy(state)}
-          onClick={() => void mapAllPartyAccounts(partyId)}
-          ref={start}
-          variant="outline"
-        >
-          {t('profileMapBatch.mapLinked')}
-        </Button>
-        <MapAutoDownloadToggle />
-      </div>
-    </PartyMapProgress>
+    <div className="party-row party-between">
+      <PartyCheckStart
+        disabled={disabled}
+        onStart={() => void mapAllPartyAccounts(partyId)}
+        size="default"
+      >
+        {t('profileMapBatch.mapLinked')}
+      </PartyCheckStart>
+      <MapAutoDownloadToggle />
+    </div>
   )
 }

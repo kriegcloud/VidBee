@@ -3289,6 +3289,10 @@
     "showOtherMatches_one": "대기 중이 아닌 파일의 일치 항목 {{count}}건도 표시",
     "showOtherMatches_other": "대기 중이 아닌 파일의 일치 항목 {{count}}건도 표시",
     "gaps": "연결된 계정 중 일부는 확인이 끝나지 않았습니다. 파일과 출처가 더 나타날 수 있습니다.",
+    "unfinished": "확인 미완료 {{count}}개",
+    "viewCheck": "확인 내역 보기",
+    "checkBusy": "확인 작업은 한 번에 하나만 실행할 수 있습니다.",
+    "openChecks": "확인 목록 열기",
     "evidence": {
       "collection": "선택한 프로필에서 수집",
       "publisher": "사이트에 기록된 게시 계정",

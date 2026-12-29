@@ -3516,6 +3516,10 @@
     "showOtherMatches_one": "Beklemeyen dosyalar için {{count}} eşleşmeyi de göster",
     "showOtherMatches_other": "Beklemeyen dosyalar için {{count}} eşleşmeyi de göster",
     "gaps": "Bağlı hesapların tümü tam olarak kontrol edilmedi. Yeni dosyalar ve kaynaklar eklenebilir.",
+    "unfinished": "Kontrolü tamamlanmayan · {{count}}",
+    "viewCheck": "Kontrolü görüntüle",
+    "checkBusy": "Aynı anda yalnızca bir kontrol yapılabilir.",
+    "openChecks": "Kontrolleri aç",
     "evidence": {
       "collection": "Seçilen profilden toplandı",
       "publisher": "Sitenin kaydettiği paylaşım hesabı",

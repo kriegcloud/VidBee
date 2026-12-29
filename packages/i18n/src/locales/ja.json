@@ -3289,6 +3289,10 @@
     "showOtherMatches_one": "確認待ちではないファイルの一致 {{count}} 件も表示",
     "showOtherMatches_other": "確認待ちではないファイルの一致 {{count}} 件も表示",
     "gaps": "関連付けたアカウントの一部は確認が完了していません。ファイルや取得元がさらに増えることがあります。",
+    "unfinished": "確認未完了 {{count}} 件",
+    "viewCheck": "確認の詳細を表示",
+    "checkBusy": "一度に実行できる確認は 1 件だけです。",
+    "openChecks": "確認の一覧を開く",
     "evidence": {
       "collection": "選択したプロフィールから収集",
       "publisher": "サイトに記録された投稿アカウント",

@@ -1,13 +1,13 @@
-import { Button } from '@vidbee/ui/components/ui/button'
 import * as A from 'effect/Array'
 import { useAtomValue } from 'jotai'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { StartFailureNotice } from '../../components/download/DownloadNotices'
-import { mapPartyAccount, profileMapBusy, useProfileMapQueue } from '../../lib/map-queue-client'
+import { mapPartyAccount } from '../../lib/map-queue-client'
 import { startFailureProfile } from '../../lib/StartFailures.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { startFailureGroupsAtom } from '../../store/download-notices'
+import { PartyCheckStart } from './PartyGaps'
 import { usePartyQuery } from './PartyQueries'
 
 /** The most addresses that one request takes. */
@@ -16,7 +16,6 @@ const resolveLimit = 100
 /** Say on the page of a party which of its accounts have new downloads that could not start. Home says it too. */
 export function PartyStartFailures({ partyId, revision }: { partyId: string; revision: number }) {
   const { t } = useTranslation()
-  const queue = useProfileMapQueue()
   const failures = useAtomValue(startFailureGroupsAtom).flatMap((failure) => {
     const url = startFailureProfile(failure)
     return url === null ? [] : [{ failure, url }]
@@ -57,16 +56,12 @@ export function PartyStartFailures({ partyId, revision }: { partyId: string; rev
       {own.map(({ accountId, failure }) => (
         <StartFailureNotice failure={failure} key={failure.names[0]}>
           {accountId && (
-            <Button
+            <PartyCheckStart
               className="h-7 px-2.5 text-xs"
-              disabled={profileMapBusy(queue)}
-              onClick={() => void mapPartyAccount(partyId, accountId)}
-              size="sm"
-              type="button"
-              variant="outline"
+              onStart={() => void mapPartyAccount(partyId, accountId)}
             >
               {t('parties.gapCheckAgain')}
-            </Button>
+            </PartyCheckStart>
           )}
         </StartFailureNotice>
       ))}

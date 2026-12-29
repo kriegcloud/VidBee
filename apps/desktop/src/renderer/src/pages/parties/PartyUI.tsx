@@ -12,7 +12,14 @@ import {
   useState
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FailureCode, Origin, Page, Profile, Tile } from '../../../../shared/Parties.model'
+import type {
+  AccountGap,
+  FailureCode,
+  Origin,
+  Page,
+  Profile,
+  Tile
+} from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
 import { DialogClose, DialogContent } from '../../components/ui/dialog'
 import { useLocalPoster } from '../../hooks/use-local-poster'
@@ -21,6 +28,25 @@ import { partySite } from '../../lib/party-site'
 import { cn } from '../../lib/utils'
 import { PartyPicture } from './PartyPicture'
 import { fileName } from './PartyQueries'
+
+// A handle keeps its own direction inside a sentence in any language.
+const isolate = (text: string) => `\u2068${text}\u2069`
+
+/** What is incomplete, as a sentence that names the account. */
+export const gapText = (t: TFunction, language: string, gap: AccountGap): string => {
+  const names = { account: isolate(`@${gap.account}`), site: partySite(gap.site) }
+  if (gap.cause === 'files') {
+    return t('parties.gapFiles', { ...names, count: gap.count })
+  }
+  return gap.listings.length === 0
+    ? t('parties.gapMap', names)
+    : t('parties.gapMapLists', {
+        ...names,
+        lists: new Intl.ListFormat(language, { style: 'short', type: 'unit' }).format(
+          gap.listings.map((listing) => partyListing(t, listing))
+        )
+      })
+}
 
 // Reflow can move the active control past the edge without changing focus.
 function keepDialogFocusVisible(dialog: HTMLDivElement | null) {

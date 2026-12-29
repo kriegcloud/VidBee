@@ -3516,6 +3516,10 @@
     "showOtherMatches_one": "Auch {{count}} Zuordnung für nicht wartende Dateien zeigen",
     "showOtherMatches_other": "Auch {{count}} Zuordnungen für nicht wartende Dateien zeigen",
     "gaps": "Nicht alle verknüpften Konten sind vollständig geprüft. Es können noch weitere Dateien und Quellen hinzukommen.",
+    "unfinished": "{{count}} nicht vollständig geprüft",
+    "viewCheck": "Prüfung ansehen",
+    "checkBusy": "Es kann nur eine Prüfung gleichzeitig laufen.",
+    "openChecks": "Prüfungen öffnen",
     "evidence": {
       "collection": "Vom ausgewählten Profil gesammelt",
       "publisher": "Von der Website angegebenes Veröffentlichungskonto",

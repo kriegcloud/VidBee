@@ -3516,6 +3516,10 @@
     "showOtherMatches_one": "Tampilkan juga {{count}} kecocokan untuk berkas yang tidak menunggu",
     "showOtherMatches_other": "Tampilkan juga {{count}} kecocokan untuk berkas yang tidak menunggu",
     "gaps": "Belum semua akun tertaut selesai diperiksa. Berkas dan sumber lain masih bisa muncul.",
+    "unfinished": "Belum selesai diperiksa · {{count}}",
+    "viewCheck": "Lihat pemeriksaan",
+    "checkBusy": "Hanya satu pemeriksaan yang dapat berjalan pada satu waktu.",
+    "openChecks": "Buka pemeriksaan",
     "evidence": {
       "collection": "Dikumpulkan dari profil yang dipilih",
       "publisher": "Akun penerbit yang tercatat di situs",

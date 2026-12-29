@@ -3516,6 +3516,10 @@
     "showOtherMatches_one": "Also show {{count}} match for files that are not waiting",
     "showOtherMatches_other": "Also show {{count}} matches for files that are not waiting",
     "gaps": "Not every linked account is fully checked. More files and sources can still appear.",
+    "unfinished": "{{count}} not fully checked",
+    "viewCheck": "View check",
+    "checkBusy": "Only one check can run at a time.",
+    "openChecks": "Open Checks",
     "evidence": {
       "collection": "Collected from the selected profile",
       "publisher": "Publishing account recorded by the site",

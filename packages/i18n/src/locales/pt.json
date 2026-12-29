@@ -3588,6 +3588,10 @@
     "showOtherMatches_many": "Mostrar também {{count}} de correspondências de arquivos que não estão em espera",
     "showOtherMatches_other": "Mostrar também {{count}} correspondências de arquivos que não estão em espera",
     "gaps": "Nem todas as contas vinculadas foram verificadas por completo. Ainda podem aparecer mais arquivos e fontes.",
+    "unfinished": "Verificação incompleta · {{count}}",
+    "viewCheck": "Ver verificação",
+    "checkBusy": "Só é possível fazer uma verificação por vez.",
+    "openChecks": "Abrir verificações",
     "evidence": {
       "collection": "Coletado do perfil selecionado",
       "publisher": "Conta que publicou o conteúdo segundo o site",

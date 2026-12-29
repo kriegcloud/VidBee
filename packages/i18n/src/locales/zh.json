@@ -3289,6 +3289,10 @@
     "showOtherMatches_one": "同时显示非等待文件的 {{count}} 个匹配",
     "showOtherMatches_other": "同时显示非等待文件的 {{count}} 个匹配",
     "gaps": "部分关联账号尚未检查完毕，之后可能还会出现更多文件和来源。",
+    "unfinished": "未检查完 {{count}} 个",
+    "viewCheck": "查看检查",
+    "checkBusy": "一次只能运行一项检查。",
+    "openChecks": "打开检查列表",
     "evidence": {
       "collection": "采集自所选个人主页",
       "publisher": "网站记录的发布账号",
