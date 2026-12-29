@@ -153,7 +153,9 @@ const tracingFixtures = Layer.effect(
 // Reuse the compiled bundles. The Downloads differential and instrumentation
 // check share the uninstrumented receipt. Every fixture execution has its own
 // process, tracer, transport scope and deterministic identifiers.
-it.layer(tracingFixtures.pipe(Layer.provide(NodeServices.layer)))("construction-fixed tracing", (it) => {
+// Setup builds three bundles, including the historical sources read from Git.
+const tracingLayer = tracingFixtures.pipe(Layer.provide(NodeServices.layer));
+it.layer(tracingLayer, { timeout: "30 seconds" })("construction-fixed tracing", (it) => {
   it.effect("executes the same renderer helpers and Foundation wrapper tree from git and the candidate", () =>
     Effect.gen(function* () {
       const { base, candidate } = yield* TracingFixtures;

@@ -6572,7 +6572,7 @@
       },
       {
         "name": "preview_party_downloads",
-        "description": "Count the mapped posts that a batch download would fetch, without downloading. partyIds, accountIds and listings are intersected and empty arrays match everything; listings are the names in sources of get_party_health. policy: new for posts never downloaded, missing for posts whose files are gone, partial for incomplete posts, all for every outstanding post. media limits the batch to images or videos. Returns counts, the known size, posts of unknown size and the destination folders. unknownFiles counts posts left out because it is not known whether all their files are saved: call refresh_parties or map the account again with map_party_account, then preview again. Tell the user these before start_party_downloads. The token works once, within five minutes. Checking many posts can take minutes, and batch tools wait meanwhile.",
+        "description": "Count the mapped posts that a batch download would fetch, without downloading. partyIds, accountIds and listings are intersected and empty arrays match everything; listings are the names in sources of get_party_health. policy: new for posts never downloaded, missing for posts whose files are gone, partial for incomplete posts, all for every outstanding post. media limits the batch to images or videos. posts counts the posts, eligible the downloads that start, and files the files expected from them; a total is known only while its unknown count is 0. destinations lists the folders with their free space. conflicts lists downloads that several parties share while their folders differ: the user chooses one path for each. repairs and galleries are repairs that would fetch a whole gallery again although some of its files are here; none of them starts unless the user approves it, and files says how many files may download again at most (null: unknown). shared downloads count once, and parties shows what each party gets, so never add the parties up. To preview only the held downloads of a batch (state=review), pass the scope of that batch with review: {batchId}. unknownFiles counts posts left out because it is not known whether all their files are saved: call refresh_parties or map the account again with map_party_account, then preview again. Tell the user these before start_party_downloads. The token works once, within five minutes. Checking many posts can take minutes, and batch tools wait meanwhile.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6606,6 +6606,9 @@
             },
             "media": {
               "$ref": "#/$defs/vidbee~1shared~1Parties.model~1DownloadMedia"
+            },
+            "review": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1DownloadReview"
             }
           },
           "required": ["partyIds", "accountIds", "listings", "policy", "media"],
@@ -6637,6 +6640,34 @@
               "enum": ["all", "image", "video"],
               "title": "DownloadMedia",
               "description": "Select whole posts whose known media matches this filter."
+            },
+            "vidbee/shared/Parties.model/Id_1": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "id of the batch from list_party_download_batches."
+            },
+            "vidbee/shared/Parties.model/DownloadReview": {
+              "type": "object",
+              "properties": {
+                "batchId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_1"
+                },
+                "taskIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "description": "Held download ids from items[].taskId of list_party_download_batches with itemState=review."
+                }
+              },
+              "required": ["batchId"],
+              "additionalProperties": false,
+              "title": "DownloadReview",
+              "description": "Preview only the held downloads (state review) of this batch. The other choices do not narrow or widen it. Pass the scope of that batch along with it."
             },
             "vidbee/shared/Parties.model/ManualDownloadScope": {
               "type": "object",
@@ -6670,6 +6701,9 @@
                 },
                 "media": {
                   "$ref": "#/$defs/vidbee~1shared~1Parties.model~1DownloadMedia"
+                },
+                "review": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1DownloadReview"
                 }
               },
               "required": [
@@ -6701,7 +6735,7 @@
       },
       {
         "name": "start_party_downloads",
-        "description": "Start the batch counted by preview_party_downloads, using its token once within five minutes. Do this only after the user agreed to the counts and the size. Returns the batch; follow it with list_party_download_batches and its id.",
+        "description": "Start the batch counted by preview_party_downloads, using its token once within five minutes. Do this only after the user agreed to the counts and the size. folders needs one path for each entry in conflicts that has downloads or an approved gallery: ask the user, do not choose for them. galleries starts repairs that fetch whole galleries again: pass only the ids that the user approved, or all when the user approved all of them, and leave it out otherwise. A refused choice leaves the token usable. Before each download starts, VidBeep looks at its post again. One that needs more than was approved is held for a new preview, and the others go on. Returns the batch; follow it with list_party_download_batches and its id.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6711,12 +6745,46 @@
               "minLength": 1,
               "maxLength": 160,
               "description": "token from preview_party_downloads."
+            },
+            "galleries": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["all"]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_1"
+                  },
+                  "maxItems": 500
+                }
+              ],
+              "description": "Whole-gallery repairs to start as well: ids from galleries of the preview, or all. Left out, none of them starts."
+            },
+            "folders": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "conflictId": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_2"
+                  },
+                  "path": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "path from folders of that conflict."
+                  }
+                },
+                "required": ["conflictId", "path"],
+                "additionalProperties": false
+              },
+              "maxItems": 500,
+              "description": "One folder for each entry in conflicts of the preview: its id and one of its paths."
             }
           },
           "required": ["token"],
           "additionalProperties": false,
-          "title": "ActionToken",
-          "description": "A single preview token scoped to the requesting document.",
           "$defs": {
             "vidbee/shared/Parties.model/Id": {
               "type": "string",
@@ -6725,20 +6793,19 @@
               "title": "Id",
               "description": "A bounded identifier for a local record or an opaque session token."
             },
-            "vidbee/shared/Parties.model/ActionToken": {
-              "type": "object",
-              "properties": {
-                "token": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 160,
-                  "description": "token from preview_party_downloads."
-                }
-              },
-              "required": ["token"],
-              "additionalProperties": false,
-              "title": "ActionToken",
-              "description": "A single preview token scoped to the requesting document."
+            "vidbee/shared/Parties.model/Id_1": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "id from galleries of the preview."
+            },
+            "vidbee/shared/Parties.model/Id_2": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "id from conflicts of the preview."
             }
           }
         },
@@ -6758,7 +6825,7 @@
       },
       {
         "name": "list_party_download_batches",
-        "description": "Read batch downloads, for all parties or for partyId, newest first. phase filters by running, paused, complete or cancelled, limit bounds the list. With id you get that batch and in items its failed and active posts with taskId, up to 200 and failed ones first. inQueue=true: read why a post failed with get_task. inQueue=false: the download queue has no such task, because it could not be added or was removed, so get_task finds nothing; start the post again with control_party_downloads action=retry. reason says why a batch stopped, and stays on a complete batch with failed posts. space: free disk space in the destination folder. storage: connect the drive or make the folder writable. session: the user has to sign in to the site again. rate or network: wait, then go on. repeated: five posts of one site failed in a row for the same reason; read it with get_task from a failed post in items, let the user solve it, then go on. unavailable: a post could not be prepared; map its account again. interrupted: VidBeep or the library was reopened, or a task left the queue. Then use control_party_downloads: retry when failed is above 0, otherwise resume.",
+        "description": "Read batch downloads, for all parties or for partyId, newest first. phase filters by running, paused, complete or cancelled, limit bounds the list. The counts pending, active, completed, failed, review, present and skipped count downloads and add up to total. completed says that the transfer ended; files says what a check found on disk afterwards. waiting: not checked yet. incomplete: files are missing. unavailable: the drive is away, so nothing is known to be missing. unknown: nobody can tell. Nothing is downloaded again because of it; preview that anew if the user wants it. present: the files were here already, so nothing was downloaded. review: held, because the download changed after its approval; reason in items says why. Tell the user, then preview those with preview_party_downloads and review. parties shows the progress of each party, and shared=true means that several parties are affected or that an older version did not record who is. With partyId, parties and items cover only that party. With id you get that batch and in items its downloads with taskId, up to 200, in the order failed, review, active, incomplete, others; itemState filters them, and nextItemsOffset gives the next page. inQueue=true: read why a post failed with get_task. inQueue=false: the download queue has no such task, because it could not be added or was removed, so get_task finds nothing; start the post again with control_party_downloads action=retry. reason says why a batch stopped, and stays on a complete batch with failed posts. space: free disk space in the destination folder. storage: connect the drive or make the folder writable. session: the user has to sign in to the site again. rate or network: wait, then go on. repeated: five posts of one site failed in a row for the same reason; read it with get_task from a failed post in items, let the user solve it, then go on. unavailable: a post could not be prepared; map its account again. interrupted: VidBeep or the library was reopened, or a task left the queue. Then use control_party_downloads: retry when failed is above 0, otherwise resume.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6782,6 +6849,12 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            },
+            "itemsOffset": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            },
+            "itemState": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1DownloadItemState"
             }
           },
           "additionalProperties": false,
@@ -6798,6 +6871,27 @@
               "enum": ["running", "paused", "complete", "cancelled"],
               "title": "batchPhase",
               "description": "Whether a download batch runs, is paused or has ended."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "With id: nextItemsOffset of the page of items before. Default 0."
+            },
+            "vidbee/shared/Parties.model/DownloadItemState": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "active",
+                "completed",
+                "failed",
+                "review",
+                "present",
+                "skipped"
+              ],
+              "title": "DownloadItemState",
+              "description": "With id: only items with this state."
             }
           }
         },
@@ -6817,7 +6911,7 @@
       },
       {
         "name": "control_party_downloads",
-        "description": "Pause, resume or cancel a batch, or retry its failed downloads. resume continues a paused batch with its pending posts only. retry queues the failed posts again and also continues the pending ones; it works on a running, paused or complete batch, so use it whenever failed is above 0, also with reason=interrupted. Pause and cancel stop new downloads of the batch; tasks already in the download queue stay there, so stop those with manage_task. An action that does not fit the phase, such as pausing a complete batch, changes nothing: the answer then has changed=false.",
+        "description": "Pause, resume or cancel a batch, or retry its failed downloads. resume continues a paused batch with its pending posts only. retry queues the failed posts again and also continues the pending ones; it works on a running, paused or complete batch, so use it whenever failed is above 0, also with reason=interrupted. It never starts held downloads (review); those need a new preview. An action always covers the whole batch. When shared=true, tell the user which parties it affects first. partyId makes sure that only that party is affected, and the call is refused otherwise. Pause and cancel stop new downloads of the batch; tasks already in the download queue stay there, so stop those with manage_task. An action that does not fit the phase, such as pausing a complete batch, changes nothing: the answer then has changed=false.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6831,6 +6925,9 @@
             "action": {
               "type": "string",
               "enum": ["pause", "resume", "cancel", "retry"]
+            },
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_1"
             }
           },
           "required": ["id", "action"],
@@ -6842,6 +6939,13 @@
               "maxLength": 160,
               "title": "Id",
               "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Id_1": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "Act for this party alone. The call is refused when the batch also affects other parties."
             }
           }
         },

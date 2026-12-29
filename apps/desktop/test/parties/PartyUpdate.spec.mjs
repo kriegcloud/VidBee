@@ -252,7 +252,7 @@ const start = async (partyUpdateId, policy = 'all') => {
     ...(partyUpdateId ? { partyUpdateId, accountIds: [owner.id] } : {})
   }
   const preview = await party((host) => host.previewDownloads(selection, 1))
-  if (preview.eligible === 0) {
+  if (preview.eligible === 0 && (!partyUpdateId || preview.repairs.downloads === 0)) {
     return
   }
   if (partyUpdateId) {
@@ -272,7 +272,9 @@ const start = async (partyUpdateId, policy = 'all') => {
       )
     )
   }
-  return party((host) => host.startDownloads({ token: preview.token }, 1))
+  return party((host) =>
+    host.startDownloads({ token: preview.token, ...(partyUpdateId ? { galleries: 'all' } : {}) }, 1)
+  )
 }
 const results = (id) => party((host) => host.partyUpdateFiles(id))
 const settled = async (id) => {

@@ -34,7 +34,8 @@ export type PartyMethod = keyof typeof requests;
  * @since 0.0.0
  */
 export const partyOperations = {
-  Status: (_input: Request<"Status">, client: number) => withPartyHost((host) => host.currentStatus(client)),
+  Status: (input: Request<"Status">, client: number) =>
+    withPartyHost((host) => host.currentStatus(client, input.partyId)),
   Health: (input: Request<"Health">, _client: number) => withPartyHost((host) => host.health(input)),
   ScanHealth: (input: Request<"ScanHealth">, _client: number) => withPartyHost((host) => host.scanHealth(input)),
   PreviewRecovery: (input: Request<"PreviewRecovery">, client: number) =>

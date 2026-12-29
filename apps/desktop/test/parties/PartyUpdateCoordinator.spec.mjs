@@ -16,7 +16,7 @@ import {
 } from '../../src/main/lib/parties/PartyUpdateStore.js'
 
 import { makePartyUpdates } from '../../src/main/lib/parties/PartyUpdates.js'
-import { beforePartyUpdate } from './before-discovery.mjs'
+import { beforePartyUpdate, beforePlans } from './before-discovery.mjs'
 
 const fixture = Effect.fnUntraced(function* () {
   const root = mkdtempSync(join(tmpdir(), 'vidbeep-update-'))
@@ -54,33 +54,66 @@ const fixture = Effect.fnUntraced(function* () {
   return { app, db, storage, link, root }
 })
 
-it.effect('upgrades a v23 library and resumes nothing when reopening an update', () =>
-  Effect.gen(function* () {
-    const { db, storage, link } = yield* fixture()
-    yield* link('a', 'instagram', 'moth.notes')
-    yield* beforePartyUpdate(db)
-    yield* db.exec('PRAGMA user_version=23')
-    storage.close()
-    const migrated = yield* storage.open
-    const app = makePartyServices({ db: migrated, storage, files: {}, liveTask: () => false })
-    expect(yield* latestUpdate(migrated, 'moth')).toBeUndefined()
-    const { job } = yield* planUpdate(app, 'moth', 'one')
-    expect(job.links).toHaveLength(1)
-    expect(job.readers.map((r) => r.listings)).toEqual([['followers', 'following', 'comments']])
-    storage.close()
-    const again = yield* storage.open
-    yield* interruptUpdates(again)
-    expect((yield* latestUpdate(again, 'moth')).result).toMatchObject({
-      phase: 'paused',
-      reason: 'interrupted',
-      updateId: job.result.updateId,
-      noticeId: null
+for (const version of [23, 24]) {
+  it.effect(`upgrades a v${version} library and resumes nothing when reopening an update`, () =>
+    Effect.gen(function* () {
+      const { db, storage, link } = yield* fixture()
+      yield* link('a', 'instagram', 'moth.notes')
+      if (version === 23) {
+        yield* beforePlans(db)
+      } else {
+        yield* beforePartyUpdate(db)
+      }
+      // Both released versions may already have a saved manual batch. v24 also records its source.
+      yield* db.exec(`INSERT INTO download_batch(id,scope,created,phase)
+        VALUES('old','{"partyIds":["moth"],"accountIds":[],"listings":[],"media":"all","policy":"all"}',1,'complete')`)
+      yield* db.exec(`INSERT INTO download_item(batch,identity,party,round,candidate,target,task,state)
+        VALUES('old','file','moth',1,'{"accountId":"a"}','{"path":"media"}','prior','completed')`)
+      if (version === 24) {
+        yield* db.exec('UPDATE download_batch SET tracked=1')
+        yield* db.exec("UPDATE download_item SET path='media',found=1,checked='complete'")
+        yield* db.exec(`INSERT INTO download_part(task,party,account,mapped,batch,post,listing,profile,site,url,path)
+          VALUES('prior','moth','a','picture','old','post','posts','moth.notes','instagram','post-url','media')`)
+      }
+      yield* db.exec(`PRAGMA user_version=${version}`)
+      storage.close()
+      const migrated = yield* storage.open
+      expect(yield* migrated.number('SELECT user_version n FROM pragma_user_version')).toBe(25)
+      expect(
+        yield* migrated.number(
+          "SELECT count(*) n FROM download_item WHERE task='prior' AND path='media' AND state='completed'"
+        )
+      ).toBe(1)
+      expect(
+        yield* migrated.number(
+          "SELECT count(*) n FROM download_part WHERE task='prior' AND account='a'"
+        )
+      ).toBe(version === 24 ? 1 : 0)
+      if (version === 24) {
+        expect(yield* migrated.number("SELECT found n FROM download_item WHERE task='prior'")).toBe(
+          1
+        )
+      }
+      const app = makePartyServices({ db: migrated, storage, files: {}, liveTask: () => false })
+      expect(yield* latestUpdate(migrated, 'moth')).toBeUndefined()
+      const { job } = yield* planUpdate(app, 'moth', 'one')
+      expect(job.links).toHaveLength(1)
+      expect(job.readers.map((r) => r.listings)).toEqual([['followers', 'following', 'comments']])
+      storage.close()
+      const again = yield* storage.open
+      yield* interruptUpdates(again)
+      expect((yield* latestUpdate(again, 'moth')).result).toMatchObject({
+        phase: 'paused',
+        reason: 'interrupted',
+        updateId: job.result.updateId,
+        noticeId: null
+      })
+      expect(yield* again.number('SELECT count(*) n FROM download_batch')).toBe(1)
+      expect(yield* again.number('SELECT count(*) n FROM social_run')).toBe(0)
+      yield* again.validate()
     })
-    expect(yield* again.number('SELECT count(*) n FROM download_batch')).toBe(0)
-    expect(yield* again.number('SELECT count(*) n FROM social_run')).toBe(0)
-    yield* again.validate()
-  })
-)
+  )
+}
 
 it.effect(
   'scopes a snapshot beyond one hundred claims, coalesces starts and skips changed identities',
@@ -360,10 +393,17 @@ const commandFixture = Effect.fnUntraced(function* () {
     preview: (_job, links) =>
       Effect.sync(() => {
         actions.push(['preview', ...links.map((entry) => entry.accountId)])
-        return { token: `batch-${actions.length}`, eligible: 1, unavailable: 0, unknownFiles: 0 }
+        return {
+          token: `batch-${actions.length}`,
+          eligible: 0,
+          repairs: { downloads: 1 },
+          unavailable: 0,
+          unknownFiles: 0
+        }
       }),
-    start: (token) =>
+    start: ({ token, galleries }) =>
       Effect.sync(() => {
+        expect(galleries).toBe('all')
         actions.push(['save', token])
         return completed(token)
       }),

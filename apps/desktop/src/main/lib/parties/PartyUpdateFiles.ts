@@ -221,7 +221,7 @@ export const planPartyUpdate = Effect.fnUntraced(function* (app: PartyServices, 
  * ```ts
  * import { decidePartyUpdate } from "./PartyUpdateFiles.js"
  * type Input = Parameters<typeof decidePartyUpdate>
- * export const judge = (app: Input[0], ref: Input[1], files: Input[2]) => decidePartyUpdate(app, ref, files)
+ * export const judge = (app: Input[0]) => (ref: Input[1], files: Input[2]) => decidePartyUpdate(app, ref, files)
  * ```
  * @category queries
  * @since 0.0.0
@@ -442,9 +442,10 @@ export type PartyUpdateFiles = {
  * ```ts
  * import { partyUpdateFiles } from "./PartyUpdateFiles.js"
  * import * as Effect from "effect/Effect"
+ * import * as A from "effect/Array"
  * type Input = Parameters<typeof partyUpdateFiles>
- * export const restored = (app: Input[0], id: string, status: Input[2]) =>
- *   Effect.map(partyUpdateFiles(app, id, status), ({ files }) => files.filter((file) => file.outcome === "restored"))
+ * export const restored = (app: Input[0]) => (id: string, status: Input[2]) =>
+ *   Effect.map(partyUpdateFiles(app, id, status), ({ files }) => A.filter(files, (file) => file.outcome === "restored").length)
  * ```
  * @category queries
  * @since 0.0.0

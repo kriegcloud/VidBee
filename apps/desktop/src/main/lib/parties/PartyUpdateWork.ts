@@ -44,7 +44,7 @@ export interface UpdatePort {
     readonly source: () => "dedicated" | "settings" | null;
     readonly confirm: (url: string) => Work<boolean>;
   };
-  readonly start: (token: string) => Work<DownloadBatch>;
+  readonly start: (input: Request<"StartDownloads">) => Work<DownloadBatch>;
   readonly sync: Work<void>;
 }
 
@@ -256,7 +256,9 @@ export const updateWork = (port: UpdatePort) => {
       const preview = yield* port.preview(job, selected.eligible);
       const checked = yield* current(job);
       if (checked.eligible.length !== selected.eligible.length) return yield* paused(checked.job, "changed");
-      if (preview.eligible === 0)
+      // This action includes the original transfer when a single missing member cannot be fetched alone.
+      const pending = preview.eligible + preview.repairs.downloads;
+      if (pending === 0)
         return yield* reconcile({
           ...job,
           batch: null,
@@ -269,11 +271,11 @@ export const updateWork = (port: UpdatePort) => {
         batches: A.append(job.batches, token),
         result: {
           ...job.result,
-          pending: preview.eligible,
+          pending,
           reason: preview.unavailable > 0 ? "downloads" : job.result.reason,
         },
       });
-      batch = yield* port.start(token);
+      batch = yield* port.start({ token, galleries: "all" });
     } else if (resume && batch.phase === "paused") {
       batch = yield* port.control({ action: "resume", id: batch.id });
     }
@@ -282,7 +284,7 @@ export const updateWork = (port: UpdatePort) => {
       if (batch.phase === "cancelled") return yield* fail("cancelled");
       if (batch.phase === "complete") {
         yield* port.sync;
-        if (batch.failed > 0) job = { ...job, result: { ...job.result, reason: "downloads" } };
+        if (batch.failed > 0 || batch.review > 0) job = { ...job, result: { ...job.result, reason: "downloads" } };
         return yield* reconcile(job);
       }
       const pending = batch.pending + batch.active;

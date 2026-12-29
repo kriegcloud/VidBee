@@ -24,7 +24,7 @@ Agents use `set_party_account_updates`.
 
 Save `link` with each planned step. Check it again before new work and before continuing after a sign-in, in the same transaction that admits the work. It changes when the account is transferred, unlinked, retired, restored, joined or split, and each time its updates are stopped or resumed. Resuming therefore never revives an older plan. The query does not say what a site supports: GitHub and Discord accounts have rows too.
 
-## Migration 24
+## Migration 25
 
 | Table | Content |
 | --- | --- |

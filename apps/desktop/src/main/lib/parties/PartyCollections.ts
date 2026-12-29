@@ -46,7 +46,15 @@ const relations = `SELECT f.id,r.site,r.url,${actorName} account,r.listing kind,
     JOIN account a ON a.id=r.account_id JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
     WHERE c.party_id=? AND r.listing=? AND (? IS NULL OR c.account_id=?)`;
 /**
- * A provider refusal ends the outstanding asks on that site for the same update.
+ * A provider refusal ends the outstanding requests on that site for the same update.
+ *
+ * **Example** (Recognize a sign-in requirement)
+ * ```ts
+ * import * as A from "effect/Array"
+ * import { restrictedListings } from "./PartyCollections.js"
+ * export const requiresAccess = A.contains(restrictedListings, "login_required")
+ * ```
+ *
  * @category constants
  * @since 0.0.0
  */

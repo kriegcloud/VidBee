@@ -1,5 +1,5 @@
 import * as A from "effect/Array";
-import { downloadSchema } from "./PartyDownloadSchema.js";
+import { downloadPlanSchema, downloadSchema } from "./PartyDownloadSchema.js";
 import { graphSchema } from "./PartyGraph.js";
 /**
  * The latest schema supported by the separate parties.db store. Newer stores must be preserved without modification.
@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 24;
+export const schemaVersion = 25;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -1206,6 +1206,21 @@ export const twentyThirdSchema: ReadonlyArray<string> = [
   "PRAGMA user_version=23",
 ];
 
+/**
+ * Record owners, approvals, exceptions and file checks of download batches.
+ *
+ * **Example** (Check the download plan migration version)
+ *
+ * ```ts
+ * import { twentyFourthSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentyFourthSchema.at(-1) === "PRAGMA user_version=24"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentyFourthSchema: ReadonlyArray<string> = [...downloadPlanSchema, "PRAGMA user_version=24"];
+
 // Keep the durable update apart from ephemeral mapping history and renderer pages.
 // Its receipts identify the exact posts even after later changes in the gallery.
 const partyUpdateSchema = [
@@ -1238,21 +1253,21 @@ const partyUpdateSchema = [
  * **Example** (Check the update choice migration version)
  *
  * ```ts
- * import { twentyFourthSchema } from "./PartySchema.js"
- * export const advancesVersion = twentyFourthSchema.at(-1) === "PRAGMA user_version=24"
+ * import { twentyFifthSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentyFifthSchema.at(-1) === "PRAGMA user_version=25"
  * ```
  *
  * @category migrations
  * @since 0.0.0
  */
-export const twentyFourthSchema: ReadonlyArray<string> = [
+export const twentyFifthSchema: ReadonlyArray<string> = [
   ...partyUpdateSchema,
   `CREATE TABLE claim_updates (
     account_id TEXT PRIMARY KEY REFERENCES claim ON DELETE CASCADE,
     stopped INTEGER NOT NULL CHECK(stopped IN (0,1)), version INTEGER NOT NULL DEFAULT 1
   ) STRICT`,
   "CREATE TABLE correction_stopped(correction_id TEXT PRIMARY KEY REFERENCES correction ON DELETE CASCADE) STRICT",
-  "PRAGMA user_version=24",
+  "PRAGMA user_version=25",
 ];
 
 /**
@@ -1300,4 +1315,5 @@ export const migrationStatements = ({
   ...(current < 22 ? twentySecondSchema : []),
   ...(current < 23 ? twentyThirdSchema : []),
   ...(current < 24 ? twentyFourthSchema : []),
+  ...(current < 25 ? twentyFifthSchema : []),
 ];

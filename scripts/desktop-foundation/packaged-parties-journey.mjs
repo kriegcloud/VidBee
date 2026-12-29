@@ -1402,6 +1402,11 @@ export async function runJourney(owned, variant, fixture, { soak = false, heaps 
       await orchestrationJourney(u, observer, owned, {
         readDb, until, queue, createParty, link, refresh, fill, party, locale: l, variant
       })
+    } else if (variant.startsWith('saved-plan')) {
+      const { savedPlanJourney } = await import('./packaged-parties-saved-plan.mjs')
+      await savedPlanJourney(u, observer, owned, {
+        readDb, until, createParty, link, refresh, fill, party, dismiss, rail, locale: l, variant
+      })
     } else if (variant === 'health' || variant === 'health-restart') {
       const { healthJourney } = await import('./packaged-parties-health.mjs')
       await healthJourney(u, observer, owned, {

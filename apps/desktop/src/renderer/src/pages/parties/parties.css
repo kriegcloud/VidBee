@@ -1918,6 +1918,58 @@ button.party-link-option {
   border-radius: 0.5rem;
   background: var(--party-ground);
 }
+.party-download-choices {
+  display: grid;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--party-line);
+  border-radius: 0.5rem;
+}
+.party-download-choices legend {
+  padding-inline: 0.25rem;
+  font-weight: 600;
+}
+.party-download-choices label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem;
+  min-block-size: 2.5rem;
+  cursor: pointer;
+}
+.party-download-choices label:hover,
+.party-download-choices label:focus-within {
+  background: var(--party-raised);
+}
+.party-download-choices small {
+  display: block;
+  color: var(--party-dim);
+}
+.party-download-item {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 0.5rem;
+}
+.party-download-item + .party-download-item {
+  border-block-start: 1px solid var(--party-line);
+}
+.party-download-item small {
+  color: var(--party-dim);
+}
+.party-download-card summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.party-download-gallery-list {
+  max-block-size: min(30dvh, 18rem);
+  overflow-y: auto;
+}
+.party-download-summary {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
 .party-download-card:focus-visible {
   outline: 2px solid var(--party-ink);
   outline-offset: 2px;

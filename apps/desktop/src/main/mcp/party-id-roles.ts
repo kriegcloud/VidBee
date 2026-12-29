@@ -69,6 +69,10 @@ const forTool: Record<string, Record<string, string>> = {
   rename_party_website: { id: 'Website id from list_party_websites or add_party_websites.' },
   remove_party_website: { id: 'Website id from list_party_websites or add_party_websites.' },
   apply_party_recovery: { token: 'token from preview_party_recovery.' },
+  preview_party_downloads: {
+    taskIds:
+      'Held download ids from items[].taskId of list_party_download_batches with itemState=review.'
+  },
   start_party_downloads: { token: 'token from preview_party_downloads.' },
   forget_party_item: { token: 'token from preview_party_forget.' },
   list_party_download_batches: { id: 'Batch id from this tool or from start_party_downloads.' },

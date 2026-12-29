@@ -249,7 +249,7 @@ it.live(
             1
           )
         },
-        start: (token) => batches.start(app, { token }, 1),
+        start: (input) => batches.start(app, input, 1),
         batch: (id) =>
           Effect.gen(function* () {
             yield* batches.step(app)

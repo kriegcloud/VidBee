@@ -3,8 +3,12 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
 
 const $I = $DesktopId.create("shared/PartyUpdate.model");
-const id = S.NonEmptyString.check(S.isMaxLength(160));
-const count = S.Int.check(S.isGreaterThanOrEqualTo(0));
+const id = S.NonEmptyString.check(S.isMaxLength(160)).pipe(
+  $I.annoteSchema("Id", { description: "Identifier of a party, account, request, update or notice." })
+);
+const count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
+  $I.annoteSchema("Count", { description: "A nonnegative count, time or revision." })
+);
 const owner = { partyId: id };
 const existing = { ...owner, updateId: id };
 const phase = LiteralKit([
@@ -16,7 +20,7 @@ const phase = LiteralKit([
   "paused",
   "cancelled",
   "finished",
-]);
+]).pipe($I.annoteSchema("Phase", { description: "The current stage or final state of a party update." }));
 const reason = LiteralKit([
   "empty",
   "checks",
@@ -28,7 +32,7 @@ const reason = LiteralKit([
   "account",
   "signIn",
   "disabled",
-]);
+]).pipe($I.annoteSchema("Reason", { description: "Why an update stopped, paused or could not finish all its work." }));
 const issue = S.Struct({
   accountId: id,
   site: S.String,
@@ -36,7 +40,7 @@ const issue = S.Struct({
   reason: LiteralKit(["unsupported", "restricted", "incomplete", "changed", "signIn", "unavailable"]),
   listing: S.optionalKey(S.String),
   canSignIn: S.optionalKey(S.Boolean),
-});
+}).pipe($I.annoteSchema("Issue", { description: "The account and optional listing that an update could not finish." }));
 
 /**
  * One explicit request or a command tied to an update already shown on that party.

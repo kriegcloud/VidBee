@@ -16,7 +16,10 @@ const fixture = () => {
           missing.map((id) => ({ id, saved: 2, lost: [{ path: `/media/${id}`, stamp: null }] }))
         )
     },
-    evidence: { reconciliationPaths: () => Effect.succeed([{ path: '/media/first', stamp: null }]) }
+    evidence: {
+      doubt: Effect.succeed('none'),
+      reconciliationPaths: () => Effect.succeed([{ path: '/media/first', stamp: null }])
+    }
   }
   const bridge = makeHealthRecovery({
     queue: {

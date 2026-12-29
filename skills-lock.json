@@ -38,6 +38,150 @@
       "source": "nexmoe/nexmoe-skills",
       "sourceType": "github"
     },
+    "runpod": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "78230ea39fdf9ec47e5ecedeca75ed06b56a418abf9554fb8c1291b7a00c4a86",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-build-template": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "dfc33a73698d323d0448f862a994d1d7c08792a528608cc3b2585d193dbf1938",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-build-template/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-cloud-migrate": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "1f921923fbfac546cc713155476aa4e7e325dcdf587224c31b054839b1eebe6d",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-cloud-migrate/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-companion-clis": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "22d5b65101bfb098a47c2b0e9e689c95cf6758afa6d82788ca8a81ab1775245f",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-companion-clis/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-cost-audit": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "5a8cfb7af1011be403633f938e83af4c1ed92451213703d6df0ce2bfb8f18775",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-cost-audit/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-discovery": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "d089bbd419b75ec562446f3bdc6310a861bbe29d5150a048aaf80bd8cc17e0e7",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-discovery/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-endpoint-ops": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "1229434dbf98f3776b0c7d64cef182174d6eeaf81314d5b075212bc31f8cce91",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-endpoint-ops/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-flash": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "0fcbf83d57f6c15741a2a9bf44a18418f13758d7cc4d57f0c0b560f446056244",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-flash/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-lifecycle-crud": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "734af59d71a843615a4cb8d3d532107be8e602c4331cfd27c2a4809e780ea248",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-lifecycle-crud/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-mcp": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "f81b2ed7fa49c71dbd72a144c8314b92313c71b1aa7c9d2fc47d1605b8a21de9",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-mcp/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-migrate": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "124b05e214f5f4c366d4e4426409968ef3670e87220ffdf50fa196810b4be8c7",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-migrate/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-pod-deploy": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "bd62b505fdbbfcf91848bb28a9cdf4f9a067c0c1f48b6193c14b22183ce22465",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-pod-deploy/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-pod-doctor": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "2c519891660da3a63b046e34f476f7b60e9a004d0fae46f40a0bf7cdc11e49a7",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-pod-doctor/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-serverless-deploy": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "c2f4e85c096cd5094476142b1778ed5f1dc8ac14319835d829d6e41982fe6d80",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-serverless-deploy/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-templates": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "6a8e214000a7d536a1ee43ea73a3522ed5d4c1de937a2c61065538b16ee7fff6",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-templates/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-usage": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "f5096558e51e370574a102153e56155ce5aa5692c1780efd341ac4deb2de2424",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-usage/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpod-vllm": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "57ceda0b4123c12467efc15c229b0fc2fbd506b38a00fc38072534ef51d7a217",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpod-vllm/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
+    "runpodctl": {
+      "commit": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "computedHash": "0ed1806b8675f8b913bfe8fe300b5ad89a698fe8dcc8eebb6fcd745116bdaeff",
+      "ref": "0758cda39a2e5e9bdb5a6fe438433bcfc8c15e37",
+      "skillPath": "plugins/runpod/skills/runpodctl/SKILL.md",
+      "source": "runpod/runpod-plugins-official",
+      "sourceType": "github"
+    },
     "ui-sdk": {
       "commit": "c6507be6c850ecf69147101ec01d8b8aeff181c6",
       "computedHash": "68067a014d29174e27b80de46e3525dae8c5c9930a33d70b1a6aa9b6ddd50abd",
