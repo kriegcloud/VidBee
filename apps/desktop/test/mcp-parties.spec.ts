@@ -135,6 +135,7 @@ const calls: Record<string, readonly [string, unknown]> = {
   Library: ['list_party_library', { partyId: 'p', kind: 'image' }],
   Appearances: ['list_party_appearances', { partyId: 'p' }],
   Mapped: ['list_party_mapped_posts', { partyId: 'p', missing: true }],
+  Post: ['get_party_mapped_post', { partyId: 'p', mappedId: 'm' }],
   Health: ['get_party_health', { state: 'partial', offset: 10, limit: 100 }],
   ScanHealth: ['scan_party_health', { action: 'start', partyId: 'p' }],
   PreviewRecovery: ['preview_party_recovery', { mappedId: 'm' }],

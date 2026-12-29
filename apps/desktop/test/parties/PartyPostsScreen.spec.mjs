@@ -308,7 +308,9 @@ it.live('reaches the known posts of an account without files and returns to all 
     await wait(() => expect(find('.party-filters option[value="tt"]')).toBeTruthy())
     choose(find('.party-filters select'), 'tt')
     await wait(() => expect(button('4 known posts')).toBeTruthy())
-    expect(find('.party-gallery-heading .party-count').textContent.trim()).toBe('0')
+    await wait(() =>
+      expect(find('.party-gallery-heading .party-count').textContent.trim()).toBe('0')
+    )
     button('4 known posts').click()
     await wait(() =>
       expect(client['Parties.Mapped']).toHaveBeenLastCalledWith({
