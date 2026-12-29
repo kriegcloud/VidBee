@@ -4,7 +4,7 @@ import { makeDirectory } from "./PartyDirectory.js";
 import { makeEvidence } from "./PartyEvidence.js";
 import { makeLibrary } from "./PartyLibrary.js";
 import { makeLinks } from "./PartyLinks.js";
-import { makeMedia } from "./PartyMedia.js";
+import { makeEdits, makeMedia } from "./PartyMedia.js";
 import { makeRecovery } from "./PartyRecovery.js";
 import { makeSession } from "./PartySession.js";
 import { makeWebsites } from "./PartyWebsites.js";
@@ -40,8 +40,9 @@ export const makePartyServices = (options: {
   const directory = makeDirectory({ db, evidence, session });
   const websites = makeWebsites({ db, directory, session });
   const library = makeLibrary({ db, directory, session });
-  const media = makeMedia({ ...options, evidence, library, session });
-  const links = makeLinks({ db, evidence, library, files: options.files, session });
+  const edits = makeEdits({ evidence, files: options.files, receipts: options.storage.edits });
+  const media = makeMedia({ ...options, edits, evidence, library, session });
+  const links = makeLinks({ db, edits, evidence, library, files: options.files, session });
   const recovery = makeRecovery({ ...options, session, evidence, library });
   const collections = makeCollections({ db, evidence, session });
   const connections = makeConnections({
@@ -50,7 +51,20 @@ export const makePartyServices = (options: {
     requireParty: directory.requireParty,
     ...(options.friend === undefined ? {} : { port: options.friend }),
   });
-  return { db, session, evidence, directory, websites, library, links, media, recovery, collections, connections };
+  return {
+    db,
+    session,
+    evidence,
+    edits,
+    directory,
+    websites,
+    library,
+    links,
+    media,
+    recovery,
+    collections,
+    connections,
+  };
 };
 /**
  * Services sharing one open store and one collection of opaque document tokens.

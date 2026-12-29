@@ -694,14 +694,11 @@ export const makeEvidence = (db: Store) => {
         to
       );
   });
-  // An edit creates a new file version. Carry acquisition evidence but never a judgment or cover.
-  // The receipts move, because they name the one version that now stands for the completed download.
-  const carryVersion = Effect.fnUntraced(function* (from: Location, to: Location) {
-    if (from.id === to.id) return;
-    // Another download can have saved the same bytes. A link that was made for that one stays with its file,
-    // but only when the edited file is known to come from a different download. A post tag and the publisher
-    // of a collection are no downloads.
-    yield* db.exec(
+  // Another download can have saved the same bytes. A link that was made for that one stays with its file,
+  // but only when the edited file is known to come from a different download. A post tag and the publisher
+  // of a collection are no downloads.
+  const carryOwnLinks = (from: Location, to: string) =>
+    db.exec(
       `INSERT OR IGNORE INTO party_item(party_id,item_id,task_id) SELECT l.party_id,?,l.task_id FROM party_item l
       WHERE l.item_id=? AND (
         EXISTS(SELECT 1 FROM observation WHERE occurrence_id=? AND task_id=l.task_id)
@@ -709,12 +706,17 @@ export const makeEvidence = (db: Store) => {
           AND task_id NOT GLOB 'publisher:*' AND task_id NOT GLOB 'tag:*')
         OR NOT EXISTS(SELECT 1 FROM occurrence o JOIN observation b ON b.occurrence_id=o.id
           WHERE o.item_id=l.item_id AND o.id<>? AND o.current=1 AND b.task_id=l.task_id))`,
-      to.itemId,
+      to,
       from.itemId,
       from.id,
       from.id,
       from.id
     );
+  // An edit creates a new file version. Carry acquisition evidence but never a judgment or cover.
+  // The receipts move, because they name the one version that now stands for the completed download.
+  const carryVersion = Effect.fnUntraced(function* (from: Location, to: Location) {
+    if (from.id === to.id) return;
+    yield* carryOwnLinks(from, to.itemId);
     yield* db.exec(
       `INSERT OR IGNORE INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
       SELECT lower(hex(randomblob(16))),?,observed_id,account_id,listing,post,member,task_id,reason,state
@@ -1011,6 +1013,106 @@ export const makeEvidence = (db: Store) => {
         yield* probeState(next, "changed");
         yield* carryVersion(row, next);
         yield* db.advance();
+      })
+    );
+  // Give one item what the owner decided about another item with the same picture or sound. The item that was
+  // answered more often has the later answer, and a cleared answer counts as one.
+  const carryJudgments = Effect.fnUntraced(function* (from: string, to: string) {
+    const later = `NOT EXISTS(SELECT 1 FROM answer_version t WHERE t.item_id=? AND t.party_id=a.party_id
+      AND t.version>=coalesce((SELECT version FROM answer_version WHERE item_id=? AND party_id=a.party_id),0))`;
+    yield* db.exec(
+      `DELETE FROM appearance AS a WHERE item_id=? AND ${later}
+      AND EXISTS(SELECT 1 FROM answer_version WHERE item_id=? AND party_id=a.party_id)`,
+      to,
+      to,
+      from,
+      from
+    );
+    yield* db.exec(
+      `INSERT OR IGNORE INTO appearance(party_id,item_id,verdict)
+      SELECT party_id,?,verdict FROM appearance a WHERE item_id=? AND ${later}`,
+      to,
+      from,
+      to,
+      from
+    );
+    yield* db.exec(
+      `INSERT INTO answer_version(party_id,item_id,version) SELECT party_id,?,version FROM answer_version WHERE item_id=?
+      ON CONFLICT(party_id,item_id) DO UPDATE SET version=max(version,excluded.version)`,
+      to,
+      from
+    );
+    yield* db.exec(
+      "INSERT OR IGNORE INTO exclusion(party_id,item_id) SELECT party_id,? FROM exclusion WHERE item_id=?",
+      to,
+      from
+    );
+    yield* db.exec(
+      "INSERT OR IGNORE INTO reference(party_id,item_id) SELECT party_id,? FROM reference WHERE item_id=?",
+      to,
+      from
+    );
+    // A party has one cover. It stays with a copy that can still be shown.
+    if (
+      (yield* db.number(
+        "SELECT EXISTS(SELECT 1 FROM occurrence WHERE item_id=? AND current=1 AND available=1) n",
+        from
+      )) === 1
+    )
+      return;
+    const covers = yield* db.rows(TextId, "SELECT party_id id FROM reference WHERE item_id=? AND cover=1", from);
+    yield* db.exec("UPDATE reference SET cover=0 WHERE item_id=?", from);
+    for (const { id } of covers) yield* db.exec("UPDATE reference SET cover=1 WHERE party_id=? AND item_id=?", id, to);
+  });
+  const hasNamedFace = (itemId: string) =>
+    db.number("SELECT EXISTS(SELECT 1 FROM face_sample WHERE item_id=? AND party_id IS NOT NULL) n", itemId);
+  /**
+   * Follow an edit that changed only the metadata of a file. The caller has read the bytes and found the receipt. The
+   * record of the file stays, with its sources, posts and corrections. False when the usual replacement must decide.
+   */
+  const carryEdit = (old: Location, stamp: string, digest: string) =>
+    db.write(
+      Effect.gen(function* () {
+        const row = yield* current(old.id);
+        if (row === undefined || row.stamp !== old.stamp || row.path !== old.path || row.sha !== old.sha) return false;
+        if (row.sha === digest || (yield* ignored(digest)) === 1) return false;
+        if (
+          (yield* db.first(TextId, "SELECT id FROM occurrence WHERE path=? AND stamp=?", row.path, stamp)) !== undefined
+        )
+          return false;
+        const target = yield* db.first(TextId, "SELECT id FROM content WHERE sha=?", digest);
+        const shared = yield* db.number(
+          "SELECT EXISTS(SELECT 1 FROM occurrence WHERE item_id=? AND id<>? AND current=1) n",
+          row.itemId,
+          row.id
+        );
+        let itemId = row.itemId;
+        if (shared === 1) {
+          // The other copies still have the former bytes, so they keep their item.
+          itemId = target?.id ?? key();
+          if (target === undefined)
+            yield* db.exec("INSERT INTO content(id,kind,sha) VALUES(?,?,?)", itemId, row.kind, digest);
+          yield* carryOwnLinks(row, itemId);
+          yield* db.exec("UPDATE occurrence SET item_id=? WHERE id=?", itemId, row.id);
+          yield* carryJudgments(row.itemId, itemId);
+        } else if (target !== undefined) {
+          // A copy was edited before. Join both again in the older item, unless only the other one has named faces.
+          let dropped = target.id;
+          if ((yield* hasNamedFace(dropped)) === 1 && (yield* hasNamedFace(itemId)) === 0)
+            [itemId, dropped] = [dropped, itemId];
+          yield* db.exec("UPDATE occurrence SET item_id=? WHERE item_id=?", itemId, dropped);
+          yield* carryLinks(dropped, itemId);
+          yield* carryJudgments(dropped, itemId);
+          yield* db.exec("DELETE FROM content WHERE id=?", dropped);
+        }
+        yield* db.exec("UPDATE content SET sha=? WHERE id=?", digest, itemId);
+        yield* db.exec("UPDATE occurrence SET stamp=?,available=1 WHERE id=?", stamp, row.id);
+        yield* db.exec("DELETE FROM health_probe WHERE occurrence_id=?", row.id);
+        if ((yield* db.number("SELECT changes() n")) > 0) probeChanges += 1;
+        // The bytes are proven, so a report that waits for the former version still describes this file.
+        yield* db.exec("UPDATE pending_member SET stamp=? WHERE path=? AND stamp=?", stamp, row.path, row.stamp);
+        yield* db.advance();
+        return true;
       })
     );
   /** Remove an item whose digest `sha` is in the ignore list. Its downloads keep only the number of its files. */
@@ -1393,6 +1495,7 @@ export const makeEvidence = (db: Store) => {
     current,
     renumber,
     replace,
+    carryEdit,
     publish,
     stage,
     pending,

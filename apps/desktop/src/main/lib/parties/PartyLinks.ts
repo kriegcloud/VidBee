@@ -10,7 +10,7 @@ import { fail } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { Evidence } from "./PartyEvidence.js";
 import type { Library } from "./PartyLibrary.js";
-import type { PartyFiles } from "./PartyMedia.js";
+import type { Edits, PartyFiles } from "./PartyMedia.js";
 import type { PartyQueue } from "./PartyScan.js";
 import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
@@ -55,12 +55,14 @@ const hasEnded = (task: Readonly<Task>): boolean => task.status === "failed" || 
  */
 export const makeLinks = ({
   db,
+  edits,
   evidence,
   library,
   files,
   session,
 }: {
   readonly db: Store;
+  readonly edits: Edits;
   readonly evidence: Evidence;
   readonly library: Library;
   readonly files: PartyFiles;
@@ -241,7 +243,16 @@ export const makeLinks = ({
       // This also runs ahead of a scan, so a new drive number must not look like an edited file here.
       const prior = yield* evidence.location(path);
       if (prior !== undefined) yield* evidence.renumber([{ path, stamp: prior.stamp, found: stamp }]);
-      const existing = yield* evidence.location(path);
+      let existing = yield* evidence.location(path);
+      // A quick pass reads a file with a receipt too, because the replacement below would drop its judgments.
+      if (existing !== undefined && existing.stamp !== stamp) {
+        const carried = yield* Effect.result(edits.carry(existing, stamp));
+        if (Result.isFailure(carried)) {
+          deferred = true;
+          continue;
+        }
+        if (carried.success) existing = yield* evidence.location(path);
+      }
       if (!guarded || (existing?.stamp === stamp && existing.sha !== null)) {
         found.push({ path, stamp });
         continue;
