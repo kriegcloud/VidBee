@@ -1,9 +1,6 @@
-import {
-  InstagramCategoryState,
-  InstagramInspectionErrorCode,
-} from "@vidbee/downloader-core/Profile.model";
-import { SocialProfileState } from "@vidbee/downloader-core/ProfilePersistence.model";
 import { OnlyFansProfileState, onlyFansChatUrl, onlyFansPurchasedUrl } from "@vidbee/downloader-core/onlyfans-profile";
+import { InstagramCategoryState, InstagramInspectionErrorCode } from "@vidbee/downloader-core/Profile.model";
+import { SocialProfileState } from "@vidbee/downloader-core/ProfilePersistence.model";
 import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
