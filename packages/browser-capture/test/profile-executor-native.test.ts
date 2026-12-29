@@ -221,14 +221,9 @@ const classified: ReadonlyArray<
     { category: "http-429", retryable: true, suggestedRetryAfterMs: 240_000 },
   ],
   [
-    "throttled withheld media",
-    MediaWithheld.make({ operation: "media", legacyMessage: "withheld", throttled: true, retryAfterMs: 30_000 }),
-    { category: "http-429", retryable: true, suggestedRetryAfterMs: 30_000 },
-  ],
-  [
     "withheld media",
-    MediaWithheld.make({ operation: "media", legacyMessage: "withheld", throttled: false }),
-    { category: "network-transient", retryable: true, suggestedRetryAfterMs: null },
+    MediaWithheld.make({ operation: "media", legacyMessage: "withheld" }),
+    { category: "unknown", retryable: true, suggestedRetryAfterMs: null },
   ],
   [
     "unmapped media",

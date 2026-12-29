@@ -20,8 +20,8 @@ export const enqueueInstagramProfileWithQueue = (
     Effect.provideContext(context),
     Effect.mapError(error => argumentError(Cause.fail(error)))
   ))
-export const enqueueInstagramProfileDownload = ({queue,inspector,input,defaultDownloadDir,batch,priority,restoreMissing}:EnqueueInstagramProfileOptions) => runLegacyPromise(argumentsRuntime,
-  enqueue({input,defaultDownloadDir,batch,priority}).pipe(
+export const enqueueInstagramProfileDownload = ({queue,inspector,input,defaultDownloadDir,batch,priority,automatic,restoreMissing}:EnqueueInstagramProfileOptions) => runLegacyPromise(argumentsRuntime,
+  enqueue({input,defaultDownloadDir,batch,priority,automatic}).pipe(
     Effect.provideService(DownloadQueue, restoreMissing === undefined ? queueAdapter(queue) : {
       ...queueAdapter(queue),
       restoreMissing: (task, options) => Effect.tryPromise({

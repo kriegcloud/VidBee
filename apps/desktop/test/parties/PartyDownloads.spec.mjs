@@ -370,15 +370,19 @@ it('retries with the sign-in and proxy of this moment and keeps the other option
     } finally {
       host.settings = {}
     }
-    expect(queue.retryManual).toHaveBeenCalledExactlyOnceWith('task', {
-      ...options,
-      settings: {
-        ...options.settings,
-        browserForCookies: 'none',
-        cookiesPath: '/new-cookies.txt',
-        proxy: 'http://p'
-      }
-    })
+    expect(queue.retryManual).toHaveBeenCalledExactlyOnceWith(
+      'task',
+      {
+        ...options,
+        settings: {
+          ...options.settings,
+          browserForCookies: 'none',
+          cookiesPath: '/new-cookies.txt',
+          proxy: 'http://p'
+        }
+      },
+      { initiator: 'party-batch' }
+    )
   }))
 
 it('routes an Instagram gallery to its saved folder and refuses a removed destination', () =>
@@ -817,7 +821,8 @@ it('marks only the tasks of a party update and renews the mark with a retry', ()
     expect(await admit(update, target, 'task', true)).toBe('queued')
     expect(queue.retryManual).toHaveBeenCalledExactlyOnceWith(
       'task',
-      expect.objectContaining({ partyUpdate: mark })
+      expect.objectContaining({ partyUpdate: mark }),
+      { initiator: 'party-batch' }
     )
   }))
 

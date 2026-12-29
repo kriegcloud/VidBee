@@ -1,9 +1,10 @@
+import * as A from "effect/Array";
 import { dual } from "effect/Function";
 import * as HashSet from "effect/HashSet";
 import * as P from "effect/Predicate";
 import * as Result from "effect/Result";
 import { IllegalTransition } from "../TaskQueue.errors.js";
-import { TERMINAL_STATUSES } from "../types.js";
+import { EMPTY_PROGRESS, RETRY_CYCLES_KEPT, TERMINAL_STATUSES } from "../types.js";
 import type { TransitionContext } from "../Classifier.model.js";
 /**
  * TaskFSM — the only allowed mutator of `task.status`.
@@ -12,7 +13,7 @@ import type { TransitionContext } from "../Classifier.model.js";
  * one-for-one. Any combination not listed below MUST throw IllegalTransitionError;
  * adapters must NOT define new transitions.
  */
-import type { Task, TaskStatus } from "../types.js";
+import type { RetryHistory, Task, TaskStatus } from "../types.js";
 
 export type { TransitionContext, TransitionTrigger } from "../Classifier.model.js";
 
@@ -26,6 +27,18 @@ function illegal(from: TaskStatus, to: TaskStatus, reason?: string): Result.Resu
     })
   );
 }
+
+const withRetryCycle = (task: Readonly<Task>, ctx: TransitionContext): RetryHistory => ({
+  count: (task.retryHistory?.count ?? 0) + 1,
+  recent: A.takeRight(
+    A.append(task.retryHistory?.recent ?? [], {
+      startedAt: ctx.now,
+      initiator: ctx.retry?.initiator ?? "unknown",
+      attemptsBefore: task.lifetimeAttempts ?? task.attempt,
+    }),
+    RETRY_CYCLES_KEPT
+  ),
+});
 
 /**
  * Static legality table — enumerates every From→To combination listed in §3.1.
@@ -96,6 +109,8 @@ export const transition: {
       if (from === "queued" && task.attempt === 0) {
         next.attempt = 1;
       }
+      // A task of an older build has no count yet. Its present attempt is the one that starts here.
+      next.lifetimeAttempts = task.lifetimeAttempts === undefined ? next.attempt : task.lifetimeAttempts + 1;
       break;
     case "queued":
       if (HashSet.has(TERMINAL_STATUSES, from)) {
@@ -107,16 +122,20 @@ export const transition: {
       if (ctx.trigger === "retry-tick") {
         next.attempt = task.attempt + 1;
         next.nextRetryAt = null;
-      } else if (ctx.trigger === "retry-manual") {
-        next.attempt = 0;
+        next.progress = { ...EMPTY_PROGRESS };
+      } else if (ctx.trigger === "retry-manual" || ctx.trigger === "requeue") {
+        if (ctx.retry?.budget === "keep") next.attempt = task.attempt === 0 ? 0 : task.attempt + 1;
+        else if (ctx.trigger === "retry-manual") next.attempt = 0;
         next.lastError = null;
         next.nextRetryAt = null;
-      } else if (ctx.trigger === "requeue") {
-        next.lastError = null;
-        next.nextRetryAt = null;
+        next.progress = { ...EMPTY_PROGRESS };
+        next.lifetimeAttempts = task.lifetimeAttempts ?? task.attempt;
+        next.retryHistory = withRetryCycle(task, ctx);
       } else if (ctx.trigger === "resume") {
         // resume from paused: keep progress, do not bump attempt
         next.nextRetryAt = null;
+        // The attempt had already failed when the pause came, so the next one starts over.
+        if (task.prevStatus === "retry-scheduled") next.progress = { ...EMPTY_PROGRESS };
       }
       break;
     case "completed": {

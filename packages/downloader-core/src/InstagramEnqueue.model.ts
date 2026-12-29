@@ -15,6 +15,8 @@ export const InstagramEnqueueInput = S.Struct({
   defaultDownloadDir: S.String,
   batch: S.Struct({ id: S.String, title: S.String }).pipe(S.optional),
   priority: TaskPriority.pipe(S.optional),
+  /** Nobody asked for these items now, so a failed one gets no new attempts. */
+  automatic: S.Boolean.pipe(S.optional),
 });
 export type InstagramEnqueueInput = typeof InstagramEnqueueInput.Type;
 export const InstagramTaskIdentityJson = S.Union([S.String, S.Finite]).pipe(S.Array, S.fromJsonString);

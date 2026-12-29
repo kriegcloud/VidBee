@@ -1539,6 +1539,21 @@ for (const [name, getter] of Object.entries(rawProfileGetters)) {
   })
 }
 
+/** The same value without the field that only the present kernel has. */
+const withoutLifetimeAttempts = (value) => {
+  if (Array.isArray(value)) {
+    return value.map(withoutLifetimeAttempts)
+  }
+  if (value === null || typeof value !== 'object') {
+    return value
+  }
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => key !== 'lifetimeAttempts')
+      .map(([key, entry]) => [key, withoutLifetimeAttempts(entry)])
+  )
+}
+
 for (const [result, processing] of [
   ['success', 'explicit'],
   ['error', 'explicit'],
@@ -1705,7 +1720,10 @@ for (const [result, processing] of [
         await f.close()
       }
     }
-    expect(await run(true)).toStrictEqual(await run(false))
+    const present = await run(true)
+    // The base has no count of all attempts. Everything else must stay the same.
+    expect(present.task.lifetimeAttempts).toBe(1)
+    expect(withoutLifetimeAttempts(present)).toStrictEqual(await run(false))
   })
 }
 

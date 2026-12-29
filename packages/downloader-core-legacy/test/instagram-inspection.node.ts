@@ -228,7 +228,8 @@ test('mapped references survive restart and failed refresh, and queue incrementa
       retriedSettings = options.settings
       const entry = entries.get(id)
       assert.ok(entry)
-      entry.status = 'queued'
+      // The queue replaces a task on a transition and never changes the one it gave out.
+      entries.set(id, { ...entry, status: 'queued' })
     },
     setMaxPerGroup: async () => {},
     get: (id: string) => entries.get(id),

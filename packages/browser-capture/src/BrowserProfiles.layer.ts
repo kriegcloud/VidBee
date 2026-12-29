@@ -4,6 +4,7 @@ import { parseRetryAfter } from "@vidbee/task-queue/classifier";
 import { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
 import { make as makePacing } from "@vidbee/task-queue/SourcePacing.layer";
 import { SourcePacing } from "@vidbee/task-queue/SourcePacing.service";
+import { retryWasRefused } from "@vidbee/task-queue/types";
 import { sha256 } from "@vidbee/task-queue/util/sha256";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
@@ -837,9 +838,12 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             continue;
           }
           if (existing !== undefined && !A.contains(["failed", "cancelled"], existing.status)) continue;
-          if (existing !== undefined)
+          if (existing !== undefined) {
             yield* queue.retryManual(taskId).pipe(Effect.mapError((error) => failure("queue retry", error.cause)));
-          else {
+            // The queue refuses an automatic retry of a download that has used its attempts.
+            const retried = yield* queue.get(taskId);
+            if (retryWasRefused(existing, retried)) continue;
+          } else {
             const url = yield* attempt("queue URL", () => adapter.queueUrl(item, profile));
             yield* queue
               .add({
@@ -978,8 +982,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         const snapshot = yield* get(profileUrl);
         const profile = saved(keyOf(snapshot));
         if (profile === undefined) return yield* unavailable("Saved profile is unavailable.");
-        // Every mapped item is refreshed, whatever its saved state: a saved lock may be the
-        // trace of a throttled response, so the site's current answer decides.
+        // A saved lock may reflect a throttled response, so the site’s current answer decides.
         // The exception is a lock a healthy full map recorded within the last 24 hours.
         const item = Option.getOrUndefined(A.findFirst(profile.items, (entry) => entry.id === mediaId));
         if (item === undefined)
@@ -1154,19 +1157,15 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           const url = Option.getOrUndefined(MutableHashMap.get(media, mediaKey(profile.username, mediaId)));
           if (url === undefined || !P.isTruthy(url)) {
             if (withheld && listedBefore) {
-              // Media the map lists as viewable came back unviewable all at once: treat it as throttling.
-              const retryAfterMs = yield* pacing.record(pacingKey, { _tag: "Throttled" });
+              // Without an HTTP 429 the cause is unconfirmed, so the site keeps its ordinary gap.
               return yield* MediaWithheld.make({
                 operation: "media",
-                throttled: true,
-                retryAfterMs,
-                legacyMessage: `${adapter.name} returned the post without its media, as it does when rate limiting or signed out. Retry later.`,
+                legacyMessage: `${adapter.name} returned the post without its media and gave no reason. Check in the dedicated browser that you are signed in and can open the post, then retry.`,
               });
             }
             if (!savedAvailable) return yield* mediaError("This media is locked or has no downloadable original.");
             return yield* MediaWithheld.make({
               operation: "media",
-              throttled: false,
               legacyMessage: `${adapter.name} returned the post without this media. Retry later or remap the profile.`,
             });
           }
@@ -1211,7 +1210,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           const published =
             options.publish === undefined
               ? undefined
-              : yield* options.publish(destination, target, adapter.queueUrl(item, profile));
+              : yield* options.publish(destination, target, adapter.queueUrl(item, profile), mediaId);
           if (published === undefined) yield* files.rename(`${target}.part`, target, { sync: true });
           const filePath = published?.path ?? target;
           const stored = Option.getOrUndefined(A.findFirst(profile.items, (entry) => entry.id === mediaId));
@@ -1254,8 +1253,34 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             pacing.record(pacingKey, Exit.isSuccess(exit) ? { _tag: "Success" } : { _tag: "Neutral" })
           )
         );
+        const recoverOrTransfer = Effect.fnUntraced(function* () {
+          if (options.lookup !== undefined && savedAvailable) {
+            yield* attempt("download abort", () => signal.throwIfAborted());
+            const source = adapter.queueUrl(item, profile);
+            // Old receipts only identify a page. Never guess which attachment it meant.
+            const single =
+              item.downloaded &&
+              profile.state === "complete" &&
+              item.category === "photos" &&
+              adapter.key === "onlyfans" &&
+              profile.chatId !== undefined &&
+              (profile.chatRoute === undefined || profile.chatRoute === "messages") &&
+              !A.some(profile.items, (other) => other.id !== mediaId && other.postId === item.postId);
+            const local = yield* options.lookup(destination, source, mediaId, single);
+            yield* attempt("download abort", () => signal.throwIfAborted());
+            if (local !== undefined && local.size > 0) {
+              // Publication can commit before the profile save during an interrupted transfer.
+              if (!item.downloaded) {
+                item.downloaded = true;
+                yield* save(profile);
+              }
+              return { filePath: local.path, size: local.size, reused: true };
+            }
+          }
+          return yield* paced;
+        });
         return yield* finalize(
-          paced,
+          recoverOrTransfer(),
           Effect.sync(() => {
             downloading = false;
           })

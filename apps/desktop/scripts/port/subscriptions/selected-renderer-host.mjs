@@ -161,6 +161,14 @@ function profileExpectation(baseline) {
   pinProfileSource(events[1], 'tiktok', fixtureAccount)
   pinProfileSource(events[2], 'threads', fixtureAccount)
   pinProfileSource(events[3], 'snapchat', fixtureAccount)
+  // A scheduled check says that nobody asked for the item, so the queue renews no attempts.
+  const instagram = fieldValue(expected, 'trace')[1].filter(
+    ([, [name]]) => name === 'instagram-enqueue'
+  )
+  assert(instagram.length > 0)
+  for (const [, [, request]] of instagram) {
+    request[1].push(['automatic', retained(true)])
+  }
   return expected
 }
 

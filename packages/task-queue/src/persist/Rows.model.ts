@@ -4,6 +4,11 @@ import * as T from "../Task.model.js";
 
 const rest = [S.Record(S.String, S.Unknown)];
 export const Input = S.StructWithRest(T.TaskInput, rest);
+/** The column also holds the retry history of the task, which is not part of its input. */
+export const StoredInput = S.StructWithRest(
+  S.Struct({ ...T.TaskInput.fields, retryHistory: S.optional(S.Unknown), lifetimeAttempts: S.optional(S.Unknown) }),
+  rest
+);
 export const Summary = S.StructWithRest(T.SocialCollectionSummary, rest);
 export const Progress = S.StructWithRest(
   S.Struct({ ...T.TaskProgress.fields, collectionSummary: Summary.pipe(S.optional, S.mutableKey) }),
@@ -59,6 +64,7 @@ export const RawTask = S.Struct({
   updated_at: SqlNumber,
   input_json: S.String,
   first_started_at: S.NullOr(SqlNumber),
+  attempt_count: SqlNumber,
   progress_json: S.NullOr(S.String),
   output_json: S.NullOr(S.String),
   last_error_json: S.NullOr(S.String),

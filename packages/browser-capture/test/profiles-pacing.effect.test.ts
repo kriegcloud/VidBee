@@ -28,6 +28,7 @@ import { ProfileCodecLive } from "../src/ProfileCodec.layer.js";
 import type { DownloadQueueOperations } from "@vidbee/downloader-core/DownloadQueue.service";
 import type { OnlyFansItem } from "@vidbee/downloader-core/onlyfans-profile";
 import type { Task } from "@vidbee/task-queue/types";
+import type { ProfileOptions } from "../src/BrowserProfiles.service.js";
 import type { MediaResponse } from "../src/MediaTransport.service.js";
 import type { BrowserPage, BrowserSession, LocatorRef, ResponseRef } from "../src/Playwright.service.js";
 
@@ -51,7 +52,7 @@ const response = (url: string, body: unknown, status = 200, headers: Record<stri
   header: (name) => headers[name] ?? null,
   json: Effect.succeed(body),
 });
-/** A post payload; media listed in `withheld` come back unviewable, the way a throttled response looks. */
+/** A post payload; media listed in `withheld` come back unviewable, with no reason given. */
 const post = (ids: ReadonlyArray<string>, withheld: ReadonlyArray<string> = []) =>
   response(postUrl, {
     id: 100,
@@ -93,15 +94,28 @@ const task = (id: string, status: Task["status"]): Task => ({
 
 const makeFixture = (
   items: ReadonlyArray<OnlyFansItem>,
-  options: { readonly fansly?: boolean; readonly shared?: boolean; readonly lockedAt?: Record<string, number> } = {}
+  options: {
+    readonly lookup?: ProfileOptions["lookup"];
+    readonly chat?: boolean;
+    readonly fansly?: boolean;
+    readonly shared?: boolean;
+    readonly lockedAt?: Record<string, number>;
+  } = {}
 ) => {
   const adapter = options.fansly === true ? fanslyAdapter : onlyFansAdapter;
-  const profileUrl = `${adapter.origin}/example`;
+  const profileUrl = options.chat === true ? "https://onlyfans.com/my/chats/chat/123" : `${adapter.origin}/example`;
   const files = MutableHashMap.empty<string, string>();
-  const profileFile = `${storageDir}/example.json`;
+  const profileFile = `${storageDir}/${options.chat === true ? "123" : "example"}.json`;
   const provenanceFile = `${storageDir}/lock-provenance/example.json`;
   const seeded = (file: string) => file === profileFile || (file === provenanceFile && options.lockedAt !== undefined);
-  const initial = { username: "example", profileUrl, state: "complete", updatedAt: 1, pages: 1, items };
+  const initial = {
+    ...(options.chat === true ? { username: "123", chatId: "123" } : { username: "example" }),
+    profileUrl,
+    state: "complete",
+    updatedAt: 1,
+    pages: 1,
+    items,
+  };
   // The saved map is encoded on first read, then lives in the in-memory file table.
   const readFile = Effect.fn("fixture.readFile")(function* (file: string) {
     const stored = MutableHashMap.get(files, file);
@@ -256,7 +270,11 @@ const makeFixture = (
     Path.layer,
     options.shared === false ? Layer.empty : Pacing.layer(pacingPolicy)
   );
-  const layer = browserProfilesLayer({ storageDir, adapter }).pipe(Layer.provide(dependencies));
+  const layer = browserProfilesLayer({
+    storageDir,
+    adapter,
+    ...(options.lookup === undefined ? {} : { lookup: options.lookup }),
+  }).pipe(Layer.provide(dependencies));
   const announced: number[] = [];
   const download = (mediaId: string) =>
     Effect.flatMap(BrowserProfiles, (profiles) =>
@@ -277,6 +295,85 @@ const makeFixture = (
   );
   return { layer, replies, mediaStatuses, delays, announced, opened, visited, download, states, savedStates };
 };
+
+describe("local profile receipts", () => {
+  const seen: string[] = [];
+  const fixture = makeFixture([item("1", "available", true), item("2", "available", true)], {
+    lookup: (destination, source, member, single) =>
+      Effect.sync(() => {
+        seen.push(A.join([destination, source, member, String(single)], "|"));
+        return member === "1" ? { path: "/synthetic/out/original.jpg", size: 14 } : undefined;
+      }),
+  });
+  layer(fixture.layer)((it) => {
+    it.effect("a verified original finishes locally while its unverified sibling refreshes", () =>
+      Effect.gen(function* () {
+        const local = yield* fixture.download("1");
+        expect(local).toEqual({
+          filePath: "/synthetic/out/original.jpg",
+          size: 14,
+          reused: true,
+        });
+        expect(fixture.visited).toEqual([]);
+        expect(fixture.opened).toEqual([]);
+        fixture.replies.push({ post: post(["1", "2"]) });
+        yield* fixture.download("2");
+        expect(fixture.opened).toEqual([signed("2")]);
+        expect(seen).toEqual([
+          "/synthetic/out|https://onlyfans.com/100/example|1|false",
+          "/synthetic/out|https://onlyfans.com/100/example|2|false",
+        ]);
+      })
+    );
+  });
+});
+
+describe("interrupted profile save", () => {
+  const fixture = makeFixture([item("1")], {
+    chat: true,
+    lookup: (_destination, _source, _member, single) =>
+      Effect.sync(() => {
+        expect(single).toBe(false);
+        return { path: "/synthetic/out/original.jpg", size: 14 };
+      }),
+  });
+  layer(fixture.layer)((it) => {
+    it.effect("accepts only an exact receipt before the downloaded flag was saved", () =>
+      Effect.gen(function* () {
+        expect((yield* fixture.download("1")).reused).toBe(true);
+        expect(fixture.visited).toEqual([]);
+        expect(fixture.opened).toEqual([]);
+      })
+    );
+  });
+});
+
+describe("historical chat receipts", () => {
+  for (const siblings of [false, true]) {
+    const recorded: boolean[] = [];
+    const fixture = makeFixture([item("1", "available", true), ...(siblings ? [item("2")] : [])], {
+      chat: true,
+      lookup: (_destination, source, member, single) =>
+        Effect.sync(() => {
+          expect(source).toBe("https://onlyfans.com/my/chats/chat/123?firstId=100");
+          expect(member).toBe("1");
+          recorded.push(single);
+          return { path: "/synthetic/verified.jpg", size: 17 };
+        }),
+    });
+    layer(fixture.layer)((it) => {
+      it.effect(`allows page-only evidence only for a unique attachment (siblings: ${siblings})`, () =>
+        Effect.gen(function* () {
+          const result = yield* fixture.download("1");
+          expect(result.reused).toBe(true);
+          expect(recorded).toEqual([!siblings]);
+          expect(fixture.visited).toEqual([]);
+          expect(fixture.opened).toEqual([]);
+        })
+      );
+    });
+  }
+});
 
 describe("Fansly photo refresh", () => {
   const fixture = makeFixture([item("8"), item("9")], { fansly: true });
@@ -335,15 +432,14 @@ describe("browser profile download refresh", () => {
   {
     const fixture = makeFixture([item("1"), item("2"), item("3")]);
     layer(fixture.layer)((it) => {
-      it.effect("a throttled post payload does not lock its siblings or downloaded media", () =>
+      it.effect("a withheld post payload does not lock its siblings or downloaded media", () =>
         Effect.gen(function* () {
           fixture.replies.push({ post: post(["1", "2", "3"]) }, { post: post(["1", "2", "3"], ["1", "2", "3"]) });
           yield* fixture.download("1");
           const failure = yield* Effect.flip(fixture.download("2"));
           expect(failure._tag).toBe("MediaWithheld");
-          expect(failure._tag === "MediaWithheld" && failure.throttled).toBe(true);
           expect(failure.legacyMessage).toBe(
-            "OnlyFans returned the post without its media, as it does when rate limiting or signed out. Retry later."
+            "OnlyFans returned the post without its media and gave no reason. Check in the dedicated browser that you are signed in and can open the post, then retry."
           );
           const expected = [
             ["1", "available", true],
@@ -534,6 +630,40 @@ describe("browser profile download pacing", () => {
     });
   }
 
+  for (const [label, withheld, message] of [
+    [
+      "every media",
+      ["1", "2"],
+      "OnlyFans returned the post without its media and gave no reason. Check in the dedicated browser that you are signed in and can open the post, then retry.",
+    ],
+    ["the requested media", ["1"], "OnlyFans returned the post without this media. Retry later or remap the profile."],
+  ] as const) {
+    const fixture = makeFixture([item("1"), item("2")]);
+    layer(fixture.layer)((it) => {
+      it.effect(`a successful response without ${label} does not pause the site, but a later 429 does`, () =>
+        Effect.gen(function* () {
+          fixture.replies.push(
+            { post: post(["1", "2"], withheld) },
+            { post: post(["1", "2"], withheld) },
+            { post: response(postUrl, {}, 429) },
+            { post: post(["1", "2"]) }
+          );
+          for (let index = 0; index < 2; index += 1) {
+            const failure = yield* Effect.flip(fixture.download("1"));
+            expect(failure._tag).toBe("MediaWithheld");
+            expect(failure.legacyMessage).toBe(message);
+          }
+          // One visit per attempt, separated only by the ordinary gap.
+          expect(fixture.visited).toHaveLength(2);
+          expect(fixture.delays).toEqual([defaultPacingPolicy.baseGapMs]);
+          yield* fixture.download("2");
+          expect(fixture.delays).toEqual([defaultPacingPolicy.baseGapMs, defaultPacingPolicy.baseGapMs, 30_000]);
+          expect(fixture.opened).toEqual([signed("2")]);
+        })
+      );
+    });
+  }
+
   {
     const fixture = makeFixture([item("1")]);
     layer(fixture.layer)((it) => {
@@ -571,7 +701,8 @@ describe("browser profile download pacing", () => {
 describe("browser profile enqueue", () => {
   const queue = (existing: Task | undefined, retried: string[]): DownloadQueueOperations => ({
     identity: {},
-    get: () => Effect.succeed(existing),
+    get: () =>
+      Effect.sync(() => (existing === undefined || retried.length === 0 ? existing : task(existing.id, "queued"))),
     list: () => Effect.succeed({ tasks: [], nextCursor: null }),
     add: () => Effect.succeed({ id: "added" }),
     retryManual: (id) => Effect.sync(() => void retried.push(id)),
@@ -607,6 +738,22 @@ describe("browser profile enqueue", () => {
           expect(result.count).toBe(1);
           expect(retried).toHaveLength(1);
           expect(retried[0]).toMatch(/^onlyfans_example_1_/);
+        })
+      );
+    });
+  }
+  {
+    const fixture = makeFixture([item("1")]);
+    layer(fixture.layer)((it) => {
+      it.effect("does not count a download that the queue refuses to retry", () =>
+        Effect.gen(function* () {
+          const profiles = yield* BrowserProfiles;
+          const exhausted = task("existing", "failed");
+          const result = yield* profiles.enqueue(
+            { ...queue(exhausted, []), get: () => Effect.succeed(exhausted) },
+            { url: profileUrl, itemIds: ["1"], newOnly: true }
+          );
+          expect(result.count).toBe(0);
         })
       );
     });

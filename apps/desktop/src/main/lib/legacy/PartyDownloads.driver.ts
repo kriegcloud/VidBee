@@ -890,7 +890,8 @@ export function makePartyDownloads(root: string): DownloadSource {
           return 'unavailable'
         }
         if (again && (existing.status === 'failed' || existing.status === 'cancelled')) {
-          await queue.retryManual(id, staged(retryOptions(existing)))
+          // Only a person who retries the batch or goes on with it gets here.
+          await queue.retryManual(id, staged(retryOptions(existing)), { initiator: 'party-batch' })
         }
         return status(id)
       }

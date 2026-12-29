@@ -22,7 +22,8 @@ interface Host {
   suggestedDirectory?(url: string): string | undefined
   verify(url: string, items: readonly OnlyFansItem[]): Promise<Files>
   restore(url: string, id: string, directory: string): Promise<boolean>
-  enqueue(input: OnlyFansDownload): Promise<{ count: number }>
+  /** `automatic` is set when nobody chose the media, so a failed download gets no new attempts. */
+  enqueue(input: OnlyFansDownload, automatic: boolean): Promise<{ count: number }>
   /** Media that a user or an agent chose is in the queue now. */
   started?(url: string): void
 }
@@ -132,12 +133,10 @@ export const makeOnlyFansRecovery = (host: Host) => {
             action === 'restore'
               ? await host.restore(url, id, directory)
               : (
-                  await host.enqueue({
-                    url,
-                    itemIds: [id],
-                    customDownloadPath: directory,
-                    newOnly: true
-                  })
+                  await host.enqueue(
+                    { url, itemIds: [id], customDownloadPath: directory, newOnly: true },
+                    false
+                  )
                 ).count > 0
           if (queued) {
             selection.queued += 1
@@ -323,7 +322,9 @@ export const makeOnlyFansRecovery = (host: Host) => {
       const itemIds = files
         .filter((file) => file.state === 'never' && MutableHashSet.has(eligible, file.id))
         .map((file) => file.id)
-      return itemIds.length ? host.enqueue({ ...input, itemIds, newOnly: true }) : { count: 0 }
+      return itemIds.length
+        ? host.enqueue({ ...input, itemIds, newOnly: true }, true)
+        : { count: 0 }
     })
   return { command, automatic, invalidate }
 }

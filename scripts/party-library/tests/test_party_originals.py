@@ -54,6 +54,45 @@ class OriginalTest(unittest.TestCase):
         self.assertEqual(self.publish(data), self.target)
         self.assertEqual(original.read_bytes(), b"unrelated")
 
+    def test_verified_member_is_scoped_to_receipt_content_and_folder(self):
+        self.target = self.target.with_suffix(".mp4")
+        self.part = Path(str(self.target) + ".part")
+        self.part.write_bytes(b"one")
+        originals.publish_result(self.root, self.target, SOURCE, self.db, member="2")
+        lookup = originals.verified_member
+        self.assertEqual(lookup(self.root, SOURCE, "2", self.db, False),
+                         {"path": str(self.target), "size": 3})
+        self.assertIsNone(lookup(self.root, SOURCE, "3", self.db, True))
+        self.assertIsNone(lookup(self.root, SOURCE, "2", self.db, False, [self.target.parent]))
+        self.assertIsNone(lookup(self.root, "https://onlyfans.com/456/example", "2", self.db, False))
+        self.target.write_bytes(b"two")
+        self.assertIsNone(lookup(self.root, SOURCE, "2", self.db, False))
+        self.target.unlink()
+        self.assertIsNone(lookup(self.root, SOURCE, "2", self.db, False))
+        outside = self.root.parent / "other.mp4"
+        outside.write_bytes(b"one")
+        self.target.symlink_to(outside)
+        self.assertIsNone(lookup(self.root, SOURCE, "2", self.db, False))
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_old_chat_needs_one_tagged_original_and_an_unambiguous_map(self):
+        page = "https://onlyfans.com/my/chats/chat/123?firstId=456"
+        path = self.root / "old.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:green", str(path)], check=True)
+        self.assertEqual(self.publish(path.read_bytes(), page), path)
+        before = path.read_bytes()
+        lookup = originals.verified_member
+        self.assertIsNone(lookup(self.root, page, "2", self.db, False))
+        self.assertEqual(lookup(self.root, page, "2", self.db, True),
+                         {"path": str(path), "size": len(before)})
+        with patch.object(originals, "read_tags", return_value={"Source": SOURCE}):
+            self.assertIsNone(lookup(self.root, page, "2", self.db, True))
+        self.assertEqual(path.read_bytes(), before)
+        sibling = self.root / "sibling.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:red", str(sibling)], check=True)
+        self.publish(sibling.read_bytes(), page)
+        self.assertIsNone(lookup(self.root, page, "2", self.db, True))
+
     def test_existing_name_and_unrelated_files_are_preserved(self):
         self.target.write_bytes(b"1111")
         outside = self.root.parent / "outside.jpg"

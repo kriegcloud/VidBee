@@ -46,7 +46,12 @@ export interface TaskQueueShape {
   readonly removeFromHistory: (id: string) => Effect.Effect<void, QueueError>;
   readonly rename: (id: string, title: string) => Effect.Effect<void, QueueError>;
   readonly resume: (id: string, options?: T.TaskInput["options"]) => Effect.Effect<void, QueueError>;
-  readonly retryManual: (id: string, options?: T.TaskInput["options"]) => Effect.Effect<void, QueueError>;
+  /** Without a request the retry renews the budget and its initiator is recorded as `unknown`. */
+  readonly retryManual: (
+    id: string,
+    options?: T.TaskInput["options"],
+    request?: T.RetryRequest
+  ) => Effect.Effect<void, QueueError>;
   readonly setMaxConcurrency: (n: number) => Effect.Effect<void, QueueError>;
   readonly setMaxConcurrentDownloads: (n: number) => Effect.Effect<void, QueueError>;
   readonly setMaxPerGroup: (group: string, n: number | null) => Effect.Effect<void, QueueError>;

@@ -1,6 +1,6 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
-import { ClassifiedError, ErrorCategory, TaskOutput } from "./Task.model.js";
+import { ClassifiedError, ErrorCategory, RetryRequest, TaskOutput } from "./Task.model.js";
 export const TransitionTrigger = LiteralKit([
   "dispatch",
   "pause",
@@ -38,6 +38,8 @@ export const TransitionContext = S.Struct({
   output: S.UndefinedOr(TaskOutput).pipe(S.optional, S.mutableKey),
   error: S.UndefinedOr(ClassifiedError).pipe(S.optional, S.mutableKey),
   nextRetryAt: S.UndefinedOr(S.Finite).pipe(S.optional, S.mutableKey),
+  /** Origin and budget of a `retry-manual` or `requeue`. */
+  retry: S.UndefinedOr(RetryRequest).pipe(S.optional, S.mutableKey),
   now: S.mutableKey(S.Finite),
 });
 export type TransitionContext = typeof TransitionContext.Type;

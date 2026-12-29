@@ -112,6 +112,9 @@ with these changes:
 - The page skips its poll while the window is hidden and loads when the window
   shows again. The startup trace names the `visibilitychange` listener, its removal
   and a hidden poll without a load.
+- A scheduled check marks its Instagram items as `automatic`, so a download that
+  keeps failing gets no new attempts from it. The `profile` comparison adds that
+  field; a check that a person starts passes the recorded fields.
 
 | Additional observer | Evidence |
 | --- | --- |
