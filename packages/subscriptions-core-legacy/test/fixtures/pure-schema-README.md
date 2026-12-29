@@ -36,6 +36,12 @@ XML identity TypeError with its exact Node class and message. A numeric `7`
 parsed as a date is timezone-sensitive, so those substitutions are deliberately
 kept in this explicit-runtime oracle rather than the ambient-runtime matrix.
 
+Reddit and PimpBunny were added as profile platforms on 2026-12-29. Only the
+platform lists and the category catalog in these oracles and the legacy
+declarations were extended by hand; no recorded behavior was regenerated. The pure
+matrix keeps its original five platforms, and `profile-subscriptions.test.ts`
+covers the new ones.
+
 To deliberately regenerate pure/schema snapshots before a rewrite, explicitly
 select the pinned Node installation and run:
 

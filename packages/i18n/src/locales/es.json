@@ -1840,7 +1840,9 @@
         "tagged": "Publicaciones etiquetadas",
         "media": "Multimedia",
         "posts-with-media": "Publicaciones con multimedia",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "Publicaciones enviadas",
+        "videos": "Vídeos"
       }
     }
   },

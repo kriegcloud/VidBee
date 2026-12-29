@@ -1795,7 +1795,9 @@
         "tagged": "Etiketlenen gönderiler",
         "media": "Medya",
         "posts-with-media": "Medyalı gönderiler",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "Paylaşılan gönderiler",
+        "videos": "Videolar"
       }
     }
   },

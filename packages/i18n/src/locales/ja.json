@@ -1795,7 +1795,9 @@
         "tagged": "タグ付けされた投稿",
         "media": "メディア",
         "posts-with-media": "メディア付きの投稿",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "送信した投稿",
+        "videos": "動画"
       }
     }
   },

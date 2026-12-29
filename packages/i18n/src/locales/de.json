@@ -1795,7 +1795,9 @@
         "tagged": "Markierte Beiträge",
         "media": "Medien",
         "posts-with-media": "Beiträge mit Medien",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "Eingereichte Beiträge",
+        "videos": "Videos"
       }
     }
   },

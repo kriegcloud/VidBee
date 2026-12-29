@@ -18,7 +18,7 @@ import type {
 export type FeedPlatform = 'youtube' | 'bilibili' | 'custom'
 
 /** Accounts checked through VidBee's profile mappers instead of an RSS feed. */
-export type ProfilePlatform = 'instagram' | 'threads' | 'x' | 'tiktok' | 'snapchat'
+export type ProfilePlatform = 'instagram' | 'threads' | 'x' | 'tiktok' | 'snapchat' | 'reddit' | 'pimpbunny'
 
 export type SubscriptionPlatform = FeedPlatform | ProfilePlatform
 
@@ -35,7 +35,9 @@ export const PROFILE_SUBSCRIPTION_CATEGORIES = {
   tiktok: ['stories', 'posts'],
   snapchat: ['stories', 'spotlight'],
   threads: ['media'],
-  x: ['posts-with-media', 'media']
+  x: ['posts-with-media', 'media'],
+  reddit: ['posts', 'submitted'],
+  pimpbunny: ['videos']
 } as const satisfies Record<ProfilePlatform, readonly string[]>
 
 export type ProfileSubscriptionCategory<P extends ProfilePlatform = ProfilePlatform> =

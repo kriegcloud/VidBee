@@ -1795,7 +1795,9 @@
         "tagged": "태그된 게시물",
         "media": "미디어",
         "posts-with-media": "미디어가 있는 게시물",
-        "spotlight": "스포트라이트"
+        "spotlight": "스포트라이트",
+        "submitted": "작성한 게시물",
+        "videos": "동영상"
       }
     }
   },
