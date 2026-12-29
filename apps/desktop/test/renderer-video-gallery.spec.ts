@@ -588,7 +588,7 @@ describe("the tiles", () => {
     const videos = named("abcd").map((video) => (video.name === "c.mp4" ? { ...video, facts: null } : video));
     const { update } = await mount(videos);
     expect(names()).toEqual(["a", "b"]);
-    expect(document.body.textContent).toContain("Reading videos: 3 of 4…");
+    expect(one("h1 + span").textContent).toBe("Reading videos: 3 of 4…");
     await update({ library: libraryOf(named("abcd")) });
     expect(names()).toEqual(["a", "b", "c", "d"]);
     expect(document.body.textContent).not.toContain("Reading");
@@ -664,6 +664,12 @@ describe("a tile under the pointer", () => {
     expect(video.dataset.shown).toBe("false");
     await showFrame(1920);
     expect(video.dataset.shown).toBe("true");
+    // A line shows how far it is, on a track that stays.
+    Object.defineProperty(video, "duration", { configurable: true, value: 20 });
+    video.currentTime = 5;
+    await showFrame(1920);
+    expect(one(".video-tile-progress > span").style.transform).toBe("scaleX(0.25)");
+    expect(one(".video-tile-progress").style.transform).toBe("");
   });
 
   it("keeps its still picture when the browser can not show the video", async () => {
@@ -1604,7 +1610,15 @@ describe("the bar of the gallery", () => {
     const { update } = await mount(named("abc"), { library: libraryOf(named("abc"), { folders: 2 }) });
     expect(one("h1").textContent).toBe("clips");
     expect(one("h1").title).toBe("/home/me/clips");
-    expect(document.body.textContent).toContain("3 videos in 2 folders");
+    const count = one("h1 + span");
+    expect([count.textContent, count.title]).toEqual(["3 videos in 2 folders", "3 videos in 2 folders"]);
+    // It says one thing at a time, so it stays short.
+    const reading = named("abc").map((video) => (video.name === "c.mp4" ? { ...video, facts: null } : video));
+    await update({ library: libraryOf(reading, { folders: 2 }) });
+    expect([count.textContent, count.title]).toEqual(["Reading videos: 2 of 3…", "Reading videos: 2 of 3…"]);
+    await enter(filterField(), "b");
+    expect([count.textContent, count.title]).toEqual(["1 of 3", "1 of 3"]);
+    await enter(filterField(), "");
     await update({ library: libraryOf(named("a")) });
     expect(document.body.textContent).toContain("1 video");
     expect(document.body.textContent).not.toContain("video in ");
@@ -1655,6 +1669,24 @@ describe("the bar of the gallery", () => {
     const classes = [...(title?.classList ?? []), ...(title?.parentElement?.classList ?? [])];
     expect(classes).toContain(room);
     expect(classes).not.toContain(other);
+  });
+
+  it.each([
+    ["linux", ["-mt-11"], ["basis-[360px]", "max-[900px]:me-[120px]", "max-[900px]:basis-full"]],
+    ["darwin", ["-mt-10"], ["basis-[440px]", "rtl:basis-full"]],
+  ])("lies in the row of the window buttons of %s without covering them", async (platform, bar, group) => {
+    system.platform = platform;
+    await mount(named("abc"));
+    const first = one("h1").parentElement;
+    const toolbar = first?.parentElement;
+    // The window buttons are under its free parts.
+    const free = ["pointer-events-none", "*:pointer-events-auto"];
+    expect([...(toolbar?.classList ?? [])]).toEqual(expect.arrayContaining([...bar, ...free]));
+    // The first group asks for the same room whatever it says, or else the tools would change their row.
+    expect([...(first?.classList ?? [])]).toEqual(expect.arrayContaining(group));
+    const parts = [...(toolbar?.querySelectorAll("button, input, [title]") ?? [])];
+    expect(parts.length).toBeGreaterThan(7);
+    expect(parts.filter((part) => !part.closest(".no-drag"))).toEqual([]);
   });
 
   it("turns the folders inside on and off, but only for a folder", async () => {

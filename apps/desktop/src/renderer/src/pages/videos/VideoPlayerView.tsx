@@ -44,6 +44,7 @@ import { TranscriptVideoJsPlayer } from '../../components/transcript/TranscriptV
 import { Button } from '../../components/ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
@@ -113,11 +114,8 @@ const PAST_THE_END = 1e7
 /** Hides the clocks, which would show that time. */
 const FINDING_LENGTH = 'data-finding-length'
 
-/**
- * In full screen the bar lies on the picture, where the skin shows messages and, on a narrow screen, some buttons.
- * The style of the shared player puts those buttons into the corner, so they need the stronger rule.
- */
-const BELOW_BAR = '[&_.media-indicator]:top-14 [&_.video-controls-secondary]:top-14!'
+/** In full screen the bar lies on the picture, where the skin shows its messages. */
+const BELOW_BAR = '[&_.media-indicator]:top-14'
 
 /** In a window the bar is in the row of the window buttons, above the picture. This leaves them free. */
 const WINDOW_BAR = 'fixed end-[120px] top-1.5 h-8'
@@ -128,7 +126,11 @@ const SCREEN_BAR =
   'absolute end-0 top-0 h-13 pb-3 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:-z-10 before:h-22 before:bg-[linear-gradient(rgb(0_0_0/.78),rgb(0_0_0/.6)_40px,transparent)]'
 
 /** The grey of a secondary button is lost on a dark note. */
-const STAGE_BUTTON = 'bg-white/20 text-white hover:bg-white/30'
+const STAGE_BUTTON = 'bg-white/20 text-white hover:bg-white/30 focus-visible:ring-white'
+
+/** Less important buttons are in the menu when the window has no room for them in the bar. */
+const ROOMY = 'max-[520px]:hidden'
+const IN_MENU = 'min-[520px]:hidden'
 
 /** The bar runs the other way in a language that is read from the right, and the arrows have to follow. */
 const FLIPPED = 'rtl:[&_svg]:-scale-x-100'
@@ -656,7 +658,7 @@ const VideoStage = ({
           className="pointer-events-none absolute inset-x-0 top-1/4 mx-auto size-16 text-white/40"
         />
       ) : null}
-      <div className="pointer-events-none absolute inset-x-0 top-14 z-10 flex in-[:fullscreen]:top-25 flex-col items-center gap-2 px-2">
+      <div className="pointer-events-none absolute inset-x-0 in-[:fullscreen]:top-25 top-14 z-10 flex flex-col items-center gap-2 px-2">
         {continued === null ? null : (
           <PlayerNote closesItself onClose={closeContinued}>
             <span>{t('videos.player.continued', { time: formatClock(continued) })}</span>
@@ -702,7 +704,7 @@ const BarButton = ({
     {...props}
   >
     <Icon aria-hidden="true" />
-    <span className={labelled ? 'max-[720px]:sr-only' : 'sr-only'}>{label}</span>
+    <span className={labelled ? 'max-[900px]:sr-only' : 'sr-only'}>{label}</span>
   </Button>
 )
 
@@ -784,6 +786,21 @@ export const VideoPlayerView = ({
   }
   const askToTrash = (): void => {
     void leaveFor((gone) => void actions.trash([gone]))
+  }
+  const toggleRepeat = (): void => change({ repeat: !settings.repeat })
+  const transcript = video?.library?.transcript
+    ? {
+        label: t('videos.actions.openTranscript'),
+        run: () => playElsewhere(actions.openTranscript)
+      }
+    : {
+        label: t('transcript.transcribe'),
+        run: () => void leaveFor((item) => actions.transcribe([item]))
+      }
+  const addToLibrary = (): void => {
+    if (video) {
+      actions.addToLibrary(video)
+    }
   }
 
   /** Space pauses, also after a click on a button or a slider. Those keep the focus for the keyboard only. */
@@ -910,8 +927,7 @@ export const VideoPlayerView = ({
     event.preventDefault()
   }
 
-  const windowBar =
-    window.electron.process.platform === 'darwin' ? MAC_WINDOW_BAR : WINDOW_BAR
+  const windowBar = window.electron.process.platform === 'darwin' ? MAC_WINDOW_BAR : WINDOW_BAR
 
   return (
     <section
@@ -946,7 +962,8 @@ export const VideoPlayerView = ({
       />
       <div
         className={cn(
-          'start-0 z-10 flex items-center gap-1 px-2 text-white transition-opacity ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none',
+          // Nothing of the bar may ever cover the window buttons beside it.
+          'start-0 z-10 flex items-center gap-1 overflow-x-clip px-2 text-white transition-opacity ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none',
           fullscreen ? SCREEN_BAR : windowBar,
           controlsVisible ? 'duration-100' : 'duration-300 has-[:focus-visible]:opacity-100',
           // The keyboard still reaches the buttons of a hidden bar, so the one that has the focus shows it.
@@ -973,7 +990,9 @@ export const VideoPlayerView = ({
           onClick={() => previous && onPlay(previous)}
         />
         {position ? (
-          <span className="shrink-0 text-white/80 text-xs tabular-nums">{position}</span>
+          <span className="shrink-0 text-white/80 text-xs tabular-nums max-[600px]:hidden">
+            {position}
+          </span>
         ) : null}
         <BarButton
           className={FLIPPED}
@@ -983,45 +1002,52 @@ export const VideoPlayerView = ({
           onClick={() => next && onPlay(next)}
         />
         {/* After the buttons, which would move with the length of every name. */}
-        <span className="no-drag min-w-0 truncate px-1 font-semibold text-sm" dir="auto" title={name}>
+        <span
+          className="no-drag min-w-0 truncate px-1 font-semibold text-sm"
+          dir="auto"
+          title={name}
+        >
           {name}
         </span>
-        <span className="flex-1" />
+        {/* The row of a window moves the window, so a long name leaves a part of it free. */}
+        <span className="min-w-4 flex-1 min-[400px]:min-w-16" />
         <BarButton
           aria-pressed={settings.repeat}
-          className="not-aria-pressed:text-white/60 not-aria-pressed:hover:bg-white/10 not-aria-pressed:hover:text-white/60 aria-pressed:bg-white/20 aria-pressed:text-white aria-pressed:hover:bg-white/20"
+          className={cn(
+            ROOMY,
+            'not-aria-pressed:text-white/60 not-aria-pressed:hover:bg-white/10 not-aria-pressed:hover:text-white/60 aria-pressed:bg-white/20 aria-pressed:text-white aria-pressed:hover:bg-white/20'
+          )}
           icon={Repeat}
           label={t('videos.player.repeat')}
-          onClick={() => change({ repeat: !settings.repeat })}
+          onClick={toggleRepeat}
         />
-        {video?.library?.transcript ? (
-          <BarButton
-            icon={FileText}
-            label={t('videos.actions.openTranscript')}
-            labelled
-            onClick={() => playElsewhere(actions.openTranscript)}
-          />
-        ) : (
-          <BarButton
-            disabled={!video}
-            icon={FileText}
-            label={t('transcript.transcribe')}
-            labelled
-            onClick={() => void leaveFor((item) => actions.transcribe([item]))}
-          />
-        )}
+        <BarButton
+          className={ROOMY}
+          disabled={!video}
+          icon={FileText}
+          label={transcript.label}
+          labelled
+          onClick={transcript.run}
+        />
         {video?.library ? (
-          <span className="flex shrink-0 items-center gap-1.5 px-2 text-white/80 text-xs">
+          <span
+            className={cn(
+              ROOMY,
+              'no-drag flex shrink-0 items-center gap-1.5 px-2 text-white/80 text-xs'
+            )}
+            title={t('videos.actions.inLibrary')}
+          >
             <Check aria-hidden="true" className="size-4" />
-            <span className="max-[720px]:sr-only">{t('videos.actions.inLibrary')}</span>
+            <span className="max-[900px]:sr-only">{t('videos.actions.inLibrary')}</span>
           </span>
         ) : (
           <BarButton
+            className={ROOMY}
             disabled={!video}
             icon={Plus}
             label={t('videos.actions.addToLibrary')}
             labelled
-            onClick={() => video && actions.addToLibrary(video)}
+            onClick={addToLibrary}
           />
         )}
         <DropdownMenu onOpenChange={setMenuOpen} open={menuOpen}>
@@ -1032,7 +1058,7 @@ export const VideoPlayerView = ({
           <DropdownMenuPrimitive.Portal container={menuLayer}>
             <DropdownMenuPrimitive.Content
               align="end"
-              className="data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-52 origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto overflow-x-hidden overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[state=open]:animate-in"
+              className="data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-52 origin-(--radix-dropdown-menu-content-transform-origin) overflow-y-auto overflow-x-hidden overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none"
               data-slot="dropdown-menu-content"
               // Not the button gets the focus back, but the player, unless a question already has it.
               onCloseAutoFocus={(event) => event.preventDefault()}
@@ -1040,6 +1066,20 @@ export const VideoPlayerView = ({
               onKeyDown={(event) => event.stopPropagation()}
               sideOffset={4}
             >
+              <DropdownMenuPrimitive.Group className={IN_MENU}>
+                <DropdownMenuCheckboxItem checked={settings.repeat} onCheckedChange={toggleRepeat}>
+                  {t('videos.player.repeat')}
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuItem onSelect={transcript.run}>
+                  <FileText />
+                  {transcript.label}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={Boolean(video?.library)} onSelect={addToLibrary}>
+                  {video?.library ? <Check /> : <Plus />}
+                  {t(video?.library ? 'videos.actions.inLibrary' : 'videos.actions.addToLibrary')}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </DropdownMenuPrimitive.Group>
               <DropdownMenuItem onSelect={() => playElsewhere(actions.playInNewWindow)}>
                 <AppWindow />
                 {t('videos.actions.playNewWindow')}

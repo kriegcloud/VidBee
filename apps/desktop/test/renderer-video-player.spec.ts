@@ -299,8 +299,18 @@ const openVolume = async (host: HTMLElement): Promise<HTMLElement> => {
     return volume;
   });
 };
+/** The entries that a menu has only while the window has no room for their buttons, and the others. */
+const entriesOf = (menu: HTMLElement) => {
+  const entries = [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+  const forNarrow = (entry: HTMLElement) => entry.closest('[role="group"]')?.className === "min-[520px]:hidden";
+  const text = (entry: HTMLElement) => entry.textContent?.trim();
+  return {
+    always: entries.filter((entry) => !forNarrow(entry)).map(text),
+    narrow: entries.filter(forNarrow).map(text),
+  };
+};
 const pick = async (menu: HTMLElement, label: string) => {
-  const item = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((entry) =>
+  const item = [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((entry) =>
     entry.textContent?.includes(label)
   );
   if (!item) throw new Error(`the entry "${label}" is missing`);
@@ -1013,8 +1023,7 @@ describe("the bar of the player", () => {
 
   it("lists the entries in the order of the menu of a tile", async () => {
     const { host } = await mount();
-    const menu = await openMenu(host);
-    expect([...menu.querySelectorAll('[role="menuitem"]')].map((entry) => entry.textContent?.trim())).toEqual([
+    expect(entriesOf(await openMenu(host)).always).toEqual([
       "Play in a new window",
       "Show in folder",
       "Open with the default player",
@@ -1023,10 +1032,51 @@ describe("the bar of the player", () => {
     ]);
   });
 
+  it("has every button that it hides in a narrow window as an entry of its menu", async () => {
+    const { calls, host, update } = await mount();
+    const bar = buttonOf(host, "Folder").closest("[data-visible]") ?? host;
+    const hidden = () =>
+      [...bar.querySelectorAll('[class~="max-[520px]:hidden"]')].map((part) => part.textContent?.trim());
+    const menu = await openMenu(host);
+    expect(entriesOf(menu).narrow).toEqual(["Repeat", "Transcribe", "Add to VidBeep"]);
+    expect(hidden()).toEqual(entriesOf(menu).narrow);
+    const repeat = menu.querySelector('[role="menuitemcheckbox"]');
+    expect(repeat?.getAttribute("aria-checked")).toBe("true");
+    await pick(menu, "Repeat");
+    expect(videoOf(host).loop).toBe(false);
+    expect(buttonOf(host, "Repeat").getAttribute("aria-pressed")).toBe("false");
+
+    const library = libraryOf([clip("a"), clip("b", { library: { downloadId: "d1", transcript: true } }), clip("c")]);
+    await update({ library });
+    const later = await openMenu(host);
+    expect(entriesOf(later).narrow).toEqual(["Repeat", "Open transcript", "In VidBeep"]);
+    expect(hidden()).toEqual(entriesOf(later).narrow);
+    // It only tells the state, like the mark in the bar.
+    await pick(later, "In VidBeep");
+    expect(calls).toEqual([]);
+    await pick(later, "Open transcript");
+    expect(calls).toEqual(["transcript b.mp4 paused"]);
+  });
+
+  it("leaves nothing that answers the pointer to the row that moves the window", async () => {
+    const { host, update } = await mount();
+    const bar = buttonOf(host, "Folder").closest("[data-visible]") ?? host;
+    const dead = () => [...bar.querySelectorAll("button, [title]")].filter((part) => !part.closest(".no-drag"));
+    expect(bar.querySelectorAll("button, [title]").length).toBeGreaterThan(7);
+    expect(dead()).toEqual([]);
+    await update({ library: libraryOf([clip("a"), clip("b", { library: { downloadId: "d1", transcript: false } })]) });
+    expect(bar.querySelector('[title="In VidBeep"]')).not.toBeNull();
+    expect(dead()).toEqual([]);
+    // The window buttons lie beside it, so what does not fit is cut off.
+    expect(bar.classList.contains("overflow-x-clip")).toBe(true);
+  });
+
   it.each([
     ["Show in folder", "folder b.mp4 playing"],
     ["Open with the default player", "default player b.mp4 paused"],
     ["Copy path", "copy b.mp4 full screen, playing"],
+    ["Transcribe", "transcribe b.mp4 playing"],
+    ["Add to VidBeep", "add b.mp4 full screen, playing"],
     ["Play in a new window", "new window b.mp4 paused"],
     ["Move to trash", "trash b.mp4 playing"],
   ])("runs %s from the menu, also in full screen", async (label, call) => {

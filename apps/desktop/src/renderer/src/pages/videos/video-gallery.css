@@ -59,7 +59,9 @@
   color: var(--popover-foreground);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.22);
   font-size: 0.875rem;
-  scrollbar-width: none;
+  /* In a very narrow window it shows that there is more. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
   overscroll-behavior: contain;
   transform: translateX(-50%);
   transition:
@@ -144,6 +146,10 @@
   inset: auto 0 0;
   height: 4px;
   background: rgb(0 0 0 / 0.55);
+}
+/* A video that can not be shown here keeps its still picture and has no line. */
+.video-tile-playback:not([data-shown="true"]) ~ .video-tile-progress {
+  visibility: hidden;
 }
 .video-tile-progress > span {
   position: absolute;
@@ -281,6 +287,15 @@
   .video-tile-resolution {
     display: none;
   }
+  /* The middle of a small tile stays free to play the video or to start a selection. */
+  .video-tile-more::after {
+    inset-block: -6px 0;
+    inset-inline: 0 -6px;
+  }
+  .video-tile-select::after {
+    inset-block: -6px 0;
+    inset-inline: -6px 0;
+  }
 }
 /* Without a pointer that hovers, the controls could not be found. */
 @media (hover: none) {
@@ -295,6 +310,12 @@
 @media (forced-colors: active) {
   .video-tile[aria-selected="true"]:not(:focus-visible) {
     outline: 4px solid Highlight;
+  }
+  .video-tile-progress {
+    background: Canvas;
+  }
+  .video-tile-progress > span {
+    background: CanvasText;
   }
 }
 @media (prefers-reduced-motion: reduce) {

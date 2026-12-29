@@ -268,6 +268,8 @@ const gap = 4;
 const maxColumns = 12;
 const widestRatio = 16 / 9;
 const tallestRatio = 9 / 16;
+/** Many sizes, such as 854x480 and 1920x1072, are 16:9 only after rounding. Their bars would be too thin to see. */
+const roundedRatio = 1.01;
 
 /**
  * A tile limits extreme shapes, so such a video does not fill it.
@@ -283,7 +285,10 @@ const tallestRatio = 9 / 16;
  * @since 0.0.0
  */
 export const leavesBars = (size: { readonly height: number; readonly width: number }): boolean =>
-  !N.between(size.width / size.height, { maximum: widestRatio, minimum: tallestRatio });
+  !N.between(size.width / size.height, {
+    maximum: widestRatio * roundedRatio,
+    minimum: tallestRatio / roundedRatio,
+  });
 
 /** Extreme shapes are limited, so one strip can not fill the window. A file without a picture gets a wide tile. */
 const ratioOf = (video: GalleryVideo): number =>

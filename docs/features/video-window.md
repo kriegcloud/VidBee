@@ -75,7 +75,8 @@ not show, such as FLV, VOB, M2TS or a camera’s MTS. Names that end in `.ts`, o
 
 The bar at the top and the controls fade while a video plays and come back when the
 pointer moves. In full screen the bar goes away completely. The player is dark in the
-light theme too.
+light theme too. In a very narrow window the buttons for repeating, transcribing and
+adding to VidBeep are in the “…” menu.
 
 A video starts again at its end. The repeat button turns that off, and VidBeep
 remembers it, as it does with the volume and the speed.

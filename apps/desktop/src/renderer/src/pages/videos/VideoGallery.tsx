@@ -168,10 +168,20 @@ const GalleryToolbar = ({
           videos
         })
       : videos
+  const isFiltered = shown !== total
+  const isReading = library.measured < total
+  // One statement at a time. Together they are too long for the row in many languages.
+  let count = all
+  if (isFiltered) {
+    count = t('videos.countShown', { shown, total })
+  } else if (isReading) {
+    count = t('videos.reading', { done: library.measured, total })
+  }
 
   return (
     // It begins in the strip that moves the window. Clicks beside its parts still reach the window buttons.
-    // The name of the folder asks for no more than 120 px and grows. Without that room the tools get their own row.
+    // The first group asks for the same room whatever it says, so a number that changes never moves the tools to
+    // another row. In a window without that room they always have their own row.
     <div
       className={cn(
         'pointer-events-none flex shrink-0 flex-wrap items-center gap-x-4 px-3 text-sm *:pointer-events-auto',
@@ -182,8 +192,8 @@ const GalleryToolbar = ({
         className={cn(
           'flex min-w-0 grow items-center gap-2',
           isMac
-            ? 'h-10 pl-20'
-            : 'h-11 max-[900px]:me-[120px] max-[900px]:basis-full'
+            ? 'h-10 basis-[440px] pl-20 rtl:basis-full'
+            : 'h-11 basis-[360px] max-[900px]:me-[120px] max-[900px]:basis-full'
         )}
       >
         <OpenFolderButton />
@@ -197,19 +207,17 @@ const GalleryToolbar = ({
           </h1>
         ) : null}
         {total > 0 ? (
-          <span className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">
-            {shown === total ? all : t('videos.countShown', { shown, total })}
-            {library.measured < total
-              ? ` · ${t('videos.reading', { done: library.measured, total })}`
-              : null}
+          // It gives way before the name does.
+          <span
+            className="no-drag min-w-0 shrink-[9999] truncate text-muted-foreground tabular-nums"
+            title={count}
+          >
+            {count}
           </span>
         ) : null}
       </div>
       <div
-        className={cn(
-          'no-drag flex flex-wrap items-center gap-2',
-          isMac ? 'min-h-10' : 'min-h-11'
-        )}
+        className={cn('no-drag flex flex-wrap items-center gap-2', isMac ? 'min-h-10' : 'min-h-11')}
       >
         <label className="flex h-8 items-center gap-1.5 rounded-md border bg-background px-2 text-muted-foreground focus-within:border-ring">
           <Search aria-hidden="true" className="size-4 shrink-0" />
