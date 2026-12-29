@@ -231,6 +231,41 @@ const removableFiles = (client, rows = photos) => {
   return remove
 }
 
+it.live(
+  'shows only this party’s live checks and downloads in the header and clears idle activity',
+  () =>
+    workspace('owner', async ({ client, render }) => {
+      let downloads = { partyId: 'owner', active: 2, waiting: 4 }
+      client['Parties.Status'] = vi.fn(async () => ({ revision: 1, pending: 0, downloads }))
+      fixture.mapping = {
+        ...accountCheck,
+        processed: 1,
+        current: { account: 'river', site: 'instagram', category: 'Stories', labelKey: null }
+      }
+      render()
+      const activity = () => find('.party-heading [data-testid="party-activity"]')
+      await wait(() => expect(activity()?.textContent).toContain('Checking accounts · 1 of 3'))
+      expect(activity().textContent).toContain('river')
+      expect(activity().textContent).toContain('Stories')
+      expect(activity().textContent).toContain('Downloading · 2')
+      expect(activity().textContent).toContain('Queued · 4')
+      expect(client['Parties.Status']).toHaveBeenCalledWith({ partyId: 'owner' })
+      expect(activity().querySelector('button')).toBeNull()
+      fixture.mapping = { ...accountCheck, partyId: 'other' }
+      render()
+      await wait(() => expect(activity()?.textContent).not.toContain('Checking accounts'))
+      expect(activity().textContent).toContain('Downloading · 2')
+      downloads = { ...downloads, partyId: 'other' }
+      await wait(() => expect(activity()).toBeNull(), { timeout: 3000 })
+      fixture.mapping = { ...accountCheck, phase: 'downloading' }
+      render()
+      await wait(() => expect(activity()?.textContent).toContain(en.profileMapBatch.downloading))
+      fixture.mapping = { ...accountCheck, phase: 'finished' }
+      render()
+      await wait(() => expect(activity()).toBeNull())
+    })
+)
+
 it.live('opens the current check from the directory and returns to its permanent trigger', () =>
   workspace(undefined, async ({ client, render }) => {
     const copy = en.profileMapBatch

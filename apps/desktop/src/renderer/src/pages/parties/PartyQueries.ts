@@ -71,7 +71,7 @@ const scanReloadMs = 2000
 
 const sameStatus = S.toEquivalence(StatusSchema)
 
-export const usePartyStatus = () => {
+export const usePartyStatus = (partyId?: string) => {
   const [status, setStatus] = useState<Status>()
   // Below zero the revision is unknown and queries wait, or each one would run twice.
   const [revision, setRevision] = useState(-1)
@@ -129,7 +129,7 @@ export const usePartyStatus = () => {
           pending = true
           lastStart = performance.now()
           void partyClient()
-            .then((api) => api['Parties.Status']({}))
+            .then((api) => api['Parties.Status'](partyId ? { partyId } : {}))
             .then(
               (next) => {
                 if (active) {
@@ -160,7 +160,7 @@ export const usePartyStatus = () => {
       reload.current = undefined
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [acceptRevision, acceptStatus])
+  }, [acceptRevision, acceptStatus, partyId])
 
   return { status, revision, error, acceptRevision, acceptStatus }
 }

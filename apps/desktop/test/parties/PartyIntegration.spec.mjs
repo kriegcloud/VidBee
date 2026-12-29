@@ -2861,6 +2861,15 @@ it.live('links each download of a pasted address before the next address is read
       const added = await call('AddLinks', { partyId: band, urls: ['one', 'two'] })
       expect(added.link).toEqual({ linked: 0, waiting: 1, missing: 0, already: [], restored: [] })
       expect(seen).toEqual([['one'], ['one', 'two']])
+      const activity = async () => (await call('Status', { partyId: band })).downloads
+      expect(await activity()).toEqual({ partyId: band, active: 0, waiting: 2 })
+      f.tasks.set('one', { ...completed('one', youtube, ''), status: 'running', output: null })
+      f.tasks.set('two', { ...completed('two', youtube, ''), status: 'paused', output: null })
+      expect(await activity()).toEqual({ partyId: band, active: 1, waiting: 0 })
+      expect((await call('Status', {})).downloads).toBeUndefined()
+      expect((await call('Status', { partyId: 'other' })).downloads).toBeUndefined()
+      f.tasks.set('one', { ...f.tasks.get('one'), status: 'cancelled' })
+      expect(await activity()).toBeUndefined()
       expect(store()).toEqual([
         { party: band, task: 'one' },
         { party: band, task: 'two' }

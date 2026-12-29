@@ -284,7 +284,15 @@ async function sharedJourney(u, plan) {
 
   // Each party sees its own share of the first batch, also when all of it is shared.
   for (const [name, count, places] of [['Cara', 1, ['cara']], ['Bob', 3, ['alice', 'bob']], ['Alice', 4, ['alice', 'cara']]]) {
-    await plan.openParty(name)
+    await plan.visit(name)
+    const activity = '.party-heading [data-testid="party-activity"]'
+    if (name === 'Cara') {
+      assert.equal(await u.count(null, activity), 0)
+    } else {
+      await u.expectText(activity, 'Downloading · 1')
+      if (name === 'Alice') await u.screenshot('party-active-download')
+    }
+    await plan.open()
     await u.first(card(first))
     await u.expectText(card(first), `${d.completed} ${count}/${count}`)
     await plan.verified(first, count, count)

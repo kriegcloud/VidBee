@@ -732,11 +732,44 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       scanning: scan !== undefined || owed || maintaining,
       backup: storage.backupExists(),
     });
-  const currentStatus = (client: number) =>
+  // The window already polls status. Read just outstanding work, without loading batch history
+  // or putting a party's activity in the shared maintenance snapshot.
+  const scopedStatus = Effect.fnUntraced(function* (app: PartyServices, partyId?: string) {
+    const base = yield* status(app);
+    if (partyId === undefined) return base;
+    const owns = `(i.party=? OR EXISTS(SELECT 1 FROM download_part p WHERE p.task=i.task AND p.party=?))`;
+    const tasks = yield* app.db.rows(
+      TextId,
+      `SELECT i.task id FROM download_item i WHERE i.state='active' AND ${owns}
+       UNION SELECT task_id id FROM party_link WHERE party_id=? AND completed IS NULL`,
+      partyId,
+      partyId,
+      partyId
+    );
+    let waiting = yield* app.db.number(
+      `SELECT count(*) n FROM download_batch b JOIN download_item i ON i.batch=b.id
+       WHERE b.phase='running' AND i.state='pending' AND ${owns}`,
+      partyId,
+      partyId
+    );
+    let active = 0;
+    for (const { id } of tasks) {
+      const state = desktop.queue.get(id)?.status;
+      if (state === "running" || state === "processing") active++;
+      else if (
+        state === "queued" ||
+        state === "retry-scheduled" ||
+        (state === undefined && desktop.queue.starting?.(id) === true)
+      )
+        waiting++;
+    }
+    return active + waiting > 0 ? { ...base, downloads: { partyId, active, waiting } } : base;
+  });
+  const currentStatus = (client: number, partyId?: string) =>
     Effect.suspend(() =>
       isAgent(client) && maintenance.busy()
         ? Effect.sync(lastStatus)
-        : read(status).pipe(
+        : read((app) => scopedStatus(app, partyId)).pipe(
             Effect.map(maintenance.annotate),
             // After a failed restore the library cannot be read, yet the result of the restore has to stay readable.
             Effect.catch((failure) =>

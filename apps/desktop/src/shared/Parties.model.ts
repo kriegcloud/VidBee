@@ -364,6 +364,8 @@ export type Summary = typeof Summary.Type;
  * @since 0.0.0
  */
 export const Status = S.Struct({
+  /** Current transfers and downloads waiting to start for the requested party only. */
+  downloads: S.optionalKey(S.Struct({ partyId: Id, active: Count, waiting: Count })),
   revision: Count,
   /** Rises when a download folder changes while the app runs. The revision does not, because no media changed. */
   folders: Count,
