@@ -1,5 +1,6 @@
 """Publish routed gallery members before gallery-dl emits its final path."""
 import importlib.util
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -127,3 +128,32 @@ def publish(data):
     fmt.vidbee_stage.cleanup()
     fmt.vidbee_stage = None
     metadata.tag_asset(data, result["path"], existing=True)
+
+
+def stage_file(data, path, source):
+    """Tag a file in the private folder of a party update as a published one, and note the bytes it arrived with.
+
+    The desktop compares those bytes with the originals of the party. Nothing outside the folder is read or changed.
+    """
+    path = Path(path)
+    try:
+        source = originals.source_page(source)
+    except ValueError:
+        source = None
+    note = {"sha": originals.digest(path), "size": path.stat().st_size, "source": source,
+            "member": metadata.party.identifier(data.get("media_id") or data.get("file_id"))}
+    suffix = path.suffix.lower()
+    if suffix in originals.IMAGES:
+        originals.tag_private(path, source)
+    elif source and suffix in {".mp4", ".mov", ".m4v", ".gif"}:
+        metadata.tag_staged(str(path), source)
+    # A format without embedded fields gets its usual source note.
+    metadata.tag_asset(data, str(path), existing=suffix[1:] in metadata.WRITABLE_EXTENSIONS)
+    name = originals.hashlib.sha256(path.name.encode("utf-8")).hexdigest()
+    path.with_name(".vidbee-origin-" + name).write_text(json.dumps(note), encoding="utf-8")
+
+
+def stage(data):
+    """gallery-dl entry point for a download of a party update, instead of prepare and publish."""
+    if getattr(data.get("_extr"), "category", None) != "vidbee-social":
+        stage_file(data, str(data["_path"]), stable_source(data))

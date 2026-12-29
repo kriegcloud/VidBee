@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto'
 import {
+  chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
@@ -8,14 +10,23 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it } from '@effect/vitest'
 import { virtualError } from '@vidbee/task-queue-legacy'
 import Database from 'better-sqlite3'
 import { vi } from 'vitest'
+import {
+  galleryPartyOptions,
+  makeStagedOriginals,
+  partyPublication,
+  publishPartyOriginal
+} from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import {
   canStage,
   collectStagedMembers,
@@ -32,7 +43,11 @@ beforeEach(() => {
   dest = join(root, 'media')
   mkdirSync(dest)
 })
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  rmSync(root, { recursive: true, force: true })
+})
 
 const ref = (changes) =>
   partyUpdateOption('task', {
@@ -419,3 +434,356 @@ it('refuses a stage behind a symbolic link and options that leave the folder', a
   expect(canStage(input({ customFilenameTemplate: '../x.%(ext)s' }))).toBe(false)
   expect(canStage(input({ customFilenameTemplate: '1.%(ext)s' }))).toBe(true)
 })
+
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
+/** Make `dest` the folder of a party in a private profile. The worker runs without a tagging program. */
+const withParty = (folders = {}) => {
+  const profile = join(root, 'profile')
+  mkdirSync(profile)
+  const saved = { 'party:p': dest, ...folders }
+  writeFileSync(join(profile, 'party-destinations.json'), JSON.stringify(saved))
+  vi.spyOn(process, 'cwd').mockReturnValue(fileURLToPath(new URL('../..', import.meta.url)))
+  vi.stubEnv('VIDBEE_EXIFTOOL', join(root, 'no-exiftool'))
+  return { profile, originals: () => makeStagedOriginals(profile) }
+}
+/** What the gallery hook leaves beside a file that it tagged. */
+const note = (path, bytes, more) =>
+  writeFileSync(
+    join(dirname(path), `.vidbee-origin-${sha(path.split('/').at(-1))}`),
+    JSON.stringify({ sha: sha(bytes), size: bytes.length, source: null, member: null, ...more })
+  )
+const tree = (folder = dest) => readdirSync(folder, { recursive: true }).sort()
+
+it('keeps every inner publication away from the private folder', async () => {
+  const { profile } = withParty()
+  const stage = join(dest, '.vidbee', 'party-update', 'task', '0')
+  mkdirSync(stage, { recursive: true })
+  writeFileSync(join(dest, 'prior.mp4'), 'same')
+  const target = join(stage, 'new.mp4')
+  writeFileSync(`${target}.part`, 'same')
+  expect(partyPublication(profile, stage)).toBeUndefined()
+  expect(
+    await publishPartyOriginal(profile, stage, target, 'https://onlyfans.com/1/a')
+  ).toBeUndefined()
+  expect(existsSync(`${target}.part`)).toBe(true)
+  const options = galleryPartyOptions(profile, stage).join(' ')
+  expect(options).toContain('party_publication.py:stage')
+  expect(options).not.toMatch(/:publish|:prepare|publication=/)
+  expect(galleryPartyOptions(profile, dest).join(' ')).toContain('party_publication.py:publish')
+  expect(partyPublication(profile, dest).root).toBe(dest)
+})
+
+it.each(['worker', 'fallback'])('reuses an identical original with the %s', async (how) => {
+  const { originals, profile } = withParty()
+  if (how === 'fallback') {
+    vi.stubEnv('VIDBEE_COLLECTION_PYTHON', join(root, 'no-python'))
+  }
+  mkdirSync(join(dest, 'old'))
+  const prior = join(dest, 'old', 'prior.jpg')
+  writeFileSync(prior, 'received')
+  writeFileSync(`${prior}.source.json`, 'their note')
+  const before = statSync(prior, { bigint: true })
+  const page = 'https://www.facebook.com/photo/?fbid=1'
+  const run = () =>
+    attempt(host, (ctx) => {
+      const result = gallery({ 'f/1.jpg': 'received and tagged' })(ctx)
+      writeFileSync(`${result.paths[0]}.source.json`, 'our note')
+      note(result.paths[0], 'received', { source: page, member: '1' })
+      return result
+    })
+  const host = makeHost({ originals })
+  expect(await run().done).toMatchObject({
+    type: 'success',
+    output: { filePath: prior, size: 8, fileCount: 1 }
+  })
+  expect(tree().filter((name) => !name.startsWith('.vidbee'))).toEqual([
+    'old',
+    'old/prior.jpg',
+    'old/prior.jpg.source.json'
+  ])
+  expect(readFileSync(`${prior}.source.json`, 'utf8')).toBe('their note')
+  expect(statSync(prior, { bigint: true }).ino).toBe(before.ino)
+  expect(host.record).toHaveBeenLastCalledWith('task', {
+    files: [{ sha: sha('received'), outcome: 'copy' }],
+    unresolved: []
+  })
+  expect(host.offer.mock.calls[0][0].paths).toEqual([prior])
+  if (how === 'worker') {
+    const db = new Database(join(profile, 'party-originals.sqlite'), { readonly: true })
+    expect(db.prepare('SELECT path,source,tagged FROM sources').all()).toEqual([
+      { path: prior, source: page, tagged: sha('received') }
+    ])
+    expect(db.prepare('SELECT source,member,path FROM gallery_members').all()).toEqual([
+      { source: page, member: '1', path: prior }
+    ])
+    db.close()
+  }
+  // A cancelled update never takes a file back that was there before.
+  rmSync(join(dest, '.vidbee'), { recursive: true })
+  let again
+  host.record.mockImplementation(async (_id, { files }) => {
+    if (files.length) {
+      await again.handle.cancel()
+    }
+  })
+  again = run()
+  expect(await again.done).toEqual({ type: 'cancelled' })
+  expect(readFileSync(prior, 'utf8')).toBe('received')
+})
+
+it('places what the party lacks and links its source', async () => {
+  const { originals, profile } = withParty()
+  const host = makeHost({ originals })
+  const page = 'https://www.facebook.com/photo/?fbid=2'
+  const { done } = attempt(host, (ctx) => {
+    const result = gallery({ '2.jpg': 'tagged' })(ctx)
+    note(result.paths[0], 'raw', { source: page })
+    return result
+  })
+  expect((await done).output.filePath).toBe(join(dest, '2.jpg'))
+  expect(host.record.mock.calls[0][1].files).toEqual([{ sha: sha('tagged'), outcome: 'new' }])
+  const db = new Database(join(profile, 'party-originals.sqlite'), { readonly: true })
+  expect(db.prepare('SELECT origin,path,tagged FROM originals').all()).toEqual([
+    { origin: sha('raw'), path: join(dest, '2.jpg'), tagged: sha('tagged') }
+  ])
+  db.close()
+  expect(saved()).toEqual(['2.jpg'])
+})
+
+it('asks the library about the received bytes and about the original before it reuses one', async () => {
+  const { originals } = withParty()
+  writeFileSync(join(dest, 'hidden.jpg'), 'raw')
+  const hides = (hidden) => async (_ref, files) => ({
+    decisions: files.map((file) => (file.sha === hidden ? { reason: 'excluded' } : added)),
+    missing: []
+  })
+  const run = (host, bytes, origin) =>
+    attempt(host, (ctx) => {
+      const result = gallery({ 'x.jpg': bytes })(ctx)
+      if (origin) {
+        note(result.paths[0], origin)
+      }
+      return result
+    }).done
+  const refused = {
+    type: 'error',
+    error: { rawMessage: expect.stringContaining('party-update:excluded') }
+  }
+  expect(
+    await run(makeHost({ originals, decide: hides(sha('raw')) }), 'tagged', 'raw')
+  ).toMatchObject(refused)
+  // The original has another source embedded, so only the search tells which content it has now.
+  const found = { path: join(dest, 'hidden.jpg'), sha: sha('raw') }
+  const search = () => ({ ...originals(), find: async () => [found] })
+  expect(
+    await run(makeHost({ originals: search, decide: hides(sha('raw')) }), 'other')
+  ).toMatchObject(refused)
+  expect(saved()).toEqual(['hidden.jpg'])
+})
+
+it('publishes nothing of a transfer that failed or that belongs to another party', async () => {
+  const inner = join(dest, 'theirs')
+  const { originals } = withParty({ 'party:q': inner })
+  mkdirSync(inner)
+  writeFileSync(join(inner, 'same.jpg'), 'same')
+  const host = makeHost({ originals })
+  const failed = attempt(host, (ctx) => {
+    gallery({ 'a.jpg': 'a' })(ctx)
+    return virtualError('auth-required', 'stopped after the first file')
+  })
+  expect(await failed.done).toMatchObject({ type: 'error' })
+  expect(tree()).toEqual(['theirs', 'theirs/same.jpg'])
+  expect(await attempt(host, gallery({ 'theirs/b.jpg': 'b' })).done).toMatchObject({
+    error: { rawMessage: expect.stringContaining('party-update:conflict') }
+  })
+  // The other party has these bytes, but this one does not.
+  const { output: own } = await attempt(host, gallery({ 'c.jpg': 'same' })).done
+  expect(own.filePath).toBe(join(dest, 'c.jpg'))
+  expect(readdirSync(inner)).toEqual(['same.jpg'])
+})
+
+it('adds the same bytes once when two updates bring them together', async () => {
+  const { originals } = withParty()
+  const runs = ['one', 'two'].map((taskId) => {
+    const task = input({ partyUpdate: { ...ref(), taskId } })
+    return attempt(makeHost({ originals }), gallery({ [`${taskId}.jpg`]: 'same' }), task, {
+      taskId,
+      attemptId: taskId
+    }).done
+  })
+  const [first, second] = await Promise.all(runs)
+  expect(first.output.filePath).toBe(second.output.filePath)
+  expect(saved()).toHaveLength(1)
+})
+
+it.each(['replaced', 'edited'])('leaves a file alone that was %s before a cancel', async (how) => {
+  let run
+  const record = async (_id, { files }) => {
+    if (files.length) {
+      if (how === 'replaced') {
+        // The drive often gives the new file the number of the old one.
+        rmSync(join(dest, '.vidbee'), { recursive: true })
+        unlinkSync(join(dest, 'a.jpg'))
+      }
+      writeFileSync(join(dest, 'a.jpg'), 'mine')
+      await run.handle.cancel()
+    }
+  }
+  run = attempt(makeHost({ record }), gallery({ 'a.jpg': 'a' }))
+  expect(await run.done).toEqual({ type: 'cancelled' })
+  expect(read('a.jpg')).toBe('mine')
+})
+
+it('does not remove the folder of a retry when the finished run cleans up', async () => {
+  const timers = vi.spyOn(globalThis, 'setTimeout')
+  const host = makeHost()
+  expect(await attempt(host, gallery({ 'a.jpg': 'a' })).done).toMatchObject({ type: 'success' })
+  const cleanups = (count) =>
+    vi.waitFor(() => {
+      const found = timers.mock.calls.filter(([, time]) => time === 10_000)
+      expect(found).toHaveLength(count)
+      return found[count - 1][0]
+    })
+  const late = await cleanups(1)
+  rmSync(join(dest, '.vidbee', 'party-update', 'task', 'journal.json'))
+  const again = attempt(host, async (ctx) => {
+    const result = gallery({ 'b.jpg': 'b' })(ctx)
+    await late()
+    expect(existsSync(result.paths[0])).toBe(true)
+    return result
+  })
+  expect(await again.done).toMatchObject({ type: 'success' })
+  await (await cleanups(2))()
+  expect(tree()).toEqual(['a.jpg', 'b.jpg'])
+})
+
+it('sweeps only old folders that hold nothing but an update', async () => {
+  const parent = join(dest, '.vidbee', 'party-update')
+  const long = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+  const stage = (name, files, owner = name) => {
+    mkdirSync(join(parent, name, '0'), { recursive: true })
+    writeFileSync(join(parent, name, '0', 'x.jpg'), 'abc')
+    if (owner) {
+      files['owner.json'] = JSON.stringify({ version: 1, task: owner })
+    }
+    for (const [file, bytes] of Object.entries(files)) {
+      writeFileSync(join(parent, name, file), bytes)
+    }
+    for (const entry of ['', ...tree(join(parent, name)).reverse()]) {
+      utimesSync(join(parent, name, entry), long, long)
+    }
+    utimesSync(join(parent, name), long, long)
+  }
+  writeFileSync(join(dest, 'cut.jpg'), 'ab')
+  writeFileSync(join(dest, 'other.jpg'), 'xy')
+  const claim = (name) => {
+    const info = statSync(join(dest, name), { bigint: true })
+    return {
+      to: join(dest, name),
+      id: `${info.dev}:${info.ino}:${info.birthtimeNs}`,
+      from: join(parent, 'old', '0', 'x.jpg')
+    }
+  }
+  const journal = {
+    ...{ version: 1, path: dest, files: [], slots: [{ from: join(parent, 'old', '0'), to: dest }] },
+    output: { filePath: '', size: 0, durationMs: null, sha256: null },
+    claims: [claim('cut.jpg'), claim('other.jpg')]
+  }
+  stage('old', { 'journal.json': JSON.stringify(journal) })
+  stage('strange', { 'letter.txt': 'keep' })
+  stage('unmarked', {}, null)
+  stage('renamed', {}, 'another')
+  stage('busy', {})
+  utimesSync(join(parent, 'busy', '0', 'x.jpg'), new Date(), new Date())
+  expect(await attempt(makeHost(), gallery({ 'a.jpg': 'a' })).done).toMatchObject({
+    type: 'success'
+  })
+  expect(readdirSync(parent).sort()).toEqual(['busy', 'renamed', 'strange', 'task', 'unmarked'])
+  expect(readFileSync(join(parent, 'strange', 'letter.txt'), 'utf8')).toBe('keep')
+  // The copy that the killed app cut off is gone. The file that took the other name since is not.
+  expect(saved().sort()).toEqual(['a.jpg', 'other.jpg'])
+})
+
+it('refuses a private folder with other content and makes nothing behind a link', async () => {
+  const stage = join(dest, '.vidbee', 'party-update', 'task')
+  mkdirSync(stage, { recursive: true })
+  writeFileSync(join(stage, 'letter.txt'), 'keep')
+  const host = makeHost()
+  const refused = { error: { category: 'permission-denied' } }
+  expect(await attempt(host, gallery({ 'a.jpg': 'a' })).done).toMatchObject(refused)
+  expect(readFileSync(join(stage, 'letter.txt'), 'utf8')).toBe('keep')
+  rmSync(join(dest, '.vidbee'), { recursive: true })
+  const outside = join(root, 'outside')
+  mkdirSync(outside)
+  symlinkSync(outside, join(dest, '.vidbee'))
+  expect(await attempt(host, gallery({ 'a.jpg': 'a' })).done).toMatchObject(refused)
+  expect(readdirSync(outside)).toEqual([])
+  rmSync(join(dest, '.vidbee'))
+  symlinkSync(outside, join(dest, 'album'))
+  expect(await attempt(host, gallery({ 'album/new/a.jpg': 'a' })).done).toMatchObject({
+    error: { rawMessage: expect.stringContaining('party-update:conflict') }
+  })
+  expect(readdirSync(outside)).toEqual([])
+})
+
+it('finishes a copy that was cut off, but not over a file that is not its own', async () => {
+  const link = async () => Promise.reject(noLinks())
+  for (const [there, expected] of [
+    ['lon', 'success'],
+    ['own', 'error']
+  ]) {
+    const stage = await interrupted('before', link)
+    writeFileSync(join(stage, '0', 'a.jpg'), 'long')
+    writeFileSync(join(dest, 'a.jpg'), there)
+    const info = statSync(join(dest, 'a.jpg'), { bigint: true })
+    const path = join(stage, 'journal.json')
+    const journal = JSON.parse(readFileSync(path, 'utf8'))
+    journal.files = journal.files.slice(0, 1).map((file) => ({ ...file, sha: sha('long') }))
+    journal.claims = [
+      {
+        to: join(dest, 'a.jpg'),
+        from: join(stage, '0', 'a.jpg'),
+        id: `${info.dev}:${info.ino}:${info.birthtimeNs}`
+      }
+    ]
+    writeFileSync(path, JSON.stringify(journal))
+    const { done } = attempt(makeHost({ link }), gallery({}))
+    expect((await done).type).toBe(expected)
+    expect(read('a.jpg')).toBe(expected === 'success' ? 'long' : 'own')
+    rmSync(join(dest, 'a.jpg'))
+    rmSync(join(dest, '.vidbee'), { recursive: true, force: true })
+  }
+})
+
+it('ignores a journal that leads out of the folders of its task', async () => {
+  const stage = await interrupted('before')
+  const outside = join(root, 'outside')
+  const path = join(stage, 'journal.json')
+  const journal = JSON.parse(readFileSync(path, 'utf8'))
+  journal.slots[0].to = outside
+  writeFileSync(path, JSON.stringify(journal))
+  const { done, executor } = attempt(makeHost(), gallery({ 'a.jpg': 'a' }))
+  expect((await done).output.filePath).toBe(join(dest, 'a.jpg'))
+  expect(executor.run).toHaveBeenCalledOnce()
+  expect(existsSync(outside)).toBe(false)
+})
+
+it.skipIf(process.getuid?.() === 0)(
+  'leaves no part of a copy that cannot be finished',
+  async () => {
+    const stage = join(dest, '.vidbee', 'party-update', 'task')
+    const link = async () => {
+      // The journal cannot be saved any more, as on a full drive.
+      chmodSync(stage, 0o500)
+      throw noLinks()
+    }
+    const record = async () => {
+      chmodSync(stage, 0o700)
+    }
+    const { done } = attempt(makeHost({ link, record }), gallery({ 'new/a.jpg': 'long' }))
+    expect(await done).toMatchObject({
+      error: { rawMessage: expect.stringContaining('party-update:storage') }
+    })
+    expect(tree()).toEqual([])
+  }
+)

@@ -198,3 +198,47 @@ class OriginalTest(unittest.TestCase):
         for path, page in ((alias / existing.name, SOURCE), (existing, "https://onlyfans.com/234/example")):
             self.assertTrue(originals.remap(alias, [dict(path=str(path), sha=sha, source=page)], self.db))
         self.assertIn("https://onlyfans.com/234/example", originals.read_tags(TOOL, existing)["Relation"])
+
+    def staged(self, action, *files, excluded=()):
+        return originals.staged({"action": action, "root": str(self.root), "database": str(self.db),
+                                 "excluded": [str(path) for path in excluded], "files": list(files)})
+
+    def test_staged_files_find_originals_without_changing_anything(self):
+        sha = lambda data: originals.hashlib.sha256(data).hexdigest()
+        prior, nested = self.root / "prior.jpg", self.root / "nested"
+        nested.mkdir()
+        (nested / "theirs.jpg").write_bytes(b"theirs")
+        private = self.root / ".vidbee/party-update/task/0/new.jpg"
+        private.parent.mkdir(parents=True)
+        private.write_bytes(b"tagged")
+        prior.write_bytes(b"received")
+        tagged = dict(path="new.jpg", sha=sha(b"tagged"), size=6)
+        origin = dict(sha=sha(b"received"), size=8)
+        theirs = dict(path="x.jpg", sha=sha(b"theirs"), size=6)
+        self.assertEqual(self.staged("find", tagged, dict(tagged, origin=origin), theirs, excluded=[nested]),
+                         [None, {"path": str(prior), "sha": sha(b"received")}, None])
+        self.assertEqual(private.read_bytes(), b"tagged")
+        entry = dict(path=str(prior), size=8, sha=sha(b"received"), reused=True, source="https://cdn.example/x.jpg")
+        self.assertEqual(self.staged("settle", entry), [{"sha": sha(b"received"), "size": 8}])
+        prior.write_bytes(b"changed!")
+        with self.assertRaises(ValueError):
+            self.staged("settle", entry)
+        self.assertEqual(prior.read_bytes(), b"changed!")
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_settled_original_gains_the_source_and_is_found_again(self):
+        prior = self.root / "prior.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:red", str(prior)], check=True)
+        raw = dict(sha=originals.digest(prior), size=prior.stat().st_size)
+        [saved] = self.staged("settle", dict(raw, path=str(prior), reused=True, source=SOURCE))
+        self.assertEqual((saved["sha"], saved["embedding"]), (originals.digest(prior), "exif"))
+        self.assertNotEqual(saved["sha"], raw["sha"])
+        self.assertEqual(self.staged("find", dict(raw, path="again.jpg")), [{"path": str(prior), "sha": saved["sha"]}])
+        fresh = self.root / "fresh.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:blue", str(fresh)], check=True)
+        origin = dict(sha=originals.digest(fresh), size=fresh.stat().st_size)
+        originals.staged({"action": "tag", "path": str(fresh), "source": SOURCE})
+        now = dict(sha=originals.digest(fresh), size=fresh.stat().st_size)
+        self.assertNotEqual(now, origin)
+        self.assertEqual(self.staged("settle", dict(now, origin=origin, path=str(fresh), reused=False, source=SOURCE)), [now])
+        self.assertEqual(self.staged("find", dict(origin, path="again.jpg")), [{"path": str(fresh), "sha": now["sha"]}])

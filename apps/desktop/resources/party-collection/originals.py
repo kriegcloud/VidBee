@@ -1,5 +1,6 @@
 """Publish a completed browser download inside its configured party folder."""
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -363,6 +364,108 @@ def publish_staged(root, target, part, source, database, excluded=(), *, tag_new
         db.close()
 
 
+def optional_source(value):
+    """A page that cannot be stored safely is left out, as a gallery download does."""
+    try:
+        return source_page(value)
+    except ValueError:
+        return None
+
+
+def inside(configured, root, value):
+    """Resolve a name below the configured folder, which can be a symbolic link."""
+    path = Path(value)
+    return root / path.relative_to(configured) if path.is_relative_to(configured) else path
+
+
+def tag_private(path, source):
+    """Tag a private image that nothing else knows yet. Its former bytes stay the identity of the download."""
+    source = optional_source(source)
+    if source:
+        try:
+            embed(path, source, digest(path), lambda *_: None)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            print("Could not embed verified source metadata", file=sys.stderr)
+
+
+def find_staged(root, files, database, excluded=()):
+    """Find a verified original for each privately staged file. This changes no media file."""
+    root = root.resolve(strict=True)
+    excluded = tuple(Path(d).resolve() for d in excluded)
+    db = receipts(database)
+    try:
+        found = []
+        for file in files:
+            match = sha = None
+            for known in (file.get("origin"), file):
+                if known and match is None:
+                    match, sha = locate(db, root, known["sha"], known["size"], excluded)
+            found.append({"path": str(match), "sha": sha} if match else None)
+        return found
+    finally:
+        db.close()
+
+
+def verified_embedding(path, source):
+    """Tell how a reused file names its source now. Add no file beside it."""
+    location = Path(__file__).resolve().parents[1] / "gallery-dl-extractors" / "source_metadata.py"
+    spec = importlib.util.spec_from_file_location("vidbee_source_metadata", location)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        return module.verify_source(str(path), source, create_sidecar=False)
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        return "failed"
+
+
+def settle_staged(root, files, database, excluded=()):
+    """Link sources to files that were reused, or placed from a private stage under a free name."""
+    configured, root = root, root.resolve(strict=True)
+    excluded = tuple(Path(d).resolve() for d in excluded)
+    settled = []
+    db = receipts(database)
+    try:
+        for file in files:
+            path = inside(configured, root, file["path"])
+            source = optional_source(file.get("source"))
+            origin = file.get("origin") or file
+            sha = file["sha"]
+            if any(path.is_relative_to(d) for d in excluded):
+                raise ValueError("The file belongs to another folder")
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if not same(path, root, sha):
+                    raise ValueError("File changed before its source was linked")
+                if file["reused"]:
+                    if source:
+                        sha = annotate(db, root, path, origin["sha"], sha, source, True)
+                else:
+                    if origin["sha"] != sha:
+                        db.execute("INSERT OR IGNORE INTO edits VALUES(?,?,?,?,?)",
+                                   (str(path), origin["sha"], sha, path.stat().st_size, source))
+                    if source:
+                        db.execute("INSERT OR REPLACE INTO originals VALUES(?,?,?,?)",
+                                   (str(root), origin["sha"], str(path), sha))
+                        db.execute("INSERT OR REPLACE INTO sources VALUES(?,?,?)", (str(path), source, sha))
+                if source and file.get("member"):
+                    db.execute("INSERT OR REPLACE INTO gallery_members VALUES(?,?,?,?)",
+                               (str(root), source, file["member"], str(path)))
+            result = {"sha": sha, "size": path.stat().st_size}
+            if file["reused"] and source:
+                result["embedding"] = verified_embedding(path, source)
+            settled.append(result)
+        return settled
+    finally:
+        db.close()
+
+
+def staged(request):
+    if request["action"] == "tag":
+        return tag_private(Path(request["path"]), request["source"])
+    run = {"find": find_staged, "settle": settle_staged}[request["action"]]
+    return run(Path(request["root"]), request["files"], request["database"], request["excluded"])
+
+
 def publish(root, target, source, database):
     return Path(publish_result(root, target, source, database)["path"])
 
@@ -370,6 +473,8 @@ def publish(root, target, source, database):
 if __name__ == "__main__":
     if sys.argv[1] == "--remap":
         print("changed" if remap(Path(sys.argv[2]), json.load(sys.stdin.buffer), sys.argv[3]) else "unchanged")
+    elif sys.argv[1] == "--staged":
+        print(json.dumps(staged(json.load(sys.stdin.buffer))))
     else:
         directory, output, page, index, *excluded = sys.argv[1:]
         print(json.dumps(publish_result(Path(directory), Path(output), page, index, excluded)))

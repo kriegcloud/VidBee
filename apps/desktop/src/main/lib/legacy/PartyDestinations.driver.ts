@@ -1131,21 +1131,17 @@ const nestedParties = (userData: string, folder: string) => {
     .filter((path) => path !== root && isInside(root, path))
 }
 
-const publishWithoutPython = async (
+const originalMedia = /\.(?:jpe?g|webp|png|hei[cf]|tiff?|avif|gif|mp4|mov|m4v)$/i
+/** Find a file with the same bytes on the same drive, without its former versions. */
+const findIdentical = async (
   folder: string,
-  target: string,
-  excluded: readonly string[]
+  { size, dev, sha }: { readonly size: bigint; readonly dev: bigint; readonly sha: string },
+  excluded: readonly string[],
+  signal?: AbortSignal
 ) => {
-  const part = `${target}.part`
-  const info = await lstat(part, { bigint: true })
-  const stamp = physicalStamp(info)
-  if (!stamp || info.size === 0n || info.nlink !== 1n || (await realpath(part)) !== part) {
-    throw new Error('Expected a private, completed download')
-  }
-  const sha = await fingerprint(part, stamp)
-  const media = /\.(?:jpe?g|webp|png|hei[cf]|tiff?|avif|gif|mp4|mov|m4v)$/i
   const folders = [folder]
   while (folders.length) {
+    signal?.throwIfAborted()
     const current = folders.pop()
     if (!current) {
       break
@@ -1163,31 +1159,49 @@ const publishWithoutPython = async (
       const path = join(current, entry.name)
       if (entry.isDirectory()) {
         const dir = await lstat(path, { bigint: true }).catch(() => undefined)
-        if (dir?.isDirectory() && dir.dev === info.dev && !excluded.includes(path)) {
+        if (dir?.isDirectory() && dir.dev === dev && !excluded.includes(path)) {
           folders.push(path)
         }
         continue
       }
-      if (!(entry.isFile() && media.test(path))) {
+      if (!(entry.isFile() && originalMedia.test(path))) {
         continue
       }
       const candidate = await lstat(path, { bigint: true }).catch(() => undefined)
-      if (!candidate || candidate.size !== info.size || candidate.dev !== info.dev) {
+      if (!candidate || candidate.size !== size || candidate.dev !== dev) {
         continue
       }
-      const before = physicalStamp(candidate)
-      if (!before || (await realpath(path).catch(() => undefined)) !== path) {
+      const stamp = physicalStamp(candidate)
+      if (!stamp || (await realpath(path).catch(() => undefined)) !== path) {
         continue
       }
-      if ((await fingerprint(path, before).catch(() => undefined)) !== sha) {
-        continue
+      if ((await fingerprint(path, stamp).catch(() => undefined)) === sha) {
+        return { path, stamp }
       }
-      if ((await namedStamp(part)) !== stamp || (await namedStamp(path)) !== before) {
-        throw new Error('File changed before reuse')
-      }
-      await unlink(part)
-      return { path, reused: true }
     }
+  }
+  return undefined
+}
+
+const publishWithoutPython = async (
+  folder: string,
+  target: string,
+  excluded: readonly string[]
+) => {
+  const part = `${target}.part`
+  const info = await lstat(part, { bigint: true })
+  const stamp = physicalStamp(info)
+  if (!stamp || info.size === 0n || info.nlink !== 1n || (await realpath(part)) !== part) {
+    throw new Error('Expected a private, completed download')
+  }
+  const sha = await fingerprint(part, stamp)
+  const known = await findIdentical(folder, { size: info.size, dev: info.dev, sha }, excluded)
+  if (known) {
+    if ((await namedStamp(part)) !== stamp || (await namedStamp(known.path)) !== known.stamp) {
+      throw new Error('File changed before reuse')
+    }
+    await unlink(part)
+    return { path: known.path, reused: true }
   }
   let path = target
   try {
@@ -1208,14 +1222,26 @@ const publishWithoutPython = async (
   return { path, reused: false }
 }
 
-/** Only current, explicitly configured party folders can supply an existing original. */
-export const partyPublication = (userData: string, destination: string) => {
-  const folder = holding(
+/** The private folder of a party update, below the folder of its downloads. */
+export const stageFolder = ['.vidbee', 'party-update']
+/** Whether a path lies in such a private folder. Nothing may be published from there but by the update itself. */
+export const isStaged = (path: string) => {
+  const parts = path.split(/[/\\]/)
+  return parts.some((part, index) => part === stageFolder[0] && parts[index + 1] === stageFolder[1])
+}
+
+/** The most specific folder that a party has now and that holds a path. */
+const configuredFolder = (userData: string, path: string) =>
+  holding(
     Object.entries(routes(userData))
       .filter(([key]) => key.startsWith(partyKey('')))
-      .map(([, path]) => path),
-    destination
+      .map(([, folder]) => folder),
+    path
   )
+
+/** Only current, explicitly configured party folders can supply an existing original. */
+export const partyPublication = (userData: string, destination: string) => {
+  const folder = isStaged(destination) ? undefined : configuredFolder(userData, destination)
   if (!folder) {
     return undefined
   }
@@ -1227,6 +1253,20 @@ export const partyPublication = (userData: string, destination: string) => {
 }
 
 export const galleryPartyOptions = (userData: string, destination: string) => {
+  if (isStaged(destination)) {
+    const file = join(
+      resolveBundledResourcesPath(['gallery-dl-extractors']),
+      'gallery-dl-extractors',
+      'party_publication.py'
+    )
+    const processors = [{ name: 'python', event: 'after', function: `${file}:stage` }]
+    return [
+      '-o',
+      'extractor.vidbee-social.staged=true',
+      '-o',
+      `extractor.postprocessors=${JSON.stringify(processors)}`
+    ]
+  }
   const publication = partyPublication(userData, destination)
   if (!publication) {
     return []
@@ -1256,12 +1296,7 @@ export const publishPartyOriginal = async (
   target: string,
   source: string
 ): Promise<{ readonly path: string; readonly reused: boolean } | undefined> => {
-  const folder = holding(
-    Object.entries(routes(userData))
-      .filter(([key]) => key.startsWith(partyKey('')))
-      .map(([, path]) => path),
-    destination
-  )
+  const folder = isStaged(destination) ? undefined : configuredFolder(userData, destination)
   if (!folder) {
     return undefined
   }
@@ -1295,6 +1330,136 @@ export const publishPartyOriginal = async (
     throw new Error('Unexpected party output path')
   }
   return file
+}
+
+const Bytes = S.Struct({ sha: S.String, size: S.Number })
+type Bytes = typeof Bytes.Type
+/** A file in the private folder of a party update, or one that it reused or placed. */
+interface StagedBytes extends Bytes {
+  /** The place that the download would get, or the place of the file now. */
+  readonly path: string
+  /** The bytes as they were received, before a source was embedded. */
+  readonly origin?: Bytes
+}
+interface LinkedFile extends StagedBytes {
+  readonly reused: boolean
+  readonly source?: string
+  /** The ID of the file at its site, which spares a later transfer. */
+  readonly member?: string
+}
+const Settled = S.Struct({ ...Bytes.fields, embedding: S.optionalKey(S.String) })
+/** The originals of a party, as an update needs them for its private files. */
+export interface StagedOriginals {
+  /** Whether a place below the folder of a party belongs to another party. */
+  readonly foreign: (folder: string, path: string) => boolean
+  /** Embed the source in a private image. */
+  readonly tag: (folder: string, path: string, source: string) => Promise<void>
+  /** Find verified files with the same bytes in the folder of the party. */
+  readonly find: (
+    folder: string,
+    files: readonly StagedBytes[],
+    signal: AbortSignal
+  ) => Promise<readonly ({ readonly path: string; readonly sha: string } | undefined)[]>
+  /** Verify the files once more, link their sources and tell their final content. */
+  readonly settle: (
+    folder: string,
+    files: readonly LinkedFile[]
+  ) => Promise<readonly (typeof Settled.Type)[]>
+}
+
+const runStaged = async (request: object, signal?: AbortSignal) => {
+  const { program, worker } = originalWorker()
+  const pending = runOriginalWorker(program, ['-I', '-B', worker, '--staged'], {
+    windowsHide: true,
+    maxBuffer: 4 * 1024 * 1024,
+    ...(signal ? { signal } : {})
+  })
+  pending.child.stdin?.on('error', () => undefined)
+  pending.child.stdin?.end(JSON.stringify(request))
+  const { stdout, stderr } = await pending.catch(() => {
+    signal?.throwIfAborted()
+    throw new Error('Could not safely check the party originals')
+  })
+  if (stderr.trim()) {
+    console.warn('Could not embed verified source metadata in the party image.')
+  }
+  return stdout
+}
+const readFound = S.decodeUnknownSync(
+  S.fromJsonString(S.Array(S.NullOr(S.Struct({ path: S.String, sha: S.String }))))
+)
+const readSettled = S.decodeUnknownSync(S.fromJsonString(S.Array(Settled)))
+
+export const makeStagedOriginals = (userData: string): StagedOriginals => {
+  const request = (root: string) => ({
+    root,
+    database: join(userData, 'party-originals.sqlite'),
+    excluded: nestedParties(userData, root)
+  })
+  const canRun = () => canPublish(originalWorker().program)
+  return {
+    foreign: (folder, path) => {
+      const root = configuredFolder(userData, folder)
+      if (!root) {
+        return false
+      }
+      const place = isInside(root, path) ? join(canonicalFolder(root), relative(root, path)) : path
+      return nestedParties(userData, root).some((other) => isInside(other, place))
+    },
+    tag: async (folder, path, source) => {
+      if (configuredFolder(userData, folder) && (await canRun())) {
+        await runStaged({ action: 'tag', path, source })
+      }
+    },
+    find: async (folder, files, signal) => {
+      const root = configuredFolder(userData, folder)
+      if (!root) {
+        return files.map(() => undefined)
+      }
+      const canonical = await realpath(root)
+      const { excluded, ...rest } = request(root)
+      if (await canRun()) {
+        const found = readFound(
+          await runStaged({ action: 'find', ...rest, excluded, files }, signal)
+        )
+        return files.map((_, index) => {
+          const match = found[index]
+          return match && isInside(canonical, match.path) ? match : undefined
+        })
+      }
+      const { dev } = await stat(canonical, { bigint: true })
+      const matches: ({ path: string; sha: string } | undefined)[] = []
+      for (const { sha, size, origin } of files) {
+        let match: { path: string; sha: string } | undefined
+        for (const known of [origin, { sha, size }]) {
+          if (known && !match) {
+            const bytes = { sha: known.sha, size: BigInt(known.size), dev }
+            const same = await findIdentical(canonical, bytes, excluded, signal)
+            match = same && { path: same.path, sha: known.sha }
+          }
+        }
+        matches.push(match)
+      }
+      return matches
+    },
+    settle: async (folder, files) => {
+      const root = configuredFolder(userData, folder)
+      if (root && (await canRun())) {
+        const settled = readSettled(await runStaged({ action: 'settle', ...request(root), files }))
+        if (settled.length !== files.length) {
+          throw new Error('Unexpected answer about the party originals')
+        }
+        return settled
+      }
+      for (const { path, sha } of files) {
+        const stamp = await namedStamp(path)
+        if (!stamp || (await fingerprint(path, stamp)) !== sha) {
+          throw new Error('File changed before reuse')
+        }
+      }
+      return files.map(({ sha, size }) => ({ sha, size }))
+    }
+  }
 }
 
 /** Match an earlier download by the full mapped identity, then recheck its content on disk. */
