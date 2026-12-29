@@ -121,6 +121,7 @@ export const MapQueueState = S.Struct({
       state: S.NullOr(S.String),
       message: S.NullOr(S.String),
       stepId: S.optionalKey(id),
+      downloadOnly: S.optionalKey(S.Boolean),
     })
   ),
 }).pipe(

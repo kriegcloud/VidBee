@@ -215,7 +215,7 @@ export function ProfileMapBatchStatus({ scope }: { scope: string }) {
         </div>
       </div>
       {state.problem && <p role="alert">{t(`profileMapBatch.${state.problem}`)}</p>}
-      {state.errorCount > 0 && (
+      {state.phase !== 'cancelled' && state.errorCount > 0 && (
         <Failures
           key={JSON.stringify([state.runId, state.phase, state.errors.map((e) => e.stepId)])}
           state={state}
@@ -286,6 +286,7 @@ function Failures({ state }: { state: MapQueueState }) {
     !downloads &&
     targets.some(
       (row) =>
+        row.downloadOnly ||
         row.code === 'downloadFailed' ||
         history.some((item) => item.stepId === row.stepId && item.stage === 'download')
     )
@@ -394,7 +395,7 @@ export function useCheckReplacement(queue: MapQueueState | null) {
     start: (runId: string | null) => void
   } | null>(null)
   const request = (start: (runId: string | null) => void) => {
-    if (queue?.errorCount) {
+    if (queue?.errorCount && queue.phase !== 'cancelled') {
       setPending({ runId: queue.runId, start })
     } else {
       start(null)

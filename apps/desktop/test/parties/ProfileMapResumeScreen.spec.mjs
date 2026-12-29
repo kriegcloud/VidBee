@@ -971,8 +971,12 @@ it('keeps checkpoint references stable across new run ids without inventing atte
   expect(render('run')).toContain('Attempt and time unknown')
 })
 
-it('blocks download-only retry while automatic downloads are disabled', async () => {
-  const errors = [failure({ stepId: 'pending-download', code: 'downloadFailed' }, 0)]
+it.each([
+  { code: 'downloadFailed' },
+  { code: 'previousFailure', downloadOnly: true },
+  { code: 'incomplete', downloadOnly: true }
+])('blocks download-only retry while automatic downloads are disabled (%j)', async (cause) => {
+  const errors = [failure({ stepId: 'pending-download', ...cause }, 0)]
   const status = {
     autoDownload: false,
     queue: {
@@ -1019,4 +1023,39 @@ it('uses one alias across a retained attempt and a legacy checkpoint for the sam
   )
   expect(report.match(/Account 1 · instagram/g)).toHaveLength(2)
   expect(report).not.toContain('sample_handle')
+})
+
+it.each([
+  'https://onlyfans.com/my/chats/chat/7',
+  'https://onlyfans.com/my/collections/user-lists/purchased/posts/7'
+])('offers a fresh standalone check for a discarded route %s', async (url) => {
+  vi.resetModules()
+  const { CheckLog } = await import('../../src/renderer/src/pages/parties/ProfileChecks')
+  const status = {
+    autoDownload: false,
+    queue: null,
+    history: [
+      {
+        ...evidence,
+        outcome: 'discarded',
+        partyId: null,
+        accountId: null,
+        label: { ...evidence.label, site: null, account: url }
+      }
+    ]
+  }
+  const control = vi.fn(async () => ({ ...status, accepted: true }))
+  fixture.client = { 'Parties.MapQueue': async () => status, 'Parties.ControlMapQueue': control }
+  const { host } = mount(createElement(CheckLog, { scope: null }))
+  await vi.waitFor(() => expect(host.querySelector('summary')).toBeTruthy())
+  host.querySelector('summary').click()
+  await pressed('profileChecks.fresh')
+  await vi.waitFor(() => expect(host.textContent).toContain('partyFolders.general'))
+  const start = [...host.querySelectorAll('button')].find((b) =>
+    b.textContent.includes('profileChecks.confirmNew')
+  )
+  start.click()
+  await vi.waitFor(() =>
+    expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'start', url, replaceRunId: null })
+  )
 })

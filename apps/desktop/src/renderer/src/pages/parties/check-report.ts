@@ -22,7 +22,7 @@ export type ReportAttempt =
       attemptId: string
       partyId: string | null
       accountId: null
-      stage: 'unknown'
+      stage: 'unknown' | 'download'
       saved: null
       outcome: 'failed'
       at: null
@@ -57,7 +57,7 @@ export function currentReport(
         attemptId: '',
         partyId: queue.partyId,
         accountId: null,
-        stage: 'unknown',
+        stage: error.downloadOnly ? 'download' : 'unknown',
         saved: null,
         outcome: 'failed',
         at: null

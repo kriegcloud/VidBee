@@ -3,7 +3,11 @@ import { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Page, Profile } from '../../../../shared/Parties.model'
 import type { CheckAttempt } from '../../../../shared/PartyMapQueue.model'
-import { parsePartyProfile, profileForAccount } from '../../../../shared/PartySourceUrls.model'
+import {
+  browserRoute,
+  parsePartyProfile,
+  profileForAccount
+} from '../../../../shared/PartySourceUrls.model'
 import {
   errorText,
   labelText,
@@ -188,11 +192,14 @@ export function CheckLog({ scope }: { scope: Scope | null }) {
                       {item.outcome !== 'succeeded' &&
                         history.findLast((row) => row.stepId === item.stepId) === item &&
                         !profileMapBusy(queue) &&
-                        !queue?.errors.some((error) => error.stepId === item.stepId) && (
+                        (queue?.phase === 'cancelled' ||
+                          !queue?.errors.some((error) => error.stepId === item.stepId)) && (
                           <FreshCheck
                             item={item}
                             key={queue?.runId}
-                            replaceRunId={queue?.errorCount ? queue.runId : null}
+                            replaceRunId={
+                              queue?.errorCount && queue.phase !== 'cancelled' ? queue.runId : null
+                            }
                           />
                         )}
                     </div>
@@ -220,8 +227,13 @@ function FreshCheck({ item, replaceRunId }: { item: CheckAttempt; replaceRunId: 
         ? profileForAccount({ site: label.site, account: label.account })
         : parsePartyProfile(label.account)
       : null
+  const route = !partyId && label && !label.site ? browserRoute(label.account) : null
   const standalone =
-    profile && profile.site !== 'github' && profile.site !== 'discord' ? profile : null
+    profile && profile.site !== 'github' && profile.site !== 'discord'
+      ? profile
+      : route?.chatId || route?.purchasedUserId
+        ? { account: route.profileUrl, url: route.profileUrl }
+        : null
   const { t } = useTranslation()
   const [review, setReview] = useState(false)
   const target = usePartyQuery(

@@ -1208,6 +1208,43 @@ describe('the evidence of failed checks', () => {
     ])
   })
 
+  it('retains a legacy download without history while automatic downloads are off', async () => {
+    const disk = files()
+    const step = {
+      key: 'posts',
+      label: { account: 'user 0', site: 'instagram', category: 'posts', labelKey: 'label.posts' }
+    }
+    disk.store.file.value = JSON.stringify({
+      version: 1,
+      autoDownload: false,
+      batch: {
+        partyId: 'party-1',
+        url: null,
+        enabled: true,
+        entries: [
+          { account: accounts[0], complete: true, done: ['posts'], failed: [step], pending: [step] }
+        ]
+      }
+    })
+    const download = vi.fn(() => Effect.succeed(true))
+    const queue = open([], { ...on(disk), download })
+    const { runId, ids } = await failing(queue)
+    expect((await view(queue))?.errors).toMatchObject([
+      { downloadOnly: true, code: 'previousFailure' }
+    ])
+    const selected = { action: 'retry', runId, stepIds: [ids.posts] } as const
+    expect((await send(queue, selected)).accepted).toBe(false)
+    expect((await send(queue, { action: 'retry' })).accepted).toBe(false)
+    expect((await failing(queue)).ids).toEqual(ids)
+    expect(await history(queue)).toEqual([])
+    expect(download).not.toHaveBeenCalled()
+    await send(queue, { action: 'autoDownload', enabled: true })
+    expect((await send(queue, selected)).accepted).toBe(true)
+    await ends(queue)
+    expect(download).toHaveBeenCalledOnce()
+    expect(await history(queue)).toMatchObject([{ stage: 'download', outcome: 'succeeded' }])
+  })
+
   it('keeps no text of a site, no address and no unknown state', async () => {
     const disk = files()
     const secrets = [

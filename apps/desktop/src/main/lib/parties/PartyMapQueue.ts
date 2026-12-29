@@ -301,6 +301,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     addError({
       label,
       code: incident?.code ?? "previousFailure",
+      ...(incident?.stage === "download" ? { downloadOnly: true } : {}),
       state: incident?.state ?? null,
       message: incident?.message ?? null,
       ...(id === undefined ? {} : { stepId: id }),
@@ -362,10 +363,23 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   const entryAt = (index: number) => A.get(batch?.entries ?? [], index);
   const shown = ({ message }: MapProblem) =>
     message === null || message === "" ? null : Str.slice(0, shownText)(sanitizeOutput(message));
-  const complain = (label: MapLabel | null, problem: MapProblem, code: MapIncident["code"], stepId?: string) =>
+  const complain = (
+    label: MapLabel | null,
+    problem: MapProblem,
+    code: MapIncident["code"],
+    stepId?: string,
+    downloadOnly = false
+  ) =>
     Effect.suspend(() => {
       const { state } = problem;
-      addError({ label, code, state, message: shown(problem), ...(stepId === undefined ? {} : { stepId }) });
+      addError({
+        label,
+        code,
+        state,
+        message: shown(problem),
+        ...(downloadOnly ? { downloadOnly } : {}),
+        ...(stepId === undefined ? {} : { stepId }),
+      });
       // Without a key the category is a text the window saved, which can hold the name of the account.
       const category = label === null || label.labelKey === null ? null : label.category;
       return Effect.logWarning("A mapping step failed", { category, code, state });
@@ -462,7 +476,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     const step = { key, label, id: last?.id ?? id ?? uuidV4Unsafe(), incident };
     change(index, (entry) => ({ ...entry, failed: A.append(entry.failed, step), retry: without(retried(entry), key) }));
     dropErrors([step]);
-    yield* complain(label, problem, incident.code, step.id);
+    yield* complain(label, problem, incident.code, step.id, stage === "download");
     if (batch !== null) yield* history.record([yield* attempt(batch, step, "failed", account.accountId)]);
     if (problem.code === "downloadFailed") yield* remember(account, step, shown(problem) ?? "");
   }, Effect.uninterruptible);
@@ -595,6 +609,19 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
         yield* save;
         continue;
       }
+      // A preference change during a retry or paused restart must leave the download recoverable.
+      if (!queued.success && (choice === false || batch?.enabled === false) && has(retried(entry), key)) {
+        change(index, (current) => ({
+          ...current,
+          failed: A.appendAll(
+            current.failed,
+            A.filter(retried(current), (item) => item.key === key)
+          ),
+          retry: without(retried(current), key),
+        }));
+        yield* save;
+        continue;
+      }
       if (queued.success) yield* remember(account, step, null);
       change(index, (entry) => ({ ...entry, pending: without(entry.pending, key) }));
       // Nothing started when the download was not wanted any more.
@@ -716,6 +743,12 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       A.flatMap(batch.entries, (entry) => entry.failed),
       picked
     );
+    // The checkpoint owns download recovery even after every diagnostic has expired.
+    if (
+      (choice === false || !batch.enabled) &&
+      A.some(batch.entries, (entry) => A.some(entry.failed, (step) => picked(step) && A.contains(entry.done, step.key)))
+    )
+      return false;
     // A choice made on an outdated view is refused as a whole, and so is one that would also continue other work.
     if (chosen !== undefined) {
       const known = taken.length > 0 && taken.length === HashSet.size(chosen);
@@ -844,7 +877,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     control: Effect.fn("PartyMapQueue.control")(function* (input: MapQueueChange) {
       const known = Effect.suspend(() =>
         ("runId" in input && input.runId !== owner.runId) ||
-        ("replaceRunId" in input && input.replaceRunId !== (errors.length > 0 ? owner.runId : null))
+        ("replaceRunId" in input && input.replaceRunId !== (batch !== null && errors.length > 0 ? owner.runId : null))
           ? Effect.succeed(false)
           : apply(input)
       );
