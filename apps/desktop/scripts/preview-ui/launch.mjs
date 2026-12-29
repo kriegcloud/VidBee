@@ -5,16 +5,22 @@ import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-export const previewCommand = (root, env, node, t3) => {
+export const previewCommand = (root, env, node, t3, live = false) => {
   // Don't inherit a tunnel, LAN mode, a fixed app port or a route override from another dev server.
   const clean = Object.fromEntries(
     Object.entries(env).filter(([key]) => key !== 'PORT' && !key.startsWith('PORTLESS'))
   )
   const serve = [node, join(root, 'apps/desktop/scripts/preview-ui/server.mjs')]
+  if (live) {
+    serve.push('--live')
+  }
   if (t3) {
     serve.push('--t3')
   }
   if (env.PORTLESS === '0') {
+    if (live) {
+      throw new Error('Live mode requires a named Portless preview.')
+    }
     return { cmd: serve, env: clean }
   }
 
@@ -59,7 +65,7 @@ export const previewCommand = (root, env, node, t3) => {
 
 // Resolve the named route through the loopback proxy, even on hosts without wildcard DNS.
 // Only reuse this worktree's preview. Portless handles all other collisions without --force.
-export async function previewIsRunning(address) {
+export async function previewIsRunning(address, live = false) {
   const { host, port } = new URL(address)
   try {
     const response = await fetch(`http://127.0.0.1:${port}`, {
@@ -68,14 +74,20 @@ export async function previewIsRunning(address) {
       redirect: 'manual',
       signal: AbortSignal.timeout(1000)
     })
-    return response.ok && response.headers.get('X-VidBeep-Preview') === address
+    return (
+      response.ok &&
+      response.headers.get('X-VidBeep-Preview') === address &&
+      response.headers.has('X-VidBeep-Live') === live
+    )
   } catch {
     return false
   }
 }
 
-export function showPreview(address, t3) {
-  console.log('VidBeep UI preview · sample data only')
+export function showPreview(address, t3, live = false) {
+  console.log(
+    live ? 'VidBeep UI preview · read-only Live available' : 'VidBeep UI preview · sample data only'
+  )
   console.log(`  ${address}`)
   if (!(t3 && process.env.T3CODE_THREAD_ID)) {
     return
@@ -92,16 +104,16 @@ export function showPreview(address, t3) {
 
 if (import.meta.main) {
   const { which, spawn: startPreview } = await import('bun')
-  const { values } = parseArgs({ options: { t3: { type: 'boolean' } } })
+  const { values } = parseArgs({ options: { live: { type: 'boolean' }, t3: { type: 'boolean' } } })
   const root = resolve(import.meta.dirname, '../../../..')
   const node = which('node')
   if (!node) {
     throw new Error('Install the Node version in .node-version to preview the renderer.')
   }
-  const { address, cmd, env } = previewCommand(root, process.env, node, values.t3)
-  if (address && (await previewIsRunning(address))) {
+  const { address, cmd, env } = previewCommand(root, process.env, node, values.t3, values.live)
+  if (address && (await previewIsRunning(address, values.live))) {
     console.log('Reusing the running preview for this checkout.')
-    showPreview(address, values.t3)
+    showPreview(address, values.t3, values.live)
   } else {
     const child = startPreview({ cmd, env, cwd: root, stdio: ['inherit', 'inherit', 'inherit'] })
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
