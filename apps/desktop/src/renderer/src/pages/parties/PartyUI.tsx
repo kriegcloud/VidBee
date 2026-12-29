@@ -26,7 +26,7 @@ import { useLocalPoster } from '../../hooks/use-local-poster'
 import { toLocalFileSrc } from '../../lib/local-file-src'
 import { knownListing, partyListing, partySite } from '../../lib/party-site'
 import { cn } from '../../lib/utils'
-import { followFocus, moveInGallery, packGallery } from './PartyGalleryLayout'
+import { followFocus, type GalleryPoint, moveInGallery, packGallery } from './PartyGalleryLayout'
 import { PartyPicture } from './PartyPicture'
 import { fileName } from './PartyQueries'
 
@@ -647,12 +647,14 @@ export function PartyGallery({
   const { t } = useTranslation()
   const hintId = useId()
   const gallery = useRef<HTMLUListElement>(null)
-  const itemKeys = JSON.stringify(items?.map((item) => item.id))
+  const position = useRef<GalleryPoint | undefined>(undefined)
+  const itemKeys = items?.length ? JSON.stringify(items.map((item) => item.id)) : undefined
   useLayoutEffect(() => {
     if (!(gallery.current && masonry && itemKeys)) {
+      position.current = undefined
       return
     }
-    return packGallery(gallery.current)
+    return packGallery(gallery.current, position)
   }, [masonry, itemKeys])
   useEffect(() => (gallery.current ? followFocus(gallery.current) : undefined), [])
   const moveBar = useRef<HTMLDivElement>(null)

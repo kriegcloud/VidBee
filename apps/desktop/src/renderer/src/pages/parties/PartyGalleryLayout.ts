@@ -1,6 +1,6 @@
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Schema from 'effect/Schema'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, RefObject } from 'react'
 import { GalleryMove, tileAfterMove } from '../../lib/VideoGallery.model'
 
 /** The item is stable even when the next update inserts files before it. */
@@ -14,20 +14,13 @@ function scrollPane(element: Element) {
   return element.closest('.party-page')?.parentElement
 }
 
-export function rememberGallery(element: Element, chosen?: HTMLElement): GalleryPoint | undefined {
-  const pane = scrollPane(element)
-  const list = element.closest('.party-page')?.querySelector('.party-view-content .party-gallery')
-  if (!(pane && list)) {
-    return
-  }
-  const bounds = pane.getBoundingClientRect()
-  const tiles = Array.from(list.querySelectorAll<HTMLElement>('.party-tile'))
-  const tile =
-    chosen ??
-    tiles.find((button) => {
-      const rect = button.getBoundingClientRect()
-      return rect.bottom > bounds.top && rect.top < bounds.bottom
-    })
+function visibleIn(bounds: DOMRect, tile: HTMLElement) {
+  const box = tile.getBoundingClientRect()
+  return box.bottom > bounds.top && box.top < bounds.bottom
+}
+
+function galleryPoint(bounds: DOMRect, tiles: HTMLElement[], chosen?: HTMLElement) {
+  const tile = chosen ?? tiles.find((button) => visibleIn(bounds, button))
   if (!tile?.dataset.item) {
     return
   }
@@ -36,6 +29,19 @@ export function rememberGallery(element: Element, chosen?: HTMLElement): Gallery
     offset: tile.getBoundingClientRect().top - bounds.top,
     index: tiles.indexOf(tile)
   }
+}
+
+export function rememberGallery(element: Element, chosen?: HTMLElement): GalleryPoint | undefined {
+  const pane = scrollPane(element)
+  const list = element.closest('.party-page')?.querySelector('.party-view-content .party-gallery')
+  if (!(pane && list)) {
+    return
+  }
+  return galleryPoint(
+    pane.getBoundingClientRect(),
+    Array.from(list.querySelectorAll<HTMLElement>('.party-tile')),
+    chosen
+  )
 }
 
 export function restoreGallery(element: Element, point: GalleryPoint, focus: boolean) {
@@ -70,22 +76,43 @@ export function restoreGallery(element: Element, point: GalleryPoint, focus: boo
 // A normal grid keeps tab order, selection and the original list semantics. Each item
 // spans enough 4px tracks for its actual picture and caption, plus a 12px gutter.
 // Measure the content, never the grid area, so changing the span cannot resize the item.
-export function packGallery(list: HTMLUListElement) {
+export function packGallery(
+  list: HTMLUListElement,
+  position: RefObject<GalleryPoint | undefined> = { current: undefined }
+) {
   const children = Array.from(list.querySelectorAll<HTMLElement>(':scope > li'))
   if (!children.length) {
     return
   }
+  const pane = scrollPane(list)
+  const tiles = Array.from(list.querySelectorAll<HTMLElement>('.party-tile'))
+  const focusedTile = () => {
+    const active = list.ownerDocument.activeElement
+    return active && list.contains(active)
+      ? active.closest('li')?.querySelector<HTMLElement>('.party-tile')
+      : undefined
+  }
+
+  // By the time a layout effect cleans up, React has already changed the rows.
+  // Keep the last view of the packed list so the next layout can follow the same file.
+  const remember = () => {
+    const bounds = pane?.getBoundingClientRect()
+    if (!bounds || list.getBoundingClientRect().top >= bounds.top) {
+      position.current = undefined
+      return
+    }
+    const focused = focusedTile()
+    position.current = galleryPoint(
+      bounds,
+      tiles,
+      focused && visibleIn(bounds, focused) ? focused : undefined
+    )
+  }
   const place = (changes: ReadonlyArray<{ child: HTMLElement; height: number }>) => {
-    const active = document.activeElement
-    const focused =
-      active instanceof HTMLElement && active.matches('.party-tile') && list.contains(active)
-        ? active
-        : undefined
-    const pane = scrollPane(list)
     // Late thumbnails can grow past their old grid tracks before we repack them.
     // Anchor the actual footer control, since scrollHeight already includes that overflow.
     const footer =
-      !focused && list.dataset.packed
+      !focusedTile() && list.dataset.packed
         ? list
             .closest('.party-page')
             ?.querySelector<HTMLElement>(
@@ -96,10 +123,9 @@ export function packGallery(list: HTMLUListElement) {
     const box = footer?.getBoundingClientRect()
     const footerTop =
       box && bounds && box.top < bounds.bottom && box.bottom > bounds.top ? box.top : undefined
-    const anchor =
-      bounds && footerTop === undefined && list.getBoundingClientRect().top < bounds.top
-        ? rememberGallery(list, focused)
-        : undefined
+    if (list.dataset.packed && footerTop === undefined) {
+      remember()
+    }
     for (const { child, height } of changes) {
       if (height > 0) {
         child.style.gridRowEnd = `span ${Math.ceil((height + 12) / 4)}`
@@ -110,11 +136,15 @@ export function packGallery(list: HTMLUListElement) {
     }
     if (pane && footer && footerTop !== undefined) {
       pane.scrollTop += footer.getBoundingClientRect().top - footerTop
-    } else if (anchor) {
-      restoreGallery(list, anchor, false)
+    } else if (position.current) {
+      restoreGallery(list, position.current, false)
     }
+    remember()
   }
   place(children.map((child) => ({ child, height: child.getBoundingClientRect().height })))
+  pane?.addEventListener('scroll', remember, { passive: true })
+  list.addEventListener('focusin', remember)
+  list.addEventListener('focusout', remember)
   // Writing a grid span in the observer can resize another observed frame
   // during the same delivery. Batch only changed spans at the next paint.
   // A node can contain an entire React fiber tree. Hash only the stable file ID.
@@ -149,6 +179,9 @@ export function packGallery(list: HTMLUListElement) {
   return () => {
     observer.disconnect()
     cancelAnimationFrame(frame)
+    pane?.removeEventListener('scroll', remember)
+    list.removeEventListener('focusin', remember)
+    list.removeEventListener('focusout', remember)
     delete list.dataset.packed
     for (const child of children) {
       child.style.removeProperty('grid-row-end')

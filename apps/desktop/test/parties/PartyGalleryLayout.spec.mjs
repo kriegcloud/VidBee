@@ -50,7 +50,11 @@ const gallery = (sizes) => {
   const boxAt = (element, top, height) => {
     element.getBoundingClientRect = () => new DOMRect(0, top(), 140, height())
   }
-  const spanOf = (row) => 4 * Number(row.style.gridRowEnd.replace('span ', '') || 0)
+  // When the layout effect cleans up, the natural grid has a 20px row gap.
+  const spanOf = (row) =>
+    list.dataset.packed
+      ? 4 * Number(row.style.gridRowEnd.replace('span ', '') || 1)
+      : heights[row.dataset.galleryId] + 20
   const above = (row) => {
     const rows = [...list.children]
     return rows
@@ -244,6 +248,67 @@ it.live('follows the focused picture to its new row when the gallery gets anothe
     expect(watched).toEqual(['t7', 't2'])
   })
 )
+
+for (const focus of [true, false]) {
+  it(`keeps the ${focus ? 'focused' : 'first visible'} picture in place across a full repack`, () => {
+    const { add, heights, list, pane, tile } = gallery(tall)
+    const position = { current: undefined }
+    stop = packGallery(list, position)
+    pane.scrollTop = 1500
+    pane.dispatchEvent(new Event('scroll'))
+    const picture = tile(focus ? 't8' : 't6')
+    if (focus) {
+      picture.focus()
+    }
+    const top = topIn(picture)
+    const repack = () => {
+      // React has inserted or removed rows by the time the previous effect runs.
+      stop()
+      expect(list.dataset.packed).toBeUndefined()
+      expect(topIn(picture)).not.toBe(top)
+      stop = packGallery(list, position)
+      expect(topIn(picture)).toBe(top)
+      expect(document.activeElement === picture).toBe(focus)
+    }
+    heights.more = 364
+    add('more')
+    repack()
+    for (const id of ['new0', 'new1']) {
+      heights[id] = 240
+      add(id, list.firstElementChild)
+    }
+    repack()
+    const old = tile('t1').parentElement
+    heights.verified = 388
+    add('verified', old)
+    old.remove()
+    repack()
+    tile('t3').parentElement.remove()
+    repack()
+  })
+}
+
+it('follows a newer scroll instead of pulling a focused tile back on screen', () => {
+  const { add, heights, list, pane, tile } = gallery(tall)
+  const position = { current: undefined }
+  stop = packGallery(list, position)
+  tile('t1').focus()
+  pane.scrollTop = 1500
+  pane.dispatchEvent(new Event('scroll'))
+  const top = topIn(tile('t6'))
+  heights.new = 188
+  add('new', list.firstElementChild)
+  stop()
+  stop = packGallery(list, position)
+  expect(topIn(tile('t6'))).toBe(top)
+  expect(document.activeElement).toBe(tile('t1'))
+  expect(tile('t1').getBoundingClientRect().bottom).toBeLessThan(paneTop)
+  stop()
+  const last = position.current
+  pane.scrollTop = 0
+  pane.dispatchEvent(new Event('scroll'))
+  expect(position.current).toBe(last)
+})
 
 it('returns to the same picture after others arrive before it, and to its neighbour once it is gone', () => {
   const { add, heights, list, pane, tile } = gallery(tall)
