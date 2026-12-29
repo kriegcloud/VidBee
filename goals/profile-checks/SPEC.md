@@ -2,7 +2,7 @@
 type: Goal
 title: Investigate and recover profile checks in Parties
 description: Keep party screens scoped and make failure evidence useful after restart.
-status: active
+status: done
 from: explorations/parties-media
 carriedFrom: goals/parties-persistent-mapping
 ---
@@ -35,7 +35,7 @@ Keep the serialized worker, paused restart and download preferences. Use disposa
 - [x] ProfileMapQueue.spec.ts exercises selected and all-failed retries across accounts and categories. Restart after choosing one of two failures. The untouched step remains retryable, completed work stays skipped and a download-only failure reuses its map.
 - [x] Checks previews targets, rejects stale selections, respects download settings and distinguishes a fresh check from a retry. Confirm discard explains the loss of recovery and preserves media and history. Test a superseded batch and a removed account.
 - [x] Verify paused restart makes no requests before Resume. Exercise both screenshots and the full retry flow in an isolated desktop. Record local and packaged proof separately.
-- [ ] Run bun run check, bun run test, bun run deps:check, bun run port:check and bun run packets:check. Record outcomes and merge evidence before closure.
+- [x] Run bun run check, bun run test, bun run deps:check, bun run port:check and bun run packets:check. Record outcomes and merge evidence before closure.
 
 See the [test cases and packaged desktop evidence](PLAN.md#verification-on-december-29).
 

@@ -13,7 +13,7 @@ Benjamin launched this goal on 2026-12-29. No product question blocks execution.
 | 3 | Build directory Checks, scoped Accounts rows, file gap access and report preview. Replace shared panels and prove the first slice across restart. | done |
 | 4 | Extend retry commands and checkpoints for selected steps, stale actions, pending downloads and untouched failures. | done |
 | 5 | Add target preview, retry all, fresh check and discard explanation. Verify the second slice across restart. | done |
-| 6 | Verify keyboard flows, locales, isolated desktop scenarios and repository gates. Record evidence before closure. | doing |
+| 6 | Verify keyboard flows, locales, isolated desktop scenarios and repository gates. Record evidence before closure. | done |
 
 ## Verification on December 29
 
@@ -40,3 +40,9 @@ The six packaged Parties journeys passed on the same archive using Node 22.23.4 
 ### Workstation staging
 
 The clean build of merge commit `ff8d7d42` produced the same application archive as the tested branch. The installer verified the executable, launcher, AppImage and archive hashes. Its offline launch used a copy of the disposable two-party fixture. Home, Parties, Subscriptions, Transcripts, Chat and Settings loaded without alerts. Both parties were listed and the database integrity checks passed. The running installation and its profile stayed untouched.
+
+## Closing note
+
+The first implementation PR merged before its full gate returned. It left two issues on main. [PR #129](https://github.com/kriegcloud/VidBee/pull/129) registered the history module with the ported Biome rules and adjusted the download contract census for the lines added by the confirmation dialog. It merged as [f901549a](https://github.com/kriegcloud/VidBee/commit/f901549a9c625411ed4bb259213f9fa094471dbe).
+
+The full source gate passed at `52b32b1d` on `ff8d7d42` with Node 22.23.4 and Bun 1.4.4 on DankStation. The receipt on PR #129 records passes for `bun run check`, `bun run test`, `bun run port:check`, `bun run deps:check` and `bun run packets:check`. All 1,296 Parties tests passed. The two screenshot regressions, the diagnostic handoff and selective recovery are covered by the evidence above.
