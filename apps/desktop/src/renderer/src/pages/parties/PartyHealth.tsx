@@ -20,6 +20,7 @@ import {
 } from '../../components/ui/dialog'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyDialog } from './PartyMaintenance'
+import { PartyOriginals } from './PartyOriginals'
 import { failureCode, usePartyPoll, usePartyQuery, usePartyRetained } from './PartyQueries'
 import {
   gapText,
@@ -56,30 +57,62 @@ interface HealthProps {
   initial?: HealthSelection
   /** What is incomplete for the accounts of the party. */
   gaps?: readonly AccountGap[]
+  /** Open the download planner for missing files. This dialog closes first, and focus returns to the element. */
+  onMissing?: (trigger: HTMLElement) => void
 }
 
 export function PartyHealth(props: HealthProps) {
   const { t } = useTranslation()
+  const { onMissing } = props
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const leaving = useRef(false)
   return (
-    <Dialog>
+    <Dialog
+      onOpenChange={(next) => {
+        leaving.current = false
+        setOpen(next)
+      }}
+      open={open}
+    >
       <DialogTrigger asChild>
-        <Button data-testid="health-open" size="sm" variant="outline">
+        <Button data-testid="health-open" ref={trigger} size="sm" variant="outline">
           <Activity aria-hidden="true" />
           {t('partyHealth.title')}
         </Button>
       </DialogTrigger>
-      <PartyDialogContent className="party-health">
+      {/* The planner takes the focus when it opens in place of this dialog. */}
+      <PartyDialogContent className="party-health" finalFocus={() => !leaving.current}>
         <DialogHeader>
           <DialogTitle>{t('partyHealth.title')}</DialogTitle>
           <DialogDescription>{t('partyHealth.description')}</DialogDescription>
         </DialogHeader>
-        <HealthPanel {...props} />
+        <HealthPanel
+          {...props}
+          onMissing={
+            onMissing &&
+            (() => {
+              if (trigger.current) {
+                leaving.current = true
+                setOpen(false)
+                onMissing(trigger.current)
+              }
+            })
+          }
+        />
       </PartyDialogContent>
     </Dialog>
   )
 }
 
-function HealthPanel({ partyId, name, revision, initial, gaps = [] }: HealthProps) {
+function HealthPanel({
+  partyId,
+  name,
+  revision,
+  initial,
+  gaps = [],
+  onMissing
+}: Omit<HealthProps, 'onMissing'> & { onMissing?: () => void }) {
   const { t, i18n } = useTranslation()
   const fileGaps = gaps.filter(({ cause }) => cause === 'files')
   const base: HealthScope = partyId ? { partyId } : {}
@@ -203,6 +236,15 @@ function HealthPanel({ partyId, name, revision, initial, gaps = [] }: HealthProp
             )
           })}
         </ul>
+      )}
+      {/* The folder belongs to the whole party, so a narrower selection does not show it. */}
+      {scope.partyId && scopeKey(scope) === scopeKey({ partyId: scope.partyId }) && (
+        <PartyOriginals
+          key={scope.partyId}
+          name={label}
+          onMissing={scope.partyId === partyId ? onMissing : undefined}
+          partyId={scope.partyId}
+        />
       )}
       <PartyError code={query.error} retry={query.retry} />
       <PartyError code={error} />

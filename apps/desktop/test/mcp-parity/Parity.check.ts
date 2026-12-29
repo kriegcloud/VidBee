@@ -163,6 +163,15 @@ export const parityProblems = (input: ParityInput): string[] => {
     ) {
       problems.push(`${key} cannot use local face review. Only Parties.Faces owns that decision.`)
     }
+    if (
+      route._tag === 'WindowOnly' &&
+      route.reason === 'local originals review' &&
+      key !== 'Parties.Originals'
+    ) {
+      problems.push(
+        `${key} cannot use local originals review. Only Parties.Originals owns that decision.`
+      )
+    }
     if (route._tag === 'Twin' && !Object.hasOwn(table, route.action)) {
       problems.push(`${key} repeats ${route.action}, which has no row in ${tableFile}.`)
     }
