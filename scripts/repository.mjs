@@ -29,15 +29,19 @@ export const attempt = (command, args, cwd) => {
 
 const isRepository = (url) => new RegExp(`[:/]${REPOSITORY}(?:\\.git)?/?$`, "i").test(url)
 
+/** The name of the remote that fetches from the project, or undefined. */
+export const projectRemote = (cwd) =>
+  (attempt("git", ["remote"], cwd) ?? "")
+    .split("\n")
+    .filter(Boolean)
+    .find((name) => isRepository(attempt("git", ["config", `remote.${name}.url`], cwd) ?? ""))
+
 /**
  * The last fetched `main` of the project. A clone with a remote for the project has none before its first
  * fetch. Without such a remote, the main of `origin` or the local one counts.
  */
 export const mainRef = (cwd) => {
-  const remotes = (attempt("git", ["remote"], cwd) ?? "").split("\n").filter(Boolean)
-  const project = remotes.find((name) =>
-    isRepository(attempt("git", ["config", `remote.${name}.url`], cwd) ?? "")
-  )
+  const project = projectRemote(cwd)
   const candidates = project ? [`${project}/main`] : ["origin/main", "main"]
   return candidates.find((ref) => attempt("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], cwd))
 }

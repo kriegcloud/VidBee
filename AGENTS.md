@@ -33,7 +33,11 @@
     complete actual translations in every affected locale. Use English comments
     and console output. Keep code simple and accessible (KISS/YAGNI).
 11. Use Conventional Commits (`type(scope): subject`) for commits and PR titles.
-12. After your pull request has merged, remove your own worktree and its branch.
+12. Before you hand off, and before you settle a thread, run `bun run work:audit`. It
+    only reads. For everything of yours that it lists, record the pull request, the
+    integration commit, an intentional hold or the next action, as
+    [surviving work](docs/branches-and-worktrees.md#surviving-work) says.
+    After your pull request has merged, remove your own worktree and its branch.
     First run `git fetch <remote>` and `git status --ignored` in the worktree. It
     must have no changed or untracked file. Git deletes ignored files without
     asking, so move those that are still needed.
