@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { assert, it } from '@effect/vitest'
@@ -14,6 +15,8 @@ it('serves the preview host before the app and lets Vite reconnect after a resta
     stdio: ['ignore', 'pipe', 'inherit']
   })
   const exited = once(child, 'exit')
+  const root = join(import.meta.dirname, '../../../../.cache/preview-ui')
+  let privateCache
   const timeout = setTimeout(() => child.kill(), 15000)
   const lines = createInterface({ input: child.stdout })
   try {
@@ -24,6 +27,10 @@ it('serves the preview host before the app and lets Vite reconnect after a resta
       const html = await response.text()
       assert.equal(response.status, 200)
       assert.equal(response.headers.get('X-VidBeep-Preview'), 'direct')
+      // Running this test alongside a named preview must not replace its optimized modules.
+      const caches = readdirSync(root).filter((name) => name.startsWith(`direct-${child.pid}-`))
+      assert.lengthOf(caches, 1)
+      privateCache = join(root, caches[0])
       const policy = response.headers.get('Content-Security-Policy')
       assert.include(policy, "connect-src 'self' data: blob:")
       assert.include(policy, "worker-src 'self' blob:")
@@ -38,5 +45,6 @@ it('serves the preview host before the app and lets Vite reconnect after a resta
     lines.close()
     child.kill()
     await exited
+    if (privateCache) assert.isFalse(existsSync(privateCache))
   }
 })

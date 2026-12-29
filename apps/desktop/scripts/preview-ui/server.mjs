@@ -1,3 +1,4 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadConfigFromFile } from 'electron-vite'
 import { createServer, normalizePath } from 'vite'
@@ -11,6 +12,20 @@ if (publicUrl && !/^http:\/\/[a-z0-9-]+\.vidbeep\.localhost:\d+$/.test(publicUrl
 }
 if (publicUrl && (!Number.isInteger(port) || port < 1 || port > 65535)) {
   throw new Error('Portless did not supply a valid renderer port.')
+}
+
+// Vite replaces the optimizer directory on a cold start. A second preview or the
+// HTTP smoke test must never evict modules that a running tab still needs.
+const cacheRoot = resolve(desktop, '../../.cache/preview-ui')
+mkdirSync(cacheRoot, { recursive: true })
+const cacheDir = publicUrl
+  ? resolve(cacheRoot, 'portless-' + new URL(publicUrl).port)
+  : mkdtempSync(resolve(cacheRoot, `direct-${process.pid}-`))
+if (!publicUrl) {
+  process.once('exit', () => rmSync(cacheDir, { recursive: true, force: true }))
+  // Vite handles SIGTERM. Ensure normal terminal shutdown also runs the exit cleanup.
+  process.on('SIGINT', () => process.exit(130))
+  process.on('SIGHUP', () => process.exit(129))
 }
 
 // Reuse the desktop aliases, React instance, icons, optimizer and CSS pipeline. Only the
@@ -52,7 +67,7 @@ const server = await createServer({
   envPrefix: [],
   clearScreen: false,
   root: resolve(desktop, 'src/renderer'),
-  cacheDir: resolve(desktop, '../../.cache/preview-ui/vite'),
+  cacheDir,
   resolve: renderer.resolve,
   optimizeDeps: renderer.optimizeDeps,
   legacy: renderer.legacy,
