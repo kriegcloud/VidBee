@@ -1,6 +1,7 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
+import { Origin } from "./Parties.model.js";
 
 const $I = $DesktopId.create("shared/PartyFaces.model");
 const id = S.NonEmptyString.check(S.isMaxLength(160)).pipe(
@@ -11,6 +12,9 @@ const count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
 );
 const kind = LiteralKit(["image", "video"]).pipe(
   $I.annoteSchema("kind", { description: "A supported visual media type." })
+);
+const share = S.Finite.check(S.isBetween({ minimum: 0, maximum: 1 })).pipe(
+  $I.annoteSchema("share", { description: "A part of the width or height of a picture." })
 );
 const seconds = S.Finite.check(S.isGreaterThanOrEqualTo(0)).pipe(
   $I.annoteSchema("seconds", { description: "A playback position in seconds." })
@@ -256,8 +260,17 @@ export type FaceLookup = typeof FaceLookup.Type;
  * @category models
  * @since 0.0.0
  */
-export const FaceMedia = S.Struct({ url: S.String, seconds, kind }).pipe(
-  $I.annoteSchema("FaceMedia", { description: "A verified local media URL and matched playback time." })
+export const FaceMedia = S.Struct({
+  url: S.String,
+  seconds,
+  kind,
+  /** Left, top, width and height of the face in a photo. A video has no fixed place to mark. */
+  box: S.optionalKey(S.Array(share).check(S.isMinLength(4), S.isMaxLength(4))),
+  sources: S.optionalKey(S.Array(Origin).check(S.isMaxLength(3))),
+}).pipe(
+  $I.annoteSchema("FaceMedia", {
+    description: "A verified local media URL with its matched playback time, marked face and known sources.",
+  })
 );
 /**
  * Decoded data for {@link FaceMedia}.

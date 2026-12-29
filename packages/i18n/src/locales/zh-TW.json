@@ -3826,6 +3826,25 @@
     "recordNeeded": "必要的一端",
     "stopConfirmed": "已移除選取項目。"
   },
+  "partyPeople": {
+    "faces": "檢視建議的臉孔",
+    "showConfirmed": "顯示已確認的出現",
+    "faceHelp": "照片中已框出該臉孔。確認只會記錄此人出現在這裡，不會新增參考圖、訓練圖片或臉部辨識範例。",
+    "back": "返回",
+    "training": "選擇訓練圖片",
+    "trainingHelp": "逐張選擇已確認的照片。這只會儲存你的選擇，不會開始訓練。裁切、說明文字和匯出仍在工具中的「{{tool}}」進行。",
+    "savedCount": "已儲存的訓練圖片：{{count}}",
+    "noneSaved": "尚未儲存訓練圖片。",
+    "eligible": "其他已確認的照片",
+    "noneEligible": "沒有其他可選的照片。確認 {{name}} 出現在某張照片中後，它會顯示在這裡。",
+    "notEligible": "目前無法選擇這張照片。它需要已確認的出現，以及可用且經過驗證的檔案。",
+    "reserved": "這張照片已保留供評估使用。你可以在工具中的「{{tool}}」變更。",
+    "select": "選作訓練圖片",
+    "unselect": "從訓練中移除",
+    "selected": "已儲存供訓練使用。",
+    "unselected": "已從訓練圖片中移除。",
+    "saveFailed": "選擇未儲存。"
+  },
   "partyFaces": {
     "chooseReferences": "從未命名的人臉中選擇 {{name}} 的參考影像",
     "title": "臉孔",

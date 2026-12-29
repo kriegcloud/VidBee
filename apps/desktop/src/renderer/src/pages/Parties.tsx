@@ -74,6 +74,7 @@ import {
 import { partyProfileLinks } from './parties/PartyShortcuts.model'
 import { PartySocial } from './parties/PartySocial'
 import { PartyStartFailures } from './parties/PartyStartFailures'
+import { PartyTraining } from './parties/PartyTraining'
 import {
   EmptyPartyView,
   guardFocus,
@@ -1190,6 +1191,17 @@ function PartyDetail({
       selectViewer(undefined, 'gallery')
     }
   }
+  /** After a face in another account's file was confirmed, `all` also drops the shared filters. */
+  const showConfirmed = (all: boolean) => {
+    changeFilters({
+      view: 'appearances',
+      verdict: 'appears',
+      ...(all ? { accountId: '', kind: undefined } : {})
+    })
+    tileTrigger.current = null
+    selectViewer(undefined, 'gallery')
+    setSkipAutoSelect(true)
+  }
   const handleAccountsOpen = (open: boolean) => {
     setAccountsOpen(open)
     if (!open && link) {
@@ -1413,7 +1425,11 @@ function PartyDetail({
               />
               {data.kind === 'person' && (
                 <>
-                  <PartyFaces name={data.name} partyId={partyId} />
+                  <PartyFaces
+                    name={data.name}
+                    onShowConfirmed={() => showConfirmed(true)}
+                    partyId={partyId}
+                  />
                   <PartyCuration name={data.name} partyId={partyId} revision={index.revision} />
                 </>
               )}
@@ -1659,6 +1675,17 @@ function PartyDetail({
             />
           ) : (
             <section aria-label={t(`parties.${view}`)} className="party-view-content">
+              {view === 'appearances' && data.kind === 'person' && (
+                <div className="party-row party-people-tools">
+                  <PartyTraining name={data.name} partyId={partyId} revision={index.revision} />
+                  <PartyFaces
+                    name={data.name}
+                    onShowConfirmed={() => showConfirmed(true)}
+                    partyId={partyId}
+                    suggestions
+                  />
+                </div>
+              )}
               <PartyError
                 code={counts.error && view === 'appearances' ? counts.error : undefined}
                 retry={counts.retry}
@@ -1701,6 +1728,7 @@ function PartyDetail({
                     item={shown}
                     key={viewer.session}
                     next={after || (media.data?.next && !media.loading) ? nextFile : undefined}
+                    onConfirmed={() => showConfirmed(false)}
                     onExclude={(itemId) => {
                       removeFromSelection(viewer.originalId ?? shown.id, itemId)
                       if (viewer.session === activeSession.current) {

@@ -4187,3 +4187,157 @@ it('uses the same one-hop page for the graph with incoming, outgoing and mutual 
   expect(graph.getNodeAttribute('record/0', 'color')).toBe('#751')
   expect(graph.nodes()).toEqual(['focus', ...points.map((point) => point.id)])
 })
+
+it.live(
+  'confirms, references and trains one photo apart, and returns to the reference filter',
+  () =>
+    workspace('independent-choices', async ({ client, render }) => {
+      const people = en.partyPeople
+      const owner = { ...(await client['Parties.Get']()), kind: 'person' }
+      let revision = 1
+      let ridge = { ...photos[2], reference: true }
+      let draft = {
+        partyId: owner.id,
+        generation: 0,
+        draftVersion: 1,
+        rows: [],
+        issues: ['empty'],
+        trigger: '',
+        use: '',
+        history: [],
+        stale: 0,
+        confirmed: false,
+        digest: '2'.repeat(64)
+      }
+      client['Parties.Get'] = async () => owner
+      client['Parties.Status'] = async () => ({ revision, pending: 0 })
+      client['Parties.Profiles'] = async () => page([], revision)
+      client['Parties.Websites'].mockImplementation(async () => page([], revision))
+      client['Parties.Library'].mockImplementation(async ({ references }) =>
+        page(references ? [ridge] : [photos[0], photos[1], ridge], revision)
+      )
+      client['Parties.Appearances'] = async ({ verdict }) =>
+        page(
+          [photos[0], photos[1], ridge].filter((row) => !verdict || row.verdict === verdict),
+          revision
+        )
+      client['Parties.OpenMedia'] = async () => ridge
+      client['Parties.Details'] = async ({ section }) =>
+        page(
+          section === 'parties'
+            ? [{ party: owner, verdict: ridge.verdict, version: revision }]
+            : [],
+          revision
+        )
+      client['Parties.Judge'].mockImplementation(async ({ verdict }) => {
+        ridge = { ...ridge, verdict }
+        revision += 1
+        return { revision }
+      })
+      client['Parties.SetReference'] = vi.fn()
+      const rendered = { width: 800, height: 800, sha256: '1'.repeat(64), detail: 8, light: 120 }
+      client['Parties.PreviewCrop'] = async () => ({
+        image: 'data:image/png;base64,AA==',
+        rendered
+      })
+      client['Parties.Curate'] = vi.fn(async (request) => {
+        if (request.action === 'save') {
+          draft = {
+            ...draft,
+            draftVersion: 2,
+            rows: [{ assessment: { edit: request.edit, rendered } }]
+          }
+        }
+        return {
+          ...draft,
+          revision,
+          rows:
+            ridge.verdict === 'appears'
+              ? [
+                  {
+                    source: {
+                      itemId: 'ridge',
+                      reference: true,
+                      groupShot: false,
+                      copies: [{ id: 'copy', path: ridge.path, available: true }]
+                    },
+                    reserved: false,
+                    duplicate: null,
+                    assessment: draft.rows[0]?.assessment ?? null
+                  }
+                ]
+              : []
+        }
+      })
+      render()
+      const references = () =>
+        [...document.querySelectorAll('.party-library-checks label')].find(
+          (label) => label.textContent.trim() === p.references
+        )
+      const box = () => references()?.querySelector('input')
+      await wait(() => expect(box()).toBeTruthy())
+      box().click()
+      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
+      find('.party-tile').click()
+      await wait(() =>
+        expect(find('.party-question')?.textContent).toBe('Is Northline in this image?')
+      )
+      const answer = (label) => button(label, find('.party-appearance'))
+      await wait(() => expect(answer(p.verdict_appears).disabled).toBe(false))
+      expect(button(people.showConfirmed)).toBeUndefined()
+      answer(p.verdict_appears).click()
+      const open = () => button(people.training, find('.party-appearance'))
+      await wait(() => expect(open()).toBeTruthy())
+      open().click()
+      await wait(() => expect(button(people.select)?.disabled).toBe(false))
+      button(people.select).click()
+      await wait(() =>
+        expect(find('.party-training').textContent).toContain('Saved training images: 1')
+      )
+      find('.party-training [aria-label="Close"]').click()
+      await wait(() => expect(find('.party-training')).toBeNull())
+      // The same reference is still open behind its filter.
+      expect(box().checked).toBe(true)
+      expect(find('.party-inspector h2').textContent).toBe('ridge.jpg')
+      await wait(() => expect(answer(p.clearAnswer).disabled).toBe(false))
+      answer(p.clearAnswer).click()
+      await wait(() => expect(open()).toBeUndefined())
+      expect(draft.rows[0].assessment.edit.decision).toBe('train')
+      expect(ridge.reference).toBe(true)
+      expect(client['Parties.SetReference']).not.toHaveBeenCalled()
+      await wait(() => expect(answer(p.verdict_appears).disabled).toBe(false))
+      answer(p.verdict_appears).click()
+      await wait(() => expect(button(people.showConfirmed)?.disabled).toBe(false))
+      button(people.showConfirmed).click()
+      await wait(() => expect(find('.party-people-tools')).toBeTruthy())
+      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
+      expect(find('.party-inspector')).toBeNull()
+      expect(document.activeElement === find('.party-gallery-heading h2')).toBe(true)
+      expect(find('.party-people-tools [data-testid="faces-open-suggestions"]')).toBeTruthy()
+      button(p.library).click()
+      await wait(() => expect(box()?.checked).toBe(true))
+    })
+)
+
+it.live('names a guest in Library without offering the choices of the party', () =>
+  workspace('library-guest', async ({ client, render }) => {
+    const owner = { ...(await client['Parties.Get']()), kind: 'person' }
+    client['Parties.Get'] = async () => owner
+    client['Parties.Details'] = async ({ section }) =>
+      page(section === 'parties' ? [{ party: guest, verdict: 'appears', version: 4 }] : [], 2)
+    render()
+    await wait(() => expect(find('.party-tile')).toBeTruthy())
+    find('.party-tile').click()
+    await wait(() => expect(button(p.changeTarget)).toBeTruthy())
+    button(p.changeTarget).click()
+    await wait(() => expect(find('.party-target-results button')).toBeTruthy())
+    find('.party-target-results button').click()
+    const appears = () => button(p.verdict_appears, find('.party-appearance'))
+    await wait(() => expect(appears().getAttribute('aria-pressed')).toBe('true'))
+    expect(find('.party-question').textContent).toBe('Is Rei in this image?')
+    expect(button(en.partyPeople.showConfirmed)).toBeUndefined()
+    expect(button(en.partyPeople.training)).toBeUndefined()
+    const id = button(p.addReference).getAttribute('aria-describedby')
+    expect(document.getElementById(id).textContent).toBe(`${p.references} · Northline`)
+  })
+)

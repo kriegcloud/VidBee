@@ -80,6 +80,10 @@ interface FacesProps {
   name?: string
   /** Put the name on the button too, where the page around it does not show the person. */
   showName?: boolean
+  /** Open the suggestions first, from the page that asks who appears. */
+  suggestions?: boolean
+  /** Show the files in which this person is confirmed. */
+  onShowConfirmed?: () => void
 }
 
 interface Batch {
@@ -95,13 +99,19 @@ interface Batch {
 /** Review recognized faces for the whole library, or for one person. */
 export function PartyFaces(props: FacesProps) {
   const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const { onShowConfirmed, suggestions } = props
   return (
-    <Dialog>
+    <Dialog onOpenChange={setOpen} open={open}>
       <DialogTrigger asChild>
-        <Button data-testid="faces-open" size="sm" variant="outline">
+        <Button
+          data-testid={suggestions ? 'faces-open-suggestions' : 'faces-open'}
+          size="sm"
+          variant="outline"
+        >
           <ScanFace aria-hidden="true" />
           {props.showName && <bdi>{props.name} · </bdi>}
-          {t('partyFaces.title')}
+          {t(suggestions ? 'partyPeople.faces' : 'partyFaces.title')}
         </Button>
       </DialogTrigger>
       <PartyDialogContent className="party-health party-face-review">
@@ -111,7 +121,16 @@ export function PartyFaces(props: FacesProps) {
           </DialogTitle>
           <DialogDescription className="sr-only">{t('partyFaces.description')}</DialogDescription>
         </DialogHeader>
-        <FacesPanel {...props} />
+        <FacesPanel
+          {...props}
+          onShowConfirmed={
+            onShowConfirmed &&
+            (() => {
+              setOpen(false)
+              onShowConfirmed()
+            })
+          }
+        />
       </PartyDialogContent>
     </Dialog>
   )
@@ -126,6 +145,8 @@ interface Notice {
   kind: 'result' | 'request' | 'limit'
   /** The person who got the faces. The notice links to them. */
   person?: Person
+  /** The person of this page is confirmed in more files now. */
+  confirmed?: boolean
 }
 
 /** One change at a time for the whole dialog, with one place for its outcome. */
@@ -162,10 +183,10 @@ function useFaceAction(settled: () => void) {
 type FaceAction = ReturnType<typeof useFaceAction>
 
 function FacesPanel(props: FacesProps) {
-  const { name, partyId } = props
+  const { name, onShowConfirmed, partyId } = props
   const { t } = useTranslation()
   const [deleting, setDeleting] = useState(false)
-  const [view, setView] = useState<FaceView>('history')
+  const [view, setView] = useState<FaceView>(props.suggestions ? 'suggestions' : 'history')
   const [choosing, setChoosing] = useState(false)
   const status = usePartyQuery('status', 0, async () =>
     (await faceClient())['Parties.Faces']({ action: 'status' })
@@ -256,6 +277,16 @@ function FacesPanel(props: FacesProps) {
               </p>
               {notice.person && (
                 <PartyFaces name={notice.person.name} partyId={notice.person.id} showName />
+              )}
+              {notice.confirmed && onShowConfirmed && (
+                <Button
+                  data-testid="faces-show-confirmed"
+                  onClick={onShowConfirmed}
+                  size="sm"
+                  variant="outline"
+                >
+                  {t('partyPeople.showConfirmed')}
+                </Button>
               )}
             </div>
           )}
@@ -420,6 +451,8 @@ function FaceReview({
     moments: readonly Face[]
     number: number
   }>()
+  // The notice about a confirmation takes the focus instead of the photo that was just answered.
+  const answered = useRef(false)
   const { data, error, loading, retry } = list
   // Rows that are being replaced can be outdated. They stay readable, but take no decisions.
   const busy = action.busy || loading
@@ -473,10 +506,13 @@ function FaceReview({
         if (batch.action === 'approve' && choosing) {
           onChosen()
         }
+        answered.current = true
+        setViewed(undefined)
         return {
           text: `${t(`partyFaces.done_${batch.action}`)} · ${batch.ids.length}`,
           kind: 'result',
-          person
+          person,
+          confirmed: batch.action === 'confirm' && batch.partyId === partyId
         }
       },
       (code) =>
@@ -622,7 +658,11 @@ function FaceReview({
                 ...(group.partyId ? { from: group.partyId } : {})
               })
             }
-            onOpen={(face, moments) => setViewed({ face, group, moments, number })}
+            onOpen={(face, moments) => {
+              action.clear()
+              answered.current = false
+              setViewed({ face, group, moments, number })
+            }}
             onSelect={(ids) =>
               select(
                 HashSet.union(
@@ -679,7 +719,41 @@ function FaceReview({
         <FaceViewer
           close={() => setViewed(undefined)}
           face={viewed.face}
+          finalFocus={() => !answered.current}
           moments={viewed.moments}
+          question={
+            viewed.group.kind === 'suggested' && viewed.face.kind === 'image'
+              ? (ready) => (
+                  <>
+                    <p className="party-muted">{t('partyPeople.faceHelp')}</p>
+                    <PartyError code={action.error?.code} message={action.error?.message} />
+                    <div className="party-actions">
+                      <Button
+                        data-testid="faces-back"
+                        disabled={action.busy}
+                        onClick={() => setViewed(undefined)}
+                        variant="outline"
+                      >
+                        {t('partyPeople.back')}
+                      </Button>
+                      <Button
+                        data-testid="faces-confirm-one"
+                        disabled={busy || !ready}
+                        onClick={() =>
+                          void apply({
+                            action: 'confirm',
+                            ids: [viewed.face.id],
+                            ...(viewed.group.partyId ? { partyId: viewed.group.partyId } : {})
+                          })
+                        }
+                      >
+                        {t('partyFaces.confirm')}
+                      </Button>
+                    </div>
+                  </>
+                )
+              : undefined
+          }
           title={titleOf(viewed.group, viewed.number)}
         />
       )}

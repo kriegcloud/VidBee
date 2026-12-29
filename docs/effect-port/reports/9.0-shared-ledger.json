@@ -1253,7 +1253,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "2db13bb95e647a81ce94622b94804b65246b20dbf13316dc581cbd27e2c2470d"
+      "digest": "040a05b39af90b21f7029cbe0ddd95fc492b2c772e708c5377fd597885ca1db8"
     },
     {
       "file": "apps/desktop/src/shared/PartyFaces.model.ts",
@@ -1262,7 +1262,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "2db13bb95e647a81ce94622b94804b65246b20dbf13316dc581cbd27e2c2470d"
+      "digest": "040a05b39af90b21f7029cbe0ddd95fc492b2c772e708c5377fd597885ca1db8"
     },
     {
       "file": "apps/desktop/src/shared/PartyFaces.model.ts",
@@ -1271,7 +1271,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "2db13bb95e647a81ce94622b94804b65246b20dbf13316dc581cbd27e2c2470d"
+      "digest": "040a05b39af90b21f7029cbe0ddd95fc492b2c772e708c5377fd597885ca1db8"
     },
     {
       "file": "apps/desktop/src/shared/PartyFaces.model.ts",
@@ -1280,7 +1280,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "2db13bb95e647a81ce94622b94804b65246b20dbf13316dc581cbd27e2c2470d"
+      "digest": "040a05b39af90b21f7029cbe0ddd95fc492b2c772e708c5377fd597885ca1db8"
     },
     {
       "file": "apps/desktop/src/shared/PartyFaces.model.ts",
@@ -1289,7 +1289,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "2db13bb95e647a81ce94622b94804b65246b20dbf13316dc581cbd27e2c2470d"
+      "digest": "040a05b39af90b21f7029cbe0ddd95fc492b2c772e708c5377fd597885ca1db8"
     },
     {
       "file": "apps/desktop/src/shared/PartyFaces.model.ts",
@@ -1298,7 +1298,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "2db13bb95e647a81ce94622b94804b65246b20dbf13316dc581cbd27e2c2470d"
+      "digest": "040a05b39af90b21f7029cbe0ddd95fc492b2c772e708c5377fd597885ca1db8"
     },
     {
       "file": "apps/desktop/src/shared/PartyFaces.model.ts",
@@ -1307,7 +1307,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "2db13bb95e647a81ce94622b94804b65246b20dbf13316dc581cbd27e2c2470d"
+      "digest": "040a05b39af90b21f7029cbe0ddd95fc492b2c772e708c5377fd597885ca1db8"
     },
     {
       "file": "apps/desktop/src/shared/PartyFolders.model.ts",

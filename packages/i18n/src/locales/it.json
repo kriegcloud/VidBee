@@ -3909,6 +3909,25 @@
     "recordNeeded": "Estremo richiesto",
     "stopConfirmed": "Selezione rimossa."
   },
+  "partyPeople": {
+    "faces": "Controlla i volti suggeriti",
+    "showConfirmed": "Mostra le presenze confermate",
+    "faceHelp": "Il volto è evidenziato nella foto. La conferma registra solo che questa persona compare qui. Non aggiunge un riferimento, un’immagine di addestramento o un esempio per il riconoscimento facciale.",
+    "back": "Indietro",
+    "training": "Scegli le immagini di addestramento",
+    "trainingHelp": "Seleziona le foto confermate una alla volta. Viene salvata solo la selezione e non si avvia alcun addestramento. Ritagli, didascalie ed esportazioni restano in “{{tool}}” tra gli strumenti.",
+    "savedCount": "Immagini di addestramento salvate: {{count}}",
+    "noneSaved": "Non ci sono ancora immagini di addestramento salvate.",
+    "eligible": "Altre foto confermate",
+    "noneEligible": "Non ci sono altre foto da scegliere. Conferma che {{name}} compare in una foto per aggiungerla qui.",
+    "notEligible": "Questa foto non può ancora essere scelta. Servono una presenza confermata e un file disponibile e verificato.",
+    "reserved": "Questa foto è riservata alla valutazione. Puoi cambiarlo in “{{tool}}” tra gli strumenti.",
+    "select": "Seleziona per l’addestramento",
+    "unselect": "Rimuovi dall’addestramento",
+    "selected": "Salvata per l’addestramento.",
+    "unselected": "Rimossa dalle immagini di addestramento.",
+    "saveFailed": "La selezione non è stata salvata."
+  },
   "partyFaces": {
     "chooseReferences": "Scegli riferimenti per {{name}} tra i volti senza nome",
     "title": "Volti",

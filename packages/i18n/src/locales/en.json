@@ -3826,6 +3826,25 @@
     "recordNeeded": "Required endpoint",
     "stopConfirmed": "Selection removed."
   },
+  "partyPeople": {
+    "faces": "Review suggested faces",
+    "showConfirmed": "Show confirmed appearances",
+    "faceHelp": "The face is outlined in the photo. Confirming only records that this person appears here. It does not add a reference, a training image or an example for face recognition.",
+    "back": "Back",
+    "training": "Choose training images",
+    "trainingHelp": "Select confirmed photos one at a time. This only saves your selection and starts no training. Crops, captions and exports stay under “{{tool}}” in the party tools.",
+    "savedCount": "Saved training images: {{count}}",
+    "noneSaved": "No training images are saved yet.",
+    "eligible": "Other confirmed photos",
+    "noneEligible": "There are no other photos to choose. Confirm that {{name}} appears in a photo to add it here.",
+    "notEligible": "This photo cannot be chosen yet. It needs a confirmed appearance and an available, verified file.",
+    "reserved": "This photo is reserved for evaluation. You can change that under “{{tool}}” in the party tools.",
+    "select": "Select for training",
+    "unselect": "Remove from training",
+    "selected": "Saved for training.",
+    "unselected": "Removed from the training images.",
+    "saveFailed": "The selection was not saved."
+  },
   "partyFaces": {
     "chooseReferences": "Choose references for {{name}} from unnamed faces",
     "title": "Faces",

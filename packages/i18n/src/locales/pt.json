@@ -3909,6 +3909,25 @@
     "recordNeeded": "Extremidade necessária",
     "stopConfirmed": "Seleção removida."
   },
+  "partyPeople": {
+    "faces": "Revisar rostos sugeridos",
+    "showConfirmed": "Mostrar aparições confirmadas",
+    "faceHelp": "O rosto está marcado na foto. Confirmar apenas registra que esta pessoa aparece aqui. Isso não adiciona uma referência, uma imagem de treinamento nem um exemplo para o reconhecimento facial.",
+    "back": "Voltar",
+    "training": "Escolher imagens de treinamento",
+    "trainingHelp": "Selecione as fotos confirmadas uma por vez. Isso apenas salva sua seleção e não inicia nenhum treinamento. Cortes, legendas e exportações continuam em “{{tool}}”, nas ferramentas.",
+    "savedCount": "Imagens de treinamento salvas: {{count}}",
+    "noneSaved": "Ainda não há imagens de treinamento salvas.",
+    "eligible": "Outras fotos confirmadas",
+    "noneEligible": "Não há outras fotos para escolher. Confirme que {{name}} aparece em uma foto para adicioná-la aqui.",
+    "notEligible": "Esta foto ainda não pode ser escolhida. Ela precisa de uma aparição confirmada e de um arquivo disponível e verificado.",
+    "reserved": "Esta foto está reservada para avaliação. Você pode mudar isso em “{{tool}}”, nas ferramentas.",
+    "select": "Selecionar para treinamento",
+    "unselect": "Remover do treinamento",
+    "selected": "Salva para treinamento.",
+    "unselected": "Removida das imagens de treinamento.",
+    "saveFailed": "A seleção não foi salva."
+  },
   "partyFaces": {
     "chooseReferences": "Escolher referências para {{name}} entre rostos sem nome",
     "title": "Rostos",
