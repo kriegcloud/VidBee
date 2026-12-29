@@ -1090,6 +1090,11 @@ it.effect(
       }
     }
     expect((yield* app.directory.find(1, { search: 'ВАН' })).rows[0].name).toBe('Иван')
+    const id = yield* party('Οδυσσέας')
+    for (const search of ['ΟΔΥΣ', 'οδυσ', 'οδυς', 'έασ']) {
+      const matches = yield* app.directory.find(1, { search })
+      expect(matches.rows, search).toMatchObject([{ id, name: 'Οδυσσέας' }])
+    }
   })
 )
 

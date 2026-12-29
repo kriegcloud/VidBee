@@ -210,6 +210,15 @@ it('changes sample data only for the current document and rejects desktop operat
     name: 'Ada'
   })
   assert.equal((await read('Parties.Get', { partyId: created.id })).name, 'Ada')
+  const greek = await read('Parties.Create', {
+    requestId: 'create-2',
+    kind: 'person',
+    name: 'Οδυσσέας'
+  })
+  assert.deepEqual(
+    (await read('Parties.Find', { search: 'ΟΔΥΣ' })).rows.map((row) => row.id),
+    [greek.id]
+  )
   const settings = await request('Settings.WatchChanged')
   await read('Settings.Set', { key: 'theme', value: 'light' })
   assert.equal((await read('Settings.GetAll', { settings })).theme, 'light')

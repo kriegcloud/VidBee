@@ -159,6 +159,8 @@ export function sampleParties(downloads) {
         }
       case 'Parties.Find': {
         // Each sample has at most one profile. Only the profile display includes the @.
+        const nameKey = (text) => text.toLowerCase().replaceAll('ς', 'σ')
+        const nameQuery = nameKey(search.trim())
         const handle = search.trim().toLowerCase().replace(/^@/, '')
         const found = parties.map((row) => ({
           ...row,
@@ -170,7 +172,8 @@ export function sampleParties(downloads) {
         return page(
           found.filter(
             (row) =>
-              (!kind || kind === row.kind) && (matches(row.name) || row.matchedAccounts.length)
+              (!kind || kind === row.kind) &&
+              (nameKey(row.name).includes(nameQuery) || row.matchedAccounts.length)
           )
         )
       }

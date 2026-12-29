@@ -167,9 +167,12 @@ const connect = (
       yield* operation(() => chmodSync(path, 0o600))
       yield* operation(() => {
         handle.function('face_similarity', { deterministic: true }, makeFaceSimilarity())
-        // SQLite lower() handles ASCII only. Match the directory's JavaScript search text.
-        handle.function('party_lower', { deterministic: true, directOnly: true }, (name: string) =>
-          name.toLowerCase()
+        // SQLite lower() handles ASCII only. A Greek sigma at the end of a typed prefix
+        // can become ς even when it is σ in the full name. Compare both forms alike.
+        handle.function(
+          'party_search_name',
+          { deterministic: true, directOnly: true },
+          (name: string) => name.toLowerCase().replaceAll('ς', 'σ')
         )
       })
       const store = yield* operation(() =>

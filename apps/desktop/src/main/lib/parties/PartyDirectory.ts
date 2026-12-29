@@ -262,7 +262,7 @@ export const makeDirectory = ({
       Effect.gen(function* () {
         const search = searchText(input.search);
         const handle = Str.replace(/^@/, "")(search);
-        const from = `FROM party p WHERE (?='' OR instr(party_lower(p.name),?)>0 OR (?<>'' AND EXISTS(
+        const from = `FROM party p WHERE (?='' OR instr(party_search_name(p.name),party_search_name(?))>0 OR (?<>'' AND EXISTS(
       SELECT 1 FROM claim c CROSS JOIN account a ON ${joinedAccount}
         WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0))) AND (? IS NULL OR p.kind=?)`;
         const kind = input.kind ?? null;
