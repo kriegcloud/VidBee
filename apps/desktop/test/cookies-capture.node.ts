@@ -565,7 +565,7 @@ test('dedicated session open and cookie arguments match the frozen manager', asy
   const manager = load('apps/desktop/src/main/lib/social-session-manager.ts').socialSessionManager
   await assert.rejects(
     () => manager.open('https://example.invalid'),
-    /Dedicated browser sessions support X, TikTok, Reddit and PimpBunny profiles/
+    /A dedicated browser session is available for X and TikTok profiles/
   )
   await manager.open('https://x.com/fixture')
   await assert.rejects(
@@ -619,7 +619,7 @@ test('dedicated session open and cookie arguments match the frozen manager', asy
   }
   assert.match(
     failureMessage(session.refused),
-    /Dedicated browser sessions support X, TikTok, Reddit and PimpBunny profiles/
+    /A dedicated browser session is available for X and TikTok profiles/
   )
   assert.match(failureMessage(session.second), /The dedicated login window is already open/)
   assert.match(

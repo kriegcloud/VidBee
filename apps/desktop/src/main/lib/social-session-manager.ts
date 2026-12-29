@@ -119,7 +119,7 @@ class SocialSessionManager {
   async open(url: string): Promise<void> {
     const platform = site(url)
     if (!platform) {
-      throw new Error('Dedicated browser sessions support X, TikTok, Reddit and PimpBunny profiles.')
+      throw new Error('A dedicated browser session is available for X and TikTok profiles.')
     }
     if (platform === 'pimpbunny' && this.creatorBusy) {
       throw new Error('Wait for the PimpBunny browser to finish before signing in.')

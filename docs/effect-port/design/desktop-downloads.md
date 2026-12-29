@@ -431,7 +431,7 @@ The seven native `Desktop*` services are authoritative and expose complete appli
 | Kernel-host getter | `yt-dlp kernel service is not initialized` |
 | `L/ffmpeg-manager.ts:28,93` | `ffmpeg not initialized. Call initialize() first.`; `Bundled ffmpeg/ffprobe not found in <dir>. Ensure they are packaged under resources/ffmpeg/.` |
 | `L/gallery-dl-manager.ts:57,93` | `GALLERY_DL_PATH does not exist: <path>`; `gallery-dl binary not found. Set GALLERY_DL_PATH or package <name> in resources.` |
-| `L/social-session-manager.ts:46,50,56,86` | `Dedicated browser sessions support X, TikTok, Reddit and PimpBunny profiles.`; `Install Chrome or Chromium to sign in to this profile.`; `The dedicated login window is already open.`; `Close the dedicated login window before mapping or downloading.` |
+| `L/social-session-manager.ts:46,50,56,86` | `A dedicated browser session is available for X and TikTok profiles.`; `Install Chrome or Chromium to sign in to this profile.`; `The dedicated login window is already open.`; `Close the dedicated login window before mapping or downloading.` |
 | `L/player-host.ts:30` | `Media file is missing: <path>` |
 | `L/playable-media.ts:365,422,438,503` | `ffmpeg produced an empty preview file`; trimmed stderr, otherwise `ffmpeg exited with signal <signal>` or `ffmpeg exited with code <code>` |
 | Preview fallback | Original remux error wins when fallback transcode also fails |
