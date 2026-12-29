@@ -40,4 +40,10 @@ An earlier run of ten minutes failed, because Clear voice gave up on its own. Th
 
 So the script belongs into a group of its own on a computer where agents work. Its first lines say how. A person whose computer is that busy inside one group hears the original and reads why.
 
+## After the review
+
+The review found that the safeguard still used sound from before a jump, and that the original dropped for a moment when somebody switched Clear voice off before it began. Both are fixed. The script now measures the second one: 10.8 dB too quiet for 10 ms before the change, nothing after it.
+
+A package of `e8b7f47d7` then ran for ten minutes in a group of its own, with up to 35 programs for the 64 processors. Everything held again: 95.0 ms delay, no gap, noise 12.9 dB down, voice 0.0 dB, 25 ms of cleaned sound too late, the original back 70 ms after a killed process.
+
 Windows and macOS are not measured.
