@@ -289,12 +289,14 @@ export async function runExtensionBrowser({
         const sid = () => sessions.get(worker.targetId)?.sessionId ?? worker.sessionId
         receipt.stage = 'worker context'
         await json(path.join(directory, 'capability.json'), attempts)
-        await until(
-          () => cdp.evaluate(sid(), "typeof chrome !== 'undefined' && chrome.runtime?.id"),
-          'worker extension bindings',
-          5000
-        )
-        assert.equal(await cdp.evaluate(sid(), 'chrome.runtime.id'), identity)
+        // A worker that is still starting has no `chrome` yet.
+        const workerBindings = () =>
+          until(
+            () => cdp.evaluate(sid(), "typeof chrome !== 'undefined' && chrome.runtime?.id"),
+            'worker extension bindings',
+            5000
+          )
+        assert.equal(await workerBindings(), identity)
         await cdp.evaluate(sid(), instrument)
         receipt.unpackedLoad = true
         loaded = true
@@ -493,11 +495,13 @@ export async function runExtensionBrowser({
             popup.sessionId
           )
           // Past the last control the browser takes the focus and hands it back. For up to a few
-          // milliseconds the popup has no focused element.
+          // milliseconds the popup has no focused element. If the focus stays away, record that, so
+          // that the comparison names the difference.
           await until(
             () => cdp.evaluate(popup.sessionId, 'document.activeElement !== document.body'),
-            'focus in the popup after Tab'
-          )
+            'focus in the popup after Tab',
+            5000
+          ).catch(() => undefined)
           focus.push(
             await cdp.evaluate(
               popup.sessionId,
@@ -649,7 +653,7 @@ export async function runExtensionBrowser({
         }
         worker = sessions.get(restarted.targetId)
         assert.ok(worker, 'Restarted worker session missing')
-        assert.equal(await cdp.evaluate(sid(), 'chrome.runtime.id'), identity)
+        assert.equal(await workerBindings(), identity)
         assert.equal(
           await cdp.evaluate(sid(), 'globalThis.__extensionProofBeforeRestart === undefined'),
           true,
