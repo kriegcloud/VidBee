@@ -426,6 +426,7 @@ it('discards the run on screen, never one that an agent started since the last p
   await vi.waitFor(() => expect(button('pause')).toBeDefined())
   expect(host.textContent).not.toContain('profileMapBatch.otherParty')
   expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'cancel', runId: shown })
+  expect(fixture.toast).toHaveBeenCalledWith('parties.error_conflict')
   expect((await read()).queue).toMatchObject({
     runId: started.runId,
     phase: 'mapping',

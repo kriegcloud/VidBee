@@ -9,7 +9,7 @@ carriedFrom: goals/parties-persistent-mapping
 
 ## Objective
 
-Benjamin [confirmed the brief](../../explorations/parties-media/decisions/2026-12-28-checks-confirmation.md) on December 28 and requested a goal only. Implementation awaits a separate request. Deliver both slices in the [brief and source map](../../explorations/parties-media/BRIEF.md). Reproduce both screenshots using isolated fixtures with two different parties and a standalone profile.
+Benjamin [confirmed the brief](../../explorations/parties-media/decisions/2026-12-28-checks-confirmation.md) on December 28 and launched implementation on December 29 with “Execute the `profile-checks` goal & see it through to completion.” Deliver both slices in the [brief and source map](../../explorations/parties-media/BRIEF.md). Reproduce both screenshots using isolated fixtures with two different parties and a standalone profile.
 
 ## Non-goals
 

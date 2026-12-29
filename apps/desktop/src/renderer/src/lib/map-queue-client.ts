@@ -146,9 +146,12 @@ const control = async (input: MapQueueChange): Promise<void> => {
   try {
     await ready()
     const client = await partyClient()
-    const { autoDownload, queue, history } = await client['Parties.ControlMapQueue'](input)
+    const { autoDownload, queue, history, accepted } = await client['Parties.ControlMapQueue'](input)
     if (sent === changes) {
       publish({ autoDownload, queue, history })
+      if (accepted === false) {
+        toast.error(i18n.t('parties.error_conflict'))
+      }
     }
   } catch (error) {
     const code = failureCode(error)
