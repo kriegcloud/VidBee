@@ -29,6 +29,7 @@ import {
 import { DesktopQueueHost } from '../src/main/lib/DesktopQueueHost.service.ts'
 import * as DispatchFolders from '../src/main/lib/legacy/DispatchFolders.driver.ts'
 import * as MappingEnds from '../src/main/lib/legacy/MappingEnds.driver.ts'
+import * as PartyUpdateStaging from '../src/main/lib/legacy/PartyUpdateStaging.driver.ts'
 import * as GalleryReports from '../src/main/lib/parties/GalleryReports.ts'
 import * as PartyFilesNode from '../src/main/lib/parties/PartyFilesNode.ts'
 
@@ -227,6 +228,7 @@ const baseHost = (objects, supplied = {}, revision = 'f28d553c', sourceOverride 
   const modules = {
     '../settings.compatibility': { settingsManager: objects.settings },
     './legacy/DispatchFolders.driver': DispatchFolders,
+    './legacy/PartyUpdateStaging.driver': PartyUpdateStaging,
     './legacy/MappingEnds.driver': MappingEnds,
     './parties/GalleryReports': GalleryReports,
     './parties/PartyFilesNode': PartyFilesNode,

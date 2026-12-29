@@ -434,6 +434,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/legacy/PartyUpdateStaging.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/PartyFolders.driver.ts",
       "partition": "legacy",
       "capability": "parties",
@@ -8697,6 +8703,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/parties/PartyDownloadSchema.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyUpdateFiles.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "test"]

@@ -1870,6 +1870,41 @@ export const DownloadMedia = LiteralKit(["all", "image", "video"]).pipe(
 export type DownloadMedia = typeof DownloadMedia.Type;
 
 /**
+ * Choose downloads by hand. Only the main process starts a party update, so this cannot name one.
+ *
+ * **Example** (Check a manual choice)
+ *
+ * ```ts
+ * import * as S from "effect/Schema"
+ * import { ManualDownloadScope } from "./Parties.model.js"
+ *
+ * export const isManualDownloadScope = S.is(ManualDownloadScope)
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const ManualDownloadScope = S.Struct({
+  partyIds: S.Array(Id),
+  accountIds: S.Array(Id),
+  listings: S.Array(Search),
+  policy: DownloadPolicy,
+  media: DownloadMedia,
+}).pipe(
+  $I.annoteSchema("ManualDownloadScope", {
+    description: "Intersect owner, account and listing selections. Empty lists allow all values.",
+  })
+);
+
+/**
+ * Runtime type for {@link ManualDownloadScope}.
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export type ManualDownloadScope = typeof ManualDownloadScope.Type;
+
+/**
  * Intersect owner, account and listing selections. Empty lists allow all values.
  *
  * **Example** (Check a download value)
@@ -1882,11 +1917,9 @@ export type DownloadMedia = typeof DownloadMedia.Type;
  * @since 0.0.0
  */
 export const DownloadScope = S.Struct({
-  partyIds: S.Array(Id),
-  accountIds: S.Array(Id),
-  listings: S.Array(Search),
-  policy: DownloadPolicy,
-  media: DownloadMedia,
+  ...ManualDownloadScope.fields,
+  // Set only by the update of a party page. Its downloads are staged, checked and added without replacing a file.
+  partyUpdateId: S.optionalKey(Id),
 }).pipe(
   $I.annoteSchema("DownloadScope", {
     description: "Intersect owner, account and listing selections. Empty lists allow all values.",
@@ -2221,7 +2254,7 @@ export const requests = {
   ScanHealth: S.Struct({ ...healthScope, action: LiteralKit(["start", "pause", "resume"]) }),
   PreviewRecovery: HealthScope,
   ApplyRecovery: ActionToken,
-  PreviewDownloads: DownloadScope,
+  PreviewDownloads: ManualDownloadScope,
   StartDownloads: ActionToken,
   DownloadBatches: S.Struct({
     ...optionalParty,

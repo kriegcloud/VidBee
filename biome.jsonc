@@ -21,6 +21,7 @@
       "apps/desktop/src/main/lib/parties/PartyHealthScan.ts",
       "apps/desktop/src/main/lib/parties/PartyDownloadPort.ts",
       "apps/desktop/src/main/lib/parties/PartyDownloadCandidates.ts",
+      "apps/desktop/src/main/lib/parties/PartyUpdateFiles.ts",
       "apps/desktop/src/main/lib/events/DesktopEventLog.layer.ts",
       "apps/desktop/src/main/lib/events/DesktopEventLog.service.ts",
       "apps/desktop/src/shared/DesktopEvents.model.ts",
