@@ -78,6 +78,8 @@ Then finish what the command does not do:
   `@better-auth/electron`, all `sherpa-onnx-*`, `@json-render/*`, `react` with
   `react-dom`, and `@opentelemetry/*`. The last must also fit the
   `peerDependencies` in `node_modules/@effect/opentelemetry/package.json`.
+  A new `sherpa-onnx-*` also needs the six checksums of its release in
+  `apps/desktop/src/main/lib/local-speech-archives.ts`.
 - **Major versions** need their release notes. Read them for every major version
   in the diff, find VidBee's uses with `rg`, and change those. If one needs more
   than this pull request should carry, put the old version back and add a hold.
