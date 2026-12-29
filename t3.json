@@ -16,6 +16,13 @@
       "stopOnSettle": true
     },
     {
+      "name": "Preview VidBeep with read-only Live mode",
+      "command": "export PATH=\"$HOME/.local/share/mise/shims:$PATH\" MISE_TRUSTED_CONFIG_PATHS=\"$PWD\"; bun run preview:ui --live --t3",
+      "icon": "play",
+      "runOnWorktreeCreate": false,
+      "stopOnSettle": true
+    },
+    {
       "name": "Stage workstation build",
       "command": "export PATH=\"$HOME/.local/share/mise/shims:$PATH\" MISE_TRUSTED_CONFIG_PATHS=\"$PWD\"; bun run workstation:install --stage",
       "icon": "build",

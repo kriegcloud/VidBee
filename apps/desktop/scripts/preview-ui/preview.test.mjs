@@ -23,6 +23,8 @@ it('isolates Portless names and ignores inherited sharing options and fixed app 
     PORTLESS_PORT: '1357',
     T3CODE_THREAD_ID: 'review'
   }
+  assert.throws(() => previewCommand('/one', { PORTLESS: '0' }, 'node', false, true), /Portless/)
+  assert.include(previewCommand('/one', env, 'node', false, true).cmd, '--live')
   const first = previewCommand('/one/same name', env, 'node', true)
   const second = previewCommand('/two/same name', env, 'node', true)
   assert.deepStrictEqual(previewCommand('/one/same name', env, 'node', true), first)
@@ -73,12 +75,13 @@ it('reuses only a preview that identifies itself as this checkout', async () => 
 })
 
 // Exercise the same codecs as the app, including the document handshake and registrations.
-async function connect(scenario = 'library') {
+async function connect(scenario = 'library', live = undefined) {
   const notices = []
   const { vidbeeRpc, api } = createHost(
     scenario,
     (channel) => notices.push(channel),
-    'http://ui.localhost'
+    'http://ui.localhost',
+    live
   )
   const { session, parties } = await vidbeeRpc.connect()
   assert.isTrue(parties)
@@ -92,7 +95,7 @@ async function connect(scenario = 'library') {
     const payload = S.encodeUnknownSync(RpcSerialization.json.codecFor(rpc.payloadSchema))(value)
     const id = ++serial
     const message = { _tag: 'Request', id, tag, headers: [], payload }
-    vidbeeRpc.send(S.encodeSync(S.fromJsonString(Input))({ client: 1, session, message }))
+    await vidbeeRpc.send(S.encodeSync(S.fromJsonString(Input))({ client: 1, session, message }))
     await Promise.resolve()
     const frame = frames.shift()
     assert.equal(frame.client, 1)
@@ -240,4 +243,35 @@ it('renders distinct empty, downloading and failed states through the desktop co
     }
     assert.isEmpty(notices)
   }
+})
+
+it('loads live history once across both IPC surfaces and keeps mutations out of Desktop', async () => {
+  const calls = []
+  const path = 'http://ui.localhost/__vidbeep_live/example.png'
+  const { read, request, api } = await connect('live', async (tag, args) => {
+    calls.push(tag)
+    assert.equal(tag, 'history')
+    const item = {
+      id: 'photo',
+      filePath: path,
+      status: 'completed',
+      downloadedAt: 1,
+      url: 'https://example.invalid',
+      title: 'Photo',
+      type: 'video',
+      sourceMediaKind: 'image'
+    }
+    return { items: [item], nextOffset: args.offset === 0 ? 100 : null }
+  })
+  const token = await request('Downloads.Watch')
+  const history = await read('History.GetHistory', { token })
+  assert.lengthOf(history, 1)
+  assert.equal((await api.invoke('history.getHistoryById', 'photo')).filePath, path)
+  assert.isTrue(await read('Files.FileExists', { filePath: path }))
+  assert.equal(
+    (await read('Parties.TilePicture', { path, width: 480, make: false })).url,
+    `${path}?poster`
+  )
+  assert.isTrue(Exit.isFailure(await request('History.RemoveHistoryItem', { id: 'photo' })))
+  assert.deepEqual(calls, ['history', 'history'])
 })

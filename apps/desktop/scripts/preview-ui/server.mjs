@@ -3,10 +3,15 @@ import { resolve } from 'node:path'
 import { loadConfigFromFile } from 'electron-vite'
 import { createServer, normalizePath } from 'vite'
 import { showPreview } from './launch.mjs'
+import { desktopReader, liveMiddleware } from './live.mjs'
 import { makeSamples } from './samples.mjs'
 
 const desktop = resolve(import.meta.dirname, '../..')
 const publicUrl = process.env.PORTLESS_URL
+const live = process.argv.includes('--live')
+if (live && !publicUrl) {
+  throw new Error('Live preview requires Portless')
+}
 const port = publicUrl ? Number(process.env.PORT) : 0
 if (publicUrl && !/^http:\/\/[a-z0-9-]+\.vidbeep\.localhost:\d+$/.test(publicUrl)) {
   throw new Error('The preview requires a local Portless address. Try PORTLESS=0 for direct Vite.')
@@ -52,6 +57,11 @@ const clips = makeSamples('library').downloads.map((file) => {
 const preview = {
   name: 'vidbeep-ui-preview',
   configureServer(server) {
+    if (live) {
+      const reader = desktopReader()
+      server.middlewares.use(liveMiddleware(publicUrl, reader.call))
+      server.httpServer.once('close', () => void reader.close())
+    }
     server.middlewares.use((request, _response, next) => {
       const clip = clips.find(({ url }) => url === request.url)
       if (clip) {
@@ -66,6 +76,15 @@ const preview = {
       return {
         html: html.replace("default-src 'self';", `default-src 'self'; ${workers};`),
         tags: [
+          ...(live
+            ? [
+                {
+                  tag: 'meta',
+                  attrs: { name: 'vidbeep-live', content: 'read-only' },
+                  injectTo: 'head-prepend'
+                }
+              ]
+            : []),
           { tag: 'link', attrs: { rel: 'icon', href: '/app-icon.png' }, injectTo: 'head' },
           {
             tag: 'script',
@@ -97,6 +116,7 @@ const server = await createServer({
     strictPort: true,
     cors: false,
     headers: {
+      ...(live && { 'X-VidBeep-Live': 'read-only' }),
       'X-VidBeep-Preview': publicUrl ?? 'direct',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': [
@@ -109,6 +129,7 @@ const server = await createServer({
         workers,
         "object-src 'none'",
         "form-action 'none'",
+        "frame-ancestors 'none'",
         "base-uri 'none'"
       ].join('; ')
     }
@@ -116,7 +137,7 @@ const server = await createServer({
 })
 await server.listen()
 const address = publicUrl ?? server.resolvedUrls.local[0]
-showPreview(address, process.argv.includes('--t3'))
+showPreview(address, process.argv.includes('--t3'), live)
 if (publicUrl) {
   console.log(`  Vite port for T3 agents: ${port}`)
 }
