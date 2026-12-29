@@ -3789,6 +3789,25 @@
     "recordNeeded": "Erforderlicher Endpunkt",
     "stopConfirmed": "Auswahl entfernt."
   },
+  "partyPeople": {
+    "faces": "Gesichtsvorschläge prüfen",
+    "showConfirmed": "Bestätigte Auftritte anzeigen",
+    "faceHelp": "Das Gesicht ist im Foto umrandet. Mit der Bestätigung wird nur festgehalten, dass diese Person hier zu sehen ist. Es entsteht keine Referenz, kein Trainingsbild und kein Beispiel für die Gesichtserkennung.",
+    "back": "Zurück",
+    "training": "Trainingsbilder auswählen",
+    "trainingHelp": "Wähle bestätigte Fotos einzeln aus. Dabei wird nur deine Auswahl gespeichert und kein Training gestartet. Zuschnitte, Bildtexte und Exporte bleiben unter „{{tool}}“ in den Werkzeugen.",
+    "savedCount": "Gespeicherte Trainingsbilder: {{count}}",
+    "noneSaved": "Es sind noch keine Trainingsbilder gespeichert.",
+    "eligible": "Weitere bestätigte Fotos",
+    "noneEligible": "Es gibt keine weiteren Fotos zur Auswahl. Bestätige, dass {{name}} auf einem Foto zu sehen ist, um es hier hinzuzufügen.",
+    "notEligible": "Dieses Foto kann noch nicht ausgewählt werden. Es braucht einen bestätigten Auftritt und eine verfügbare, geprüfte Datei.",
+    "reserved": "Dieses Foto ist für die Auswertung reserviert. Das kannst du unter „{{tool}}“ in den Werkzeugen ändern.",
+    "select": "Für das Training auswählen",
+    "unselect": "Aus dem Training entfernen",
+    "selected": "Für das Training gespeichert.",
+    "unselected": "Aus den Trainingsbildern entfernt.",
+    "saveFailed": "Die Auswahl wurde nicht gespeichert."
+  },
   "partyFaces": {
     "chooseReferences": "Referenzbilder für {{name}} aus unbenannten Gesichtern auswählen",
     "title": "Gesichter",

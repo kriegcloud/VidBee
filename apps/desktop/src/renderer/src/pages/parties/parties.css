@@ -892,6 +892,24 @@ select.party-account-filter {
   color: var(--party-ground);
   background: var(--party-ink);
 }
+.party-next-steps {
+  margin-block-start: 0.625rem;
+}
+.party-people-tools {
+  margin-block-end: 1rem;
+}
+.party-training > :is(h3, p) {
+  margin-block: 0.75rem;
+}
+.party-training-choice {
+  display: grid;
+  justify-items: start;
+  gap: 0.625rem;
+  margin-block-end: 1rem;
+}
+.party-gallery.party-training-photos {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+}
 .party-detail-list li {
   display: grid;
   gap: 0.125rem;
@@ -1584,6 +1602,13 @@ button.party-link-option {
 .party-review-image img {
   inline-size: 100%;
   max-block-size: 54dvh;
+  object-fit: contain;
+}
+.party-training-choice .party-review-image {
+  inline-size: 100%;
+}
+.party-training-choice .party-review-image img {
+  max-block-size: min(24rem, 45dvh);
   object-fit: contain;
 }
 .party-comparison {

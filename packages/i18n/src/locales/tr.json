@@ -3789,6 +3789,25 @@
     "recordNeeded": "Gerekli uç",
     "stopConfirmed": "Seçim kaldırıldı."
   },
+  "partyPeople": {
+    "faces": "Önerilen yüzleri incele",
+    "showConfirmed": "Onaylanan görünmeleri göster",
+    "faceHelp": "Yüz, fotoğrafta çerçeveyle işaretlendi. Onaylamak yalnızca bu kişinin burada göründüğünü kaydeder. Referans, eğitim görseli veya yüz tanıma örneği eklemez.",
+    "back": "Geri",
+    "training": "Eğitim görsellerini seç",
+    "trainingHelp": "Onaylanan fotoğrafları tek tek seçin. Bu yalnızca seçiminizi kaydeder, eğitim başlatmaz. Kırpma, açıklama ve dışa aktarma işlemleri araçlardaki “{{tool}}” bölümünde kalır.",
+    "savedCount": "Kaydedilen eğitim görselleri: {{count}}",
+    "noneSaved": "Henüz kaydedilmiş eğitim görseli yok.",
+    "eligible": "Diğer onaylanan fotoğraflar",
+    "noneEligible": "Seçilecek başka fotoğraf yok. Buraya eklemek için bir fotoğrafta şu kişinin göründüğünü onaylayın: {{name}}.",
+    "notEligible": "Bu fotoğraf henüz seçilemez. Onaylanmış bir görünme ile kullanılabilir ve doğrulanmış bir dosya gerekir.",
+    "reserved": "Bu fotoğraf değerlendirme için ayrıldı. Bunu araçlardaki “{{tool}}” bölümünde değiştirebilirsiniz.",
+    "select": "Eğitim için seç",
+    "unselect": "Eğitimden kaldır",
+    "selected": "Eğitim için kaydedildi.",
+    "unselected": "Eğitim görsellerinden kaldırıldı.",
+    "saveFailed": "Seçim kaydedilmedi."
+  },
   "partyFaces": {
     "chooseReferences": "İsimsiz yüzlerden {{name}} için referans seç",
     "title": "Yüzler",

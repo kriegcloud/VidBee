@@ -3789,6 +3789,25 @@
     "recordNeeded": "Ujung yang diperlukan",
     "stopConfirmed": "Pilihan dihapus."
   },
+  "partyPeople": {
+    "faces": "Tinjau wajah yang disarankan",
+    "showConfirmed": "Tampilkan kemunculan terkonfirmasi",
+    "faceHelp": "Wajah ditandai pada foto. Konfirmasi hanya mencatat bahwa orang ini muncul di sini. Tidak ada referensi, gambar pelatihan, atau contoh pengenalan wajah yang ditambahkan.",
+    "back": "Kembali",
+    "training": "Pilih gambar pelatihan",
+    "trainingHelp": "Pilih foto terkonfirmasi satu per satu. Ini hanya menyimpan pilihan Anda dan tidak memulai pelatihan. Pemotongan, keterangan, dan ekspor tetap ada di “{{tool}}” pada alat.",
+    "savedCount": "Gambar pelatihan tersimpan: {{count}}",
+    "noneSaved": "Belum ada gambar pelatihan yang tersimpan.",
+    "eligible": "Foto terkonfirmasi lainnya",
+    "noneEligible": "Tidak ada foto lain untuk dipilih. Konfirmasikan bahwa {{name}} muncul di sebuah foto untuk menambahkannya di sini.",
+    "notEligible": "Foto ini belum dapat dipilih. Diperlukan kemunculan terkonfirmasi dan file yang tersedia serta terverifikasi.",
+    "reserved": "Foto ini dicadangkan untuk evaluasi. Anda dapat mengubahnya di “{{tool}}” pada alat.",
+    "select": "Pilih untuk pelatihan",
+    "unselect": "Hapus dari pelatihan",
+    "selected": "Disimpan untuk pelatihan.",
+    "unselected": "Dihapus dari gambar pelatihan.",
+    "saveFailed": "Pilihan tidak disimpan."
+  },
   "partyFaces": {
     "chooseReferences": "Pilih referensi untuk {{name}} dari wajah tanpa nama",
     "title": "Wajah",

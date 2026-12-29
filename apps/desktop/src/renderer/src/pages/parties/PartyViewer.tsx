@@ -30,6 +30,7 @@ import {
   usePartySearchField
 } from './PartyQueries'
 import { PartyItemSocial } from './PartySocial'
+import { PartyTraining } from './PartyTraining'
 import {
   EmptyPartyView,
   knownPost,
@@ -303,6 +304,8 @@ interface ViewerProps {
   target: Summary
   onTarget: (party: Summary) => void
   onReview: () => void
+  /** Show every file in which the person of this party is confirmed. */
+  onConfirmed: () => void
   onTranscript: (taskId: string) => void
   onRevision: (revision: number) => void
   onItem: (item: Tile) => void
@@ -323,6 +326,7 @@ export function PartyViewer({
   target,
   onTarget,
   onReview,
+  onConfirmed,
   onTranscript,
   onRevision,
   onItem,
@@ -346,7 +350,7 @@ export function PartyViewer({
   const [deepItem, setDeepItem] = useState<string>()
   const partyId = party.id
   const itemId = item.id
-  const showOwner = review && target.id !== partyId
+  const showOwner = target.id !== partyId
   const ownerLabel = showOwner && (
     <>
       {' · '}
@@ -361,7 +365,7 @@ export function PartyViewer({
     JSON.stringify([partyId, itemId, target.id]),
     revision,
     () => answerFor(partyId, itemId, target.id),
-    review && item.kind !== 'audio'
+    item.kind !== 'audio'
   )
 
   const recognition = usePartyQuery(
@@ -716,80 +720,88 @@ export function PartyViewer({
           {!review && fileInfo}
           {item.kind !== 'audio' && (
             <section className="party-section party-appearance">
-              {review ? (
-                <>
-                  {outsideFilter && (
-                    <p className="party-notice" role="status">
-                      {t('parties.reviewedOutsideFilter')}
-                    </p>
-                  )}
-                  <ReviewTarget
-                    busy={busy}
-                    onTarget={(value) => {
-                      onTarget(value)
-                      setNotice(undefined)
-                      setError(undefined)
-                    }}
-                    question={t(
-                      item.kind === 'video' ? 'parties.reviewVideo' : 'parties.reviewImage',
-                      { name: target.name }
-                    )}
-                    questionId={questionId}
-                    revision={revision}
-                    target={target}
-                  />
-                  <PartyError code={answer.error} retry={answer.retry} />
-                  <fieldset aria-labelledby={questionId} className="party-segments">
-                    <button
-                      aria-pressed={displayVerdict === 'appears'}
-                      disabled={!canEdit || answer.loading || !!answer.error || !expected}
-                      onClick={() => judge('appears')}
-                      type="button"
-                    >
-                      {t('parties.verdict_appears')}
-                    </button>
-                    <button
-                      aria-pressed={displayVerdict === 'absent'}
-                      disabled={!canEdit || answer.loading || !!answer.error || !expected}
-                      onClick={() => judge('absent')}
-                      type="button"
-                    >
-                      {t('parties.verdict_absent')}
-                    </button>
-                    <button
-                      disabled={
-                        !canEdit ||
-                        answer.loading ||
-                        !!answer.error ||
-                        displayVerdict === 'unjudged'
-                      }
-                      onClick={() => {
-                        // A cleared answer leaves this button disabled.
-                        document.getElementById(questionId)?.focus()
-                        judge('unjudged')
-                      }}
-                      type="button"
-                    >
-                      {t('parties.clearAnswer')}
-                    </button>
-                  </fieldset>
-                  {!answer.error && (
-                    <p className="party-muted">
-                      {t(answer.loading ? 'parties.loading' : `parties.verdict_${displayVerdict}`)}
-                    </p>
-                  )}
-                  {savedAnswer && (
-                    <p className="party-notice" role="status">
-                      {t(`parties.saved_${displayVerdict}`, { name: target.name })}
-                    </p>
-                  )}
-                </>
-              ) : (
+              {!review && (
                 <div className="party-row party-between">
                   <h3>{t('parties.appearances')}</h3>
                   <Button onClick={onReview} size="sm" variant="outline">
                     {t('parties.reviewAppearances')}
                   </Button>
+                </div>
+              )}
+              {outsideFilter && (
+                <p className="party-notice" role="status">
+                  {t('parties.reviewedOutsideFilter')}
+                </p>
+              )}
+              <ReviewTarget
+                busy={busy}
+                onTarget={(value) => {
+                  onTarget(value)
+                  setNotice(undefined)
+                  setError(undefined)
+                }}
+                question={t(item.kind === 'video' ? 'parties.reviewVideo' : 'parties.reviewImage', {
+                  name: target.name
+                })}
+                questionId={questionId}
+                revision={revision}
+                target={target}
+              />
+              <PartyError code={answer.error} retry={answer.retry} />
+              <fieldset aria-labelledby={questionId} className="party-segments">
+                <button
+                  aria-pressed={displayVerdict === 'appears'}
+                  disabled={!canEdit || answer.loading || !!answer.error || !expected}
+                  onClick={() => judge('appears')}
+                  type="button"
+                >
+                  {t('parties.verdict_appears')}
+                </button>
+                <button
+                  aria-pressed={displayVerdict === 'absent'}
+                  disabled={!canEdit || answer.loading || !!answer.error || !expected}
+                  onClick={() => judge('absent')}
+                  type="button"
+                >
+                  {t('parties.verdict_absent')}
+                </button>
+                <button
+                  disabled={
+                    !canEdit || answer.loading || !!answer.error || displayVerdict === 'unjudged'
+                  }
+                  onClick={() => {
+                    // A cleared answer leaves this button disabled.
+                    document.getElementById(questionId)?.focus()
+                    judge('unjudged')
+                  }}
+                  type="button"
+                >
+                  {t('parties.clearAnswer')}
+                </button>
+              </fieldset>
+              {!answer.error && (
+                <p className="party-muted">
+                  {t(answer.loading ? 'parties.loading' : `parties.verdict_${displayVerdict}`)}
+                </p>
+              )}
+              {savedAnswer && (
+                <p className="party-notice" role="status">
+                  {t(`parties.saved_${displayVerdict}`, { name: target.name })}
+                </p>
+              )}
+              {displayVerdict === 'appears' && !showOwner && !answer.loading && (
+                <div className="party-row party-next-steps">
+                  <Button onClick={onConfirmed} size="sm" variant="ghost">
+                    {t('partyPeople.showConfirmed')}
+                  </Button>
+                  {party.kind === 'person' && item.kind === 'image' && (
+                    <PartyTraining
+                      itemId={itemId}
+                      name={party.name}
+                      partyId={partyId}
+                      revision={revision}
+                    />
+                  )}
                 </div>
               )}
             </section>

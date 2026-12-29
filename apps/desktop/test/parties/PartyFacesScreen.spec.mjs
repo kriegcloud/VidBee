@@ -51,7 +51,8 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
 vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
-  ZoomPanImage: ({ src }) => createElement('img', { 'data-testid': 'faces-image', src })
+  ZoomPanImage: ({ mark, src }) =>
+    createElement('img', { 'data-mark': mark?.join(), 'data-testid': 'faces-image', src })
 }))
 vi.mock('../../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js', () => ({
   TranscriptVideoJsPlayer: ({ onSeekReady, onTime, src }) => {
@@ -168,7 +169,9 @@ const scenario = (report, props, test) =>
         'Parties.FaceMedia': vi.fn(async ({ id }) => ({
           url: `vidbee://${id}`,
           seconds: 0,
-          kind: id.startsWith('v') ? 'video' : 'image'
+          kind: id.startsWith('v') ? 'video' : 'image',
+          ...(id.startsWith('v') ? {} : { box: [0.1, 0.2, 0.3, 0.4] }),
+          sources: [{ site: 'instagram', account: 'publisher', listing: 'posts' }]
         })),
         'Parties.Get': vi.fn(async ({ partyId }) => ({ id: partyId, name: 'Rei' })),
         'Parties.Find': vi.fn(async ({ kind }) => ({
@@ -1064,4 +1067,100 @@ it.live('reads the state only while the window is on screen', () =>
         vi.useRealTimers()
       })
   )
+)
+
+const review = { partyId: 'rei', name: 'Rei', suggestions: true }
+
+const openSuggestion = async () => {
+  await wait(() => expect(group('suggested').textContent).toContain('Rei'))
+  get('tile', group('suggested')).click()
+  await wait(() => expect(get('confirm-one')?.disabled).toBe(false))
+}
+
+it.live(
+  'goes back from one marked suggestion without an answer, then confirms only that face',
+  () => {
+    const onShowConfirmed = vi.fn()
+    return scenario({}, { ...review, onShowConfirmed }, async ({ edits }) => {
+      expect(get('queue-suggestions').getAttribute('aria-pressed')).toBe('true')
+      await openSuggestion()
+      expect(get('image').dataset.mark).toBe('0.1,0.2,0.3,0.4')
+      const dialog = get('confirm-one').closest('[role="dialog"]')
+      expect(dialog.textContent).toContain('partyFaces.suggestion Rei')
+      expect(dialog.textContent).toContain('s1.jpg')
+      expect(dialog.textContent).toContain('publisher')
+      get('back').click()
+      await wait(() => expect(get('confirm-one')).toBeUndefined())
+      expect(edits()).toEqual([])
+      await openSuggestion()
+      get('confirm-one').click()
+      await wait(() => expect(get('confirm-one')).toBeUndefined())
+      expect(edits()).toEqual([{ action: 'confirm', ids: ['s1'], partyId: 'rei' }])
+      await wait(() => expect(document.activeElement === get('notice')).toBe(true))
+      expect(onShowConfirmed).not.toHaveBeenCalled()
+      get('show-confirmed').click()
+      expect(onShowConfirmed).toHaveBeenCalledOnce()
+      await wait(() => expect(get('queue-suggestions')).toBeUndefined())
+    })
+  }
+)
+
+it.live('keeps the photo open when an earlier answer says that the person is absent', () =>
+  scenario({}, review, async ({ answer, faces }) => {
+    faces.mockImplementation(async (input) => {
+      if (input.action === 'confirm') {
+        throw PartyFailure.make({ code: 'conflict' })
+      }
+      return answer(input)
+    })
+    await openSuggestion()
+    get('confirm-one').click()
+    const alert = () =>
+      get('confirm-one').closest('[role="dialog"]').querySelector('[role="alert"]')
+    await wait(() => expect(alert()?.textContent).toBe('partyFaces.error_conflict'))
+    expect(get('show-confirmed')).toBeUndefined()
+    get('back').click()
+    await wait(() => expect(get('confirm-one')).toBeUndefined())
+  })
+)
+
+it.live('asks nothing about a face that already has a name', () =>
+  scenario({}, review, async () => {
+    get('tile', group('named')).click()
+    await wait(() => expect(get('image')).toBeTruthy())
+    expect(get('image').dataset.mark).toBeUndefined()
+    expect(get('confirm-one')).toBeUndefined()
+  })
+)
+
+it.live('outlines the marked part of the shown picture', () =>
+  Effect.gen(function* () {
+    const { ZoomPanImage } = yield* fromPromise(() =>
+      vi.importActual('../../src/renderer/src/components/media/ZoomPanImage.js')
+    )
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 800
+        naturalHeight = 600
+        decode = async () => undefined
+      }
+    )
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        root.unmount()
+        vi.unstubAllGlobals()
+      })
+    )
+    root.render(
+      createElement(ZoomPanImage, { alt: 'a', label: 'b', mark: [0.1, 0.2, 0.3, 0.4], src: 'c' })
+    )
+    const mark = () => host.querySelector('[data-testid="image-viewer-mark"]')
+    yield* fromPromise(() => wait(() => expect(mark()).toBeTruthy()))
+    const { height, left, top, width } = mark().style
+    expect([left, top, width, height]).toEqual(['10%', '20%', '30%', '40%'])
+    expect(mark().parentElement.style.transform).toBe(host.querySelector('img').style.transform)
+  }).pipe(Effect.scoped)
 )

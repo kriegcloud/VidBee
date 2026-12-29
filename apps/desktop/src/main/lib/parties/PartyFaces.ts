@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
-import { PartyFailure } from "../../../shared/Parties.model.js";
+import { Origin, PartyFailure } from "../../../shared/Parties.model.js";
 import { FaceReason, FaceRow, faceLimit } from "../../../shared/PartyFaces.model.js";
 import { encodePartyJson, fail, key, TextId } from "./PartyStore.js";
 import type { FaceCommand, FacePage, FaceQueue } from "../../../shared/PartyFaces.model.js";
@@ -772,11 +772,31 @@ export const faceMedia = Effect.fnUntraced(function* (
   inspect: (path: string) => Effect.Effect<string | null>
 ) {
   const row = yield* db.one(
-    S.Struct({ path: S.String, stamp: S.String, seconds: S.Finite, kind: Job.fields.kind }),
-    `SELECT o.path,o.stamp,f.seconds,i.kind FROM face_sample f JOIN content i ON i.id=f.item_id
+    S.Struct({
+      ...Known.fields,
+      item: S.String,
+      path: S.String,
+      stamp: S.String,
+      seconds: S.Finite,
+      kind: Job.fields.kind,
+    }),
+    `SELECT f.item_id item,f.box,o.path,o.stamp,f.seconds,i.kind FROM face_sample f JOIN content i ON i.id=f.item_id
     JOIN occurrence o ON o.item_id=i.id WHERE f.id=? AND f.staging IS NULL AND ${current} LIMIT 1`,
     id
   );
   if ((yield* inspect(row.path)) !== row.stamp) return yield* fail("changed");
-  return { url: driver.url(row.path), seconds: row.seconds, kind: row.kind };
+  const sources = yield* db.rows(
+    Origin,
+    `SELECT DISTINCT a.site,a.handle account,s.listing FROM occurrence o
+    JOIN observation s ON s.occurrence_id=o.id JOIN account a ON a.id=s.observed_id
+    WHERE o.item_id=? AND s.state IN ('supported','attached') ORDER BY 1,2,3 LIMIT 3`,
+    row.item
+  );
+  return {
+    url: driver.url(row.path),
+    seconds: row.seconds,
+    kind: row.kind,
+    ...(row.kind === "image" ? { box: row.box } : {}),
+    sources,
+  };
 });

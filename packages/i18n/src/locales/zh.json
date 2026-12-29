@@ -3789,6 +3789,25 @@
     "recordNeeded": "必需的一端",
     "stopConfirmed": "已移除选择。"
   },
+  "partyPeople": {
+    "faces": "查看建议的人脸",
+    "showConfirmed": "显示已确认的出镜",
+    "faceHelp": "照片中已框出该人脸。确认只会记录此人出现在这里，不会添加参考图、训练图片或人脸识别示例。",
+    "back": "返回",
+    "training": "选择训练图片",
+    "trainingHelp": "逐张选择已确认的照片。这只会保存你的选择，不会开始训练。裁剪、描述和导出仍在工具中的“{{tool}}”里进行。",
+    "savedCount": "已保存的训练图片：{{count}}",
+    "noneSaved": "尚未保存训练图片。",
+    "eligible": "其他已确认的照片",
+    "noneEligible": "没有其他可选的照片。确认 {{name}} 出现在某张照片中后，它会显示在这里。",
+    "notEligible": "暂时无法选择这张照片。它需要已确认的出镜，以及可用且经过验证的文件。",
+    "reserved": "这张照片已留作评估。你可以在工具中的“{{tool}}”里更改。",
+    "select": "选作训练图片",
+    "unselect": "从训练中移除",
+    "selected": "已保存用于训练。",
+    "unselected": "已从训练图片中移除。",
+    "saveFailed": "选择未保存。"
+  },
   "partyFaces": {
     "chooseReferences": "从未命名的人脸中选择 {{name}} 的参考图像",
     "title": "人脸",

@@ -3871,6 +3871,25 @@
     "recordNeeded": "Extrémité requise",
     "stopConfirmed": "Sélection supprimée."
   },
+  "partyPeople": {
+    "faces": "Vérifier les visages suggérés",
+    "showConfirmed": "Afficher les apparitions confirmées",
+    "faceHelp": "Le visage est encadré sur la photo. La confirmation indique seulement que cette personne apparaît ici. Elle n’ajoute ni référence, ni image d’entraînement, ni exemple pour la reconnaissance faciale.",
+    "back": "Retour",
+    "training": "Choisir les images d’entraînement",
+    "trainingHelp": "Sélectionnez les photos confirmées une par une. Seule votre sélection est enregistrée et aucun entraînement ne démarre. Les recadrages, les légendes et les exports restent sous « {{tool}} » dans les outils.",
+    "savedCount": "Images d’entraînement enregistrées : {{count}}",
+    "noneSaved": "Aucune image d’entraînement n’est encore enregistrée.",
+    "eligible": "Autres photos confirmées",
+    "noneEligible": "Aucune autre photo à choisir. Confirmez que {{name}} apparaît sur une photo pour l’ajouter ici.",
+    "notEligible": "Cette photo ne peut pas encore être choisie. Il faut une apparition confirmée et un fichier disponible et vérifié.",
+    "reserved": "Cette photo est réservée à l’évaluation. Vous pouvez modifier ce choix sous « {{tool}} » dans les outils.",
+    "select": "Sélectionner pour l’entraînement",
+    "unselect": "Retirer de l’entraînement",
+    "selected": "Enregistrée pour l’entraînement.",
+    "unselected": "Retirée des images d’entraînement.",
+    "saveFailed": "La sélection n’a pas été enregistrée."
+  },
   "partyFaces": {
     "chooseReferences": "Choisir des références pour {{name}} parmi les visages sans nom",
     "title": "Visages",

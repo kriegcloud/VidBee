@@ -20,7 +20,7 @@ import {
 } from '../../src/main/lib/parties/PartyFaces.js'
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
-import { FaceCommand, FacePage } from '../../src/shared/PartyFaces.model.js'
+import { FaceCommand, FaceMedia, FacePage } from '../../src/shared/PartyFaces.model.js'
 import { beforeDiscovery } from './before-discovery.mjs'
 import { beforeVisits } from './before-visits.mjs'
 
@@ -219,6 +219,31 @@ if (sample) {
     })
   )
 }
+
+it.effect('marks a face in its photo, and a confirmation changes the appearance only', () =>
+  Effect.gen(function* () {
+    const { db, command, photo, visits } = yield* fixture()
+    yield* db.exec("INSERT INTO account(id,site,handle,url) VALUES('maker','instagram','publisher','u')")
+    yield* db.exec(
+      `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      VALUES('seen','a','maker','maker','posts','','','','','supported')`
+    )
+    const media = yield* faceMedia(db, photo.id, driver, inspect)
+    expect(yield* S.decodeUnknownEffect(FaceMedia)(media)).toEqual({
+      url: 'local:a',
+      seconds: 0,
+      kind: 'image',
+      box: [0.2, 0.2, 0.5, 0.5],
+      sources: [{ site: 'instagram', account: 'publisher', listing: 'posts' }]
+    })
+    // One frame of a video cannot stand for the whole player.
+    expect(yield* faceMedia(db, visits[0].id, driver, inspect)).not.toHaveProperty('box')
+    yield* command('confirm', { ids: [photo.id], partyId: 'p' })
+    expect(yield* db.number("SELECT count(*) n FROM appearance WHERE verdict='appears'")).toBe(1)
+    expect(yield* db.number('SELECT count(*) n FROM reference')).toBe(0)
+    expect(yield* db.number('SELECT count(*) n FROM face_sample WHERE approved=1')).toBe(0)
+  })
+)
 
 it.effect('rejects a single identity while keeping the face discoverable for another person', () =>
   Effect.gen(function* () {

@@ -35,17 +35,17 @@ import { PartyQualityPreflight } from './PartyQualityPreflight'
 import { failureCode, fileName, libraryChanged, usePartyQuery } from './PartyQueries'
 import { PartyDialogContent, PartyError, TooLong } from './PartyUI'
 
-type Row = Dashboard['rows'][number]
-const version = ({ partyId, generation, revision, draftVersion }: Dashboard) => ({
+export type Row = Dashboard['rows'][number]
+export const version = ({ partyId, generation, revision, draftVersion }: Dashboard) => ({
   partyId,
   generation,
   revision,
   draftVersion
 })
-const name = (row: Row) =>
+export const name = (row: Row) =>
   fileName(row.source.copies.find((c) => c.available)?.path ?? row.source.itemId)
 const cropEdges = ['left', 'top', 'right', 'bottom'] as const
-const blankEdit = (itemId: string): Edit => ({
+export const blankEdit = (itemId: string): Edit => ({
   itemId,
   crop: wholeImage,
   decision: 'review',
@@ -86,15 +86,15 @@ const cropLabel = (t: TFunction, crop: Crop) =>
 const decisionLabel = (decision?: Edit['decision']) =>
   decision ? `curation.decision.${decision}` : 'curation.pending'
 
-const resume = async (partyId: string) =>
+export const resume = async (partyId: string) =>
   (await partyClient())['Parties.Curate']({ action: 'resume', partyId })
 /** Here `staleCursor` stands for a changed library, and `changed` for a changed file. */
-const curationFailure = async (reason: unknown, data: Dashboard): Promise<FailureCode> => {
+export const curationFailure = async (reason: unknown, data: Dashboard): Promise<FailureCode> => {
   const code = failureCode(reason)
   return code === 'changed' && (await libraryChanged(data)) ? 'staleCursor' : code
 }
 
-function CurationError({ code, retry }: { code?: FailureCode; retry?: () => void }) {
+export function CurationError({ code, retry }: { code?: FailureCode; retry?: () => void }) {
   const { t } = useTranslation()
   return (
     <PartyError
@@ -120,7 +120,7 @@ function useSettledCrop(itemId: string, crop: Crop) {
   return ready
 }
 
-function usePreview(data: Dashboard, itemId: string, crop: Crop, enabled = true) {
+export function usePreview(data: Dashboard, itemId: string, crop: Crop, enabled = true) {
   const settled = useSettledCrop(itemId, crop)
   const request = {
     partyId: data.partyId,
