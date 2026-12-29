@@ -1097,9 +1097,29 @@ const readPublication = S.decodeUnknownSync(
   S.fromJsonString(S.Struct({ path: S.String, reused: S.Boolean }))
 )
 
-// Some desktop packages lack a collection interpreter. Only a failed spawn
-// can take this path. Never retry after a worker that may already have published.
-const publishWithoutPython = async (folder: string, target: string) => {
+// Probe before sending any file paths. A launcher may exist without a working
+// interpreter. Do not repeat a worker that may have already published the file.
+const canPublish = (program: string) =>
+  runOriginalWorker(
+    program,
+    ['-I', '-B', '-c', 'import sqlite3,sys; print(int(sys.version_info >= (3, 9)))'],
+    { windowsHide: true, timeout: 5000 }
+  ).then(
+    ({ stdout }) => stdout.trim() === '1',
+    () => false
+  )
+
+const nestedParties = (userData: string, folder: string) =>
+  Object.entries(routes(userData))
+    .filter(([key, path]) => key.startsWith(partyKey('')) && isInside(folder, path))
+    .map(([, path]) => resolve(path))
+    .filter((path) => path !== resolve(folder))
+
+const publishWithoutPython = async (
+  folder: string,
+  target: string,
+  excluded: readonly string[]
+) => {
   const part = `${target}.part`
   const info = await lstat(part, { bigint: true })
   const stamp = physicalStamp(info)
@@ -1114,13 +1134,20 @@ const publishWithoutPython = async (folder: string, target: string) => {
     if (!current) {
       break
     }
-    for (const entry of await readdir(current, { withFileTypes: true })) {
+    const entries = await readdir(current, { withFileTypes: true }).catch((error: unknown) => {
+      if (current === folder) {
+        throw error
+      }
+      return []
+    })
+    for (const entry of entries) {
       if (entry.name.startsWith('.') || entry.isSymbolicLink()) {
         continue
       }
       const path = join(current, entry.name)
       if (entry.isDirectory()) {
-        if ((await lstat(path, { bigint: true })).dev === info.dev) {
+        const dir = await lstat(path, { bigint: true }).catch(() => undefined)
+        if (dir?.isDirectory() && dir.dev === info.dev && !excluded.includes(path)) {
           folders.push(path)
         }
         continue
@@ -1133,7 +1160,7 @@ const publishWithoutPython = async (folder: string, target: string) => {
         continue
       }
       const before = physicalStamp(candidate)
-      if (!before || (await realpath(path)) !== path) {
+      if (!before || (await realpath(path).catch(() => undefined)) !== path) {
         continue
       }
       if ((await fingerprint(path, before).catch(() => undefined)) !== sha) {
@@ -1166,6 +1193,40 @@ const publishWithoutPython = async (folder: string, target: string) => {
 }
 
 /** Only current, explicitly configured party folders can supply an existing original. */
+export const galleryPartyOptions = (userData: string, destination: string) => {
+  const folder = holding(
+    Object.entries(routes(userData))
+      .filter(([key]) => key.startsWith(partyKey('')))
+      .map(([, path]) => path),
+    destination
+  )
+  if (!folder) {
+    return []
+  }
+  const publication = {
+    root: folder,
+    database: join(userData, 'party-originals.sqlite'),
+    excluded: nestedParties(userData, folder)
+  }
+  const hook = join(
+    resolveBundledResourcesPath(['gallery-dl-extractors']),
+    'gallery-dl-extractors',
+    'party_publication.py'
+  )
+  const processors = [
+    { name: 'python', event: 'prepare', function: `${hook}:prepare` },
+    { name: 'python', event: 'file', function: `${hook}:publish` }
+  ]
+  return [
+    '-o',
+    `extractor.vidbee-social.publication=${JSON.stringify(publication)}`,
+    '-o',
+    `extractor.vidbee-publication=${JSON.stringify(publication)}`,
+    '-o',
+    `extractor.postprocessors=${JSON.stringify(processors)}`
+  ]
+}
+
 export const publishPartyOriginal = async (
   userData: string,
   destination: string,
@@ -1186,21 +1247,25 @@ export const publishPartyOriginal = async (
   }
   const { program, worker } = originalWorker()
   const canonical = await realpath(folder)
-  const result = await runOriginalWorker(
+  const excluded = nestedParties(userData, folder).map((path) =>
+    join(canonical, relative(folder, path))
+  )
+  const output = join(canonical, relative(folder, target))
+  if (excluded.some((path) => isInside(path, output))) {
+    throw new Error('The output belongs to another party folder.')
+  }
+  if (!(await canPublish(program))) {
+    console.warn('Python unavailable. Checking file bytes without embedding metadata.')
+    return publishWithoutPython(canonical, output, excluded)
+  }
+  const database = join(userData, 'party-originals.sqlite')
+  const { stdout, stderr } = await runOriginalWorker(
     program,
-    ['-I', '-B', worker, folder, target, source, join(userData, 'party-originals.sqlite')],
+    ['-I', '-B', worker, folder, target, source, database, ...excluded],
     { windowsHide: true }
-  ).catch((error: unknown) => {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return undefined
-    }
+  ).catch(() => {
     throw new Error('Could not safely save the party file. Check the folder and retry.')
   })
-  if (!result) {
-    console.warn('Python unavailable. Checking file bytes without embedding metadata.')
-    return publishWithoutPython(canonical, join(canonical, relative(folder, target)))
-  }
-  const { stdout, stderr } = result
   if (stderr.trim()) {
     console.warn('Could not embed verified source metadata in the party image.')
   }
@@ -1241,9 +1306,17 @@ export const tagMappedOriginals = async (
       MutableHashMap.set(pages, `${post}/${item.id}`, onlyFansAdapter.queueUrl(item, profile))
     }
   }
+  const canonical = await realpath(folder)
+  const excluded = nestedParties(userData, folder).map((path) =>
+    join(canonical, relative(folder, path))
+  )
   const images = verified('onlyfans', owner).flatMap(({ path, sha, post, member }) => {
     const source = Option.getOrUndefined(MutableHashMap.get(pages, `${post}/${member}`))
-    return source && isInside(folder, path) ? [{ path, sha, source }] : []
+    const file = isInside(folder, path) ? join(canonical, relative(folder, path)) : path
+    if (!(source && isInside(canonical, file)) || excluded.some((dir) => isInside(dir, file))) {
+      return []
+    }
+    return [{ path: file, sha, source }]
   })
   if (!images.length) {
     return false

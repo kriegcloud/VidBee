@@ -40,6 +40,22 @@ def browser_source(value):
     return value
 
 
+def source_page(value):
+    """Whitelist stable post URLs. CDN addresses must never become additional sources."""
+    if not isinstance(value, str):
+        raise ValueError("Expected a source page")
+    if re.fullmatch(r"https://(?:www\.)?(?:"
+                    r"instagram\.com/(?:reel|tv|p)/[\w-]+/?|"
+                    r"instagram\.com/stories/(?:highlights/[0-9]+|[\w.]+)/[0-9]+/|"
+                    r"tiktok\.com/@[\w.-]+/(?:photo|video)/[0-9]+|"
+                    r"x\.com/(?:i/web|[\w]+)/status/[0-9]+|"
+                    r"threads\.(?:net|com)/@[\w.-]+/post/[\w-]+/?|"
+                    r"facebook\.com/(?:reel/|photo/\?fbid=|watch/\?v=)[0-9]+|"
+                    r"vsco\.co/[\w.-]+/(?:media|video)/[\w-]+)", value, re.ASCII):
+        return value
+    return browser_source(value)
+
+
 def stamp(path):
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode):
@@ -106,9 +122,9 @@ def embed(path, source, expected, prepare):
         return tagged
 
 
-def candidates(root, size):
+def candidates(root, size, excluded=()):
     for folder, dirs, names in os.walk(root):
-        dirs[:] = sorted(name for name in dirs if not name.startswith("."))
+        dirs[:] = sorted(name for name in dirs if not name.startswith(".") and Path(folder, name) not in excluded)
         for name in sorted(names):
             path = Path(folder, name)
             if name.startswith(".") or path.suffix.lower() not in MEDIA:
@@ -140,7 +156,7 @@ def same(path, root, expected):
         return False
 
 
-def locate(db, root, original, size):
+def locate(db, root, original, size, excluded=()):
     # Receipts are hints only. Even after a folder move, accept only a verified
     # digest in the configured root. A prepared edit may never have been applied.
     rows = db.execute("""
@@ -152,14 +168,14 @@ def locate(db, root, original, size):
         UNION ALL SELECT path,tagged,NULL FROM originals WHERE origin IN versions
     """, (original,)).fetchall()
     for path, sha, _ in rows:
-        if same(Path(path), root, sha):
+        if not any(Path(path).is_relative_to(d) for d in excluded) and same(Path(path), root, sha):
             return Path(path), sha
     sizes = {size: {original}}
     for _, sha, length in rows:
         if length is not None:
             sizes.setdefault(length, set()).add(sha)
     for length, hashes in sizes.items():
-        for path in candidates(root, length):
+        for path in candidates(root, length, excluded):
             try:
                 if path.resolve(strict=True) != path:
                     continue
@@ -193,7 +209,7 @@ def backup(db, path, expected):
         raise ValueError("Recovery copy has changed")
 
 
-def annotate(db, root, path, original, expected, source, preserve, check=None):
+def annotate(db, root, path, original, expected, source, preserve, check=None, audit=None):
     def prepare(tagged, size):
         # Persist the transition before replacing the image. Recovery only uses
         # it when the actual bytes match, including after a process interruption.
@@ -203,6 +219,8 @@ def annotate(db, root, path, original, expected, source, preserve, check=None):
                    (str(path), expected, tagged, size, source))
         if preserve:
             db.execute("INSERT OR IGNORE INTO preserved VALUES(?,?)", (str(path), tagged))
+        if audit:
+            audit(tagged)
         db.commit()
         db.execute("BEGIN IMMEDIATE")
         if check:
@@ -229,12 +247,15 @@ def annotate(db, root, path, original, expected, source, preserve, check=None):
 def remap(root, images, database):
     """Refresh only a verified library occurrence that the current map identifies."""
     changed = False
+    configured = root
     root = root.resolve(strict=True)
     db = receipts(database)
     current = {}
     try:
         for image in images:
             path = Path(image["path"])
+            if path.is_relative_to(configured):
+                path = root / path.relative_to(configured)
             source, original = browser_source(image["source"]), image["sha"]
             expected = current.get((path, original), original)
             if path.suffix.lower() not in IMAGES:
@@ -242,7 +263,13 @@ def remap(root, images, database):
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 if not same(path, root, expected):
-                    continue
+                    # The library can still hold the pre-tag hash until the next scan.
+                    chain = db.execute("""WITH RECURSIVE versions(sha) AS (
+                        SELECT ? UNION SELECT after FROM edits JOIN versions ON before=sha WHERE path=?)
+                        SELECT sha FROM versions WHERE sha<>?""", (expected, str(path), expected))
+                    expected = next((sha for (sha,) in chain if same(path, root, sha)), None)
+                    if expected is None:
+                        continue
                 final = annotate(db, root, path, original, expected, source, True)
                 current[path, original] = final
                 changed = changed or final != expected
@@ -251,12 +278,24 @@ def remap(root, images, database):
     return changed
 
 
-def publish_result(root, target, source, database):
-    source = browser_source(source)
+def publish_result(root, target, source, database, excluded=()):
+    result = publish_staged(root, target, Path(str(target) + ".part"), browser_source(source), database, excluded)
+    return {"path": result["path"], "reused": result["reused"]}
+
+
+def publish_staged(root, target, part, source, database, excluded=(), *, fresh_video=None):
+    """Publish privately staged media after the caller validates the provider page."""
     relative = target.relative_to(root)
+    staged = part.relative_to(root)
     root = root.resolve(strict=True)
     target = root / relative
-    part = Path(str(target) + ".part")
+    excluded = tuple(Path(d).resolve() for d in excluded)
+    if any(target.is_relative_to(d) for d in excluded):
+        raise ValueError("Destination belongs to another folder")
+    part = root / staged
+    if (not relative.parts or ".." in relative.parts or ".." in staged.parts
+            or target.parent.resolve() != target.parent or target == part):
+        raise ValueError("Unsafe publication path")
     if part.resolve(strict=True) != part or not part.is_relative_to(root):
         raise ValueError("Download outside the party folder")
     before = stamp(part)
@@ -266,11 +305,14 @@ def publish_result(root, target, source, database):
     db = receipts(database)
     try:
         db.execute("BEGIN IMMEDIATE")
-        match, expected = locate(db, root, original, before[2])
+        match, expected = locate(db, root, original, before[2], excluded)
         if stamp(part) != before:
             raise ValueError("Incoming file changed")
         path = match or target
         if match is None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.parent.resolve(strict=True) != path.parent:
+                raise ValueError("Unsafe target directory")
             if os.path.lexists(path):
                 path = target.with_name(target.stem + "-" + uuid.uuid4().hex + target.suffix)
             # Reserve a fresh name so a pre-existing original is never overwritten.
@@ -283,14 +325,22 @@ def publish_result(root, target, source, database):
                 raise
         if digest(path) != expected:
             raise ValueError("Original changed before publication")
-        annotate(db, root, path, original, expected, source, match is not None)
+        previous = expected
+        if source:
+            if match is None and fresh_video and path.suffix.lower() in {".mp4", ".mov", ".m4v"}:
+                fresh_video(str(path), source)
+                expected = digest(path)
+                if expected != original:
+                    db.execute("INSERT OR IGNORE INTO edits VALUES(?,?,?,?,?)",
+                               (str(path), original, expected, path.stat().st_size, source))
+            annotate(db, root, path, original, expected, source, match is not None)
         verified = stamp(path)
         db.commit()
         if match is not None:
             if stamp(part) != before or stamp(path) != verified:
                 raise ValueError("Files changed before reuse")
             part.unlink()
-        return {"path": str(path), "reused": match is not None}
+        return {"path": str(path), "reused": match is not None, "previous": previous}
     finally:
         db.close()
 
@@ -303,5 +353,5 @@ if __name__ == "__main__":
     if sys.argv[1] == "--remap":
         print("changed" if remap(Path(sys.argv[2]), json.load(sys.stdin.buffer), sys.argv[3]) else "unchanged")
     else:
-        directory, output, page, index = sys.argv[1:]
-        print(json.dumps(publish_result(Path(directory), Path(output), page, index)))
+        directory, output, page, index, *excluded = sys.argv[1:]
+        print(json.dumps(publish_result(Path(directory), Path(output), page, index, excluded)))

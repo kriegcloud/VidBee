@@ -175,3 +175,26 @@ class OriginalTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM edits").fetchone()[0], 0)
         finally:
             db.close()
+
+    def test_nested_party_is_not_an_original_even_with_a_receipt(self):
+        nested = self.root / "nested"
+        nested.mkdir()
+        existing = nested / "saved.jpg"
+        existing.write_bytes(b"same")
+        with patch.dict(os.environ, VIDBEE_EXIFTOOL="/missing/tool"):
+            self.assertEqual(self.publish(b"same"), existing)
+            self.part.write_bytes(b"same")
+            result = originals.publish_result(self.root, self.target, SOURCE, self.db, [nested])
+            self.assertFalse(result["reused"])
+            self.assertEqual(existing.read_bytes(), b"same")
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_remap_through_symlink_and_before_library_rescan(self):
+        alias = self.root.parent / "alias"
+        alias.symlink_to(self.root, target_is_directory=True)
+        existing = self.root / "saved.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:red", str(existing)], check=True)
+        sha = originals.digest(existing)
+        for path, page in ((alias / existing.name, SOURCE), (existing, "https://onlyfans.com/234/example")):
+            self.assertTrue(originals.remap(alias, [dict(path=str(path), sha=sha, source=page)], self.db))
+        self.assertIn("https://onlyfans.com/234/example", originals.read_tags(TOOL, existing)["Relation"])

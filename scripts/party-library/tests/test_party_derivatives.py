@@ -257,6 +257,30 @@ class DerivativesTest(unittest.TestCase):
         self.assertEqual(result["unavailable"], {"not_hashed": 1, "changed": 3, "no_decoder": 0})
         self.assertEqual((result["counts"]["images"], result["counts"]["fingerprinted"], result["candidates"]), (5, 1, []))
 
+    def test_reassigned_inode_needs_the_same_bytes_even_with_cached_fingerprint(self):
+        first = self.write("a.png", self.scenes[1])
+        second = self.write("b.png", self.scenes[2])
+        self.scan()
+        with sqlite3.connect(self.db) as db:
+            db.execute("UPDATE files SET ino='0'")
+        db.close()
+        result = self.find()
+        self.assertEqual(result["state"], "complete")
+        self.assertEqual(result["counts"]["reverified"], 2)
+        self.assertEqual(result["counts"]["fingerprinted"], 2)
+        second.write_bytes(bytes(second.stat().st_size))
+        # Simulate a replacement with identical size and coarse timestamps.
+        with sqlite3.connect(self.db) as db:
+            db.execute("UPDATE files SET mtime_ns=?,ctime_ns=? WHERE path=?",
+                       (second.stat().st_mtime_ns, second.stat().st_ctime_ns, b"b.png"))
+        db.close()
+        result = self.find()
+        self.assertEqual(result["state"], "partial")
+        self.assertEqual(result["counts"]["reverified"], 1)
+        self.assertEqual(result["counts"]["reused"], 1)
+        self.assertEqual(result["unavailable"]["changed"], 1)
+        self.assertTrue(first.exists())
+
     def test_file_changed_while_decoding(self):
         path = self.write("a.png", self.scenes[1])
         self.scan()

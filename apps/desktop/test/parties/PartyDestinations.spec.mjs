@@ -2278,6 +2278,8 @@ it('returns the existing party file to the browser executor and ignores general 
       path: prior,
       reused: true
     })
+    // Some launchers exist but have no working Python interpreter.
+    vi.stubEnv('VIDBEE_COLLECTION_PYTHON', process.execPath)
     writeFileSync(target, 'keep')
     writeFileSync(`${target}.part`, 'different')
     const fresh = await publishPartyOriginal(root, folder, target, page)

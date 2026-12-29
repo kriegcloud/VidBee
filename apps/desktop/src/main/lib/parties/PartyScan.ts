@@ -7,12 +7,14 @@ import * as O from "effect/Option";
 import * as R from "effect/Record";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
+import { SourceProfile } from "../../../shared/PartySources.model.js";
+import { parsePartyPost } from "../../../shared/PartySourceUrls.model.js";
 import { queueFaces } from "./PartyFaces.js";
 import { findFile } from "./PartyMedia.js";
 import { matchPartySourceTasks, partySourceInventory, recentPartySourceIndex } from "./PartySources.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { PartyFailure, Portrait } from "../../../shared/Parties.model.js";
-import type { SourceIssue, SourcePost, SourceProfile } from "../../../shared/PartySources.model.js";
+import type { SourceIssue, SourcePost } from "../../../shared/PartySources.model.js";
 import type { CheckedLocation, FoundGap, ObservationInput, Shortage } from "./PartyEvidence.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { PartyServices } from "./PartyServices.js";
@@ -100,6 +102,60 @@ export const completionState = ({ createdAt, enteredStatusAt, input, output }: R
   encodeState([createdAt, enteredStatusAt, input, output]);
 const locator = (profile: SourceProfile) => `${profile.site}\0${profile.account}`;
 const pause = Effect.sleep(1);
+const ReceiptPost = S.Struct({ ...SourceProfile.fields, listing: S.String, post: S.String, page: S.String });
+
+// A page from a receipt is acquisition evidence only for the same mapped post.
+// Do not infer ownership from a folder, a file name or a tag in the image.
+const importOriginals = Effect.fnUntraced(function* ({ files, services }: ScanInputs) {
+  const { originals, db, evidence } = services;
+  if (originals === undefined) return true;
+  const receipts = yield* Effect.result(originals);
+  if (Result.isFailure(receipts)) return false;
+  for (const batch of A.chunksOf(receipts.success, 32)) {
+    for (const receipt of batch) {
+      const parsed = parsePartyPost(receipt.source);
+      if (parsed === null) continue;
+      const posts = yield* db.rows(
+        ReceiptPost,
+        `SELECT a.site,a.handle account,a.url,m.listing,m.post,m.url page FROM mapped_post m
+        JOIN account a ON a.id=m.observed_id JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+        WHERE a.site=? AND m.post=? AND a.standing='live' AND m.listing<>'tagged'`,
+        parsed.site,
+        parsed.post
+      );
+      const matched = A.filter(posts, (row) => row.page === receipt.source || parsed.site === "x");
+      if (matched.length !== 1 || matched[0] === undefined) continue;
+      const row = matched[0];
+      const stamp = yield* files.inspect(receipt.path);
+      if (stamp === null) continue;
+      const known = yield* evidence.location(receipt.path);
+      if (known !== undefined && known.stamp !== stamp) continue;
+      if (known?.sha !== receipt.tagged) {
+        const verified = yield* Effect.result(files.verify(receipt.path, stamp, false));
+        if (Result.isFailure(verified) || verified.success !== receipt.tagged) continue;
+      }
+      if ((yield* files.inspect(receipt.path)) !== stamp) continue;
+      yield* evidence.ingest([
+        {
+          stamp,
+          digest: receipt.tagged,
+          source: {
+            profile: { site: row.site, account: row.account, url: row.url },
+            listing: row.listing,
+            post: row.post,
+            path: receipt.path,
+            taskId: `original:${row.site}:${row.post}`,
+            reason: "verified-original",
+            savedAt: 0,
+            uncertain: false,
+          },
+        },
+      ]);
+    }
+    yield* pause;
+  }
+  return true;
+});
 
 const reconcilePending = Effect.fnUntraced(function* (services: PartyServices, queue: PartyQueue) {
   const { db, evidence } = services;
@@ -539,6 +595,7 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   findings.inventory(index.issues);
   if (queue === undefined) findings.interrupted = true;
   else yield* matchCompleted(input, queue, index, findings);
+  if (followed && (yield* importOriginals(input)) === false) findings.transient = true;
   yield* refreshLocations(input, findings, seen);
   yield* resolveTasks(input, findings);
   const open = H.fromIterable(

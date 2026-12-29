@@ -442,3 +442,38 @@ live('keeps the item when a link settles ahead of the scan', () =>
     expect(yield* decided(path)).toEqual(all)
   })
 )
+
+live('links a verified original only after its exact source is mapped without queue history', () =>
+  Effect.gen(function* () {
+    const { app, at, db, root, scan, partyId } = yield* fixture()
+    const page = 'https://www.instagram.com/p/ABC123/'
+    const path = join(root, 'old.jpg')
+    const changed = join(root, 'changed.jpg')
+    writeFileSync(path, 'verified')
+    writeFileSync(changed, 'other')
+    const file = new Database(join(root, 'party-originals.sqlite'))
+    try {
+      file.exec('CREATE TABLE sources(path TEXT, source TEXT, tagged TEXT)')
+      for (const name of [path, changed]) {
+        file.prepare('INSERT INTO sources VALUES(?,?,?)').run(name, page, sha('verified'))
+      }
+    } finally {
+      file.close()
+    }
+    yield* scan()
+    expect(yield* at(path)).toBeUndefined()
+    yield* app.evidence.importInventory(
+      [profile],
+      [{ profile, post: 'ABC123', listing: 'posts', url: page, expected: 1 }]
+    )
+    yield* scan()
+    yield* scan()
+    expect(yield* at(changed)).toBeUndefined()
+    const saved = yield* at(path)
+    expect(saved?.sha).toBe(sha('verified'))
+    expect((yield* app.library.tile(partyId, saved.itemId)).id).toBe(saved.itemId)
+    expect(
+      yield* db.number("SELECT count(*) n FROM observation WHERE reason='verified-original'")
+    ).toBe(1)
+  })
+)

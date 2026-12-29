@@ -85,6 +85,7 @@ import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
 import { runInFolder } from './legacy/DispatchFolders.driver'
 import { prepareVideoPublication } from './legacy/PartyCollection.driver'
 import {
+  galleryPartyOptions,
   goneTaskFolder,
   partyDestination,
   profileDestination,
@@ -220,7 +221,10 @@ const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
   })
   const galleryDl = new GalleryDlExecutor({
     resolveBinaryPath: () => galleryDlManager.getPath(),
-    resolveExtraArgs: (settings, url) => galleryDlManager.getRuntimeArgs(settings, url),
+    resolveExtraArgs: (settings, url, destination) => [
+      ...galleryDlManager.getRuntimeArgs(settings, url),
+      ...(destination ? galleryPartyOptions(app.getPath('userData'), destination) : [])
+    ],
     resolveFfmpegLocation,
     defaultDownloadDir: resolveDesktopDownloadDir(),
     offerMembers: offerGalleryMembers

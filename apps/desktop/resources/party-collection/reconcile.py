@@ -32,19 +32,7 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def source_page(value):
-    """Whitelist stable post URLs. CDN addresses must never become additional sources."""
-    if not isinstance(value, str):
-        raise ValueError("Expected a source page")
-    if re.fullmatch(r"https://(?:www\.)?(?:"
-                    r"instagram\.com/(?:reel|tv|p)/[\w-]+/?|"
-                    r"tiktok\.com/@[\w.-]+/(?:photo|video)/[0-9]+|"
-                    r"x\.com/(?:i/web|[\w]+)/status/[0-9]+|"
-                    r"threads\.(?:net|com)/@[\w.-]+/post/[\w-]+/?|"
-                    r"facebook\.com/(?:reel/|photo/\?fbid=|watch/\?v=)[0-9]+|"
-                    r"vsco\.co/[\w.-]+/(?:media|video)/[\w-]+)", value, re.ASCII):
-        return value
-    return originals.browser_source(value)
+source_page = originals.source_page
 
 
 def historical(database, root):
@@ -237,12 +225,25 @@ def apply(database, root, observations, receipts, token):
                         db.execute("BEGIN IMMEDIATE")
                         if not originals.same(path, guard.root, expected):
                             raise ValueError("A matched file changed during repair")
+                        intent = None
+
+                        def prepare(tagged):
+                            nonlocal intent
+                            intent = db.execute("""INSERT INTO repair_audit
+                                (token,observation,path,source,before,after,outcome)
+                                VALUES(?,?,?,?,?,?,'preparing')""",
+                                (token, action["id"], str(path), action["source"], expected, tagged)).lastrowid
+
                         final = originals.annotate(db, guard.root, path, expected, expected,
-                                                   action["source"], True, guard.check)
+                                                   action["source"], True, guard.check, prepare)
                         outcome = "tagged" if final != expected else "linked"
-                        db.execute("""INSERT INTO repair_audit(token,observation,path,source,before,after,outcome)
-                                      VALUES(?,?,?,?,?,?,?)""",
-                                   (token, action["id"], str(path), action["source"], expected, final, outcome))
+                        if intent is None:
+                            db.execute("""INSERT INTO repair_audit(token,observation,path,source,before,after,outcome)
+                                          VALUES(?,?,?,?,?,?,?)""",
+                                       (token, action["id"], str(path), action["source"], expected, final, outcome))
+                        else:
+                            db.execute("UPDATE repair_audit SET outcome=?,after=? WHERE rowid=?",
+                                       (outcome, final, intent))
                         results.append({"id": action["id"], "path": name, "outcome": outcome})
                         expected = final
                 for result in results[-len(group):]:
@@ -268,15 +269,28 @@ def restore(database, root, receipts, token):
         try:
             db.execute("BEGIN IMMEDIATE")
             groups = defaultdict(list)
-            for path, before, after in db.execute(
-                    "SELECT path,before,after FROM repair_audit WHERE token=? AND outcome='tagged' ORDER BY rowid",
-                    (token,)):
-                groups[Path(path)].append((before, after))
+            restoring = {}
+            finished = set()
+            for path, before, after, outcome in db.execute(
+                    "SELECT path,before,after,outcome FROM repair_audit WHERE token=? ORDER BY rowid", (token,)):
+                path = Path(path)
+                if outcome in ("tagged", "preparing"):
+                    groups[path].append((before, after, outcome))
+                elif outcome == "restoring":
+                    restoring[path] = before
+                elif outcome == "restored":
+                    finished.add(path)
             if not groups:
                 raise ValueError("No metadata changes for this preview")
             pending = []
             for path, steps in groups.items():
+                if path in finished:
+                    continue
                 guard.check()
+                if steps[-1][2] == "preparing" and originals.same(path, guard.root, steps[-1][0]):
+                    steps.pop()
+                    if not steps:
+                        continue
                 if any(first[1] != second[0] for first, second in zip(steps, steps[1:])):
                     raise ValueError("Discontinuous repair history")
                 original, final = steps[0][0], steps[-1][1]
@@ -284,36 +298,52 @@ def restore(database, root, receipts, token):
                     raise ValueError("Invalid backup digest")
                 backup = index.parent / "party-original-backups" / original
                 if originals.same(path, guard.root, original):
+                    if path in restoring:
+                        pending.append((path, None, original, restoring[path]))
                     continue
                 if not originals.same(path, guard.root, final) or path.lstat().st_nlink != 1:
                     raise ValueError("Image changed since repair")
                 if not originals.same(backup, index.parent, original):
                     raise ValueError("Recovery bytes unavailable")
                 pending.append((path, backup, original, final))
+            restored = 0
             for path, backup, original, final in pending:
                 guard.check(force=True)
-                before = originals.stamp(path)
-                with tempfile.TemporaryDirectory(dir=path.parent, prefix=".vidbee-restore-") as folder:
-                    copy = Path(folder) / path.name
-                    shutil.copyfile(backup, copy)
-                    shutil.copystat(path, copy)
-                    if originals.digest(copy) != original or not originals.same(path, guard.root, final):
-                        raise ValueError("Recovery verification failed")
-                    guard.check(force=True)
-                    if originals.stamp(path) != before:
-                        raise ValueError("File changed during recovery")
-                    os.replace(copy, path)
+                if backup is not None:
+                    before = originals.stamp(path)
+                    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".vidbee-restore-") as folder:
+                        copy = Path(folder) / path.name
+                        shutil.copyfile(backup, copy)
+                        shutil.copystat(path, copy)
+                        if originals.digest(copy) != original or not originals.same(path, guard.root, final):
+                            raise ValueError("Recovery verification failed")
+                        db.execute("INSERT OR IGNORE INTO edits VALUES(?,?,?,?,?)",
+                                   (str(path), final, original, copy.stat().st_size, ""))
+                        db.execute("""INSERT INTO repair_audit(token,path,before,after,outcome)
+                                      VALUES(?,?,?,?,'restoring')""", (token, str(path), final, original))
+                        db.commit()
+                        db.execute("BEGIN IMMEDIATE")
+                        guard.check(force=True)
+                        if originals.stamp(path) != before:
+                            raise ValueError("File changed during recovery")
+                        os.replace(copy, path)
+                        restored += 1
                 if originals.digest(path) != original:
                     raise ValueError("Restored image changed")
                 db.execute("""INSERT INTO repair_audit(token,path,before,after,outcome)
                               VALUES(?,?,?,?,'restored')""", (token, str(path), final, original))
-                db.execute("UPDATE originals SET tagged=? WHERE path=? AND tagged=?", (original, str(path), final))
-                db.execute("UPDATE sources SET tagged=? WHERE path=? AND tagged=?", (original, str(path), final))
-                db.execute("INSERT OR IGNORE INTO edits VALUES(?,?,?,?,?)",
-                           (str(path), final, original, path.stat().st_size, ""))
+                # An interrupted multi-source repair may have recorded only the
+                # intermediate hash. Restore all associations proved by this chain.
+                for _, digest, _ in groups[path]:
+                    db.execute("UPDATE originals SET tagged=? WHERE path=? AND tagged=?", (original, str(path), digest))
+                    db.execute("UPDATE sources SET tagged=? WHERE path=? AND tagged=?", (original, str(path), digest))
+                    db.execute("""INSERT OR REPLACE INTO sources(path,source,tagged)
+                                  SELECT path,source,? FROM repair_audit WHERE token=? AND path=? AND after=?
+                                  AND outcome IN ('tagged','preparing') AND source IS NOT NULL""",
+                               (original, token, str(path), digest))
                 db.commit()
                 db.execute("BEGIN IMMEDIATE")
-            return {"restored": len(pending)}
+            return {"restored": restored}
         finally:
             db.close()
     finally:

@@ -53,6 +53,7 @@ export const makePartyServices = (options: {
   });
   return {
     db,
+    originals: options.storage.originals,
     session,
     evidence,
     edits,

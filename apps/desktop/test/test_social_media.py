@@ -124,6 +124,51 @@ class SocialMediaTest(unittest.TestCase):
         self.assertTrue(events, output.getvalue())
         return download.status, events[-1]['summary']
 
+    def test_generic_gallery_file_hook_reuses_bytes_before_finalization(self):
+        root = Path(self.temp.name)
+        prior = root / "previous.png"
+        prior.write_bytes(PNG)
+        collision = root / "1.png"
+        collision.write_bytes(b"unrelated")
+        hook = MODULE.with_name("party_publication.py")
+        Fixture.count = 1
+        with tempfile.TemporaryDirectory() as profile:
+            options = dict(root=str(root), excluded=[], database=str(Path(profile) / "receipts.sqlite"))
+            for key, value in {
+                    "vidbee-publication": options, "base-directory": str(root), "directory": [],
+                    "filename": "{tweet_id}.{extension}", "postprocessors": [
+                        dict(name="python", event="prepare", function=str(hook) + ":prepare"),
+                        dict(name="python", event="file", function=str(hook) + ":publish")],
+            }.items():
+                config.set(("extractor", "twitter"), key, value)
+            download = job.DownloadJob(Fixture.from_url("https://x.com/fixture/status/1"))
+            download.run()
+            self.assertEqual(download.status, 0)
+            self.assertEqual(download.pathfmt.path, str(prior))
+            self.assertEqual(collision.read_bytes(), b"unrelated")
+            self.assertEqual(sorted(root.iterdir()), [collision, prior])
+
+    def test_party_reuses_existing_bytes_without_overwriting_an_unrelated_name(self):
+        root = Path(self.temp.name)
+        previous = root / "elsewhere.png"
+        previous.write_bytes(PNG)
+        collision = root / "X/fixture/2_1.png"
+        collision.parent.mkdir(parents=True)
+        collision.write_bytes(b"keep")
+        with tempfile.TemporaryDirectory() as profile:
+            receipts = Path(profile) / "party-originals.sqlite"
+            config.set(("extractor", "vidbee-social"), "publication",
+                       dict(root=str(root), excluded=[], database=str(receipts)))
+            status, result = self.run_download()
+            self.assertEqual((status, result["existing"], result["downloaded"]), (0, 1, 1))
+            self.assertEqual(collision.read_bytes(), b"keep")
+            self.assertFalse((collision.parent / "1_1.png").exists())
+            with contextlib.closing(sqlite3.connect(receipts)) as db:
+                self.assertEqual(db.execute("SELECT source FROM sources WHERE path=?", (str(previous),)).fetchone(),
+                                 ("https://x.com/i/web/status/1",))
+            status, result = self.run_download()
+            self.assertEqual((status, result["existing"], Handler.requests), (0, 2, 2))
+
     def test_download_refresh_and_missing_file_recovery(self):
         status, result = self.run_download()
         self.assertEqual(status, 0)

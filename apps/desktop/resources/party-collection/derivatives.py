@@ -18,6 +18,7 @@ import argparse
 from array import array
 from collections import defaultdict
 from functools import lru_cache
+import hashlib
 import importlib.util
 from itertools import accumulate
 import json
@@ -519,7 +520,7 @@ class Search:
         self.db, self.guard, self.decoders, self.files = db, guard, decoders, files
         self.counts = dict.fromkeys((
             "images", "fingerprinted", "reused", "exact_copies", "uninformative", "pairs_compared",
-            "pairs_reused", "limited_searches"), 0)
+            "pairs_reused", "limited_searches", "reverified"), 0)
         self.missing = dict.fromkeys(("not_hashed", "changed", "no_decoder"), 0)
         self.errors = dict.fromkeys(("read", "decode"), 0)
         self.saved = time.monotonic()
@@ -554,10 +555,17 @@ class Search:
         try:
             parts = item["relative_path"].split("/")
             folder = inventory.open_folder(self.guard.fd, parts[:-1])
-            if not self.stable(os.stat(parts[-1], dir_fd=folder, follow_symlinks=False), item):
+            info = os.stat(parts[-1], dir_fd=folder, follow_symlinks=False)
+            # exFAT can assign a fresh inode number when an entry leaves the
+            # filesystem cache. Verify the exact bytes before using even a cached
+            # fingerprint. Never weaken the checks while a decoder is running.
+            recheck = str(info.st_ino) != item["ino"]
+            if recheck:
+                item = {**item, "ino": str(info.st_ino)}
+            if not self.stable(info, item):
                 return None
             row = self.db.execute("SELECT id FROM images WHERE sha256=?", (item["sha256"],)).fetchone()
-            if row:
+            if row and not recheck:
                 self.counts["reused"] += 1
                 return row["id"]
             fd = inventory.open_media(parts[-1], folder)
@@ -566,6 +574,22 @@ class Search:
                 return None
             if not self.stable(os.fstat(fd), item):
                 return None
+            if recheck:
+                checksum = hashlib.sha256()
+                while block := os.read(fd, inventory.CHUNK):
+                    checksum.update(block)
+                    self.guard.check()
+                if checksum.hexdigest() != item["sha256"]:
+                    self.missing["changed"] += 1
+                    return None
+                if not self.stable(os.fstat(fd), item) or not self.stable(
+                        os.stat(parts[-1], dir_fd=folder, follow_symlinks=False), item):
+                    return None
+                self.counts["reverified"] += 1
+                if row:
+                    self.counts["reused"] += 1
+                    return row["id"]
+                os.lseek(fd, 0, os.SEEK_SET)
             problem = picture = None
             try:
                 picture = self.decode(fd, os.path.splitext(parts[-1])[1].lower())

@@ -6,6 +6,7 @@ import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[3] / "apps/desktop/resources/party-collection/reconcile.py"
 SPEC = importlib.util.spec_from_file_location("reconcile", SCRIPT)
@@ -167,3 +168,40 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(result["review"][0]["reason"], "ambiguous")
         Path(str(manifest) + "-wal").write_bytes(b"busy")
         self.assertEqual(reconcile.historical(self.db, self.root)["state"], "busy")
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_crash_after_second_tag_and_during_restore(self):
+        subprocess.run(["magick", "-size", "10x10", "xc:red", str(self.path)], check=True)
+        rows = self.observations()
+        before = self.path.read_bytes()
+        self.scan()
+        token = self.preview(rows)["token"]
+        replace = reconcile.os.replace
+        writes = 0
+
+        def stop(source, destination):
+            nonlocal writes
+            replace(source, destination)
+            if destination == self.path:
+                writes += 1
+                if writes >= 2:
+                    raise KeyboardInterrupt
+
+        with patch.object(reconcile.os, "replace", stop):
+            with self.assertRaises(KeyboardInterrupt):
+                self.apply(rows, token)
+            tagged = reconcile.originals.digest(self.path)
+            self.assertNotEqual(tagged, rows[0]["sha"])
+            with self.assertRaises(KeyboardInterrupt):
+                reconcile.restore(self.db, self.root, self.receipts, token)
+        self.assertEqual(self.path.read_bytes(), before)
+        db = sqlite3.connect(self.receipts)
+        try:
+            self.assertEqual(db.execute("SELECT after FROM edits WHERE before=?", (tagged,)).fetchone(),
+                             (rows[0]["sha"],))
+            self.assertEqual(reconcile.restore(self.db, self.root, self.receipts, token), {"restored": 0})
+            self.assertEqual(db.execute("SELECT DISTINCT tagged FROM sources").fetchall(), [(rows[0]["sha"],)])
+            self.assertEqual(db.execute("SELECT outcome FROM repair_audit ORDER BY rowid DESC LIMIT 1").fetchone(),
+                             ("restored",))
+        finally:
+            db.close()

@@ -29,6 +29,11 @@ export interface StorageOwner {
   readonly finish: Effect.Effect<void, PartyFailure>;
   readonly initialized: () => boolean;
   readonly open: Effect.Effect<Store, PartyFailure>;
+  /** Verified source receipts can outlive a cleared download queue. */
+  readonly originals?: Effect.Effect<
+    ReadonlyArray<{ readonly path: string; readonly source: string; readonly tagged: string }>,
+    PartyFailure
+  >;
   readonly restore: (
     live?: (id: string, created: number, completed: number) => boolean,
     damage?: "preserve"

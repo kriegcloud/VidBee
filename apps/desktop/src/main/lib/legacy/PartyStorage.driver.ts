@@ -778,6 +778,29 @@ export function makePartyStorage(userData: string): StorageOwner {
     open: lifecycle.withPermit(open),
     close: release,
     edits: editReceipts(userData),
+    originals: operation((): unknown => {
+      const receipt = join(userData, 'party-originals.sqlite')
+      if (!existsSync(receipt)) {
+        return []
+      }
+      const handle = new Database(receipt, { readonly: true, fileMustExist: true, timeout: 75 })
+      try {
+        return handle
+          .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sources'")
+          .get()
+          ? handle.prepare('SELECT path,source,tagged FROM sources').all()
+          : []
+      } finally {
+        handle.close()
+      }
+    }).pipe(
+      Effect.flatMap(
+        S.decodeUnknownEffect(
+          S.Array(S.Struct({ path: S.String, source: S.String, tagged: S.String }))
+        )
+      ),
+      Effect.catch(storageFailure)
+    ),
     initialized,
     backupExists,
     backup: lifecycle.withPermit(backup),
