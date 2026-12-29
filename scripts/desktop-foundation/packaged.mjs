@@ -487,7 +487,8 @@ else if(!args.includes('--downloads-characterization') && option('--only-profile
         }
         about++
       }
-      return text.replace('Subscribe\nTools', 'Subscribe\nParties\nTools')
+      // 754b2f02f added Open video folder in the sidebar, after Parties.
+      return text.replace('Subscribe\nTools', 'Subscribe\nParties\nOpen video folder\nTools')
     }
     for (const profile of Object.values(oracle)) {
       for (const screen of profile.screens ?? []) screen.displayedText = withParties(screen.displayedText)

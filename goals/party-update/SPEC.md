@@ -36,3 +36,5 @@ Keep the global download manager and existing manual tools. Browsing stays local
 ## Decisions
 
 Use the [numbered design evidence](../../docs/plans/party-library/17-party-page-evidence.md), [existing Checks decisions](../profile-checks/SPEC.md#decisions) and [account rules](../../explorations/parties-social-footprint/decisions/2026-12-25-former-handle-review.md). The new party action is explicit. Preserve scoped checks, paused restart, unrelated manual choices and existing access restrictions.
+
+On December 29 Benjamin selected two feature pull requests. The wider masonry gallery, viewer return, search and group creation go first. Post details, people, accounts and one-button updates follow together. The change to delivery order leaves all 24 decisions in place.

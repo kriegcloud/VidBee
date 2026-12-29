@@ -27,6 +27,6 @@ The [acceptance criteria](SPEC.md) follow the [implementation sequence](../../do
 
 ## Current work
 
-Two pull requests deliver this goal. The first has steps 1 and 2: the gallery, the return from the viewer and the party search. It keeps the existing Posts, Accounts and people tools and adds no update command. Steps 3 to 14 follow in the second. No blocking product questions.
+The first pull request covers steps 1 and 2. It brings the gallery, the return from the viewer, party search and group creation together. The existing Posts, Accounts and people tools stay available. The second pull request covers steps 3 to 14, including the new update command.
 
 The [gallery measurements](history/2026-12-29-gallery.md) use the same 34 offline Moth illustrations at each size. The [workspace tests](../../apps/desktop/test/parties/PartyWorkspaceScreen.spec.mjs) read a saved comment and return to the same tile. The [layout tests](../../apps/desktop/test/parties/PartyGalleryLayout.spec.mjs) hold a picture or a control in place while other pictures change size. The [directory tests](../../apps/desktop/test/parties/PartyPartsScreen.spec.mjs) return to a search by handle and create a group without an account. Package verification belongs to step 15.
