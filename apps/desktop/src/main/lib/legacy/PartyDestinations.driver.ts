@@ -352,12 +352,17 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
     return context
   }
   const chosen = text(options.customDownloadPath) ?? text(options.downloadPath)
+  // Without saved routes, only an inherited subscription folder can change.
+  const empty = Object.keys(saved).length === 0
+  if (empty && !(chosen && resolve(chosen).split(sep).includes('Subscriptions'))) {
+    return context
+  }
   const kept = S.is(settingsPath)(options.settings)
     ? text(options.settings.downloadPath)
     : undefined
   const general = host?.general()
   const inherited = chosen && inheritedRoot(input.kind, chosen, [kept, general])
-  if (!inherited && Object.keys(saved).length === 0) {
+  if (!inherited && empty) {
     return context
   }
   const subscription = subscriptionAccount(context, host)

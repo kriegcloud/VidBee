@@ -24,6 +24,7 @@ import { Watchdog as WatchdogService } from "./process/Watchdog.service.js";
 import { QueueRandom } from "./QueueRandom.service.js";
 import { QueueTimers } from "./QueueTimers.service.js";
 import { RegistryInspection } from "./RegistryInspection.service.js";
+import { isReusedProfileFile } from "./reused-profile-file.js";
 import * as Retry from "./scheduler/RetryScheduler.layer.js";
 import { RetryScheduler } from "./scheduler/RetryScheduler.service.js";
 import * as Scheduler from "./scheduler/Scheduler.layer.js";
@@ -120,7 +121,7 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       Effect.asVoid
     );
   const outputComplete = Effect.fnUntraced(function* (kind: T.TaskKind, out: T.TaskOutput): Effect.fn.Return<boolean> {
-    if (kind === "social-media")
+    if (kind === "social-media" && !isReusedProfileFile(out))
       return (
         P.isTruthy(out.collectionSummary) &&
         out.collectionSummary !== undefined &&
