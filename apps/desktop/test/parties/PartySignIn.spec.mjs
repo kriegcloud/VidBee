@@ -238,9 +238,11 @@ it.live('an interruption leaves the window open and checks nothing later', () =>
     expect(login.exitCode).toBeNull()
     expect(login.listenerCount('exit')).toBe(0)
     // The window of the ended attempt cannot confirm a new one.
+    expect(partyTikTokSignIn.busy()).toBe(true)
     const failure = yield* Effect.flip(partyTikTokSignIn.confirm(url))
     expect(failure.code).toBe('pending')
     login.exit()
+    expect(partyTikTokSignIn.busy()).toBe(false)
     yield* Effect.sleep('50 millis')
     expect(native.children).toHaveLength(1)
   })
@@ -262,6 +264,7 @@ it.live('an interruption during the check closes only the check', () =>
 it.live('keeps the window of X and a manual TikTok window apart', () =>
   Effect.gen(function* () {
     yield* Effect.promise(() => socialSessionManager.open(x))
+    expect(partyTikTokSignIn.busy()).toBe(false)
     const other = native.children.pop()
     const { fiber, login } = yield* begin
     other.exit()

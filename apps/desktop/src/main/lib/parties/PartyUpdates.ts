@@ -73,13 +73,10 @@ export const makePartyUpdates = (port: UpdatePort) => {
   });
   // A window can outlive a manual retry, settings change or account edit.
   // Keep the historical outcome readable and hide a stale sign-in action.
-  const status = Effect.fnUntraced(function* (partyId: string) {
-    const job = yield* lookup(partyId);
-    if (job === undefined) return null;
+  const shown = Effect.fnUntraced(function* (job: UpdateJob) {
     const { result } = job;
-    if (result.noticeId === null) return result;
     const available: string[] = [];
-    for (const { accountId } of job.signIns) {
+    for (const { accountId } of result.noticeId === null ? [] : job.signIns) {
       const current = yield* eligible(job, accountId).pipe(Effect.orElseSucceed(() => undefined));
       if (current !== undefined) available.push(accountId);
     }
@@ -91,13 +88,46 @@ export const makePartyUpdates = (port: UpdatePort) => {
       ),
     };
   });
-  const returnToNotice = Effect.fnUntraced(function* (job: UpdateJob) {
-    const retryable = job.only === null ? undefined : yield* eligible(job, job.only);
-    return yield* save({
+  const status = Effect.fnUntraced(function* (partyId: string) {
+    const job = yield* lookup(partyId);
+    return job === undefined ? null : yield* shown(job);
+  });
+  // Another account can still need its own sign-in, so every reader decides again who gets the offer. Downloads
+  // that other accounts could not finish stay part of the result.
+  const returnToNotice = (job: UpdateJob) =>
+    save({
       ...job,
       only: null,
       stage: "finished",
-      result: { ...job.result, phase: "finished", reason: "signIn", noticeId: retryable !== undefined ? key() : null },
+      result: {
+        ...job.result,
+        phase: "finished",
+        reason: job.result.reason ?? "signIn",
+        noticeId: job.signIns.length > 0 ? key() : null,
+      },
+    });
+  // Forgetting a file, or clearing that choice, starts a new generation of the library.
+  const outdated = (job: UpdateJob) =>
+    read((app) => Effect.map(app.db.metadata, ({ generation }) => generation !== job.generation));
+  // Nothing planned before that may go on, but an unfinished record would block every later update. End it
+  // without its links, so that a transfer still on its way cannot match an account again.
+  const retire = Effect.fnUntraced(function* (job: UpdateJob) {
+    yield* stopChildren(job, "cancel").pipe(Effect.ignore);
+    const { generation } = yield* read((app) => app.db.metadata);
+    const now = yield* Clock.currentTimeMillis;
+    return yield* save({
+      ...job,
+      generation,
+      links: [],
+      signIns: [],
+      result: {
+        ...job.result,
+        // Before a sign-in the update had finished already.
+        phase: job.result.phase === "signingIn" ? "finished" : "cancelled",
+        reason: "changed",
+        noticeId: null,
+        finishedAt: job.result.finishedAt ?? now,
+      },
     });
   });
   const authorize = Effect.fnUntraced(function* (job: UpdateJob) {
@@ -137,7 +167,14 @@ export const makePartyUpdates = (port: UpdatePort) => {
           mapRun: runId,
           checkpoint: retry.queue.checkpointId,
           batch: null,
-          result: { ...saved.result, phase: "checking", reason: null, finishedAt: null, noticeId: null },
+          result: {
+            ...saved.result,
+            phase: "checking",
+            // Only this account goes on. What another one could not download is still open.
+            reason: saved.result.reason === "downloads" ? "downloads" : null,
+            finishedAt: null,
+            noticeId: null,
+          },
         });
       })
     );
@@ -145,6 +182,10 @@ export const makePartyUpdates = (port: UpdatePort) => {
   const failed = Effect.fnUntraced(function* (initial: UpdateJob, failure: PartyFailure) {
     const job = yield* existing(initial.result.partyId, initial.result.updateId);
     if (ended(job.result)) return;
+    if (yield* outdated(job)) {
+      yield* retire(job);
+      return;
+    }
     if (job.result.phase === "signingIn") {
       yield* returnToNotice(job);
       return;
@@ -191,7 +232,11 @@ export const makePartyUpdates = (port: UpdatePort) => {
     if (worker?.id === job.result.updateId) yield* Fiber.interrupt(worker.fiber);
     const latest = yield* existing(job.result.partyId, job.result.updateId);
     if (ended(latest.result)) return latest.result;
-    if (latest.result.phase === "signingIn") return (yield* returnToNotice(latest)).result;
+    if (yield* outdated(latest)) return (yield* retire(latest)).result;
+    if (latest.result.phase === "signingIn") {
+      const offered = yield* returnToNotice(latest);
+      return yield* shown(offered);
+    }
     yield* stopChildren(latest, action);
     const finishedAt = action === "cancel" ? yield* Clock.currentTimeMillis : null;
     const next = yield* save({
@@ -238,6 +283,8 @@ export const makePartyUpdates = (port: UpdatePort) => {
         (yield* eligible(job, input.accountId)) === undefined
       )
         return yield* fail("changed");
+      // Leave the offer in place. The window that is open has to close first.
+      if (signIn?.busy?.() === true) return yield* fail("pending");
       const signed = yield* save({
         ...job,
         only: input.accountId,
@@ -247,6 +294,7 @@ export const makePartyUpdates = (port: UpdatePort) => {
       return signed.result;
     }
     if (job.result.phase !== "paused" || job.stage === "finished") return yield* fail("changed");
+    if (yield* outdated(job)) return (yield* retire(job)).result;
     const next = yield* save({ ...job, result: { ...job.result, phase: job.stage, reason: null } });
     launch(next, true);
     return next.result;

@@ -41,6 +41,8 @@ export interface UpdatePort {
     job: UpdateJob
   ) => Work<Pick<PartyUpdate, "added" | "restored"> & { readonly settled: boolean; readonly incomplete: boolean }>;
   readonly signIn?: {
+    /** A sign-in window is still open, so a new attempt could neither open one nor trust it. */
+    readonly busy?: () => boolean;
     readonly source: () => "dedicated" | "settings" | null;
     readonly confirm: (url: string) => Work<boolean>;
   };
@@ -169,15 +171,22 @@ export const updateWork = (port: UpdatePort) => {
       const started = yield* maps.startUpdate(partyId, updateId, valid);
       if (!started.accepted) return yield* paused(job, "checks");
       queue = started.queue;
-    } else if (queue.phase === "paused" && resume && !queue.stopping) {
-      const continued = yield* maps.control({ action: "resume", runId: queue.runId });
-      if (!continued.accepted) return yield* paused(job, "checks");
-      queue = continued.queue;
     }
     let latest = job;
+    let resuming = resume;
     while (belongs(job, queue)) {
       if (queue.phase === "cancelled") return yield* fail("cancelled");
-      if (queue.phase === "paused" || queue.problem !== null) return yield* paused(latest, "checks");
+      // A paused mapper needs a moment to let go of its site. A resume that comes first waits for it.
+      if (resuming && !queue.stopping) {
+        resuming = false;
+        if (queue.phase === "paused") {
+          const continued = yield* maps.control({ action: "resume", runId: queue.runId });
+          if (!continued.accepted) return yield* paused(latest, "checks");
+          queue = continued.queue;
+          continue;
+        }
+      }
+      if (!resuming && (queue.phase === "paused" || queue.problem !== null)) return yield* paused(latest, "checks");
       if (queue.phase === "finished") {
         if (A.some(queue.errors, (e) => e.label?.accountId === undefined)) return yield* paused(latest, "checks");
         return yield* save(mappingResult(latest, queue, port.signIn?.source() === "dedicated"));
@@ -255,7 +264,8 @@ export const updateWork = (port: UpdatePort) => {
       // After a crash the same ID either owns a durable batch or was never admitted.
       const preview = yield* port.preview(job, selected.eligible);
       const checked = yield* current(job);
-      if (checked.eligible.length !== selected.eligible.length) return yield* paused(checked.job, "changed");
+      // An account can stop while the preview reads its posts. Preview the others again. The set only gets smaller.
+      if (checked.eligible.length !== selected.eligible.length) return yield* saving(checked.job, resume);
       // This action includes the original transfer when a single missing member cannot be fetched alone.
       const pending = preview.eligible + preview.repairs.downloads;
       if (pending === 0)
@@ -387,16 +397,32 @@ export const updateWork = (port: UpdatePort) => {
       queue.phase === "finished" &&
       queue.runId === job.mapRun &&
       queue.checkpointId === job.checkpoint;
+    // A pause or a restart replaced the reason that the saving stage left behind, so ask its batches again.
+    const batches = yield* Effect.forEach(job.batches, port.batch, { concurrency: 1 });
+    const unsaved = A.some(batches, (batch) => batch !== undefined && (batch.failed > 0 || batch.review > 0));
     return yield* save({
       ...completed.job,
       stage: "finished",
       only: null,
-      result: { ...completed.job.result, phase: "finished", noticeId: notice ? key() : null, finishedAt },
+      result: {
+        ...completed.job.result,
+        phase: "finished",
+        reason: unsaved ? "downloads" : completed.job.result.reason,
+        noticeId: notice ? key() : null,
+        finishedAt,
+      },
     });
   });
   const stopChildren = Effect.fnUntraced(function* (job: UpdateJob, action: "pause" | "cancel") {
     if (job.stage === "checking" && maps !== undefined) {
-      const { queue } = yield* maps.status({});
+      let { queue } = yield* maps.status({});
+      // The mapper refuses to cancel while it lets go of a site. Without this wait the paused run would stay behind
+      // and block every later update.
+      const cancels = action === "cancel" && job.only === null;
+      for (let turn = 0; turn < 50 && cancels && belongs(job, queue) && queue.stopping; turn++) {
+        yield* Effect.sleep(100);
+        queue = (yield* maps.status({})).queue;
+      }
       if (
         belongs(job, queue) &&
         queue.phase !== "cancelled" &&
