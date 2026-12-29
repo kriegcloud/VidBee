@@ -4,10 +4,10 @@ title: Parties media management
 description: Direct implementation request from Benjamin on 2026-12-16.
 status: graduated
 stage: graduated
-next: Verify profile-checks against both screenshot scenarios.
+next: Keep saved download plan validation separate from profile checks.
 ---
 
-No open questions block the [profile checks goal](../../goals/profile-checks/SPEC.md). Benjamin launched implementation on December 29. The saved download plan validation remains separate.
+The [profile checks goal](../../goals/profile-checks/SPEC.md) covers both screenshot scenarios. The saved download plan validation remains separate.
 
 ## Trail
 
@@ -24,3 +24,4 @@ No open questions block the [profile checks goal](../../goals/profile-checks/SPE
 - 2026-12-28 [Benjamin confirmed the profile checks brief](decisions/2026-12-28-checks-confirmation.md).
 - 2026-12-28 Graduated the [brief](BRIEF.md) into [profile-checks](../../goals/profile-checks/SPEC.md) with both Library and Manage accounts regressions.
 - 2026-12-29 Benjamin requested execution through completion. Follow the [plan](../../goals/profile-checks/PLAN.md).
+- 2026-12-29 [PR #128](https://github.com/kriegcloud/VidBee/pull/128) delivered directory Checks, account-specific gaps, local reports and selective retry. Both screenshot scenarios passed in the isolated Linux desktop.
