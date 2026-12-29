@@ -3931,6 +3931,21 @@
       "repeat": "Wiederholen",
       "continued": "Weiter bei {{time}}",
       "startOver": "Von vorn beginnen"
+    },
+    "clearVoice": {
+      "title": "Klare Stimme",
+      "isOn": "Klare Stimme ist an",
+      "hint": "Macht Wind, Verkehr und andere Geräusche hinter einer Stimme leiser. Auch Musik wird leiser.",
+      "strength": "Stärke",
+      "decibels": "{{value}} dB",
+      "compare": "Halten, um das Original zu hören",
+      "starting": "Wird vorbereitet …",
+      "fetching": "Einmaliger Download, 10 MB: {{percent}} %",
+      "problem": {
+        "download": "Klare Stimme konnte nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und schalten Sie die Funktion wieder ein.",
+        "start": "Klare Stimme läuft auf diesem Computer nicht. Sie hören den Originalton.",
+        "stopped": "Klare Stimme wurde beendet. Sie hören den Originalton."
+      }
     }
   }
 }

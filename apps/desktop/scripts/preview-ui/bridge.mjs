@@ -78,8 +78,8 @@ function documentBridge(read) {
       try {
         const payload = S.decodeUnknownSync(codec(rpc.payloadSchema))(message.payload)
         const value = read(tag, payload)
-        // Parties returns the domain value directly. The other groups wrap a completion.
-        const result = tag.startsWith('Parties.')
+        // Parties and the local videos return the domain value directly. The other groups wrap a completion.
+        const result = /^(Parties|LocalVideos)\./.test(tag)
           ? value
           : { exit: { _tag: 'Success', value }, cuts: [] }
         reply({ _tag: 'Exit', exit: encodeExit(Exit.succeed(result)) })
@@ -107,6 +107,7 @@ const initialSettings = () => ({
 
 export function createHost(scenario, notify, origin) {
   const { history, active, downloads, subscriptions, transcripts } = makeSamples(scenario, origin)
+  const videos = downloads.filter((file) => file.type === 'video')
   const parties = sampleParties(downloads)
   let settings = initialSettings()
   const unsupported = (channel) => {
@@ -153,6 +154,37 @@ export function createHost(scenario, notify, origin) {
         return downloads.some((file) => file.filePath === payload.input.filePath)
           ? { playablePath: payload.input.filePath }
           : { playablePath: '', reason: 'Only sample clips are available in this preview.' }
+      case 'LocalVideos.List':
+        return {
+          name: 'Downloads',
+          videos: videos.map((file) => ({
+            path: file.filePath,
+            name: file.savedFileName,
+            folder: directory,
+            size: file.fileSize,
+            mtimeMs: file.completedAt,
+            library: { downloadId: file.id, transcript: true }
+          })),
+          folders: 0,
+          linkedFolders: 0,
+          otherVideos: 0,
+          unreadable: 0,
+          truncated: false
+        }
+      case 'LocalVideos.Probe':
+        return videos
+          .filter((file) => payload.videos.some((video) => video.path === file.filePath))
+          .map((file) => ({
+            _tag: 'Known',
+            path: file.filePath,
+            durationMs: file.duration * 1000,
+            width: 256,
+            height: 144,
+            videoCodec: 'vp9',
+            audioCodec: 'opus'
+          }))
+      case 'LocalVideos.Poster':
+        return videos.find((file) => file.filePath === payload.path)?.thumbnail ?? null
       case 'Player.SyncIconMenu':
       case 'Player.Detach':
       case 'Settings.MarkWhatsNewSeen':

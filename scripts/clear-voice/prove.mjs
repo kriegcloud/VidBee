@@ -1,0 +1,388 @@
+// Plays a video with Clear voice in the real app, breaks what can break, and prints what came out of the player.
+//
+//   bun run build && node scripts/clear-voice/prove.mjs [--minutes 1] [--app <linux-unpacked>]
+//
+// The app gets a new profile in the temporary folder, runs without a screen and stays silent. It fetches the model once,
+// 10 MB. Needs ffmpeg and espeak-ng for the video. `--app` takes a packaged app in place of the last build.
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { createRequire } from "node:module"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { setTimeout as wait } from "node:timers/promises"
+import { fileURLToPath } from "node:url"
+import { parseArgs } from "node:util"
+
+const { values: options } = parseArgs({
+  options: { app: { type: "string" }, minutes: { default: "1", type: "string" } }
+})
+const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url))
+const require = createRequire(join(desktop, "package.json"))
+const { _electron } = require("playwright-core")
+
+const RATE = 48_000
+/** The numbers of a frame are for 10 ms. */
+const FRAME = RATE / 100
+/** The sound of the cleaning comes 95 ms later than the video, which is 9.5 frames. */
+const LATE = 9
+const HOLD = "Hold to hear the original"
+
+const run = mkdtempSync(join(tmpdir(), "clear-voice-"))
+const models = join(run, "models")
+const clip = join(run, "clip.mp4")
+
+/** 45 seconds: a voice, a pause, the voice again and a long pause, over steady wind-like noise. */
+const makeClip = () => {
+  const voice = join(run, "voice.wav")
+  const text = "The weather is lovely today. We walked along the river, and then we had lunch near the old bridge."
+  execFileSync("espeak-ng", ["-v", "en-us", "-s", "150", "-w", voice, text])
+  execFileSync("ffmpeg", [
+    ...["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=45", "-i", voice],
+    ...["-f", "lavfi", "-i", "anoisesrc=color=pink:sample_rate=48000:duration=45:amplitude=0.06:seed=1"],
+    "-filter_complex",
+    "[1]aresample=48000,volume=0.7,apad=whole_dur=12,asplit[a][b];[b]apad=whole_dur=33[c];[a][c]concat=n=2:v=0:a=1[v];" +
+      "[v][2]amix=inputs=2:normalize=0,aformat=channel_layouts=stereo[s]",
+    ...["-map", "0", "-map", "[s]", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"],
+    ...["-c:a", "aac", "-b:a", "192k", clip]
+  ])
+}
+
+/** Runs in the page before the app. It listens to the sound of the video and to the sound for the speakers. */
+const listen = (frame) => {
+  const code = `registerProcessor("probe", class extends AudioWorkletProcessor {
+    constructor() { super(); this.kept = 0; this.reset(); this.frames = []
+      this.port.onmessage = ({ data }) => { this.raw = [new Float32Array(data), new Float32Array(data)]; this.at = 0 } }
+    reset() { this.count = 0; this.in = 0; this.out = 0; this.zeros = 0 }
+    process([a, b]) {
+      const length = 128
+      for (let i = 0; i < length; i++) {
+        const x = a[0] ? (a[0][i] + (a[1] ?? a[0])[i]) / 2 : 0
+        const y = b[0] ? (b[0][i] + (b[1] ?? b[0])[i]) / 2 : 0
+        if (this.raw) {
+          this.raw[0][this.at] = x; this.raw[1][this.at++] = y
+          if (this.at === this.raw[0].length) { this.port.postMessage({ raw: this.raw }); this.raw = null }
+        }
+        this.in += x * x; this.out += y * y
+        this.kept = y === 0 ? this.kept + 1 : 0
+        this.zeros = Math.max(this.zeros, this.kept)
+        if (++this.count === ${frame}) { this.frames.push(this.in / ${frame}, this.out / ${frame}, this.zeros); this.reset() }
+      }
+      if (this.frames.length >= 15) { this.port.postMessage({ frames: this.frames }); this.frames = [] }
+      return true
+    }
+  })`
+  const probe = { contexts: 0, frames: [], node: null, raw: null }
+  window.clearVoiceProbe = probe
+  const { connect, disconnect } = AudioNode.prototype
+  const speakers = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "destination").get
+  const taps = new WeakMap()
+  const sources = []
+  const listenTo = () => {
+    for (const source of sources) if (probe.node) connect.call(source, probe.node, 0, 0)
+  }
+  Object.defineProperty(BaseAudioContext.prototype, "destination", {
+    get() {
+      const known = taps.get(this)
+      if (known) return known
+      const tap = new GainNode(this)
+      taps.set(this, tap)
+      probe.contexts += 1
+      connect.call(tap, speakers.call(this))
+      this.audioWorklet.addModule(`data:text/javascript,${encodeURIComponent(code)}`).then(() => {
+        probe.node = new AudioWorkletNode(this, "probe", { numberOfInputs: 2 })
+        probe.node.port.onmessage = ({ data }) => {
+          if (data.raw) probe.raw = data.raw
+          else probe.frames.push(...data.frames)
+        }
+        connect.call(tap, probe.node, 0, 1)
+        connect.call(probe.node, speakers.call(this))
+        listenTo()
+      })
+      return tap
+    }
+  })
+  const take = AudioContext.prototype.createMediaElementSource
+  AudioContext.prototype.createMediaElementSource = function (media) {
+    const source = take.call(this, media)
+    source.disconnect = () => {
+      disconnect.call(source)
+      if (probe.node) connect.call(source, probe.node, 0, 0)
+    }
+    sources.push(source)
+    listenTo()
+    return source
+  }
+}
+
+const decibels = (power) => 10 * Math.log10(Math.max(power, 1e-12))
+const mean = (numbers) => numbers.reduce((sum, number) => sum + number, 0) / numbers.length
+
+/** Frames of the video and what was heard of them, for a sound that comes `late` frames later. */
+const pairs = (flat, late) => {
+  const frames = []
+  for (let at = 0; at + 2 < flat.length; at += 3) frames.push({ in: flat[at], out: flat[at + 1], zeros: flat[at + 2] })
+  return frames.map(({ out, zeros }, index) => ({
+    /** The quietest moment of the video just before. A jump makes a hole in the video itself. */
+    floor: Math.min(...frames.slice(Math.max(0, index - 30), index + 1).map((frame) => frame.in)),
+    heard: out,
+    sound: late === 0 ? frames[index].in : index <= late ? 0 : (frames[index - late].in + frames[index - late - 1].in) / 2,
+    zeros
+  }))
+}
+
+const SOUND = 1e-6
+/** The noise of the clip is about -39 dB and its voice is far above that. */
+const VOICE = 1e-3
+
+const measure = (frames) => {
+  const whole = frames.filter(({ floor }) => floor > SOUND)
+  // Half a second without a voice before and after, so its end does not count as noise.
+  const isNoise = whole.map(({ sound }, index) =>
+    whole.slice(Math.max(0, index - 50), index + 50).every((frame) => frame.sound < VOICE) && sound > SOUND
+  )
+  const noise = whole.filter((_, index) => isNoise[index])
+  const voice = whole.filter(({ sound }) => sound > VOICE * 3)
+  const change = (part) => decibels(mean(part.map(({ heard }) => heard)) / mean(part.map(({ sound }) => sound)))
+  return {
+    seconds: whole.length / 100,
+    longestGapMs: Math.max(...whole.map(({ zeros }) => zeros)) / (RATE / 1000),
+    noiseDb: change(noise),
+    originalInNoise: noise.filter(({ heard, sound }) => heard > sound / 4).length / noise.length,
+    voiceDb: change(voice)
+  }
+}
+
+/** The shift in milliseconds with which the output is most like the video. */
+const delayOf = ([sound, heard]) => {
+  let best = { at: 0, likeness: 0 }
+  for (let shift = 0; shift < RATE * 0.15; shift += 1) {
+    let likeness = 0
+    for (let at = RATE; at < RATE * 2; at += 2) likeness += sound[at] * heard[at + shift]
+    if (likeness > best.likeness) best = { at: shift, likeness }
+  }
+  return best.at / (RATE / 1000)
+}
+
+const failures = []
+const check = (what, passed, value = "") => {
+  console.log(`${passed ? "ok    " : "FAILED"} ${what}${value === "" ? "" : `: ${value}`}`)
+  if (!passed) failures.push(what)
+}
+
+const prove = async (app, page) => {
+  const probe = (expression, value) => page.evaluate(expression, value)
+  const isPlaying = async () => {
+    const at = () => probe(() => document.querySelector("video").currentTime)
+    const before = await at()
+    await wait(250)
+    return (await at()) !== before && !(await probe(() => document.querySelector("video").paused))
+  }
+  const processes = () =>
+    app.evaluate(({ app: electron }) => electron.getAppMetrics().filter(({ name }) => name === "VidBeep Clear voice"))
+  const status = page.locator('[data-slot="popover-content"] [role="status"]')
+  const flip = () => page.getByRole("switch").click()
+  const isReady = () => page.getByRole("button", { name: HOLD }).isEnabled()
+  /** Wait for something that takes a moment, and tell how long it took. */
+  const until = async (test, limit = 5000) => {
+    const start = Date.now()
+    while (!(await test())) {
+      if (Date.now() - start > limit) return null
+      await wait(20)
+    }
+    return Date.now() - start
+  }
+  const frames = () => probe(() => window.clearVoiceProbe.frames.splice(0))
+
+  await wait(2000)
+  check("the video plays", await isPlaying())
+  check("nothing runs before the first use", (await processes()).length === 0 && !existsSync(models))
+  check("no sound of its own before the first use", (await probe(() => window.clearVoiceProbe.contexts)) === 0)
+
+  await page.mouse.move(300, 200)
+  await page.locator('button[title="Clear voice"]').click()
+  const download = "Clear voice could not be downloaded."
+  await app.evaluate(() => {
+    globalThis.realFetch = globalThis.fetch
+    globalThis.fetch = () => Promise.reject(new TypeError("fetch failed"))
+  })
+  await flip()
+  check("without a network it says so", (await until(async () => (await status.innerText()).includes(download))) !== null)
+  await app.evaluate(() => {
+    globalThis.fetch = async () => new Response(new Uint8Array(10_596_848))
+  })
+  await flip()
+  await wait(100)
+  check("a wrong file is refused", (await until(async () => (await status.innerText()).includes(download))) !== null)
+  check("the video plays on without it", await isPlaying())
+  // The real file, but slow enough to see it come and to change one's mind.
+  await app.evaluate(() => {
+    globalThis.fetch = async (...request) => {
+      const response = await globalThis.realFetch(...request)
+      const slow = new TransformStream({
+        async transform(chunk, controller) {
+          await new Promise((done) => setTimeout(done, (chunk.length / 5_000_000) * 1000))
+          controller.enqueue(chunk)
+        }
+      })
+      return new Response(response.body.pipeThrough(slow), response)
+    }
+  })
+  await flip()
+  await wait(100)
+  await flip()
+  await wait(300)
+  check("a cancel leaves no message", (await status.innerText()) === "" && (await processes()).length === 0)
+
+  const texts = new Set()
+  await flip()
+  const first = await until(async () => {
+    texts.add(await status.innerText())
+    return isReady()
+  }, 60_000)
+  check("the next try works", first !== null, `ready after ${first} ms`)
+  check("the download shows how far it is", [...texts].some((text) => /\d+%/.test(text)), [...texts].join(" | "))
+  if (first === null) return
+  const files = readdirSync(models, { recursive: true }).filter((name) => name.endsWith(".onnx"))
+  check("the model is in its folder", files.length === 1, files.join(", "))
+
+  await wait(500)
+  await probe(() => {
+    document.querySelector("video").currentTime = 0
+    window.clearVoiceProbe.node.port.postMessage(48_000 * 3)
+  })
+  await until(() => probe(() => window.clearVoiceProbe.raw !== null))
+  const raw = await probe(() => window.clearVoiceProbe.raw.map((part) => Array.from(part)))
+  const delay = delayOf(raw)
+  check("the sound comes less than 100 ms later", delay > 0 && delay < 100, `${delay.toFixed(1)} ms`)
+
+  await frames()
+  const usage = []
+  const end = Date.now() + Number(options.minutes) * 60_000
+  let step = 0
+  const all = []
+  while (Date.now() < end) {
+    // A jump, double speed, a jump at double speed, and a long stretch that runs over the end of the video.
+    await probe((turn) => {
+      const video = document.querySelector("video")
+      if (turn % 4 !== 1) video.currentTime = [3, 0, 26, 38][turn % 4]
+      video.playbackRate = turn % 4 === 1 || turn % 4 === 2 ? 2 : 1
+    }, step++)
+    await wait(Math.min(9000, Math.max(0, end - Date.now())))
+    const [metric] = await processes()
+    if (metric) usage.push(metric)
+    all.push(...(await frames()))
+  }
+  await probe(() => {
+    document.querySelector("video").playbackRate = 1
+  })
+  const played = measure(pairs(all, LATE))
+  check("it plays on to the end", (await isPlaying()) && (await isReady()), `${played.seconds.toFixed(0)} s measured`)
+  check("no gap", played.longestGapMs < 1, `longest ${played.longestGapMs.toFixed(2)} ms`)
+  check("the noise is lowered", played.noiseDb < -10, `${played.noiseDb.toFixed(1)} dB`)
+  check("the voice stays", Math.abs(played.voiceDb) < 3, `${played.voiceDb.toFixed(1)} dB`)
+  check("cleaned sound comes in time", played.originalInNoise < 0.01, `original in ${(played.originalInNoise * 100).toFixed(2)}% of the noise`)
+  const cpu = mean(usage.map((metric) => metric.cpu.percentCPUUsage))
+  const memory = Math.max(...usage.map((metric) => metric.memory.workingSetSize)) / 1024
+  console.log(`       the process used ${cpu.toFixed(1)}% of the processors that Electron counts and ${memory.toFixed(0)} MB`)
+
+  // The long pause has only noise, so the original is easy to tell from the cleaned sound.
+  await probe(() => {
+    document.querySelector("video").currentTime = 30
+  })
+  await wait(4000)
+  await frames()
+  const [{ pid }] = await processes()
+  await wait(1000)
+  const before = (await probe(() => window.clearVoiceProbe.frames.length)) / 3
+  process.kill(pid, "SIGKILL")
+  await wait(2500)
+  const heard = pairs(await frames(), 0)
+  const back = heard.findIndex(
+    (_, index) => index >= before && heard.slice(index, index + 50).every((frame) => frame.heard > frame.floor / 4)
+  )
+  check("a killed process brings the original back within a second", back >= 0 && back - before < 100, `${((back - before) * 10).toFixed(0)} ms`)
+  check("without a gap", Math.max(...heard.map(({ zeros }) => zeros)) < RATE / 1000)
+  check("and the video plays on", await isPlaying())
+  check("and the panel says so", (await status.innerText()).includes("Clear voice stopped."))
+
+  await flip()
+  check("it starts again", (await until(isReady)) !== null)
+  await wait(1000)
+  await flip()
+  check("switched off, the process ends", (await until(async () => (await processes()).length === 0, 3000)) !== null)
+  await wait(500)
+  await frames()
+  await wait(1000)
+  const direct = pairs(await frames(), 0)
+  const difference = Math.max(...direct.map(({ heard: out, sound }) => Math.abs(decibels(out) - decibels(sound))))
+  check("and the video goes straight to the speakers", difference < 0.01, `${difference.toFixed(3)} dB apart`)
+}
+
+makeClip()
+const home = join(run, "home")
+for (const folder of ["home/.config", "home/.cache", "home/.local/share", "userdata", "tmp"])
+  mkdirSync(join(run, folder), { recursive: true })
+const app = await _electron.launch({
+  args: [
+    ...["--no-sandbox", "--ozone-platform=headless", "--disable-gpu", "--mute-audio", `--user-data-dir=${join(run, "userdata")}`],
+    ...(options.app ? [] : [desktop]),
+    clip
+  ],
+  bypassCSP: true,
+  // The last build finds its own programs there. A packaged app must do without.
+  cwd: options.app ? run : desktop,
+  env: {
+    HOME: home,
+    LANG: "en_US.UTF-8",
+    PATH: "/usr/bin:/bin",
+    PULSE_SERVER: process.env.PULSE_SERVER ?? `unix:${process.env.XDG_RUNTIME_DIR}/pulse/native`,
+    TMPDIR: join(run, "tmp"),
+    VIDBEE_ALLOW_MULTIPLE_INSTANCES: "1",
+    VIDBEE_AUTOMATION_DESCRIPTOR: join(run, "automation.json"),
+    // Without it, an app that is not packaged takes port 9229 for its debugger, and a second one does not start.
+    VIDBEE_E2E: "1",
+    VIDBEE_LOCALIZATION_MODELS_DIR: models,
+    VIDBEE_MCP_CONFIG: join(run, "mcp.json"),
+    XDG_CACHE_HOME: join(home, ".cache"),
+    XDG_CONFIG_HOME: join(home, ".config"),
+    XDG_DATA_HOME: join(home, ".local/share"),
+    XDG_RUNTIME_DIR: join(home, ".cache")
+  },
+  executablePath: options.app ? resolve(options.app, "vidbee") : require("electron"),
+  timeout: 30_000
+})
+const main = app.process()
+// The app tells there what went wrong.
+for (const stream of [main.stdout, main.stderr])
+  stream.on("data", (chunk) => {
+    for (const line of String(chunk).split("\n")) if (/clear voice/i.test(line)) console.log(`       app: ${line.slice(0, 600)}`)
+  })
+try {
+  // The main window opens too, sometimes as the first one.
+  const find = () => app.windows().find((window) => window.url().includes("#/videos"))
+  for (let tries = 0; !find() && tries < 150; tries++) await wait(100)
+  const page = find()
+  page.setDefaultTimeout(5000)
+  page.on("console", (message) => {
+    if (message.type() === "error") console.log(`       page: ${message.text().slice(0, 300)}`)
+  })
+  await page.locator("video").waitFor({ state: "attached" })
+  await app.context().addInitScript(listen, FRAME)
+  // Without a screen the window is as small as it may be, and the button hides then.
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows()) window.setSize(1000, 640)
+  })
+  await page.reload()
+  await page.locator("video").waitFor({ state: "attached" })
+  await prove(app, page)
+} catch (error) {
+  for (const window of app.windows()) console.log(`${window.url()}\n${(await window.locator("body").innerText()).slice(0, 500)}`)
+  throw error
+} finally {
+  // An app that does not close must not keep this script open.
+  await Promise.race([app.close(), wait(5000)])
+  main.kill("SIGKILL")
+  rmSync(run, { force: true, recursive: true })
+}
+console.log(failures.length === 0 ? "\nEverything holds." : `\n${failures.length} failed: ${failures.join(", ")}`)
+process.exitCode = failures.length === 0 ? 0 : 1

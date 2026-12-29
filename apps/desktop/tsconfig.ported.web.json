@@ -259,6 +259,8 @@
     "src/renderer/src/runtime/LocalVideosClient.entry.ts",
     "src/renderer/src/lib/VideoGallery.model.ts",
     "src/renderer/src/lib/VideoPosition.model.ts",
+    "src/shared/ClearVoice.model.ts",
+    "src/renderer/src/lib/ClearVoiceMix.model.ts",
     "src/shared/DownloadGroups.model.ts",
     "src/shared/PartySourceUrls.model.ts",
     "src/shared/DownloadFileDeletion.model.ts",

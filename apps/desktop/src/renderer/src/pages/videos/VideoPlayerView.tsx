@@ -13,6 +13,7 @@ import * as O from 'effect/Option'
 import * as S from 'effect/Schema'
 import {
   AppWindow,
+  AudioLines,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -40,6 +41,7 @@ import {
   useState
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ClearVoiceStrength, defaultClearVoiceStrength } from '../../../../shared/ClearVoice.model'
 import { TranscriptVideoJsPlayer } from '../../components/transcript/TranscriptVideoJsPlayer'
 import { Button } from '../../components/ui/button'
 import {
@@ -49,6 +51,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../components/ui/dropdown-menu'
+import { useClearVoice } from '../../hooks/use-clear-voice'
 import { useFullscreen } from '../../hooks/use-fullscreen'
 import type { VideoActions } from '../../hooks/use-video-actions'
 import type { VideoLibrary } from '../../hooks/use-video-library'
@@ -59,9 +62,14 @@ import { cn } from '../../lib/utils'
 import type { GalleryVideo } from '../../lib/VideoGallery.model'
 import { videoPosition, withVideoPosition } from '../../lib/VideoPosition.model'
 import { announceVideoPlaying } from '../../lib/video-playing'
+import { ClearVoiceControl } from './ClearVoiceControl'
 
 /** How the last video was played. The next one, and the next window, start the same way. */
 const PlayerSettings = S.Struct({
+  // Settings from before Clear voice have no answer.
+  clearVoice: ClearVoiceStrength.pipe(
+    S.withDecodingDefaultKey(Effect.succeed(defaultClearVoiceStrength))
+  ),
   muted: S.Boolean,
   rate: S.Finite,
   // Settings from before the repeat button have no answer.
@@ -74,6 +82,7 @@ const SETTINGS_KEY = 'vidbee.videos.player'
 /** Where the long videos were left. */
 const POSITIONS_KEY = 'vidbee.videos.positions'
 const DEFAULT_SETTINGS: PlayerSettings = {
+  clearVoice: defaultClearVoiceStrength,
   muted: false,
   rate: DEFAULT_PLAYBACK_RATE,
   repeat: true,
@@ -131,6 +140,10 @@ const STAGE_BUTTON = 'bg-white/20 text-white hover:bg-white/30 focus-visible:rin
 /** Less important buttons are in the menu when the window has no room for them in the bar. */
 const ROOMY = 'max-[520px]:hidden'
 const IN_MENU = 'min-[520px]:hidden'
+
+/** A button that switches something says so with white, because green is for a selection. */
+const SWITCHED_ON = 'bg-white/20 text-white hover:bg-white/20'
+const SWITCHED_OFF = 'text-white/60 hover:bg-white/10 hover:text-white/60'
 
 /** The bar runs the other way in a language that is read from the right, and the arrows have to follow. */
 const FLIPPED = 'rtl:[&_svg]:-scale-x-100'
@@ -305,6 +318,8 @@ interface PlayerBridgeProps {
   /** A long video goes on where it was left, at this second. */
   readonly onContinue: (seconds: number) => void
   readonly onControlsVisible: (visible: boolean) => void
+  /** The element that plays, or null when it goes away. */
+  readonly onMedia: (media: HTMLVideoElement | null) => void
   /** The file was opened, but Chromium found no picture in it. */
   readonly onNoPicture: () => void
   readonly path: string
@@ -321,6 +336,7 @@ const PlayerBridge = ({
   locked,
   onContinue,
   onControlsVisible,
+  onMedia,
   onNoPicture,
   path,
   repeat,
@@ -351,6 +367,14 @@ const PlayerBridge = ({
       media.loop = repeat
     }
   }, [media, repeat])
+
+  useEffect(() => {
+    if (!(media instanceof HTMLVideoElement)) {
+      return
+    }
+    onMedia(media)
+    return () => onMedia(null)
+  }, [media, onMedia])
 
   // The player starts before it knows the file. One that VidBeep cannot open never plays, so it says nothing. One
   // without a picture waits until it is known to be a sound file, because a notice replaces a broken video.
@@ -480,11 +504,13 @@ const PlayerNote = ({ children, closesItself = false, onClose }: PlayerNoteProps
 }
 
 interface VideoStageProps {
+  readonly children?: ReactNode
   readonly locked: boolean
   /** The file is not in its folder any more. */
   readonly missing: boolean
   readonly onControlsVisible: (visible: boolean) => void
   readonly onFailure: () => void
+  readonly onMedia: (media: HTMLVideoElement | null) => void
   readonly onOpenDefault: () => void
   readonly onRate: (rate: number) => void
   readonly onShowInFolder: () => void
@@ -495,12 +521,14 @@ interface VideoStageProps {
   readonly video: GalleryVideo | null
 }
 
-/** One video, or the reason why it cannot be shown. It is made anew for every path. */
+/** One video, or the reason why it cannot be shown. It is made anew for every path. `children` are more notes. */
 const VideoStage = ({
+  children,
   locked,
   missing,
   onControlsVisible,
   onFailure,
+  onMedia,
   onOpenDefault,
   onRate,
   onShowInFolder,
@@ -625,6 +653,7 @@ const VideoStage = ({
             locked={locked}
             onContinue={setContinued}
             onControlsVisible={onControlsVisible}
+            onMedia={onMedia}
             onNoPicture={handleNoPicture}
             path={path}
             repeat={settings.repeat}
@@ -673,6 +702,7 @@ const VideoStage = ({
             {openDefault}
           </PlayerNote>
         ) : null}
+        {children}
       </div>
     </>
   )
@@ -737,6 +767,8 @@ export const VideoPlayerView = ({
   const [surface, setSurface] = useState<HTMLElement | null>(null)
   const [menuLayer, setMenuLayer] = useState<HTMLDivElement | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [clearVoiceOpen, setClearVoiceOpen] = useState(false)
+  const [media, setMedia] = useState<HTMLVideoElement | null>(null)
   const [controlsVisible, setControlsVisible] = useState(true)
   const fullscreen = useFullscreen() !== null
   const [settings, setSettings] = useState(readSettings)
@@ -751,6 +783,8 @@ export const VideoPlayerView = ({
       writeStored(SETTINGS_KEY, JSON.stringify({ ...readSettings(), ...part }))
     }
   }, [])
+  const clearVoice = useClearVoice(media, settings.clearVoice)
+  const clearVoiceLabel = t(clearVoice.on ? 'videos.clearVoice.isOn' : 'videos.clearVoice.title')
   const handleRate = useCallback((rate: number) => change({ rate }), [change])
   const handleVolume = useCallback(
     ({ muted, volume }: Pick<PlayerSettings, 'muted' | 'volume'>) => change({ muted, volume }),
@@ -762,6 +796,9 @@ export const VideoPlayerView = ({
   }, [surface])
 
   const video = library.videos.find((item) => item.path === path) ?? null
+  const facts = video?.facts?._tag === 'Known' ? video.facts : null
+  /** Nothing can be cleaned in a video that is known to have no sound here. */
+  const hasSound = facts === null || (facts.audioCodec !== null && !isSilent(facts.audioCodec))
   const name = fileName(path)
   const index = order.indexOf(path)
   const position =
@@ -947,10 +984,11 @@ export const VideoPlayerView = ({
     >
       <VideoStage
         key={path}
-        locked={menuOpen}
+        locked={menuOpen || clearVoiceOpen}
         missing={missing}
         onControlsVisible={setControlsVisible}
         onFailure={() => library.refresh(path)}
+        onMedia={setMedia}
         onOpenDefault={() => playElsewhere(actions.openDefault)}
         onRate={handleRate}
         onShowInFolder={() => void leaveFor(actions.showInFolder)}
@@ -959,7 +997,13 @@ export const VideoPlayerView = ({
         settings={settings}
         surface={surface}
         video={video}
-      />
+      >
+        {clearVoice.problem && !clearVoiceOpen ? (
+          <PlayerNote onClose={clearVoice.dismiss}>
+            <span>{t(`videos.clearVoice.problem.${clearVoice.problem}`)}</span>
+          </PlayerNote>
+        ) : null}
+      </VideoStage>
       <div
         className={cn(
           // Nothing of the bar may ever cover the window buttons beside it.
@@ -1011,12 +1055,26 @@ export const VideoPlayerView = ({
         </span>
         {/* The row of a window moves the window, so a long name leaves a part of it free. */}
         <span className="min-w-4 flex-1 min-[400px]:min-w-16" />
+        {hasSound ? (
+          <ClearVoiceControl
+            clearVoice={clearVoice}
+            container={menuLayer}
+            onOpenChange={setClearVoiceOpen}
+            onStrength={(strength) => change({ clearVoice: strength })}
+            open={clearVoiceOpen}
+            strength={settings.clearVoice}
+            trigger={
+              <BarButton
+                className={cn(ROOMY, clearVoice.on ? SWITCHED_ON : SWITCHED_OFF)}
+                icon={AudioLines}
+                label={clearVoiceLabel}
+              />
+            }
+          />
+        ) : null}
         <BarButton
           aria-pressed={settings.repeat}
-          className={cn(
-            ROOMY,
-            'not-aria-pressed:text-white/60 not-aria-pressed:hover:bg-white/10 not-aria-pressed:hover:text-white/60 aria-pressed:bg-white/20 aria-pressed:text-white aria-pressed:hover:bg-white/20'
-          )}
+          className={cn(ROOMY, settings.repeat ? SWITCHED_ON : SWITCHED_OFF)}
           icon={Repeat}
           label={t('videos.player.repeat')}
           onClick={toggleRepeat}
@@ -1067,6 +1125,12 @@ export const VideoPlayerView = ({
               sideOffset={4}
             >
               <DropdownMenuPrimitive.Group className={IN_MENU}>
+                {hasSound ? (
+                  <DropdownMenuItem onSelect={() => setClearVoiceOpen(true)}>
+                    <AudioLines />
+                    {clearVoiceLabel}
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuCheckboxItem checked={settings.repeat} onCheckedChange={toggleRepeat}>
                   {t('videos.player.repeat')}
                 </DropdownMenuCheckboxItem>

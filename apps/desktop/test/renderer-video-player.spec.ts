@@ -1038,7 +1038,7 @@ describe("the bar of the player", () => {
     const hidden = () =>
       [...bar.querySelectorAll('[class~="max-[520px]:hidden"]')].map((part) => part.textContent?.trim());
     const menu = await openMenu(host);
-    expect(entriesOf(menu).narrow).toEqual(["Repeat", "Transcribe", "Add to VidBeep"]);
+    expect(entriesOf(menu).narrow).toEqual(["Clear voice", "Repeat", "Transcribe", "Add to VidBeep"]);
     expect(hidden()).toEqual(entriesOf(menu).narrow);
     const repeat = menu.querySelector('[role="menuitemcheckbox"]');
     expect(repeat?.getAttribute("aria-checked")).toBe("true");
@@ -1049,7 +1049,7 @@ describe("the bar of the player", () => {
     const library = libraryOf([clip("a"), clip("b", { library: { downloadId: "d1", transcript: true } }), clip("c")]);
     await update({ library });
     const later = await openMenu(host);
-    expect(entriesOf(later).narrow).toEqual(["Repeat", "Open transcript", "In VidBeep"]);
+    expect(entriesOf(later).narrow).toEqual(["Clear voice", "Repeat", "Open transcript", "In VidBeep"]);
     expect(hidden()).toEqual(entriesOf(later).narrow);
     // It only tells the state, like the mark in the bar.
     await pick(later, "In VidBeep");
@@ -1116,6 +1116,173 @@ describe("the bar of the player", () => {
   });
 });
 
+describe("Clear voice", () => {
+  const HOLD = "Hold to hear the original";
+  /** The sound of a browser and the application at the other end, which happy-dom does not have. */
+  const installSound = () => {
+    const asked: MessagePort[] = [];
+    const contexts: unknown[] = [];
+    const orders: unknown[] = [];
+    const taken: unknown[] = [];
+    const param = { cancelScheduledValues: nothing, linearRampToValueAtTime: nothing, setValueAtTime: nothing };
+    class SoundNode {
+      readonly gain = param;
+      readonly port = { onmessage: nothing, postMessage: (order: unknown) => orders.push(order) };
+      readonly connect = (next: unknown) => next;
+      readonly disconnect = nothing;
+    }
+    class SoundContext {
+      constructor() {
+        contexts.push(this);
+      }
+      readonly audioWorklet = { addModule: async () => undefined };
+      readonly createGain = () => new SoundNode();
+      readonly createMediaElementSource = (media: unknown) => {
+        taken.push(media);
+        return new SoundNode();
+      };
+      readonly currentTime = 0;
+      readonly destination = new SoundNode();
+      readonly resume = async () => undefined;
+      readonly suspend = async () => undefined;
+    }
+    vi.stubGlobal("AudioContext", SoundContext);
+    vi.stubGlobal("AudioWorkletNode", SoundNode);
+    vi.spyOn(window, "postMessage").mockImplementation((_message: unknown, _target: unknown, ports?: unknown) => {
+      if (Array.isArray(ports)) asked.push(ports[0]);
+    });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const answer = (status: unknown, ports: Transferable[] = []) => asked.at(-1)?.postMessage(status, ports);
+    return { answer, asked, contexts, orders, taken };
+  };
+  const panelOf = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-slot="popover-content"]');
+  const switchOf = (host: HTMLElement) => {
+    const found = panelOf(host)?.querySelector<HTMLElement>('[role="switch"]');
+    if (!found) throw new Error("the panel is not open");
+    return found;
+  };
+  const text = (host: HTMLElement) => panelOf(host)?.querySelector('[role="status"]')?.textContent;
+  /** A message takes a turn to arrive, and React shows it at the end of an act. */
+  const eventually = (check: () => void) =>
+    vi.waitFor(async () => {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+      check();
+    });
+  const isOn = (host: HTMLElement) => switchOf(host).getAttribute("aria-checked") === "true";
+
+  // It stays on for the next video of a window, and here that would be the next test.
+  afterEach(async () => {
+    if (!document.querySelector('[title="Clear voice is on"]')) return;
+    if (!panelOf(document.body)) await click(document, "Clear voice is on");
+    await act(async () => switchOf(document.body).click());
+  });
+
+  it("touches nothing until somebody switches it on", async () => {
+    const { asked, contexts } = installSound();
+    const { host, update } = await mount();
+    await click(host, "Clear voice");
+    expect(isOn(host)).toBe(false);
+    expect(buttonOf(host, HOLD).disabled).toBe(true);
+    await update({ path: pathOf("c") });
+    expect(videoOf(host).paused).toBe(false);
+    expect([asked, contexts]).toEqual([[], []]);
+  });
+
+  it("shows the one download, cleans every video after it, and stops when it is switched off", async () => {
+    const { answer, asked, orders, taken } = installSound();
+    const { host, update } = await mount();
+    await click(host, "Clear voice");
+    await act(async () => switchOf(host).click());
+    expect(asked.length).toBe(1);
+    expect(text(host)).toBe("Getting ready…");
+    answer({ _tag: "Fetching", received: 4_500_000, total: 10_000_000 });
+    await eventually(() => expect(text(host)).toBe("Downloading once, 10 MB: 45%"));
+    expect(taken).toEqual([]);
+
+    answer({ _tag: "Connected" }, [new MessageChannel().port2]);
+    await eventually(() => expect(buttonOf(host, HOLD).disabled).toBe(false));
+    expect(text(host)).toBe("");
+    expect(taken).toEqual([videoOf(host)]);
+    await act(async () => videoOf(host).dispatchEvent(new Event("seeking")));
+    expect(orders.at(-1)).toEqual({ _tag: "Jump" });
+
+    await update({ path: pathOf("c") });
+    expect(taken.length).toBe(2);
+    expect(taken.at(-1)).toBe(videoOf(host));
+    expect(asked.length).toBe(1);
+
+    await act(async () => switchOf(host).click());
+    await eventually(() => expect(orders.at(-1)).toEqual({ _tag: "End" }));
+    expect(buttonOf(host, HOLD).disabled).toBe(true);
+  });
+
+  it("plays the original while the button is held, and keeps the strength for the next window", async () => {
+    const { answer, orders } = installSound();
+    const { host } = await mount();
+    const video = videoOf(host);
+    await click(host, "Clear voice");
+    await act(async () => switchOf(host).click());
+    answer({ _tag: "Connected" }, [new MessageChannel().port2]);
+    await eventually(() => expect(buttonOf(host, HOLD).disabled).toBe(false));
+    const slider = panelOf(host)?.querySelector<HTMLElement>('[role="slider"], input[type="range"]');
+    await act(async () => slider?.focus());
+    const before = video.currentTime;
+    await press("ArrowLeft");
+    expect(orders.at(-1)).toEqual({ _tag: "Strength", decibels: 29 });
+    expect(JSON.parse(localStorage.getItem(STORED) ?? "").clearVoice).toBe(29);
+
+    // The keys of the panel do not reach the player, which pauses with Space and goes back with an arrow.
+    const hold = buttonOf(host, HOLD);
+    await act(async () => hold.focus());
+    await press(" ");
+    expect(orders.at(-1)).toEqual({ _tag: "Compare", held: true });
+    await act(async () => hold.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: " " })));
+    expect(orders.at(-1)).toEqual({ _tag: "Compare", held: false });
+    expect([video.paused, video.currentTime]).toEqual([false, before]);
+
+    hold.setPointerCapture = nothing;
+    await act(async () => hold.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+    expect(orders.at(-1)).toEqual({ _tag: "Compare", held: true });
+    // The panel can go away under the pointer.
+    await press("Escape");
+    expect(panelOf(host)).toBeNull();
+    expect(orders.at(-1)).toEqual({ _tag: "Compare", held: false });
+    await focusReturns(host);
+  });
+
+  it("says why it ended while the video plays on, and starts again on request", async () => {
+    const { answer, asked } = installSound();
+    const { host } = await mount();
+    await click(host, "Clear voice");
+    await act(async () => switchOf(host).click());
+    answer({ _tag: "Failed", problem: "download" });
+    const problem = "Clear voice could not be downloaded. Check your connection and switch it on again.";
+    await eventually(() => expect(text(host)).toBe(problem));
+    expect(isOn(host)).toBe(false);
+    expect(videoOf(host).paused).toBe(false);
+    // Without the panel, a note over the picture tells it.
+    expect(noteOf(host)).toBeNull();
+    await press("Escape");
+    expect(noteOf(host)?.textContent).toContain(problem);
+    await click(noteOf(host) ?? host, "Dismiss");
+    expect(noteOf(host)).toBeNull();
+
+    await click(host, "Clear voice");
+    await act(async () => switchOf(host).click());
+    expect(asked.length).toBe(2);
+  });
+
+  it.each([null, "ac3"])("is not offered for a video without a sound that plays (%s)", async (codec) => {
+    const { host, update } = await mount();
+    expect(buttonOf(host, "Clear voice")).toBeDefined();
+    await update({ library: libraryOf([clip("a"), clip("b", { facts: known("b", codec) }), clip("c")]) });
+    expect(() => buttonOf(host, "Clear voice")).toThrow();
+    expect(entriesOf(await openMenu(host)).narrow).not.toContain("Clear voice");
+  });
+});
+
 describe("a video that comes to its end", () => {
   it("starts again until the button turns that off, also for the next video and in the next window", async () => {
     const { host, update } = await mount();
@@ -1140,7 +1307,7 @@ describe("a video that comes to its end", () => {
   it("remembers the last choice, whatever another window plays after it", async () => {
     const { host, update } = await mount();
     // The other window turned repeating off after this one was opened.
-    const elsewhere = { muted: false, rate: 1, repeat: false, volume: 1 };
+    const elsewhere = { clearVoice: 12, muted: false, rate: 1, repeat: false, volume: 1 };
     localStorage.setItem(STORED, JSON.stringify(elsewhere));
     await update({ path: pathOf("c") });
     await loadMetadata(videoOf(host), 640);

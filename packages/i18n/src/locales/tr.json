@@ -3931,6 +3931,21 @@
       "repeat": "Tekrarla",
       "continued": "{{time}} konumundan devam ediyor",
       "startOver": "Baştan başlat"
+    },
+    "clearVoice": {
+      "title": "Net ses",
+      "isOn": "Net ses açık",
+      "hint": "Konuşmanın arkasındaki rüzgâr, trafik ve diğer gürültüleri azaltır. Müzik de kısılır.",
+      "strength": "Güç",
+      "decibels": "{{value}} dB",
+      "compare": "Özgün sesi duymak için basılı tutun",
+      "starting": "Hazırlanıyor…",
+      "fetching": "Yalnızca bir kez indirilir, 10 MB: %{{percent}}",
+      "problem": {
+        "download": "Net ses indirilemedi. Bağlantınızı denetleyip yeniden açın.",
+        "start": "Net ses bu bilgisayarda çalışmıyor. Özgün sesi duyuyorsunuz.",
+        "stopped": "Net ses durdu. Özgün sesi duyuyorsunuz."
+      }
     }
   }
 }

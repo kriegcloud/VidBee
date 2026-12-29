@@ -3931,6 +3931,21 @@
       "repeat": "循环播放",
       "continued": "从 {{time}} 继续播放",
       "startOver": "从头播放"
+    },
+    "clearVoice": {
+      "title": "清晰人声",
+      "isOn": "清晰人声已开启",
+      "hint": "降低人声背后的风声、车流声和其他噪音。音乐也会变小。",
+      "strength": "强度",
+      "decibels": "{{value}} dB",
+      "compare": "按住可听原声",
+      "starting": "正在准备…",
+      "fetching": "仅需下载一次，10 MB：{{percent}}%",
+      "problem": {
+        "download": "无法下载清晰人声。请检查网络连接，然后重新开启。",
+        "start": "清晰人声无法在这台电脑上运行。你听到的是原声。",
+        "stopped": "清晰人声已停止。你听到的是原声。"
+      }
     }
   }
 }

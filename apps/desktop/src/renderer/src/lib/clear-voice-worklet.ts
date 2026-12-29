@@ -1,0 +1,65 @@
+import type { ClearVoiceOutput } from '../../../shared/ClearVoice.model'
+import { makeClearVoiceMix } from './ClearVoiceMix.model'
+import type { ClearVoiceOrder } from './clear-voice-sound'
+
+// The types of a sound thread are not in the library of TypeScript.
+declare class AudioWorkletProcessor {
+  readonly port: MessagePort
+}
+declare const registerProcessor: (
+  name: string,
+  processor: new (options: { processorOptions: { strength: number } }) => AudioWorkletProcessor
+) => void
+
+/** The part of Clear voice in the sound thread of the window. It must never wait for anything. */
+class ClearVoiceProcessor extends AudioWorkletProcessor {
+  private readonly mix
+  private sound: MessagePort | null = null
+  private ended = false
+
+  constructor({ processorOptions: { strength } }: { processorOptions: { strength: number } }) {
+    super()
+    this.mix = makeClearVoiceMix(strength)
+    this.port.onmessage = ({ data }: MessageEvent<ClearVoiceOrder>) => this.obey(data)
+  }
+
+  private obey(order: ClearVoiceOrder): void {
+    switch (order._tag) {
+      case 'Compare':
+        this.mix.compare(order.held)
+        break
+      case 'End':
+        this.sound?.close()
+        this.ended = true
+        break
+      case 'Jump':
+        this.mix.jump()
+        break
+      case 'Sound':
+        this.sound = order.port
+        this.sound.onmessage = ({ data }: MessageEvent<ClearVoiceOutput>) => this.mix.take(data)
+        break
+      default:
+        this.mix.strengthen(order.decibels)
+        break
+    }
+  }
+
+  process([input]: Float32Array[][], [output]: Float32Array[][]): boolean {
+    const [left, right] = output ?? []
+    if (this.ended || !(left && right)) {
+      return !this.ended
+    }
+    const piece = this.mix.process(input?.[0], input?.[1], left, right)
+    if (piece) {
+      // Electron loses a message that hands its memory over on the way to another process.
+      this.sound?.postMessage(piece)
+      if (this.mix.lost()) {
+        this.port.postMessage('lost')
+      }
+    }
+    return true
+  }
+}
+
+registerProcessor('clear-voice', ClearVoiceProcessor)

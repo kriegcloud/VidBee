@@ -75,8 +75,8 @@ not show, such as FLV, VOB, M2TS or a camera’s MTS. Names that end in `.ts`, o
 
 The bar at the top and the controls fade while a video plays and come back when the
 pointer moves. In full screen the bar goes away completely. The player is dark in the
-light theme too. In a very narrow window the buttons for repeating, transcribing and
-adding to VidBeep are in the “…” menu.
+light theme too. In a very narrow window the buttons for clear voice, repeating,
+transcribing and adding to VidBeep are in the “…” menu.
 
 A video starts again at its end. The repeat button turns that off, and VidBeep
 remembers it, as it does with the volume and the speed.
@@ -103,6 +103,26 @@ cannot be played, the picture plays and a note offers the default player too.
 
 The player plays what Chromium can decode. HEVC needs support from the graphics
 card, and AVI, WMV and MPEG files usually need another player.
+
+### Clear voice
+
+“Clear voice” lowers wind, traffic and other noise behind a voice while the video
+plays. The file stays as it is. It is off until you switch it on, and then it stays on
+for the next videos of the same window. A new window starts without it.
+
+- **Strength** says how much quieter the noise gets. 30 dB is the most and the first
+  choice. VidBeep remembers it.
+- **Hold to hear the original** plays the video as it was recorded for as long as you
+  hold it, with the pointer or with Space or Enter.
+
+Everything that is not a voice gets quieter, music and laughter too. When next to
+nothing is left of the sound, for example because a voice is too far away to be told
+from the noise, the original is mixed in again, 12 dB quieter. A person who was filmed
+from the other end of a hall is easier to understand without Clear voice.
+
+The first use fetches a model of 10 MB. After that it needs no network. The sound of
+your videos never leaves the computer. If the model cannot be fetched or the cleaning
+stops, the original plays on and a note says why.
 
 ## For agents
 

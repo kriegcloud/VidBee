@@ -5,6 +5,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { createIpcProxy } from 'electron-ipc-decorator/client'
 import type { IpcServices } from '../main/ipc'
 import type {} from '../renderer/src/transport/DesktopRpcBridge'
+import { clearVoiceChannel } from '../shared/ClearVoice.model'
 import { DesktopLogChannel } from '../shared/logging/DesktopLog.model'
 import { makePreloadBridge } from './DesktopRpcBridge.driver'
 import { createPreloadLogger } from './logging/PreloadLogger.entry'
@@ -18,6 +19,13 @@ export const preloadLogging = createPreloadLogger((entry) =>
 const ipcServices = createIpcProxy<IpcServices>(ipcRenderer)
 
 setupRenderer({ channelPrefix: 'vidbee-auth' })
+
+// A port cannot go through the context bridge. The page sends its own as a message to itself.
+window.addEventListener('message', ({ data, ports, source }) => {
+  if (source === window && data === clearVoiceChannel) {
+    ipcRenderer.postMessage(clearVoiceChannel, null, [...ports])
+  }
+})
 
 // Custom APIs for renderer
 const api = {

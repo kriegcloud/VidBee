@@ -674,3 +674,12 @@ Asked for by the owner: open videos and folders of this computer with VidBeep. D
 | The app has one window for the user | There is a second kind: a video window, which plays one video or shows a folder as a gallery. It loads the same renderer entry with its request in the hash, keeps its own size, and closing it closes only the video. On Linux and Windows an app that was started for a video alone ends with its last video window, also when VidBeep closes to the tray. If a download or a transcription is running or waits for its turn, it goes on in the tray instead. Once its main window was opened, the rules of that window count again. Notices of the main window still go to the main window alone. |
 | A media file given to the app at start is imported and transcribed | A video plays in a video window and changes nothing in the library. Adding it to the library and transcribing it are separate actions of that window. An audio file is imported as before. |
 | MCP tool-list golden | Three tools are added: `list_folder_videos`, `preview_trash_videos` and `trash_videos`. `import_media` has `transcribe`, where `false` adds the files to the library without a transcription. The default is as before. |
+
+## Amendments (2026-12-29, clear voice in the player)
+
+Asked for by the owner. Decision: `explorations/audio-eraser/decisions/2026-12-29-build-clear-voice-now.md`.
+
+| Plan | Changed to |
+| --- | --- |
+| The renderer reaches the main process through `ipcRenderer.invoke` and the desktop RPC mounts | One more channel, `vidbeep:clear-voice`, carries a `MessagePort` from a window to the main process. A hundred pieces of sound per second go both ways between the sound thread of the window and a utility process of its own, without a stop in the main process. The schemas are in `apps/desktop/src/shared/ClearVoice.model.ts`. The frozen legacy IPC surface is unchanged. |
+| The Sherpa service recognizes speech, speakers and languages | It also cleans speech: `denoiser`, with the model `dpdfnet2_48khz_hr.onnx`. The model manager fetches it at the first use of Clear voice and never before. |
