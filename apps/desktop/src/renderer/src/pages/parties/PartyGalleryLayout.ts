@@ -153,6 +153,57 @@ export function packGallery(list: HTMLUListElement) {
   }
 }
 
+// Another width moves every picture to another row, in both layouts. Follow the focused one
+// if it was on screen, but never pull back a picture that someone scrolled away from.
+export function followFocus(list: HTMLUListElement) {
+  let onScreen = false
+  let width = list.clientWidth
+  let frame = 0
+  // The browser reports this after the resize, so it still has the answer of the frame before.
+  const sight = new IntersectionObserver((entries) => {
+    onScreen = entries.at(-1)?.isIntersecting ?? false
+  })
+  const watch = () => {
+    sight.disconnect()
+    onScreen = false
+    const tile = document.activeElement
+    if (tile?.matches('.party-tile') && list.contains(tile)) {
+      sight.observe(tile)
+    }
+  }
+  const observer = new ResizeObserver(() => {
+    if (list.clientWidth === width) {
+      return
+    }
+    width = list.clientWidth
+    const tile = document.activeElement
+    // While someone drags the window edge, a scroll can still be waiting for the last width.
+    if (!((onScreen || frame) && tile?.matches('.party-tile') && list.contains(tile))) {
+      return
+    }
+    cancelAnimationFrame(frame)
+    // Masonry packs the new heights in the next frame. Scroll once they are in place.
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (document.activeElement === tile) {
+          tile.scrollIntoView({ block: 'nearest' })
+          onScreen = true
+        }
+      })
+    })
+  })
+  observer.observe(list)
+  list.addEventListener('focusin', watch)
+  watch()
+  return () => {
+    list.removeEventListener('focusin', watch)
+    observer.disconnect()
+    sight.disconnect()
+    cancelAnimationFrame(frame)
+  }
+}
+
 // Derive geometry only on a navigation key. The shared video gallery already
 // knows how to find a neighbour across columns of unequal height.
 export function moveInGallery(event: KeyboardEvent<HTMLUListElement>) {
