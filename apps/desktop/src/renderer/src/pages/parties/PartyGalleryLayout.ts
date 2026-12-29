@@ -51,10 +51,13 @@ export function restoreGallery(element: Element, point: GalleryPoint, focus: boo
   if (!tile) {
     return false
   }
+  if (focus) {
+    // Moving focus off the compact gallery heading collapses it. Measure after that change.
+    tile.focus({ preventScroll: true })
+  }
   const top = tile.getBoundingClientRect().top - pane.getBoundingClientRect().top
   pane.scrollTop += top - point.offset
   if (focus) {
-    tile.focus({ preventScroll: true })
     const box = tile.getBoundingClientRect()
     const bounds = pane.getBoundingClientRect()
     if (box.bottom <= bounds.top || box.top >= bounds.bottom) {

@@ -272,6 +272,28 @@ it('returns to the same picture after others arrive before it, and to its neighb
   expect(restoreGallery(list, point, true)).toBe(false)
 })
 
+it('returns to the saved height when the temporary gallery heading loses focus', () => {
+  const { list, pane, tile } = gallery(tall)
+  stop = packGallery(list)
+  pane.scrollTop = 1500
+  const picture = tile('t8')
+  const point = rememberGallery(picture, picture)
+  const heading = document.createElement('h2')
+  heading.tabIndex = -1
+  list.before(heading)
+  // The compact gallery heading only takes up space while it has focus.
+  const box = picture.getBoundingClientRect
+  picture.getBoundingClientRect = () => {
+    const { x, y, width, height } = box()
+    return new DOMRect(x, y + (document.activeElement === heading ? 22 : 0), width, height)
+  }
+  heading.focus()
+  expect(topIn(picture) - paneTop).toBe(point.offset + 22)
+  expect(restoreGallery(heading, point, true)).toBe(true)
+  expect(document.activeElement).toBe(picture)
+  expect(topIn(picture) - paneTop).toBe(point.offset)
+})
+
 it('moves between columns of unequal height to the picture beside it', () => {
   document.body.innerHTML = '<ul></ul>'
   const list = document.querySelector('ul')
