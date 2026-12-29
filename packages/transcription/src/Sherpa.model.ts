@@ -5,6 +5,7 @@ export const NativeAsrResult = S.StructWithRest(AsrRecognizerResult, [S.Record(S
 export const NativeTurn = S.Struct({ start: S.Finite, end: S.Finite, speaker: S.Finite });
 export type NativeTurn = typeof NativeTurn.Type;
 export const NativeVadFront = S.Struct({ start: S.optional(S.Finite), samples: S.optional(FloatSamples) });
+export const NativeDenoised = S.Struct({ samples: S.optional(FloatSamples) });
 export const NativeVadConfig = S.Struct({ sileroVad: S.optional(S.Struct({ windowSize: S.optional(S.Finite) })) });
 export const NativeTurnsHandle = S.Struct({
   size: S.optional(S.Finite),

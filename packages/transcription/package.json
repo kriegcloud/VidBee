@@ -93,6 +93,7 @@
     "./Sherpa.model": "./src/Sherpa.model.ts",
     "./Sherpa.service": "./src/Sherpa.service.ts",
     "./Sherpa.driver": "./src/Sherpa.driver.ts",
+    "./SpeechDenoise.model": "./src/SpeechDenoise.model.ts",
     "./Models.layer": "./src/Models.layer.ts",
     "./Audio.model": "./src/Audio.model.ts",
     "./WaveReader.service": "./src/WaveReader.service.ts",
