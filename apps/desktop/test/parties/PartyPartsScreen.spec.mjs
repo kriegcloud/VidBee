@@ -655,11 +655,13 @@ const directoryPage = (matches, cursor, limit) => {
   }
 }
 
-for (const [change, expectedIndex, cursors] of [
-  ['insert', 48, [undefined, '48']],
-  ['rename', 48, [undefined, '48']],
-  ['remove', -1, [undefined]],
-  ['replacement', -1, [undefined, '48']]
+for (const [change, expectedIndex] of [
+  ['insert', 48],
+  ['rename', 48],
+  ['rename-and-removal', 48],
+  ['earlier-removal', 46],
+  ['remove', -1],
+  ['replacement', -1]
 ]) {
   const query = `Edge ${change}`
   it.live(`restores a directory page boundary after a concurrent ${change}`, () =>
@@ -679,8 +681,15 @@ for (const [change, expectedIndex, cursors] of [
       expect(all('.party-entry')).toHaveLength(48)
       rowOf(party.id).click()
       await wait(() => expect(text('.party-heading')).toContain(party.name))
-      if (change === 'rename') {
+      if (change === 'rename-and-removal') {
+        // This row leaves as the next one moves up, so the total falls while the party moves down.
+        matches.pop()
+      }
+      if (change === 'rename' || change === 'rename-and-removal') {
         matches.unshift({ ...matches.pop(), name: `${query} 099` })
+      }
+      if (change === 'earlier-removal') {
+        matches.shift()
       }
       if (change === 'remove' || change === 'replacement') {
         matches.splice(47, 1)
@@ -695,7 +704,10 @@ for (const [change, expectedIndex, cursors] of [
         expect(document.activeElement).toBe(expectedIndex < 0 ? field() : rowOf(party.id))
       )
       expect(all('.party-entry').indexOf(rowOf(party.id))).toBe(expectedIndex)
-      expect(requests.mock.calls.map(([request]) => request.cursor)).toEqual(cursors)
+      // A party on the first page needs no second read, and a missing one gets no third.
+      expect(requests.mock.calls.map(([request]) => request.cursor)).toEqual(
+        change === 'earlier-removal' ? [undefined] : [undefined, '48']
+      )
     })
   )
 }

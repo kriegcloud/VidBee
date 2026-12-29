@@ -359,12 +359,10 @@ function shouldReadNextDirectoryPage(target: DirectoryPoint, page: LoadedPages<S
     // The first search for a newly created party can have several pages of similar names.
     return page.rows.length < page.total
   }
+  // The total cannot tell whether a row moved: one row can leave while another is renamed. So look
+  // one page past the old depth, or as far as the list grew, then stop if the row is not there.
   const growth = page.total - target.depth.total
-  // A rename can move the last row across a page boundary without changing the count.
-  // Look one page ahead in that case, then stop if the row has left the results.
-  return growth === 0
-    ? page.rows.length <= target.depth.loaded
-    : page.rows.length < target.depth.loaded + Math.max(0, growth)
+  return page.rows.length < target.depth.loaded + Math.max(1, growth)
 }
 
 function rememberDirectory(entry: string, point: DirectoryPoint) {
