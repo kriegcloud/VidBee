@@ -46,6 +46,7 @@ import { useGalleryView } from '../../hooks/use-gallery-view'
 import { useTilePlayback, videoPathAt } from '../../hooks/use-tile-playback'
 import type { VideoActions } from '../../hooks/use-video-actions'
 import type { VideoLibrary } from '../../hooks/use-video-library'
+import { cn } from '../../lib/utils'
 import {
   filterVideos,
   GalleryMove,
@@ -58,6 +59,7 @@ import {
   tileAfterMove,
   tileWidthRange
 } from '../../lib/VideoGallery.model'
+import { OpenFolderButton } from './OpenFolderButton'
 import { VideoMenuItems, VideoTile } from './VideoTile'
 import './video-gallery.css'
 
@@ -155,6 +157,8 @@ const GalleryToolbar = ({
   source
 }: GalleryToolbarProps) => {
   const { t } = useTranslation()
+  // macOS draws its own window buttons at the left edge.
+  const isMac = window.electron.process.platform === 'darwin'
   const total = library.videos.length
   const videos = t('videos.count', { count: total })
   const all =
@@ -164,13 +168,38 @@ const GalleryToolbar = ({
           videos
         })
       : videos
+  const isFiltered = shown !== total
+  const isReading = library.measured < total
+  // One statement at a time. Together they are too long for the row in many languages.
+  let count = all
+  if (isFiltered) {
+    count = t('videos.countShown', { shown, total })
+  } else if (isReading) {
+    count = t('videos.reading', { done: library.measured, total })
+  }
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-1.5 text-sm">
-      <div className="flex min-w-0 flex-1 basis-56 items-baseline gap-2">
+    // It begins in the strip that moves the window. Clicks beside its parts still reach the window buttons.
+    // The first group asks for the same room whatever it says, so a number that changes never moves the tools to
+    // another row. In a window without that room they always have their own row.
+    <div
+      className={cn(
+        'pointer-events-none flex shrink-0 flex-wrap items-center gap-x-4 px-3 text-sm *:pointer-events-auto',
+        isMac ? '-mt-10' : '-mt-11 min-[900px]:pe-[132px]'
+      )}
+    >
+      <div
+        className={cn(
+          'flex min-w-0 grow items-center gap-2',
+          isMac
+            ? 'h-10 basis-[440px] pl-20 rtl:basis-full'
+            : 'h-11 basis-[360px] max-[900px]:me-[120px] max-[900px]:basis-full'
+        )}
+      >
+        <OpenFolderButton />
         {library.name ? (
           <h1
-            className="min-w-0 truncate font-semibold"
+            className="no-drag w-[calc-size(max-content,min(size,120px))] min-w-0 max-w-max grow truncate font-semibold"
             dir="auto"
             title={source._tag === 'Folder' ? source.path : undefined}
           >
@@ -178,20 +207,23 @@ const GalleryToolbar = ({
           </h1>
         ) : null}
         {total > 0 ? (
-          <span className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">
-            {shown === total ? all : t('videos.countShown', { shown, total })}
-            {library.measured < total
-              ? ` · ${t('videos.reading', { done: library.measured, total })}`
-              : null}
+          // It gives way before the name does.
+          <span
+            className="no-drag min-w-0 shrink-[9999] truncate text-muted-foreground tabular-nums"
+            title={count}
+          >
+            {count}
           </span>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div
+        className={cn('no-drag flex flex-wrap items-center gap-2', isMac ? 'min-h-10' : 'min-h-11')}
+      >
         <label className="flex h-8 items-center gap-1.5 rounded-md border bg-background px-2 text-muted-foreground focus-within:border-ring">
           <Search aria-hidden="true" className="size-4 shrink-0" />
           <input
             aria-label={t('videos.filter')}
-            className="w-32 min-w-0 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+            className="w-32 min-w-0 bg-transparent text-foreground outline-none placeholder:text-muted-foreground placeholder:opacity-100"
             onChange={(event) => onQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Escape') {
@@ -237,14 +269,14 @@ const GalleryToolbar = ({
         {source._tag === 'Folder' ? (
           <Button
             aria-pressed={source.recursive}
-            className="aria-pressed:border-transparent aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+            className="hover:bg-hover hover:text-foreground aria-pressed:border-transparent aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:hover:bg-accent aria-pressed:hover:text-accent-foreground"
             onClick={() => onRecursive(!source.recursive)}
             size="sm"
             title={t('videos.subfoldersHint')}
             variant="outline"
           >
             <FolderTree aria-hidden="true" />
-            {t('videos.subfolders')}
+            <span className="max-[840px]:sr-only">{t('videos.subfolders')}</span>
           </Button>
         ) : null}
         <label
@@ -255,7 +287,7 @@ const GalleryToolbar = ({
           {/* The primary colour is too dark for a dark track, so Chromium would paint a white one. */}
           <input
             aria-label={t('videos.tileSize')}
-            className="w-24 accent-ring"
+            className="h-8 w-24 accent-ring"
             max={tileWidthRange.max}
             min={tileWidthRange.min}
             onChange={(event) => onSettings({ ...settings, tileWidth: event.target.valueAsNumber })}
@@ -289,14 +321,24 @@ const SelectionBar = ({ actions, onClear, onTrash, selection }: SelectionBarProp
   return (
     <div aria-label={label} className="video-selection-bar" role="toolbar">
       <span className="me-2 whitespace-nowrap font-semibold tabular-nums">{label}</span>
-      <Button onClick={() => actions.transcribe(selection)} size="sm" variant="ghost">
+      <Button
+        onClick={() => actions.transcribe(selection)}
+        size="sm"
+        title={t('transcript.transcribe')}
+        variant="ghost"
+      >
         <FileText aria-hidden="true" />
-        {t('transcript.transcribe')}
+        <span className="max-[720px]:sr-only">{t('transcript.transcribe')}</span>
       </Button>
       {selection.length === 1 ? (
-        <Button onClick={() => actions.showInFolder(selection[0])} size="sm" variant="ghost">
+        <Button
+          onClick={() => actions.showInFolder(selection[0])}
+          size="sm"
+          title={t('videos.actions.showInFolder')}
+          variant="ghost"
+        >
           <FolderOpen aria-hidden="true" />
-          {t('videos.actions.showInFolder')}
+          <span className="max-[720px]:sr-only">{t('videos.actions.showInFolder')}</span>
         </Button>
       ) : null}
       <Button

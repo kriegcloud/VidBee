@@ -17,6 +17,7 @@ import type {
   LocalVideoSource,
   LocalVideosTrashed,
 } from "../src/shared/LocalVideos.model.js";
+import type { VideoWindowOpen } from "../src/shared/VideoWindow.model.js";
 
 // The first import sends the whole gallery through the Vite transform.
 const COLD_TRANSFORM_TIMEOUT_MS = 60_000;
@@ -35,6 +36,7 @@ const posters = vi.hoisted(() => ({
   answer: async (path: string): Promise<string | null> => `vidbee://poster${path}`,
   asked: [] as string[],
 }));
+const files = vi.hoisted(() => ({ selectDirectory: vi.fn(async (): Promise<string | null> => null) }));
 /** The files that the main process finds in the folder, newest first. Only the tests of a whole window use them. */
 let disk: ReadonlyArray<LocalVideo> = [];
 const listOf = (videos: ReadonlyArray<LocalVideo>): LocalVideoList => ({
@@ -57,6 +59,7 @@ const measure = ({ path }: LocalVideoRevision): LocalVideoFacts => ({
 });
 const makeClient = () => ({
   list: vi.fn(async (_source: LocalVideoSource) => listOf(disk)),
+  open: vi.fn(async (_window: VideoWindowOpen) => undefined),
   poster: (path: string) => {
     posters.asked.push(path);
     return posters.answer(path);
@@ -79,7 +82,7 @@ const makeClient = () => ({
 });
 const client = makeClient();
 vi.mock("../src/renderer/src/runtime/LocalVideosClient.entry.js", () => ({ localVideosClient: client }));
-vi.mock("../src/renderer/src/lib/ipc.js", () => ({ ipcServices: { fs: {} } }));
+vi.mock("../src/renderer/src/lib/ipc.js", () => ({ ipcServices: { fs: files } }));
 vi.mock("../src/renderer/src/lib/logger.js", () => ({ logger: { error: nothing, info: nothing, warn: nothing } }));
 
 let Gallery: (props: VideoGalleryProps) => ReturnType<typeof createElement> | null;
@@ -99,6 +102,9 @@ const one = <E extends Element = HTMLElement>(selector: string): E => {
 const scroller = () => one(".video-gallery-scroll");
 const grid = () => one(".video-grid");
 const numberOf = (value: string) => Number.parseFloat(value);
+
+/** The computer that the window runs on. */
+const system = { platform: "linux" };
 
 /** happy-dom has no layout. These are the sizes and places that the gallery reads from the browser. */
 const installBrowser = (): void => {
@@ -126,6 +132,7 @@ const installBrowser = (): void => {
       ? new DOMRect(0, PADDING_PX - view.scrollTop, view.width, numberOf(this.style.height))
       : new DOMRect(0, 0, view.width, view.height);
   };
+  Object.assign(window, { electron: { process: system } });
   document.elementFromPoint = (x, y) =>
     tiles().find((tile) => {
       const { height, left, top, width } = boxOf(tile);
@@ -466,6 +473,7 @@ beforeEach(() => {
   released = [];
   frames = [];
   posters.asked.length = 0;
+  system.platform = "linux";
   localStorage.clear();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
@@ -498,6 +506,16 @@ describe("the tiles", () => {
     expect(broken.textContent).toBe("This file can't be read as a video");
     expect(boxOf(broken).width / boxOf(broken).height).toBeCloseTo(16 / 9, 1);
     expect(posters.asked).not.toContain(pathOf("broken"));
+  });
+
+  it("have black bars only beside a video that is wider or taller than a tile can be", async () => {
+    const shapes = { phone: [1080, 2400], square: [1000, 1000], strip: [3440, 1440], upright: [1080, 1920] } as const;
+    await mount([
+      ...Object.entries(shapes).map(([name, [width, height]]) => clip(name, { facts: known(width, height, 1000) })),
+      clip("wide"),
+      clip("broken", { facts: { _tag: "Unreadable", path: pathOf("broken") } }),
+    ]);
+    expect(tiles().filter((tile) => tile.hasAttribute("data-framed"))).toEqual([tileOf("phone"), tileOf("strip")]);
   });
 
   it("say when the person may not read the file", async () => {
@@ -570,7 +588,7 @@ describe("the tiles", () => {
     const videos = named("abcd").map((video) => (video.name === "c.mp4" ? { ...video, facts: null } : video));
     const { update } = await mount(videos);
     expect(names()).toEqual(["a", "b"]);
-    expect(document.body.textContent).toContain("Reading videos: 3 of 4…");
+    expect(one("h1 + span").textContent).toBe("Reading videos: 3 of 4…");
     await update({ library: libraryOf(named("abcd")) });
     expect(names()).toEqual(["a", "b", "c", "d"]);
     expect(document.body.textContent).not.toContain("Reading");
@@ -646,6 +664,12 @@ describe("a tile under the pointer", () => {
     expect(video.dataset.shown).toBe("false");
     await showFrame(1920);
     expect(video.dataset.shown).toBe("true");
+    // A line shows how far it is, on a track that stays.
+    Object.defineProperty(video, "duration", { configurable: true, value: 20 });
+    video.currentTime = 5;
+    await showFrame(1920);
+    expect(one(".video-tile-progress > span").style.transform).toBe("scaleX(0.25)");
+    expect(one(".video-tile-progress").style.transform).toBe("");
   });
 
   it("keeps its still picture when the browser can not show the video", async () => {
@@ -847,6 +871,8 @@ describe("selecting videos", () => {
   it("offers the actions for all selected videos", async () => {
     const { calls } = await mount(named("abc"));
     await click(buttonOf("Select a.mp4"));
+    // A narrow window shows only their icons.
+    for (const label of ["Transcribe", "Show in folder"]) expect(buttonOf(label).title).toBe(label);
     await click(buttonOf("Show in folder"));
     await click(tileOf("c"));
     expect(hasButton("Show in folder")).toBe(false);
@@ -1584,7 +1610,15 @@ describe("the bar of the gallery", () => {
     const { update } = await mount(named("abc"), { library: libraryOf(named("abc"), { folders: 2 }) });
     expect(one("h1").textContent).toBe("clips");
     expect(one("h1").title).toBe("/home/me/clips");
-    expect(document.body.textContent).toContain("3 videos in 2 folders");
+    const count = one("h1 + span");
+    expect([count.textContent, count.title]).toEqual(["3 videos in 2 folders", "3 videos in 2 folders"]);
+    // It says one thing at a time, so it stays short.
+    const reading = named("abc").map((video) => (video.name === "c.mp4" ? { ...video, facts: null } : video));
+    await update({ library: libraryOf(reading, { folders: 2 }) });
+    expect([count.textContent, count.title]).toEqual(["Reading videos: 2 of 3…", "Reading videos: 2 of 3…"]);
+    await enter(filterField(), "b");
+    expect([count.textContent, count.title]).toEqual(["1 of 3", "1 of 3"]);
+    await enter(filterField(), "");
     await update({ library: libraryOf(named("a")) });
     expect(document.body.textContent).toContain("1 video");
     expect(document.body.textContent).not.toContain("video in ");
@@ -1597,6 +1631,62 @@ describe("the bar of the gallery", () => {
     });
     expect(document.querySelector("h1")).toBeNull();
     expect(grid().getAttribute("aria-label")).toBe("3 videos");
+  });
+
+  it("offers another folder, also for files without a common name", async () => {
+    const openMore = { newWindow: false, play: null, source: { _tag: "Folder", path: "/more", recursive: true } };
+    client.open.mockClear();
+    const { update } = await mount(named("abc"));
+    await click(buttonOf("Open video folder"));
+    expect(client.open).not.toHaveBeenCalled();
+    files.selectDirectory.mockResolvedValue("/more");
+    await click(buttonOf("Open video folder"));
+    await update({
+      library: libraryOf(named("abc"), { name: "" }),
+      source: { _tag: "Files", paths: named("abc").map((video) => video.path) },
+    });
+    await click(buttonOf("Open video folder"));
+    files.selectDirectory.mockResolvedValue(null);
+    expect(client.open.mock.calls).toEqual([[openMore], [openMore]]);
+  });
+
+  it("leaves the keys to the tiles when its button for another folder is clicked", async () => {
+    await mount(named("abc"));
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    await act(async () => buttonOf("Open video folder").dispatchEvent(down));
+    // The browser moves the focus unless this is prevented.
+    expect(down.defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    ["linux", "min-[900px]:pe-[132px]", "pl-20"],
+    ["win32", "min-[900px]:pe-[132px]", "pl-20"],
+    ["darwin", "pl-20", "min-[900px]:pe-[132px]"],
+  ])("leaves room for the window buttons of %s", async (platform, room, other) => {
+    system.platform = platform;
+    await mount(named("abc"));
+    const title = one("h1").parentElement;
+    const classes = [...(title?.classList ?? []), ...(title?.parentElement?.classList ?? [])];
+    expect(classes).toContain(room);
+    expect(classes).not.toContain(other);
+  });
+
+  it.each([
+    ["linux", ["-mt-11"], ["basis-[360px]", "max-[900px]:me-[120px]", "max-[900px]:basis-full"]],
+    ["darwin", ["-mt-10"], ["basis-[440px]", "rtl:basis-full"]],
+  ])("lies in the row of the window buttons of %s without covering them", async (platform, bar, group) => {
+    system.platform = platform;
+    await mount(named("abc"));
+    const first = one("h1").parentElement;
+    const toolbar = first?.parentElement;
+    // The window buttons are under its free parts.
+    const free = ["pointer-events-none", "*:pointer-events-auto"];
+    expect([...(toolbar?.classList ?? [])]).toEqual(expect.arrayContaining([...bar, ...free]));
+    // The first group asks for the same room whatever it says, or else the tools would change their row.
+    expect([...(first?.classList ?? [])]).toEqual(expect.arrayContaining(group));
+    const parts = [...(toolbar?.querySelectorAll("button, input, [title]") ?? [])];
+    expect(parts.length).toBeGreaterThan(7);
+    expect(parts.filter((part) => !part.closest(".no-drag"))).toEqual([]);
   });
 
   it("turns the folders inside on and off, but only for a folder", async () => {

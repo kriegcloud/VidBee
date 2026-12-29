@@ -47,12 +47,18 @@ const announce = (name: "currentTime" | "muted" | "playbackRate" | "volume", eve
   });
 };
 
+/** The computer that the window runs on. */
+const system = { platform: "linux" };
+
 /** The parts of a browser that happy-dom leaves out. */
 const installBrowser = (): void => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   Object.assign(window, {
     api: { getPathForFile: () => null, on: () => nothing, removeListener: nothing, send: nothing },
-    electron: { ipcRenderer: { invoke: async () => undefined, on: () => ({}), removeListener: nothing } },
+    electron: {
+      ipcRenderer: { invoke: async () => undefined, on: () => ({}), removeListener: nothing },
+      process: system,
+    },
   });
   announce("currentTime", "seeked");
   announce("muted", "volumechange");
@@ -293,8 +299,18 @@ const openVolume = async (host: HTMLElement): Promise<HTMLElement> => {
     return volume;
   });
 };
+/** The entries that a menu has only while the window has no room for their buttons, and the others. */
+const entriesOf = (menu: HTMLElement) => {
+  const entries = [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+  const forNarrow = (entry: HTMLElement) => entry.closest('[role="group"]')?.className === "min-[520px]:hidden";
+  const text = (entry: HTMLElement) => entry.textContent?.trim();
+  return {
+    always: entries.filter((entry) => !forNarrow(entry)).map(text),
+    narrow: entries.filter(forNarrow).map(text),
+  };
+};
 const pick = async (menu: HTMLElement, label: string) => {
-  const item = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((entry) =>
+  const item = [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((entry) =>
     entry.textContent?.includes(label)
   );
   if (!item) throw new Error(`the entry "${label}" is missing`);
@@ -318,6 +334,7 @@ beforeEach(() => {
   started = [];
   loads = [];
   fullscreen = null;
+  system.platform = "linux";
   eventsOnTheWay = false;
   localStorage.clear();
 });
@@ -920,6 +937,47 @@ describe("the bar of the player", () => {
     expect(barVisible(host)).toBe("false");
   });
 
+  it("only fades in a window, where its row moves the window, and goes away in full screen", async () => {
+    vi.useFakeTimers();
+    const { host } = await mount();
+    const classes = () => buttonOf(host, "Folder").closest("[data-visible]")?.classList;
+    const rest = () => act(async () => vi.advanceTimersByTimeAsync(5000));
+    // The window buttons are at the other end of the same row.
+    expect([classes()?.contains("fixed"), classes()?.contains("end-[120px]")]).toEqual([true, true]);
+    await rest();
+    expect(barVisible(host)).toBe("false");
+    expect([classes()?.contains("opacity-50"), classes()?.contains("pointer-events-none")]).toEqual([true, false]);
+
+    await press("f");
+    expect([classes()?.contains("fixed"), classes()?.contains("absolute")]).toEqual([false, true]);
+    await rest();
+    expect(barVisible(host)).toBe("false");
+    expect([classes()?.contains("opacity-0"), classes()?.contains("pointer-events-none")]).toEqual([true, true]);
+  });
+
+  it("leaves the left end of its row to the window buttons of macOS", async () => {
+    system.platform = "darwin";
+    const { host } = await mount();
+    const { classList } = buttonOf(host, "Folder").closest("[data-visible]") ?? host;
+    expect([classList.contains("pl-20"), classList.contains("end-[120px]")]).toEqual([true, false]);
+  });
+
+  it("moves the messages of the picture down only where it lies on the picture", async () => {
+    const { host } = await mount();
+    const movesDown = () => surfaceOf(host).className.includes("[&_.media-indicator]:top-14");
+    expect(movesDown()).toBe(false);
+    await press("f");
+    expect(movesDown()).toBe(true);
+    await press("Escape");
+    expect(movesDown()).toBe(false);
+  });
+
+  it("is dark in every theme, and so are the menus over the picture", async () => {
+    const { host } = await mount();
+    const menu = await openMenu(host);
+    expect(menu.closest(".dark")).toBe(surfaceOf(host));
+  });
+
   it("comes back when a video fails while it is hidden", async () => {
     vi.useFakeTimers();
     const { host } = await mount();
@@ -965,8 +1023,7 @@ describe("the bar of the player", () => {
 
   it("lists the entries in the order of the menu of a tile", async () => {
     const { host } = await mount();
-    const menu = await openMenu(host);
-    expect([...menu.querySelectorAll('[role="menuitem"]')].map((entry) => entry.textContent?.trim())).toEqual([
+    expect(entriesOf(await openMenu(host)).always).toEqual([
       "Play in a new window",
       "Show in folder",
       "Open with the default player",
@@ -975,10 +1032,51 @@ describe("the bar of the player", () => {
     ]);
   });
 
+  it("has every button that it hides in a narrow window as an entry of its menu", async () => {
+    const { calls, host, update } = await mount();
+    const bar = buttonOf(host, "Folder").closest("[data-visible]") ?? host;
+    const hidden = () =>
+      [...bar.querySelectorAll('[class~="max-[520px]:hidden"]')].map((part) => part.textContent?.trim());
+    const menu = await openMenu(host);
+    expect(entriesOf(menu).narrow).toEqual(["Repeat", "Transcribe", "Add to VidBeep"]);
+    expect(hidden()).toEqual(entriesOf(menu).narrow);
+    const repeat = menu.querySelector('[role="menuitemcheckbox"]');
+    expect(repeat?.getAttribute("aria-checked")).toBe("true");
+    await pick(menu, "Repeat");
+    expect(videoOf(host).loop).toBe(false);
+    expect(buttonOf(host, "Repeat").getAttribute("aria-pressed")).toBe("false");
+
+    const library = libraryOf([clip("a"), clip("b", { library: { downloadId: "d1", transcript: true } }), clip("c")]);
+    await update({ library });
+    const later = await openMenu(host);
+    expect(entriesOf(later).narrow).toEqual(["Repeat", "Open transcript", "In VidBeep"]);
+    expect(hidden()).toEqual(entriesOf(later).narrow);
+    // It only tells the state, like the mark in the bar.
+    await pick(later, "In VidBeep");
+    expect(calls).toEqual([]);
+    await pick(later, "Open transcript");
+    expect(calls).toEqual(["transcript b.mp4 paused"]);
+  });
+
+  it("leaves nothing that answers the pointer to the row that moves the window", async () => {
+    const { host, update } = await mount();
+    const bar = buttonOf(host, "Folder").closest("[data-visible]") ?? host;
+    const dead = () => [...bar.querySelectorAll("button, [title]")].filter((part) => !part.closest(".no-drag"));
+    expect(bar.querySelectorAll("button, [title]").length).toBeGreaterThan(7);
+    expect(dead()).toEqual([]);
+    await update({ library: libraryOf([clip("a"), clip("b", { library: { downloadId: "d1", transcript: false } })]) });
+    expect(bar.querySelector('[title="In VidBeep"]')).not.toBeNull();
+    expect(dead()).toEqual([]);
+    // The window buttons lie beside it, so what does not fit is cut off.
+    expect(bar.classList.contains("overflow-x-clip")).toBe(true);
+  });
+
   it.each([
     ["Show in folder", "folder b.mp4 playing"],
     ["Open with the default player", "default player b.mp4 paused"],
     ["Copy path", "copy b.mp4 full screen, playing"],
+    ["Transcribe", "transcribe b.mp4 playing"],
+    ["Add to VidBeep", "add b.mp4 full screen, playing"],
     ["Play in a new window", "new window b.mp4 paused"],
     ["Move to trash", "trash b.mp4 playing"],
   ])("runs %s from the menu, also in full screen", async (label, call) => {

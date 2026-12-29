@@ -4,6 +4,7 @@ import * as O from "effect/Option";
 import {
   filterVideos,
   layoutVideos,
+  leavesBars,
   parseGallerySettings,
   printGallerySettings,
   resolutionLabel,
@@ -164,6 +165,22 @@ describe("the layout", () => {
       (facts) => layout([video("a", { facts })], { width: 160 }).tiles[0]?.height
     );
     expect(heights).toEqual([284, 90, 160, 284, 90, 90]);
+  });
+
+  it("knows the videos that leave bars in such a tile", () => {
+    const wider = { height: 1080, width: 1960 };
+    const taller = { height: 1960, width: 1080 };
+    expect(A.map([wide, upright, square, wider, taller], leavesBars)).toEqual([false, false, false, true, true]);
+  });
+
+  it("does not count the rounding of a size as a bar", () => {
+    const rounded = [
+      { height: 480, width: 854 },
+      { height: 768, width: 1366 },
+      { height: 1072, width: 1920 },
+      { height: 854, width: 480 },
+    ];
+    expect(A.map(rounded, leavesBars)).toEqual([false, false, false, false]);
   });
 
   it("puts each video in the shortest column, the first one on a tie", () => {

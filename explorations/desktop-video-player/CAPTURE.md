@@ -43,3 +43,11 @@ After a written summary with the smaller details, the last round asked two.
 
 - Shared understanding: “Yes, lock it in and build”.
 - Installing the small changes after the merge: “Yes, when VidBeep is closed”.
+
+## 2026-12-28 · Answers to the design review
+
+Benjamin saw a page with ten numbered changes, each with pictures from before and after, and answered three questions.
+
+- Which changes to make: “All ten”.
+- Installing them after the merge: “Yes, when VidBeep is closed”.
+- Keeping the design rules in the repository: “Yes, save them”.

@@ -71,6 +71,51 @@
 }
 
 /*
+ * In a video window the skin darkens half of the picture. The controls need no
+ * more than the lower edge, so the veil ends above them.
+ */
+.transcript-player--fill .video-skin {
+  --media-controls-bottom-gradient-height: calc(var(--media-spacing) * 28);
+  --media-controls-gradient: linear-gradient(
+    to top,
+    rgb(0 0 0 / 0.72),
+    rgb(0 0 0 / 0.6) calc(var(--media-spacing) * 11),
+    transparent
+  );
+}
+
+/*
+ * A narrow player has no room for all buttons in one row. The skin lays the
+ * second group on the upper edge of the picture. In a video window it lies right
+ * above the first one, so the picture stays free, and the veil covers two rows.
+ */
+@container media-root (width < 32rem) {
+  .transcript-player--fill .video-controls-secondary {
+    inset: auto var(--media-spacing) calc(var(--media-spacing) * 11) auto;
+    transform-origin: bottom;
+  }
+
+  .transcript-player--fill .video-controls-backdrop {
+    --media-controls-bottom-gradient-height: calc(var(--media-spacing) * 38);
+    --media-controls-gradient: linear-gradient(
+      to top,
+      rgb(0 0 0 / 0.72),
+      rgb(0 0 0 / 0.6) calc(var(--media-spacing) * 21),
+      transparent
+    );
+  }
+
+  .transcript-player--fill .video-controls-backdrop::before {
+    content: none;
+  }
+}
+
+/* A button that can never be used here. */
+.transcript-player--fill .media-cast-button[data-availability="unavailable"] {
+  display: none;
+}
+
+/*
  * The page player never hides its controls. The one that fills a video window
  * does, but not while the keyboard is on one of them.
  */

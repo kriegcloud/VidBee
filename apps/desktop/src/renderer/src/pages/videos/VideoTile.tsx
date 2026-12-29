@@ -27,7 +27,12 @@ import { formatClock } from '../../lib/format-clock'
 import { toLocalFileSrc } from '../../lib/LocalFiles.model'
 import { queuePoster } from '../../lib/media-requests'
 import { openContextMenuFromClick } from '../../lib/open-context-menu'
-import { type GalleryTile, type GalleryVideo, resolutionLabel } from '../../lib/VideoGallery.model'
+import {
+  type GalleryTile,
+  type GalleryVideo,
+  leavesBars,
+  resolutionLabel
+} from '../../lib/VideoGallery.model'
 import { localVideosClient } from '../../runtime/LocalVideosClient.entry'
 
 /** Addresses of the pictures so far, so a tile that scrolls back into view has its picture at once. */
@@ -136,7 +141,9 @@ const TilePlayback = ({ path }: { path: string }) => {
         ref={videoRef}
         tabIndex={-1}
       />
-      <span className="video-tile-progress" ref={progressRef} />
+      <span className="video-tile-progress">
+        <span ref={progressRef} />
+      </span>
     </>
   )
 }
@@ -178,6 +185,7 @@ export const VideoTile = memo(
         aria-selected={isSelected}
         aria-setsize={total}
         className="video-tile"
+        data-framed={known && leavesBars(known) ? '' : undefined}
         data-video-path={path}
         role="option"
         style={{ height: place.height, left: place.left, top: place.top, width: place.width }}
@@ -215,7 +223,7 @@ export const VideoTile = memo(
           tabIndex={-1}
           type="button"
         >
-          <Check aria-hidden="true" />
+          <Check aria-hidden="true" strokeWidth={3.75} />
         </button>
         <button
           aria-haspopup="menu"

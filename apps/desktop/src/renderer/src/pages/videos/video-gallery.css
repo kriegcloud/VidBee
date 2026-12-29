@@ -58,8 +58,29 @@
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.22);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
+  /* In a very narrow window it shows that there is more. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  overscroll-behavior: contain;
   transform: translateX(-50%);
+  transition:
+    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@starting-style {
+  .video-selection-bar {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+/* The green of the app is lost on many videos, so the rectangle has a light and a dark line. */
+.video-gallery-scroll [data-testid="list-marquee"] {
+  border: 1.5px solid #fff;
+  background: rgb(255 255 255 / 0.12);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.5),
+    inset 0 0 0 1px rgb(0 0 0 / 0.35);
 }
 
 .video-tile {
@@ -73,6 +94,19 @@
   contain: strict;
   container-type: inline-size;
 }
+/* The edge of a picture that has the colour of the page. */
+.video-tile::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+  content: "";
+  pointer-events: none;
+}
+.dark .video-tile::after {
+  outline-color: oklch(1 0 0 / 0.1);
+}
 /* Not the colour of a selected tile, whose ring lies in the same place. */
 .video-tile:focus-visible {
   outline: 2px solid var(--foreground);
@@ -81,9 +115,10 @@
   z-index: 1;
 }
 .video-tile[aria-selected="true"] {
-  box-shadow:
-    0 0 0 2px var(--background),
-    0 0 0 4px var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-text);
+}
+.video-tile[aria-selected="true"]::after {
+  outline-color: var(--background);
 }
 /* The tile has the shape of the video, so this shows the whole picture. */
 .video-tile-picture {
@@ -92,6 +127,10 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+/* A very wide or very tall video has bars, as in the player. */
+.video-tile[data-framed] .video-tile-picture {
+  background: #000;
 }
 /* A click on a video gives the focus to the video, and with it the keys of the tile are gone. */
 .video-tile-playback {
@@ -105,7 +144,16 @@
 .video-tile-progress {
   position: absolute;
   inset: auto 0 0;
-  height: 3px;
+  height: 4px;
+  background: rgb(0 0 0 / 0.55);
+}
+/* A video that can not be shown here keeps its still picture and has no line. */
+.video-tile-playback:not([data-shown="true"]) ~ .video-tile-progress {
+  visibility: hidden;
+}
+.video-tile-progress > span {
+  position: absolute;
+  inset: 1px 0;
   background: #fff;
   transform: scaleX(0);
   transform-origin: left;
@@ -179,6 +227,12 @@
   width: 16px;
   height: 16px;
 }
+/* A little room around the button counts as the button. */
+.video-tile-control::after {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
 @media (hover: hover) {
   .video-tile-control:hover {
     box-shadow: inset 0 0 0 99px rgb(255 255 255 / 0.15);
@@ -201,8 +255,8 @@
   opacity: 0;
 }
 .video-tile[aria-selected="true"] .video-tile-select {
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--primary-text);
+  color: var(--background);
 }
 .video-tile[aria-selected="true"] .video-tile-select::before {
   display: none;
@@ -233,6 +287,15 @@
   .video-tile-resolution {
     display: none;
   }
+  /* The middle of a small tile stays free to play the video or to start a selection. */
+  .video-tile-more::after {
+    inset-block: -6px 0;
+    inset-inline: 0 -6px;
+  }
+  .video-tile-select::after {
+    inset-block: -6px 0;
+    inset-inline: -6px 0;
+  }
 }
 /* Without a pointer that hovers, the controls could not be found. */
 @media (hover: none) {
@@ -248,8 +311,22 @@
   .video-tile[aria-selected="true"]:not(:focus-visible) {
     outline: 4px solid Highlight;
   }
+  .video-tile-progress {
+    background: Canvas;
+  }
+  .video-tile-progress > span {
+    background: CanvasText;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
+  .video-selection-bar {
+    transition: opacity 160ms;
+  }
+  @starting-style {
+    .video-selection-bar {
+      transform: translateX(-50%);
+    }
+  }
   .video-tile-playback,
   .video-tile-control,
   .video-tile-resolution {

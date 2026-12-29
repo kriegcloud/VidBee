@@ -4,7 +4,7 @@ title: Playing videos and browsing folders in VidBeep
 description: How should VidBeep open a video like any desktop player and show a folder as a gallery?
 status: active
 stage: shape
-next: Show the design review with pictures from before and after.
+next: Benjamin uses the window with their own videos and names what is missing.
 ---
 
 # Playing videos and browsing folders in VidBeep
@@ -33,6 +33,9 @@ and the installed launcher registered no video types.
 - [No new feature until Benjamin has used the video window](decisions/2026-12-28-use-before-more.md).
 - [The follow-up is agreed, with its smaller details](decisions/2026-12-28-shared-understanding.md).
 - [The follow-up is installed while VidBeep is closed](decisions/2026-12-28-install-after-merge.md).
+- [The video window gets all ten changes of the design review](decisions/2026-12-28-new-look.md).
+- [The design rules of the video window are kept in the repository](decisions/2026-12-28-save-design-rules.md).
+- [The new look is installed while VidBeep is closed](decisions/2026-12-28-install-new-look.md).
 
 Smaller choices follow the research. One tile plays at a time, because eight at
 once drop frames. A video that cannot be shown is still a tile and can be opened
@@ -58,4 +61,6 @@ window, and a gallery of pictures.
 - 2026-12-26 — Benjamin used the mockup and settled the four choices. Building started.
 - 2026-12-26 — Merged as [#115](https://github.com/kriegcloud/VidBee/pull/115) and installed on the workstation.
 - 2026-12-28 — Benjamin settled what comes next and confirmed the shared understanding.
-- 2026-12-28 — Repeat, quitting, continuing and the sound of the main window were built in [#118](https://github.com/kriegcloud/VidBee/pull/118).
+- 2026-12-28 — Repeat, quitting, continuing and the sound of the main window were merged as [#118](https://github.com/kriegcloud/VidBee/pull/118) and installed on the workstation.
+- 2026-12-28 — Benjamin saw the design review and approved all ten changes.
+- 2026-12-28 — The new look, with its behaviour in narrow windows, was proposed as [#120](https://github.com/kriegcloud/VidBee/pull/120).
