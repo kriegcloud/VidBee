@@ -2,7 +2,7 @@
   "sourceRevision": "aeb83777",
   "architectureApproval": "User-carried architect answers 2, 3, 4, 5 in this implementation continuation",
   "reviewStatus": "Independent implementation review is arranged by the orchestrator; this is not an attestation of that review.",
-  "structuralCount": 409,
+  "structuralCount": 410,
   "structuralSubjects": [
     {
       "file": "apps/desktop/src/shared/AgentAttachment.model.ts",
@@ -1293,12 +1293,21 @@
     },
     {
       "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
+      "declaration": "CheckAttempt",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "2f64e98fae8863d7dca0681eb2b9e183960c3586cf9020a8b54acf3bac3cab3d"
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
       "declaration": "MapDownload",
       "construction": "structural for legacy construction",
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e38577bddb72ec38e70fe7570cd1332af05f03bceb480050c93da1abdede59d9"
+      "digest": "2f64e98fae8863d7dca0681eb2b9e183960c3586cf9020a8b54acf3bac3cab3d"
     },
     {
       "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
@@ -1307,7 +1316,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e38577bddb72ec38e70fe7570cd1332af05f03bceb480050c93da1abdede59d9"
+      "digest": "2f64e98fae8863d7dca0681eb2b9e183960c3586cf9020a8b54acf3bac3cab3d"
     },
     {
       "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
@@ -1316,7 +1325,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e38577bddb72ec38e70fe7570cd1332af05f03bceb480050c93da1abdede59d9"
+      "digest": "2f64e98fae8863d7dca0681eb2b9e183960c3586cf9020a8b54acf3bac3cab3d"
     },
     {
       "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
@@ -1325,7 +1334,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e38577bddb72ec38e70fe7570cd1332af05f03bceb480050c93da1abdede59d9"
+      "digest": "2f64e98fae8863d7dca0681eb2b9e183960c3586cf9020a8b54acf3bac3cab3d"
     },
     {
       "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
@@ -1334,7 +1343,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e38577bddb72ec38e70fe7570cd1332af05f03bceb480050c93da1abdede59d9"
+      "digest": "2f64e98fae8863d7dca0681eb2b9e183960c3586cf9020a8b54acf3bac3cab3d"
     },
     {
       "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
@@ -1343,7 +1352,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e38577bddb72ec38e70fe7570cd1332af05f03bceb480050c93da1abdede59d9"
+      "digest": "2f64e98fae8863d7dca0681eb2b9e183960c3586cf9020a8b54acf3bac3cab3d"
     },
     {
       "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
@@ -1352,7 +1361,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e38577bddb72ec38e70fe7570cd1332af05f03bceb480050c93da1abdede59d9"
+      "digest": "2f64e98fae8863d7dca0681eb2b9e183960c3586cf9020a8b54acf3bac3cab3d"
     },
     {
       "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
@@ -1361,7 +1370,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e38577bddb72ec38e70fe7570cd1332af05f03bceb480050c93da1abdede59d9"
+      "digest": "2f64e98fae8863d7dca0681eb2b9e183960c3586cf9020a8b54acf3bac3cab3d"
     },
     {
       "file": "apps/desktop/src/shared/PartySources.model.ts",

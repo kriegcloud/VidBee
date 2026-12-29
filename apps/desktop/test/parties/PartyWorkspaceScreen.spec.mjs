@@ -12,12 +12,11 @@ import de from '../../../../packages/i18n/src/locales/de.json' with { type: 'jso
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import {
   mapAllPartyAccounts,
-  profileMapQueue
+  mapPartyAccount
 } from '../../src/renderer/src/lib/map-queue-client.js'
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
-import { PartyMapAccounts } from '../../src/renderer/src/pages/parties/PartyMapAccounts.js'
 import { partyNetwork } from '../../src/renderer/src/pages/parties/PartyNetwork.js'
 import { participantLabel } from '../../src/renderer/src/pages/parties/PartyParticipant.js'
 import {
@@ -66,6 +65,9 @@ vi.mock('../../src/renderer/src/lib/map-queue-client.js', () => ({
   profileMapScope: ({ partyId, url }) => (partyId === null ? url : `party:${partyId}`),
   profileMapQueue: { pause: vi.fn(), resume: vi.fn(), retry: vi.fn(), cancel: vi.fn() },
   mapAllPartyAccounts: vi.fn(),
+  mapPartyAccount: vi.fn(),
+  useCheckHistory: () => [],
+  useHasProfileCheck: (partyId, accountId) => fixture.checked === `${partyId}:${accountId}`,
   useMapAutoDownload: () => false,
   useProfileMapQueue: () => fixture.mapping ?? null
 }))
@@ -136,6 +138,9 @@ const workspace = (id, check) =>
           host.remove()
           fixture.navigate.mockReset()
           fixture.mapping = undefined
+          fixture.checked = undefined
+          vi.mocked(mapAllPartyAccounts).mockReset()
+          vi.mocked(mapPartyAccount).mockReset()
         })
       )
       const owner = {
@@ -225,153 +230,278 @@ const removableFiles = (client, rows = photos) => {
   return remove
 }
 
-it.live('keeps focus on account checks when an action becomes unavailable', () =>
-  workspace('owner', async ({ render }) => {
-    const update = (state) => {
-      fixture.mapping = state
-      render(createElement(PartyMapAccounts, { partyId: 'owner', disabled: false }))
-    }
-    const copy = en.profileMapBatch
-    const onProgress = () => {
-      const status = find('p[role="status"]')
-      expect(status).toBeTruthy()
-      const group = status.closest('fieldset')
-      expect(document.activeElement === group).toBe(true)
-      expect(group.getAttribute('tabindex')).toBe('-1')
-      expect(status.id).not.toBe('')
-      expect(group.getAttribute('aria-labelledby')).toBe(status.id)
-    }
-    update(undefined)
-    await wait(() => expect(button(copy.mapLinked)).toBeTruthy())
-    const start = button(copy.mapLinked)
-    start.focus()
-    update(accountCheck)
-    await wait(onProgress)
-    button(copy.pause).focus()
-    update({ ...accountCheck, stopping: true })
-    await wait(() =>
-      expect(button(copy.pause).matches(':disabled, [aria-disabled="true"]')).toBe(true)
-    )
-    onProgress()
-    update({ ...accountCheck, phase: 'paused' })
-    await wait(() => expect(button(copy.discard)).toBeTruthy())
-    onProgress()
-    button(copy.discard).focus()
-    update(undefined)
-    await wait(() => expect(document.activeElement === start).toBe(true))
-  })
-)
-
-it.live('returns to directory search only when the focused account check disappears', () =>
+it.live('opens the current check from the directory and returns to its permanent trigger', () =>
   workspace(undefined, async ({ client, render }) => {
     const copy = en.profileMapBatch
     client['Parties.Get'] = async ({ partyId }) => ({ id: partyId, name: 'Harbor Lights' })
     fixture.mapping = accountCheck
     render()
+    await wait(() => expect(find('[data-testid="profile-checks"]')).toBeTruthy())
+    expect(button(copy.pause)).toBeUndefined()
+    const trigger = find('[data-testid="profile-checks"]')
+    trigger.focus()
+    trigger.click()
     await wait(() => expect(button(copy.pause)).toBeTruthy())
-    // The check belongs to one party, so the directory names it.
-    const status = find('fieldset p[role="status"]')
-    await wait(() => expect(status.textContent).toContain('Harbor Lights'))
-    const search = find('.party-directory-toolbar input')
-    const create = button(p.create)
-    expect(button(copy.pause).hasAttribute('aria-describedby')).toBe(false)
-    expect(document.body.textContent).not.toContain(copy.otherParty)
-    button(copy.pause).focus()
-    fixture.mapping = { ...accountCheck, phase: 'finished', processed: 3 }
-    render()
-    await wait(() => expect(document.activeElement === search).toBe(true))
-    fixture.mapping = accountCheck
-    render()
-    await wait(() => expect(button(copy.pause)).toBeTruthy())
-    button(copy.pause).focus()
-    create.focus()
+    await wait(() =>
+      expect(find('[role="dialog"] p[role="status"]').textContent).toContain('Harbor Lights')
+    )
     fixture.mapping = undefined
     render()
     await wait(() => expect(button(copy.pause)).toBeUndefined())
-    expect(document.activeElement === create).toBe(true)
+    expect(find('[role="dialog"]').textContent).toContain(en.profileChecks.empty)
+    find('[role="dialog"] [aria-label="Close"]').click()
+    await wait(() => expect(document.activeElement).toBe(trigger))
   })
 )
 
-it.live('identifies a different account check before resuming, retrying or discarding it', () =>
-  workspace('checks', async ({ render }) => {
-    const copy = en.profileMapBatch
-    const profile = 'https://example.test/separate-account'
-    const show = async (state, action) => {
-      fixture.mapping = { ...accountCheck, ...state }
-      render(createElement(PartyMapAccounts, { partyId: 'checks', disabled: false }))
-      await wait(() => expect(button(copy[action])).toBeTruthy())
-      return button(copy[action]).closest('fieldset')
-    }
-    const describe = (panel, text) => {
-      const id = panel.getAttribute('aria-describedby')
-      expect(document.getElementById(id)?.textContent).toBe(text)
-      expect(panel.textContent).not.toContain(profile)
-      expect(panel.textContent).not.toContain(`party:${accountCheck.partyId}`)
-      for (const action of panel.querySelectorAll('button')) {
-        expect(action.getAttribute('aria-describedby')).toBe(id)
-      }
-    }
-    const paused = await show({ phase: 'paused' }, 'resume')
-    describe(paused, copy.otherParty)
-    button(copy.resume).click()
-    expect(profileMapQueue.resume).toHaveBeenCalledExactlyOnceWith('run-1')
-    button(copy.discard).click()
-    expect(profileMapQueue.cancel).toHaveBeenCalledExactlyOnceWith('run-1')
-    const label = { account: 'Publisher', site: 'x', category: null, labelKey: null }
-    const errors = [{ id: 1, label, code: 'failed', state: null, message: 'Offline' }]
-    const failed = await show({ phase: 'finished', errorCount: 1, errors }, 'retry')
-    expect(failed.textContent).toMatch(/Publisher · X · .*Offline/)
-    describe(failed, copy.otherParty)
-    button(copy.retry).click()
-    expect(profileMapQueue.retry).toHaveBeenCalledExactlyOnceWith('run-1')
-    const separate = await show(
-      { partyId: null, url: profile, current: { ...label, account: profile } },
-      'pause'
+const mapGap = {
+  accountId: 'one',
+  site: 'instagram',
+  account: 'publisher',
+  cause: 'map',
+  listings: ['reels', 'stories'],
+  count: 0
+}
+const filesGap = { ...mapGap, cause: 'files', listings: [], count: 2 }
+/** A separate profile whose check ended with two failures. It belongs to no party. */
+const separateProfile = 'https://example.test/separate-account'
+const failedElsewhere = {
+  ...accountCheck,
+  partyId: null,
+  url: separateProfile,
+  phase: 'finished',
+  processed: 1,
+  total: 1,
+  errorCount: 2,
+  errors: ['stories', 'highlights'].map((category, id) => ({
+    id,
+    label: { account: 'separate-account', site: 'instagram', category, labelKey: null },
+    code: 'rateLimited',
+    state: null,
+    message: null
+  }))
+}
+const withGaps = async (client, gaps) => {
+  const owner = { ...(await client['Parties.Get']()), gaps }
+  client['Parties.Get'] = async () => owner
+}
+const openLinked = async () => {
+  await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+  const trigger = find('.party-accounts-trigger')
+  trigger.focus()
+  trigger.click()
+  await wait(() => expect(find('.party-account-list li')).toBeTruthy())
+  return find('[role="dialog"]')
+}
+/** No part of the shared run may show: not its owner, its failures or the controls that change it. */
+const expectNoSharedRun = (region) => {
+  const copy = en.profileMapBatch
+  for (const action of ['retry', 'discard', 'resume', 'pause', 'cancel']) {
+    expect(button(copy[action], region)).toBeUndefined()
+  }
+  expect(region.textContent).not.toContain('separate-account')
+  expect(region.textContent).not.toContain('2 issues')
+  expect(region.textContent).not.toContain(copy.otherProfile)
+  expect(region.textContent).not.toContain(copy.otherParty)
+}
+/** Record what the screens ask of the Checks dialog, which has its own spec. */
+const checkRequests = () => {
+  const details = []
+  const listen = ({ detail }) => details.push(detail)
+  window.addEventListener('open-profile-checks', listen)
+  return { details, stop: () => window.removeEventListener('open-profile-checks', listen) }
+}
+
+it.live('keeps a failed check of a separate profile out of an unrelated party', () =>
+  workspace('unrelated', async ({ client, render }) => {
+    await withGaps(client, [filesGap, mapGap])
+    fixture.mapping = failedElsewhere
+    render()
+    await wait(() => expect(find('.party-toolbar')).toBeTruthy())
+    // The filters follow the tabs directly.
+    expect(find('.party-tabs').nextElementSibling).toBe(find('.party-toolbar'))
+    expectNoSharedRun(document.body)
+    expect(document.body.textContent).not.toContain('is not finished')
+    // One account has both kinds of gap. Only its post check counts here, and once.
+    expect(find('.party-accounts-trigger').textContent.trim()).toBe('Accounts Needs attention · 1')
+
+    button(en.partyHealth.title).click()
+    await wait(() => expect(find('[role="dialog"] .party-gaps li')).toBeTruthy())
+    expect(find('.party-gaps').textContent.replaceAll(/[\u2068\u2069]/g, '')).toContain(
+      '2 downloads of @publisher on Instagram are missing files.'
     )
-    describe(separate, copy.otherProfile)
-    button(copy.pause).click()
-    expect(profileMapQueue.pause).toHaveBeenCalledExactlyOnceWith('run-1')
-    const own = await show({ phase: 'paused', partyId: 'checks' }, 'resume')
-    expect(own.hasAttribute('aria-describedby')).toBe(false)
-    expect(own.querySelector('button[aria-describedby]')).toBeNull()
-    expect(mapAllPartyAccounts).not.toHaveBeenCalled()
+    expect(find('.party-gaps').textContent).not.toContain('is not finished')
   })
 )
 
-for (const reason of ['empty', 'unavailable', 'background']) {
-  it.live(`keeps a keyboard destination after discarding a check with ${reason} accounts`, () =>
-    workspace(`disabled-${reason}`, async ({ client, render }) => {
-      const copy = en.profileMapBatch
-      fixture.mapping = { ...accountCheck, phase: 'paused' }
-      client['Parties.Profiles'] = async ({ limit }) => {
-        if (limit === 25 && reason === 'unavailable') {
-          throw new Error('Unavailable')
+it.live('counts no account when only files are missing', () =>
+  workspace('files-only', async ({ client, render }) => {
+    await withGaps(client, [filesGap])
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    expect(find('.party-accounts-trigger').textContent.trim()).toBe(p.accounts)
+  })
+)
+
+it.live('shows the missing categories and the matching check on the affected account only', () =>
+  workspace('affected', async ({ client, render }) => {
+    await withGaps(client, [mapGap])
+    const read = client['Parties.Profiles']
+    client['Parties.Profiles'] = async () => {
+      const { rows } = await read()
+      return page([
+        ...rows,
+        {
+          ...rows[0],
+          accountId: 'two',
+          account: 'second',
+          url: 'https://www.instagram.com/second/'
         }
-        return page([])
-      }
+      ])
+    }
+    fixture.mapping = failedElsewhere
+    const requested = checkRequests()
+    try {
       render()
-      await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
-      find('.party-accounts-trigger').click()
-      const expected = reason === 'unavailable' ? 'readFailed' : 'noLinked'
-      await wait(() =>
-        expect(find('[role="dialog"]')?.textContent).toContain(en.partyAccounts[expected])
+      const dialog = await openLinked()
+      await wait(() => expect(find('.party-account-list .party-gap')).toBeTruthy())
+      expectNoSharedRun(dialog)
+      expect(button(en.profileMapBatch.mapLinked).disabled).toBe(false)
+      expect(dialog.textContent).toContain(en.mapAutoDownload.label)
+      const [first, second] = dialog.querySelectorAll('.party-account-list > li')
+      expect(first.textContent).toMatch(/Reels, Stories/)
+      expect(second.querySelector('.party-gap')).toBeNull()
+
+      // Without a saved check of this account there is only a new one to offer.
+      expect(button(en.partyAccounts.viewCheck)).toBeUndefined()
+      button(p.gapCheckAgain, first).click()
+      expect(mapPartyAccount).not.toHaveBeenCalled()
+      await wait(() => expect(document.body.textContent).toContain(en.profileChecks.newWarning))
+      button(en.profileChecks.fresh).click()
+      expect(mapPartyAccount).toHaveBeenCalledExactlyOnceWith(
+        'affected',
+        'one',
+        failedElsewhere.runId
       )
-      expect(button(copy.mapLinked).disabled).toBe(true)
-      const title = find('[data-slot="dialog-title"]')
-      const linked = button(en.partyAccounts.linked)
-      button(copy.discard).focus()
-      if (reason === 'background') {
-        linked.focus()
-      } else {
-        button(copy.discard).click()
-      }
-      fixture.mapping = undefined
+      await wait(() => expect(document.body.textContent).not.toContain(en.profileChecks.newWarning))
+
+      // The button that takes its place takes the focus too.
+      button(p.gapCheckAgain, first).focus()
+      fixture.checked = 'affected:one'
       render()
-      await wait(() => expect(button(copy.discard)).toBeUndefined())
-      expect(document.activeElement === (reason === 'background' ? linked : title)).toBe(true)
+      await wait(() => expect(button(en.partyAccounts.viewCheck, first)).toBeTruthy())
+      const view = button(en.partyAccounts.viewCheck, first)
+      await wait(() => expect(document.activeElement).toBe(view))
+      expect(document.getElementById(view.getAttribute('aria-describedby')).textContent).toMatch(
+        /publisher.*Reels, Stories/
+      )
+      expect(button(p.gapCheckAgain, first)).toBeUndefined()
+      view.click()
+      expect(requested.details).toEqual([{ partyId: 'affected', accountId: 'one' }])
+    } finally {
+      requested.stop()
+    }
+  })
+)
+
+it.live('shows an affected account that the linked list has not loaded yet', () =>
+  workspace('later', async ({ client, render }) => {
+    await withGaps(client, [{ ...mapGap, accountId: 'past', account: 'past_first_page' }])
+    const read = client['Parties.Profiles']
+    client['Parties.Profiles'] = async ({ cursor }) => {
+      const first = await read()
+      return cursor
+        ? page([{ ...first.rows[0], accountId: 'past', account: 'past_first_page' }])
+        : { ...first, total: 2, next: 'more' }
+    }
+    render()
+    const dialog = await openLinked()
+    const rows = () => [...dialog.querySelectorAll('.party-account-list > li')]
+    await wait(() => expect(rows()).toHaveLength(2))
+    expect(rows()[1].textContent).toContain('past_first_page')
+    expect(button(en.partyAccounts.unlink, rows()[1])).toBeUndefined()
+    button(en.partyAccounts.moreProfiles).click()
+    await wait(() => expect(button(en.partyAccounts.unlink, rows()[1])).toBeTruthy())
+    expect(rows()).toHaveLength(2)
+    expect(dialog.querySelectorAll('.party-gap')).toHaveLength(1)
+  })
+)
+
+for (const [name, state] of [
+  ['running separate', { partyId: null, url: separateProfile }],
+  ['paused separate', { partyId: null, url: separateProfile, phase: 'paused' }],
+  ['running own', { partyId: 'blocked' }],
+  ['paused own', { partyId: 'blocked', phase: 'paused' }]
+]) {
+  it.live(`explains a ${name} check beside each blocked action and returns the focus`, () =>
+    workspace('blocked', async ({ client, render }) => {
+      await withGaps(client, [mapGap])
+      const requested = checkRequests()
+      const { checkBusy, openChecks } = en.partyAccounts
+      try {
+        render()
+        const dialog = await openLinked()
+        await wait(() => expect(button(p.gapCheckAgain)).toBeTruthy())
+        expect(dialog.textContent).not.toContain(checkBusy)
+        const start = button(en.profileMapBatch.mapLinked)
+        start.focus()
+        fixture.mapping = { ...accountCheck, ...state }
+        render()
+        await wait(() => expect(start.getAttribute('aria-disabled')).toBe('true'))
+        // A button that becomes blocked while it is used keeps the focus.
+        expect(document.activeElement).toBe(start)
+        expectNoSharedRun(dialog)
+        const again = button(p.gapCheckAgain)
+        expect(again.disabled).toBe(true)
+        for (const blocked of [start, again]) {
+          const texts = blocked
+            .getAttribute('aria-describedby')
+            .split(' ')
+            .map((id) => document.getElementById(id).textContent)
+          expect(texts.at(-1)).toBe(checkBusy)
+        }
+        start.click()
+        expect(mapAllPartyAccounts).not.toHaveBeenCalled()
+
+        const link = button(openChecks, start.parentElement)
+        link.focus()
+        link.click()
+        expect(requested.details).toEqual([null])
+        await wait(() =>
+          expect(Array.from(document.querySelectorAll('[role="dialog"]'))).toHaveLength(2)
+        )
+        Array.from(document.querySelectorAll('[role="dialog"]'))
+          .at(-1)
+          .querySelector('[aria-label="Close"]')
+          .click()
+        await wait(() => expect(document.activeElement).toBe(link))
+        fixture.mapping = undefined
+        render()
+        await wait(() => expect(button(openChecks)).toBeUndefined())
+        await wait(() => expect(document.activeElement).toBe(start))
+        expect(start.disabled).toBe(false)
+        expect(start.hasAttribute('aria-describedby')).toBe(false)
+      } finally {
+        requested.stop()
+      }
     })
   )
 }
+
+it.live('gives a party without a usable account no reason to open Checks', () =>
+  workspace('no-accounts', async ({ client, render }) => {
+    fixture.mapping = { ...accountCheck, phase: 'paused' }
+    client['Parties.Profiles'] = async () => page([])
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() =>
+      expect(find('[role="dialog"]')?.textContent).toContain(en.partyAccounts.noLinked)
+    )
+    expect(button(en.profileMapBatch.mapLinked).disabled).toBe(true)
+    expect(button(en.partyAccounts.openChecks)).toBeUndefined()
+  })
+)
 
 it.live('uses account and category labels without rewriting custom source titles', () =>
   fromPromise(async () => {

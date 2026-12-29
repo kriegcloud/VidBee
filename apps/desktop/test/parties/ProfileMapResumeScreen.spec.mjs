@@ -44,6 +44,7 @@ let cleanup = []
 const connect = (map) => {
   const download = vi.fn()
   const queue = makePartyMapQueue({
+    attempts: { read: Effect.succeed(null), setAside: Effect.void, write: () => Effect.void },
     canMap: () => Effect.succeed(true),
     accounts: () => Effect.succeed([{ url, name: 'Fixture', site: 'instagram' }]),
     closing: () => false,
@@ -104,7 +105,8 @@ const show = async (scope) => {
   const { close, host } = mount(createElement(ProfileMapBatchStatus, { scope }))
   const button = (key) =>
     Array.from(host.querySelectorAll('button')).find(
-      (node) => node.textContent === `profileMapBatch.${key}`
+      (node) =>
+        node.textContent === (key === 'retry' ? 'profileChecks.retryAll' : `profileMapBatch.${key}`)
     )
   return { button, close, host }
 }
@@ -170,6 +172,7 @@ it('hands work saved by the window over and retries only the remaining source', 
   await vi.waitFor(() => expect(button('retry')).toBeDefined(), { timeout: 5000 })
   expect(map).toHaveBeenCalledExactlyOnceWith('stories')
   button('retry').click()
+  await pressed('profileChecks.confirm')
   await vi.waitFor(
     async () =>
       expect((await read()).queue).toMatchObject({
@@ -221,7 +224,7 @@ it('tells Home which downloads of a run did not start, also after its page was c
     }
   }
   download.mockImplementation(broken)
-  const page = await open('party:fixture')
+  const page = await open('directory')
   const { notices } = await home()
   const { mapAllPartyAccounts } = await import('../../src/renderer/src/lib/map-queue-client')
   await mapAllPartyAccounts('fixture')
@@ -233,12 +236,12 @@ it('tells Home which downloads of a run did not start, also after its page was c
   expect(notices()[0].names).toEqual(['instagram:fixture:posts', 'instagram:fixture:reels'])
 
   // The notice outlives the window. A dismissed one stays away until the downloads fail again.
-  await open('party:fixture')
+  await open('directory')
   const second = await home()
   expect(second.notices()).toHaveLength(1)
   second.clear(second.notices()[0].names)
   expect(second.notices()).toEqual([])
-  const again = await open('party:fixture')
+  const again = await open('directory')
   const third = await home()
   await vi.waitFor(() => expect(again.button('retry')).toBeDefined())
   expect(third.notices()).toEqual([])
@@ -260,12 +263,13 @@ it('keeps the notice of a map by hand until a run downloads the same part', asyn
     }
   })
   const { download, queue, read } = connect(map)
-  await open('party:fixture')
+  await open('directory')
   const { notices, report } = await home()
   const client = await import('../../src/renderer/src/lib/map-queue-client')
   const names = () => notices().flatMap((notice) => notice.names)
   const run = async (count) => {
-    await client.mapAllPartyAccounts('fixture')
+    const previous = (await read()).queue
+    await client.mapAllPartyAccounts('fixture', previous?.errorCount ? previous.runId : null)
     await vi.waitFor(
       async () => {
         expect(map).toHaveBeenCalledTimes(count * categories.length)
@@ -293,7 +297,7 @@ it('keeps the notice of a map by hand until a run downloads the same part', asyn
 
 it('learns what runs did while no page was open, although they are gone', async () => {
   const { download, queue, read } = connect(async () => undefined)
-  await open('party:fixture')
+  await open('directory')
   const before = await home()
   before.report({ message: 'No space', name: 'instagram:fixture:posts', owner: '@fixture' })
   before.report({ message: 'No space', name: 'instagram:fixture:tagged', owner: '@fixture' })
@@ -379,22 +383,29 @@ it('downloads nothing after a map while the shared choice cannot be read', async
   expect(await readMapAutoDownload()).toBe(false)
 })
 
-it('shows a run an agent started, also after the window was closed in between', async () => {
+it('keeps unrelated controls out of party and download surfaces across window restarts', async () => {
   const release = Promise.withResolvers()
   const { queue } = connect(() => release.promise)
   await Effect.runPromise(queue.control({ action: 'start', partyId: 'other' }))
-  const first = await open('party:fixture')
+  const first = await open('directory')
   await vi.waitFor(() => expect(first.button('pause')).toBeDefined())
-  expect(first.host.textContent).toContain('profileMapBatch.otherParty')
   first.close()
-  const second = await open(url)
+  const foreign = await Promise.all(
+    ['party:fixture', url, 'https://onlyfans.com/example', 'https://x.com/example'].map((scope) =>
+      show(scope)
+    )
+  )
+  const second = await show('directory')
   await vi.waitFor(() => expect(second.button('pause')).toBeDefined())
-  expect(second.host.textContent).toContain('profileMapBatch.otherParty')
+  for (const screen of foreign) {
+    expect(screen.host.querySelector('button')).toBeNull()
+  }
   second.button('pause').click()
   await vi.waitFor(() => expect(second.host.textContent).toContain('profileMapBatch.stopping'))
   release.resolve()
   await vi.waitFor(() => expect(second.button('resume')).toBeDefined(), { timeout: 5000 })
   second.button('discard').click()
+  await pressed('profileChecks.confirmDiscard')
   await vi.waitFor(() => expect(second.host.textContent).toBe(''))
 })
 
@@ -404,7 +415,7 @@ it('discards the run on screen, never one that an agent started since the last p
   const { control, queue, read } = connect(map)
   await Effect.runPromise(queue.control({ action: 'start', url }))
   await vi.waitFor(async () => expect((await read()).queue?.phase).toBe('finished'))
-  const { button, host } = await open(url)
+  const { button, host } = await open('directory')
   await vi.waitFor(() => expect(button('discard')).toBeDefined())
   const shown = (await read()).queue.runId
   map.mockReset().mockReturnValue(release.promise)
@@ -413,9 +424,11 @@ it('discards the run on screen, never one that an agent started since the last p
   )
   // An idle window reads the queue every five seconds, so it still shows the finished run.
   button('discard').click()
+  await pressed('profileChecks.confirmDiscard')
   await vi.waitFor(() => expect(button('pause')).toBeDefined())
-  expect(host.textContent).toContain('profileMapBatch.otherParty')
+  expect(host.textContent).not.toContain('profileMapBatch.otherParty')
   expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'cancel', runId: shown })
+  expect(fixture.toast).toHaveBeenCalledWith('parties.error_conflict')
   expect((await read()).queue).toMatchObject({
     runId: started.runId,
     phase: 'mapping',
@@ -433,12 +446,8 @@ it('removes a run that was cancelled after an account failed, also from the page
   const { control, queue, read } = connect(map)
   await Effect.runPromise(queue.control({ action: 'start', partyId: 'other' }))
   await vi.waitFor(() => expect(map).toHaveBeenCalledTimes(2))
-  const screens = [
-    await open('party:other'),
-    await open('directory'),
-    await open('party:fixture'),
-    await open(url)
-  ]
+  const screens = [await open('directory')]
+  const unrelated = [await show('party:fixture'), await show(url)]
   for (const { button } of screens) {
     await vi.waitFor(() => expect(button('cancel')).toBeDefined())
   }
@@ -457,14 +466,12 @@ it('removes a run that was cancelled after an account failed, also from the page
       expect(button(key), key).toBeUndefined()
     }
   }
-  expect(
-    screens.map(({ host }) => host.textContent.includes('profileMapBatch.otherParty'))
-  ).toEqual([false, false, true, true])
-  const { button, host } = screens[2]
-  expect(
-    document.getElementById(button('discard').getAttribute('aria-describedby')).textContent
-  ).toBe('profileMapBatch.otherParty')
+  for (const screen of unrelated) {
+    expect(screen.host.querySelector('button')).toBeNull()
+  }
+  const { button, host } = screens[0]
   button('discard').click()
+  await pressed('profileChecks.confirmDiscard')
   await vi.waitFor(() => expect(host.textContent).toBe(''))
   expect(control).toHaveBeenLastCalledWith({ action: 'cancel', runId })
   expect((await read()).queue).toBeNull()
@@ -508,7 +515,12 @@ const problems = async (parts) => {
     })
   }
   const { host } = await open('directory')
-  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(errors.length))
+  await vi.waitFor(() => expect(host.querySelector('li')).not.toBeNull())
+  for (let count = 25; count < errors.length; count += 25) {
+    await pressed('profileChecks.more')
+    await vi.waitFor(() => expect(host.querySelectorAll('li').length).toBeGreaterThan(count))
+  }
+  expect(host.querySelectorAll('li')).toHaveLength(errors.length)
   return [...host.querySelectorAll('li')]
 }
 const english = (key) => key.split('.').reduce((texts, part) => texts?.[part], en)
@@ -602,8 +614,13 @@ it('starts one run for the party from the button of its accounts', async () => {
     })
   )
   await pressed('profileMapBatch.mapLinked')
-  await vi.waitFor(() => expect(host.textContent).toContain('profileMapBatch.pause'))
-  expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'start', partyId: 'fixture' })
+  await vi.waitFor(() => expect(control).toHaveBeenCalledOnce())
+  expect(host.textContent).not.toContain('profileMapBatch.pause')
+  expect(control).toHaveBeenCalledExactlyOnceWith({
+    action: 'start',
+    replaceRunId: null,
+    partyId: 'fixture'
+  })
   expect((await Effect.runPromise(queue.status({}))).queue).toMatchObject({
     partyId: 'fixture',
     stopping: false
@@ -665,7 +682,12 @@ it.each([
   field().dispatchEvent(new window.Event('input', { bubbles: true }))
   await pressed('instagramResume.mapAll')
   await vi.waitFor(() => expect(control).toHaveBeenCalled())
-  expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'start', url: profile, ...chosen })
+  expect(control).toHaveBeenCalledExactlyOnceWith({
+    action: 'start',
+    replaceRunId: null,
+    url: profile,
+    ...chosen
+  })
 })
 
 it.each([1, 2])(
@@ -690,7 +712,7 @@ it.each([1, 2])(
         }
       })
     }
-    const { host, button } = await open(source)
+    const { host, button } = await open(total === 1 ? source : 'directory')
     await vi.waitFor(() => expect(button('pause')).toBeDefined())
     expect(host.textContent).toContain('Posts')
     expect(host.textContent).toContain(total === 1 ? 'onlyFans.mapping' : 'profileMapBatch.mapping')
@@ -699,3 +721,341 @@ it.each([1, 2])(
     }
   }
 )
+
+const evidence = {
+  incidentId: 'aec31201-0c4b-4739-a722-c112180c742c',
+  attemptId: '64c143d2-e0d2-43df-8f12-9f4f1f046abc',
+  stepId: 'opaque/private',
+  partyId: 'party-secret',
+  accountId: 'account-secret',
+  at: Date.UTC(2026, 11, 28, 10),
+  label: { ...label, account: 'sample_handle', site: 'instagram', category: 'stories' },
+  outcome: 'failed',
+  stage: 'map',
+  code: 'authRequired',
+  state: 'auth-required',
+  message: 'sample_handle Cookie: sid=secret /home/owner https://host/a?sig=secret',
+  saved: 'C:\\Users\\owner'
+}
+
+it('previews exactly what is copied and excludes URLs, paths, cookies and handles unless selected', async () => {
+  vi.resetModules()
+  const { CheckLog } = await import('../../src/renderer/src/pages/parties/ProfileChecks')
+  const { DesktopChromeContext } = await import('../../src/renderer/src/desktop-chrome')
+  const history = [
+    evidence,
+    {
+      ...evidence,
+      at: evidence.at + 5000,
+      attemptId: 'second',
+      outcome: 'succeeded',
+      code: null,
+      state: null
+    },
+    {
+      ...evidence,
+      attemptId: 'foreign',
+      partyId: null,
+      accountId: null,
+      label: { ...label, account: 'https://host/private?token=secret' }
+    }
+  ]
+  fixture.client = {
+    'Parties.MapQueue': async () => ({ autoDownload: true, queue: null, history })
+  }
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+  try {
+    const { host } = mount(
+      createElement(
+        DesktopChromeContext.Provider,
+        { value: { appVersion: '2.3.0' } },
+        createElement(CheckLog, { scope: evidence })
+      )
+    )
+    await vi.waitFor(() => expect(host.querySelectorAll('summary')).toHaveLength(2))
+    host.querySelector('summary').click()
+    await pressed('profileChecks.copy')
+    const preview = () => host.querySelector('textarea')?.value
+    await vi.waitFor(() => expect(preview()).toContain('VidBeep 2.3.0'))
+    for (const field of [
+      evidence.incidentId,
+      evidence.attemptId,
+      'instagram',
+      'stories',
+      'Sign-in required',
+      'succeeded',
+      '2026-12-28T10:00:00'
+    ]) {
+      expect(preview()).toContain(field)
+    }
+    expect(preview().match(/Account 1/g)).toHaveLength(2)
+    expect(preview()).not.toMatch(/secret|sample_handle|Cookie|host|owner|opaque/)
+    await pressed('profileChecks.clipboard')
+    expect(copy).toHaveBeenLastCalledWith(preview())
+    host.querySelector('input').click()
+    await vi.waitFor(() => expect(preview()).toContain('@sample_handle'))
+    expect(preview()).not.toMatch(/secret|Cookie|host|owner|opaque/)
+    await pressed('profileChecks.clipboard')
+    expect(copy).toHaveBeenLastCalledWith(preview())
+    const { checkReport } = await import('../../src/renderer/src/pages/parties/check-report')
+    expect(checkReport(history, '2.3.0', true)).not.toMatch(/https|secret|Cookie|host|owner|opaque/)
+  } finally {
+    copy.mockRestore()
+  }
+})
+
+it('opens the empty directory log from its permanent button and returns focus on close', async () => {
+  vi.resetModules()
+  const { ChecksButton, ProfileChecks } = await import(
+    '../../src/renderer/src/pages/parties/ProfileChecks'
+  )
+  fixture.client = {
+    'Parties.MapQueue': async () => ({ autoDownload: true, queue: null, history: [] })
+  }
+  const { host } = mount(
+    createElement('main', null, createElement(ChecksButton), createElement(ProfileChecks))
+  )
+  await vi.waitFor(() => expect(host.querySelector('button')).not.toBeNull())
+  const button = host.querySelector('button')
+  button.focus()
+  button.click()
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('profileChecks.empty')
+  )
+  document.querySelector('[aria-label="parties.close"]').click()
+  await vi.waitFor(() => expect(document.activeElement).toBe(button))
+})
+
+it('reviews one selected step and sends only its opaque id with the displayed run', async () => {
+  const control = vi.fn()
+  const errors = ['stories', 'highlights'].map((category, id) =>
+    failure({ stepId: `step-${id}`, label: { ...label, category } }, id)
+  )
+  const status = {
+    autoDownload: true,
+    queue: {
+      runId: 'reviewed',
+      phase: 'finished',
+      partyId: 'party',
+      processed: 1,
+      total: 1,
+      errors,
+      errorCount: 2
+    }
+  }
+  fixture.client = {
+    'Parties.MapQueue': async () => status,
+    'Parties.ControlMapQueue': async (input) => {
+      control(input)
+      return status
+    }
+  }
+  const { host } = await open('directory')
+  await vi.waitFor(() => expect(host.querySelectorAll('input')).toHaveLength(2))
+  host.querySelector('input').click()
+  await pressed('profileChecks.selected')
+  await vi.waitFor(() => expect(host.textContent).not.toContain('highlights'))
+  expect(host.textContent).toContain('stories')
+  expect(control).not.toHaveBeenCalled()
+  await pressed('profileChecks.confirm')
+  await vi.waitFor(() =>
+    expect(control).toHaveBeenCalledExactlyOnceWith({
+      action: 'retry',
+      runId: 'reviewed',
+      stepIds: ['step-0']
+    })
+  )
+})
+
+it('can report restored steps without fabricating an earlier timestamp or cause', async () => {
+  const { currentReport, checkReport } = await import(
+    '../../src/renderer/src/pages/parties/check-report'
+  )
+  const errors = ['stories', 'highlights'].map((category, id) =>
+    failure({ code: 'previousFailure', label: { ...label, account: url, category } }, id)
+  )
+  const rows = currentReport({ runId: 'old', partyId: null, errors }, [])
+  const preview = checkReport(rows, '2.3.0', false)
+  expect(preview).toContain('instagram · stories')
+  expect(preview).toContain('instagram · highlights')
+  expect(preview).toContain('Earlier check did not retain a reason.')
+  expect(preview).not.toMatch(/1970|fixture|https:|network|sign-in/i)
+})
+
+it.each([true, false])(
+  'only offers a fresh check for an account still linked (live=%s)',
+  async (live) => {
+    vi.resetModules()
+    const { CheckLog } = await import('../../src/renderer/src/pages/parties/ProfileChecks')
+    const status = { autoDownload: false, queue: null, history: [evidence] }
+    const control = vi.fn(async () => ({ ...status, accepted: true }))
+    fixture.client = {
+      'Parties.MapQueue': async () => status,
+      'Parties.ControlMapQueue': control,
+      'Parties.Profiles': async () => ({
+        rows: live
+          ? [{ standing: 'live', accountId: evidence.accountId, account: 'current_handle' }]
+          : [],
+        next: null
+      })
+    }
+    const { host } = mount(createElement(CheckLog, { scope: null }))
+    await vi.waitFor(() => expect(host.querySelector('summary')).toBeTruthy())
+    host.querySelector('summary').click()
+    await pressed('profileChecks.fresh')
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain(
+        live ? 'profileChecks.newWarning' : 'profileMapBatch.reason_missing'
+      )
+    )
+    expect(control).not.toHaveBeenCalled()
+    const start = [...host.querySelectorAll('button')].find((b) =>
+      b.textContent.includes('profileChecks.confirmNew')
+    )
+    if (!live) {
+      expect(start).toBeUndefined()
+      return
+    }
+    expect(start.textContent).toContain('current_handle')
+    start.click()
+    await vi.waitFor(() =>
+      expect(control).toHaveBeenCalledExactlyOnceWith({
+        action: 'start',
+        partyId: evidence.partyId,
+        accountId: evidence.accountId,
+        replaceRunId: null
+      })
+    )
+  }
+)
+
+it('names a restored standalone profile once and keeps its two category labels', async () => {
+  const errors = ['stories', 'highlights'].map((category, id) =>
+    failure({ code: 'previousFailure', label: { ...label, account: url, category } }, id)
+  )
+  fixture.client = {
+    'Parties.MapQueue': async () => ({
+      autoDownload: false,
+      queue: {
+        runId: 'old',
+        partyId: null,
+        url,
+        phase: 'finished',
+        errorCount: 2,
+        errors,
+        processed: 1,
+        total: 1
+      }
+    })
+  }
+  const { host } = await open('directory')
+  await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(2))
+  expect(host.textContent.match(/@fixture/g)).toHaveLength(1)
+  expect(host.textContent).not.toContain('https:')
+  expect(host.textContent.match(/profileMapBatch.previousFailure/g)).toHaveLength(1)
+  expect([...host.querySelectorAll('li')].map((row) => row.textContent)).toEqual([
+    'stories',
+    'highlights'
+  ])
+})
+
+it('keeps checkpoint references stable across new run ids without inventing attempt numbers', async () => {
+  const { currentReport, checkReport } = await import(
+    '../../src/renderer/src/pages/parties/check-report'
+  )
+  const errors = [failure({ stepId: evidence.incidentId, code: 'previousFailure' }, 0)]
+  const render = (runId) =>
+    checkReport(currentReport({ runId, partyId: null, errors }, []), '2.4.0', false)
+  expect(render(crypto.randomUUID())).toBe(render(crypto.randomUUID()))
+  expect(render('run')).toContain(evidence.incidentId)
+  expect(render('run')).toContain('Attempt and time unknown')
+})
+
+it.each([
+  { code: 'downloadFailed' },
+  { code: 'previousFailure', downloadOnly: true },
+  { code: 'incomplete', downloadOnly: true }
+])('blocks download-only retry while automatic downloads are disabled (%j)', async (cause) => {
+  const errors = [failure({ stepId: 'pending-download', ...cause }, 0)]
+  const status = {
+    autoDownload: false,
+    queue: {
+      runId: 'old',
+      problem: 'storageError',
+      partyId: 'linked',
+      phase: 'finished',
+      total: 1,
+      processed: 1,
+      errorCount: 1,
+      errors
+    }
+  }
+  const control = vi.fn()
+  fixture.client = { 'Parties.MapQueue': async () => status, 'Parties.ControlMapQueue': control }
+  const { host } = await open('directory')
+  await pressed('profileChecks.retryAll')
+  await vi.waitFor(() => expect(host.textContent).toContain('parties.mapAutoOff'))
+  expect(
+    [...host.querySelectorAll('button')].find(
+      (button) => button.textContent === 'profileChecks.confirm'
+    ).disabled
+  ).toBe(true)
+  expect(control).not.toHaveBeenCalled()
+})
+
+it('uses one alias across a retained attempt and a legacy checkpoint for the same account', async () => {
+  const { checkReport } = await import('../../src/renderer/src/pages/parties/check-report')
+  const report = checkReport(
+    [
+      evidence,
+      {
+        ...evidence,
+        accountId: null,
+        label: {
+          ...evidence.label,
+          site: null,
+          account: 'https://www.instagram.com/sample_handle/'
+        }
+      }
+    ],
+    '2.3.0',
+    false
+  )
+  expect(report.match(/Account 1 · instagram/g)).toHaveLength(2)
+  expect(report).not.toContain('sample_handle')
+})
+
+it.each([
+  'https://onlyfans.com/my/chats/chat/7',
+  'https://onlyfans.com/my/collections/user-lists/purchased/posts/7'
+])('offers a fresh standalone check for a discarded route %s', async (url) => {
+  vi.resetModules()
+  const { CheckLog } = await import('../../src/renderer/src/pages/parties/ProfileChecks')
+  const status = {
+    autoDownload: false,
+    queue: null,
+    history: [
+      {
+        ...evidence,
+        outcome: 'discarded',
+        partyId: null,
+        accountId: null,
+        label: { ...evidence.label, site: null, account: url }
+      }
+    ]
+  }
+  const control = vi.fn(async () => ({ ...status, accepted: true }))
+  fixture.client = { 'Parties.MapQueue': async () => status, 'Parties.ControlMapQueue': control }
+  const { host } = mount(createElement(CheckLog, { scope: null }))
+  await vi.waitFor(() => expect(host.querySelector('summary')).toBeTruthy())
+  host.querySelector('summary').click()
+  await pressed('profileChecks.fresh')
+  await vi.waitFor(() => expect(host.textContent).toContain('partyFolders.general'))
+  const start = [...host.querySelectorAll('button')].find((b) =>
+    b.textContent.includes('profileChecks.confirmNew')
+  )
+  start.click()
+  await vi.waitFor(() =>
+    expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'start', url, replaceRunId: null })
+  )
+})

@@ -37,6 +37,7 @@ import { PartyAccountsSources } from './PartyAccountsSources'
 import { PartyConnections } from './PartyConnections'
 import { PartyDiscovery } from './PartyDiscovery'
 import { PartyFolder } from './PartyFolder'
+import { PartyAccountGap } from './PartyGaps'
 import { openPartyProfile } from './PartyLauncher'
 import { PartyMapAccounts } from './PartyMapAccounts'
 import { failureCode, usePartyPages, usePartyQuery, usePartySearchField } from './PartyQueries'
@@ -456,6 +457,11 @@ function AccountDialog({
     </>
   )
   const linkedRows = linked.data?.rows ?? []
+  const mapGaps = (membership.data?.party.gaps ?? []).filter(({ cause }) => cause === 'map')
+  // The list loads in pages. An unfinished account shows at its end until its own row is there.
+  const laterGaps = linked.data?.next
+    ? mapGaps.filter((gap) => !linkedRows.some(({ accountId }) => accountId === gap.accountId))
+    : []
   let seen = HashSet.empty<string>()
   let recycled = HashSet.empty<string>()
   // A former account cannot be linked by its address. Its row is in the linked list, where it can be restored.
@@ -550,7 +556,6 @@ function AccountDialog({
                     ) || linked.data?.next
                   )
                 }
-                fallback={dialogTitle}
                 partyId={partyId}
               />
               {linkedRows.length === 0 && !linked.loading && !linked.error && (
@@ -560,9 +565,11 @@ function AccountDialog({
                 <ul className="party-account-list">
                   {linkedRows.map((profile) => {
                     const id = profile.accountId
+                    const gap = mapGaps.find(({ accountId }) => accountId === id)
                     return (
                       <li className="space-y-4" key={id ?? profile.url}>
                         {renderProfile(profile)}
+                        {gap && <PartyAccountGap disabled={busy} gap={gap} partyId={partyId} />}
                         <div className="party-account-actions">
                           {isLiveProfile(profile) && (
                             <Button
@@ -654,6 +661,11 @@ function AccountDialog({
                       </li>
                     )
                   })}
+                  {laterGaps.map((gap) => (
+                    <li key={gap.accountId}>
+                      <PartyAccountGap disabled={busy} gap={gap} partyId={partyId} />
+                    </li>
+                  ))}
                 </ul>
               )}
               {(linked.data?.next || membership.data?.party.undoId) && (

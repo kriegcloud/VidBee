@@ -94,6 +94,7 @@ const open = (
   options: Partial<MapQueuePort> & { readonly linked?: MapAccount[] } = {}
 ) =>
   makePartyMapQueue({
+    attempts: memory().store,
     canMap: () => Effect.succeed(true),
     accounts: () => Effect.succeed(options.linked ?? accounts.slice(0, 1)),
     closing: () => false,
@@ -147,6 +148,12 @@ const reaches = (queue: PartyMapQueue, phase: string) =>
   vi.waitFor(async () => expect((await view(queue))?.phase).toBe(phase), {
     interval: 5,
     timeout: 5000
+  })
+/** Hundreds of failures take a while on a busy machine, and reading all of them often would add to that. */
+const endsLarge = (queue: PartyMapQueue) =>
+  vi.waitFor(async () => expect((await view(queue))?.phase).toBe('finished'), {
+    interval: 100,
+    timeout: 50_000
   })
 const startParty = { action: 'start', partyId: 'party-1' } as const
 
@@ -617,7 +624,7 @@ describe('the downloads after a map', () => {
     expect(await downloadsOf(queue)).toContainEqual([url, 'posts', ''])
   })
 
-  it('names a failure that the list of errors has no room for', async () => {
+  it('tells every failure of a large party and also what did not start', async () => {
     const queue = open(
       [
         step('posts', ({ name }) =>
@@ -627,11 +634,14 @@ describe('the downloads after a map', () => {
       { linked: accounts }
     )
     await send(queue, startParty)
-    await reaches(queue, 'finished')
+    await endsLarge(queue)
     expect(await view(queue)).toMatchObject({ errorCount: 250 })
-    expect((await view(queue))?.errors.every(({ code }) => code === 'failed')).toBe(true)
+    expect((await view(queue))?.errors.map(({ code }) => code)).toEqual([
+      ...Array.from({ length: 249 }, () => 'failed'),
+      'downloadFailed'
+    ])
     expect(await downloadsOf(queue)).toEqual([[accounts[249].url, 'posts', 'The folder is gone']])
-  })
+  }, 60_000)
 
   it('answers with at most 500 at once and gives the others next', async () => {
     const keys = ['highlights', 'posts', 'reels']
@@ -911,10 +921,14 @@ describe('the checkpoint of a run', () => {
     await send(first, startParty)
     await reaches(first, 'finished')
     expect(file.value).not.toContain('private provider detail')
+    const stepId = (await view(first))?.errors[0]?.stepId
+    expect(stepId).toBeDefined()
     const second = make()
     expect(await view(second)).toMatchObject({
       phase: 'finished',
-      errors: [{ code: 'previousFailure', label: { account: 'user 0', category: 'posts' } }]
+      errors: [
+        { code: 'failed', label: { account: 'user 0', category: 'posts' }, message: null, stepId }
+      ]
     })
     await send(second, { action: 'autoDownload', enabled: true })
     expect((await send(second, { action: 'retry' })).accepted).toBe(true)
@@ -1050,6 +1064,584 @@ describe('the checkpoint of a run', () => {
     await send(queue, { action: 'resume' })
     await reaches(queue, 'finished')
     expect(await view(queue)).toMatchObject({ problem: null, errorCount: 0 })
+  })
+})
+
+describe('the evidence of failed checks', () => {
+  const day = 24 * 60 * 60 * 1000
+  const url = 'https://x.com/quartz'
+  const history = async (queue: PartyMapQueue) => (await read(queue)).history ?? []
+  /** The category, stage and outcome of each attempt with its place in the incident. */
+  const story = async (queue: PartyMapQueue) =>
+    (await history(queue)).map(({ label, outcome: end, sequence, stage }) => [
+      label.category,
+      stage,
+      end,
+      sequence
+    ])
+  const failing = async (queue: PartyMapQueue) => {
+    const run = await view(queue)
+    return {
+      runId: run?.runId,
+      ids: Object.fromEntries(
+        (run?.errors ?? []).map(({ label, stepId }) => [label?.category ?? '', stepId ?? ''])
+      )
+    }
+  }
+  const ends = async (queue: PartyMapQueue, errorCount = 0) =>
+    vi.waitFor(async () =>
+      expect(await view(queue)).toMatchObject({ phase: 'finished', errorCount })
+    )
+  const files = () => ({ store: memory(), log: memory() })
+  type Files = ReturnType<typeof files>
+  const on = ({ log, store }: Files) => ({ attempts: log.store, store: store.store })
+  const problem = (code: MapProblem['code'], state: string | null, message: string | null) =>
+    MapProblem.make({ code, state, message })
+
+  it('keeps the cause, the time and the ids of a failure across a restart', async () => {
+    const disk = files()
+    const linked = [{ ...accounts[0], accountId: 'account-1' }]
+    const answers: (MapProblem | undefined)[] = [
+      problem('incomplete', 'partial', 'RateLimited: retry https://site.test/?sig=abc'),
+      problem('incomplete', 'partial', 'HTTP Error 429'),
+      undefined
+    ]
+    const make = () =>
+      open(
+        [
+          step('posts', async () => {
+            const answer = answers.shift()
+            if (answer) {
+              throw answer
+            }
+          })
+        ],
+        { ...on(disk), linked }
+      )
+    const first = make()
+    const since = Date.now()
+    await send(first, startParty)
+    await ends(first, 1)
+    const [failure] = await history(first)
+    expect(failure).toEqual({
+      incidentId: expect.any(String),
+      attemptId: expect.any(String),
+      stepId: (await view(first))?.errors[0]?.stepId,
+      sequence: 1,
+      at: expect.any(Number),
+      partyId: 'party-1',
+      accountId: 'account-1',
+      label: { account: 'user 0', category: 'posts', labelKey: 'label.posts', site: 'instagram' },
+      stage: 'map',
+      code: 'rateLimited',
+      state: 'partial',
+      message: 'The site limited requests.',
+      outcome: 'failed',
+      saved: 'partial'
+    })
+    expect(failure.at).toBeGreaterThanOrEqual(since)
+
+    const second = make()
+    expect(await history(second)).toEqual([failure])
+    expect((await view(second))?.errors).toMatchObject([
+      { code: 'rateLimited', message: 'The site limited requests.', stepId: failure.stepId }
+    ])
+    await send(second, { action: 'retry' })
+    await vi.waitFor(async () => expect(await history(second)).toHaveLength(2))
+    await ends(second, 1)
+    const third = make()
+    await send(third, { action: 'retry' })
+    await ends(third)
+    const all = await history(third)
+    expect(all.map(({ outcome: end, sequence }) => [end, sequence])).toEqual([
+      ['failed', 1],
+      ['failed', 2],
+      ['succeeded', 3]
+    ])
+    expect(new Set(all.map(({ incidentId, stepId }) => incidentId + stepId)).size).toBe(1)
+    expect(new Set(all.map(({ attemptId }) => attemptId)).size).toBe(3)
+    expect(all[2]).toMatchObject({ code: 'rateLimited', message: null, state: null, saved: 'map' })
+    // Nothing is left to recover, and the log is still there.
+    expect(saved(disk.store.file).batch).toBeNull()
+    expect(await history(make())).toEqual(all)
+  })
+
+  it('gives an old failure without a cause an id that survives restarts', async () => {
+    const disk = files()
+    const label = {
+      account: 'user 0',
+      site: 'instagram',
+      category: 'posts',
+      labelKey: 'label.posts'
+    }
+    disk.store.file.value = JSON.stringify({
+      version: 1,
+      autoDownload: null,
+      batch: {
+        partyId: 'party-1',
+        url: null,
+        enabled: true,
+        entries: [
+          {
+            account: accounts[0],
+            complete: true,
+            done: ['reels'],
+            failed: [{ key: 'posts', label }],
+            pending: []
+          }
+        ]
+      }
+    })
+    const map = vi.fn(async () => undefined)
+    const make = () => open([step('posts', map)], on(disk))
+    const before = await failing(make())
+    const queue = make()
+    expect((await view(queue))?.errors).toMatchObject([{ code: 'previousFailure', message: null }])
+    const { ids, runId } = await failing(queue)
+    expect(ids).toEqual(before.ids)
+    // Nobody knows when it failed, so the log does not say so either.
+    expect(await history(queue)).toEqual([])
+    await send(queue, { action: 'retry', runId, stepIds: [ids.posts] })
+    await ends(queue)
+    expect(await history(queue)).toMatchObject([
+      { code: 'previousFailure', outcome: 'succeeded', stepId: ids.posts }
+    ])
+  })
+
+  it('retains a legacy download without history while automatic downloads are off', async () => {
+    const disk = files()
+    const step = {
+      key: 'posts',
+      label: { account: 'user 0', site: 'instagram', category: 'posts', labelKey: 'label.posts' }
+    }
+    disk.store.file.value = JSON.stringify({
+      version: 1,
+      autoDownload: false,
+      batch: {
+        partyId: 'party-1',
+        url: null,
+        enabled: true,
+        entries: [
+          { account: accounts[0], complete: true, done: ['posts'], failed: [step], pending: [step] }
+        ]
+      }
+    })
+    const download = vi.fn(() => Effect.succeed(true))
+    const queue = open([], { ...on(disk), download })
+    const { runId, ids } = await failing(queue)
+    expect((await view(queue))?.errors).toMatchObject([
+      { downloadOnly: true, code: 'previousFailure' }
+    ])
+    const selected = { action: 'retry', runId, stepIds: [ids.posts] } as const
+    expect((await send(queue, selected)).accepted).toBe(false)
+    expect((await send(queue, { action: 'retry' })).accepted).toBe(false)
+    expect((await failing(queue)).ids).toEqual(ids)
+    expect(await history(queue)).toEqual([])
+    expect(download).not.toHaveBeenCalled()
+    await send(queue, { action: 'autoDownload', enabled: true })
+    expect((await send(queue, selected)).accepted).toBe(true)
+    await ends(queue)
+    expect(download).toHaveBeenCalledOnce()
+    expect(await history(queue)).toMatchObject([{ stage: 'download', outcome: 'succeeded' }])
+  })
+
+  it('keeps no text of a site, no address and no unknown state', async () => {
+    const disk = files()
+    const secrets = [
+      'secret-handle',
+      'https://cdn.test/a.mp4?Signature=signed-part',
+      'Cookie: sessionid=cookie-part',
+      'Authorization: Bearer bearer-part',
+      '/home/private-folder/file.mp4',
+      'HTTP Error 429 for @secret-handle at https://user:pass-part@x.com/secret-handle',
+      `ENOSPC ${'long-part '.repeat(500)}`
+    ]
+    const queue = open(
+      secrets.map((text, index) =>
+        step(`part${index}`, () =>
+          Promise.reject(problem('incomplete', index === 0 ? 'secret-handle' : 'error', text))
+        )
+      ),
+      on(disk)
+    )
+    const address = `${url}?token=token-part#hash-part`
+    await send(queue, { action: 'start', url: address })
+    await ends(queue, secrets.length)
+    const all = await history(queue)
+    expect(all.map(({ message, omitted }) => [message, omitted ?? false])).toEqual([
+      ...Array.from({ length: 5 }, () => [null, true]),
+      ['The site limited requests.', false],
+      ['The drive has no free space.', false]
+    ])
+    expect(all[0]).toMatchObject({ state: null, label: { account: url }, partyId: null })
+    const texts = [JSON.stringify(all), disk.log.file.value ?? '']
+    for (const text of texts) {
+      expect(text).not.toMatch(/secret-handle|-part|private-folder|Signature|sessionid/)
+    }
+    // The checkpoint needs the address to go on, but not what the site said.
+    expect(disk.store.file.value).not.toMatch(
+      /secret-handle|signed-part|cookie-part|private-folder/
+    )
+  })
+
+  it('retries only the chosen step and leaves the others failed across a restart', async () => {
+    const disk = files()
+    let broken = true
+    const calls: string[] = []
+    const make = () =>
+      open(
+        ['posts', 'reels', 'stories'].map((key) =>
+          step(key, async ({ name }) => {
+            calls.push(`${name} ${key}`)
+            if (broken && key !== 'stories') {
+              throw failed('Offline')
+            }
+          })
+        ),
+        { ...on(disk), linked: accounts.slice(0, 2) }
+      )
+    const first = make()
+    await send(first, startParty)
+    await ends(first, 4)
+    expect(await send(first, { ...startParty, replaceRunId: null })).toMatchObject({
+      accepted: false
+    })
+    expect(await send(first, { ...startParty, replaceRunId: 'stale' })).toMatchObject({
+      accepted: false
+    })
+    broken = false
+    calls.length = 0
+    const errors = (await view(first))?.errors ?? []
+    const chosen = errors.find(
+      ({ label }) => label?.account === 'user 1' && label.category === 'reels'
+    )
+    const runId = (await view(first))?.runId
+    const answer = await send(first, {
+      action: 'retry',
+      runId,
+      stepIds: [chosen?.stepId ?? '']
+    })
+    expect(answer).toMatchObject({ accepted: true, queue: { errorCount: 4 } })
+    await ends(first, 3)
+    expect(calls).toEqual(['user 1 reels'])
+
+    const second = make()
+    expect(await view(second)).toMatchObject({ phase: 'finished', errorCount: 3 })
+    expect((await view(second))?.errors.map(({ stepId }) => stepId)).toEqual(
+      errors.filter((error) => error !== chosen).map(({ stepId }) => stepId)
+    )
+    await send(second, { action: 'retry' })
+    await ends(second)
+    expect(calls.slice(1)).toEqual(['user 0 posts', 'user 0 reels', 'user 1 posts'])
+  })
+
+  it('refuses a choice that is out of date, incomplete or made during other work', async () => {
+    const release = Promise.withResolvers<void>()
+    const map = vi.fn(() => Promise.reject(failed('Offline')))
+    const queue = open([step('posts', map), step('reels', map)], {
+      linked: accounts.slice(0, 2)
+    })
+    await send(queue, startParty)
+    await ends(queue, 4)
+    const { ids, runId } = await failing(queue)
+    const before = await view(queue)
+    for (const change of [
+      { runId, stepIds: [] },
+      { runId, stepIds: [ids.posts, 'gone'] },
+      { runId: 'earlier', stepIds: [ids.posts] },
+      { stepIds: [ids.posts] }
+    ]) {
+      expect((await send(queue, { action: 'retry', ...change })).accepted).toBe(false)
+    }
+    expect(await view(queue)).toEqual(before)
+    expect(map).toHaveBeenCalledTimes(4)
+
+    // A paused run has more to do than the chosen step.
+    const other = open([step('posts', map), step('reels', () => release.promise)])
+    await send(other, startParty)
+    await vi.waitFor(async () => {
+      expect((await view(other))?.current?.category).toBe('reels')
+    })
+    await send(other, { action: 'pause' })
+    release.resolve()
+    await reaches(other, 'paused')
+    const paused = await failing(other)
+    const choice = { runId: paused.runId, stepIds: [paused.ids.posts] }
+    expect((await send(other, { action: 'retry', ...choice })).accepted).toBe(false)
+    await send(other, { action: 'resume' })
+    await ends(other, 1)
+    expect((await send(other, { action: 'retry', ...choice })).accepted).toBe(true)
+  })
+
+  it('goes on with a chosen step that was paused, also after a restart', async () => {
+    const disk = files()
+    const release = Promise.withResolvers<void>()
+    let phase: 'broken' | 'held' | 'works' = 'broken'
+    const calls: string[] = []
+    const make = () =>
+      open(
+        ['posts', 'reels'].map((key) =>
+          step(key, async () => {
+            calls.push(key)
+            if (phase === 'broken') {
+              throw failed('Offline')
+            }
+            if (phase === 'held') {
+              await release.promise
+            }
+          })
+        ),
+        on(disk)
+      )
+    const first = make()
+    await send(first, startParty)
+    await ends(first, 2)
+    const { ids, runId } = await failing(first)
+    phase = 'held'
+    await send(first, { action: 'retry', runId, stepIds: [ids.reels] })
+    await vi.waitFor(() => expect(calls).toHaveLength(3))
+    const checkpoint = disk.store.file.value
+    await send(first, { action: 'pause' })
+    release.resolve()
+    await reaches(first, 'paused')
+    disk.store.file.value = checkpoint
+    phase = 'works'
+    const second = make()
+    expect(await view(second)).toMatchObject({ phase: 'paused', errorCount: 2 })
+    expect((await failing(second)).ids).toEqual(ids)
+    expect(calls).toHaveLength(3)
+    await send(second, { action: 'resume' })
+    await ends(second, 1)
+    expect(calls.slice(2)).toEqual(['reels', 'reels'])
+    expect((await failing(second)).ids).toEqual({ posts: ids.posts })
+    expect((await history(second)).at(-1)).toMatchObject({
+      outcome: 'succeeded',
+      stepId: ids.reels
+    })
+  })
+
+  it('uses the map again when only its download failed, and tells both incidents apart', async () => {
+    const answers = [
+      problem('failed', null, 'Offline'),
+      problem('downloadFailed', null, 'ENOENT /home/private')
+    ]
+    const map = vi.fn(async () => {
+      throw answers.shift() ?? failed('Mapped again')
+    })
+    const download = vi.fn(() => Effect.succeed(true))
+    const queue = open([step('posts', map)], { download })
+    await send(queue, startParty)
+    await ends(queue, 1)
+    await send(queue, { action: 'retry' })
+    await vi.waitFor(async () => expect(await history(queue)).toHaveLength(3))
+    await ends(queue, 1)
+    expect(download).not.toHaveBeenCalled()
+    await send(queue, { action: 'retry' })
+    await ends(queue)
+    expect(map).toHaveBeenCalledTimes(2)
+    expect(download).toHaveBeenCalledOnce()
+    expect(await story(queue)).toEqual([
+      ['posts', 'map', 'failed', 1],
+      ['posts', 'map', 'succeeded', 2],
+      ['posts', 'download', 'failed', 1],
+      ['posts', 'download', 'succeeded', 2]
+    ])
+    const all = await history(queue)
+    expect(all[1].incidentId).toBe(all[0].incidentId)
+    expect(all[2].incidentId).not.toBe(all[0].incidentId)
+    expect(new Set(all.map(({ stepId }) => stepId)).size).toBe(1)
+    expect(all[2]).toMatchObject({ message: 'A file or folder is missing.', saved: 'map' })
+  })
+
+  it('keeps an account that failed apart from its failed categories', async () => {
+    let whole = false
+    const calls: string[] = []
+    const source = (key: string, broken: () => boolean): MapSource => ({
+      category: key,
+      key,
+      labelKey: `label.${key}`,
+      map: () =>
+        Effect.suspend(() => {
+          calls.push(key)
+          return broken() ? Effect.fail(failed('Offline')) : Effect.succeed('started' as const)
+        })
+    })
+    let postsBroken = true
+    const sources = () =>
+      Stream.concat(
+        Stream.succeed(source('posts', () => postsBroken)),
+        Stream.suspend(() =>
+          whole
+            ? Stream.succeed(source('chat', () => false))
+            : Stream.fail(problem('chatMissing', null, null))
+        )
+      )
+    const queue = open([], { sources })
+    await send(queue, startParty)
+    await ends(queue, 2)
+    const { ids, runId } = await failing(queue)
+    postsBroken = false
+    await send(queue, { action: 'retry', runId, stepIds: [ids.posts] })
+    await ends(queue, 1)
+    expect((await view(queue))?.errors).toMatchObject([{ code: 'chatMissing', stepId: ids[''] }])
+    whole = true
+    await send(queue, { action: 'retry', runId, stepIds: [ids['']] })
+    await ends(queue)
+    expect(calls).toEqual(['posts', 'posts', 'chat'])
+    expect((await history(queue)).at(-1)).toMatchObject({
+      code: 'chatMissing',
+      outcome: 'succeeded',
+      stepId: ids['']
+    })
+  })
+
+  it('keeps a step failed when the account no longer offers it', async () => {
+    let offered = true
+    const sources = () =>
+      offered
+        ? Stream.succeed<MapSource>({
+            category: 'posts',
+            key: 'posts',
+            labelKey: 'label.posts',
+            map: () => Effect.fail(problem('authRequired', null, null))
+          })
+        : Stream.empty
+    const queue = open([], { sources })
+    await send(queue, startParty)
+    await ends(queue, 1)
+    const { ids } = await failing(queue)
+    offered = false
+    await send(queue, { action: 'retry' })
+    await vi.waitFor(async () => expect((await failing(queue)).ids).toEqual(ids))
+    await ends(queue, 1)
+    expect((await view(queue))?.errors[0]?.code).toBe('authRequired')
+    expect(await history(queue)).toHaveLength(1)
+  })
+
+  it('records recovery that was discarded, replaced by a new run or lost with the account', async () => {
+    let live = true
+    const queue = open([step('posts', () => Promise.reject(failed('Offline')))], {
+      canMap: () => Effect.succeed(live)
+    })
+    const discarded = async () =>
+      (await history(queue)).filter(({ outcome: end }) => end === 'discarded').length
+    await send(queue, startParty)
+    await ends(queue, 1)
+    await send(queue, startParty)
+    expect(await discarded()).toBe(1)
+    await ends(queue, 1)
+    await send(queue, { action: 'cancel' })
+    expect(await discarded()).toBe(2)
+    expect(await view(queue)).toBeNull()
+    await send(queue, startParty)
+    await ends(queue, 1)
+    live = false
+    await send(queue, { action: 'retry' })
+    await ends(queue)
+    expect(await discarded()).toBe(3)
+    expect(await history(queue)).toHaveLength(6)
+  })
+
+  it('keeps why the accounts could not be read, and that they were read later', async () => {
+    const disk = files()
+    let broken = true
+    const make = () =>
+      open([step('posts', async () => undefined)], {
+        ...on(disk),
+        accounts: () =>
+          broken ? Effect.fail(problem('failed', 'recovery', null)) : Effect.succeed([])
+      })
+    const first = make()
+    await send(first, startParty)
+    await reaches(first, 'paused')
+    const second = make()
+    expect((await view(second))?.errors).toEqual([
+      {
+        id: 0,
+        stepId: expect.any(String),
+        label: null,
+        code: 'failed',
+        state: 'recovery',
+        message: null
+      }
+    ])
+    broken = false
+    await send(second, { action: 'resume' })
+    await ends(second)
+    expect(await story(second)).toEqual([
+      [null, 'accounts', 'failed', 1],
+      [null, 'accounts', 'succeeded', 2]
+    ])
+  })
+
+  it('drops the oldest attempts by age and size, and never what can be retried', async () => {
+    const disk = files()
+    let broken = true
+    const make = () =>
+      open(
+        ['posts', 'reels', 'stories'].map((key) =>
+          step(key, () => (broken ? Promise.reject(failed('Offline')) : Promise.resolve()))
+        ),
+        { ...on(disk), linked: accounts.slice(0, 200) }
+      )
+    const first = make()
+    await send(first, startParty)
+    await endsLarge(first)
+    const kept = await history(first)
+    expect((await view(first))?.errors).toHaveLength(600)
+    expect(kept.length).toBeGreaterThan(100)
+    expect(kept.length).toBeLessThanOrEqual(500)
+    expect(disk.log.file.value?.length).toBeLessThan(300 * 1024)
+    expect(kept.at(-1)?.label).toMatchObject({ account: 'user 199', category: 'stories' })
+
+    const { attempts } = saved(disk.log.file)
+    disk.log.file.value = JSON.stringify({
+      version: 1,
+      attempts: attempts.map((entry: object, index: number) => ({
+        ...entry,
+        at: Date.now() - (index === 0 ? 29 : 31) * day
+      }))
+    })
+    const second = make()
+    expect(await history(second)).toHaveLength(1)
+    expect(saved(disk.log.file).attempts).toHaveLength(1)
+    expect(await view(second)).toMatchObject({ phase: 'finished', errorCount: 600 })
+    broken = false
+    const { runId, errors = [] } = (await view(second)) ?? {}
+    await send(second, { action: 'retry', runId, stepIds: [errors[0]?.stepId ?? ''] })
+    await ends(second, 599)
+  }, 60_000)
+
+  it('works without its log and does not overwrite one that cannot be read for a moment', async () => {
+    const disk = files()
+    const map = vi.fn(() => Promise.reject(failed('Offline')))
+    const make = () => open([step('posts', map)], on(disk))
+    const first = make()
+    await send(first, startParty)
+    await ends(first, 1)
+    disk.log.file.unreadable = true
+    const before = disk.log.file.value
+    const second = make()
+    await send(second, { action: 'retry' })
+    await vi.waitFor(async () => expect(await history(second)).toHaveLength(1))
+    await ends(second, 1)
+    expect(disk.log.file.value).toBe(before)
+    disk.log.file.unreadable = false
+    expect(await story(second)).toEqual([
+      ['posts', 'map', 'failed', 1],
+      ['posts', 'map', 'failed', 2]
+    ])
+    expect(saved(disk.log.file).attempts).toHaveLength(2)
+
+    disk.log.file.value = '{broken'
+    const third = make()
+    expect(await history(third)).toEqual([])
+    expect(disk.log.file.aside).toBe('{broken')
+    expect(await view(third)).toMatchObject({ phase: 'finished', errorCount: 1, problem: null })
+    disk.log.file.broken = true
+    await send(third, { action: 'retry' })
+    await vi.waitFor(async () => expect(await history(third)).toHaveLength(1))
+    await ends(third, 1)
   })
 })
 
@@ -1255,7 +1847,7 @@ describe('the sites of the queue', () => {
     )
     // The failed category stays in the checkpoint file, and no temporary file is left.
     expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ version: 1, batch: { url } })
-    expect(await readdir(folder)).toEqual(['map-queue.json'])
+    expect((await readdir(folder)).sort()).toEqual(['map-queue.history.json', 'map-queue.json'])
   })
 
   it('names what Instagram answered by its code and never as a message', async () => {
@@ -1427,6 +2019,61 @@ describe('the sites of the queue', () => {
     expect(others.length).toBeGreaterThan(0)
     expect(others.every(({ code }) => code === 'incomplete')).toBe(true)
     expect(await downloadsOf(queue)).toEqual([[url, 'media', 'The folder is gone']])
+  })
+
+  it.each(['instagram', 'x'])('starts failed %s downloads from the saved map', async (site) => {
+    const url = site === 'x' ? 'https://x.com/sample' : 'https://www.instagram.com/sample/'
+    const item = { id: '1', url: `${url}/status/1`, downloaded: false }
+    engine.listMappingJobs.mockReturnValue([])
+    engine.getActiveDownloads.mockReturnValue([])
+    engine.mapSocialProfile.mockReturnValue({ profileUrl: url })
+    let lost = false
+    engine.getSocialProfile.mockImplementation(() => {
+      const state = lost ? 'unscanned' : 'complete'
+      lost = false
+      return { profileUrl: url, categories: { media: { state, items: [item] } } }
+    })
+    engine.inspectInstagramProfile.mockImplementation(async (_url, scanned: string[]) => {
+      const gone = lost && scanned.length === 0
+      lost = false
+      return {
+        inspectionId: 'saved',
+        categories: ['highlights', 'posts', 'reels', 'tagged', 'stories'].map((category) => ({
+          category,
+          state: gone ? 'unscanned' : category === 'posts' ? 'ready' : 'empty',
+          mappedAt: Date.now(),
+          items: category === 'posts' ? [item] : []
+        }))
+      }
+    })
+    const start =
+      site === 'x' ? engine.downloadSocialProfileItems : engine.startInstagramProfileDownload
+    start
+      .mockRejectedValueOnce(new Error('The folder is gone'))
+      .mockRejectedValueOnce(new Error('The folder is gone'))
+      .mockResolvedValue({})
+    const maps = () =>
+      engine.mapSocialProfile.mock.calls.length +
+      engine.inspectInstagramProfile.mock.calls.filter(([, scanned]) => scanned.length > 0).length
+    const { queue } = await openDesktop()
+    await send(queue, { action: 'start', url })
+    await reaches(queue, 'finished')
+    const failure = (await view(queue))?.errors.find(({ code }) => code === 'downloadFailed')
+    const runId = (await view(queue))?.runId
+    const before = maps()
+    const again = async (starts: number) => {
+      const stepIds = [failure?.stepId ?? '']
+      expect((await send(queue, { action: 'retry', runId, stepIds })).accepted).toBe(true)
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(starts))
+      await reaches(queue, 'finished')
+    }
+    await again(2)
+    expect(maps()).toBe(before)
+    // Without the saved map the category is mapped once more.
+    lost = true
+    await again(3)
+    expect(maps()).toBe(before + 1)
+    expect((await view(queue))?.errors.some(({ code }) => code === 'downloadFailed')).toBe(false)
   })
 
   it.each([false, true])(
