@@ -498,20 +498,20 @@ function FolderChoice({
   onChange,
   disabled
 }: {
-  readonly paths: ReadonlyArray<{ path: string; owners: string }>
+  readonly paths: ReadonlyArray<{ path: string; owners: string; free: number | null }>
   readonly downloads: number
   readonly selected?: string
   readonly onChange: (path: string) => void
   readonly disabled: boolean
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const name = useId()
   return (
     <fieldset className="party-download-choices" disabled={disabled}>
       <legend>
-        {t('partyDownloads.chooseFolder')} · {t('partyDownloads.downloads', { count: downloads })}
+        {t('partyDownloads.chooseFolder')} {t('partyDownloads.downloads', { count: downloads })}
       </legend>
-      {paths.map(({ path, owners }) => (
+      {paths.map(({ path, owners, free }) => (
         <label key={path}>
           <input
             checked={path === selected}
@@ -523,7 +523,12 @@ function FolderChoice({
           />
           <span>
             <bdi>{path}</bdi>
-            <small>{owners}</small>
+            <small>
+              {owners} ·{' '}
+              {free == null
+                ? t('partyDownloads.unchecked')
+                : t('partyDownloads.free', { size: size(free, i18n.language) })}
+            </small>
           </span>
         </label>
       ))}
@@ -655,6 +660,14 @@ function Review({
         (all ? group.galleries : chosen.filter((item) => item.conflictId === group.id).length)
     }))
     .filter((group) => group.count > 0)
+  // Possible destinations include unchosen alternatives. Only list folders in this approval.
+  const destinations = preview.destinations.filter(
+    ({ path, downloads }) =>
+      downloads !== 0 ||
+      conflicts.some(({ id }) => folders[id] === path) ||
+      chosen.some((gallery) => !gallery.conflictId && gallery.path === path) ||
+      (all && preview.repairs.downloads > chosen.length)
+  )
   const ready =
     count > 0 &&
     conflicts.every(({ id, folders: options }) => options.some(({ path }) => path === folders[id]))
@@ -763,8 +776,9 @@ function Review({
           downloads={group.count}
           key={group.id}
           onChange={(path) => setFolders({ ...folders, [group.id]: path })}
-          paths={group.folders.map(({ path, partyIds }) => ({
+          paths={group.folders.map(({ path, partyIds, free }) => ({
             path,
+            free,
             owners: preview.parties
               .filter((party) => partyIds.includes(party.partyId))
               .map((party) => party.name)
@@ -773,9 +787,9 @@ function Review({
           selected={folders[group.id]}
         />
       ))}
-      {preview.destinations.length > 0 && <h4>{t('partyDownloads.destinations')}</h4>}
-      <ul>
-        {preview.destinations.map(({ path, free }) => (
+      {destinations.length > 0 && <h4>{t('partyDownloads.destinations')}</h4>}
+      <ul data-testid="downloads-destinations">
+        {destinations.map(({ path, free }) => (
           <li className="party-row party-between" key={path}>
             <bdi>{path}</bdi>
             <span>

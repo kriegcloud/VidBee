@@ -265,6 +265,7 @@ it.live('requires a destination for each selected conflict and submits only appr
       ...plans,
       galleries: [{ ...plans.galleries[0], conflictId: 'two' }],
       repairs: { ...plans.repairs, downloads: 1 },
+      destinations: ['/A', '/one', '/two'].map((path) => ({ path, free: null, downloads: 0 })),
       conflicts: ['one', 'two'].map((id, i) => ({
         id,
         downloads: i ? 0 : 1,
@@ -284,6 +285,9 @@ it.live('requires a destination for each selected conflict and submits only appr
     await vi.waitFor(() => expect(all('folder')).toHaveLength(4))
     expect(get('start').disabled).toBe(true)
     await click('folder', 2)
+    await vi.waitFor(() => expect(get('destinations').textContent).toContain('/A'))
+    expect(get('destinations').textContent).toContain('/one')
+    expect(get('destinations').textContent).not.toContain('/two')
     await click('start')
     await vi.waitFor(() =>
       expect(calls.start).toHaveBeenCalledExactlyOnceWith({
