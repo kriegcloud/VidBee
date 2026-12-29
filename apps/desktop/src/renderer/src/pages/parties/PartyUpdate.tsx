@@ -206,6 +206,8 @@ export function PartyUpdateSummary({
   const paused = phase === 'paused'
   const cancelled = phase === 'cancelled'
   const empty = reason === 'empty'
+  const unsupportedOnly = empty && result.issues.length > 0
+  const savedFiles = result.added > 0 || result.restored > 0
   const number = (group: Group) =>
     result[group] > 0 && (
       <button
@@ -220,24 +222,44 @@ export function PartyUpdateSummary({
       </button>
     )
   const signIn = result.issues.find((issue) => issue.canSignIn)
-  const message =
-    phase === 'checking'
-      ? t('partyUpdate.checking', { checked: result.checked, total: result.total })
-      : phase === 'verifying'
-        ? t('partyUpdate.verifying')
-        : phase === 'collecting'
-          ? t('partyUpdate.collecting')
-          : phase === 'saving'
-            ? t('partyUpdate.saving', { pending: result.pending })
-            : phase === 'signingIn'
-              ? t('partyUpdate.signingIn')
-              : paused
-                ? t('partyDownloads.paused')
-                : cancelled
-                  ? t('partyUpdate.cancelled')
-                  : empty
-                    ? t('partyUpdate.empty')
-                    : ''
+  const message = () => {
+    switch (phase) {
+      case 'checking':
+        return t('partyUpdate.checking', { checked: result.checked, total: result.total })
+      case 'verifying':
+        return t('partyUpdate.verifying')
+      case 'collecting':
+        return t('partyUpdate.collecting')
+      case 'saving':
+        return t('partyUpdate.saving', { pending: result.pending })
+      case 'signingIn':
+        return t('partyUpdate.signingIn')
+      case 'paused':
+        return t('partyDownloads.paused')
+      case 'cancelled':
+        return t('partyUpdate.cancelled')
+      default:
+        break
+    }
+    if (empty) {
+      return unsupportedOnly ? t('partyUpdate.unsupported') : t('partyUpdate.empty')
+    }
+    if (savedFiles) {
+      return (
+        <>
+          {number('added')}
+          {number('restored')}
+        </>
+      )
+    }
+    if (reason === 'changed') {
+      return null
+    }
+    if (reason === 'downloads') {
+      return t('partyUpdate.downloads')
+    }
+    return result.issues.length ? t('partyUpdate.issue_incomplete') : t('partyUpdate.noNew')
+  }
   const issues = Array.from(
     MutableHashMap.fromIterable(
       result.issues.map(
@@ -263,16 +285,12 @@ export function PartyUpdateSummary({
         size={16}
       />
       <div aria-live="polite" className="party-row party-update-main" role="status">
-        {message || (
-          <>
-            {number('added')}
-            {number('restored')}
-            {!(result.added || result.restored) && t('partyUpdate.noNew')}
-          </>
-        )}
+        {message()}
         {/* The update goes on when the window closes, which nothing else on the page says. */}
         {phase === 'signingIn' && <span>{t('socialMedia.profileSessionHint')}</span>}
-        {cancelled && reason === 'changed' && <span>{t('partyUpdate.stale')}</span>}
+        {(cancelled || phase === 'finished') && reason === 'changed' && (
+          <span>{t('partyUpdate.stale')}</span>
+        )}
         {paused && reason && (
           <span>
             {reason === 'checks'
@@ -324,24 +342,28 @@ export function PartyUpdateSummary({
           {t('parties.cancel')}
         </Button>
       )}
-      {!(busy || empty) && (
+      {!busy && (!empty || unsupportedOnly) && (
         <details className="party-update-details">
           <summary>{t('partyUpdate.more')}</summary>
-          <div className="party-row">
-            <span>
-              {t('partyUpdate.checkedAccounts', { checked: result.checked, total: result.total })}
-            </span>
-            {number('partial')}
-            {number('missing')}
-            {number('unverified')}
-            {(paused || cancelled) && (
-              <>
-                {number('added')}
-                {number('restored')}
-              </>
-            )}
-          </div>
-          {reason === 'downloads' && !paused && <p>{t('partyUpdate.downloads')}</p>}
+          {!empty && (
+            <div className="party-row">
+              <span>
+                {t('partyUpdate.checkedAccounts', { checked: result.checked, total: result.total })}
+              </span>
+              {number('partial')}
+              {number('missing')}
+              {number('unverified')}
+              {(paused || cancelled) && (
+                <>
+                  {number('added')}
+                  {number('restored')}
+                </>
+              )}
+            </div>
+          )}
+          {reason === 'downloads' && !paused && (savedFiles || cancelled) && (
+            <p>{t('partyUpdate.downloads')}</p>
+          )}
           {issues.length > 0 && (
             <ul>
               {issues.map(([id, { site, account, reason: why, listing }]) => (
@@ -362,7 +384,7 @@ export function PartyUpdateSummary({
               ))}
             </ul>
           )}
-          {(issues.length > 0 || reason === 'checks') && (
+          {!empty && (issues.length > 0 || reason === 'checks') && (
             <button className="party-update-link" onClick={() => openProfileChecks()} type="button">
               {t('partyAccounts.openChecks')}
             </button>

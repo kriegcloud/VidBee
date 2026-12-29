@@ -2993,6 +2993,7 @@
     "queued": "Os downloads já aceitos ficam em Downloads.",
     "cancelled": "Atualização cancelada",
     "empty": "Vincule ou reative uma conta para atualizar este perfil.",
+    "unsupported": "Nenhuma das contas ativas permite atualizações.",
     "issue_changed": "Conta alterada",
     "issue_incomplete": "Verificação incompleta",
     "issue_unsupported": "Sem suporte",

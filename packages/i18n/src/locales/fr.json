@@ -2993,6 +2993,7 @@
     "queued": "Les téléchargements déjà acceptés restent dans Téléchargements.",
     "cancelled": "Mise à jour annulée",
     "empty": "Associez ou réactivez un compte pour mettre à jour cette fiche.",
+    "unsupported": "Aucun des comptes actifs ne prend en charge les mises à jour.",
     "issue_changed": "Compte modifié",
     "issue_incomplete": "Vérification incomplète",
     "issue_unsupported": "Non pris en charge",

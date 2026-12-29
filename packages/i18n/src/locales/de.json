@@ -2938,6 +2938,7 @@
     "queued": "Bereits angenommene Downloads bleiben unter Downloads.",
     "cancelled": "Aktualisierung abgebrochen",
     "empty": "Ein Konto verknüpfen oder wieder aktivieren, um diesen Eintrag zu aktualisieren.",
+    "unsupported": "Keines der aktiven Konten unterstützt Aktualisierungen.",
     "issue_changed": "Konto geändert",
     "issue_incomplete": "Prüfung unvollständig",
     "issue_unsupported": "Nicht unterstützt",

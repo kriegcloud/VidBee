@@ -2938,6 +2938,7 @@
     "queued": "受け付けた処理は「ダウンロード」に残ります。",
     "cancelled": "更新をキャンセルしました",
     "empty": "更新するにはアカウントを連携するか再開してください。",
+    "unsupported": "有効なアカウントはいずれも更新に対応していません。",
     "issue_changed": "アカウントが変更されました",
     "issue_incomplete": "確認未完了",
     "issue_unsupported": "未対応",

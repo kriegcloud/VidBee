@@ -2993,6 +2993,7 @@
     "queued": "I download già accettati restano in Download.",
     "cancelled": "Aggiornamento annullato",
     "empty": "Collega o riattiva un account per aggiornare questa scheda.",
+    "unsupported": "Nessuno degli account attivi supporta gli aggiornamenti.",
     "issue_changed": "Account modificato",
     "issue_incomplete": "Controllo incompleto",
     "issue_unsupported": "Non supportato",

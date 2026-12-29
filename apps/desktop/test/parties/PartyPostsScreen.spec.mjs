@@ -394,6 +394,56 @@ it.live('opens a partial post from its file badge and returns without updating',
   })
 )
 
+const unsupported = { accountId: 'gh', site: 'github', account: 'moth', reason: 'unsupported' }
+const unavailable = { accountId: 'tt', site: 'tiktok', account: 'moth', reason: 'unavailable' }
+for (const [label, reason, issues, expected] of [
+  ['no active accounts', 'empty', [], en.partyUpdate.empty],
+  ['only unsupported accounts', 'empty', [unsupported], en.partyUpdate.unsupported],
+  ['an unavailable account', null, [unavailable], en.partyUpdate.issue_incomplete],
+  ['a library change during sign-in', 'changed', [], en.partyUpdate.stale],
+  ['a failed download', 'downloads', [], en.partyUpdate.downloads],
+  ['a completed check', null, [], en.partyUpdate.noNew]
+]) {
+  it.live(`explains a zero-file update with ${label} before opening details`, () =>
+    screen('zero-files', async ({ client }) => {
+      const op = client['Parties.UpdateParty']
+      const total = reason === 'empty' ? 0 : 1
+      op.mockResolvedValue({
+        partyId: 'zero-files',
+        updateId: 'run',
+        phase: 'finished',
+        reason,
+        startedAt: 1,
+        finishedAt: 2,
+        checked: total,
+        total,
+        revision: 1,
+        added: 0,
+        restored: 0,
+        partial: 0,
+        unverified: 0,
+        pending: 0,
+        missing: 0,
+        noticeId: null,
+        issues
+      })
+      await wait(() => expect(find('.party-update-main')?.textContent).toBe(expected))
+      const notice = find('.party-update-notice')
+      if (reason === 'empty') {
+        expect(notice.textContent).toContain(p.accounts)
+        expect(notice.textContent).not.toContain(en.partyAccounts.openChecks)
+        expect(notice.textContent).not.toContain('0 of 0')
+        if (issues.length) {
+          expect(find('.party-update-details li')?.textContent).toBe('GitHub · @moth · Unsupported')
+        } else {
+          expect(find('.party-update-details')).toBeNull()
+        }
+      }
+      expect(op.mock.calls.every(([request]) => request.action === 'status')).toBe(true)
+    })
+  )
+}
+
 it.live('one party update opens its frozen posts and sends only the chosen sign-in notice', () =>
   screen('update', async ({ client }) => {
     const op = client['Parties.UpdateParty']

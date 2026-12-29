@@ -2938,6 +2938,7 @@
     "queued": "Downloads already accepted stay in Downloads.",
     "cancelled": "Update cancelled",
     "empty": "Link or resume an account to update this party.",
+    "unsupported": "None of the active accounts support updates.",
     "issue_changed": "Account changed",
     "issue_incomplete": "Check incomplete",
     "issue_unsupported": "Unsupported",

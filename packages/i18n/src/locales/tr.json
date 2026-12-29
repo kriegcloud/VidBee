@@ -2938,6 +2938,7 @@
     "queued": "Kabul edilen indirmeler İndirilenler’de kalır.",
     "cancelled": "Güncelleme iptal edildi",
     "empty": "Bu tarafı güncellemek için bir hesap bağlayın veya yeniden etkinleştirin.",
+    "unsupported": "Etkin hesapların hiçbiri güncellemeleri desteklemiyor.",
     "issue_changed": "Hesap değişti",
     "issue_incomplete": "Kontrol eksik",
     "issue_unsupported": "Desteklenmiyor",

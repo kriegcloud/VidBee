@@ -2938,6 +2938,7 @@
     "queued": "已接受的下载任务会保留在“下载”中。",
     "cancelled": "已取消更新",
     "empty": "请先关联账号或恢复账号更新。",
+    "unsupported": "当前启用的账号均不支持更新。",
     "issue_changed": "账号已更改",
     "issue_incomplete": "检查未完成",
     "issue_unsupported": "不支持",

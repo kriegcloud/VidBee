@@ -2938,6 +2938,7 @@
     "queued": "已接受的下載工作會保留在「下載」中。",
     "cancelled": "已取消更新",
     "empty": "請先連結帳號或恢復帳號更新。",
+    "unsupported": "目前啟用的帳號都不支援更新。",
     "issue_changed": "帳號已變更",
     "issue_incomplete": "檢查未完成",
     "issue_unsupported": "不支援",

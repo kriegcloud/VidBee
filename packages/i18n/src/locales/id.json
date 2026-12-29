@@ -2938,6 +2938,7 @@
     "queued": "Unduhan yang sudah diterima tetap ada di Unduhan.",
     "cancelled": "Pembaruan dibatalkan",
     "empty": "Tautkan atau aktifkan kembali akun untuk memperbarui pihak ini.",
+    "unsupported": "Tidak ada akun aktif yang mendukung pembaruan.",
     "issue_changed": "Akun berubah",
     "issue_incomplete": "Pemeriksaan belum selesai",
     "issue_unsupported": "Tidak didukung",

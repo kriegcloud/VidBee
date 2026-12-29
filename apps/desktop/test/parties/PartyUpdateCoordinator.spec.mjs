@@ -208,6 +208,30 @@ it.effect(
     })
 )
 
+it.effect('explains every unsupported account without starting any checks', () =>
+  Effect.gen(function* () {
+    const { app, db, link } = yield* fixture()
+    yield* link('g', 'github', 'moth')
+    yield* link('d', 'discord', 'moon')
+    const { job } = yield* planUpdate(app, 'moth', 'skipped')
+    expect(job).toMatchObject({
+      links: [],
+      readers: [],
+      result: {
+        phase: 'finished',
+        reason: 'empty',
+        checked: 0,
+        total: 0,
+        issues: [
+          { accountId: 'g', account: 'moth', site: 'github', reason: 'unsupported' },
+          { accountId: 'd', account: 'moon', site: 'discord', reason: 'unsupported' }
+        ]
+      }
+    })
+    expect((yield* latestUpdate(db, 'moth')).result).toEqual(job.result)
+  }).pipe(Effect.scoped)
+)
+
 it.effect('never expands an empty set to the full library and snapshots exact post groups', () =>
   Effect.gen(function* () {
     const { app, db, link } = yield* fixture()

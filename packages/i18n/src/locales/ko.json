@@ -2938,6 +2938,7 @@
     "queued": "이미 수락된 다운로드는 다운로드 목록에 남습니다.",
     "cancelled": "업데이트 취소됨",
     "empty": "파티를 업데이트하려면 계정을 연결하거나 다시 활성화하세요.",
+    "unsupported": "활성 계정 중 업데이트를 지원하는 계정이 없습니다.",
     "issue_changed": "계정 변경됨",
     "issue_incomplete": "확인 미완료",
     "issue_unsupported": "지원되지 않음",
