@@ -55,4 +55,17 @@ layer(storeLayer, { buildPerTest: true })((it) => {
       expect(A.map(inserted.tasks, (t) => t.id)).toEqual(["c", "a"]);
     })
   );
+  it.effect("the same read sees the task at each execution", () =>
+    Effect.gen(function* () {
+      const store = yield* TaskStore;
+      const read = store.get("late");
+      const before = yield* read;
+      expect(before).toBeUndefined();
+      yield* store.insert(task("late"));
+      expect((yield* read)?.id).toBe("late");
+      yield* store.remove("late");
+      const after = yield* read;
+      expect(after).toBeUndefined();
+    })
+  );
 });
