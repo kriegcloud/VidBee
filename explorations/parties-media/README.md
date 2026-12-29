@@ -7,7 +7,7 @@ stage: graduated
 next: Keep saved download plan validation separate from profile checks.
 ---
 
-The [profile checks goal](../../goals/profile-checks/SPEC.md) covers both screenshot scenarios. The saved download plan validation remains separate.
+The [profile checks goal](../../goals/profile-checks/SPEC.md) covers both screenshot scenarios. The [saved download plan validation goal](../../goals/saved-download-plan-validation/SPEC.md) remains separate.
 
 ## Trail
 
