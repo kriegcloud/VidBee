@@ -1467,7 +1467,14 @@ const shiftVideoWindowSite = shiftSite([
   [layoutSite, 12, 359, 1],
   [layoutSite, 360, 99_999, 14],
 ]);
-const shiftLatestSite = (site: CensusAnchor) => shiftVideoWindowSite(shiftPerformanceSite(site));
+// 2026-12-28 (feat/video-window-follow-up): the main process decides whether it stays when its last video window
+// closes. The existing calls did not change.
+const shiftVideoFollowUpSite = shiftSite([
+  [mainSite, 433, 820, 24],
+  [mainSite, 821, 99_999, 25],
+]);
+const shiftLatestSite = (site: CensusAnchor) =>
+  shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site)));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
