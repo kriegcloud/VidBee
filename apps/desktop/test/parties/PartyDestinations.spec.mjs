@@ -27,6 +27,7 @@ import {
   partyDestination,
   partyFolderIsGone,
   profileDestination,
+  publishPartyOriginal,
   QueueRollbackFailure,
   routePartyTask,
   routes,
@@ -2247,4 +2248,29 @@ describe('party folders', () => {
       expect(routes(root)).toEqual(JSON.parse(saved))
       expect(routes(root)).toMatchObject({ [handle]: own, 'party:p': folder })
     }))
+})
+
+it('returns the existing party file to the browser executor and ignores general downloads', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'party-originals-'))
+  const folder = join(root, 'ORIGINAL')
+  const target = join(folder, 'OnlyFans', 'sample', 'videos', '123_456.mp4')
+  const prior = join(folder, 'prior.mp4')
+  const page = 'https://onlyfans.com/123/sample'
+  try {
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(prior, 'same')
+    writeFileSync(`${target}.part`, 'same')
+    writeFileSync(join(root, 'party-destinations.json'), JSON.stringify({ 'party:p': folder }))
+    expect(await publishPartyOriginal(root, root, target, page)).toBeUndefined()
+    expect(existsSync(`${target}.part`)).toBe(true)
+    const cwd = process.cwd()
+    vi.spyOn(process, 'cwd').mockReturnValue(join(cwd, 'apps', 'desktop'))
+    expect(await publishPartyOriginal(root, folder, target, page)).toBe(prior)
+    expect(existsSync(`${target}.part`)).toBe(false)
+    expect(existsSync(target)).toBe(false)
+    expect(readFileSync(prior, 'utf8')).toBe('same')
+  } finally {
+    vi.restoreAllMocks()
+    rmSync(root, { recursive: true, force: true })
+  }
 })

@@ -340,7 +340,13 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     const { key } = source;
     const skip = O.exists(entryAt(index), (entry) => A.contains(entry.done, key) || has(entry.failed, key));
     if (skip || !(yield* eligible(account, key))) return;
-    const label = { ...accountLabel(account), category: source.category, labelKey: source.labelKey };
+    // A single chat URL can expand to several pages, including the creator timeline.
+    const label = {
+      ...accountLabel(account),
+      account: account.site === null && browserRoute(key) !== null ? key : account.name,
+      category: source.category,
+      labelKey: source.labelKey,
+    };
     show({ phase: "mapping", current: label });
     const mapped = yield* source.map(wanted(account, key)).pipe(guarded, Effect.result);
     yield* unlessEnding;

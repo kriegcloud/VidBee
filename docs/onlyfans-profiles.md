@@ -189,3 +189,24 @@ available, two locked) and reached the site's end marker. The available JPEG
 completed through the task queue (1,123,270 bytes), refreshing its message via
 `firstId`. Saved profiles reopened the same chat map with the download marked
 complete. No cookies were imported. Database integrity checks passed.
+
+### Existing originals in a party folder
+
+Map all checks the creator timeline at the profile URL and visits linked chat
+tabs separately. The queue shows the page being checked. Mapping alone does
+not download files. A completed attachment can supply more than one chat tab
+when the conversation, creator, message, media ID and media type agree.
+
+On desktop, a browser download routed to a current party folder compares the
+incoming bytes with files under that folder, including nested folders. Matching
+files can have different names. The task records the existing path. A different
+file with the intended name is preserved. Existing duplicate sets are never
+cleaned up automatically. Without a saved source or a content match, the
+scanner cannot attribute an arbitrary file to a mapped post.
+
+For supported images the desktop uses ExifTool to fill missing EXIF UserComment
+and XMP Source with the source page. Further sources go in XMP Relation. These
+URLs travel with the image, including links to private conversations. A record
+in the desktop data directory pairs the incoming hash with the verified hash
+after tagging. The desktop checks that hash again before reusing the image.
+Missing metadata tools leave the task's source link available in VidBeep.

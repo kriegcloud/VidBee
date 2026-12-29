@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, existsSync, readFileSync } from 'node:fs'
 import { access, copyFile, lstat, mkdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { promisify } from 'node:util'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
 import type { Executor } from '@vidbee/task-queue-legacy'
 import * as Effect from 'effect/Effect'
@@ -15,6 +17,7 @@ import {
   parsePartyPost,
   parsePartyProfile
 } from '../../../shared/PartySourceUrls.model'
+import { resolveBundledResourcesPath } from '../bundled-resources-path'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { fileVersion } from '../parties/PartyEvidence'
 import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
@@ -1042,4 +1045,43 @@ export function makeMediaDestinations(
       }
     })
   }
+}
+
+const runOriginalWorker = promisify(execFile)
+const readPath = S.decodeUnknownSync(S.fromJsonString(S.String))
+
+/** Only current, explicitly configured party folders can supply an existing original. */
+export const publishPartyOriginal = async (
+  userData: string,
+  destination: string,
+  target: string,
+  source: string
+): Promise<string | undefined> => {
+  const folder = Object.entries(routes(userData)).find(
+    ([key, path]) => key.startsWith(partyKey('')) && resolve(path) === resolve(destination)
+  )?.[1]
+  if (!folder) {
+    return undefined
+  }
+  const program =
+    process.env.VIDBEE_COLLECTION_PYTHON?.trim() ||
+    (process.platform === 'win32' ? 'python' : 'python3')
+  const worker = join(
+    resolveBundledResourcesPath(['party-collection']),
+    'party-collection',
+    'originals.py'
+  )
+  const { stdout, stderr } = await runOriginalWorker(
+    program,
+    ['-I', '-B', worker, folder, target, source, join(userData, 'party-originals.sqlite')],
+    { windowsHide: true }
+  )
+  if (stderr.trim()) {
+    console.warn('Could not embed verified source metadata in the party image.')
+  }
+  const file = readPath(stdout)
+  if (!isInside(folder, file)) {
+    throw new Error('Unexpected party output path')
+  }
+  return file
 }

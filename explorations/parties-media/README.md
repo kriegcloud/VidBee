@@ -16,3 +16,4 @@ No open product questions block the requested work.
 - 2026-12-18 Benjamin requested persistent mapping and chose [paused recovery](decisions/2026-12-18-mapping-restart.md).
 - 2026-12-19 Benjamin requested [Library Health](../../goals/parties-library-health/SPEC.md) for scoped coverage and recovery.
 - 2026-12-19 Benjamin requested [persistent download orchestration](../../goals/parties-download-orchestration/SPEC.md) for saved maps.
+- 2026-12-29 Benjamin chose [verified reuse for identical downloads](decisions/2026-12-29-identical-downloads.md).

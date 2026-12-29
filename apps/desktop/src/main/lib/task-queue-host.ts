@@ -84,7 +84,11 @@ import { DesktopAsrModelExecutor } from './legacy/AsrModelExecutor.entry'
 import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
 import { runInFolder } from './legacy/DispatchFolders.driver'
 import { prepareVideoPublication } from './legacy/PartyCollection.driver'
-import { goneTaskFolder, routePartyTask } from './legacy/PartyDestinations.driver'
+import {
+  goneTaskFolder,
+  publishPartyOriginal,
+  routePartyTask
+} from './legacy/PartyDestinations.driver'
 import { partyRouteHost } from './legacy/PartyRoutes.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
 import { announceAccountPicture } from './parties/AccountPictures'
@@ -236,6 +240,8 @@ const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
 
 let fanslyProfiles: FanslyProfiles | null = null
 const browserRecovery = {
+  publish: (destination: string, target: string, source: string) =>
+    publishPartyOriginal(app.getPath('userData'), destination, target, source),
   missing: (url: string, mediaId: string) =>
     savedDownloadIsMissing(browserDownloadKey(url, mediaId)),
   restore: recoverSavedDownload

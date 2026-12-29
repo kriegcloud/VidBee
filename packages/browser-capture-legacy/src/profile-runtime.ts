@@ -1,3 +1,5 @@
+import { HostFailure } from '../../browser-capture/src/Capture.errors.js'
+import type { SavedProfileRecovery } from './onlyfans-profile.js'
 import { CaptureHost } from '../../browser-capture/src/CaptureHost.service.js'
 import { resolveBrowserExecutable, isBrowserCaptureAvailable } from './availability.js'
 import { LegacyTiming } from '@vidbee/task-queue/LegacyTiming.service'
@@ -16,7 +18,7 @@ import { makeMediaTransportLayer } from './MediaTransport.layer.js'
 import { ProfileCodecLegacy, profileHostLayer } from './ProfileHost.layer.js'
 import { captureError } from './errors.js'
 
-export const makeProfileRuntime=(storageDir:string,defaultDirectory:()=>string,adapter:BrowserProfileAdapter, missingDownload?: (url: string, mediaId: string) => boolean):ManagedRuntime.ManagedRuntime<BrowserProfiles,never>=>{
+export const makeProfileRuntime=(storageDir:string,defaultDirectory:()=>string,adapter:BrowserProfileAdapter, missingDownload?: (url: string, mediaId: string) => boolean, publish?: SavedProfileRecovery['publish']):ManagedRuntime.ManagedRuntime<BrowserProfiles,never>=>{
   let runtime:ManagedRuntime.ManagedRuntime<BrowserProfiles,never>
   const basePlatform=makeCapturePlatformLayer(()=>runtime,captureError)
   const host=Layer.effect(CaptureHost,Effect.map(CaptureHost,host=>({...host,browser:(preference?:string)=>Effect.sync(()=>resolveBrowserExecutable(preference)),available:Effect.sync(()=>isBrowserCaptureAvailable())}))).pipe(Layer.provide(basePlatform))
@@ -24,7 +26,13 @@ export const makeProfileRuntime=(storageDir:string,defaultDirectory:()=>string,a
   const timing=Layer.succeed(LegacyTiming,{turn:()=>Effect.callback<void>(resume=>{queueMicrotask(()=>resume(Effect.void))})})
   const callbacks=Layer.succeed(BrowserCallbacks,{sync:effect=>{runLegacySync(runtime,effect,captureError)},promise:effect=>runLegacyPromise(runtime,effect,captureError)})
   const playwright=PlaywrightLive.pipe(Layer.provide(Layer.mergeAll(platform,timing,callbacks)))
-  runtime=ManagedRuntime.make(browserProfilesLayer({storageDir,adapter,...(missingDownload === undefined ? {} : { missingDownload })}).pipe(Layer.provide(Layer.mergeAll(platform,playwright,timing,ProfileCodecLegacy,profileHostLayer(defaultDirectory),makeMediaTransportLayer(()=>runtime,captureError))),Layer.provideMerge(Layer.succeed(Scheduler.PreventSchedulerYield,true))))
+  runtime=ManagedRuntime.make(browserProfilesLayer({storageDir,adapter,
+    ...(publish === undefined ? {} : {
+      publish: (destination, target, source) => Effect.tryPromise({
+        try: () => publish(destination, target, source),
+        catch: cause => HostFailure.make({ operation: 'publish media', cause, legacyMessage: 'Could not safely save the party file. Check the folder and retry.' })
+      })
+    }),...(missingDownload === undefined ? {} : { missingDownload })}).pipe(Layer.provide(Layer.mergeAll(platform,playwright,timing,ProfileCodecLegacy,profileHostLayer(defaultDirectory),makeMediaTransportLayer(()=>runtime,captureError))),Layer.provideMerge(Layer.succeed(Scheduler.PreventSchedulerYield,true))))
   runtime.runSync(Effect.void)
   return runtime
 }
