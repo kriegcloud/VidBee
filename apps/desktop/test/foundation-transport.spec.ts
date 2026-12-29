@@ -2538,7 +2538,7 @@ it.effect(
         expect(owner.renderer.stats().workers).toBe(0);
       })
     ),
-  { timeout: 20000 }
+  { timeout: 30000 }
 );
 
 it.effect("fix3 R1: authenticated role policy refuses procedures before admission or handler dispatch", () =>

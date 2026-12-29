@@ -174,14 +174,12 @@ Non-blocking findings that remain, highest value first.
   `apps/desktop/test/desktop-downloads-characterization/run.mjs` ("Cannot read
   properties of undefined (reading 'ast')") and two cases of
   `desktop-downloads-d1-load.spec.mjs`. No npm script runs either.
-- **Tests that only measure how busy the machine is.** These keep the 5 s default
-  and time out under load, on `main` too: `files-activation-i3b.spec.mjs`,
-  `renderer-transcript-playback-ui.spec.ts`, `settings-model.spec.ts`,
-  `parties/PartyChanges.spec.mjs`, `subscriptions/SubscriptionIntegration.spec.mjs`,
-  `transcription/TranscriptScreen.spec.mjs` and `services-corpus/review.spec.mjs`.
-  The stream tests in `foundation-transport.spec.ts` have limits of their own. The
-  "very long line" test in `packages/task-queue` allows 2.5 s for a line and once
-  needed 2.59 s there. `ccc825bc` gave two other specs more time.
+- **Tests that only measure how busy the machine is.** Seven specs timed out under
+  load at the 5 s default. Since #121 a test started from the repository root has
+  30 s, and none sets a shorter limit for itself. Two cases are still open: the
+  stream tests in `foundation-transport.spec.ts` wait only up to 0.5 s for some
+  steps, and the "very long line" test in `packages/task-queue` allows 2.5 s for a
+  line and once needed 2.59 s there.
 - **A connection timeout is tried once, a lost connection five times (OW-62).**
   Both now read as a lost connection. The retry rule in `packages/task-queue` is
   pinned by a characterization test, so a change there is a decision of its own.

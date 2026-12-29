@@ -103,6 +103,5 @@ it.each(AGENT_PERMISSION_MODES)(
     } finally {
       await rm(cwd, { recursive: true, force: true })
     }
-  },
-  20_000
+  }
 )

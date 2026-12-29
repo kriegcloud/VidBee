@@ -163,8 +163,7 @@ for (const [site, page, post] of [
       } finally {
         rmSync(folder, { recursive: true, force: true })
       }
-    },
-    20_000
+    }
   )
 }
 it('keeps writer failure separate from the download and rejects mismatched publication IDs', async () => {

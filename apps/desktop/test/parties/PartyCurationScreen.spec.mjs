@@ -147,7 +147,7 @@ it.live(
         })
       })
     ),
-  20_000
+  30_000
 )
 
 const change = (field, value) => {
@@ -296,7 +296,7 @@ it.live(
         expect(captions()[0].value).toHaveLength(4097)
       })
     ),
-  20_000
+  30_000
 )
 
 it.live(
@@ -428,7 +428,7 @@ it.live(
         expect(caption().value).toBe('')
       })
     ),
-  20_000
+  30_000
 )
 
 it.live(
@@ -528,7 +528,7 @@ it.live(
         expect(calls.curate.mock.calls.every(([{ action }]) => action === 'resume')).toBe(true)
       })
     ),
-  20_000
+  30_000
 )
 
 it.live(
@@ -634,7 +634,7 @@ it.live(
         })
       })
     ),
-  20_000
+  30_000
 )
 
 it.live(
@@ -727,7 +727,7 @@ it.live(
         expect(calls.curate.mock.calls).toEqual([[{ partyId: 'P', action: 'resume' }]])
       })
     ),
-  20_000
+  30_000
 )
 
 it.live(
@@ -822,7 +822,7 @@ it.live(
         expect(images()).toEqual([])
       })
     ),
-  20_000
+  30_000
 )
 
 /** Open Training images on two or more plain stills. `render` passes a newer library revision. */
@@ -1084,5 +1084,5 @@ it.live(
         })
       })
     ),
-  20_000
+  30_000
 )

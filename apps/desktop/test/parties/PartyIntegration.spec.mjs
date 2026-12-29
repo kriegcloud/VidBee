@@ -2157,7 +2157,7 @@ it.effect(
         })
       })
     ),
-  20_000
+  30_000
 )
 
 it.effect('P1 keeps one observation per member when replaying a promoted gallery', () =>
@@ -2828,7 +2828,7 @@ it.live(
         expect(new Set(tasks.values()).size).toBe(2)
       })
     }),
-  15_000
+  30_000
 )
 
 const youtube = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
@@ -3656,5 +3656,5 @@ it.live(
       expect(entries.slice(2)).toEqual([['Info', 'Party downloads continue']])
     }),
   // The worker looks once a second, and this waits for several of its turns.
-  20_000
+  30_000
 )

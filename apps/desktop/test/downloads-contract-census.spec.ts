@@ -1998,9 +1998,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
         const roundTripped = yield* S.decodeEffect(MainFailureValue)(encoded);
         assert.notEqual(roundTripped.original, original);
         assert.equal(roundTripped.legacyMessage, "filesystem");
-      }),
-      // 2× worst measured full-census wall (5732ms) under CI=true parallel load, rounded up.
-      12_000
+      })
     );
   });
 }

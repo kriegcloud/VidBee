@@ -100,4 +100,4 @@ it('keeps selected restorations in the desktop queue when the dialog closes duri
   } finally {
     close()
   }
-}, 20_000)
+})
