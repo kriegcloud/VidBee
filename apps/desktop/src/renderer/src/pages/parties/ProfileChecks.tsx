@@ -20,7 +20,7 @@ import {
   useProfileMapQueue
 } from '../../lib/map-queue-client'
 import { partyClient } from '../../runtime/PartyClient.entry'
-import { checkReport } from './check-report'
+import { checkReport, currentReport, type ReportAttempt } from './check-report'
 import { usePartyQuery } from './PartyQueries'
 import { PartyDialogContent } from './PartyUI'
 
@@ -104,7 +104,7 @@ export function CheckLog({ scope }: { scope: Scope | null }) {
   const queue = useProfileMapQueue()
   const history = useCheckHistory()
   const [limit, setLimit] = useState(25)
-  const [report, setReport] = useState<readonly CheckAttempt[] | null>(null)
+  const [report, setReport] = useState<readonly ReportAttempt[] | null>(null)
   const attempts = history
     .filter((row) => !scope || (row.partyId === scope.partyId && row.accountId === scope.accountId))
     .sort((a, b) => b.at - a.at)
@@ -115,7 +115,18 @@ export function CheckLog({ scope }: { scope: Scope | null }) {
     <div className="space-y-4">
       {!scope && queue && (
         <section className="space-y-2">
-          <h3>{t('profileChecks.active')}</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3>{t(profileMapBusy(queue) ? 'profileChecks.active' : 'profileChecks.details')}</h3>
+            {queue.errors.length > 0 && (
+              <Button
+                onClick={() => setReport(currentReport(queue, history))}
+                size="sm"
+                variant="outline"
+              >
+                {t('profileChecks.copy')}
+              </Button>
+            )}
+          </div>
           <ProfileMapBatchStatus scope="directory" />
         </section>
       )}
@@ -276,7 +287,7 @@ function ReportPreview({
   attempts,
   close
 }: {
-  attempts: readonly CheckAttempt[]
+  attempts: readonly ReportAttempt[]
   close: () => void
 }) {
   const { t } = useTranslation()

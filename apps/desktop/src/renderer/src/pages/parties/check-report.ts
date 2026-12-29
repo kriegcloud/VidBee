@@ -1,5 +1,5 @@
-import type { CheckAttempt } from '../../../../shared/PartyMapQueue.model'
-
+import * as HashSet from 'effect/HashSet'
+import type { CheckAttempt, MapQueueState } from '../../../../shared/PartyMapQueue.model'
 import { parsePartyProfile } from '../../../../shared/PartySourceUrls.model'
 
 // Reports cross a privacy boundary. Render only recognized vocabulary and local aliases.
@@ -15,7 +15,58 @@ const safeHandle = (account: string) => {
   return match ? `@${match[1]}` : null
 }
 
-export function checkReport(attempts: readonly CheckAttempt[], version: string, names: boolean) {
+export type ReportAttempt =
+  | CheckAttempt
+  | (MapQueueState['errors'][number] & {
+      incidentId: string
+      attemptId: string
+      partyId: string | null
+      accountId: null
+      stage: 'unknown'
+      saved: null
+      outcome: 'failed'
+      at: null
+    })
+
+// A restored checkpoint can outlive the log. Never invent a timestamp or a cause.
+export function currentReport(
+  queue: MapQueueState,
+  history: readonly CheckAttempt[]
+): readonly ReportAttempt[] {
+  const steps = HashSet.fromIterable(
+    queue.errors.flatMap((error) => (error.stepId ? [error.stepId] : []))
+  )
+  const incidents = HashSet.fromIterable(
+    history
+      .filter((item) => item.partyId === queue.partyId && HashSet.has(steps, item.stepId))
+      .map((item) => item.incidentId)
+  )
+  const retained = history
+    .filter((item) => item.partyId === queue.partyId && HashSet.has(incidents, item.incidentId))
+    .sort((a, b) => a.at - b.at)
+  const recorded = HashSet.fromIterable(retained.map((item) => item.stepId))
+  const missing = queue.errors.filter(
+    (error) => !(error.stepId && HashSet.has(recorded, error.stepId))
+  )
+  return [
+    ...retained,
+    ...missing.map(
+      (error): ReportAttempt => ({
+        ...error,
+        incidentId: queue.runId,
+        attemptId: '',
+        partyId: queue.partyId,
+        accountId: null,
+        stage: 'unknown',
+        saved: null,
+        outcome: 'failed',
+        at: null
+      })
+    )
+  ]
+}
+
+export function checkReport(attempts: readonly ReportAttempt[], version: string, names: boolean) {
   const accounts: string[] = []
   const incidents: string[] = []
   const lines = [
@@ -35,10 +86,10 @@ export function checkReport(attempts: readonly CheckAttempt[], version: string, 
     const alias = `Account ${accounts.indexOf(identity) + 1}`
     const profile = label && !label.site ? parsePartyProfile(label.account) : null
     const handle = names && label && safeHandle(profile?.account ?? label.account)
-    const date = new Date(item.at)
+    const date = item.at === null ? null : new Date(item.at)
     lines.push(
       '',
-      `Incident ${reference(incidentId, incidents.indexOf(incidentId) + 1)} · Attempt ${reference(item.attemptId, index + 1)} · ${Number.isFinite(date.getTime()) ? date.toISOString() : 'unknown'}`,
+      `Incident ${reference(incidentId, incidents.indexOf(incidentId) + 1)} · Attempt ${reference(item.attemptId, index + 1)} · ${date && Number.isFinite(date.getTime()) ? date.toISOString() : 'unknown'}`,
       `${handle || alias} · ${term(label?.site ?? profile?.site ?? null)} · ${term(label?.category ?? null)}`,
       `${term(item.stage)} · ${term(item.outcome)} · code=${term(item.code)} · state=${term(item.state)}`,
       `Saved work: ${term(item.saved)}`,
@@ -48,7 +99,7 @@ export function checkReport(attempts: readonly CheckAttempt[], version: string, 
   return lines.join('\n')
 }
 
-function diagnostic(item: CheckAttempt) {
+function diagnostic(item: ReportAttempt) {
   if (item.outcome === 'succeeded') {
     return 'Step completed.'
   }

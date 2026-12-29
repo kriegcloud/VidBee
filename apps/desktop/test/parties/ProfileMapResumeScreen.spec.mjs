@@ -855,3 +855,18 @@ it('reviews one selected step and sends only its opaque id with the displayed ru
     })
   )
 })
+
+it('can report restored steps without fabricating an earlier timestamp or cause', async () => {
+  const { currentReport, checkReport } = await import(
+    '../../src/renderer/src/pages/parties/check-report'
+  )
+  const errors = ['stories', 'highlights'].map((category, id) =>
+    failure({ code: 'previousFailure', label: { ...label, account: url, category } }, id)
+  )
+  const rows = currentReport({ runId: 'old', partyId: null, errors }, [])
+  const preview = checkReport(rows, '2.3.0', false)
+  expect(preview).toContain('instagram · stories')
+  expect(preview).toContain('instagram · highlights')
+  expect(preview).toContain('Earlier check did not retain a reason.')
+  expect(preview).not.toMatch(/1970|fixture|https:|network|sign-in/i)
+})
