@@ -1,5 +1,5 @@
 // The actual renderer speaks both the Effect document protocol and legacy preload IPC.
-// All replies originate in this page. No transport is connected to the desktop process.
+// Sample replies stay in this page. Live reads go through the preview server allowlist.
 import { Registered } from '@renderer/transport/DocumentDelivery.model'
 import { Input, Output } from '@renderer/transport/ElectronRpc.model'
 import { DesktopPartiesRpcs } from '@shared/Desktop.rpc'
@@ -45,7 +45,7 @@ function documentBridge(read) {
     disconnect() {
       receive = undefined
     },
-    send(raw) {
+    async send(raw) {
       const { message, client } = decode(raw)
       // The preview has no pending work or live event producers to acknowledge or cancel.
       if (message._tag !== 'Request') {
@@ -77,7 +77,8 @@ function documentBridge(read) {
       const encodeExit = S.encodeUnknownSync(codec(Rpc.exitSchema(rpc)))
       try {
         const payload = S.decodeUnknownSync(codec(rpc.payloadSchema))(message.payload)
-        const value = read(tag, payload)
+        const pending = read(tag, payload)
+        const value = pending instanceof Promise ? await pending : pending
         // Parties and the local videos return the domain value directly. The other groups wrap a completion.
         const result = /^(Parties|LocalVideos)\./.test(tag)
           ? value
@@ -105,10 +106,49 @@ const initialSettings = () => ({
   launchAtLogin: false
 })
 
-export function createHost(scenario, notify, origin) {
-  const { history, active, downloads, subscriptions, transcripts } = makeSamples(scenario, origin)
+export function createHost(scenario, notify, origin, live) {
+  const { history, active, downloads, subscriptions, transcripts } = makeSamples(
+    live ? 'empty' : scenario,
+    origin
+  )
   const videos = downloads.filter((file) => file.type === 'video')
   const parties = sampleParties(downloads)
+  let loading
+  const getHistory = () => {
+    if (!live) {
+      return history
+    }
+    loading ??= loadHistory()
+    return loading
+  }
+  async function loadHistory() {
+    let offset = 0
+    const seen = new Set()
+    do {
+      const page = await live('history', { offset })
+      for (const file of page.items) {
+        if (seen.has(file.id)) {
+          continue
+        }
+        seen.add(file.id)
+        history.push(file)
+        if (file.filePath) {
+          downloads.push(file)
+        }
+        if (file.filePath && /\.(mp4|webm|mov|m4v|mkv)$/i.test(file.filePath)) {
+          videos.push(file)
+        }
+      }
+      offset = page.nextOffset
+    } while (offset !== null)
+    return history
+  }
+  const previewMedia = (path) =>
+    typeof path === 'string' && path.startsWith(`${origin}/__vidbeep_live/`)
+  const byId = (id) =>
+    live
+      ? getHistory().then((rows) => rows.find((item) => item.id === id))
+      : history.find((item) => item.id === id)
   let settings = initialSettings()
   const unsupported = (channel) => {
     notify(channel)
@@ -119,6 +159,15 @@ export function createHost(scenario, notify, origin) {
   }
   const vidbeeRpc = documentBridge((tag, payload) => {
     if (tag.startsWith('Parties.')) {
+      if (live) {
+        if (tag === 'Parties.TilePicture') {
+          const path = previewMedia(payload.path) ? payload.path : null
+          return { url: path ? `${path}?poster` : null, missing: !path }
+        }
+        if (!['Parties.Faces', 'Parties.MapQueue', 'Parties.DownloadBatches'].includes(tag)) {
+          return live(tag, payload).catch(() => unsupported(tag))
+        }
+      }
       return parties(tag, payload, unsupported)
     }
     switch (tag) {
@@ -142,8 +191,9 @@ export function createHost(scenario, notify, origin) {
           error: null
         }
       case 'App.GetSiteIcon':
-      case 'Thumbnail.GetThumbnailPath':
         return null
+      case 'Thumbnail.GetThumbnailPath':
+        return live && previewMedia(payload.url) ? payload.url : null
       case 'Thumbnail.GetLocalPoster':
         return (
           downloads.find((file) => file.filePath === payload.request?.filePath)?.thumbnail ?? null
@@ -151,7 +201,8 @@ export function createHost(scenario, notify, origin) {
       case 'BrowserCookies.GetExtensionConnection':
         return { connected: false, sites: [], sources: [] }
       case 'Player.Attach':
-        return downloads.some((file) => file.filePath === payload.input.filePath)
+        return (live && previewMedia(payload.input.filePath)) ||
+          downloads.some((file) => file.filePath === payload.input.filePath)
           ? { playablePath: payload.input.filePath }
           : { playablePath: '', reason: 'Only sample clips are available in this preview.' }
       case 'LocalVideos.List':
@@ -161,9 +212,9 @@ export function createHost(scenario, notify, origin) {
             path: file.filePath,
             name: file.savedFileName,
             folder: directory,
-            size: file.fileSize,
-            mtimeMs: file.completedAt,
-            library: { downloadId: file.id, transcript: true }
+            size: file.fileSize ?? 0,
+            mtimeMs: file.completedAt ?? file.downloadedAt,
+            library: { downloadId: file.id, transcript: !live }
           })),
           folders: 0,
           linkedFolders: 0,
@@ -172,6 +223,9 @@ export function createHost(scenario, notify, origin) {
           truncated: false
         }
       case 'LocalVideos.Probe':
+        if (live) {
+          return payload.videos.map(({ path }) => ({ _tag: 'Denied', path }))
+        }
         // The player matches the answers with its videos by their order.
         return payload.videos
           .flatMap(({ path }) => videos.filter((file) => file.filePath === path))
@@ -214,15 +268,18 @@ export function createHost(scenario, notify, origin) {
         notify(tag)
         return
       case 'History.GetHistory':
-        return history
+        return getHistory()
       case 'History.GetHistoryById':
-        return history.find((item) => item.id === payload.id)
+        return byId(payload.id)
       case 'History.GetHistoryCount':
-        return history.length
+        return live ? getHistory().then((rows) => rows.length) : history.length
       case 'Files.GetDefaultDownloadPath':
         return directory
       case 'Files.FileExists':
-        return downloads.some((file) => file.filePath === payload.filePath)
+        return (
+          (live && previewMedia(payload.filePath)) ||
+          downloads.some((file) => file.filePath === payload.filePath)
+        )
       case 'BrowserCookies.ListInstalledBrowsers':
       case 'Downloads.ListSocialProfiles':
       case 'Downloads.ListOnlyFansProfiles':
@@ -258,9 +315,9 @@ export function createHost(scenario, notify, origin) {
     async invoke(channel, arg) {
       switch (channel) {
         case 'history.getHistory':
-          return history
+          return getHistory()
         case 'history.getHistoryById':
-          return history.find((item) => item.id === arg)
+          return byId(arg)
         case 'download.getActiveDownloads':
           return active
         case 'browserCookies.inspectCookieHealth':
