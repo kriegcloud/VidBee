@@ -16,7 +16,7 @@ function hooks() {
 function bridge() {
   const ipcRenderer=new EventEmitter(),exposed={},trace=[]
   ipcRenderer.send=()=>{}
-  const load=sourceLoader({$process:{contextIsolated:true},electron:{ipcRenderer,webUtils:{},contextBridge:{exposeInMainWorld:(k,v)=>{exposed[k]=v}}},
+  const load=sourceLoader({$process:{contextIsolated:true},$window:new EventTarget(),electron:{ipcRenderer,webUtils:{},contextBridge:{exposeInMainWorld:(k,v)=>{exposed[k]=v}}},
     '@electron-toolkit/preload':{electronAPI:{ipcRenderer}},'@better-auth/electron/preload':{setupRenderer:(...args)=>trace.push(['auth',...args])},
     '@vidbee/logger/legacy/client':{logger:{error:(...args)=>trace.push(['error',...args])}}})
   load('apps/desktop/src/preload/index.ts')
@@ -90,7 +90,7 @@ export async function lifecycleObservations(transform = source => source) {
   out.title={counts,updates:titleHooks.updates,auth:titleBridge.trace}
   out.preload=[]
   for(const isolation of [false,true])for(const fail of [false,true]) {
-    const window={},trace=[]
+    const window=new EventTarget(),trace=[]
     sourceLoader({$window:window,$process:{contextIsolated:isolation},electron:{ipcRenderer:new EventEmitter(),webUtils:{},contextBridge:{exposeInMainWorld:(...args)=>{trace.push(['expose',args[0]]);if(fail)throw Error('bridge')}}},
       '@electron-toolkit/preload':{electronAPI:{}},'@better-auth/electron/preload':{setupRenderer:(...args)=>trace.push(['auth',...args])},
       '@vidbee/logger/legacy/client':{logger:{error:(...args)=>trace.push(['error',args[0],args[1].message])}}})('apps/desktop/src/preload/index.ts')

@@ -474,6 +474,7 @@ export const parityTable: Record<string, Route> = {
   'window-maximized': windowOnly('window chrome'),
   'window-unmaximized': windowOnly('window chrome'),
   'app:renderer-ready': internal('start of the window'),
+  'vidbeep:clear-voice': windowOnly('playback surface'),
   'error:renderer': internal('error report of the window'),
   'vidbee:log': internal('log of the window'),
   'vidbee:rpc:connect:v1': internal('carries the RPCs of this table'),

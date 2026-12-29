@@ -56,6 +56,8 @@ export async function bootObservations(onlyMode, start) {
       './lib/task-queue-host':{getDesktopTaskQueue:()=>({}),startDesktopTaskQueue:async()=>{trace.push(['queue:start']);if(mode==='queue-failure')throw Error('queue')}},
       // It only listens to the queue, so the start has nothing to record for it.
       './lib/legacy/FailurePause.driver':{startFailurePause:noop},
+      // It only waits for a video window that wants Clear voice.
+      './lib/legacy/ClearVoice.driver':{startClearVoice:noop},
       '../shared/VideoWindow.model':sourceLoader()('apps/desktop/src/shared/VideoWindow.model.ts'),
       // Without a file in the arguments, the real rules must find nothing to open.
       './lib/LaunchTargets.model':sourceLoader()('apps/desktop/src/main/lib/LaunchTargets.model.ts'),

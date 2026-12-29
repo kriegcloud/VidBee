@@ -98,7 +98,7 @@ test('preload exposes only helpers and cleanup requires returned wrapper', () =>
   const ipcRenderer = { on: (channel, fn) => listeners.push([channel, fn]),
     removeListener: (channel, fn) => { const i = listeners.findIndex(([c, f]) => c === channel && f === fn); if (i >= 0) listeners.splice(i, 1) },
     send: (...args) => sent.push(args), invoke: async () => 'invoked' }
-  sourceLoader({ $process: { contextIsolated: true }, '@better-auth/electron/preload': { setupRenderer: () => {} },
+  sourceLoader({ $process: { contextIsolated: true }, $window: new EventTarget(), '@better-auth/electron/preload': { setupRenderer: () => {} },
     '@electron-toolkit/preload': { electronAPI: { ipcRenderer } },
     '@vidbee/logger/legacy/client': { logger: { error() {} } },
     electron: { contextBridge: { exposeInMainWorld: (key, value) => { exposed[key] = value } }, ipcRenderer,
@@ -197,6 +197,7 @@ test('boot imports and logger setup precede second-instance rejection and readin
     './config/logger-config': { configureLogger: () => calls.push('configure') },
     './lib/privileged-schemes': { installPrivilegedSchemeCollector: () => noop },
     './lib/legacy/VideoWindows.driver': { startVideoWindows: () => ({ count: () => 0, windows: () => [] }) },
+    './lib/legacy/ClearVoice.driver': { startClearVoice: noop },
     $require: (id) => {
       if (id.startsWith('node:')) return undefined
       calls.push(`import:${id}`)

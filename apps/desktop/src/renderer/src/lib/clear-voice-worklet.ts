@@ -12,7 +12,8 @@ declare const registerProcessor: (
   processor: new (options: { processorOptions: { strength: number } }) => AudioWorkletProcessor
 ) => void
 
-const milliseconds = (samples: number): number => Math.round((samples / SPEECH_DENOISE_SAMPLE_RATE) * 1000)
+const milliseconds = (samples: number): number =>
+  Math.round((samples / SPEECH_DENOISE_SAMPLE_RATE) * 1000)
 
 /** The part of Clear voice in the sound thread of the window. It must never wait for anything. */
 class ClearVoiceProcessor extends AudioWorkletProcessor {

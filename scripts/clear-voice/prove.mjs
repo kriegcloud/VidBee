@@ -7,7 +7,7 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
-import { tmpdir } from "node:os"
+import { availableParallelism, loadavg, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { setTimeout as wait } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
@@ -227,6 +227,12 @@ const prove = async (app, page) => {
     return measure(pairs(await frames(), LATE)).noiseDb
   }
   const about = (value, goal) => Math.abs(value - goal) < 1
+  /** The sound thread counts for itself, and tells it when Clear voice goes off. A short hole is covered up and hard to hear. */
+  const told = []
+  page.on("console", (message) => {
+    const [, late, most] = message.text().match(/Clear voice was late for (\d+) ms, at most (\d+) ms/) ?? []
+    if (late) told.push({ late: Number(late), most: Number(most) })
+  })
   const strongest = async (key) => {
     await panel.locator('[role="slider"], input[type="range"]').focus()
     await page.keyboard.press(key)
@@ -296,10 +302,12 @@ const prove = async (app, page) => {
 
   await frames()
   const usage = []
-  const end = Date.now() + Number(options.minutes) * 60_000
+  const start = Date.now()
+  const end = start + Number(options.minutes) * 60_000
+  let load = 0
   let step = 0
   const all = []
-  while (Date.now() < end) {
+  while (Date.now() < end && told.length === 0) {
     // A jump, double speed, a jump at double speed, and a long stretch that runs over the end of the video.
     await probe((turn) => {
       const video = document.querySelector("video")
@@ -309,11 +317,19 @@ const prove = async (app, page) => {
     await wait(Math.min(9000, Math.max(0, end - Date.now())))
     const [metric] = await processes()
     if (metric) usage.push(metric)
+    load = Math.max(load, loadavg()[0])
     all.push(...(await frames()))
   }
   await probe(() => {
     document.querySelector("video").playbackRate = 1
   })
+  console.log(`       up to ${load.toFixed(0)} programs wanted one of the ${availableParallelism()} processors`)
+  if (told.length > 0) {
+    const [{ late, most }] = told
+    const seconds = Math.round((Date.now() - start) / 1000)
+    check("it plays on to the end", false, `it stopped in the first ${seconds} s, late for ${late} ms, at most ${most} ms at once`)
+    return
+  }
   const played = measure(pairs(all, LATE))
   check("it plays on to the end", (await isPlaying()) && (await isReady()), `${played.seconds.toFixed(0)} s measured`)
   check("no gap", played.gapMs === 0, `longest ${played.gapMs.toFixed(2)} ms, and ${played.ownGapMs.toFixed(1)} ms in the video itself`)
@@ -323,10 +339,9 @@ const prove = async (app, page) => {
   const memory = Math.max(...usage.map((metric) => metric.memory.workingSetSize)) / 1024
   console.log(`       the process used ${cpu.toFixed(1)}% of the processors that Electron counts and ${memory.toFixed(0)} MB`)
 
-  // The sound thread counts for itself, because a short hole is covered up and hard to hear.
-  const news = page.waitForEvent("console", { predicate: (message) => message.text().includes("Clear voice was late") })
   await flip()
-  const [late, most] = (await news).text().match(/\d+/g).map(Number)
+  await until(() => told.length > 0)
+  const [{ late, most }] = told
   const part = late / (Number(options.minutes) * 600)
   check("cleaned sound comes in time", part < 1, `late for ${late} ms, ${part.toFixed(2)}% of the time, at most ${most} ms at once`)
 
@@ -413,8 +428,8 @@ const prove = async (app, page) => {
   check("a damaged model is fetched again", (await until(isReady, 60_000)) !== null)
   // The tests with the real model are skipped where nobody has the files.
   const test = ["--bun", "vitest", "run", "apps/desktop/test/clear-voice.spec.ts", "-t", "the real model"]
-  const told = spawnSync("bunx", test, { cwd: root, encoding: "utf8", env: { ...process.env, VIDBEE_CLEAR_VOICE_MODEL: model, VIDBEE_CLEAR_VOICE_SPEECH: speech } })
-  check("the tests with the real model pass", told.status === 0 && told.stdout.includes("2 passed"))
+  const tests = spawnSync("bunx", test, { cwd: root, encoding: "utf8", env: { ...process.env, VIDBEE_CLEAR_VOICE_MODEL: model, VIDBEE_CLEAR_VOICE_SPEECH: speech } })
+  check("the tests with the real model pass", tests.status === 0 && tests.stdout.includes("2 passed"))
 }
 
 makeClip()
