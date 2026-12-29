@@ -11,7 +11,7 @@ import { SocialEvent } from '../../src/main/lib/parties/PartyCollection.model.js
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
-import { beforeDiscovery } from './before-discovery.mjs'
+import { beforeDiscovery, beforePostCounts } from './before-discovery.mjs'
 
 const client = 1
 const observedAt = 1_700_000_000_000
@@ -331,6 +331,7 @@ for (const order of ['author first', 'author last']) {
           yield* app.db.exec('ALTER TABLE account DROP COLUMN standing')
           yield* app.db.exec('DROP TABLE download_item')
           yield* app.db.exec('DROP TABLE download_batch')
+          yield* beforePostCounts(app.db)
           yield* app.db.exec('ALTER TABLE mapped_post DROP COLUMN media')
           yield* app.db.exec('DROP TRIGGER health_forget')
           yield* app.db.exec('DROP TABLE health_scan')
@@ -365,7 +366,14 @@ for (const order of ['author first', 'author last']) {
           yield* app.db.advance()
         })
       )
-      expect(ids(yield* gallery(app, publisher))).toEqual([])
+      // Check the old gallery directly. The current tile query needs post data that v5 lacked.
+      expect(
+        readRows(
+          file,
+          'SELECT item_id FROM gallery WHERE party_id=? AND excluded=0',
+          publisher.partyId
+        )
+      ).toEqual([])
       yield* app.db.exec('DROP TABLE party_item')
       yield* app.db.exec('DROP TABLE party_link')
       storage.close()
