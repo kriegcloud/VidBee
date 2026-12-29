@@ -174,9 +174,7 @@ export type ClearVoiceOutput = typeof ClearVoiceOutput.Type;
  *
  * ```ts
  * import { clearVoiceChannel } from "./ClearVoice.model.js"
- * const { port1, port2 } = new MessageChannel()
- * port1.onmessage = ({ data }) => console.info(data)
- * window.postMessage(clearVoiceChannel, "/", [port2])
+ * window.postMessage(clearVoiceChannel, "/", [new MessageChannel().port2])
  * ```
  *
  * @category constants
