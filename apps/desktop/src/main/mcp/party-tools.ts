@@ -501,6 +501,20 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       `List the posts that maps found on the linked accounts, with their coverage: saved, partial, missing, unknown (the number of files is not known) or unavailable. missing=true hides only the posts that are saved completely, so partial, unknown and unavailable posts stay in the list. status keeps the posts of one kind: missing after a finished check, unverified while the check of the account is open. ids keeps exactly these posts. id is the mappedId of other tools. Download what is missing with preview_party_downloads. ${paging}`,
       read
     ),
+    defineMcpSchemaTool(
+      'get_party_update',
+      'Read the latest update for this party, including verified file totals and outstanding checks. Returns null if there is no update. This starts no work and cannot open sign-in.',
+      requests.Get,
+      async ({ partyId }, signal) => {
+        const result = await call('UpdateParty', { partyId, action: 'status' }, signal)
+        if (result === null) {
+          return null
+        }
+        const { noticeId: _notice, ...summary } = result
+        return summary
+      },
+      read
+    ),
     procedure(
       'get_party_mapped_post',
       'Post',

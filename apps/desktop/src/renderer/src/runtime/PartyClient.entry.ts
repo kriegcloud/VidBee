@@ -136,6 +136,7 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
     "Parties.Folders": invoke(client["Parties.Folders"]),
     "Parties.SetFolder": invoke(client["Parties.SetFolder"]),
     "Parties.AddLinks": invoke(client["Parties.AddLinks"]),
+    "Parties.UpdateParty": invoke(client["Parties.UpdateParty"]),
     "Parties.MapQueue": invoke(client["Parties.MapQueue"]),
     "Parties.ControlMapQueue": invoke(client["Parties.ControlMapQueue"]),
   };

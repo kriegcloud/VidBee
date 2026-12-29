@@ -3658,3 +3658,99 @@ it.live(
   // The worker looks once a second, and this waits for several of its turns.
   30_000
 )
+
+it.live(
+  'updates a linked party through the desktop transport, counts the indexed content once and opens only its own posts',
+  () =>
+    Effect.gen(function* () {
+      const transfers = []
+      const downloads = {
+        ...previewOnly,
+        admit: (_, row, _target, task) =>
+          Effect.sync(() => {
+            transfers.push(row)
+            f.complete(completed(task, soundcheck, f.media('Red canyon.jpg')))
+            return 'queued'
+          }),
+        status: (id) => (f.tasks.has(id) ? 'completed' : 'unavailable'),
+        cause: () => {
+          throw new Error('no failed transfers')
+        }
+      }
+      const f = yield* fixture(undefined, undefined, undefined, undefined, downloads)
+      let queue = null
+      const checked = []
+      const mapQueue = {
+        stop: Effect.void,
+        status: () => Effect.sync(() => ({ queue, autoDownload: true })),
+        control: () => Effect.die(new Error('Do not change my other checks')),
+        startUpdate: (partyId, partyUpdateId, links) =>
+          Effect.sync(() => {
+            checked.push(links.map((l) => l.url))
+            mapX(f, 0)
+            queue = {
+              partyId,
+              partyUpdateId,
+              phase: 'finished',
+              processed: 1,
+              total: 1,
+              current: null,
+              errorCount: 0,
+              errors: [],
+              problem: null,
+              stopping: false,
+              url: null,
+              runId: `run-${checked.length}`,
+              checkpointId: `checkpoint-${checked.length}`
+            }
+            return { queue, accepted: true, autoDownload: true }
+          })
+      }
+      f.boot({ mapQueue })
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const { id: other } = await create(call, 'Other')
+        await link(call, partyId, [x])
+        const command = (action, extra = {}) => call('UpdateParty', { action, partyId, ...extra })
+        expect(await command('status')).toBeNull()
+        expect(checked).toHaveLength(0)
+        const { updateId } = await command('start', { requestId: 'update-1' })
+        const done = () =>
+          eventually(async () => {
+            const result = await command('status')
+            expect(result).toMatchObject({ phase: 'finished' })
+            return result
+          })
+        const first = await done()
+        expect(first).toMatchObject({
+          updateId,
+          checked: 1,
+          total: 1,
+          added: 1,
+          restored: 0,
+          partial: 0,
+          missing: 0
+        })
+        expect(checked).toEqual([[x]])
+        expect(transfers).toHaveLength(1)
+        expect((await call('Library', { partyId })).rows.map((row) => row.path)).toEqual([
+          join(f.root, 'Red canyon.jpg')
+        ])
+        const update = { updateId, result: 'added' }
+        expect(await call('Mapped', { partyId, update })).toMatchObject({
+          total: 1,
+          rows: [{ saved: 1, post: '456' }]
+        })
+        expect(await call('Mapped', { partyId: other, update })).toMatchObject({ total: 0 })
+        expect(await command('start', { requestId: 'update-1' })).toEqual(first)
+        await command('start', { requestId: 'update-2' })
+        expect(await done()).toMatchObject({ added: 0, restored: 0, missing: 0 })
+        expect(transfers).toHaveLength(1)
+        expect(checked).toEqual([[x], [x]])
+        f.checkBytes()
+      })
+    }),
+  30_000
+)

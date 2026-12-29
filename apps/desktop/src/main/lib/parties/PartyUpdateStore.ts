@@ -142,7 +142,12 @@ export const saveUpdate = Effect.fnUntraced(function* (db: Store, job: UpdateJob
  * @category commands
  * @since 0.0.0
  */
-export const planUpdate = Effect.fnUntraced(function* (app: PartyServices, partyId: string, requestId: string) {
+export const planUpdate = Effect.fnUntraced(function* (
+  app: PartyServices,
+  partyId: string,
+  requestId: string,
+  blocked?: boolean
+) {
   const { db } = app;
   return yield* db.write(
     Effect.gen(function* () {
@@ -157,6 +162,7 @@ export const planUpdate = Effect.fnUntraced(function* (app: PartyServices, party
         if (current.body.result.partyId !== partyId) return yield* fail("collecting");
         return { job: current.body, created: false };
       }
+      if (blocked === true) return yield* fail("pending");
       const snapshot = yield* db.rows(Link, `${claims} ORDER BY c.rowid`, partyId);
       const links = A.filter(snapshot, ({ site }) => site !== "discord" && site !== "github");
       const readers = A.flatMap(links, (link) => {
@@ -306,5 +312,89 @@ export const recordCoverage = Effect.fnUntraced(function* (
         updateId
       );
     })
+  );
+});
+
+const Delivered = S.Struct({ id: S.String, accountId: S.String, mappedId: S.String, restored: S.BooleanFromBit });
+const Totals = S.Struct({ added: S.Int, restored: S.Int });
+
+/**
+ * Only this batch's receipts can explain an addition. A completed queue task
+ * without an indexed, readable member is not a saved file. Count content once
+ * across listings, continuations and repeated reconciliation.
+ *
+ * **Example** (Read verified results after indexing)
+ * ```ts
+ * import { updateReceipts } from "./PartyUpdateStore.js"
+ * export const count = updateReceipts
+ * ```
+ * @category commands
+ * @since 0.0.0
+ */
+export const updateReceipts = Effect.fnUntraced(function* (app: PartyServices, job: UpdateJob) {
+  const { db } = app;
+  const { partyId, updateId } = job.result;
+  const valid = yield* updateLinks(app, job);
+  const allowed = HashMap.fromIterable(A.map(valid, (link) => [link.accountId, link] as const));
+  if (job.batch !== null) {
+    const rows = yield* db.rows(
+      Delivered,
+      `SELECT DISTINCT o.id,d.candidate->>'$.accountId' accountId,
+      p.id mappedId,d.candidate->>'$.kind'='missing' restored
+      FROM download_item d JOIN mapped_post p ON p.id=d.candidate->>'$.mappedId'
+      JOIN observation s ON s.task_id=d.task AND s.account_id=d.candidate->>'$.accountId'
+        AND s.observed_id=p.observed_id AND s.post=p.post AND s.listing=p.listing
+      JOIN occurrence o ON o.id=s.occurrence_id AND o.current=1 AND o.available=1
+      JOIN gallery g ON g.item_id=o.item_id AND g.party_id=d.party AND g.excluded=0
+      WHERE d.batch=? AND d.party=? AND d.state='completed' AND s.state IN ('supported','attached')
+        AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=o.item_id)
+      ORDER BY restored DESC,o.id`,
+      job.batch,
+      partyId
+    );
+    for (const row of rows) {
+      const link = O.getOrUndefined(HashMap.get(allowed, row.accountId));
+      if (link === undefined) continue;
+      const file = yield* app.evidence.current(row.id);
+      if (file === undefined) continue;
+      const checked = yield* app.media.checkHealth(file);
+      if (checked.state !== "present" || checked.stamp !== checked.file.stamp) continue;
+      if (file.sha === null) yield* app.media.verifyLocation(checked.file, false);
+      const result = row.restored ? "restored" : "added";
+      yield* db.write(
+        Effect.gen(function* () {
+          const confirmed = yield* db.first(
+            TextId,
+            `SELECT i.sha id FROM occurrence o JOIN content i ON i.id=o.item_id
+          JOIN gallery g ON g.item_id=i.id AND g.verified=1 AND g.party_id=? AND g.excluded=0
+          JOIN claim c ON c.party_id=g.party_id AND c.account_id=?
+          JOIN account a ON a.id=c.account_id AND a.version=? AND a.standing='live'
+          WHERE o.id=? AND o.current=1 AND o.available=1 AND o.stamp=? AND i.sha IS NOT NULL
+            AND NOT EXISTS(SELECT 1 FROM health_probe WHERE occurrence_id=o.id)
+            AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=o.item_id)`,
+            partyId,
+            row.accountId,
+            link.accountVersion,
+            row.id,
+            checked.stamp
+          );
+          if (confirmed === undefined) return;
+          yield* db.exec("INSERT OR IGNORE INTO party_update_file VALUES(?,?,?)", updateId, confirmed.id, result);
+          yield* db.exec(
+            "INSERT OR IGNORE INTO party_update_post VALUES(?,?,?,?)",
+            updateId,
+            row.accountId,
+            row.mappedId,
+            result
+          );
+        })
+      );
+    }
+  }
+  return yield* db.one(
+    Totals,
+    `SELECT count(*) FILTER(WHERE result='added') added,
+    count(*) FILTER(WHERE result='restored') restored FROM party_update_file WHERE update_id=?`,
+    updateId
   );
 });

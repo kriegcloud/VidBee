@@ -40,6 +40,8 @@
       "apps/desktop/src/main/lib/parties/PartyMapHistory.ts",
       "apps/desktop/src/main/lib/parties/PartyMapQueue.ts",
       "apps/desktop/src/main/lib/parties/PartyUpdateStore.ts",
+      "apps/desktop/src/main/lib/parties/PartyUpdates.ts",
+      "apps/desktop/src/main/lib/parties/PartyUpdateWork.ts",
       "apps/desktop/src/main/lib/parties/PartyMapQueue.model.ts",
       "apps/desktop/src/main/lib/parties/PartyRecovery.ts",
       "apps/desktop/src/main/lib/parties/PartyScan.ts",

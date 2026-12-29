@@ -121,6 +121,12 @@ it.effect('keeps a checked zero apart from an unfinished check of another accoun
     expect(yield* downloads()).toEqual(['x-none'])
     expect(yield* f.ids({ status: 'uncounted' })).toEqual(['t-open'])
     expect(yield* f.ids({ status: 'partial' })).toEqual(['x-some'])
+    expect((yield* f.app.directory.get('p')).partialPosts).toBe(1)
+    expect((yield* f.app.library.tile('p', 'one')).partialPost).toEqual({
+      id: 'x-some',
+      saved: 1,
+      expected: 3
+    })
     expect((yield* f.detail('x-none')).checked).toBe(true)
     expect(yield* f.detail('t-none')).toMatchObject({
       checked: false,

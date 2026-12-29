@@ -122,6 +122,8 @@
       "!**/src/main/lib/parties/PartyMapHistory.ts",
       "!**/src/main/lib/parties/PartyMapQueue.ts",
       "!**/src/main/lib/parties/PartyUpdateStore.ts",
+      "!**/src/main/lib/parties/PartyUpdates.ts",
+      "!**/src/main/lib/parties/PartyUpdateWork.ts",
       "!**/src/main/lib/parties/PartyMapQueue.model.ts",
       "!**/src/main/lib/parties/PartyRecovery.ts",
       "!**/src/main/lib/parties/PartyScan.ts",

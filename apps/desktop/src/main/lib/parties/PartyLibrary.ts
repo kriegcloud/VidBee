@@ -18,6 +18,7 @@ import type { Store } from "./PartyStore.js";
 
 const TileRow = S.Struct({
   ...M.Tile.fields,
+  partialPost: M.Tile.fields.partialPost.pipe(S.fromJsonString, S.NullOr),
   verified: S.BooleanFromBit,
   excluded: S.BooleanFromBit,
   reference: S.BooleanFromBit,
@@ -26,6 +27,8 @@ const TileRow = S.Struct({
   direct: S.BooleanFromBit,
   sources: M.Origin.pipe(S.Array, S.fromJsonString),
 });
+const listedTile = ({ partialPost, ...tile }: typeof TileRow.Type): M.Tile =>
+  partialPost === null ? tile : { ...tile, partialPost };
 // CROSS JOIN keeps SQLite's direct attribution lookup on this item's files.
 // Starting from the Party's claims can read the whole account for each tile.
 const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.verdict,g.excluded,
@@ -39,6 +42,13 @@ const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.
       CROSS JOIN claim c ON c.account_id=s.account_id
       WHERE o.item_id=i.id AND c.party_id=g.party_id AND s.state IN ('supported','attached')) direct,
   (SELECT count(*) FROM occurrence WHERE item_id=i.id AND available=1) copies,
+  (SELECT json_object('id',m.id,'saved',p.saved,'expected',m.expected)
+    FROM occurrence o CROSS JOIN observation s ON s.occurrence_id=o.id
+    CROSS JOIN mapped_post m ON m.observed_id=s.observed_id AND m.listing=s.listing AND m.post=s.post
+    CROSS JOIN mapped_page p ON p.party_id=g.party_id AND p.account_id=s.account_id AND p.mapped_id=m.id
+    WHERE o.item_id=i.id AND o.current=1 AND o.available=1 AND s.state IN ('supported','attached')
+      AND p.coverage='partial' AND m.expected>p.saved AND p.saved>0
+    ORDER BY m.id LIMIT 1) partialPost,
   (SELECT count(*) FROM occurrence o JOIN observation s ON s.occurrence_id=o.id
    WHERE o.item_id=i.id AND s.state IN ('supported','attached')) sourceCount,
   (SELECT json_group_array(json_object('site',site,'account',handle,'listing',listing))
@@ -212,13 +222,15 @@ export const makeLibrary = ({
     return item;
   });
   const tile = (partyId: string, itemId: string) =>
-    db.one(
-      TileRow,
-      `SELECT ${tileFields} ${tileFrom}
+    db
+      .one(
+        TileRow,
+        `SELECT ${tileFields} ${tileFrom}
     WHERE g.party_id=? AND g.item_id=? AND g.excluded=0 AND ${showTile}`,
-      partyId,
-      itemId
-    );
+        partyId,
+        itemId
+      )
+      .pipe(Effect.map(listedTile));
   const forgettable = Effect.fnUntraced(function* (input: M.Request<"PreviewForget">) {
     const row = yield* db.one(
       ItemVersion,
@@ -285,15 +297,17 @@ export const makeLibrary = ({
           meta,
           total,
           (after, limit) =>
-            db.rows(
-              TileRow,
-              `SELECT ${tileFields} FROM ${table} g JOIN content i ON i.id=g.item_id WHERE ${conditions} AND (g.saved,g.item_id)<(?,?)
+            db
+              .rows(
+                TileRow,
+                `SELECT ${tileFields} FROM ${table} g JOIN content i ON i.id=g.item_id WHERE ${conditions} AND (g.saved,g.item_id)<(?,?)
        ORDER BY g.saved DESC,g.item_id DESC LIMIT ?`,
-              ...args,
-              after?.rank ?? Number.MAX_SAFE_INTEGER,
-              after?.id ?? "",
-              limit
-            ),
+                ...args,
+                after?.rank ?? Number.MAX_SAFE_INTEGER,
+                after?.id ?? "",
+                limit
+              )
+              .pipe(Effect.map(A.map(listedTile))),
           (row) => ({ id: row.id, rank: row.savedAt })
         );
       })
@@ -308,6 +322,14 @@ export const makeLibrary = ({
         const conditions = ["p.party_id=? AND p.account_id=?"];
         if (input.missing === true) conditions.push("p.coverage<>'saved'");
         if (input.status !== undefined) conditions.push(statusFilter(doubt, input.status));
+        if (input.update !== undefined) {
+          // Limit results to their owner and the current library. No long list
+          // of identifiers has to be copied, retained or supplied by a window.
+          conditions.push(`EXISTS(SELECT 1 FROM party_update_post r JOIN party_update u ON u.id=r.update_id
+            WHERE r.update_id=? AND r.result=? AND u.party_id=p.party_id AND r.mapped_id=p.mapped_id
+            AND (p.account_id='' OR p.account_id=r.account_id))`);
+          args.push(input.update.updateId, input.update.result);
+        }
         if (input.ids !== undefined) {
           conditions.push("p.mapped_id IN (SELECT value FROM json_each(?))");
           const ids = yield* encodePartyJson(input.ids);

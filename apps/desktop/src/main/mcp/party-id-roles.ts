@@ -91,6 +91,7 @@ const forTool: Record<string, Record<string, string>> = {
   },
   move_party_media: { id: item },
   list_party_mapped_posts: {
+    updateId: 'Update id from get_party_update for this party.',
     ids: 'Post ids from list_party_mapped_posts. Only these posts are listed, and an empty list matches none.'
   },
   clear_party_ignore: {

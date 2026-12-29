@@ -9,6 +9,7 @@ import { discoveryRequests } from "./PartyDiscovery.model.js";
 import { FolderChange } from "./PartyFolders.model.js";
 import { Maintenance, MaintenanceOutcome } from "./PartyMaintenance.model.js";
 import { MapQueueChange } from "./PartyMapQueue.model.js";
+import { PartyUpdateCommand } from "./PartyUpdate.model.js";
 
 const $I = $DesktopId.create("shared/Parties.model");
 const Count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
@@ -557,6 +558,7 @@ export type AccountGap = typeof AccountGap.Type;
 export const Party = S.Struct({
   ...Summary.fields,
   mapped: Count,
+  partialPosts: S.optionalKey(Count),
   uncertain: Count.annotate({
     description: "Source matches to review. One file can have several, and a file in the library can have some too.",
   }),
@@ -790,6 +792,7 @@ export const Tile = S.Struct({
   direct: S.optionalKey(S.Boolean),
   sources: S.Array(Origin).check(S.isMaxLength(3)),
   sourceCount: Count,
+  partialPost: S.optionalKey(S.Struct({ id: Id, saved: Count, expected: Count })),
   copies: Count,
 }).pipe(
   $I.annoteSchema("Tile", {
@@ -2270,12 +2273,16 @@ export const requests = {
   }),
   RemoveWebsite: S.Struct({ ...party, id: Id }),
   Library: LibraryQuery,
+  UpdateParty: PartyUpdateCommand,
   Mapped: S.Struct({
     ...party,
     ...paging,
     accountId: S.optionalKey(Id),
     missing: S.optionalKey(S.Boolean),
     status: S.optionalKey(PostStatus),
+    update: S.optionalKey(
+      S.Struct({ updateId: Id, result: LiteralKit(["added", "restored", "missing", "partial", "unverified"]) })
+    ),
     ids: S.optionalKey(
       S.Array(Id)
         .check(S.isMaxLength(1000))

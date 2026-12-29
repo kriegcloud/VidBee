@@ -3,7 +3,13 @@ import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { HealthPreview, Post, PostStatus, Profile } from '../../../../shared/Parties.model'
+import type {
+  HealthPreview,
+  Post,
+  PostStatus,
+  Profile,
+  Request
+} from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
 import { useMapAutoDownload } from '../../lib/map-queue-client'
 import { partyClient } from '../../runtime/PartyClient.entry'
@@ -28,6 +34,7 @@ import { EmptyPartyView, OriginLabel, PartyError, PartyPageFooter } from './Part
 export interface PostTarget {
   readonly mappedId?: string
   readonly ids?: readonly string[]
+  readonly update?: Request<'Mapped'>['update']
 }
 
 // The posts that were loaded, so that coming back from the Library finds the same rows.
@@ -172,11 +179,13 @@ export function PartyMapped({
   const autoDownload = useMapAutoDownload()
   const statusText = usePostStatusText()
   const ids = target?.ids
+  const update = target?.update
+  const frozen = ids !== undefined || update !== undefined
   const filtered = missing || status !== undefined
   const query = {
     partyId,
-    ...(ids
-      ? { ids }
+    ...(frozen
+      ? { ...(ids ? { ids } : {}), ...(update ? { update } : {}) }
       : {
           ...(accountId ? { accountId } : {}),
           ...(missing ? { missing } : {}),
@@ -211,7 +220,7 @@ export function PartyMapped({
     returnTo.current = open
     setOpen(undefined)
     if (targetId !== undefined) {
-      onTarget?.(ids ? { ids } : undefined)
+      onTarget?.(update ? { update } : ids ? { ids } : undefined)
     }
   }
   // The list stays loaded behind a post, so its row, filters and position are still there. A list that has just been
@@ -252,7 +261,7 @@ export function PartyMapped({
     <section aria-label={t('parties.mapped')} className="party-view-content">
       {open !== undefined && (
         <PartyPost
-          accountId={ids ? '' : accountId}
+          accountId={frozen ? '' : accountId}
           key={open}
           mappedId={open}
           onBack={closePost}
@@ -268,7 +277,7 @@ export function PartyMapped({
               {t('parties.mapped')} <span className="party-count">{posts.data.total}</span>
             </strong>
           )}
-          {ids ? (
+          {frozen ? (
             <>
               <span>{t('partyPostDetail.results')}</span>
               {gone > 0 && (
@@ -326,7 +335,7 @@ export function PartyMapped({
         {posts.data?.rows.length === 0 && (
           <EmptyPartyView
             action={
-              ids ? null : filtered ? (
+              frozen ? null : filtered ? (
                 <Button
                   onClick={() => {
                     onMissing(false)
@@ -356,7 +365,7 @@ export function PartyMapped({
               )
             }
           >
-            {t(filtered || ids ? 'parties.noMissingPosts' : 'parties.noMap')}
+            {t(filtered || frozen ? 'parties.noMissingPosts' : 'parties.noMap')}
           </EmptyPartyView>
         )}
         {[...groups].map(([key, group]) => {

@@ -29,6 +29,34 @@ const args = (scope: M.HealthScope) => [
 ];
 
 /**
+ * Check a page of a party update's own files. This shares the health probe and
+ * locator but never consumes or replaces the user's manual scan cursor.
+ *
+ * **Example** (Check the first page for a single account)
+ * ```ts
+ * import { checkUpdateFiles } from "./PartyHealthScan.js"
+ * export const check = (app: Parameters<typeof checkUpdateFiles>[0]) =>
+ *   checkUpdateFiles(app, { partyId: "moth", accountId: "studio" }, "")
+ * ```
+ * @category commands
+ * @since 0.0.0
+ */
+export const checkUpdateFiles = Effect.fnUntraced(function* (
+  app: PartyServices,
+  scope: { readonly partyId: string; readonly accountId: string },
+  after: string
+) {
+  const rows = yield* app.db.rows(TextId, `SELECT o.id ${selection} ORDER BY o.id LIMIT 16`, after, ...args(scope));
+  let cursor = after;
+  for (const row of rows) {
+    cursor = row.id;
+    const file = yield* app.evidence.current(row.id);
+    if (file !== undefined) yield* app.media.checkHealth(file);
+  }
+  return rows.length < 16 ? null : cursor;
+});
+
+/**
  * Manage one local scan with a durable keyset cursor. Only the host starts a worker.
  *
  * **Example** (Read progress without touching files)

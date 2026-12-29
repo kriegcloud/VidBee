@@ -1,7 +1,7 @@
 import * as HashSet from 'effect/HashSet'
 import * as MutableHashSet from 'effect/MutableHashSet'
 import type { TFunction } from 'i18next'
-import { FolderInput, Image, Music2, Play, Video, X } from 'lucide-react'
+import { FolderInput, Image, Layers, Music2, Play, Video, X } from 'lucide-react'
 import {
   type ComponentProps,
   type ReactNode,
@@ -641,6 +641,7 @@ export function PartyGallery({
   stale,
   kept,
   onOpen,
+  onPost,
   selection,
   children
 }: {
@@ -653,6 +654,7 @@ export function PartyGallery({
   /** The items answer this very question, only from an earlier visit. They are not dimmed. */
   kept?: boolean
   onOpen: (item: Tile, trigger: HTMLButtonElement) => void
+  onPost?: (mappedId: string, trigger: HTMLButtonElement) => void
   selection?: FileSelection
   children: ReactNode
 }) {
@@ -753,6 +755,22 @@ export function PartyGallery({
                 <TilePreview item={item} small />
                 <TileLabel compact={masonry} item={item} />
               </button>
+              {item.partialPost && onPost && (
+                <button
+                  aria-label={t('partyUpdate.openPost', {
+                    ...item.partialPost,
+                    name: fileName(item.path)
+                  })}
+                  className="party-post-badge"
+                  onClick={(event) =>
+                    item.partialPost && onPost(item.partialPost.id, event.currentTarget)
+                  }
+                  type="button"
+                >
+                  <Layers aria-hidden="true" size={13} />
+                  {t('partyUpdate.saved', item.partialPost)}
+                </button>
+              )}
             </li>
           )
         })}

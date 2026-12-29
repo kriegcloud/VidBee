@@ -1220,6 +1220,14 @@ const partyUpdateSchema = [
     result TEXT NOT NULL CHECK(result IN ('added','restored','partial','missing','unverified')),
     PRIMARY KEY(update_id,result,mapped_id,account_id)
   ) STRICT`,
+  `CREATE TABLE party_update_reader (
+    request_id TEXT PRIMARY KEY, update_id TEXT NOT NULL REFERENCES party_update(id) ON DELETE CASCADE,
+    account_id TEXT NOT NULL, version INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE TABLE party_update_file (
+    update_id TEXT NOT NULL REFERENCES party_update(id) ON DELETE CASCADE, digest TEXT NOT NULL,
+    result TEXT NOT NULL CHECK(result IN ('added','restored')), PRIMARY KEY(update_id,digest)
+  ) STRICT`,
   "PRAGMA user_version=24",
 ];
 

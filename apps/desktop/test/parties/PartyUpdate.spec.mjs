@@ -14,6 +14,7 @@ import {
   updateLinks
 } from '../../src/main/lib/parties/PartyUpdateStore.js'
 
+import { makePartyUpdates } from '../../src/main/lib/parties/PartyUpdates.js'
 import { beforePartyUpdate } from './before-discovery.mjs'
 
 const fixture = Effect.fnUntraced(function* () {
@@ -173,4 +174,269 @@ it.effect('never expands an empty set to the full library and snapshots exact po
       )
     ).toBe(1)
   })
+)
+
+const commandFixture = Effect.fnUntraced(function* () {
+  const { app, db, link } = yield* fixture()
+  yield* link('a', 'x', 'moth_studio')
+  yield* link('b', 'tiktok', 'moth.clips')
+  yield* link('c', 'instagram', 'moth.notes')
+  yield* link('other', 'instagram', 'cedar', 'cedar')
+  const actions = []
+  const state = {
+    queue: null,
+    proof: true,
+    checkpoint: 1,
+    enabled: true,
+    mode: 'dedicated',
+    confirm: () => Effect.succeed(state.proof),
+    batch: false,
+    pause: false
+  }
+  const report = () => ({ queue: state.queue, accepted: true, autoDownload: true })
+  const maps = {
+    status: () => Effect.sync(report),
+    startUpdate: (partyId, partyUpdateId, links) =>
+      Effect.sync(() => {
+        actions.push(['map', ...links.map((entry) => entry.accountId)])
+        state.queue = {
+          partyId,
+          partyUpdateId,
+          phase: state.pause ? 'mapping' : 'finished',
+          runId: 'run-1',
+          checkpointId: 'step-1',
+          processed: links.length,
+          total: links.length,
+          stopping: false,
+          current: null,
+          problem: null,
+          errorCount: 2,
+          errors: [
+            {
+              id: 0,
+              code: 'authRequired',
+              label: { accountId: 'b', category: null },
+              stepId: 'tik-step'
+            },
+            {
+              id: 1,
+              code: 'incomplete',
+              label: { accountId: 'a', category: 'posts' },
+              stepId: 'x-step'
+            }
+          ]
+        }
+        return report()
+      }),
+    control: (input) =>
+      Effect.sync(() => {
+        actions.push(['control', input])
+        if (input.action === 'retry') {
+          state.queue = {
+            ...state.queue,
+            phase: 'finished',
+            checkpointId: 'step-2',
+            errors: state.queue.errors.filter((row) => !input.stepIds.includes(row.stepId)),
+            errorCount: 1
+          }
+        } else {
+          state.queue.phase =
+            input.action === 'pause'
+              ? 'paused'
+              : input.action === 'resume'
+                ? 'finished'
+                : 'cancelled'
+        }
+        return report()
+      })
+  }
+  const completed = (id) => ({
+    id,
+    phase: 'complete',
+    failed: 0,
+    pending: 0,
+    active: 0,
+    skipped: 0,
+    completed: 99,
+    reason: null
+  })
+  const update = makePartyUpdates({
+    read: (f) => f(app),
+    launch: Effect.runFork,
+    maps,
+    enabled: () => state.enabled,
+    signIn: {
+      source: () => state.mode,
+      confirm: (url) =>
+        Effect.suspend(() => {
+          actions.push(['login', url])
+          return state.confirm()
+        })
+    },
+    sync: Effect.sync(() => {
+      actions.push(['index'])
+    }),
+    preview: (_job, links) =>
+      Effect.sync(() => {
+        actions.push(['preview', ...links.map((entry) => entry.accountId)])
+        return { token: `batch-${actions.length}`, eligible: 1, unavailable: 0, unknownFiles: 0 }
+      }),
+    start: (token) =>
+      Effect.sync(() => {
+        actions.push(['save', token])
+        return completed(token)
+      }),
+    batch: (id) => Effect.succeed(completed(id)),
+    control: ({ id, action }) =>
+      Effect.sync(() => {
+        actions.push(['downloads', action])
+        return completed(id)
+      }),
+    receipts: (_app, job) =>
+      Effect.succeed({ added: job.batches.length ? 2 : 0, restored: job.batches.length }),
+    collect: (job, reader, link) =>
+      Effect.gen(function* () {
+        actions.push(['collect', link.accountId, ...reader.listings])
+        yield* app.collections.enqueue({ ...reader, partyId: job.result.partyId })
+        yield* db.exec(
+          "UPDATE social_run SET status='observed',count=1 WHERE request_id=?",
+          reader.requestId
+        )
+      }),
+    cancelCollection: (input) => app.collections.cancel(input)
+  })
+  yield* Effect.addFinalizer(() => update.stop)
+  const command = (action, args = {}) => update.command({ action, partyId: 'moth', ...args })
+  const start = command('start', { requestId: 'click-1' })
+  const status = command('status')
+  const until = (phase) =>
+    Effect.gen(function* () {
+      for (let n = 0; n < 250; n++) {
+        const result = yield* status
+        if (result?.phase === phase) {
+          return result
+        }
+        yield* Effect.sleep(10)
+      }
+      throw new Error(`Update did not reach ${phase} from ${JSON.stringify(yield* status)}`)
+    })
+  const signIn = ({ updateId, noticeId }) =>
+    command('signIn', { updateId, noticeId, accountId: 'b' })
+  return { app, db, actions, state, command, start, status, until, signIn }
+})
+
+it.live(
+  'starts only on a click, indexes before comments and continues only TikTok on a fresh positive result',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* commandFixture()
+      expect(yield* f.status).toBeNull()
+      expect(f.actions).toEqual([])
+      const first = yield* f.start
+      expect((yield* f.start).updateId).toBe(first.updateId)
+      const result = yield* f.until('finished')
+      expect(result).toMatchObject({ added: 2, restored: 1, total: 3, checked: 3 })
+      expect(result.noticeId).toBeTruthy()
+      expect(f.actions.map((a) => a[0])).toEqual([
+        'map',
+        'index',
+        'preview',
+        'save',
+        'index',
+        'collect'
+      ])
+      expect(f.actions[0]).toEqual(['map', 'a', 'b', 'c'])
+      expect(f.actions[2]).toEqual(['preview', 'a', 'c'])
+      expect(f.actions.at(-1)).toEqual(['collect', 'c', 'followers', 'following', 'comments'])
+      expect((yield* Effect.flip(f.command('start', { requestId: 'not-a-retry' }))).code).toBe(
+        'pending'
+      )
+      expect((yield* f.status).updateId).toBe(first.updateId)
+      f.state.proof = false
+      yield* f.signIn(result)
+      const again = yield* f.until('finished')
+      expect(again.noticeId).toBeTruthy()
+      expect(again.noticeId).not.toBe(result.noticeId)
+      expect(again).toMatchObject({ added: 2, restored: 1 })
+      expect((yield* Effect.flip(f.signIn(result))).code).toBe('changed')
+      f.state.proof = true
+      yield* f.signIn(again)
+      const done = yield* f.until('finished')
+      expect(done).toMatchObject({ noticeId: null, added: 2, restored: 2 })
+      expect(done.issues.map((i) => i.accountId)).toEqual(['a'])
+      expect(f.actions.filter((a) => a[0] === 'control')).toEqual([
+        [
+          'control',
+          { action: 'retry', runId: 'run-1', checkpointId: 'step-1', stepIds: ['tik-step'] }
+        ]
+      ])
+      expect(f.actions.filter((a) => a[0] === 'preview')).toEqual([
+        ['preview', 'a', 'c'],
+        ['preview', 'b']
+      ])
+      expect(f.actions.filter((a) => a[0] === 'collect')).toHaveLength(1)
+      expect((yield* Effect.flip(f.signIn(again))).code).toBe('changed')
+    }).pipe(Effect.scoped)
+)
+
+for (const cause of ['checkpoint', 'claim', 'source', 'cancel', 'restart']) {
+  it.live(`refuses a stale sign-in continuation after a change to ${cause}`, () =>
+    Effect.gen(function* () {
+      const f = yield* commandFixture()
+      yield* f.start
+      const result = yield* f.until('finished')
+      if (cause === 'restart') {
+        yield* interruptUpdates(f.db)
+        expect((yield* f.status).phase).toBe('finished')
+        expect((yield* Effect.flip(f.signIn(result))).code).toBe('changed')
+      } else if (cause === 'cancel') {
+        f.state.confirm = () => Effect.never
+        yield* f.signIn(result)
+        yield* f.command('cancel', { updateId: result.updateId })
+      } else {
+        f.state.confirm = () =>
+          Effect.gen(function* () {
+            if (cause === 'claim') {
+              yield* f.db.exec("UPDATE account SET version=version+1 WHERE id='b'")
+            }
+            if (cause === 'checkpoint') {
+              f.state.queue.checkpointId = 'changed'
+            }
+            if (cause === 'source') {
+              f.state.mode = 'settings'
+            }
+            return true
+          })
+        yield* f.signIn(result)
+      }
+      const end = yield* f.until('finished')
+      expect(end).toMatchObject({ added: 2, restored: 1 })
+      expect(f.actions.filter((a) => a[0] === 'control')).toEqual([])
+      expect(f.actions.filter((a) => a[0] === 'preview')).toHaveLength(1)
+    }).pipe(Effect.scoped)
+  )
+}
+it.live(
+  'coalesces different clicks, pauses and cancels only its own work and allows read-only rollback',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* commandFixture()
+      f.state.pause = true
+      const { updateId } = yield* f.start
+      expect((yield* f.command('start', { requestId: 'click-2' })).updateId).toBe(updateId)
+      while (!f.state.queue) {
+        yield* Effect.sleep(5)
+      }
+      yield* f.command('pause', { updateId })
+      expect((yield* f.status).phase).toBe('paused')
+      f.state.enabled = false
+      expect((yield* Effect.flip(f.command('resume', { updateId }))).code).toBe('unavailable')
+      expect((yield* f.status).phase).toBe('paused')
+      yield* f.command('cancel', { updateId })
+      expect((yield* f.status).phase).toBe('cancelled')
+      expect(f.actions.map((a) => a[0])).toEqual(['map', 'control', 'control'])
+      expect((yield* Effect.flip(f.command('start', { requestId: 'disabled' }))).code).toBe(
+        'unavailable'
+      )
+    }).pipe(Effect.scoped)
 )

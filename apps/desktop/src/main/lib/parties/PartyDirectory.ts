@@ -61,6 +61,7 @@ const matches = `CASE WHEN ?='' THEN '[]' ELSE (
   )) END matchedAccounts`;
 const partyQuery = `SELECT ${summaryColumns},
   (SELECT count(*) FROM mapped_page WHERE party_id=p.id AND account_id='') mapped,
+  (SELECT count(*) FROM mapped_page WHERE party_id=p.id AND account_id='' AND coverage='partial') partialPosts,
   (SELECT count(*) FROM observation s JOIN claim c ON c.account_id=s.account_id
     JOIN occurrence o ON o.id=s.occurrence_id JOIN content i ON i.id=o.item_id
     WHERE c.party_id=p.id AND s.state='uncertain' AND o.available=1 AND ${visible}) uncertain,
@@ -148,9 +149,13 @@ export const makeDirectory = ({
   readonly session: Session;
 }) => {
   const get = Effect.fnUntraced(function* (partyId: string) {
-    const party = yield* db.one(PartyRow, partyQuery, partyId);
+    const { partialPosts, ...party } = yield* db.one(PartyRow, partyQuery, partyId);
     const gaps = yield* db.rows(GapRow, gapQuery, partyId);
-    return { ...party, gaps } satisfies M.Party;
+    return {
+      ...party,
+      gaps,
+      ...(partialPosts === undefined || partialPosts === 0 ? {} : { partialPosts }),
+    } satisfies M.Party;
   });
   const requireParty = (partyId: string) => db.one(M.PartyLabel, "SELECT id,name,kind FROM party WHERE id=?", partyId);
   const create = (input: M.Request<"Create">) =>

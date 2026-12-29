@@ -28,6 +28,8 @@ import { completionState, isCurrentCompletion, scanLibrary } from "./PartyScan.j
 import { makePartyServices } from "./PartyServices.js";
 import { isAgent } from "./PartySession.js";
 import { fail, failUnexpected, failureDetail, logFailure, TextId } from "./PartyStore.js";
+import { interruptUpdates, updateReceipts } from "./PartyUpdateStore.js";
+import { makePartyUpdates } from "./PartyUpdates.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type * as ManagedRuntime from "effect/ManagedRuntime";
 import type { DesktopChange } from "../../../shared/DesktopEvents.model.js";
@@ -59,10 +61,12 @@ import type { Directory } from "./PartyDirectory.js";
 import type { DownloadSource } from "./PartyDownloadBatches.js";
 import type { DownloadPart } from "./PartyDownloadPort.js";
 import type { FaceDriver } from "./PartyFaces.js";
+import type { PartyMapQueue } from "./PartyMapQueue.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { StorageOwner } from "./PartyRecovery.js";
 import type { PartyQueue } from "./PartyScan.js";
 import type { PartyServices } from "./PartyServices.js";
+import type { UpdatePort } from "./PartyUpdateWork.js";
 
 /** The operations take their folder from PartyChosenPath. Without one they open the dialog themselves. */
 interface FolderPort {
@@ -148,8 +152,8 @@ export interface PartyDesktop {
   };
   /** Runs work that no request waits for, with the application's logger. */
   readonly logging: Pick<ManagedRuntime.ManagedRuntime<never, never>, "runFork">;
-  /** The shared mapping queue works without an open library, except for reading a party's accounts at a start. */
   readonly mapQueue?: {
+    readonly startUpdate?: PartyMapQueue["startUpdate"];
     readonly status: (input: Request<"MapQueue">) => Effect.Effect<MapQueueReading, PartyFailure>;
     readonly control: (input: Request<"ControlMapQueue">) => Effect.Effect<MapQueueResult, PartyFailure>;
     /** Leave a paused run behind. Quitting waits for this, so it must end within a short time. */
@@ -179,9 +183,12 @@ export interface PartyDesktop {
     task: Readonly<Task>,
     paths: ReadonlyArray<{ readonly path: string; readonly stamp: string | null }>
   ) => Effect.Effect<boolean, PartyFailure>;
+  readonly signIn?: UpdatePort["signIn"];
   readonly storage: StorageOwner;
   /** Find or make a smaller copy of a saved picture. */
   readonly tilePicture?: (input: TileRequest) => Effect.Effect<TilePicture, PartyFailure>;
+  /** The shared mapping queue works without an open library, except for reading a party's accounts at a start. */
+  readonly updatesEnabled?: () => boolean;
   readonly userData: string;
 }
 
@@ -248,6 +255,9 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   let queue: PartyQueue | undefined;
   let unsubscribe: (() => void) | undefined;
   let scan: Fiber.Fiber<void, PartyFailure> | undefined;
+  // An update must wait for a scan that began after its mapper or queue
+  // released the files. A scan already in progress cannot serve that purpose.
+  let indexing: Deferred.Deferred<void, PartyFailure> | undefined;
   let requested: "completion" | "now" | undefined;
   // Runs after a scan for a completed download. Without it, a batch of downloads would keep scans running back to back.
   let rest: Fiber.Fiber<void> | undefined;
@@ -292,6 +302,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         },
       });
       // Opening a store (including a restored backup) must never resume network access.
+      yield* interruptUpdates(db);
       yield* instance.collections.interrupted;
       yield* instance.directory.discovery.interrupted;
       yield* healthScan(instance).pause;
@@ -363,6 +374,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       return;
     }
     stopRest();
+    let notify: Deferred.Deferred<void, PartyFailure> | undefined;
     let took = Duration.zero;
     let result: Effect.Success<ReturnType<typeof scanLibrary>> | undefined;
     const job = Effect.gen(function* () {
@@ -371,6 +383,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       // All requests received during the debounce or store open are already
       // covered by this scan. Only later events require another pass.
       requested = undefined;
+      notify = indexing;
+      indexing = undefined;
       MutableHashSet.clear(repeated);
       reading = MutableHashMap.fromIterable(reported);
       MutableHashMap.clear(reported);
@@ -393,7 +407,12 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     const fiber = desktop.logging.runFork(job);
     scan = fiber;
     fiber.addObserver((exit) => {
+      if (notify !== undefined) Deferred.doneUnsafe(notify, Exit.isFailure(exit) ? fail("unavailable") : Effect.void);
       if (scan !== fiber) return;
+      if (Exit.isFailure(exit) && indexing !== undefined && requested === undefined) {
+        Deferred.doneUnsafe(indexing, fail("unavailable"));
+        indexing = undefined;
+      }
       scan = undefined;
       incomplete = Exit.isFailure(exit);
       record({ kind: "partyLibraryChanged", complete: !incomplete });
@@ -413,6 +432,10 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   };
   const cancelScan = Effect.gen(function* () {
     const active = scan;
+    if (indexing !== undefined) {
+      Deferred.doneUnsafe(indexing, fail("changed"));
+      indexing = undefined;
+    }
     scan = undefined;
     requested = undefined;
     stopRest();
@@ -675,6 +698,62 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         })
       )
     );
+  const syncIndex = Effect.gen(function* () {
+    if (stopped || maintaining) return yield* fail("changed");
+    const signal = Deferred.makeUnsafe<void, PartyFailure>();
+    indexing = signal;
+    schedule();
+    return yield* Deferred.await(signal).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (indexing === signal) indexing = undefined;
+        })
+      )
+    );
+  });
+  // A renderer cannot redeem a private preview token. In particular, an
+  // empty account list must never reach the planner, where it means all.
+  const updateClient = Number.MIN_SAFE_INTEGER;
+  const updates = makePartyUpdates({
+    read,
+    launch: (work) => desktop.logging.runFork(work),
+    enabled: () => desktop.updatesEnabled?.() ?? true,
+    ...(desktop.mapQueue === undefined ? {} : { maps: desktop.mapQueue }),
+    ...(desktop.signIn === undefined ? {} : { signIn: desktop.signIn }),
+    sync: syncIndex,
+    preview: (job, links) => {
+      if (links.length === 0 || queue === undefined) return fail("unavailable");
+      const scope = {
+        policy: "all",
+        media: "all",
+        partyIds: [job.result.partyId],
+        accountIds: A.map(links, (l) => l.accountId),
+        listings: [],
+        partyUpdateId: job.result.updateId,
+      } as const;
+      return previewDownloads(scope, updateClient);
+    },
+    start: (token) => withDownloads((app, manager) => manager.start(app, { token }, updateClient)),
+    batch: (id) =>
+      withDownloads((app, manager) => manager.list(app, { id })).pipe(
+        Effect.map(A.head),
+        Effect.map(Option.getOrUndefined)
+      ),
+    control: (input) => withDownloads((app, manager) => manager.control(app, input)),
+    receipts: updateReceipts,
+    collect: (job, reader, link) =>
+      desktop.collection === undefined
+        ? fail("unavailable")
+        : read((app) =>
+            app.collections
+              .enqueue({ ...reader, partyId: job.result.partyId }, "gallery-dl", "bundled", {
+                id: job.result.updateId,
+                version: link.accountVersion,
+              })
+              .pipe(Effect.tap(() => Effect.sync(pump)))
+          ),
+    cancelCollection,
+  });
   const edits = Semaphore.makeUnsafe(1);
   const curation = <A>(
     job: Effect.Effect<
@@ -1117,6 +1196,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     if (stopped) return;
     stopped = true;
     yield* Deferred.succeed(closing, undefined);
+    yield* updates.stop;
     detach();
     detachPictures?.();
     detachMaps?.();
@@ -1216,6 +1296,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         linkMedia({ partyIds: [input.partyId], taskIds, linked: true })
       ) ?? fail("unavailable");
     }),
+    updateParty: updates.command,
     mapQueue: (input: Request<"MapQueue">) => desktop.mapQueue?.status(input) ?? fail("unavailable"),
     controlMapQueue: (input: Request<"ControlMapQueue">) => desktop.mapQueue?.control(input) ?? fail("unavailable"),
     /** An agent started these downloads itself, so no batch and no mapping run tells Home about them. */
