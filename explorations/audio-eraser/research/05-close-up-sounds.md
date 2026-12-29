@@ -15,17 +15,19 @@ Measured on a made scene: five seconds of a voice, then a man who drinks from a 
 | | Voice | Drinking | Breathing | Room alone |
 | --- | --- | --- | --- | --- |
 | Original | −21.6 | −42.7 | −45.6 | −57.7 |
-| Clear voice at full strength | −21.7 | −82.1 | −111.1 | −112.5 |
+| DPDFNet2 alone, without a limit | −21.7 | −82.1 | −111.1 | −112.5 |
 | Sound filters only | −23.0 | −35.1 | −33.0 | −53.9 |
 | Voice down, the rest up | −30.9 | −37.1 | −40.1 | −59.2 |
 
 Two real clips gave the same result. One has chewing and crunching, the other writing. DPDFNet2 took 45 dB or more off both where nobody spoke. MRX put nearly all of their sound in its part for effects, 0.1 to 1.0 dB below the original.
 
-These are levels and not opinions. No person has compared the versions yet. The [listening test](06-own-clips.md) has these two clips.
+Clear voice stops at 30 dB, so it takes off at most that much.
+
+These are levels and not opinions. Nobody has compared the versions by ear, because Benjamin stopped the [listening test](07-judged-without-listening.md) before these two clips.
 
 ## Three ways
 
-1. **Sound filters.** Cut rumble under 60 Hz, take off a little steady hiss, raise what is quiet and leave what is loud, then lift the tones above 4 kHz by 3 dB. It raised drinking by 8 dB and breathing by 13, and the room right after a breath by 4. Browsers have most of these filters. The raising of quiet sounds needs a small worklet, because the [standard compressor](https://webaudio.github.io/web-audio-api/#DynamicsCompressorNode) lowers loud ones and then raises everything together. The filters cannot tell a breath from a chair.
+1. **Sound filters.** Cut rumble under 60 Hz, take off a little steady hiss, raise what is quiet and leave what is loud, then lift the tones above 4 kHz by 3 dB. It raised drinking by 8 dB and breathing by 13, and the room right after a breath by 4. Browsers have most of these filters. The raising of quiet sounds needs a small worklet, because the [standard compressor](https://webaudio.github.io/web-audio-api/#DynamicsCompressorNode) lowers loud ones and then raises everything together. The filters cannot tell a breath from a chair. **Proposed first,** because it needs no model.
 2. **Turn the split around.** Clear voice already splits a video into voice and rest. Lower the voice and raise the rest. It uses the same model and the same 93 ms. MRX does this better on paper, because it also keeps music apart, and it belongs to the mixer.
 3. **Name the sound.** [AudioSep and SAM Audio](02-models.md#separate-wind-crowd-and-nature) take words such as “drinking water”. Both are too slow for playback. This fits a saved copy on a strong computer. Not tried.
 
