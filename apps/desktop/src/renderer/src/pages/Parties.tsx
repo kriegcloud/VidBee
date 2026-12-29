@@ -939,9 +939,13 @@ function PartyDetail({
       }
       const panel = stageHeading.current?.closest('.party-selected')
       const target = event.target
+      if (!panel) {
+        return
+      }
+      if (!(target instanceof Element)) {
+        return
+      }
       if (
-        !panel ||
-        !(target instanceof Element) ||
         (target !== document.body && !panel.contains(target)) ||
         target.closest(arrowControls) ||
         document.querySelector(openOverlay)
