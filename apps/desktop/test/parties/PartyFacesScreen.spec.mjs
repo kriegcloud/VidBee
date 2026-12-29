@@ -1132,3 +1132,97 @@ it.live('asks nothing about a face that already has a name', () =>
     expect(get('confirm-one')).toBeUndefined()
   })
 )
+
+it.live('asks nothing about an ignored suggestion, because it has to be restored first', () =>
+  scenario({ rows: rows.slice(0, 2) }, {}, async () => {
+    await openQueue('ignored')
+    await wait(() => expect(group('suggested')?.textContent).toContain('Rei'))
+    get('tile', group('suggested')).click()
+    await wait(() => expect(get('image')).toBeTruthy())
+    expect(get('image').dataset.mark).toBeUndefined()
+    expect(get('confirm-one')).toBeUndefined()
+  })
+)
+
+/** Hold back the answer to each decision until the test lets it go. */
+const holdDecisions = (faces, answer) => {
+  const held = []
+  faces.mockImplementation((input) =>
+    input.action === 'confirm'
+      ? new Promise((resolve, reject) => {
+          held.push({ accept: () => resolve(answer(input)), refuse: reject })
+        })
+      : Promise.resolve(answer(input))
+  )
+  return held
+}
+
+it.live('keeps one photo open until its answer is saved, and the other selection after it', () =>
+  scenario({}, review, async ({ answer, edits, faces }) => {
+    const held = holdDecisions(faces, answer)
+    await wait(() => expect(all('select', group('suggested'))[1]?.disabled).toBe(false))
+    all('select', group('suggested'))[1].click()
+    await openSuggestion()
+    get('confirm-one').click()
+    await wait(() => expect(get('back').disabled).toBe(true))
+    closeDialog()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(get('confirm-one')).toBeTruthy()
+    held[0].refuse(PartyFailure.make({ code: 'conflict' }))
+    const alert = () =>
+      get('confirm-one')?.closest('[role="dialog"]').querySelector('[role="alert"]')
+    await wait(() => expect(alert()?.textContent).toBe('partyFaces.error_conflict'))
+    await click('confirm-one', page)
+    await wait(() => expect(held).toHaveLength(2))
+    held[1].accept()
+    await wait(() => expect(get('confirm-one')).toBeUndefined())
+    expect(edits().map(({ ids }) => ids)).toEqual([['s1'], ['s1']])
+    await wait(() => expect(get('notice')?.textContent).toBe('partyFaces.done_confirm · 1'))
+    expect(all('select', group('suggested')).map((box) => box.checked)).toEqual([false, true])
+  })
+)
+
+it.live('opens no photo that the outcome of a running decision would close', () =>
+  scenario({}, review, async ({ answer, faces }) => {
+    const held = holdDecisions(faces, answer)
+    await wait(() => expect(all('select', group('suggested'))[1]?.disabled).toBe(false))
+    all('select', group('suggested'))[1].click()
+    await click('confirm', section('suggested'))
+    await wait(() => expect(held).toHaveLength(1))
+    get('tile', group('suggested')).click()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(get('confirm-one')).toBeUndefined()
+    held[0].accept()
+    await wait(() => expect(get('notice')?.textContent).toBe('partyFaces.done_confirm · 1'))
+    await openSuggestion()
+    expect(get('confirm-one').closest('[role="dialog"]').textContent).toContain('s1.jpg')
+  })
+)
+
+it.live('takes no second answer once the face has another name', () =>
+  scenario({}, review, async ({ answer, edits, faces, state }) => {
+    faces.mockImplementation(async (input) => {
+      if (input.action === 'confirm') {
+        // Another window named the face while its photo was open here.
+        state.rows = rows.slice(1)
+        throw PartyFailure.make({ code: 'changed' })
+      }
+      return answer(input)
+    })
+    await openSuggestion()
+    const dialog = get('confirm-one').closest('[role="dialog"]')
+    get('confirm-one').click()
+    await wait(() =>
+      expect(dialog.querySelector('[role="alert"]')?.textContent).toBe('partyFaces.error_changed')
+    )
+    await wait(() => expect(all('tile', group('suggested'))).toHaveLength(1))
+    await wait(() => expect(get('back').disabled).toBe(false))
+    expect(get('confirm-one').disabled).toBe(true)
+    get('back').click()
+    await wait(() => expect(get('confirm-one')).toBeUndefined())
+    expect(edits()).toEqual([{ action: 'confirm', ids: ['s1'], partyId: 'rei' }])
+    // The next suggestion starts without the refusal of the last one.
+    await openSuggestion()
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
+)

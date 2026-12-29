@@ -453,6 +453,8 @@ function FaceReview({
   }>()
   // The notice about a confirmation takes the focus instead of the photo that was just answered.
   const answered = useRef(false)
+  // The outcome of a decision closes the open photo or shows up in it, so neither may change meanwhile.
+  const deciding = useRef(false)
   const { data, error, loading, retry } = list
   // Rows that are being replaced can be outdated. They stay readable, but take no decisions.
   const busy = action.busy || loading
@@ -462,6 +464,10 @@ function FaceReview({
   const rows = data?.faces ?? []
   const groups = groupFaces(rows)
   const selected = rows.filter((face) => HashSet.has(checked, face.id))
+  // A refused answer reads the list again. By then the open face can have a name, or be gone.
+  const asked = rows.some(
+    (face) => face.id === viewed?.face.id && face.suggested && face.partyId === viewed.group.partyId
+  )
 
   useEffect(() => {
     if (empty && outdated && !loading && !error) {
@@ -482,6 +488,7 @@ function FaceReview({
   }
 
   const apply = async (batch: Batch, person?: Person) => {
+    deciding.current = true
     await action.run(
       async () => {
         try {
@@ -520,6 +527,7 @@ function FaceReview({
           ? t(`partyFaces.error_${code}`)
           : undefined
     )
+    deciding.current = false
     // A refused decision can mean that some faces are gone. The others keep their selection.
     retry()
   }
@@ -659,6 +667,9 @@ function FaceReview({
               })
             }
             onOpen={(face, moments) => {
+              if (deciding.current) {
+                return
+              }
               action.clear()
               answered.current = false
               setViewed({ face, group, moments, number })
@@ -717,12 +728,17 @@ function FaceReview({
       )}
       {viewed && (
         <FaceViewer
-          close={() => setViewed(undefined)}
+          close={() => {
+            if (!deciding.current) {
+              setViewed(undefined)
+            }
+          }}
           face={viewed.face}
           finalFocus={() => !answered.current}
           moments={viewed.moments}
           question={
-            viewed.group.kind === 'suggested' && viewed.face.kind === 'image'
+            // An ignored face has to be restored before anyone can say who it is.
+            !ignored && viewed.group.kind === 'suggested' && viewed.face.kind === 'image'
               ? (ready) => (
                   <>
                     <p className="party-muted">{t('partyPeople.faceHelp')}</p>
@@ -738,7 +754,7 @@ function FaceReview({
                       </Button>
                       <Button
                         data-testid="faces-confirm-one"
-                        disabled={busy || !ready}
+                        disabled={busy || !(ready && asked)}
                         onClick={() =>
                           void apply({
                             action: 'confirm',

@@ -215,3 +215,82 @@ it.live('refuses a photo that is not eligible, and a preview that cannot be read
     expect(saves()).toEqual([])
   })
 )
+
+it.live('stays with one photo until its choice is saved', () =>
+  training({ itemId: 'ridge' }, async ({ close, open, saves, store }) => {
+    const save = calls.curate.getMockImplementation()
+    let finish
+    calls.curate.mockImplementation((request) =>
+      request.action === 'save'
+        ? new Promise((resolve) => {
+            finish = () => resolve(save(request))
+          })
+        : save(request)
+    )
+    await open()
+    await wait(() => expect(button('partyPeople.select')?.disabled).toBe(false))
+    button('partyPeople.select').click()
+    await wait(() => expect(finish).toBeDefined())
+    // Leaving now would hide a failed save, or show its outcome beside another photo.
+    document.querySelector('[aria-label="parties.close"]').click()
+    tile('lake').click()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(document.querySelector('.party-training-choice strong')?.textContent).toBe('ridge.jpg')
+    finish()
+    await wait(() => expect(heading()).toBe('saved 1'))
+    expect(document.querySelector('.party-training [role="status"]').textContent).toBe(
+      'partyPeople.selected'
+    )
+    expect(saves()).toHaveLength(1)
+    expect(store.draft.rows[1].assessment).toBeNull()
+    await close()
+  })
+)
+
+it.live('loads the changed library instead of the same outdated preview', () =>
+  training({ itemId: 'ridge' }, async ({ open, saves, store }) => {
+    calls.preview.mockImplementation(async ({ revision }) => {
+      if (revision !== store.draft.revision) {
+        throw Object.assign(new Error('changed'), { code: 'changed' })
+      }
+      return { image: 'data:image/png;base64,AA==', rendered }
+    })
+    await open()
+    await wait(() => expect(button('partyPeople.select')?.disabled).toBe(false))
+    // A scan or an answer about another photo raises the version of the library.
+    store.draft = { ...store.draft, revision: 2 }
+    tile('lake').click()
+    const alert = () => document.querySelector('.party-training-choice [role="alert"]')
+    await wait(() => expect(alert()?.textContent).toContain('curation.libraryChanged'))
+    alert().querySelector('button').click()
+    await wait(() => expect(button('partyPeople.select')?.disabled).toBe(false))
+    expect(alert()).toBeNull()
+    button('partyPeople.select').click()
+    await wait(() => expect(heading()).toBe('saved 1'))
+    expect(saves()).toEqual([
+      expect.objectContaining({
+        revision: 2,
+        edit: expect.objectContaining({ itemId: 'lake', decision: 'train' })
+      })
+    ])
+    // The draft of the other photo is still only a draft.
+    expect(store.draft.rows[0].assessment.edit).toEqual(edit)
+  })
+)
+
+it.live('blames the library, not a photo, when it changes again after a saved choice', () =>
+  training({ itemId: 'ridge' }, async ({ open }) => {
+    await open()
+    await wait(() => expect(button('partyPeople.select')?.disabled).toBe(false))
+    button('partyPeople.select').click()
+    await wait(() => expect(button('partyPeople.unselect')?.disabled).toBe(false))
+    calls.curate.mockRejectedValue(Object.assign(new Error('changed'), { code: 'changed' }))
+    button('partyPeople.unselect').click()
+    await wait(() => expect(document.body.textContent).toContain('partyPeople.saveFailed'))
+    await wait(() => expect(document.querySelectorAll('[role="alert"]')).toHaveLength(2))
+    for (const alert of document.querySelectorAll('[role="alert"]')) {
+      expect(alert.textContent).toContain('curation.libraryChanged')
+    }
+    expect(heading()).toBe('saved 1')
+  })
+)
