@@ -157,6 +157,134 @@ const endsLarge = (queue: PartyMapQueue) =>
   })
 const startParty = { action: 'start', partyId: 'party-1' } as const
 
+describe('mapping for a party update', () => {
+  const linked = [
+    {
+      name: 'moth_studio',
+      site: 'x',
+      url: 'https://x.com/moth_studio',
+      accountId: 'a',
+      accountVersion: 4
+    },
+    {
+      name: 'moth.clips',
+      site: 'tiktok',
+      url: 'https://www.tiktok.com/@moth.clips',
+      accountId: 'b',
+      accountVersion: 3
+    }
+  ]
+  const update = (queue: PartyMapQueue) =>
+    Effect.runPromise(queue.startUpdate('moth', 'update', linked))
+  it('maps the exact snapshot without enabling a second writer or changing the shared choice', async () => {
+    const check = vi.fn(() => Effect.succeed(true))
+    const map = vi.fn(async (_: MapAccount, wanted: () => Promise<boolean>) => {
+      expect(await wanted()).toBe(false)
+      return 'skipped'
+    })
+    const download = vi.fn(() => Effect.succeed(true))
+    const queue = open([step('posts', map)], { canMap: check, download })
+    expect((await Effect.runPromise(queue.startUpdate('moth', 'empty', []))).accepted).toBe(false)
+    expect((await Effect.runPromise(queue.startUpdate('moth', 'unbound', accounts))).accepted).toBe(
+      false
+    )
+    expect((await update(queue)).accepted).toBe(true)
+    await reaches(queue, 'finished')
+    expect(map).toHaveBeenCalledTimes(2)
+    expect(check).toHaveBeenCalledWith('moth', linked[1].url, { id: 'b', version: 3 })
+    expect(download).not.toHaveBeenCalled()
+    expect((await read(queue)).autoDownload).toBe(true)
+    expect(await view(queue)).toMatchObject({
+      partyId: 'moth',
+      partyUpdateId: 'update',
+      processed: 2,
+      errorCount: 0
+    })
+  })
+  it('preserves a previous failure, stops at login and retries only unfinished listings on a current checkpoint', async () => {
+    const records: string[] = []
+    let signedIn = false
+    const queue = open(
+      ['posts', 'likes', 'saved'].map((key) =>
+        step(key, async (account) => {
+          records.push(`${account.name}/${key}`)
+          if (account.site === 'x' && key === 'posts') {
+            throw failed('failed')
+          }
+          if (account.site === 'tiktok' && key === 'likes' && !signedIn) {
+            throw failed('Login required')
+          }
+          return 'skipped'
+        })
+      )
+    )
+    await update(queue)
+    await reaches(queue, 'finished')
+    const state = await view(queue)
+    expect(state?.errors).toHaveLength(2)
+    expect(records).toEqual([
+      'moth_studio/posts',
+      'moth_studio/likes',
+      'moth_studio/saved',
+      'moth.clips/posts',
+      'moth.clips/likes'
+    ])
+    expect((await update(queue)).accepted).toBe(false)
+    const stepId = state?.errors.find(
+      (e) => e.code === 'authRequired' && e.label?.accountId === 'b'
+    )?.stepId
+    if (!(stepId && state?.checkpointId)) {
+      throw new Error('Missing login checkpoint')
+    }
+    const retry = {
+      action: 'retry',
+      stepIds: [stepId],
+      runId: state.runId,
+      checkpointId: state.checkpointId
+    } as const
+    expect((await send(queue, { ...retry, stepIds: [] })).accepted).toBe(false)
+    expect((await send(queue, retry)).accepted).toBe(true)
+    await reaches(queue, 'finished')
+    expect((await send(queue, retry)).accepted).toBe(false)
+    const next = await view(queue)
+    if (!next?.checkpointId) {
+      throw new Error('Missing next login checkpoint')
+    }
+    signedIn = true
+    expect((await send(queue, { ...retry, checkpointId: next.checkpointId })).accepted).toBe(true)
+    await reaches(queue, 'finished')
+    expect(records.slice(5)).toEqual(['moth.clips/likes', 'moth.clips/likes', 'moth.clips/saved'])
+    expect((await view(queue))?.errors.map((e) => e.label?.accountId)).toEqual(['a'])
+  })
+  it('retains paused work, and restores the owner with a fresh checkpoint after restart', async () => {
+    const { store, file } = memory()
+    let release = () => {}
+    const stalled = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const queue = open(
+      [
+        step('posts', async () => {
+          await stalled
+          return 'skipped'
+        })
+      ],
+      { store }
+    )
+    await update(queue)
+    const state = await view(queue)
+    await send(queue, { action: 'pause' })
+    release()
+    await reaches(queue, 'paused')
+    const stopped = saved(file)
+    expect(stopped.batch).toMatchObject({ enabled: false, partyUpdateId: 'update' })
+    const next = open([], { store })
+    expect((await update(next)).accepted).toBe(false)
+    expect(await view(next)).toMatchObject({ partyUpdateId: 'update', phase: 'paused' })
+    expect((await view(next))?.checkpointId).not.toBe(state?.checkpointId)
+  })
+})
+
 describe('one shared mapping queue', () => {
   it('checks retirement between mapping, automatic downloads and later categories', async () => {
     let live = true

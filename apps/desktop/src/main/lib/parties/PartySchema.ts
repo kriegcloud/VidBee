@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 23;
+export const schemaVersion = 24;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -1206,6 +1206,23 @@ export const twentyThirdSchema: ReadonlyArray<string> = [
   "PRAGMA user_version=23",
 ];
 
+// Keep the durable update apart from ephemeral mapping history and renderer pages.
+// Its receipts identify the exact posts even after later changes in the gallery.
+const partyUpdateSchema = [
+  `CREATE TABLE party_update (
+    id TEXT PRIMARY KEY, party_id TEXT NOT NULL REFERENCES party(id) ON DELETE CASCADE,
+    request_id TEXT NOT NULL UNIQUE, started INTEGER NOT NULL, body TEXT NOT NULL CHECK(json_valid(body))
+  ) STRICT`,
+  "CREATE INDEX party_update_latest ON party_update(party_id,started DESC)",
+  `CREATE TABLE party_update_post (
+    update_id TEXT NOT NULL REFERENCES party_update(id) ON DELETE CASCADE,
+    account_id TEXT NOT NULL, mapped_id TEXT NOT NULL,
+    result TEXT NOT NULL CHECK(result IN ('added','restored','partial','missing','unverified')),
+    PRIMARY KEY(update_id,result,mapped_id,account_id)
+  ) STRICT`,
+  "PRAGMA user_version=24",
+];
+
 /**
  * List the statements needed to upgrade an existing library or seed a fresh one.
  * Face preview builds used versions 15–17 for a different sequence of tables.
@@ -1250,4 +1267,5 @@ export const migrationStatements = ({
   ...(current < 21 ? twentyFirstSchema : []),
   ...(current < 22 ? twentySecondSchema : []),
   ...(current < 23 ? twentyThirdSchema : []),
+  ...(current < 24 ? partyUpdateSchema : []),
 ];

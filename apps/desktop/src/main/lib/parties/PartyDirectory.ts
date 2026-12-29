@@ -348,10 +348,28 @@ export const makeDirectory = ({
     return rows;
   });
   // A saved queue can outlive a claim. Standalone URLs may also be new to this library.
-  const canMap = Effect.fnUntraced(function* (partyId: string | null, url: string) {
+  const canMap = Effect.fnUntraced(function* (
+    partyId: string | null,
+    url: string,
+    claim?: { readonly id: string; readonly version: number }
+  ) {
     const profile = parsePartyProfile(url);
     if (profile === null) return partyId === null;
     if (profile.site === "github" || profile.site === "discord") return false;
+    if (claim !== undefined) {
+      const current = yield* db.first(Account, `${accountQuery} WHERE a.id=?`, claim.id);
+      if (
+        partyId === null ||
+        current === undefined ||
+        current.version !== claim.version ||
+        current.owner !== partyId ||
+        current.canonical !== null ||
+        current.standing !== "live" ||
+        current.site !== profile.site ||
+        current.handle !== profile.account
+      )
+        return false;
+    }
     return (
       (yield* db.number(
         `SELECT (EXISTS(SELECT 1 FROM account a LEFT JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)

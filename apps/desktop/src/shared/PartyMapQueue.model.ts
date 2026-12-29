@@ -29,6 +29,7 @@ const url = S.NonEmptyString.check(S.isMaxLength(2048)).pipe(
  * @since 0.0.0
  */
 export const MapLabel = S.Struct({
+  accountId: S.optionalKey(id),
   account: S.String,
   site: S.NullOr(S.String),
   category: S.NullOr(S.String),
@@ -103,6 +104,10 @@ export type MapErrorCode = typeof MapErrorCode.Type;
  * @since 0.0.0
  */
 export const MapQueueState = S.Struct({
+  // Only an explicit party update has a parent. Each attempt gets a new checkpoint,
+  // including an otherwise identical failed retry or a restored checkpoint.
+  partyUpdateId: S.optionalKey(id),
+  checkpointId: S.optionalKey(id),
   runId: id,
   partyId: S.NullOr(id),
   url: S.NullOr(S.String),
@@ -318,7 +323,12 @@ export const MapQueueChange = S.Union([
     destination: S.optionalKey(S.NonEmptyString.check(S.isMaxLength(4096))),
   }),
   S.Struct({ action: LiteralKit(["pause", "resume", "cancel"]), runId: S.optionalKey(id) }),
-  S.Struct({ action: S.Literal("retry"), runId: S.optionalKey(id), stepIds: id.pipe(S.Array, S.optionalKey) }),
+  S.Struct({
+    action: S.Literal("retry"),
+    runId: S.optionalKey(id),
+    checkpointId: S.optionalKey(id),
+    stepIds: id.pipe(S.Array, S.optionalKey),
+  }),
   S.Struct({ action: S.Literal("autoDownload"), enabled: S.Boolean }),
   S.Struct({
     action: S.Literal("import"),

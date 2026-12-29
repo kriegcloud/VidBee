@@ -156,8 +156,8 @@ export const linkedMapAccounts: MapQueuePort['accounts'] = Effect.fn('PartyMapQu
   Effect.retry({ times: 3, while: ({ state }) => state === 'staleCursor' })
 )
 
-export const canMapProfile: MapQueuePort['canMap'] = (partyId, url) =>
-  withPartyHost((host) => host.read((app) => app.directory.canMap(partyId, url))).pipe(
+export const canMapProfile: MapQueuePort['canMap'] = (partyId, url, claim) =>
+  withPartyHost((host) => host.read((app) => app.directory.canMap(partyId, url, claim))).pipe(
     Effect.mapError((failure) => problem('failed', failure.code))
   )
 

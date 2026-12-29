@@ -2,7 +2,13 @@ import * as Effect from 'effect/Effect'
 
 // The downgrade fixtures start with a fresh database. Remove the current additions
 // so the old schema goes through the same migration as a real pre-review library.
+export const beforePartyUpdate = Effect.fnUntraced(function* (db) {
+  yield* db.exec('DROP TABLE party_update_post')
+  yield* db.exec('DROP TABLE party_update')
+})
+
 export const beforeDiscovery = Effect.fnUntraced(function* (db) {
+  yield* beforePartyUpdate(db)
   for (const trigger of [
     'withdraw_claim',
     'social_post_initial',
