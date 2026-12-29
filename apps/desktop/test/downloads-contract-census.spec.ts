@@ -1474,9 +1474,8 @@ const shiftVideoFollowUpSite = shiftSite([
   [mainSite, 821, 1438, 33],
   [mainSite, 1439, 99_999, 37],
 ]);
-// 2026-12-28 (rethink-profile-check-panel): the download dialog asks before it replaces a failed check. The
-// existing calls did not change.
-const shiftCheckReplacementSite = shiftSite([
+// The replacement prompt adds three lines after the queue hook and one in the dialog layout.
+const shiftProfileCheckSite = shiftSite([
   [mappingDialogSite, 504, 1214, 3],
   [mappingDialogSite, 1215, 99_999, 4],
 ]);
@@ -1490,9 +1489,7 @@ const shiftClearVoiceSite = shiftSite([
   [preloadSite, 22, 99_999, 8],
 ]);
 const shiftLatestSite = (site: CensusAnchor) =>
-  shiftClearVoiceSite(
-    shiftCheckReplacementSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site))))
-  );
+  shiftClearVoiceSite(shiftProfileCheckSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site)))));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
