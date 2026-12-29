@@ -4083,8 +4083,15 @@
       "problem": {
         "download": "Impossibile scaricare Voce chiara. Controlla la connessione e lo spazio libero su disco, poi riattivala.",
         "start": "Voce chiara non funziona su questo computer. Stai ascoltando l’audio originale.",
-        "stopped": "Voce chiara si è interrotta. Stai ascoltando l’audio originale."
+        "stopped": "Voce chiara si è interrotta. Stai ascoltando l’audio originale.",
+        "closeUp": "Primo piano non funziona su questo computer. Stai ascoltando l’audio originale."
       }
+    },
+    "closeUp": {
+      "both": "Voce chiara e Primo piano",
+      "title": "Primo piano",
+      "isOn": "Primo piano è attivo",
+      "hint": "Fa risaltare respiri, sorsi e altri piccoli suoni. Quelli forti restano come sono."
     }
   }
 }

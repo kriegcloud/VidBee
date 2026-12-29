@@ -35,7 +35,7 @@ No saved copy, no sliders for voice, music and other sounds, and no new runtime.
 - [x] **It holds.** In Electron with the settings of the app, ten minutes with jumps, 2× and repeat give no gap, less than 100 ms of delay and an output that is not silent. A run of the proof script shows this and prints the numbers.
 - [x] **The safeguard.** On fixed sounds an erased voice is never more than 15 dB down for longer than 2.5 s, and noise in a long pause is at least 10 dB down. Proved with the real model and with a fake one in tests.
 - [x] **Failure.** Killing the process in the middle of a video brings the original back within a second, and playback does not stop. Proved by the proof script.
-- [ ] **Close-up.** On fixed sounds breaths and sips get louder, nothing moves between the ears and nothing is above the limit. Proved by a test.
+- [x] **Close-up.** On fixed sounds breaths and sips get louder, nothing moves between the ears and nothing is above the limit. Proved by a test.
 - [ ] `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check` pass on the merged head.
 - [ ] **Packaged.** The packaged app cleans a video on this workstation, proved beside the installed version and in a profile of its own.
 

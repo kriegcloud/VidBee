@@ -16,7 +16,7 @@ description: The steps to a Clear voice control in the video player, with the pr
 | 4 | done | The path of the sound in the window: worklet, first use, off, jump, repeat, speed, failure. |
 | 5 | done | The control in the player, with all locales. |
 | 6 | done | The proof script in Electron: ten minutes, delay, no gap, not silent, killed process. [Numbers](history/2026-12-29-clear-voice.md) from the packaged app. |
-| 7 | todo | Close-up beside Clear voice. |
+| 7 | done | Close-up beside Clear voice. [Tests](../../apps/desktop/test/close-up-mix.spec.ts) of the mixer on fixed sounds, and [numbers](history/2026-12-29-close-up.md) from the real app. |
 | 8 | todo | Proof in the packaged app, then Benjamin compares the sound in the player. |
 
 ## Choices along the way
@@ -34,4 +34,8 @@ description: The steps to a Clear voice control in the video player, with the pr
 - **The sound thread counts its late pieces** and writes the sum to the log of the window at the end. Covered holes are hard to hear and hard to measure, so the proof script reads that line.
 - **A cancel needs no note.** The specification asked for one, but a person who switches it off knows why. The box now says so.
 - **The video has holes of its own.** Every jump leaves 10 to 45 ms of silence in the sound of the video itself. The proof script tells them from a gap that Clear voice makes.
+- **Only one of the two can be on,** because Clear voice lowers the sounds that Close-up raises. Switching one on switches the other one off. One button in the bar opens the panel for both, so a narrow window needs no more room.
+- **Close-up is not a model.** It raises what is quiet and louder than the room, in the sound thread of the window. So it needs no process, no download and no network.
+- **The room is the quietest fifth of a second of the last ten seconds.** Without that, a quiet room would hiss between two breaths. A jump forgets it, because another place in the video can have another room.
+- **Close-up has no slider.** Whether 15 dB is right is a question for Benjamin’s ears at step 8.
 - **The panel was looked at in the UI preview** with `?scenario=player`, at 1000 × 640 and 420 × 520 pixels, in full screen and in Arabic. It showed the download, a failure and the held button.

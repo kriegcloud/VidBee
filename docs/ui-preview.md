@@ -27,10 +27,10 @@ You can try dialogs, change settings and create a sample party. Play or seek
 through the silent samples to review the player and captions. The videos
 hold the original thumbnail illustrations on screen. The audio tracks contain
 silence. **Clear voice** in the player shows its download and its controls, but
-no model runs. Downloads, playback of your files, AI calls and native file or window
-operations require the desktop app. Use isolated Electron tests for those
-behaviors. Never pass secrets, a live profile or a desktop bridge token to
-the preview.
+no model runs. **Close-up** runs, but silence stays silent. Downloads, playback of
+your files, AI calls and native file or window operations require the desktop app.
+Use isolated Electron tests for those behaviors. Never pass secrets, a live profile
+or a desktop bridge token to the preview.
 
 ## Run from a terminal
 

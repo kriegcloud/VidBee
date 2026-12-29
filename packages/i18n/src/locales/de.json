@@ -3990,8 +3990,15 @@
       "problem": {
         "download": "Klare Stimme konnte nicht heruntergeladen werden. Prüfen Sie Ihre Verbindung und den freien Speicherplatz und schalten Sie die Funktion wieder ein.",
         "start": "Klare Stimme läuft auf diesem Computer nicht. Sie hören den Originalton.",
-        "stopped": "Klare Stimme wurde beendet. Sie hören den Originalton."
+        "stopped": "Klare Stimme wurde beendet. Sie hören den Originalton.",
+        "closeUp": "Ganz nah läuft auf diesem Computer nicht. Sie hören den Originalton."
       }
+    },
+    "closeUp": {
+      "both": "Klare Stimme und Ganz nah",
+      "title": "Ganz nah",
+      "isOn": "Ganz nah ist an",
+      "hint": "Hebt Atmen, Trinken und andere leise Geräusche hervor. Lautes bleibt, wie es ist."
     }
   }
 }

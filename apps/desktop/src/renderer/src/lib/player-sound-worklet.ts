@@ -1,7 +1,9 @@
 import { SPEECH_DENOISE_SAMPLE_RATE } from '@vidbee/transcription/SpeechDenoise.model'
 import type { ClearVoiceOutput } from '../../../shared/ClearVoice.model'
 import { makeClearVoiceMix } from './ClearVoiceMix.model'
+import { makeCloseUpMix } from './CloseUpMix.model'
 import type { ClearVoiceNews, ClearVoiceOrder } from './clear-voice-sound'
+import type { PlayerSoundOrder } from './player-sound'
 
 // The types of a sound thread are not in the library of TypeScript.
 declare class AudioWorkletProcessor {
@@ -73,4 +75,30 @@ class ClearVoiceProcessor extends AudioWorkletProcessor {
   }
 }
 
+/** Close-up needs nobody else, so all of it happens here. */
+class CloseUpProcessor extends AudioWorkletProcessor {
+  private readonly mix = makeCloseUpMix()
+  private ended = false
+
+  constructor() {
+    super()
+    this.port.onmessage = ({ data }: MessageEvent<PlayerSoundOrder>) => {
+      if (data._tag === 'Jump') {
+        this.mix.jump()
+      } else {
+        this.ended = true
+      }
+    }
+  }
+
+  process([input]: Float32Array[][], [output]: Float32Array[][]): boolean {
+    const [left, right] = output ?? []
+    if (!this.ended && left && right) {
+      this.mix.process(input?.[0], input?.[1], left, right)
+    }
+    return !this.ended
+  }
+}
+
 registerProcessor('clear-voice', ClearVoiceProcessor)
+registerProcessor('close-up', CloseUpProcessor)

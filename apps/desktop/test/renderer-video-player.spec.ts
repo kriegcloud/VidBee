@@ -1043,7 +1043,7 @@ describe("the bar of the player", () => {
     const hidden = () =>
       [...bar.querySelectorAll('[class~="max-[520px]:hidden"]')].map((part) => part.textContent?.trim());
     const menu = await openMenu(host);
-    expect(entriesOf(menu).narrow).toEqual(["Clear voice", "Repeat", "Transcribe", "Add to VidBeep"]);
+    expect(entriesOf(menu).narrow).toEqual(["Clear voice and Close-up", "Repeat", "Transcribe", "Add to VidBeep"]);
     expect(hidden()).toEqual(entriesOf(menu).narrow);
     const repeat = menu.querySelector('[role="menuitemcheckbox"]');
     expect(repeat?.getAttribute("aria-checked")).toBe("true");
@@ -1054,7 +1054,7 @@ describe("the bar of the player", () => {
     const library = libraryOf([clip("a"), clip("b", { library: { downloadId: "d1", transcript: true } }), clip("c")]);
     await update({ library });
     const later = await openMenu(host);
-    expect(entriesOf(later).narrow).toEqual(["Clear voice", "Repeat", "Open transcript", "In VidBeep"]);
+    expect(entriesOf(later).narrow).toEqual(["Clear voice and Close-up", "Repeat", "Open transcript", "In VidBeep"]);
     expect(hidden()).toEqual(entriesOf(later).narrow);
     // It only tells the state, like the mark in the bar.
     await pick(later, "In VidBeep");
@@ -1121,52 +1121,84 @@ describe("the bar of the player", () => {
   });
 });
 
-describe("Clear voice", () => {
+describe("Clear voice and Close-up", () => {
+  const BOTH = "Clear voice and Close-up";
   const HOLD = "Hold to hear the original";
-  /** The sound of a browser and the application at the other end, which happy-dom does not have. */
+  // The sound of a browser, which happy-dom does not have. A window makes one context and keeps it, here for all tests.
+  const contexts: SoundContext[] = [];
+  const sources: SoundNode[] = [];
+  const orders: unknown[] = [];
+  const taken: unknown[] = [];
+  let isBroken = false;
+  class SoundNode {
+    readonly gain = {
+      cancelScheduledValues: nothing,
+      linearRampToValueAtTime: (goal: number) => {
+        this.gain.value = goal;
+      },
+      setValueAtTime: nothing,
+      value: 1,
+    };
+    readonly port = { onmessage: nothing, postMessage: (order: unknown) => orders.push(order) };
+    targets: SoundNode[] = [];
+    readonly connect = (next: SoundNode) => {
+      this.targets.push(next);
+      return next;
+    };
+    readonly disconnect = () => {
+      this.targets = [];
+    };
+  }
+  class WorkletNode extends SoundNode {
+    constructor(
+      _context: unknown,
+      readonly name: string
+    ) {
+      super();
+    }
+  }
+  class SoundContext {
+    isResting = false;
+    constructor() {
+      contexts.push(this);
+    }
+    readonly audioWorklet = {
+      addModule: async () => {
+        if (isBroken) throw new Error("no sound thread");
+      },
+    };
+    readonly createGain = () => new SoundNode();
+    readonly createMediaElementSource = (media: unknown) => {
+      taken.push(media);
+      sources.push(new SoundNode());
+      return sources.at(-1);
+    };
+    readonly currentTime = 0;
+    readonly destination = new SoundNode();
+    readonly resume = async () => {
+      this.isResting = false;
+    };
+    readonly suspend = async () => {
+      this.isResting = true;
+    };
+  }
+  /** What is heard of a video now. It is "untouched" when it goes straight to the speakers. */
+  const heard = (source: number): ReadonlyArray<string> => {
+    const isSpeaker = (node: SoundNode) => contexts.some(({ destination }) => destination === node);
+    const follow = (node: SoundNode, through: string): ReadonlyArray<string> => {
+      if (isSpeaker(node)) return [through];
+      const name = node instanceof WorkletNode ? node.name : through;
+      return node.gain.value === 0 ? [] : node.targets.flatMap((next) => follow(next, name));
+    };
+    return (sources[source]?.targets ?? []).flatMap((node) => follow(node, isSpeaker(node) ? "untouched" : "original"));
+  };
+  /** That sound for one test, and the application at the other end. */
   const installSound = () => {
     const asked: MessagePort[] = [];
-    const contexts: SoundContext[] = [];
-    const orders: unknown[] = [];
-    const sources: SoundNode[] = [];
-    const taken: unknown[] = [];
-    const param = { cancelScheduledValues: nothing, linearRampToValueAtTime: nothing, setValueAtTime: nothing };
-    class SoundNode {
-      readonly gain = param;
-      readonly port = { onmessage: nothing, postMessage: (order: unknown) => orders.push(order) };
-      targets: SoundNode[] = [];
-      readonly connect = (next: SoundNode) => {
-        this.targets.push(next);
-        return next;
-      };
-      readonly disconnect = () => {
-        this.targets = [];
-      };
-    }
-    class WorkletNode extends SoundNode {}
-    class SoundContext {
-      isResting = false;
-      constructor() {
-        contexts.push(this);
-      }
-      readonly audioWorklet = { addModule: async () => undefined };
-      readonly createGain = () => new SoundNode();
-      readonly createMediaElementSource = (media: unknown) => {
-        taken.push(media);
-        sources.push(new SoundNode());
-        return sources.at(-1);
-      };
-      readonly currentTime = 0;
-      readonly destination = new SoundNode();
-      readonly resume = async () => {
-        this.isResting = false;
-      };
-      readonly suspend = async () => {
-        this.isResting = true;
-      };
-    }
+    for (const list of [orders, sources, taken]) list.length = 0;
     vi.stubGlobal("AudioContext", SoundContext);
     vi.stubGlobal("AudioWorkletNode", WorkletNode);
+    vi.stubGlobal("BiquadFilterNode", SoundNode);
     vi.spyOn(window, "postMessage").mockImplementation((_message: unknown, _target: unknown, ports?: unknown) => {
       if (Array.isArray(ports)) asked.push(ports[0]);
     });
@@ -1174,21 +1206,13 @@ describe("Clear voice", () => {
       vi.unstubAllGlobals();
     });
     const answer = (status: unknown, ports: Transferable[] = []) => asked.at(-1)?.postMessage(status, ports);
-    /** Which way the sound of a video goes now. */
-    const wayOf = (source: number): "cleaned" | "nowhere" | "straight" => {
-      const targets = sources[source]?.targets ?? [];
-      const speakers = contexts.map(({ destination }) => destination);
-      const isHeard = (node: SoundNode): boolean => speakers.includes(node) || node.targets.some(isHeard);
-      if (targets.length === 1 && targets.every((node) => speakers.includes(node))) return "straight";
-      return targets.length === 2 && targets.every(isHeard) && targets.some((node) => node instanceof WorkletNode)
-        ? "cleaned"
-        : "nowhere";
-    };
-    return { answer, asked, contexts, orders, taken, wayOf };
+    return { answer, asked };
   };
   const panelOf = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-slot="popover-content"]');
-  const switchOf = (host: HTMLElement) => {
-    const found = panelOf(host)?.querySelector<HTMLElement>('[role="switch"]');
+  const switchOf = (host: HTMLElement, name = "Clear voice") => {
+    const found = [...(panelOf(host)?.querySelectorAll<HTMLElement>('[role="switch"]') ?? [])].find(
+      (item) => document.getElementById(item.getAttribute("aria-labelledby") ?? "")?.textContent === name
+    );
     if (!found) throw new Error("the panel is not open");
     return found;
   };
@@ -1199,19 +1223,21 @@ describe("Clear voice", () => {
       await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
       check();
     });
-  const isOn = (host: HTMLElement) => switchOf(host).getAttribute("aria-checked") === "true";
+  const isOn = (host: HTMLElement, name?: string) => switchOf(host, name).getAttribute("aria-checked") === "true";
 
   // It stays on for the next video of a window, and here that would be the next test.
   afterEach(async () => {
-    if (!document.querySelector('[title="Clear voice is on"]')) return;
-    if (!panelOf(document.body)) await click(document, "Clear voice is on");
-    await act(async () => switchOf(document.body).click());
+    for (const name of ["Clear voice", "Close-up"]) {
+      if (!document.querySelector(`[title="${name} is on"]`)) continue;
+      if (!panelOf(document.body)) await click(document, `${name} is on`);
+      await act(async () => switchOf(document.body, name).click());
+    }
   });
 
   it("touches nothing until somebody switches it on", async () => {
-    const { asked, contexts } = installSound();
+    const { asked } = installSound();
     const { host, update } = await mount();
-    await click(host, "Clear voice");
+    await click(host, BOTH);
     expect(isOn(host)).toBe(false);
     expect(buttonOf(host, HOLD).disabled).toBe(true);
     await update({ path: pathOf("c") });
@@ -1219,10 +1245,26 @@ describe("Clear voice", () => {
     expect([asked, contexts]).toEqual([[], []]);
   });
 
+  it("says when Close-up does not run here, and the video plays on", async () => {
+    installSound();
+    // It has to come before the first test with sound. Later the sound thread is there and stays.
+    isBroken = true;
+    onTestFinished(() => {
+      isBroken = false;
+    });
+    const { host } = await mount();
+    await click(host, BOTH);
+    await act(async () => switchOf(host, "Close-up").click());
+    await eventually(() =>
+      expect(text(host)).toBe("Close-up does not run on this computer. You hear the original sound.")
+    );
+    expect([isOn(host, "Close-up"), taken, videoOf(host).paused]).toEqual([false, [], false]);
+  });
+
   it("shows the one download, cleans every video after it, and stops when it is switched off", async () => {
-    const { answer, asked, contexts, orders, taken, wayOf } = installSound();
+    const { answer, asked } = installSound();
     const { host, update } = await mount();
-    await click(host, "Clear voice");
+    await click(host, BOTH);
     await act(async () => switchOf(host).click());
     expect(asked.length).toBe(1);
     expect(text(host)).toBe("Getting ready…");
@@ -1240,7 +1282,7 @@ describe("Clear voice", () => {
     await eventually(() => expect(buttonOf(host, HOLD).disabled).toBe(false));
     expect(text(host)).toBe("");
     expect(taken).toEqual([videoOf(host)]);
-    expect(wayOf(0)).toBe("cleaned");
+    expect(heard(0)).toEqual(["clear-voice"]);
     await act(async () => videoOf(host).dispatchEvent(new Event("seeking")));
     expect(orders.at(-1)).toEqual({ _tag: "Jump" });
 
@@ -1248,14 +1290,14 @@ describe("Clear voice", () => {
     await update({ path: pathOf("c") });
     expect(taken.length).toBe(2);
     expect(taken.at(-1)).toBe(videoOf(host));
-    expect([wayOf(0), wayOf(1)]).toEqual(["straight", "cleaned"]);
+    expect([heard(0), heard(1)]).toEqual([["untouched"], ["clear-voice"]]);
     // The voice of the last video says nothing about this one.
     expect(orders).toEqual([{ _tag: "Jump" }]);
     expect(asked.length).toBe(1);
 
     await act(async () => switchOf(host).click());
     await eventually(() => expect(orders.at(-1)).toEqual({ _tag: "End" }));
-    expect(wayOf(1)).toBe("straight");
+    expect(heard(1)).toEqual(["untouched"]);
     expect(buttonOf(host, HOLD).disabled).toBe(true);
 
     // A video that goes away says that it was emptied, and nothing about a pause.
@@ -1268,7 +1310,7 @@ describe("Clear voice", () => {
     const { asked } = installSound();
     const { host } = await mount();
     const entry = [...(await openMenu(host)).querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      ({ textContent }) => textContent === "Clear voice"
+      ({ textContent }) => textContent === BOTH
     );
     await act(async () => entry?.focus());
     await press(" ");
@@ -1280,10 +1322,10 @@ describe("Clear voice", () => {
   });
 
   it("plays the original while the button is held, and keeps the strength for the next window", async () => {
-    const { answer, orders } = installSound();
+    const { answer } = installSound();
     const { host } = await mount();
     const video = videoOf(host);
-    await click(host, "Clear voice");
+    await click(host, BOTH);
     await act(async () => switchOf(host).click());
     answer({ _tag: "Connected" }, [new MessageChannel().port2]);
     await eventually(() => expect(buttonOf(host, HOLD).disabled).toBe(false));
@@ -1321,7 +1363,7 @@ describe("Clear voice", () => {
     await i18n.changeLanguage("ar");
     const { host } = await mount();
     await press("f");
-    await click(host, i18n.t("videos.clearVoice.title"));
+    await click(host, i18n.t("videos.closeUp.both"));
     const panel = panelOf(host);
     expect(fullscreen?.contains(panel)).toBe(true);
     const slider = panel?.querySelector<HTMLElement>('[role="slider"], input[type="range"]');
@@ -1337,7 +1379,7 @@ describe("Clear voice", () => {
   it("says why it ended while the video plays on, and starts again on request", async () => {
     const { answer, asked } = installSound();
     const { host } = await mount();
-    await click(host, "Clear voice");
+    await click(host, BOTH);
     await act(async () => switchOf(host).click());
     answer({ _tag: "Failed", problem: "download" });
     const problem =
@@ -1352,23 +1394,23 @@ describe("Clear voice", () => {
     await click(noteOf(host) ?? host, "Dismiss");
     expect(noteOf(host)).toBeNull();
 
-    await click(host, "Clear voice");
+    await click(host, BOTH);
     await act(async () => switchOf(host).click());
     expect(asked.length).toBe(2);
   });
 
   it.each([null, "ac3"])("is not offered for a video without a sound that plays (%s)", async (codec) => {
     const { host, update } = await mount();
-    expect(buttonOf(host, "Clear voice")).toBeDefined();
+    expect(buttonOf(host, BOTH)).toBeDefined();
     await update({ library: libraryOf([clip("a"), clip("b", { facts: known("b", codec) }), clip("c")]) });
-    expect(() => buttonOf(host, "Clear voice")).toThrow();
-    expect(entriesOf(await openMenu(host)).narrow).not.toContain("Clear voice");
+    expect(() => buttonOf(host, BOTH)).toThrow();
+    expect(entriesOf(await openMenu(host)).narrow).not.toContain(BOTH);
   });
 
   it("closes its panel for good when the video turns out to have no sound, and lets go of its button", async () => {
-    const { answer, orders } = installSound();
+    const { answer } = installSound();
     const { host, update } = await mount();
-    await click(host, "Clear voice");
+    await click(host, BOTH);
     await act(async () => switchOf(host).click());
     answer({ _tag: "Connected" }, [new MessageChannel().port2]);
     await eventually(() => expect(buttonOf(host, HOLD).disabled).toBe(false));
@@ -1382,6 +1424,53 @@ describe("Clear voice", () => {
     await update({ path: pathOf("c") });
     expect(buttonOf(host, "Clear voice is on")).toBeDefined();
     expect(panelOf(host)).toBeNull();
+  });
+
+  it("brings out small sounds without a process or a download, until Clear voice takes its place", async () => {
+    const { answer, asked } = installSound();
+    const { host, update } = await mount();
+    await click(host, BOTH);
+    await act(async () => switchOf(host, "Close-up").click());
+    await eventually(() => expect(buttonOf(host, HOLD).disabled).toBe(false));
+    expect([isOn(host), isOn(host, "Close-up")]).toEqual([false, true]);
+    expect([heard(0), asked, text(host)]).toEqual([["close-up"], [], ""]);
+    await act(async () => videoOf(host).dispatchEvent(new Event("seeking")));
+    expect(orders.at(-1)).toEqual({ _tag: "Jump" });
+    await update({ path: pathOf("c") });
+    expect([heard(0), heard(1)]).toEqual([["untouched"], ["close-up"]]);
+
+    await act(async () => switchOf(host).click());
+    expect([isOn(host), isOn(host, "Close-up")]).toEqual([true, false]);
+    await eventually(() => expect(heard(1)).toEqual(["untouched"]));
+    answer({ _tag: "Connected" }, [new MessageChannel().port2]);
+    await eventually(() => expect(heard(1)).toEqual(["clear-voice"]));
+
+    // And back again. The one that ends must not take the sound away from the one that begins.
+    await act(async () => switchOf(host, "Close-up").click());
+    await eventually(() => expect(heard(1)).toEqual(["close-up"]));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect([heard(1), contexts.length]).toEqual([["close-up"], 1]);
+    await press("Escape");
+    expect(buttonOf(host, "Close-up is on")).toBeDefined();
+    await focusReturns(host);
+  });
+
+  it("plays the original of a video with Close-up while the button is held", async () => {
+    installSound();
+    const { host } = await mount();
+    await click(host, BOTH);
+    await act(async () => switchOf(host, "Close-up").click());
+    await eventually(() => expect(buttonOf(host, HOLD).disabled).toBe(false));
+    const hold = buttonOf(host, HOLD);
+    await act(async () => hold.focus());
+    await press(" ");
+    expect(heard(0)).toEqual(["original"]);
+    await act(async () => hold.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: " " })));
+    expect(heard(0)).toEqual(["close-up"]);
+    await press(" ");
+    await press("Escape");
+    expect(heard(0)).toEqual(["close-up"]);
+    await focusReturns(host);
   });
 });
 

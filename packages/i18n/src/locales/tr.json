@@ -3990,8 +3990,15 @@
       "problem": {
         "download": "Net ses indirilemedi. Bağlantınızı ve boş disk alanını denetleyip yeniden açın.",
         "start": "Net ses bu bilgisayarda çalışmıyor. Özgün sesi duyuyorsunuz.",
-        "stopped": "Net ses durdu. Özgün sesi duyuyorsunuz."
+        "stopped": "Net ses durdu. Özgün sesi duyuyorsunuz.",
+        "closeUp": "Yakın plan bu bilgisayarda çalışmıyor. Özgün sesi duyuyorsunuz."
       }
+    },
+    "closeUp": {
+      "both": "Net ses ve Yakın plan",
+      "title": "Yakın plan",
+      "isOn": "Yakın plan açık",
+      "hint": "Nefes, yudum ve diğer küçük sesleri öne çıkarır. Yüksek sesler olduğu gibi kalır."
     }
   }
 }

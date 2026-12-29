@@ -4083,8 +4083,15 @@
       "problem": {
         "download": "Impossible de télécharger Voix claire. Vérifiez votre connexion et l’espace disque disponible, puis réactivez cette fonction.",
         "start": "Voix claire ne fonctionne pas sur cet ordinateur. Vous entendez le son d’origine.",
-        "stopped": "Voix claire s’est arrêtée. Vous entendez le son d’origine."
+        "stopped": "Voix claire s’est arrêtée. Vous entendez le son d’origine.",
+        "closeUp": "Gros plan ne fonctionne pas sur cet ordinateur. Vous entendez le son d’origine."
       }
+    },
+    "closeUp": {
+      "both": "Voix claire et Gros plan",
+      "title": "Gros plan",
+      "isOn": "Gros plan est activé",
+      "hint": "Fait ressortir les respirations, les gorgées et les autres petits bruits. Les sons forts restent tels quels."
     }
   }
 }
