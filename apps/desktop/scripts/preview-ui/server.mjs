@@ -21,22 +21,28 @@ const loaded = await loadConfigFromFile(
   desktop
 )
 const { renderer } = loaded.config
+// Vite starts a blob-backed SharedWorker to reconnect the tab after a server restart.
+// The response header and the renderer's own meta policy both apply to this document.
+const workers = "worker-src 'self' blob:"
 const preview = {
   name: 'vidbeep-ui-preview',
   transformIndexHtml: {
     order: 'pre',
-    handler() {
-      return [
-        { tag: 'link', attrs: { rel: 'icon', href: '/app-icon.png' }, injectTo: 'head' },
-        {
-          tag: 'script',
-          attrs: {
-            type: 'module',
-            src: '/@fs/' + normalizePath(resolve(import.meta.dirname, 'browser.mjs'))
-          },
-          injectTo: 'head'
-        }
-      ]
+    handler(html) {
+      return {
+        html: html.replace("default-src 'self';", `default-src 'self'; ${workers};`),
+        tags: [
+          { tag: 'link', attrs: { rel: 'icon', href: '/app-icon.png' }, injectTo: 'head' },
+          {
+            tag: 'script',
+            attrs: {
+              type: 'module',
+              src: '/@fs/' + normalizePath(resolve(import.meta.dirname, 'browser.mjs'))
+            },
+            injectTo: 'head'
+          }
+        ]
+      }
     }
   }
 }
@@ -66,6 +72,7 @@ const server = await createServer({
         "img-src 'self' data: blob:",
         "media-src 'self' data: blob:",
         "connect-src 'self' data: blob:",
+        workers,
         "object-src 'none'",
         "form-action 'none'",
         "base-uri 'none'"
