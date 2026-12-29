@@ -185,7 +185,7 @@ const workspace = (id, check) =>
         await i18n.init({ lng: 'en', resources: { en: { translation: en } } })
         const render = (element = createElement(Parties)) =>
           root.render(createElement(I18nextProvider, { i18n }, element))
-        await check({ client, render })
+        await check({ client, render, i18n })
       })
     })
   )
@@ -3073,7 +3073,7 @@ it.live('shows the first websites below the name and the others in the dialog', 
 )
 
 it.live('plans the download of a post that was never saved', () =>
-  workspace('unsaved', async ({ client, render }) => {
+  workspace('unsaved', async ({ client, render, i18n }) => {
     const url = 'https://www.instagram.com/publisher/'
     const post = {
       ...source,
@@ -3101,13 +3101,46 @@ it.live('plans the download of a post that was never saved', () =>
           standing
         }))
       )
-    client['Parties.DownloadBatches'] = async () => []
+    const batches = []
+    client['Parties.DownloadBatches'] = async () => [...batches]
     client['Parties.Health'] = async () => ({
       sources: [
         { partyId: 'unsaved', accountId: 'one', party: 'Northline', standing: 'live', ...source }
       ]
     })
-    client['Parties.PreviewDownloads'] = vi.fn(async () => new Promise(() => undefined))
+    client['Parties.PreviewDownloads'] = vi.fn(async () => ({
+      token: 'saved-gallery',
+      posts: 1,
+      eligible: 1,
+      files: { known: 2, unknown: 0 },
+      knownBytes: 200,
+      unknownSizes: 0,
+      excluded: 0,
+      duplicates: 0,
+      unavailable: 0,
+      destinations: [{ path: '/saved/gallery', free: 1024, downloads: 1 }],
+      galleries: [],
+      conflicts: [],
+      repairs: { downloads: 0 }
+    }))
+    client['Parties.StartDownloads'] = vi.fn(async () => {
+      const batch = {
+        id: 'saved-batch',
+        createdAt: 1000,
+        phase: 'complete',
+        shared: false,
+        scope: client['Parties.PreviewDownloads'].mock.lastCall[0],
+        completed: 1,
+        total: 1,
+        active: 0,
+        pending: 0,
+        failed: 0,
+        skipped: 0,
+        files: { present: 1, expected: 2, incomplete: 1, missing: 1 }
+      }
+      batches.push(batch)
+      return batch
+    })
     render()
     await wait(() => expect(button(p.mapped)).toBeTruthy())
     button(p.mapped).click()
@@ -3125,6 +3158,30 @@ it.live('plans the download of a post that was never saved', () =>
         media: 'all'
       })
     )
+    await wait(() => expect(button('Start 1 download')).toBeTruthy())
+    expect(find('[data-testid="downloads-counts"]').textContent).toBe(
+      '1 post · 1 download · 2 expected files'
+    )
+    expect(find('[data-testid="downloads-destinations"]').textContent).toContain('/saved/gallery')
+    expect(client['Parties.StartDownloads']).not.toHaveBeenCalled()
+    i18n.addResourceBundle('de', 'translation', de)
+    await i18n.changeLanguage('de')
+    await wait(() => expect(button('1 Download starten')).toBeTruthy())
+    expect(find('[data-testid="downloads-counts"]').textContent).toBe(
+      '1 Beitrag · 1 Download · 2 erwartete Dateien'
+    )
+    button('1 Download starten').click()
+    await wait(() =>
+      expect(find('[data-testid="downloads-verification"]')?.textContent).toBe(
+        '1 von 2 Dateien vorhanden'
+      )
+    )
+    expect(client['Parties.StartDownloads']).toHaveBeenCalledExactlyOnceWith({
+      token: 'saved-gallery'
+    })
+    expect(client['Parties.PreviewDownloads']).toHaveBeenCalledTimes(1)
+    expect(mapPartyAccount).not.toHaveBeenCalled()
+    expect(mapAllPartyAccounts).not.toHaveBeenCalled()
   })
 )
 
