@@ -100,7 +100,7 @@ it.effect(
       unavailable: 1,
       knownBytes: 7,
       unknownSizes: 1,
-      destinations: [{ path: target.path, free: 100 }]
+      destinations: [{ path: target.path, free: 100, downloads: 2 }]
     })
     expect(yield* api.list(app, {})).toEqual([])
     expect(yield* Effect.isFailure(api.start(app, first, 2))).toBe(true)
@@ -231,9 +231,13 @@ it.effect(
     }
     const first = yield* Effect.forkChild(preview())
     yield* Deferred.await(waiting)
-    expect((yield* preview()).destinations).toEqual([{ path: '/run-2', free: 100 }])
+    expect((yield* preview()).destinations).toEqual([
+      { path: '/run-2', free: 100, downloads: 2 }
+    ])
     yield* Deferred.succeed(files, undefined)
-    expect((yield* Fiber.join(first)).destinations).toEqual([{ path: '/run-1', free: 100 }])
+    expect((yield* Fiber.join(first)).destinations).toEqual([
+      { path: '/run-1', free: 100, downloads: 2 }
+    ])
   })
 )
 

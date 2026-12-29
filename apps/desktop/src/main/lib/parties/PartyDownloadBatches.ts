@@ -30,7 +30,39 @@ export interface DownloadSource extends DownloadPort {
 const windowSize = 4;
 const lifetime = 300_000;
 const Scope = S.fromJsonString(M.DownloadScope);
-const Batch = S.Struct({ ...M.DownloadBatch.fields, scope: Scope });
+const {
+  posts: _posts,
+  files: _files,
+  partiesKnown: _partiesKnown,
+  parties: _parties,
+  affected: _affected,
+  shared: _shared,
+  review: _review,
+  present: _present,
+  ...plainBatch
+} = M.DownloadBatch.fields;
+const Batch = S.Struct({ ...plainBatch, scope: Scope });
+// The next change records owners and file checks. Until then the answer says that they are unknown.
+const unrecorded = (batch: typeof Batch.Type): M.DownloadBatch => ({
+  ...batch,
+  posts: null,
+  review: 0,
+  present: 0,
+  files: {
+    waiting: 0,
+    complete: 0,
+    incomplete: 0,
+    unavailable: 0,
+    unknown: batch.completed,
+    present: 0,
+    missing: 0,
+    expected: null,
+  },
+  partiesKnown: false,
+  parties: [],
+  affected: 0,
+  shared: true,
+});
 const Active = S.Struct({ batch: S.String, task: S.String });
 const Running = S.Struct({ ...Active.fields, site: S.String });
 const Part = S.Struct({ listing: S.String, profile: S.String, site: S.String });
@@ -66,15 +98,17 @@ const summary = `SELECT b.id,b.scope,b.created createdAt,b.phase,b.reason,count(
   count(*) FILTER(WHERE state='completed') completed,count(*) FILTER(WHERE state='failed') failed,
   count(*) FILTER(WHERE state='skipped') skipped
   FROM download_batch b LEFT JOIN download_item i ON b.id=i.batch WHERE b.phase<>'preview'`;
-const read = (db: Store, id: string) => db.one(Batch, `${summary} AND b.id=? GROUP BY b.id`, id);
+const read = (db: Store, id: string) =>
+  db.one(Batch, `${summary} AND b.id=? GROUP BY b.id`, id).pipe(Effect.map(unrecorded));
 const itemLimit = 200;
-const { inQueue: _inQueue, ...storedItem } = M.DownloadBatchItem.fields;
+const { inQueue: _inQueue, partyIds: _partyIds, files: _itemFiles, ...storedItem } = M.DownloadBatchItem.fields;
 const Unsettled = S.Struct(storedItem);
 const unsettled = (db: Store, id: string) =>
   db.rows(
     Unsettled,
     `SELECT task taskId,state,candidate->>'$.partyId' partyId,candidate->>'$.accountId' accountId,
-    candidate->>'$.mappedId' mappedId,candidate->>'$.site' site,candidate->>'$.url' url
+    candidate->>'$.mappedId' mappedId,candidate->>'$.site' site,candidate->>'$.url' url,
+    NULL reason,candidate->>'$.post' post,target->>'$.path' path
     FROM download_item WHERE batch=? AND state IN ('failed','active') ORDER BY state DESC,round,rowid LIMIT ?`,
     id,
     itemLimit
@@ -84,7 +118,7 @@ const list = Effect.fnUntraced(function* (
   input: M.Request<"DownloadBatches">,
   port: DownloadPort
 ) {
-  const batches: ReadonlyArray<M.DownloadBatch> = yield* db.rows(
+  const rows = yield* db.rows(
     Batch,
     `${summary} AND (? IS NULL OR EXISTS(
     SELECT 1 FROM download_item x WHERE x.batch=b.id AND x.party=?))
@@ -98,6 +132,7 @@ const list = Effect.fnUntraced(function* (
     input.phase ?? null,
     input.limit ?? -1
   );
+  const batches = A.map(rows, unrecorded);
   if (input.id === undefined) return batches;
   return yield* Effect.forEach(
     batches,
@@ -106,7 +141,11 @@ const list = Effect.fnUntraced(function* (
         unsettled(db, batch.id),
         (items): M.DownloadBatch => ({
           ...batch,
-          items: A.map(items, (item) => ({ ...item, inQueue: port.status(item.taskId) !== "unavailable" })),
+          items: A.map(items, (item) => ({
+            ...item,
+            partyIds: [item.partyId],
+            inQueue: port.status(item.taskId) !== "unavailable",
+          })),
         })
       ),
     { concurrency: 1 }
@@ -221,14 +260,14 @@ const stage = Effect.fnUntraced(function* (
       completed
     );
     const totals = yield* db.one(
-      S.Struct({ eligible: S.Int, knownBytes: S.Int, unknownSizes: S.Int }),
-      `SELECT count(*) eligible,coalesce(sum(candidate->>'$.bytes'),0) knownBytes,
+      S.Struct({ eligible: S.Int, posts: S.Int, knownBytes: S.Int, unknownSizes: S.Int }),
+      `SELECT count(*) eligible,count(DISTINCT json_array(candidate->>'$.site',candidate->>'$.post')) posts,coalesce(sum(candidate->>'$.bytes'),0) knownBytes,
       count(*) FILTER(WHERE candidate->>'$.bytes' IS NULL) unknownSizes FROM download_item WHERE batch=?`,
       token
     );
     const destinations = yield* db.rows(
-      S.Struct({ path: S.String, free: S.NullOr(S.Int) }),
-      "SELECT target->>'$.path' path,min(target->>'$.free') free FROM download_item WHERE batch=? GROUP BY path ORDER BY path",
+      S.Struct({ path: S.String, free: S.NullOr(S.Int), downloads: S.Int }),
+      "SELECT target->>'$.path' path,min(target->>'$.free') free,count(*) downloads FROM download_item WHERE batch=? GROUP BY path ORDER BY path",
       token
     );
     return { ...totals, destinations };
@@ -241,6 +280,22 @@ const stage = Effect.fnUntraced(function* (
     unavailable,
     ...(unknownFiles > 0 ? { unknownFiles } : {}),
     duplicates: duplicates + prepared - saved.eligible,
+    shared: 0,
+    queued: duplicates + prepared - saved.eligible,
+    files: { known: 0, unknown: saved.eligible },
+    conflicts: [],
+    galleries: [],
+    repairs: {
+      downloads: 0,
+      posts: 0,
+      missing: 0,
+      unknownMissing: 0,
+      files: 0,
+      unknownFiles: 0,
+      knownBytes: 0,
+      unknownSizes: 0,
+    },
+    parties: [],
   };
 });
 
