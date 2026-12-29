@@ -19,11 +19,11 @@ confirms:
 
 ## Question
 
-What should happen with Clear voice, after a comparison with the original in the installed player? “Make it gentler” was for a voice that sounds thin, hollow or robotic.
+What should happen with Clear voice? The dialog asked for a comparison with the original in the installed player first. “Make it gentler” was for a voice that sounds thin, hollow or robotic.
 
 ## Answer
 
-Benjamin chose the recommended option in the [dialog](../CAPTURE.md). So 30 dB with the safeguard is no longer only an agent’s judgement. The dialog did not ask which videos Benjamin played.
+Benjamin chose the recommended option in the [dialog](../CAPTURE.md). The new version had not been opened yet, so this follows the measurements and not a comparison by ear.
 
 ## Rationale
 

@@ -17,11 +17,11 @@ answer: "Keep this strength"
 
 ## Question
 
-How strong should Close-up be, after a comparison with the original in the installed player?
+How strong should Close-up be? The dialog asked for a comparison with the original in the installed player first.
 
 ## Answer
 
-Benjamin chose the recommended option in the [dialog](../CAPTURE.md). The dialog did not ask which videos Benjamin played.
+Benjamin chose the recommended option in the [dialog](../CAPTURE.md). The new version had not been opened yet, so this follows the measurements and not a comparison by ear.
 
 ## Rationale
 

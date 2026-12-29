@@ -17,7 +17,7 @@ description: The steps to a Clear voice control in the video player, with the pr
 | 5 | done | The control in the player, with all locales. |
 | 6 | done | The proof script in Electron: ten minutes, delay, no gap, not silent, killed process. [Numbers](history/2026-12-29-clear-voice.md) from the packaged app. |
 | 7 | done | Close-up beside Clear voice. [Tests](../../apps/desktop/test/close-up-mix.spec.ts) of the mixer on fixed sounds, and [numbers](history/2026-12-29-close-up.md) from the real app. |
-| 8 | done | Proof in the packaged app, then Benjamin compared the sound in the [installed player](../../explorations/audio-eraser/decisions/2026-12-29-install-clear-voice.md) and kept both as they are. |
+| 8 | done | Proof in the packaged app and [installation](../../explorations/audio-eraser/decisions/2026-12-29-install-clear-voice.md). Benjamin kept both as they are, without comparing the sound first. |
 
 ## Choices along the way
 
@@ -40,16 +40,16 @@ description: The steps to a Clear voice control in the video player, with the pr
 - **Two steady seconds are a room as well.** A fade-in or a cut to a louder place would otherwise hiss for ten seconds. It now fades down after about three. In [real recordings](history/2026-12-29-close-up.md#real-recordings) two seconds of breathing, drinking or pouring never stayed within 3 dB. A long loud note does not count, so the breath after it is raised.
 - **The volume of the player does not change what Close-up does.** The browser makes the sound quieter before it reaches Close-up, so the window tells it the volume. Without that, a voice at a fifth of the volume counted as a small sound. Clear voice needs no such word, its result is the same within 0.2 dB down to a twentieth of the volume.
 - **A recording that was cut to silence between its sounds gains less.** Close-up then finds no room and takes the quietest sound for it. On made-up sounds breaths got 8 dB louder in place of 12, and short sips 6 dB in place of 9. That is still an improvement, so there is no special case for it.
-- **Close-up has no slider.** Benjamin [kept its strength](../../explorations/audio-eraser/decisions/2026-12-29-keep-close-up-strength.md) after listening.
+- **Close-up has no slider.** Benjamin [kept its strength](../../explorations/audio-eraser/decisions/2026-12-29-keep-close-up-strength.md). That was not a judgement by ear yet.
 - **The panel was looked at in the UI preview** with `?scenario=player`, at 1000 × 640 and 420 × 520 pixels, in full screen and in Arabic. It showed the download, a failure and the held button.
 
 ## Closing note
 
-Clear voice came with [#130](https://github.com/kriegcloud/VidBee/pull/130) and Close-up with [#132](https://github.com/kriegcloud/VidBee/pull/132). Windows and macOS were not measured. A saved copy and sliders for voice, music and other sounds stay in the [brief](../../explorations/audio-eraser/BRIEF.md) and wait for a word from Benjamin.
+Clear voice came with [#130](https://github.com/kriegcloud/VidBee/pull/130) and Close-up with [#132](https://github.com/kriegcloud/VidBee/pull/132). Nobody has compared the sound by ear yet, and Windows and macOS were not measured. If a mode sounds wrong, a new goal starts from the decisions on its strength. A saved copy and sliders for voice, music and other sounds stay in the [brief](../../explorations/audio-eraser/BRIEF.md) and wait for a word from Benjamin.
 
 For the next work on sound:
 
 - Measure in the real app early. Electron lost messages that hand their memory over, and test stand-ins could not show it.
 - Run a sound test in a group of its own with `systemd-run --slice=app.slice`. Beside other tests the process waits too long for a processor, which looks like a fault of the code.
 - Try real recordings before made-up noise. They showed at once how a steady room differs from breathing and pouring.
-- Ask one or two short questions with the finished feature in hand. A page with many versions of each clip was too hard to judge.
+- Ask about sound only when it was heard. A page with many versions of each clip was too hard to judge, and a question right after the installation got an answer before the player was open.

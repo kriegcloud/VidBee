@@ -40,4 +40,4 @@ Asked in a dialog whether the version with both modes may be installed, Benjamin
 
 > Should be closed
 
-Asked how both sound in the installed player, Benjamin chose “Keep it as it is” for Clear voice and “Keep this strength” for Close-up.
+Asked what should happen with both after a comparison in the installed player, Benjamin chose “Keep it as it is” for Clear voice and “Keep this strength” for Close-up. The new version had not been opened yet.

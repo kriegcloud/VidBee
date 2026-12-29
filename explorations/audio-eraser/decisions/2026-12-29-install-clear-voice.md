@@ -23,7 +23,7 @@ Benjamin chose the recommended option in the [dialog](../CAPTURE.md) and closed 
 
 ## Rationale
 
-Nobody could judge the sound before. Like the [approval of the new look](../../desktop-video-player/decisions/2026-12-28-install-new-look.md), this one covers only this version.
+Nobody has judged the sound by ear, and that needs the installed player. Like the [approval of the new look](../../desktop-video-player/decisions/2026-12-28-install-new-look.md), this one covers only this version.
 
 ## Reverse
 
