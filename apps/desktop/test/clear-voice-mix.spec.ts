@@ -45,10 +45,26 @@ describe("the mixer of Clear voice", () => {
         left: sound,
       });
       assert.closeTo(levelOf({ from: 0.2, heard: left, sound, to: 0.8 }), -30, 0.1);
-      assert.closeTo(levelOf({ from: 1.1, heard: left, sound, to: 1.8 }), 0, 0.01);
+      // Nobody hears a short hole. After half a second the sound is back.
+      assert.isBelow(levelOf({ from: 1, heard: left, sound, to: 1.1 }), -20);
+      assert.closeTo(levelOf({ from: 1.5, heard: left, sound, to: 1.9 }), 0, 0.01);
       assert.closeTo(levelOf({ from: 2.2, heard: left, sound, to: 3.8 }), -30, 0.1);
       assert.isBelow(biggestStep(left), biggestStep(sound) * 1.2);
       assert.isFalse(mix.lost());
+    })
+  );
+
+  it.effect.each([0, -6])("goes on as loud as before while cleaned sound is missing (%s dB)", (level) =>
+    Effect.gen(function* () {
+      const sound = tone(seconds(2));
+      const { left } = yield* playThrough({
+        cleaner: cleaner(10 ** (level / 20)),
+        late: (block) => (block % 100 < 30 ? never : 1),
+        left: sound,
+      });
+      for (let from = 0.1; from < 1.8; from += 0.05)
+        assert.closeTo(levelOf({ from, heard: left, sound, to: from + 0.05 }), level, 1);
+      assert.isBelow(biggestStep(left), biggestStep(sound) * 1.2);
     })
   );
 
@@ -70,19 +86,38 @@ describe("the mixer of Clear voice", () => {
     })
   );
 
-  it.effect("keeps the sides of a stereo sound as quiet as the rest", () =>
+  it.effect("is careful with a sound that the model cannot hear, because one side is upside down", () =>
     Effect.gen(function* () {
-      const sound = tone(seconds(1));
-      const { left, right } = yield* playThrough({
-        cleaner: cleaner(1),
+      const sound = tone(seconds(3));
+      for (const part of [1, 0.9]) {
+        const { left, right } = yield* playThrough({
+          cleaner: cleaner(1),
+          left: sound,
+          right: sound.map((sample) => -sample * part),
+        });
+        // Also after a second, when nothing is sent any more.
+        for (const from of [0.1, 2]) assert.closeTo(levelOf({ from, heard: left, sound, to: from + 0.8 }), -12, 1.5);
+        assert.isTrue(left.every((sample, index) => sample * (right[index] ?? 0) <= 0));
+      }
+    })
+  );
+
+  it.effect("tells the cleaner about a jump once", () =>
+    Effect.gen(function* () {
+      const sound = tone(seconds(2));
+      const { sent } = yield* playThrough({
+        before: (block, mix) => {
+          if (block === quanta(1)) mix.jump();
+        },
+        cleaner: cleaner(0),
         left: sound,
-        right: sound.map((sample) => -sample),
       });
-      // Nothing is in the middle, so only the untouched part is left, and it stays on its side.
-      assert.closeTo(levelOf({ from: 0.1, heard: left, sound, to: 0.8 }), -30, 0.1);
       assert.deepStrictEqual(
-        right,
-        left.map((sample) => (sample === 0 ? 0 : -sample))
+        A.map(
+          A.filter(sent, ({ jumped }) => jumped),
+          ({ at }) => at
+        ),
+        [seconds(1)]
       );
     })
   );
@@ -94,9 +129,13 @@ describe("the mixer of Clear voice", () => {
       sound.set(tone(seconds(1)));
       sound.set(tone(seconds(2)), seconds(1) + silence);
       const { left, mix, sent } = yield* playThrough({ cleaner: cleaner(0), left: sound });
-      const inSilence = A.filter(sent, (at) => at >= seconds(2.05) && at < seconds(4));
-      assert.deepStrictEqual(inSilence, []);
-      assert.isTrue(sent.includes(seconds(4)));
+      const places = A.map(sent, ({ at }) => at);
+      assert.deepStrictEqual(
+        A.filter(places, (at) => at >= seconds(2.05) && at < seconds(4)),
+        []
+      );
+      assert.isTrue(places.includes(seconds(4)));
+      assert.closeTo(levelOf({ from: 0.9, heard: left, sound, to: 1 }), -30, 0.1);
       assert.closeTo(levelOf({ from: 4, heard: left, sound, to: 5.8 }), -30, 0.1);
       assert.isTrue(left.slice(seconds(1.2), seconds(4)).every((sample) => sample === 0));
       assert.isFalse(mix.lost());

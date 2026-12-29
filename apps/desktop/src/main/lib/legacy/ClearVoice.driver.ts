@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFile, rm } from 'node:fs/promises'
 import { SPEECH_DENOISE_MODEL } from '@vidbee/transcription/SpeechDenoise.model'
 import { ModelManager, sherpaWorkerEnv } from '@vidbee/transcription-legacy'
 import * as Deferred from 'effect/Deferred'
@@ -38,6 +40,11 @@ const fetchSteadily: typeof fetch = async (url, init) => {
   return new Response(body, response)
 }
 
+const isDamaged = async (model: string): Promise<boolean> =>
+  createHash('sha256')
+    .update(await readFile(model))
+    .digest('hex') !== SPEECH_DENOISE_MODEL.sha256
+
 /** Serve every window that asks for Clear voice, each with a process of its own. */
 export const startClearVoice = (): void => {
   let manager: ModelManager | undefined
@@ -61,12 +68,19 @@ export const startClearVoice = (): void => {
             Effect.runSync(onProgress(downloading.received, downloading.total))
           }
         })
+        const fetchMissing = () => shared.ensureReady({ groups: [SPEECH_DENOISE_MODEL.group] })
+        const file = shared.pathFor(SPEECH_DENOISE_MODEL)
         try {
-          await shared.ensureReady({ groups: [SPEECH_DENOISE_MODEL.group] })
+          await fetchMissing()
+          // The manager checks a file only when it fetches it.
+          if (await isDamaged(file)) {
+            await rm(file, { force: true })
+            await fetchMissing()
+          }
         } finally {
           unsubscribe()
         }
-        return shared.pathFor(SPEECH_DENOISE_MODEL)
+        return file
       },
       catch: asError
     }).pipe(
@@ -83,13 +97,21 @@ export const startClearVoice = (): void => {
               [],
               {
                 env: sherpaWorkerEnv(undefined, { electronAsNode: false }),
-                serviceName: 'VidBeep Clear voice'
+                serviceName: 'VidBeep Clear voice',
+                stdio: ['ignore', 'ignore', 'pipe']
               }
             ),
           catch: asError
         }),
-        (started) => Effect.sync(() => started.kill())
+        (started) =>
+          Effect.sync(() => {
+            // A process that is still being made cannot be ended yet.
+            if (!started.kill()) {
+              started.once('spawn', () => started.kill())
+            }
+          })
       )
+      child.stderr?.on('data', (text) => log.warn('The process of Clear voice says:', String(text)))
       const exit = yield* Deferred.make<number>()
       child.once('exit', (code) => {
         Effect.runSync(Deferred.succeed(exit, code))

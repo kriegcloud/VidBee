@@ -799,6 +799,10 @@ export const VideoPlayerView = ({
   const facts = video?.facts?._tag === 'Known' ? video.facts : null
   /** Nothing can be cleaned in a video that is known to have no sound here. */
   const hasSound = facts === null || (facts.audioCodec !== null && !isSilent(facts.audioCodec))
+  // The facts can arrive while the panel is open. It goes away then, and must not come back with the next video.
+  if (clearVoiceOpen && !hasSound) {
+    setClearVoiceOpen(false)
+  }
   const name = fileName(path)
   const index = order.indexOf(path)
   const position =

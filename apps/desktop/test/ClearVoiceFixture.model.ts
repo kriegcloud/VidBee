@@ -9,7 +9,7 @@ import * as Result from "effect/Result";
 import { makeClearVoiceMix } from "../src/renderer/src/lib/ClearVoiceMix.model.js";
 import type { ClearVoiceCleaner } from "../src/main/lib/ClearVoiceCleaner.service.js";
 import type { ClearVoiceMix } from "../src/renderer/src/lib/ClearVoiceMix.model.js";
-import type { ClearVoiceOutput } from "../src/shared/ClearVoice.model.js";
+import type { ClearVoiceInput, ClearVoiceOutput } from "../src/shared/ClearVoice.model.js";
 
 /** The sound thread works on this many samples at a time. */
 export const QUANTUM = 128;
@@ -77,8 +77,7 @@ export interface PlayedSound {
   readonly left: Float32Array;
   readonly mix: ClearVoiceMix;
   readonly right: Float32Array;
-  /** The places of the pieces that were sent. */
-  readonly sent: ReadonlyArray<number>;
+  readonly sent: ReadonlyArray<ClearVoiceInput>;
 }
 
 /** Play a sound through the mixer and the cleaner. `late` says after how many quanta an answer arrives, or never. */
@@ -94,7 +93,7 @@ export const playThrough = Effect.fnUntraced(function* (input: {
   const mix = makeClearVoiceMix(strength);
   const outLeft = new Float32Array(left.length);
   const outRight = new Float32Array(left.length);
-  const sent: Array<number> = [];
+  const sent: Array<ClearVoiceInput> = [];
   let coming: ReadonlyArray<{ readonly block: number; readonly output: ClearVoiceOutput }> = [];
   for (let block = 0; (block + 1) * QUANTUM <= left.length; block++) {
     before?.(block, mix);
@@ -112,7 +111,7 @@ export const playThrough = Effect.fnUntraced(function* (input: {
       outRight.subarray(from, to)
     );
     if (piece === null) continue;
-    sent.push(piece.at);
+    sent.push(piece);
     const output = yield* cleaner.clean(piece);
     if (output !== null) coming = A.append(coming, { block: block + late(block), output });
   }

@@ -1,7 +1,6 @@
 import {
   SPEECH_DENOISE_PIECE as PIECE,
   SPEECH_DENOISE_SAMPLE_RATE as RATE,
-  SPEECH_DENOISE_DELAY,
 } from "@vidbee/transcription/SpeechDenoise.model";
 import type { ClearVoiceInput, ClearVoiceOutput } from "../../../shared/ClearVoice.model.js";
 
@@ -14,10 +13,12 @@ const SIZE = PIECES * PIECE;
 const FADE = 240;
 /** Pieces of silence after which nothing is sent any more. The process then has nothing to do. */
 const QUIET = 100;
-/** Pieces that the model still keeps when nothing new comes. */
-const KEPT = SPEECH_DENOISE_DELAY / PIECE + 1;
 /** The strength that is used while the model may have erased a voice. */
 const CAUTIOUS = 12;
+/** The model hears the middle of both sides. With less than this part of the power there, 15 dB down, it hears nothing. */
+const MIDDLE = 10 ** (-15 / 10);
+/** On a busy computer a cleaned piece can come too late. The original is back at its full level after this long. */
+const RETURN = RATE / 2;
 /** Without cleaned sound for this long, the cleaning does not work any more. */
 const LOST = 3 * RATE;
 
@@ -31,7 +32,8 @@ const share = (decibels: number): number => 10 ** (-decibels / 20);
  *
  * `process` takes the next samples of both channels, fills the two outputs, and returns a piece to send when one is
  * full. `take` gets the cleaned pieces, in any order and at any time. Where one is missing, the original plays, so there
- * is never a gap. `lost` says that none came for three seconds.
+ * is never a gap. It begins as loud as the cleaned sound was, so a short hole in a pause does not let the noise through,
+ * and is at its full level after half a second. `lost` says that none came for three seconds.
  *
  * @category models
  * @since 0.0.0
@@ -75,6 +77,10 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
   /** The number of the piece whose cleaned sound is in the ring, and the doubt that came with it. */
   const known = new Float64Array(PIECES).fill(-1);
   const doubts = new Float64Array(PIECES);
+  /** 1 for the pieces that the model cannot hear, for example because one side is upside down. */
+  const unheard = new Float64Array(PIECES);
+  let inMiddle = 0;
+  let onSides = 0;
   let middle = new Float32Array(PIECE);
   let written = 0;
   let isSilent = true;
@@ -83,7 +89,10 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
   let held = false;
   let least = share(strength);
   let original = 1;
+  let clean = 0;
   let missing = 0;
+  /** How much of the sound was left after the cleaning, a moment ago. */
+  let kept = 1;
 
   const isKnown = (piece: number): boolean => known[piece % PIECES] === piece;
   const keep = (piece: number, doubt: number, samples: Float32Array | null): void => {
@@ -94,23 +103,35 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
     known[piece % PIECES] = piece;
   };
 
-  /** The part of the original that should be heard at a place. */
-  const wanted = (place: number): number => {
-    const piece = Math.floor(place / PIECE);
-    // The change has to be over before the cleaned sound ends.
-    if (held || !isKnown(piece) || !isKnown(Math.floor((place + FADE) / PIECE))) return 1;
+  /** The part of the original that should be heard with the cleaned sound of a piece. */
+  const partOf = (piece: number): number => {
     const more = Math.max(least, share(CAUTIOUS));
-    return least + (more - least) * (doubts[piece % PIECES] ?? 0);
+    return least + (more - least) * Math.max(doubts[piece % PIECES] ?? 0, unheard[piece % PIECES] ?? 0);
   };
+  /** Compare a cleaned piece with the original, which is still in the ring. */
+  const compareLevels = (piece: number): void => {
+    let before = 0;
+    let after = 0;
+    for (let at = (piece % PIECES) * PIECE; at < ((piece % PIECES) + 1) * PIECE; at++) {
+      before += (((lefts[at] ?? 0) + (rights[at] ?? 0)) / 2) ** 2;
+      after += (cleaned[at] ?? 0) ** 2;
+    }
+    if (before > 0) kept += (Math.min(1, Math.max(partOf(piece), Math.sqrt(after / before))) - kept) / 4;
+  };
+  const step = (now: number, goal: number): number =>
+    goal > now ? Math.min(goal, now + 1 / FADE) : Math.max(goal, now - 1 / FADE);
 
   /** Close the piece that is full now. */
   const finish = (): ClearVoiceInput | null => {
     const piece = written / PIECE - 1;
+    unheard[piece % PIECES] = inMiddle < onSides * MIDDLE ? 1 : 0;
+    inMiddle = 0;
+    onSides = 0;
     quiet = isSilent ? quiet + 1 : 0;
     isSilent = true;
     if (quiet > QUIET) {
-      // Cleaned silence is silence. The last pieces that were sent never come back without a next one.
-      for (let back = Math.max(0, piece - KEPT); back <= piece; back++) keep(back, 0, null);
+      // Cleaned silence is silence.
+      keep(piece, 0, null);
       return null;
     }
     const full = { at: piece * PIECE, jumped, samples: middle };
@@ -136,6 +157,8 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
         lefts[written % SIZE] = l;
         rights[written % SIZE] = r;
         middle[written % PIECE] = mean;
+        inMiddle += mean * mean;
+        onSides += (l * l + r * r) / 2;
         if (mean !== 0) isSilent = false;
         written += 1;
         if (written % PIECE === 0) full = finish() ?? full;
@@ -146,13 +169,18 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
           outRight[index] = 0;
           continue;
         }
-        const goal = wanted(place);
-        original = goal > original ? Math.min(goal, original + 1 / FADE) : Math.max(goal, original - 1 / FADE);
-        missing = isKnown(Math.floor(place / PIECE)) ? 0 : missing + 1;
+        const piece = Math.floor(place / PIECE);
+        missing = isKnown(piece) ? 0 : missing + 1;
+        // The change has to be over before the cleaned sound ends.
+        const isThere = isKnown(piece) && isKnown(Math.floor((place + FADE) / PIECE));
+        const alone = kept + (1 - kept) * Math.min(1, missing / RETURN) ** 2;
+        const goal = held ? 1 : isThere ? partOf(piece) : alone;
+        original = step(original, goal);
+        clean = step(clean, isThere ? 1 - goal : 0);
         const at = place % SIZE;
-        const clean = (cleaned[at] ?? 0) * (1 - original);
-        outLeft[index] = clean + (lefts[at] ?? 0) * original;
-        outRight[index] = clean + (rights[at] ?? 0) * original;
+        const voice = (cleaned[at] ?? 0) * clean;
+        outLeft[index] = voice + (lefts[at] ?? 0) * original;
+        outRight[index] = voice + (rights[at] ?? 0) * original;
       }
       return full;
     },
@@ -160,9 +188,8 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
       least = share(decibels);
     },
     take: ({ at, doubt, samples }) => {
-      const piece = at / PIECE;
-      // A piece that comes too late would be read as a newer one.
-      if (samples.length === PIECE && at > written - SIZE) keep(piece, doubt, samples);
+      keep(at / PIECE, doubt, samples);
+      compareLevels(at / PIECE);
     },
   };
 };

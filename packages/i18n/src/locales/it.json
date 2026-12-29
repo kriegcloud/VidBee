@@ -4081,7 +4081,7 @@
       "starting": "Preparazione…",
       "fetching": "Download una sola volta, 10 MB: {{percent}}%",
       "problem": {
-        "download": "Impossibile scaricare Voce chiara. Controlla la connessione e riattivala.",
+        "download": "Impossibile scaricare Voce chiara. Controlla la connessione e lo spazio libero su disco, poi riattivala.",
         "start": "Voce chiara non funziona su questo computer. Stai ascoltando l’audio originale.",
         "stopped": "Voce chiara si è interrotta. Stai ascoltando l’audio originale."
       }

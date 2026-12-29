@@ -4,8 +4,8 @@
 //
 // The app gets a new profile in the temporary folder, runs without a screen and stays silent. It fetches the model once,
 // 10 MB. Needs ffmpeg and espeak-ng for the video. `--app` takes a packaged app in place of the last build.
-import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { execFileSync, spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
@@ -16,7 +16,8 @@ import { parseArgs } from "node:util"
 const { values: options } = parseArgs({
   options: { app: { type: "string" }, minutes: { default: "1", type: "string" } }
 })
-const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url))
+const root = fileURLToPath(new URL("../../", import.meta.url))
+const desktop = join(root, "apps/desktop")
 const require = createRequire(join(desktop, "package.json"))
 const { _electron } = require("playwright-core")
 
@@ -142,12 +143,21 @@ const measure = (frames) => {
   )
   const noise = whole.filter((_, index) => isNoise[index])
   const voice = whole.filter(({ sound }) => sound > VOICE * 3)
+  /** How many frames in a row the original came through, because no cleaned sound was there. */
+  const late = []
+  whole.forEach(({ heard, sound }, index) => {
+    if (!isNoise[index] || heard <= sound / 4) return
+    const last = late.at(-1)
+    if (last && last.at + last.frames === index) last.frames += 1
+    else late.push({ at: index, frames: 1 })
+  })
   const change = (part) => decibels(mean(part.map(({ heard }) => heard)) / mean(part.map(({ sound }) => sound)))
   return {
     seconds: whole.length / 100,
     longestGapMs: Math.max(...whole.map(({ zeros }) => zeros)) / (RATE / 1000),
     noiseDb: change(noise),
-    originalInNoise: noise.filter(({ heard, sound }) => heard > sound / 4).length / noise.length,
+    late,
+    originalInNoise: late.reduce((sum, { frames }) => sum + frames, 0) / noise.length,
     voiceDb: change(voice)
   }
 }
@@ -179,7 +189,8 @@ const prove = async (app, page) => {
   }
   const processes = () =>
     app.evaluate(({ app: electron }) => electron.getAppMetrics().filter(({ name }) => name === "VidBeep Clear voice"))
-  const status = page.locator('[data-slot="popover-content"] [role="status"]')
+  const panel = page.locator('[data-slot="popover-content"]')
+  const status = panel.locator('[role="status"]')
   const flip = () => page.getByRole("switch").click()
   const isReady = () => page.getByRole("button", { name: HOLD }).isEnabled()
   /** Wait for something that takes a moment, and tell how long it took. */
@@ -236,7 +247,7 @@ const prove = async (app, page) => {
   const texts = new Set()
   await flip()
   const first = await until(async () => {
-    texts.add(await status.innerText())
+    texts.add((await panel.innerText()).match(/Getting ready…|\d+%/)?.[0])
     return isReady()
   }, 60_000)
   check("the next try works", first !== null, `ready after ${first} ms`)
@@ -281,6 +292,8 @@ const prove = async (app, page) => {
   check("the noise is lowered", played.noiseDb < -10, `${played.noiseDb.toFixed(1)} dB`)
   check("the voice stays", Math.abs(played.voiceDb) < 3, `${played.voiceDb.toFixed(1)} dB`)
   check("cleaned sound comes in time", played.originalInNoise < 0.01, `original in ${(played.originalInNoise * 100).toFixed(2)}% of the noise`)
+  if (played.late.length > 0)
+    console.log(`       it came through ${played.late.length} times, at second (for ms): ${played.late.slice(0, 40).map(({ at, frames }) => `${at / 100} (${frames * 10})`).join(", ")}`)
   const cpu = mean(usage.map((metric) => metric.cpu.percentCPUUsage))
   const memory = Math.max(...usage.map((metric) => metric.memory.workingSetSize)) / 1024
   console.log(`       the process used ${cpu.toFixed(1)}% of the processors that Electron counts and ${memory.toFixed(0)} MB`)
@@ -309,6 +322,7 @@ const prove = async (app, page) => {
   check("it starts again", (await until(isReady)) !== null)
   await wait(1000)
   await flip()
+  const model = join(models, files[0])
   check("switched off, the process ends", (await until(async () => (await processes()).length === 0, 3000)) !== null)
   await wait(500)
   await frames()
@@ -316,6 +330,14 @@ const prove = async (app, page) => {
   const direct = pairs(await frames(), 0)
   const difference = Math.max(...direct.map(({ heard: out, sound }) => Math.abs(decibels(out) - decibels(sound))))
   check("and the video goes straight to the speakers", difference < 0.01, `${difference.toFixed(3)} dB apart`)
+
+  writeFileSync(model, "damaged")
+  await flip()
+  check("a damaged model is fetched again", (await until(isReady, 60_000)) !== null)
+  // The test with the real model is skipped where nobody has the file.
+  const test = ["--bun", "vitest", "run", "apps/desktop/test/clear-voice.spec.ts", "-t", "the real model"]
+  const told = spawnSync("bunx", test, { cwd: root, encoding: "utf8", env: { ...process.env, VIDBEE_CLEAR_VOICE_MODEL: model } })
+  check("the test with the real model passes", told.status === 0 && told.stdout.includes("1 passed"))
 }
 
 makeClip()

@@ -201,7 +201,7 @@ describe("one window with Clear voice", () => {
 });
 
 describe("the real model", () => {
-  // It is too big for the repository. `scripts/clear-voice/prove.mjs` fetches it and names the file here.
+  // It is too big for the repository. `scripts/clear-voice/prove.mjs` fetches it and runs this test with it.
   it.live("lowers noise by about 12 dB when nobody speaks for long", (test) =>
     Effect.gen(function* () {
       const model = yield* Config.option(Config.NonEmptyString("VIDBEE_CLEAR_VOICE_MODEL"));

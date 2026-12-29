@@ -36,6 +36,7 @@ export const ClearVoiceControl = ({
   const { t } = useTranslation()
   const title = useId()
   const hint = useId()
+  const download = useId()
   const percent =
     progress?._tag === 'Fetching' && progress.total
       ? Math.round((progress.received / progress.total) * 100)
@@ -67,6 +68,13 @@ export const ClearVoiceControl = ({
         onCloseAutoFocus={(event) => event.preventDefault()}
         // Keys of the panel are not keys of the player around it.
         onKeyDown={(event) => event.stopPropagation()}
+        // The panel gets the focus and not its switch, which would take the end of the key press that opened it.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus()
+          }
+        }}
       >
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-medium text-sm" id={title}>
@@ -117,18 +125,20 @@ export const ClearVoiceControl = ({
         >
           {t('videos.clearVoice.compare')}
         </Button>
-        <div className="space-y-2 text-xs empty:hidden" role="status">
+        {/* It stays in the page while it is empty, because a screen reader reads only what changes in it. */}
+        <div className="text-xs empty:-mt-3" role="status">
           {problem ? <p>{t(`videos.clearVoice.problem.${problem}`)}</p> : null}
-          {progress && !isPlaying ? (
-            <p className="text-muted-foreground">
-              {percent === null
-                ? t('videos.clearVoice.starting')
-                : t('videos.clearVoice.fetching', { percent })}
-            </p>
+          {progress && !isPlaying && percent === null ? (
+            <p className="text-muted-foreground">{t('videos.clearVoice.starting')}</p>
           ) : null}
         </div>
         {percent === null ? null : (
-          <Progress aria-label={t('videos.clearVoice.starting')} value={percent} />
+          <div className="space-y-2">
+            <p className="text-muted-foreground text-xs" id={download}>
+              {t('videos.clearVoice.fetching', { percent })}
+            </p>
+            <Progress aria-labelledby={download} value={percent} />
+          </div>
         )}
       </PopoverContent>
     </Popover>

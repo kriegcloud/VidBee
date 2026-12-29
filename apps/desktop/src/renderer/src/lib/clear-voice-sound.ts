@@ -77,6 +77,8 @@ const sourceOf = (audio: AudioContext, media: HTMLMediaElement): MediaElementAud
   }
   media.addEventListener('play', wake)
   media.addEventListener('pause', rest)
+  // A video that goes away is emptied, and then it no longer says that it was paused.
+  media.addEventListener('emptied', rest)
   wake()
   if (media.paused) {
     rest()
@@ -131,6 +133,8 @@ export const startClearVoice = (
     source.connect(sound.node)
     ways.set(media, sound.node)
     media.addEventListener('seeking', jump)
+    // The safeguard has to forget the voice of the video before.
+    jump()
   }
 
   /** Change to the sound thread, or back to the video itself. */

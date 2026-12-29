@@ -4081,7 +4081,7 @@
       "starting": "Preparando…",
       "fetching": "Descarga única, 10 MB: {{percent}} %",
       "problem": {
-        "download": "No se ha podido descargar Voz clara. Comprueba tu conexión y vuelve a activarla.",
+        "download": "No se ha podido descargar Voz clara. Comprueba tu conexión y el espacio libre en el disco, y vuelve a activarla.",
         "start": "Voz clara no funciona en este equipo. Estás oyendo el sonido original.",
         "stopped": "Voz clara se ha detenido. Estás oyendo el sonido original."
       }
