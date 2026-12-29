@@ -121,7 +121,8 @@ function HealthPanel({
   const label = selection?.label ?? name ?? t('partyHealth.global')
   const [state, setState] = useState<HealthState>()
   const [offset, setOffset] = useState(0)
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<'scan' | 'preview' | 'apply'>()
+  const busy = pending !== undefined
   const [error, setError] = useState<FailureCode>()
   const [preview, setPreview] = useState<HealthPreview>()
   const [result, setResult] = useState<HealthResult>()
@@ -168,7 +169,7 @@ function HealthPanel({
     if (busy) {
       return
     }
-    setBusy(true)
+    setPending(operation)
     setError(undefined)
     setResult(undefined)
     try {
@@ -191,7 +192,7 @@ function HealthPanel({
       if (operation === 'apply') {
         setPreview(undefined)
       }
-      setBusy(false)
+      setPending(undefined)
     }
   }
 
@@ -291,7 +292,9 @@ function HealthPanel({
               onClick={() => void run('preview')}
               size="sm"
             >
-              {t('partyHealth.preview')}
+              <span role="status">
+                {pending === 'preview' ? t('partyHealth.previewing') : t('partyHealth.preview')}
+              </span>
             </Button>
           </div>
           <div className="party-health-filters">
@@ -507,7 +510,32 @@ function HealthPanel({
           </ul>
         </>
       )}
-      {preview && (
+      {preview?.eligible === 0 && (
+        <PartyDialog
+          close={() => setPreview(undefined)}
+          description={t('partyHealth.nothingQueued')}
+          title={t('partyHealth.previewComplete')}
+        >
+          <strong className="party-break">{label}</strong>
+          {preview.queued === 0 && preview.unavailable === 0 && (
+            <p>{t('partyHealth.noRecovery')}</p>
+          )}
+          {(['queued', 'unavailable'] as const).map((key) =>
+            preview[key] > 0 ? (
+              <section key={key}>
+                <h4>
+                  {t(`partyHealth.${key}`)} · {preview[key]}
+                </h4>
+                <p>{t(`partyHealth.${key}Hint`)}</p>
+              </section>
+            ) : null
+          )}
+          <div className="party-actions">
+            <Button onClick={() => setPreview(undefined)}>{t('parties.close')}</Button>
+          </div>
+        </PartyDialog>
+      )}
+      {preview && preview.eligible > 0 && (
         <PartyDialog
           close={() => {
             if (!busy) {
@@ -526,28 +554,25 @@ function HealthPanel({
               </div>
             ))}
           </dl>
-          {preview.eligible > 0 && (
-            <div className="party-impact">
-              <section>
-                <h4>{t('parties.whatChanges')}</h4>
-                <p>{t('partyHealth.changes')}</p>
-              </section>
-              <section>
-                <h4>{t('parties.whatStays')}</h4>
-                <p>{t('partyHealth.stays')}</p>
-              </section>
-            </div>
-          )}
+          <div className="party-impact">
+            <section>
+              <h4>{t('parties.whatChanges')}</h4>
+              <p>{t('partyHealth.changes')}</p>
+            </section>
+            <section>
+              <h4>{t('parties.whatStays')}</h4>
+              <p>{t('partyHealth.stays')}</p>
+            </section>
+          </div>
           <div className="party-actions">
             <Button disabled={busy} onClick={() => setPreview(undefined)} variant="outline">
               {t('parties.cancel')}
             </Button>
-            <Button
-              data-testid="health-apply"
-              disabled={busy || !preview.eligible}
-              onClick={() => void run('apply')}
-            >
-              {t('partyHealth.apply')} · {preview.eligible}
+            <Button data-testid="health-apply" disabled={busy} onClick={() => void run('apply')}>
+              <span role="status">
+                {pending === 'apply' ? t('partyHealth.queueing') : t('partyHealth.apply')} ·{' '}
+                {preview.eligible}
+              </span>
             </Button>
           </div>
         </PartyDialog>

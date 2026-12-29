@@ -34,9 +34,12 @@ import {
   saveRoutes
 } from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import { makePartyFolders } from '../../src/main/lib/legacy/PartyFolders.driver.js'
+import { lendLibrary, partyRouteHost } from '../../src/main/lib/legacy/PartyRoutes.driver.js'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { PartyChosenPath } from '../../src/main/lib/parties/PartyChosenPath.js'
 import { namedStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
+
+vi.mock('../../src/main/lib/database', () => ({ getDatabaseConnection: vi.fn() }))
 
 const url = 'https://www.instagram.com/northline/'
 const input = {
@@ -635,6 +638,89 @@ describe('party folders', () => {
       expect(routes(root)[exact]).toBe(own)
     }))
 
+  it('routes a queued Instagram subscription before indexing and keeps generated highlight paths', () =>
+    setup(async ({ root, db, general, folder, set }) => {
+      lendLibrary(db)
+      const host = partyRouteHost(() => general)
+      const lookup = vi.spyOn(host, 'subscription')
+      const profile = join('Instagram', 'northline')
+      const generated = (base) => ({
+        customDownloadPath: join(base, profile, 'Highlights'),
+        downloadPath: join(base, profile, 'Highlights'),
+        galleryDlBaseDirectory: join(base, profile),
+        galleryDlDirectoryTemplate: join(base, profile, 'Highlights'),
+        galleryDlDirectorySegments: ['Highlights', '{highlight_title}']
+      })
+      const inherited = join(general, 'Subscriptions')
+      const at = (base = inherited, batchId = 'subscription_123_456') =>
+        routePartyTask(
+          root,
+          {
+            taskId: 'unindexed',
+            input: {
+              ...input,
+              options: {
+                ...input.options,
+                settings: { downloadPath: general },
+                batchId,
+                ...generated(base)
+              }
+            }
+          },
+          host
+        ).input.options
+      expect(routes(root)).toEqual({})
+      expect(at()).toMatchObject(generated(general))
+      await run(db.exec("DELETE FROM claim WHERE account_id='a'"))
+      expect(at()).toMatchObject(generated(inherited))
+      await run(db.exec("INSERT INTO claim VALUES ('a','p')"))
+      await set(folder)
+      expect(at()).toMatchObject(generated(folder))
+      const custom = join(inherited, 'custom')
+      expect(at(custom)).toMatchObject(generated(custom))
+      const own = join(root, 'flat')
+      await set(own, { accountId: 'a' })
+      expect(at()).toMatchObject({
+        customDownloadPath: own,
+        downloadPath: own,
+        galleryDlBaseDirectory: own,
+        galleryDlDirectoryTemplate: own,
+        galleryDlDirectorySegments: undefined
+      })
+      expect(at(custom)).toMatchObject(generated(custom))
+      expect(lookup).not.toHaveBeenCalled()
+    }))
+
+  it.each([
+    ['x', 'https://x.com/northline'],
+    ['tiktok', 'https://www.tiktok.com/@northline']
+  ])(
+    'routes a %s batch by its source before indexing and respects a custom child folder',
+    (site, account) =>
+      setup(async ({ db, general, folder, set, route }) => {
+        await run(
+          db.exec(
+            "INSERT INTO account(id,site,handle,url) VALUES ('social',?,'northline',?)",
+            site,
+            account
+          )
+        )
+        await run(db.exec("INSERT INTO claim VALUES ('social','p')"))
+        await set(folder)
+        const at = (customDownloadPath, batchId = 'subscription_123_456') =>
+          route(
+            { batchId, sourceContext: { version: 1, site, account }, customDownloadPath },
+            'https://example.org/post',
+            'social-media'
+          ).customDownloadPath
+        const inherited = join(general, 'Subscriptions')
+        expect(at(inherited)).toBe(folder)
+        expect(at(inherited, 'manual')).toBe(join(folder, 'Subscriptions'))
+        const custom = join(general, 'custom')
+        expect(at(custom)).toBe(custom)
+      })
+  )
+
   it('routes a subscription and an entry of a linked channel, but no stranger', () =>
     setup(async ({ root, db, general, folder, set }) => {
       const channel = 'https://www.youtube.com/@northline'
@@ -663,6 +749,15 @@ describe('party folders', () => {
       const saved = Object.keys(routes(root)).filter((key) => key.startsWith('member:'))
       expect(saved).toHaveLength(2)
       expect(at({}, () => ({ site: 'youtube', account: 'northline' }))).toBe(folder)
+      const inherited = join(general, 'Subscriptions')
+      const subscription = () => ({ site: 'youtube', account: 'northline' })
+      expect(at({ customDownloadPath: inherited }, subscription)).toBe(folder)
+      expect(at({ customDownloadPath: inherited })).toBe(inherited)
+      expect(
+        at({ customDownloadPath: inherited }, () => ({ site: 'youtube', account: 'other' }))
+      ).toBe(inherited)
+      const custom = join(root, 'custom')
+      expect(at({ customDownloadPath: custom }, subscription)).toBe(custom)
       expect(at({ playlistUrl: channel, customDownloadPath: join(general, 'Playlists') })).toBe(
         join(folder, 'Playlists')
       )

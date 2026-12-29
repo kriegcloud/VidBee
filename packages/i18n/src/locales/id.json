@@ -3303,6 +3303,13 @@
     "sizeUnknown": "Tidak diketahui"
   },
   "partyHealth": {
+    "previewing": "Memeriksa berkas yang hilang…",
+    "queueing": "Mengantrekan unduhan…",
+    "previewComplete": "Pratinjau selesai",
+    "noRecovery": "Tidak ada unduhan yang dapat diantrekan untuk pilihan ini. Tutup pratinjau untuk meninjau postingan atau memindai ulang berkas.",
+    "nothingQueued": "Tidak ada yang ditambahkan ke antrean.",
+    "queuedHint": "Unduhan ini akan berlanjut secara otomatis.",
+    "unavailableHint": "Tinjau postingan terkait atau pindai ulang berkas.",
     "title": "Periksa berkas",
     "description": "Bandingkan postingan tersimpan dengan berkas lokal. Berkas yang dipastikan hilang dapat dipulihkan.",
     "global": "Semua entitas",

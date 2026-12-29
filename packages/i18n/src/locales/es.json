@@ -3377,6 +3377,13 @@
     "sizeUnknown": "Desconocido"
   },
   "partyHealth": {
+    "previewing": "Buscando archivos faltantes…",
+    "queueing": "Añadiendo descargas a la cola…",
+    "previewComplete": "Vista previa completada",
+    "noRecovery": "No hay descargas que se puedan poner en cola para esta selección. Cierra la vista previa para revisar las publicaciones o volver a analizar los archivos.",
+    "nothingQueued": "No se añadió nada a la cola.",
+    "queuedHint": "Estas descargas continuarán automáticamente.",
+    "unavailableHint": "Revisa las publicaciones afectadas o vuelve a analizar los archivos.",
     "title": "Comprobar archivos",
     "description": "Compara las publicaciones guardadas con los archivos locales. Puedes recuperar los archivos cuya ausencia se haya confirmado.",
     "global": "Todas las entidades",

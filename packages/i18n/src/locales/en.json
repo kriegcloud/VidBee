@@ -3303,6 +3303,13 @@
     "sizeUnknown": "Unknown"
   },
   "partyHealth": {
+    "previewing": "Checking for missing files…",
+    "queueing": "Queuing downloads…",
+    "previewComplete": "Preview complete",
+    "noRecovery": "No missing files in this selection are ready for recovery. Close the preview to review posts or scan files again.",
+    "nothingQueued": "Nothing was added to the queue.",
+    "queuedHint": "These downloads will continue automatically.",
+    "unavailableHint": "Review the affected posts or scan files again.",
     "title": "Check files",
     "description": "Compare saved posts with local files. You can recover files confirmed missing.",
     "global": "All parties",

@@ -25,7 +25,7 @@ export const ProfileDialogFooter = ({
   return (
     <div className="sticky -bottom-6 -mx-6 -mb-6 shrink-0 space-y-3 border-t bg-background px-6 pt-3 pb-6">
       <label className="grid gap-1 text-sm" htmlFor={inputId}>
-        {t('settings.downloadPath')}
+        {t('partyFolders.title')}
         <Input
           dir="ltr"
           id={inputId}
