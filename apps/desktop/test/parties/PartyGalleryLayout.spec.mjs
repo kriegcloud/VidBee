@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it } from '@effect/vitest'
 import { vi } from 'vitest'
 import {
+  followFocus,
   moveInGallery,
   packGallery,
   rememberGallery,
@@ -181,6 +182,66 @@ it.live('keeps a focused control below the gallery in place while pictures get t
     await wait(() => expect(list.children[11].style.gridRowEnd).toBe('span 100'))
     expect(topIn(footer)).toBe(place)
     expect(pane.scrollTop).toBe(2300)
+  })
+)
+
+it.live('follows the focused picture to its new row when the gallery gets another width', () =>
+  fromPromise(async () => {
+    let seen
+    const watched = []
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(notify) {
+          seen = (isIntersecting) => notify([{ isIntersecting }])
+        }
+        observe(element) {
+          watched.push(element.dataset.item)
+        }
+        disconnect() {}
+      }
+    )
+    const { list, tile } = gallery(tall)
+    let width = 1000
+    Object.defineProperty(list, 'clientWidth', { get: () => width })
+    const scroll = vi.fn()
+    tile('t7').scrollIntoView = scroll
+    const paint = () => new Promise((done) => requestAnimationFrame(() => done()))
+    const settle = async () => {
+      await paint()
+      await paint()
+      await paint()
+    }
+    const resize = (next) => {
+      width = next
+      resized([])
+    }
+    // The viewer can give the focus back before the gallery starts to watch it.
+    tile('t7').focus()
+    stop = followFocus(list)
+    expect(watched).toEqual(['t7'])
+
+    seen(true)
+    resize(1000)
+    await settle()
+    expect(scroll).not.toHaveBeenCalled()
+
+    // The first width puts it out of view. The second one arrives before the scroll.
+    resize(600)
+    seen(false)
+    await paint()
+    resize(400)
+    await settle()
+    expect(scroll.mock.calls).toEqual([[{ block: 'nearest' }]])
+
+    // Someone scrolled away from it.
+    seen(false)
+    resize(1000)
+    await settle()
+    expect(scroll).toHaveBeenCalledOnce()
+
+    tile('t2').focus()
+    expect(watched).toEqual(['t7', 't2'])
   })
 )
 
