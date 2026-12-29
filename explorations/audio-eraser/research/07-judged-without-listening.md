@@ -20,10 +20,11 @@ The first form played five versions of a clip at once. That was too many, and in
 | Voice with music | MRX | |
 | Voices with chanting and thumps | 30 dB | The original over 30 dB, set aside |
 | Voice with loud music | About the same | |
-| Voice with strings | | The original over 30 dB and over 12 dB, set aside |
+| Voice with strings | | The original over 30 dB, set aside, and over 12 dB |
 
 - **Only the first clip has a clear result,** and it is the one that is plainly a voice in noise.
-- **“Playing, but no sound” came from the model.** In five clips the cleaned sound was so quiet for so long that the page stopped asking about cleaning there. The three answers set aside come from two of these clips, and all three chose the original.
+- **“Playing, but no sound” came from the model.** In five clips the sound at 30 dB was so quiet for so long that the page stopped asking about cleaning there. Two answers against 30 dB are set aside for that reason.
+- **12 dB lost one too.** In the clip with strings it could be heard well and Benjamin still took the original. The safeguard goes back to this version.
 
 ## An automatic score
 
@@ -44,16 +45,17 @@ The first form played five versions of a clip at once. That was too many, and in
 | Voice with music | 1.83 | 1.78 | 1.73 | 1.85 | 96 → 7% |
 | Voice with strings | 1.10 | 1.11 | 1.15 | 1.10 | 100 → 7% |
 
-- 30 dB scores above the original in 11 of 12 clips and above 12 dB in 10. With the safeguard it is 11 and 9.
-- For the voice alone, a part of the score, 12 dB is ahead of 30 dB in 5 of 12. So 30 dB wins mostly by taking away more background.
+- The same version moved by up to 0.3 between two runs, so only larger differences count here.
+- 30 dB with the safeguard beats the original in 8 of 12 clips, loses in 1 and is about the same in 3.
+- **The score hardly separates it from 12 dB.** With the safeguard 30 dB is ahead in 2 of 12, without it in 5.
+- For the voice alone, a part of the score, 12 dB is higher than 30 dB in 5 of 12. So 30 dB gains mostly by taking away more background.
 
 **It is a hint and not a proof:**
 
-- In a [study with real home recordings](https://arxiv.org/abs/2402.01413) the systems with the best DNSMOS were the worst for listeners.
+- In a [study with real home recordings](https://arxiv.org/abs/2402.01413) the overall score agreed poorly with listeners. Systems trained to raise it sounded worst.
 - It counts music as noise and also praises an erased voice.
 - It rates DeepFilterNet3 about as high as DPDFNet2, and in the clip Benjamin judged clearly even slightly higher. They chose DPDFNet2.
-- It is wrong about the clip where Benjamin took the original.
-- The same version moved by up to 0.3 between two runs, so small differences mean nothing.
+- It is wrong about the clip with music and noise, where Benjamin took the original.
 
 ## The safeguard
 
@@ -62,14 +64,14 @@ Compare what the model gives with the original over the last 2 s. Below −15 dB
 - The longest nearly silent stretch falls from 12.0 to 1.9 s.
 - An erased voice comes back 12 dB quieter than it was, and not at full level.
 
-The first idea was to go back to the original. A review showed why that is wrong: the rule cannot tell an erased voice from a quiet pause, so all the noise returned in every pause. A made phone scene has a voice, a pause of 6 s and the voice again, in wind, engine and train noise:
+The first idea was to go back to the original. A review showed why that is wrong: the rule cannot tell an erased voice from a quiet pause, so all the noise returned in every pause. A made phone scene has a voice, a pause of 6 s and the voice again, in wind, engine and train noise. [SI-SDR](03-measurements.md) is higher when the voice is clearer. The noise is as loud as the voice to the ear, and its deep tones make the first number lower than 0:
 
 | While somebody speaks, SI-SDR in dB | Untouched | 12 dB | 30 dB | Back to the original | Back to 12 dB |
 | --- | --- | --- | --- | --- | --- |
 | Noise as loud as the voice | −4.2 to −0.9 | 6.3 to 8.9 | 11.5 to 13.5 | 3.5 to 5.6 | **10.2 to 12.3** |
 | Noise 10 dB louder | −14.1 to −10.7 | −3.8 to −1.1 | 5.3 to 5.7 | −14.0 to −7.2 | **−3.3 to 1.8** |
 
-In the pause the noise is 12 dB down with this safeguard, 30 dB without one, and not lowered at all when the original comes back. In very loud noise the safeguard still gives away much of the cleaning.
+In the pause the noise is 12 dB down with this safeguard, 30 dB without one, and not lowered at all when the original comes back. In very loud noise the safeguard also acts while somebody speaks and gives away much of the cleaning.
 
 The numbers of the rule were set by looking at these same clips. They are a start.
 
