@@ -1159,6 +1159,7 @@ class StagedRun {
     const total = placed.reduce((sum, { size }) => sum + size, 0)
     const existing = placed.filter(({ reused }) => reused).length
     const fresh = placed.length - existing
+    const browser = text(this.#context.input.options?.onlyFansMediaId)
     const usual = raw.outputDirectory && below(slots, raw.outputDirectory)
     const directory = usual && (await lookAt(usual)) ? usual : dirname(main.to)
     const { collectionSummary: summary, ...rest } = raw
@@ -1173,7 +1174,10 @@ class StagedRun {
         : { memberPaths: placed.map(({ to }) => to) }),
       ...(raw.fileCount === undefined ? {} : { fileCount: placed.length }),
       ...(raw.downloadedCount === undefined ? {} : { downloadedCount: fresh }),
-      ...(raw.skippedCount === undefined ? {} : { skippedCount: existing }),
+      // A saved browser file has no list. The queue knows it by this count, also at another place.
+      ...(raw.skippedCount === undefined
+        ? {}
+        : { skippedCount: browser ? raw.skippedCount : existing }),
       ...(raw.totalSize === undefined ? {} : { totalSize: total })
     }
     if (!summary) {
@@ -1319,6 +1323,7 @@ class StagedRun {
   async #settle(placed: readonly Added[]): Promise<Added[]> {
     const settled = [...placed]
     const originals = this.#originals
+    const browser = text(this.#context.input.options?.onlyFansMediaId)
     const roots = MutableHashSet.fromIterable(placed.map(({ root }) => root))
     for (const folder of originals ? roots : []) {
       const own = [...placed.entries()].filter(([, { root }]) => root === folder)
@@ -1332,7 +1337,7 @@ class StagedRun {
           reused,
           ...(file.origin ? { origin: file.origin } : {}),
           ...(file.source ? { source: file.source } : {}),
-          ...(file.known ? { member: file.known } : {})
+          ...(file.known ? { member: file.known } : browser ? { browser } : {})
         }))
       )
       for (const [position, [index, entry]] of own.entries()) {

@@ -1355,7 +1355,12 @@ const readVerifiedMember = S.decodeUnknownSync(
   S.fromJsonString(S.NullOr(S.Struct({ path: S.String, size: S.Finite })))
 )
 
-/** Look only in the routed party. A missing or unverifiable receipt falls back to the provider. */
+/**
+ * Look only in the routed party. A missing or unverifiable receipt falls back to the provider.
+ *
+ * A party update takes files only from its private folder. It gets a verified copy there, and only of the exact
+ * member. An older receipt that names just the page must not become the receipt of a member.
+ */
 export const verifiedPartyOriginal = async (
   userData: string,
   destination: string,
@@ -1375,18 +1380,19 @@ export const verifiedPartyOriginal = async (
   }
   const { program, worker } = originalWorker()
   const excluded = nestedParties(userData, folder)
+  const stage = isStaged(destination) ? await realpath(destination) : undefined
   const { stdout } = await runOriginalWorker(
     program,
     [
       '-I',
       '-B',
       worker,
-      '--lookup',
+      stage ? '--stage-member' : '--lookup',
       folder,
       source,
       member,
       database,
-      single ? 'single' : 'exact',
+      stage ?? (single ? 'single' : 'exact'),
       ...excluded
     ],
     { windowsHide: true, timeout: 30_000 }
@@ -1395,7 +1401,7 @@ export const verifiedPartyOriginal = async (
   if (
     !file ||
     file.size <= 0 ||
-    !isInside(await realpath(folder), file.path) ||
+    !isInside(stage ?? (await realpath(folder)), file.path) ||
     excluded.some((path) => isInside(path, file.path))
   ) {
     return undefined
@@ -1471,8 +1477,10 @@ interface StagedBytes extends Bytes {
 interface LinkedFile extends StagedBytes {
   readonly reused: boolean
   readonly source?: string
-  /** The ID of the file at its site, which spares a later transfer. */
+  /** The ID of a gallery file at its site, which spares a later transfer. */
   readonly member?: string
+  /** The media ID of a browser download, which has a receipt of its own. */
+  readonly browser?: string
 }
 const Settled = S.Struct({ ...Bytes.fields, embedding: S.optionalKey(S.String) })
 /** The originals of a party, as an update needs them for its private files. */

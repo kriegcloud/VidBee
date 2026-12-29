@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -2390,6 +2391,51 @@ it('returns the existing party file to the browser executor and ignores general 
     expect(readFileSync(target, 'utf8')).toBe('keep')
   } finally {
     vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('hands a party update a private copy of the exact saved member only', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'party-staged-member-'))
+  const folder = join(root, 'ORIGINAL')
+  const prior = join(folder, 'OnlyFans', 'sample', 'videos', '123_456.mp4')
+  const stage = join(folder, '.vidbee', 'party-update', 'task', '0')
+  const page = 'https://onlyfans.com/123/sample'
+  const lookup = (member = '456', single = false) =>
+    verifiedPartyOriginal(root, stage, page, member, single)
+  const files = () =>
+    readdirSync(stage, { recursive: true }).filter((name) => name.endsWith('.mp4'))
+  try {
+    mkdirSync(dirname(prior), { recursive: true })
+    mkdirSync(stage, { recursive: true })
+    writeFileSync(`${prior}.part`, 'same')
+    writeFileSync(join(root, 'party-destinations.json'), JSON.stringify({ 'party:p': folder }))
+    const cwd = process.cwd()
+    vi.spyOn(process, 'cwd').mockReturnValue(join(cwd, 'apps', 'desktop'))
+    await publishPartyOriginal(root, folder, prior, page, '456')
+    const stamp = await namedStamp(prior)
+    const copy = join(stage, 'OnlyFans', 'sample', 'videos', '123_456.mp4')
+    expect(await lookup()).toEqual({ path: copy, size: 4 })
+    expect(readFileSync(copy, 'utf8')).toBe('same')
+    // A link would change the version that the library compares.
+    expect(await namedStamp(prior)).toBe(stamp)
+    // An ordinary download still gets the original itself.
+    expect(await verifiedPartyOriginal(root, folder, page, '456', false)).toEqual({
+      path: prior,
+      size: 4
+    })
+    rmSync(copy)
+    expect(await lookup('457', true)).toBeUndefined()
+    // The file lies in the folder of another party now.
+    await Effect.runPromise(saveRoutes(root, (saved) => ({ ...saved, 'party:q': dirname(prior) })))
+    expect(await lookup()).toBeUndefined()
+    await Effect.runPromise(saveRoutes(root, () => ({ 'party:p': folder })))
+    writeFileSync(prior, 'diff')
+    expect(await lookup()).toBeUndefined()
+    expect(files()).toEqual([])
+    expect(readFileSync(prior, 'utf8')).toBe('diff')
+  } finally {
     vi.restoreAllMocks()
     rmSync(root, { recursive: true, force: true })
   }
