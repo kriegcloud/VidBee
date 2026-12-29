@@ -29,6 +29,12 @@ declare module "sherpa-onnx-node" {
     readonly createStream: () => OfflineStream;
     readonly isReady?: (stream: OfflineStream) => boolean;
   }
+  /** Gives the samples that are ready, which are none after the first piece. */
+  export interface StreamingDenoiser {
+    readonly reset: () => void;
+    readonly run: (wave: { enableExternalBuffer?: boolean; sampleRate: number; samples: Float32Array }) => unknown;
+    readonly sampleRate: number;
+  }
   export interface Punctuation {
     readonly addPunct: (text: string) => unknown;
   }
@@ -36,6 +42,7 @@ declare module "sherpa-onnx-node" {
     readonly OfflinePunctuation?: new (config: Record<string, unknown>) => Punctuation;
     readonly OfflineRecognizer: new (config: Record<string, unknown>) => Recognizer;
     readonly OfflineSpeakerDiarization: new (config: Record<string, unknown>) => Diarizer;
+    readonly OnlineSpeechDenoiser?: new (config: Record<string, unknown>) => StreamingDenoiser;
     readonly SpeakerEmbeddingExtractor?: new (config: Record<string, unknown>) => Embedding;
     readonly Vad: new (config: Record<string, unknown>, bufferSeconds?: number) => Vad;
   }

@@ -4070,6 +4070,21 @@
       "repeat": "Repetir",
       "continued": "Continúa desde {{time}}",
       "startOver": "Empezar de nuevo"
+    },
+    "clearVoice": {
+      "title": "Voz clara",
+      "isOn": "Voz clara está activada",
+      "hint": "Reduce el viento, el tráfico y otros ruidos detrás de una voz. La música también suena más baja.",
+      "strength": "Intensidad",
+      "decibels": "{{value}} dB",
+      "compare": "Mantén pulsado para oír el original",
+      "starting": "Preparando…",
+      "fetching": "Descarga única, 10 MB: {{percent}} %",
+      "problem": {
+        "download": "No se ha podido descargar Voz clara. Comprueba tu conexión y el espacio libre en el disco, y vuelve a activarla.",
+        "start": "No se ha podido iniciar Voz clara. Estás oyendo el sonido original.",
+        "stopped": "Voz clara se ha detenido. Estás oyendo el sonido original."
+      }
     }
   }
 }

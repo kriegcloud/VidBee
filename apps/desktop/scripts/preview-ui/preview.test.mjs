@@ -108,7 +108,7 @@ async function connect(scenario = 'library') {
   const read = async (tag, payload) => {
     const result = await request(tag, payload)
     assert.isTrue(Exit.isSuccess(result), tag)
-    if (tag.startsWith('Parties.')) {
+    if (/^(Parties|LocalVideos)\./.test(tag)) {
       return result.value
     }
     assert.deepStrictEqual(result.value.cuts, [])
@@ -175,6 +175,23 @@ it('opens only sample clips with consistent file details and no recognition work
   )
   assert.isTrue(Exit.isFailure(await request('Parties.Faces', { action: 'enable' })))
   assert.deepStrictEqual(notices, ['Parties.Faces'])
+})
+
+it('lists the sample videos for the window that plays them', async () => {
+  const { read, notices } = await connect('player')
+  const source = { _tag: 'Folder', path: '/Preview/Downloads', recursive: false }
+  const { videos } = await read('LocalVideos.List', source)
+  assert.lengthOf(videos, 4)
+  const [{ path }] = videos
+  // The player asks for the video that somebody opened first.
+  const asked = videos.toReversed().map(({ mtimeMs, path, size }) => ({ mtimeMs, path, size }))
+  const facts = await read('LocalVideos.Probe', { videos: asked })
+  assert.deepStrictEqual(
+    facts.map((video) => [video._tag, video.path]),
+    asked.map((video) => ['Known', video.path])
+  )
+  assert.match(await read('LocalVideos.Poster', { path }), /^data:image/)
+  assert.isEmpty(notices)
 })
 
 it('changes sample data only for the current document and rejects desktop operations', async () => {

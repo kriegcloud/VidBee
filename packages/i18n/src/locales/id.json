@@ -3977,6 +3977,21 @@
       "repeat": "Ulangi",
       "continued": "Dilanjutkan dari {{time}}",
       "startOver": "Mulai dari awal"
+    },
+    "clearVoice": {
+      "title": "Suara jernih",
+      "isOn": "Suara jernih aktif",
+      "hint": "Mengecilkan angin, lalu lintas, dan derau lain di belakang suara orang. Musik juga menjadi lebih pelan.",
+      "strength": "Kekuatan",
+      "decibels": "{{value}} dB",
+      "compare": "Tahan untuk mendengar suara asli",
+      "starting": "Menyiapkan…",
+      "fetching": "Diunduh sekali saja, 10 MB: {{percent}}%",
+      "problem": {
+        "download": "Suara jernih tidak dapat diunduh. Periksa koneksi dan ruang disk yang tersisa, lalu aktifkan lagi.",
+        "start": "Suara jernih tidak dapat dimulai. Anda mendengar suara asli.",
+        "stopped": "Suara jernih berhenti. Anda mendengar suara asli."
+      }
     }
   }
 }

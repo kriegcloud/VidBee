@@ -1479,8 +1479,17 @@ const shiftProfileCheckSite = shiftSite([
   [mappingDialogSite, 504, 1214, 3],
   [mappingDialogSite, 1215, 99_999, 4],
 ]);
+// 2026-12-29 (feat/clear-voice): the main process and the preload pass on the port of a video window that wants
+// Clear voice. The existing calls did not change.
+const preloadSite = "apps/desktop/src/preload/index.ts";
+const shiftClearVoiceSite = shiftSite([
+  [mainSite, 66, 474, 1],
+  [mainSite, 475, 99_999, 3],
+  [preloadSite, 8, 21, 1],
+  [preloadSite, 22, 99_999, 8],
+]);
 const shiftLatestSite = (site: CensusAnchor) =>
-  shiftProfileCheckSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site))));
+  shiftClearVoiceSite(shiftProfileCheckSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site)))));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1495,7 +1504,7 @@ const mappingQueueRow = (
   wire: anchor(mappingWireSite, wire, "rpc-make"),
   producer: [anchor(mappingServiceSite, producer, "ipc-method")],
   producerGap: null,
-  preload: [anchor("apps/desktop/src/preload/index.ts", 18, "invoke-proxy")],
+  preload: [anchor(preloadSite, 19, "invoke-proxy")],
   renderer: [
     anchor(mappingHookSite, hook, "invoke"),
     anchor(ipcProxySite, 56, "invoke-proxy"),
@@ -1592,7 +1601,7 @@ const imageEditorRow = {
   wire: anchor("apps/desktop/src/shared/Files.rpc.ts", 119, "rpc-make"),
   producer: [anchor("apps/desktop/src/main/ipc/services/file-system-service.ts", 418, "ipc-method")],
   producerGap: null,
-  preload: [anchor("apps/desktop/src/preload/index.ts", 18, "invoke-proxy")],
+  preload: [anchor(preloadSite, 19, "invoke-proxy")],
   renderer: [
     anchor(imageEditorSite, 201, "invoke"),
     anchor(ipcProxySite, 56, "invoke-proxy"),
@@ -1924,6 +1933,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
             expectedRow = {
               ...expectedRow,
               wire: shiftMappingQueueSite(expectedRow.wire),
+              preload: A.map(expectedRow.preload, shiftClearVoiceSite),
               producer: uniqueSorted(
                 A.map(expectedRow.producer, (site) =>
                   shiftLatestSite(

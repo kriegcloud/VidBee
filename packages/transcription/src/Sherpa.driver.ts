@@ -6,7 +6,14 @@ import * as P from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import { escapeJsonStringControlChars, isJsonControlCharError } from "./asr-json.js";
-import { NativeAsrResult, NativeTurn, NativeTurnsHandle, NativeVadConfig, NativeVadFront } from "./Sherpa.model.js";
+import {
+  NativeAsrResult,
+  NativeDenoised,
+  NativeTurn,
+  NativeTurnsHandle,
+  NativeVadConfig,
+  NativeVadFront,
+} from "./Sherpa.model.js";
 import { Sherpa, SherpaLoader } from "./Sherpa.service.js";
 import { BoundaryDecodeError, HostFailure, ModelUnavailable } from "./Transcription.errors.js";
 import { TranscriptionTime } from "./TranscriptionTime.service.js";
@@ -176,6 +183,30 @@ const makeOperations = (
         return yield* S.decodeUnknownEffect(S.Array(NativeTurn))(values).pipe(
           Effect.mapError(() => invalid("native-diarization"))
         );
+      }),
+    };
+  }),
+  denoiser: Effect.fn("Sherpa.denoiser")(function* (config) {
+    const addon = yield* load;
+    const Constructor = addon.OnlineSpeechDenoiser;
+    if (Constructor === undefined || !P.isTruthy(Constructor)) {
+      return yield* ModelUnavailable.make({
+        operation: "denoiser",
+        legacyMessage: "sherpa-onnx-node has no streaming speech denoiser.",
+      });
+    }
+    const denoiser = yield* attempt("denoiser", () => new Constructor(config));
+    return {
+      reset: attempt("denoiser.reset", () => denoiser.reset()),
+      run: Effect.fn("Sherpa.denoiser.run")(function* (samples) {
+        // Electron forbids memory that belongs to the native side.
+        const raw = yield* attempt("denoiser.run", () =>
+          denoiser.run({ enableExternalBuffer: false, sampleRate: denoiser.sampleRate, samples })
+        );
+        const cleaned = yield* S.decodeUnknownEffect(NativeDenoised)(raw).pipe(
+          Effect.mapError(() => invalid("native-denoiser"))
+        );
+        return cleaned.samples ?? new Float32Array();
       }),
     };
   }),

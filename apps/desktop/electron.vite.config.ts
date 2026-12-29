@@ -212,7 +212,11 @@ export default defineConfig(({ mode }) => {
               import.meta.dirname,
               '../../packages/browser-capture-legacy/src/sidecar.ts'
             ),
-            'speech-worker': resolve(import.meta.dirname, 'src/main/lib/local-speech-worker.ts')
+            'speech-worker': resolve(import.meta.dirname, 'src/main/lib/local-speech-worker.ts'),
+            'clear-voice-worker': resolve(
+              import.meta.dirname,
+              'src/main/lib/legacy/ClearVoiceWorker.entry.ts'
+            )
           },
           output: {
             format: 'cjs',
@@ -353,7 +357,7 @@ export default defineConfig(({ mode }) => {
                 'main process must not bundle electron or better-sqlite3; keep them on rollupOptions.external'
               )
             }
-            for (const name of ['transcription-worker', 'speech-worker']) {
+            for (const name of ['transcription-worker', 'speech-worker', 'clear-voice-worker']) {
               const worker = Object.values(bundle).find(
                 (item) =>
                   item.type === 'chunk' &&

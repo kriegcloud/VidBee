@@ -631,6 +631,13 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
             providers.observeFoundationServer ||
             providers.observeLifecycleSource
           ) {
+            // The configuration builds every worker of today. The base has no source for this one.
+            if (revision) {
+              builder.onLoad({ filter: /\/ClearVoiceWorker\.entry\.ts$/ }, () => ({
+                contents: 'export {}',
+                loader: 'ts'
+              }))
+            }
             builder.onLoad({ filter: /\/apps\/desktop\/src\/.*\.ts$/ }, (args) => {
               let source = revision
                 ? frozenBlob(revision, args.path.slice(process.cwd().length + 1))
@@ -6788,6 +6795,7 @@ for (const format of ['md', 'pdf', 'png', 'pages']) {
 
 test('activated real preload exposes document transport without acquiring a desktop owner', async () => {
   const run = async (revision) => {
+    vi.stubGlobal('window', new EventTarget())
     const calls = []
     const exposed = new Map()
     const ipc = new EventEmitter()
@@ -6842,6 +6850,7 @@ test('activated real preload exposes document transport without acquiring a desk
       expect(f.counts()).toEqual({ databaseReads: 0, routers: 0, legacyQueues: 0 })
       return calls
     } finally {
+      vi.unstubAllGlobals()
       await f.preload.preloadLogging.dispose()
       await f.close()
     }
@@ -7971,7 +7980,10 @@ test('activated full main entry owns two process coalescers across window replac
   }
   const current = await run()
   const base = await run('f28d553c')
-  expect(current.oneWindow).toEqual(base.oneWindow)
+  // The base has no Clear voice, which waits for the port of a video window.
+  const clearVoice = ['ipc-listener', 'vidbeep:clear-voice']
+  expect(current.oneWindow).toContainEqual(clearVoice)
+  expect(current.oneWindow.filter(([, name]) => name !== clearVoice[1])).toEqual(base.oneWindow)
   const sent = (result, channel) =>
     result.sent.filter(([, , name]) => name === channel).map(([, , , payload]) => payload)
   expect(sent(current, 'download:log')).toEqual([{ id: 'movie', chunk: 'firstsecond' }])
