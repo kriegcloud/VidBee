@@ -106,3 +106,65 @@
 html[data-live-preview] .FIE_topbar-save-button {
   display: none;
 }
+
+#preview-samples[data-connection]::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: light-dark(#087443, #56dc91);
+}
+
+#preview-samples[data-connection="offline"]::before {
+  background: light-dark(#b42318, #ff8a80);
+}
+
+#preview-menu section {
+  display: grid;
+  gap: 10px;
+  padding: 4px 8px 12px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+#preview-menu section button {
+  border-radius: 6px;
+  padding: 6px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+#preview-menu :is(button, summary, label) {
+  cursor: pointer;
+}
+
+#preview-menu details div {
+  margin-top: 8px;
+}
+
+/* Mask the renderer and its portals, including editable values and media. */
+html[data-private-preview]
+  body
+  > :not(#preview-menu, #preview-samples, #preview-notice),
+html[data-private-preview]
+  body
+  > :not(#preview-menu, #preview-samples, #preview-notice)
+  * {
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+  background-image: none !important;
+  user-select: none !important;
+  pointer-events: none !important;
+}
+
+html[data-private-preview]
+  body
+  :is(img, video, canvas, picture, iframe, svg, audio) {
+  visibility: hidden !important;
+}
+
+html[data-private-preview] #preview-samples {
+  outline: 2px solid var(--ring);
+}

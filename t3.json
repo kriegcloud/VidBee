@@ -9,6 +9,12 @@
       "async": false
     },
     {
+      "name": "Sync clean VidBeep preview with main",
+      "command": "export PATH=\"$HOME/.local/share/mise/shims:$PATH\" MISE_TRUSTED_CONFIG_PATHS=\"$PWD\"; bun run preview:sync",
+      "icon": "configure",
+      "runOnWorktreeCreate": false
+    },
+    {
       "name": "Preview VidBeep UI",
       "command": "export PATH=\"$HOME/.local/share/mise/shims:$PATH\" MISE_TRUSTED_CONFIG_PATHS=\"$PWD\"; bun run preview:ui --t3",
       "icon": "play",
