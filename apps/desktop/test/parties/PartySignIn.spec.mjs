@@ -323,3 +323,16 @@ it('reads only a named account in the page state of TikTok as signed in', () => 
   expect(ask(account, { missing: true })).toBe('wait')
   expect(ask(account, { text: '{' })).toBe('wait')
 })
+
+it('reserves a login window before Chrome answers and releases a failed launch', async () => {
+  const opening = socialSessionManager.open(url)
+  const first = native.children[0]
+  const conflict = socialSessionManager.open(url)
+  expect(native.children).toHaveLength(1)
+  first.emit('error', new Error('Test launch failure'))
+  await expect(conflict).rejects.toThrow('already open')
+  await expect(opening).rejects.toThrow('Test launch failure')
+  expect(socialSessionManager.browser(url)).toBeUndefined()
+  await socialSessionManager.open(url)
+  expect(socialSessionManager.browser(url)).toBe(native.children[1])
+})

@@ -260,6 +260,43 @@ export const updateLinks = Effect.fnUntraced(function* (app: PartyServices, job:
 });
 
 /**
+ * Check the exact owner again before a queued download starts or publishes.
+ * A cancelled coordinator stops admissions. Downloads already handed to the
+ * global queue can finish only if the same account is still linked.
+ *
+ * **Example** (Check an admitted download)
+ * ```ts
+ * import { updateAccountCurrent } from "./PartyUpdateStore.js"
+ * export const canPublish = (db: Parameters<typeof updateAccountCurrent>[0]) =>
+ *   updateAccountCurrent(db, {updateId: "u", partyId: "p", accountId: "a"})
+ * ```
+ * @category queries
+ * @since 0.0.0
+ */
+export const updateAccountCurrent = Effect.fnUntraced(function* (
+  db: Store,
+  scope: { readonly updateId: string; readonly partyId: string; readonly accountId: string },
+  admitting?: boolean
+) {
+  const current = yield* db.number(
+    `SELECT EXISTS(SELECT 1 FROM party_update u
+     JOIN library meta ON meta.generation=u.body->>'$.generation'
+     JOIN json_each(u.body,'$.links') link
+     JOIN claim c ON c.party_id=u.party_id AND c.account_id=link.value->>'$.accountId'
+     JOIN account a ON a.id=c.account_id AND a.version=link.value->>'$.accountVersion'
+     WHERE u.id=? AND u.party_id=? AND a.id=? AND a.standing='live' AND a.canonical IS NULL
+     AND a.site=link.value->>'$.site' AND a.url=link.value->>'$.url' AND a.handle=link.value->>'$.name'
+     AND (?=0 OR (u.body->>'$.result.phase' IN ('saving','finished')
+       AND (u.body->>'$.only' IS NULL OR u.body->>'$.only'=a.id)))) n`,
+    scope.updateId,
+    scope.partyId,
+    scope.accountId,
+    admitting === true ? 1 : 0
+  );
+  return current === 1;
+});
+
+/**
  * Freeze the post groups that this result opens. A continuation replaces only
  * the results of the account that was interrupted.
  *

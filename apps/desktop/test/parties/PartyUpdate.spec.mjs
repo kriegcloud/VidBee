@@ -15,6 +15,7 @@ import { Worker } from 'node:worker_threads'
 import { afterEach, beforeAll, beforeEach, expect, it } from '@effect/vitest'
 import { MemoryPersistAdapter, TaskQueueAPI, virtualError } from '@vidbee/task-queue-legacy'
 import * as Effect from 'effect/Effect'
+import * as S from 'effect/Schema'
 import { build } from 'esbuild'
 import { vi } from 'vitest'
 import { makePartyDownloads } from '../../src/main/lib/legacy/PartyDownloads.driver.js'
@@ -240,10 +241,36 @@ const settledScan = async () => {
   })
 }
 const start = async (partyUpdateId, policy = 'all') => {
-  const selection = { ...scope, policy, ...(partyUpdateId ? { partyUpdateId } : {}) }
+  const owner = await party((host) =>
+    host.read(({ db }) =>
+      db.one(S.Struct({ id: S.String }), "SELECT account_id id FROM claim WHERE party_id='p'")
+    )
+  )
+  const selection = {
+    ...scope,
+    policy,
+    ...(partyUpdateId ? { partyUpdateId, accountIds: [owner.id] } : {})
+  }
   const preview = await party((host) => host.previewDownloads(selection, 1))
   if (preview.eligible === 0) {
     return
+  }
+  if (partyUpdateId) {
+    await party((host) =>
+      host.read(({ db }) =>
+        db.exec(
+          `INSERT INTO party_update(id,party_id,request_id,started,body)
+       SELECT ?, 'p', ?, 1, json_object('generation',meta.generation,'batch',?,
+        'result',json_object('phase','saving'),
+        'links',json_array(json_object('accountId',a.id,'accountVersion',a.version,'site',a.site,'name',a.handle,'url',a.url)))
+       FROM account a CROSS JOIN library meta WHERE a.id=?`,
+          partyUpdateId,
+          partyUpdateId,
+          preview.token,
+          owner.id
+        )
+      )
+    )
   }
   return party((host) => host.startDownloads({ token: preview.token }, 1))
 }
@@ -376,4 +403,26 @@ it('neither restores a hidden photo nor counts a running or cancelled transfer',
   expect(items).toMatchObject([{ state: 'skipped' }])
   expect(existsSync(photo(2))).toBe(false)
   await eventually(() => expect(existsSync(join(dirname(photo(2)), '.vidbee'))).toBe(false))
+})
+
+it('leaves the original files alone when the account changes during a transfer', async () => {
+  await ordinary()
+  const companion = facts(photo(1))
+  await lose(2)
+  world.before = async () => {
+    await sql('UPDATE account SET version=version+1')
+  }
+  await start('moved')
+  const refused = await settled('moved')
+  expect(refused.files).toEqual([])
+  expect(refused.items).toMatchObject([{ state: 'failed' }])
+  expect(facts(photo(1))).toEqual(companion)
+  expect(existsSync(photo(2))).toBe(false)
+})
+
+it('never treats an empty update selection as permission to take every account', async () => {
+  await expect(
+    party((host) => host.previewDownloads({ ...scope, partyUpdateId: 'wildcard' }, 1))
+  ).rejects.toMatchObject({ code: 'invalid' })
+  expect(world.runs).toEqual([])
 })

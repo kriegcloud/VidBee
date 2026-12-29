@@ -3,6 +3,7 @@ import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import { healthSelection } from "./PartyHealth.js";
+import { updateAccountCurrent } from "./PartyUpdateStore.js";
 import type { DownloadScope } from "../../../shared/Parties.model.js";
 import type { Candidate } from "./PartyDownloadPort.js";
 import type { PartyServices } from "./PartyServices.js";
@@ -107,6 +108,14 @@ export const candidates = Effect.fnUntraced(function* (app: PartyServices, scope
  */
 export const currentCandidate = Effect.fnUntraced(function* (app: PartyServices, row: Candidate) {
   const doubt = yield* app.evidence.doubt;
+  if (row.partyUpdateId !== undefined) {
+    const permitted = yield* updateAccountCurrent(
+      app.db,
+      { updateId: row.partyUpdateId, partyId: row.partyId, accountId: row.accountId },
+      true
+    );
+    if (!permitted) return false;
+  }
   const rows = yield* queryRows(
     app,
     healthSelection({

@@ -83,11 +83,20 @@ class SocialSessionManager {
       ],
       { stdio }
     )
-    await new Promise<void>((resolve, reject) => {
-      child.once('spawn', resolve)
-      child.once('error', reject)
-    })
+    // Reserve the site before awaiting spawn. A second request in this
+    // turn must not displace the window that owns a sign-in attempt.
     this.loginBrowsers.set(platform, child)
+    try {
+      await new Promise<void>((resolve, reject) => {
+        child.once('spawn', resolve)
+        child.once('error', reject)
+      })
+    } catch (error) {
+      if (this.loginBrowsers.get(platform) === child) {
+        this.loginBrowsers.delete(platform)
+      }
+      throw error
+    }
     return child
   }
 

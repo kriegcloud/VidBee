@@ -6,6 +6,7 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { healthSelection } from "./PartyHealth.js";
 import { fail } from "./PartyStore.js";
+import { updateAccountCurrent } from "./PartyUpdateStore.js";
 import type { Outcome } from "./PartyDownloadPort.js";
 import type { PartyServices } from "./PartyServices.js";
 
@@ -125,7 +126,7 @@ const readPost = Effect.fnUntraced(function* ({ db, evidence: inventory }: Party
     ref.accountId,
     ref.mappedId
   );
-  if (post === undefined) return yield* fail("missing");
+  if (post === undefined || !(yield* updateAccountCurrent(db, ref))) return yield* fail("missing");
   const doubt = yield* inventory.doubt;
   const selection = healthSelection({ doubt, partyId: ref.partyId, accountId: ref.accountId, mappedId: ref.mappedId });
   const evidence = yield* db.rows(

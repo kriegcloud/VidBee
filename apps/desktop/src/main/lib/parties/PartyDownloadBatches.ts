@@ -142,6 +142,9 @@ const stage = Effect.fnUntraced(function* (
   admissions: Semaphore.Semaphore
 ) {
   const { db } = app;
+  if (scope.partyUpdateId !== undefined && (scope.partyIds.length !== 1 || scope.accountIds.length === 0)) {
+    return yield* fail("invalid");
+  }
   let excluded = 0;
   let unavailable = 0;
   let unknownFiles = 0;
@@ -254,7 +257,12 @@ const confirm = Effect.fnUntraced(function* (db: Store, id: string, client: numb
   const found = yield* db.first(
     TextId,
     `UPDATE download_batch SET phase='running',created=?,client=NULL,session=NULL,turn=${nextTurn}
-    WHERE id=? AND phase='preview' AND client=? AND session=? AND created>? RETURNING id`,
+    WHERE id=? AND phase='preview' AND client=? AND session=? AND created>?
+      AND (scope->>'$.partyUpdateId' IS NULL OR EXISTS(
+        SELECT 1 FROM party_update u WHERE u.id=download_batch.scope->>'$.partyUpdateId'
+          AND u.party_id=download_batch.scope->>'$.partyIds[0]'
+          AND u.body->>'$.batch'=download_batch.id AND u.body->>'$.result.phase'='saving'))
+    RETURNING id`,
     now,
     id,
     client,
