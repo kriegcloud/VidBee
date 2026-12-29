@@ -16,8 +16,19 @@ export const beforePlans = Effect.fnUntraced(function* (db) {
   }
 })
 
+/** Before version 26. */
+export const beforePostCounts = Effect.fnUntraced(function* (db) {
+  yield* db.exec('DROP VIEW IF EXISTS post_page')
+  yield* db.exec('DROP VIEW IF EXISTS post_account')
+  yield* db.exec('DROP TRIGGER IF EXISTS listing_change')
+  yield* db.exec('DROP TRIGGER IF EXISTS listing_remove')
+  yield* db.exec('DROP TRIGGER IF EXISTS listing_member_remove')
+  yield* db.exec('DROP TABLE IF EXISTS repeated_listing')
+})
+
 /** Before version 25. */
 export const beforeAccountUpdates = Effect.fnUntraced(function* (db) {
+  yield* beforePostCounts(db)
   yield* db.exec('DROP TABLE IF EXISTS claim_updates')
   yield* db.exec('DROP TABLE IF EXISTS correction_stopped')
 })

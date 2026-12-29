@@ -556,6 +556,10 @@ async function updateJourney(u, plan, { locale, fill }) {
       : restored ? fill(copy.restored, { count: restored }) : copy.noNew
     await u.expectText(notice, message)
     await until('three saved gallery tiles', async () => await u.count(null, '.party-tile') === 3)
+    // Every listing reported the same post for its account. Preserve all sixteen
+    // source records and show two posts, even after the retry adds a new receipt.
+    assert.equal(parties("SELECT count(*) n FROM mapped_post WHERE post IN ('78001','78002')")[0].n, 16)
+    await u.first('.party-tabs button:nth-child(2) .party-tab-count[data-count="2"]')
     await u.screenshot(added ? 'new-files' : restored ? 'restored-file' : 'up-to-date')
   }
 

@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 25;
+export const schemaVersion = 26;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -253,6 +253,34 @@ const countedPages = [
   "DELETE FROM dirty_map",
 ];
 
+// Two listings (e.g. posts and media) can describe the very same post. Collapse
+// only identical evidence for display. The underlying locators, receipts and
+// health checks keep their own IDs. A split, a different member or a different
+// history must give back both rows, even if their counts happen to match.
+const refreshRepeats = [
+  // A changed listing can stop being the representative of its siblings.
+  // Expand only the display work, after coverage has been refreshed.
+  `INSERT OR IGNORE INTO dirty_map
+    SELECT other.id FROM dirty_map d CROSS JOIN mapped_post m ON m.id=d.id
+    CROSS JOIN mapped_post other ON other.post=m.post AND other.observed_id=m.observed_id
+    WHERE m.post<>'' AND other.id<>m.id`,
+  "DELETE FROM repeated_listing WHERE mapped_id IN (SELECT id FROM dirty_map)",
+  `WITH matching AS (
+    SELECT m.id,min(m.id) OVER (PARTITION BY m.observed_id,m.post,m.url,m.expected,m.media,m.author,m.published,
+      (SELECT json_group_array(json_array(member,listed) ORDER BY member) FROM mapped_member WHERE mapped_id=m.id),
+      (SELECT json_group_array(json_array(account_id,occurrence_id,member,task_id,state)
+          ORDER BY account_id,occurrence_id,member,task_id,state)
+        FROM observation WHERE observed_id=m.observed_id AND listing=m.listing AND post=m.post)
+    ) shown FROM dirty_map d CROSS JOIN mapped_post m ON m.id=d.id
+    WHERE m.post<>''
+      -- Each ambiguous source has its own review and can be attached or dismissed independently.
+      AND NOT EXISTS(SELECT 1 FROM observation s WHERE s.observed_id=m.observed_id
+        AND s.listing=m.listing AND s.post=m.post AND s.state<>'supported')
+      AND EXISTS(SELECT 1 FROM mapped_post other
+      WHERE other.post=m.post AND other.observed_id=m.observed_id AND other.id<>m.id)
+  ) INSERT INTO repeated_listing(mapped_id,shown_id) SELECT id,shown FROM matching WHERE id<>shown`,
+];
+
 // A file whose member key the listing has since dropped no longer stands for a
 // current member. A file with no key, or with a key no listing has named, may
 // be any member. Files with the same key or the same content count once, as in
@@ -300,6 +328,7 @@ export const rebuildMapped = [
     FROM files GROUP BY party_id,scope_id,id
   )
   ${pageCoverage}`,
+  ...refreshRepeats,
   "DELETE FROM dirty_map",
 ];
 
@@ -1270,6 +1299,32 @@ export const twentyFifthSchema: ReadonlyArray<string> = [
   "PRAGMA user_version=25",
 ];
 
+// Only repeated listings occupy space. Exact-ID reads and file operations still
+// use mapped_page. The two views apply the same rule before counts and paging.
+const twentySixthSchema = [
+  `CREATE TABLE repeated_listing(
+    mapped_id TEXT PRIMARY KEY REFERENCES mapped_post ON DELETE CASCADE,
+    shown_id TEXT NOT NULL REFERENCES mapped_post ON DELETE CASCADE
+  ) STRICT, WITHOUT ROWID`,
+  "CREATE INDEX repeated_shown ON repeated_listing(shown_id)",
+  `CREATE VIEW post_page AS SELECT * FROM mapped_page WHERE mapped_id NOT IN (SELECT mapped_id FROM repeated_listing)`,
+  `CREATE VIEW post_account AS SELECT * FROM mapped_account WHERE mapped_id NOT IN (SELECT mapped_id FROM repeated_listing)`,
+  `CREATE TRIGGER listing_change AFTER UPDATE OF observed_id,post,url,media,author,published ON mapped_post
+    WHEN NEW.observed_id<>OLD.observed_id OR NEW.post<>OLD.post OR NEW.url<>OLD.url OR NEW.media IS NOT OLD.media
+      OR NEW.author IS NOT OLD.author OR NEW.published IS NOT OLD.published BEGIN
+    INSERT INTO dirty_map VALUES(NEW.id) ON CONFLICT DO NOTHING;
+    INSERT INTO dirty_map SELECT id FROM mapped_post WHERE post=OLD.post AND observed_id=OLD.observed_id
+      ON CONFLICT DO NOTHING; END`,
+  `CREATE TRIGGER listing_remove BEFORE DELETE ON mapped_post BEGIN
+    INSERT INTO dirty_map SELECT id FROM mapped_post WHERE post=OLD.post AND observed_id=OLD.observed_id AND id<>OLD.id
+      ON CONFLICT DO NOTHING; END`,
+  `CREATE TRIGGER listing_member_remove AFTER DELETE ON mapped_member BEGIN
+    INSERT INTO dirty_map VALUES(OLD.mapped_id) ON CONFLICT DO NOTHING; END`,
+  `INSERT OR IGNORE INTO dirty_map SELECT min(id) FROM mapped_post
+    WHERE post<>'' GROUP BY post,observed_id HAVING count(*)>1`,
+  "PRAGMA user_version=26",
+];
+
 /**
  * List the statements needed to upgrade an existing library or seed a fresh one.
  * Face preview builds used versions 15–17 for a different sequence of tables.
@@ -1316,4 +1371,5 @@ export const migrationStatements = ({
   ...(current < 23 ? twentyThirdSchema : []),
   ...(current < 24 ? twentyFourthSchema : []),
   ...(current < 25 ? twentyFifthSchema : []),
+  ...(current < 26 ? twentySixthSchema : []),
 ];

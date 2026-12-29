@@ -45,7 +45,7 @@ const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.
   (SELECT json_object('id',m.id,'saved',p.saved,'expected',m.expected)
     FROM occurrence o CROSS JOIN observation s ON s.occurrence_id=o.id
     CROSS JOIN mapped_post m ON m.observed_id=s.observed_id AND m.listing=s.listing AND m.post=s.post
-    CROSS JOIN mapped_page p ON p.party_id=g.party_id AND p.account_id=s.account_id AND p.mapped_id=m.id
+    CROSS JOIN post_page p ON p.party_id=g.party_id AND p.account_id=s.account_id AND p.mapped_id=m.id
     WHERE o.item_id=i.id AND o.current=1 AND o.available=1 AND s.state IN ('supported','attached')
       AND p.coverage='partial' AND m.expected>p.saved AND p.saved>0
     ORDER BY m.id LIMIT 1) partialPost,
@@ -161,7 +161,8 @@ const keptCopy = "EXISTS(SELECT 1 FROM occurrence v WHERE v.item_id=o.item_id AN
 // cannot read and a post that a copy elsewhere completes, so those two give their reason instead. A former account is
 // no longer collected, so its posts have no repair.
 const mappedPosts = (
-  doubt: Doubt
+  doubt: Doubt,
+  table: "post_page" | "mapped_page" = "mapped_page"
 ) => `SELECT m.id,a.standing,a.site,a.handle account,m.listing,m.post,m.url,a.url profileUrl,m.author,m.expected,
   p.saved,${effectiveCoverage(doubt)} coverage,
   CASE WHEN a.standing='historical' OR p.coverage NOT IN ('partial','unavailable') THEN NULL
@@ -172,7 +173,7 @@ const mappedPosts = (
     WHEN p.saved+(SELECT count(*) FROM (${mappedFiles} AND o.available=0 GROUP BY o.item_id))
       >=coalesce(m.expected,1) THEN 'copied'
     WHEN p.coverage='partial' THEN 'partial' ELSE 'new' END repair
-  FROM mapped_page p CROSS JOIN mapped_post m ON m.id=p.mapped_id CROSS JOIN account a ON a.id=m.observed_id`;
+  FROM ${table} p CROSS JOIN mapped_post m ON m.id=p.mapped_id CROSS JOIN account a ON a.id=m.observed_id`;
 const ItemVersion = S.Struct({
   version: S.Int,
   kind: M.Tile.fields.kind,
@@ -322,13 +323,21 @@ export const makeLibrary = ({
         const conditions = ["p.party_id=? AND p.account_id=?"];
         if (input.missing === true) conditions.push("p.coverage<>'saved'");
         if (input.status !== undefined) conditions.push(statusFilter(doubt, input.status));
+        // Explicit records (including a saved plan) keep their exact identifiers.
+        // An update can have a receipt on any one of several identical listings.
+        const table = input.ids === undefined ? "post_page" : "mapped_page";
         if (input.update !== undefined) {
-          // Limit results to their owner and the current library. No long list
-          // of identifiers has to be copied, retained or supplied by a window.
-          conditions.push(`EXISTS(SELECT 1 FROM party_update_post r JOIN party_update u ON u.id=r.update_id
-            WHERE r.update_id=? AND r.result=? AND u.party_id=p.party_id AND r.mapped_id=p.mapped_id
-            AND (p.account_id='' OR p.account_id=r.account_id))`);
-          args.push(input.update.updateId, input.update.result);
+          const shown = input.ids === undefined ? "coalesce(l.shown_id,r.mapped_id)" : "r.mapped_id";
+          conditions.push(`p.mapped_id IN (SELECT ${shown} FROM party_update_post r JOIN party_update u ON u.id=r.update_id
+            LEFT JOIN repeated_listing l ON l.mapped_id=r.mapped_id
+            WHERE r.update_id=? AND r.result=? AND u.party_id=? AND (?='' OR r.account_id=?))`);
+          args.push(
+            input.update.updateId,
+            input.update.result,
+            input.partyId,
+            input.accountId ?? "",
+            input.accountId ?? ""
+          );
         }
         if (input.ids !== undefined) {
           conditions.push("p.mapped_id IN (SELECT value FROM json_each(?))");
@@ -336,7 +345,7 @@ export const makeLibrary = ({
           args.push(ids);
         }
         const where = A.join(conditions, " AND ");
-        const from = `mapped_page p${input.status === undefined ? "" : " CROSS JOIN mapped_post m ON m.id=p.mapped_id"}`;
+        const from = `${table} p${input.status === undefined ? "" : " CROSS JOIN mapped_post m ON m.id=p.mapped_id"}`;
         const total = yield* db.number(`SELECT count(*) n FROM ${from} WHERE ${where}`, ...args);
         return yield* session.page(
           client,
@@ -348,7 +357,7 @@ export const makeLibrary = ({
             db
               .rows(
                 PostRow,
-                `${mappedPosts(doubt)} WHERE ${where} AND p.mapped_id>? ORDER BY p.mapped_id LIMIT ?`,
+                `${mappedPosts(doubt, table)} WHERE ${where} AND p.mapped_id>? ORDER BY p.mapped_id LIMIT ?`,
                 ...args,
                 after?.id ?? "",
                 limit
@@ -410,7 +419,7 @@ export const makeLibrary = ({
           `SELECT p.account_id id,
             (SELECT count(*) FROM account_item g WHERE g.account_id=p.account_id AND g.party_id=p.party_id
               AND g.excluded=0 AND ${showTile}) files,
-            (SELECT count(*) FROM mapped_page q WHERE q.party_id=p.party_id AND q.account_id=p.account_id) posts
+            (SELECT count(*) FROM post_page q WHERE q.party_id=p.party_id AND q.account_id=p.account_id) posts
           FROM mapped_page p WHERE p.party_id=? AND p.mapped_id=? AND p.account_id<>'' AND (? IS NULL OR p.account_id=?)
           LIMIT 2`,
           input.partyId,

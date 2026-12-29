@@ -79,6 +79,82 @@ const fixture = Effect.fnUntraced(function* () {
   return { app, db, detail, file, finish, ids, open, post }
 })
 
+it.effect(
+  'counts the same post once across listings while keeping the original records addressable',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { app, db } = f
+      const query = { partyId: 'p', accountId: 'x' }
+      yield* f.post('a', 2)
+      yield* f.post('z', 1)
+      yield* db.exec(`INSERT INTO mapped_post(id,observed_id,listing,post,url,expected) VALUES
+      ('b','x','tweets','a','',2),('c','x','highlights','a','',2),
+      ('same-number','t','media','a','',2),('elsewhere','o','media','a','',2)`)
+      yield* db.advance()
+      yield* f.finish()
+      expect(yield* f.ids({})).toEqual(['a', 'same-number', 'z'])
+      expect(yield* f.ids({ accountId: 'x', status: 'missing' })).toEqual(['a', 'z'])
+      const first = yield* app.library.mapped(1, { ...query, limit: 1 })
+      expect(first).toMatchObject({ total: 2, rows: [{ id: 'a' }] })
+      const next = yield* app.library.mapped(1, { ...query, limit: 1, cursor: first.next })
+      expect(next).toMatchObject({ total: 2, rows: [{ id: 'z' }], next: null })
+      expect(yield* f.ids({ ids: ['a', 'b', 'c', 'elsewhere'] })).toEqual(['a', 'b', 'c'])
+      expect(yield* f.detail('b')).toMatchObject({
+        post: { id: 'b', listing: 'tweets' },
+        account: { id: 'x', posts: 2 }
+      })
+      const profiles = yield* app.directory.profiles(1, { partyId: 'p' })
+      expect(profiles.rows.find((row) => row.accountId === 'x').posts).toBe(2)
+      expect((yield* app.directory.get('p')).mapped).toBe(3)
+      expect((yield* app.directory.preview(1, { ...query, action: 'unlink' })).posts).toBe(2)
+      // A difference in evidence must remain visible even with the very same filename count.
+      yield* f.file('one', 'a')
+      yield* f.file('other', 'b')
+      yield* db.advance()
+      expect(yield* f.ids({ accountId: 'x', status: 'partial' })).toEqual(['a', 'b'])
+      expect((yield* app.directory.get('p')).partialPosts).toBe(2)
+      yield* db.exec(`INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      SELECT 'hidden',occurrence_id,observed_id,account_id,'highlights',post,member,task_id,reason,state
+      FROM observation WHERE id='one'`)
+      yield* db.advance()
+      expect(yield* f.ids({ accountId: 'x' })).toEqual(['a', 'b', 'z'])
+      yield* db.exec("UPDATE observation SET state='uncertain' WHERE id='one'")
+      yield* db.advance()
+      expect(yield* f.ids({ accountId: 'x' })).toEqual(['a', 'b', 'c', 'z'])
+      yield* db.validate()
+    })
+)
+
+it.effect('separates distinct media, member lists and changed details of overlapping posts', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const { db } = f
+    yield* db.exec(`INSERT INTO mapped_post(id,observed_id,listing,post,url,expected,media) VALUES
+      ('a','x','photos','1','post',1,'image'),('b','x','posts','1','post',1,'image'),
+      ('c','x','videos','1','post',1,'video'),('d','x','timeline','1','post',1,'image')`)
+    yield* db.advance()
+    expect(yield* f.ids({})).toEqual(['a', 'c'])
+    yield* db.exec("INSERT INTO mapped_member VALUES('b','one',1),('d','two',1)")
+    yield* db.advance()
+    expect(yield* f.ids({})).toEqual(['a', 'b', 'c', 'd'])
+    yield* db.exec('DELETE FROM mapped_member')
+    yield* db.exec("UPDATE mapped_post SET url='other' WHERE id='a'")
+    yield* db.advance()
+    expect(yield* f.ids({})).toEqual(['a', 'b', 'c'])
+    yield* db.exec("UPDATE mapped_post SET observed_id='o' WHERE id='b'")
+    yield* db.advance()
+    expect(yield* f.ids({})).toEqual(['a', 'c', 'd'])
+    yield* db.exec("UPDATE mapped_post SET url='post' WHERE id='a'")
+    yield* db.advance()
+    expect(yield* f.ids({})).toEqual(['a', 'c'])
+    yield* db.exec("DELETE FROM mapped_post WHERE id='a'")
+    yield* db.advance()
+    expect(yield* f.ids({})).toEqual(['c', 'd'])
+    yield* db.validate()
+  })
+)
+
 it.effect('keeps a checked zero apart from an unfinished check of another account', () =>
   Effect.gen(function* () {
     const f = yield* fixture()

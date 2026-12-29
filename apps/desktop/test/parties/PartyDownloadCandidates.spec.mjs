@@ -11,7 +11,7 @@ import {
   loadPartySourceIndex,
   partySourceInventory
 } from '../../src/main/lib/parties/PartySources.driver.js'
-import { beforeDiscovery } from './before-discovery.mjs'
+import { beforeDiscovery, beforePostCounts } from './before-discovery.mjs'
 
 const currentCandidate = (app, row) =>
   Effect.map(checkCandidate(app, row), ({ state }) => state === 'current')
@@ -57,6 +57,7 @@ it.effect(
     yield* db.exec('ALTER TABLE account DROP COLUMN standing')
     yield* db.exec('DROP TABLE download_item')
     yield* db.exec('DROP TABLE download_batch')
+    yield* beforePostCounts(db)
     yield* db.exec('ALTER TABLE mapped_post DROP COLUMN media')
     yield* db.exec('DROP TABLE account_picture')
     yield* db.exec('DROP TABLE party_portrait_removed')
@@ -86,7 +87,7 @@ it.effect(
     yield* beforeDiscovery(db)
     yield* db.exec('PRAGMA user_version=9')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(25)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(26)
     expect(
       yield* db.number("SELECT count(*) n FROM mapped_post WHERE id='m' AND media IS NULL")
     ).toBe(1)
@@ -133,7 +134,7 @@ it.effect(
     yield* db.exec('PRAGMA user_version=10')
     expect(yield* db.number(graph)).toBe(0)
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(25)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(26)
     expect(yield* db.number(graph)).toBe(1)
     yield* db.validate()
   })
@@ -174,7 +175,7 @@ it.effect(
     yield* db.exec('PRAGMA user_version=13')
     expect(yield* db.number(graph)).toBe(0)
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(25)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(26)
     expect(yield* db.number(graph)).toBe(1)
     expect(yield* db.number("SELECT count(*) n FROM party_link WHERE task_id='task'")).toBe(1)
     yield* db.validate()

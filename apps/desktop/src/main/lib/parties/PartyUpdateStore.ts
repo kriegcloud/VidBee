@@ -347,10 +347,11 @@ export const recordCoverage = Effect.fnUntraced(function* (
       }
       return yield* db.one(
         Counts,
-        `SELECT count(DISTINCT mapped_id) FILTER(WHERE result='partial') partial,
-      count(DISTINCT mapped_id) FILTER(WHERE result='missing') missing,
-      count(DISTINCT mapped_id) FILTER(WHERE result='unverified') unverified
-      FROM party_update_post WHERE update_id=?`,
+        `SELECT count(DISTINCT id) FILTER(WHERE result='partial') partial,
+      count(DISTINCT id) FILTER(WHERE result='missing') missing,
+      count(DISTINCT id) FILTER(WHERE result='unverified') unverified
+      FROM (SELECT coalesce(l.shown_id,r.mapped_id) id,r.result FROM party_update_post r
+        LEFT JOIN repeated_listing l ON l.mapped_id=r.mapped_id WHERE r.update_id=?)`,
         updateId
       );
     })

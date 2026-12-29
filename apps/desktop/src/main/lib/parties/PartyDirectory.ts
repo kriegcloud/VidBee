@@ -60,8 +60,8 @@ const matches = `CASE WHEN ?='' THEN '[]' ELSE (
     ORDER BY (lower(a.handle)=?) DESC,a.site,a.handle LIMIT 4
   )) END matchedAccounts`;
 const partyQuery = `SELECT ${summaryColumns},
-  (SELECT count(*) FROM mapped_page WHERE party_id=p.id AND account_id='') mapped,
-  (SELECT count(*) FROM mapped_page WHERE party_id=p.id AND account_id='' AND coverage='partial') partialPosts,
+  (SELECT count(*) FROM post_page WHERE party_id=p.id AND account_id='') mapped,
+  (SELECT count(*) FROM post_page WHERE party_id=p.id AND account_id='' AND coverage='partial') partialPosts,
   (SELECT count(*) FROM observation s JOIN claim c ON c.account_id=s.account_id
     JOIN occurrence o ON o.id=s.occurrence_id JOIN content i ON i.id=o.item_id
     WHERE c.party_id=p.id AND s.state='uncertain' AND o.available=1 AND ${visible}) uncertain,
@@ -328,7 +328,7 @@ export const makeDirectory = ({
   const profileFor = Effect.fnUntraced(function* (row: Account): Effect.fn.Return<M.Profile, M.PartyFailure> {
     const id = row.canonical ?? row.id;
     const owner = row.owner === null ? null : yield* requireParty(row.owner);
-    const posts = yield* db.number(`SELECT count(*) n FROM mapped_account WHERE account_id=?`, id);
+    const posts = yield* db.number(`SELECT count(*) n FROM post_account WHERE account_id=?`, id);
     const files =
       owner === null
         ? yield* db.number(`${affectedItems([id])} SELECT count(*) n FROM affected`, id)
@@ -689,7 +689,7 @@ export const makeDirectory = ({
         affected.push(row.accountId);
     // Two profiles can name one merged account, and accounts that were split can share a post.
     const posts = yield* db.number(
-      `SELECT count(DISTINCT mapped_id) n FROM mapped_account WHERE account_id IN (${placeholders(affected)})`,
+      `SELECT count(DISTINCT mapped_id) n FROM post_account WHERE account_id IN (${placeholders(affected)})`,
       ...affected
     );
     const selection = input.observationIds ?? [];

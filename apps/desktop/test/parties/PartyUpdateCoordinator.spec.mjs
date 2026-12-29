@@ -16,7 +16,7 @@ import {
 } from '../../src/main/lib/parties/PartyUpdateStore.js'
 
 import { makePartyUpdates } from '../../src/main/lib/parties/PartyUpdates.js'
-import { beforePartyUpdate, beforePlans } from './before-discovery.mjs'
+import { beforePartyUpdate, beforePlans, beforePostCounts } from './before-discovery.mjs'
 
 const fixture = Effect.fnUntraced(function* () {
   const root = mkdtempSync(join(tmpdir(), 'vidbeep-update-'))
@@ -78,7 +78,7 @@ for (const version of [23, 24]) {
       yield* db.exec(`PRAGMA user_version=${version}`)
       storage.close()
       const migrated = yield* storage.open
-      expect(yield* migrated.number('SELECT user_version n FROM pragma_user_version')).toBe(25)
+      expect(yield* migrated.number('SELECT user_version n FROM pragma_user_version')).toBe(26)
       expect(
         yield* migrated.number(
           "SELECT count(*) n FROM download_item WHERE task='prior' AND path='media' AND state='completed'"
@@ -114,6 +114,42 @@ for (const version of [23, 24]) {
     })
   )
 }
+
+it.effect('upgrades the v25 post counts without rewriting a prior update or its listing IDs', () =>
+  Effect.gen(function* () {
+    const { app, db, storage, link } = yield* fixture()
+    yield* link('a', 'x', 'moth_studio')
+    const { job } = yield* planUpdate(app, 'moth', 'start')
+    const { updateId } = job.result
+    yield* db.exec(`INSERT INTO mapped_post(id,observed_id,listing,post,url,expected) VALUES
+      ('first','a','posts','1','url',3),('repeat','a','media','1','url',3)`)
+    yield* db.advance()
+    yield* db.exec("INSERT INTO party_update_post VALUES(?,'a','repeat','restored')", updateId)
+    yield* beforePostCounts(db)
+    yield* db.exec('PRAGMA user_version=25')
+    storage.close()
+    const opened = yield* storage.open
+    const fresh = makePartyServices({ db: opened, storage, files: {}, liveTask: () => false })
+    const scope = { partyId: 'moth', update: { updateId, result: 'restored' } }
+    expect((yield* fresh.directory.get('moth')).mapped).toBe(1)
+    expect(yield* fresh.library.mapped(1, scope)).toMatchObject({
+      total: 1,
+      rows: [{ id: 'first' }]
+    })
+    expect(yield* fresh.library.mapped(1, { ...scope, ids: ['repeat'] })).toMatchObject({
+      total: 1,
+      rows: [{ id: 'repeat' }]
+    })
+    expect(yield* fresh.library.mapped(1, { ...scope, accountId: 'absent' })).toMatchObject({
+      total: 0
+    })
+    expect(yield* opened.number('SELECT count(*) n FROM mapped_post')).toBe(2)
+    expect(
+      yield* opened.number("SELECT count(*) n FROM party_update_post WHERE mapped_id='repeat'")
+    ).toBe(1)
+    yield* opened.validate()
+  })
+)
 
 it.effect(
   'scopes a snapshot beyond one hundred claims, coalesces starts and skips changed identities',
@@ -183,7 +219,7 @@ it.effect('never expands an empty set to the full library and snapshots exact po
     yield* db.write(
       Effect.gen(function* () {
         yield* db.exec(`INSERT INTO mapped_post(id,observed_id,listing,post,url,expected) VALUES
-        ('x-post','a','posts','1','url',3),('tt-post','b','posts','2','url2',1)`)
+        ('x-post','a','posts','1','url',3),('x-repeat','a','media','1','url',3),('tt-post','b','posts','2','url2',1)`)
         yield* db.exec('UPDATE library SET partial=0,last_refresh=500')
         yield* db.advance()
       })
@@ -194,6 +230,15 @@ it.effect('never expands an empty set to the full library and snapshots exact po
       partial: 0,
       unverified: 0
     })
+    expect(
+      yield* app.library.mapped(1, {
+        partyId: 'moth',
+        update: { updateId: job.result.updateId, result: 'missing' }
+      })
+    ).toMatchObject({ total: 2, rows: [{ id: 'tt-post' }, { id: 'x-post' }] })
+    expect(
+      yield* db.number("SELECT count(*) n FROM party_update_post WHERE result='missing'")
+    ).toBe(3)
     yield* db.exec('UPDATE library SET partial=1')
     const tiktok = job.links.filter((row) => row.site === 'tiktok')
     expect(yield* recordCoverage(app, job, tiktok)).toEqual({

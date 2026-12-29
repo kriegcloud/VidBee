@@ -39,3 +39,11 @@ Save `link` with each planned step. Check it again before new work and before co
 | Retire and restore | Not included while retired. An earlier stop survives |
 | Join | The current username keeps its own choice. Undo restores the stop of the old one |
 | Split | Both accounts start with the choice of the original |
+
+## Repeated listings in version 26
+
+A site can return the same post under several headings. In the offline update test, eight listings on each of two accounts describe two posts with three files. The gallery should report three files, and Posts should show two rows. This was an implementation finding from the synthetic fixture.
+
+The `post_page` and `post_account` views omit a repeated listing only when the observed account, native post ID, address, author, publication time, media kind, expected count, members and file history agree. Empty post IDs and sources that need or have received a human decision stay separate. If the evidence changes, the next library revision recalculates the affected rows before displaying the count.
+
+The `repeated_listing` table records which row to show. The account preview, scoped lists, post detail counts and update summary use that choice. A request for specific listing IDs still returns the original records. File checks, receipts and corrections keep their per-listing identity. The migration leaves the original source and download tables intact.
