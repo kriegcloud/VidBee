@@ -182,7 +182,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "58979bacbe9c9dadcb5ce8ddaeef7f426939dfa66651803db46a107f7aac434d"
+      "digest": "7c17edcb4fbb15dc8ac098cde2bc544450988d6e925b1e1b070a4879b61675a9"
     },
     {
       "file": "apps/desktop/src/shared/ClearVoice.model.ts",
@@ -191,7 +191,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "58979bacbe9c9dadcb5ce8ddaeef7f426939dfa66651803db46a107f7aac434d"
+      "digest": "7c17edcb4fbb15dc8ac098cde2bc544450988d6e925b1e1b070a4879b61675a9"
     },
     {
       "file": "apps/desktop/src/shared/ClearVoice.model.ts",
@@ -200,7 +200,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "58979bacbe9c9dadcb5ce8ddaeef7f426939dfa66651803db46a107f7aac434d"
+      "digest": "7c17edcb4fbb15dc8ac098cde2bc544450988d6e925b1e1b070a4879b61675a9"
     },
     {
       "file": "apps/desktop/src/shared/ClearVoice.model.ts",
@@ -209,7 +209,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "58979bacbe9c9dadcb5ce8ddaeef7f426939dfa66651803db46a107f7aac434d"
+      "digest": "7c17edcb4fbb15dc8ac098cde2bc544450988d6e925b1e1b070a4879b61675a9"
     },
     {
       "file": "apps/desktop/src/shared/ClearVoice.model.ts",
@@ -218,7 +218,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "58979bacbe9c9dadcb5ce8ddaeef7f426939dfa66651803db46a107f7aac434d"
+      "digest": "7c17edcb4fbb15dc8ac098cde2bc544450988d6e925b1e1b070a4879b61675a9"
     },
     {
       "file": "apps/desktop/src/shared/DesktopEvents.model.ts",
