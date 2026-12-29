@@ -4,10 +4,10 @@ title: Validate saved download plans
 description: Trace a saved post from a linked profile through planning, transfer and local file recovery.
 status: graduated
 stage: graduated
-next: Await a separate launch of the saved download plan validation goal.
+next: Follow the active saved download plan validation goal.
 ---
 
-No open questions remain. The [goal](../../goals/saved-download-plan-validation/SPEC.md) is ready for a separate launch.
+No open questions remain. The [goal](../../goals/saved-download-plan-validation/SPEC.md) is in progress.
 
 ## Trail
 
@@ -21,3 +21,4 @@ No open questions remain. The [goal](../../goals/saved-download-plan-validation/
 - 2026-12-29 Benjamin chose to [continue unaffected work and review only changed items](decisions/2026-12-29-plan-changes.md), keeping existing storage safety pauses.
 - 2026-12-29 Drafted the [three-slice brief](BRIEF.md) for confirmation. No implementation has started.
 - 2026-12-29 Benjamin [confirmed the brief](decisions/2026-12-29-confirmation.md). Created the [plan](../../goals/saved-download-plan-validation/PLAN.md) and stopped before implementation.
+- 2026-12-29 Benjamin requested “Execute the `saved-download-plan-validation` goal & see it through to completion.”

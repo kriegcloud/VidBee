@@ -9,7 +9,7 @@ carriedFrom: goals/parties-download-orchestration
 
 ## Objective
 
-Follow a saved post from a linked account through Download posts to local verification and explicit recovery. Benjamin [confirmed the brief and requested goal creation only](../../explorations/saved-download-plan-validation/decisions/2026-12-29-confirmation.md). The [plan](PLAN.md) awaits a separate launch.
+Follow a saved post from a linked account through Download posts to local verification and explicit recovery. Benjamin [confirmed the brief and requested goal creation only](../../explorations/saved-download-plan-validation/decisions/2026-12-29-confirmation.md). Benjamin launched the [plan](PLAN.md) on 2026-12-29.
 
 See the [request](../../explorations/saved-download-plan-validation/CAPTURE.md), [audit](../../explorations/saved-download-plan-validation/research/01-transfer-and-file-evidence.md) and [brief with source map](../../explorations/saved-download-plan-validation/BRIEF.md#map).
 
