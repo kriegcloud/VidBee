@@ -14,6 +14,13 @@ const COMPLETE = 12;
 const BLOCK = 200;
 const BLOCKS = 50;
 const NOTHING = 1e-9;
+/**
+ * What stays within 3 dB, double the power, for ten blocks is the room, even if a cut or a fade-in came before it. Real
+ * breaths, sips and pouring change more than that, and a long loud note is not raised anyway. The room rises by no more
+ * than 3 dB a block, so the lift fades out.
+ */
+const STEADY = 10;
+const DOUBLE = 2;
 /** The loudest sample that comes out, 1 dB below the most that a file can hold. */
 const CEILING = 10 ** (-1 / 20);
 const UNKNOWN = Number.POSITIVE_INFINITY;
@@ -76,7 +83,7 @@ export const makeCloseUpMix = (): CloseUpMix => {
   const allowed = new Float64Array(AHEAD).fill(1);
   const blocks = new Float64Array(BLOCKS).fill(UNKNOWN);
   let room = UNKNOWN;
-  /** The milliseconds with sound since the last jump, and the power of those in the block that is not full yet. */
+  /** The milliseconds with sound in the block that is not full yet, and their power. */
   let heard = 0;
   let inBlock = 0;
   let volume = 1;
@@ -94,9 +101,14 @@ export const makeCloseUpMix = (): CloseUpMix => {
     if (now < NOTHING) return;
     inBlock += now / BLOCK;
     heard += 1;
-    if (heard % BLOCK !== 0) return;
-    blocks[(heard / BLOCK) % BLOCKS] = inBlock;
-    room = Math.min(...blocks);
+    if (heard < BLOCK) return;
+    blocks.copyWithin(0, 1);
+    blocks[BLOCKS - 1] = inBlock;
+    const newest = blocks.subarray(BLOCKS - STEADY);
+    const loudest = Math.max(...newest);
+    if (decibels(loudest) < NEAR && loudest < Math.min(...newest) * DOUBLE) blocks.fill(UNKNOWN, 0, BLOCKS - STEADY);
+    room = Math.min(...blocks, room * DOUBLE);
+    heard = 0;
     inBlock = 0;
   };
   /** Work out the gain for the piece that comes out next. */

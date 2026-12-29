@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { Array } from "effect";
 import { makeCloseUpMix } from "../src/renderer/src/lib/CloseUpMix.model.js";
 import { noise, QUANTUM, seconds, tone } from "./ClearVoiceFixture.model.js";
 import type { CloseUpMix } from "../src/renderer/src/lib/CloseUpMix.model.js";
@@ -158,5 +159,40 @@ describe("the mixer of Close-up", () => {
     // Without a jump the louder room is raised for a while, as a sound in the first one would be.
     assert.isAbove(raised(play(sound).left, sound, 2.5, 3.9), 8);
     assert.closeTo(raised(play(sound, sound, jumpAt(seconds(2) + 60 * QUANTUM)).left, sound, 2.5, 3.9), 0, 0.5);
+  });
+
+  it("fades a steady room down again after a fade-in and after a cut to a louder one", () => {
+    const room = hiss(seconds(8), -50);
+    const fadeIn = room.map((sample, index) => sample * Math.min(1, index / seconds(1)));
+    const cut = hiss(seconds(8), -65);
+    cut.set(room.slice(seconds(1)), seconds(1));
+    for (const sound of [fadeIn, cut]) {
+      const { left } = play(sound);
+      const pieces = Array.makeBy(25, (piece) => raised(left, sound, 2 + piece / 5, 2.2 + piece / 5));
+      assert.isAbove(pieces[0] ?? 0, 10);
+      assert.isAtLeast(
+        Array.countBy(pieces, (gain) => gain > 2 && gain < 12),
+        2
+      );
+      assert.closeTo(raised(left, sound, 4.4, 7.9), 0, 0.5);
+    }
+  });
+
+  it("goes on raising a long sound that is not steady", () => {
+    const sound = hiss(seconds(9), -68);
+    const pouring = hiss(seconds(7), -46);
+    pouring.forEach((sample, index) => {
+      const place = seconds(1) + index;
+      sound[place] = (sound[place] ?? 0) + sample * amplitude(4 * Math.sin((2 * Math.PI * index) / seconds(1.5)));
+    });
+    const { left } = play(sound);
+    for (const second of [1, 3, 5, 6.9]) assert.isAbove(raised(left, sound, second, second + 1), 9);
+  });
+
+  it("raises a breath right after a long steady note", () => {
+    const sound = hiss(seconds(6), -65);
+    sound.set(tone(seconds(3)), seconds(1));
+    add(sound, 4.05, hiss(seconds(0.6), -46));
+    assert.isAbove(raised(play(sound).left, sound, 4.1, 4.6), 8);
   });
 });
