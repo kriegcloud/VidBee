@@ -20,6 +20,7 @@ import {
 } from '@vidbee/downloader-core-legacy/instagram-profile'
 import { downloadSocialMedia } from '@vidbee/downloader-core-legacy/social-media-service'
 import type { SocialProfileManager } from '@vidbee/downloader-core-legacy/social-profile-manager'
+import { profileHandle } from '@vidbee/subscriptions-core/profile-source'
 import type {
   ProfileCategoryError,
   ProfileCheckResult,
@@ -64,7 +65,9 @@ const CATEGORY_TITLES: Record<string, string> = {
   tagged: 'Tagged post',
   media: 'Media',
   'posts-with-media': 'Post',
-  spotlight: 'Spotlight'
+  spotlight: 'Spotlight',
+  submitted: 'Post',
+  videos: 'Video'
 }
 
 export interface DesktopProfileSubscriptionDeps {
@@ -77,7 +80,7 @@ export interface DesktopProfileSubscriptionDeps {
 }
 
 const itemTitle = (owner: string, category: string, title?: string): string =>
-  title?.trim() || `@${owner} · ${CATEGORY_TITLES[category] ?? category}`
+  title?.trim() || `${profileHandle(owner)} · ${CATEGORY_TITLES[category] ?? category}`
 
 const checkInstagram = async (
   deps: DesktopProfileSubscriptionDeps,
@@ -120,7 +123,7 @@ const checkInstagram = async (
   return result
 }
 
-/** X, TikTok, Threads and Snapchat map through the shared social profile manager. */
+/** Every platform but Instagram maps through the shared social profile manager. */
 const checkSocial = async (
   deps: DesktopProfileSubscriptionDeps,
   subscription: SubscriptionRule,
@@ -130,7 +133,7 @@ const checkSocial = async (
   const manager = deps.socialProfiles()
   const owner = subscription.profileOwner ?? subscription.title
   // The mappers expose no display name; the handle replaces the URL placeholder title.
-  const result: ProfileCheckResult = { title: `@${owner}`, items: [], categoryErrors: {} }
+  const result: ProfileCheckResult = { title: profileHandle(owner), items: [], categoryErrors: {} }
   for (const category of subscription.categories) {
     if (signal.aborted) {
       break
@@ -182,9 +185,9 @@ export const createDesktopProfileFetcher = (
 })
 
 /**
- * Queue one new profile item. Instagram and X/TikTok keep their own queue
+ * Queue one new profile item. Instagram and X/TikTok/Reddit keep their own queue
  * groups (one task at a time per site, which is what keeps them under the
- * rate limits); Threads and Snapchat posts queue under the subscription.
+ * rate limits); Threads, Snapchat and PimpBunny posts queue under the subscription.
  */
 export const enqueueProfileSubscriptionItem = async (
   deps: DesktopProfileSubscriptionDeps,
@@ -246,7 +249,7 @@ export const enqueueProfileSubscriptionItem = async (
       : { listing: mapperCategory(platform, category), post: itemId.slice(category.length + 1) })
   })
 
-  if (platform === 'x' || platform === 'tiktok') {
+  if (platform === 'x' || platform === 'tiktok' || platform === 'reddit') {
     const result = await downloadSocialMedia(
       queue,
       { url: item.url, customDownloadPath: destination, settings, ...source },
@@ -255,7 +258,7 @@ export const enqueueProfileSubscriptionItem = async (
     return result.ids[0] ?? null
   }
 
-  // One post at a time per subscription keeps Threads and Snapchat polite.
+  // One post at a time per subscription keeps the site polite.
   await queue.setMaxPerGroup(subscription.id, 1)
   const id = randomUUID()
   const result = await queue.add({

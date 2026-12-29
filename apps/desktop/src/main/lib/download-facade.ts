@@ -364,9 +364,13 @@ class DownloadFacade extends EventEmitter {
       listing: category,
       post
     })
-    // Only X and TikTok posts are `social-media` tasks; every other platform's
+    // X, Reddit and TikTok posts are `social-media` tasks; every other platform's
     // post URL routes itself through the host executor.
-    if (profile.platform !== 'x' && profile.platform !== 'tiktok') {
+    if (
+      profile.platform !== 'reddit' &&
+      profile.platform !== 'x' &&
+      profile.platform !== 'tiktok'
+    ) {
       const savedOptions = (post: string) => ({ [savedProfileSource]: sourceFor(post) })
       this.subscribeOnce()
       await startDesktopTaskQueue()

@@ -142,6 +142,7 @@ export interface YtDlpExecutorOptions {
    * Optional host hook that can replace cookies/proxy settings immediately
    * before yt-dlp starts, including retries.
    */
+  prepareVideoInfo?: (url: string, signal: AbortSignal) => Promise<{path: string; directory: string}>
   prepareSettings?: (input: TaskInput) => Promise<DownloadRuntimeSettings | undefined>
   /** Offer confirmed direct-video publication metadata to the host. */
   offerMembers?: (report: GalleryMemberOffer) => void
@@ -161,10 +162,10 @@ export class YtDlpExecutor implements Executor {
   private readonly opts: Required<
     Omit<
       YtDlpExecutorOptions,
-      'extraArgs' | 'buildArgs' | 'spawnFn' | 'defaultRuntimeSettings' | 'prepareSettings' | 'offerMembers' | 'preparePublication'
+      'extraArgs' | 'buildArgs' | 'spawnFn' | 'defaultRuntimeSettings' | 'prepareSettings' | 'prepareVideoInfo' | 'offerMembers' | 'preparePublication'
     >
   > &
-    Pick<YtDlpExecutorOptions, 'extraArgs' | 'buildArgs' | 'spawnFn' | 'prepareSettings' | 'offerMembers' | 'preparePublication'> & {
+    Pick<YtDlpExecutorOptions, 'extraArgs' | 'buildArgs' | 'spawnFn' | 'prepareSettings' | 'prepareVideoInfo' | 'offerMembers' | 'preparePublication'> & {
       defaultRuntimeSettings: DownloadRuntimeSettings
     }
   private readonly runtime: ManagedRuntime.ManagedRuntime<TaskExecutor, never>
@@ -178,6 +179,7 @@ export class YtDlpExecutor implements Executor {
       extraArgs: options.extraArgs,
       buildArgs: options.buildArgs,
       prepareSettings: options.prepareSettings,
+      prepareVideoInfo: options.prepareVideoInfo,
       offerMembers: options.offerMembers,
       preparePublication: options.preparePublication,
       killGraceMs: options.killGraceMs ?? DEFAULT_KILL_GRACE_MS,
@@ -188,6 +190,10 @@ export class YtDlpExecutor implements Executor {
     const preparePublication = this.opts.preparePublication
     const host = Layer.succeed(YtDlpExecutorHost, {
       now: this.opts.clock, parseDate: Date.parse, killGraceMs: this.opts.killGraceMs, platform: process.platform,
+      prepareVideoInfo: options.prepareVideoInfo ? (url, signal) => Effect.tryPromise({
+        try: () => options.prepareVideoInfo!(url, signal),
+        catch: cause => new HostFailure({operation: 'prepareVideoInfo', cause, legacyMessage: cause instanceof Error && cause.message.startsWith('PimpBunny') ? cause.message : 'PimpBunny video preparation failed. Check the dedicated browser.'})
+      }) : undefined,
       prepareSettings: this.opts.prepareSettings ? input => { const pending = this.opts.prepareSettings!(input); return Effect.tryPromise({ try: () => pending, catch: cause => new HostFailure({ operation: 'prepareSettings', cause, legacyMessage: cause instanceof Error ? cause.message : String(cause) }) }) } : undefined,
       offerMembers: this.opts.buildArgs === undefined ? this.opts.offerMembers : undefined,
       preparePublication: preparePublication === undefined ? undefined : (member, url, started, signal) =>

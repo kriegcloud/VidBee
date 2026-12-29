@@ -12,6 +12,8 @@ const brands: Record<string, string> = {
   vsco: 'VSCO',
   pinterest: 'Pinterest',
   facebook: 'Facebook',
+  reddit: 'Reddit',
+  pimpbunny: 'PimpBunny',
   redgifs: 'RedGIFs',
   youtube: 'YouTube',
   vk: 'VK',

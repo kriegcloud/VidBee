@@ -12,6 +12,8 @@ const Counter = S.Finite.check(S.isInt(), S.isGreaterThanOrEqualTo(0));
 export const MappedProfilePlatform = LiteralKit([
   "x",
   "tiktok",
+  "reddit",
+  "pimpbunny",
   "redgifs",
   "facebook",
   "vsco",
@@ -33,12 +35,35 @@ export const SocialMappedItem = S.Struct({
   videos: Counter.pipe(S.mutableKey),
   downloaded: S.Boolean.pipe(S.optional, S.mutableKey),
   publishedAt: Counter.pipe(S.optional, S.mutableKey),
+  /** Preview image on the site's own image host. */
+  thumbnail: Url.pipe(S.optional, S.mutableKey),
+  /** Video length in seconds. */
+  duration: S.Finite.check(S.isGreaterThanOrEqualTo(0)).pipe(S.optional, S.mutableKey),
+  /** Who published the media first, when the post is a crosspost or links to another site. */
+  originalAuthor: S.String.pipe(S.optional, S.mutableKey),
+  /** Page of the crossposted original or of the linked media. */
+  externalUrl: Url.pipe(S.optional, S.mutableKey),
 });
 export type SocialMappedItem = typeof SocialMappedItem.Type;
+/**
+ * How the last traversal ended. `site-limit` means the site offers no older posts through this
+ * listing, `incremental` that it stopped at saved posts, and `interrupted` that it did not finish.
+ */
+export const SocialCoverageEnd = LiteralKit(["exhausted", "site-limit", "incremental", "interrupted"]);
+export const SocialCoverage = S.Struct({
+  /** Posts read from the listing, with or without media. */
+  scanned: Counter.pipe(S.mutableKey),
+  /** Media that the site or a linked host no longer offers. */
+  unavailable: Counter.pipe(S.mutableKey),
+  end: SocialCoverageEnd.pipe(S.mutableKey),
+});
+export type SocialCoverage = typeof SocialCoverage.Type;
 export const SocialProfileCategory = S.Struct({
   state: SocialProfileState.pipe(S.mutableKey),
+  resumeUrl: Url.pipe(S.optional, S.mutableKey),
   items: S.Array(SocialMappedItem).pipe(S.mutable, S.mutableKey),
   error: S.String.pipe(S.optional, S.mutableKey),
+  coverage: SocialCoverage.pipe(S.optional, S.mutableKey),
 });
 export type SocialProfileCategory = typeof SocialProfileCategory.Type;
 export const SocialMappedProfile = S.Struct({
@@ -50,6 +75,7 @@ export const SocialMappedProfile = S.Struct({
 });
 export type SocialMappedProfile = typeof SocialMappedProfile.Type;
 export {
+  SocialCoverage as SocialCoverageSchema,
   SocialMappedItem as SocialMappedItemSchema,
   SocialMappedProfile as SocialMappedProfileSchema,
   SocialProfileCategory as SocialProfileCategorySchema,

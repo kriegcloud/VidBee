@@ -559,13 +559,14 @@ it("matches the original profile helper's projections, per-category settings, re
     trace.push(["now"]);
     return 10000;
   };
+  // "clips" has no label on either side, so its raw name must reach the title.
   const mapper = (url, category, snapshot, options) => {
     trace.push(["map", url, category, snapshot.serial, options.incremental]);
     return {
       categories: {
         [category]: {
-          state: category === "videos" ? "error" : "complete",
-          error: category === "videos" ? "429 Too Many Requests" : undefined,
+          state: category === "clips" ? "error" : "complete",
+          error: category === "clips" ? "429 Too Many Requests" : undefined,
           items: [{ id: category, url: `https://fixture.invalid/${category}`, title: "" }],
         },
       },
@@ -654,7 +655,7 @@ it("matches the original profile helper's projections, per-category settings, re
       () => native.profile.fetch(row, token)
     );
   }
-  for (const categories of [["posts", "videos"], []]) {
+  for (const categories of [["posts", "clips"], []]) {
     const row = { ...profile, platform: "x", categories };
     await compare(
       () => old.createDesktopProfileFetcher(legacy).fetch(row, signal.signal),

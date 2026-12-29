@@ -78,6 +78,23 @@ describe('Desktop social MCP boundaries', () => {
     vi.useRealTimers()
   })
 
+  it('reports optional Reddit views and coverage without exposing inventories', async () => {
+    const url = 'https://www.reddit.com/user/example'
+    const coverage = { scanned: 923, unavailable: 4, end: 'site-limit' }
+    engine.getSocialProfile.mockReturnValueOnce({
+      ...profile,
+      platform: 'reddit',
+      profileUrl: url,
+      categories: { saved: { state: 'complete', items, coverage } }
+    })
+    const result = await invoke('get_social_profile', { url })
+    expect(result).toMatchObject({
+      categories: { saved: { requiresAuth: true, total: items.length, coverage } },
+      views: expect.arrayContaining([expect.objectContaining({ key: 'submitted-top-week' })])
+    })
+    expect(result).not.toHaveProperty('categories.saved.items')
+  })
+
   it('pages active category jobs in host order and cancels only the selected ID', async () => {
     const jobs = Array.from({ length: 26 }, (_, index) => ({
       id: `job-${index}`,
@@ -174,6 +191,9 @@ describe('Desktop social MCP boundaries', () => {
       'https://www.tiktok.com/@test',
       'https://www.facebook.com/test',
       'https://www.redgifs.com/users/test',
+      'https://www.reddit.com/r/test/',
+      'https://www.reddit.com/user/test/submitted/',
+      'https://pimpbunny.com/onlyfans-creators/test/',
       'https://www.threads.net/@test',
       'https://www.pinterest.com/test',
       'https://www.snapchat.com/add/test',

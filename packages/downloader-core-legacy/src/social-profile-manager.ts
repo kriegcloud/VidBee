@@ -11,6 +11,7 @@ import { mapSnapchatProfile } from './snapchat-profile-map'
 import {
   mapSocialMediaProfile,
   type ProfileMapOptions,
+  type SocialCoverage,
   type SocialMappedItem,
   type SocialMappedProfile,
   SocialMappedProfileSchema,
@@ -36,6 +37,7 @@ import { SocialInventoryCodec } from '../../downloader-core/src/SocialInventoryC
 import { SocialTraversal } from '../../downloader-core/src/SocialTraversal.service.js'
 import { SocialProfileManager as NativeManager, socialProfileManagerLayer } from '../../downloader-core/src/social-profile-manager.js'
 export interface SocialProfileManagerOptions {
+  mapPimpBunny?: (url: string, owner: string, signal: AbortSignal, onItem: (item: SocialMappedItem) => void, options: ProfileMapOptions) => Promise<{ complete: boolean; error?: string }>
   /** Receives the signed picture URL when a map reads the profile's own picture. */
   profilePicture?: (picture: { profileUrl: string; pictureUrl: string }) => void
   storageDir: string
@@ -46,7 +48,7 @@ export interface SocialProfileManagerOptions {
 
 function runtimeFor(options: SocialProfileManagerOptions) {
   /** Each platform's traversal; all of them stream post references only. */
-  const startMapping = (
+  const startMapping = async (
     platform: MappedProfilePlatform,
     url: string,
     category: string,
@@ -56,7 +58,17 @@ function runtimeFor(options: SocialProfileManagerOptions) {
     signal: AbortSignal,
     onItem: (item: SocialMappedItem) => void,
     mapOptions: ProfileMapOptions
-  ): Promise<{ complete: boolean; error?: string; authRequired?: boolean }> => {
+  ): Promise<{ complete: boolean; error?: string; authRequired?: boolean; coverage?: SocialCoverage | undefined }> => {
+    if (platform === 'pimpbunny') {
+      if (!options.mapPimpBunny) throw new Error('PimpBunny mapping requires the desktop browser.')
+      const release = await runtime.admission?.acquire(url, signal)
+      try {
+        if (signal.aborted) return { complete: false }
+        return await options.mapPimpBunny(url, owner, signal, onItem, mapOptions)
+      } finally {
+        release?.()
+      }
+    }
     if (platform === 'facebook') {
       return mapFacebookProfile(
         url,
@@ -136,7 +148,7 @@ function runtimeFor(options: SocialProfileManagerOptions) {
     Layer.succeed(Scheduler.PreventSchedulerYield, true),
     Layer.succeed(DownloadTiming, { turn: () => Effect.promise(() => Promise.resolve()), sleep: milliseconds => Effect.promise(() => new Promise(resolve => setTimeout(resolve, milliseconds))) }),
     Layer.succeed(SocialInventoryCodec, { decode: text => Effect.try({ try: () => SocialMappedProfileSchema.parse(JSON.parse(text)), catch: cause => HostFailure.make({ operation: 'social.read', legacyMessage: cause instanceof Error ? cause.message : String(cause), cause }) }) }),
-    Layer.succeed(SocialTraversal, { map: (request, onItem) => Effect.tryPromise({ try: () => { const profilePicture = (pictureUrl: string) => options.profilePicture?.({ profileUrl: request.profileUrl, pictureUrl }); return startMapping(request.platform, request.url, request.category, request.owner, { admission: options.runtime.admission, profilePicture, resolveGalleryDlPath: options.runtime.resolveBinaryPath, resolveYtDlpPath: options.resolveYtDlpPath, resolveGalleryDlArgs: options.runtime.resolveExtraArgs }, request.settings, request.signal, item => runLegacySync(runtime, onItem(item), argumentError), { knownIds: request.knownIds, profilePicture }) }, catch: cause => HostFailure.make({ operation: 'social.map', legacyMessage: cause instanceof Error ? cause.message : String(cause), cause }) }) })
+    Layer.succeed(SocialTraversal, { map: (request, onItem) => Effect.tryPromise({ try: () => { const profilePicture = (pictureUrl: string) => options.profilePicture?.({ profileUrl: request.profileUrl, pictureUrl }); return startMapping(request.platform, request.url, request.category, request.owner, { admission: options.runtime.admission, profilePicture, resolveGalleryDlPath: options.runtime.resolveBinaryPath, resolveYtDlpPath: options.resolveYtDlpPath, resolveGalleryDlArgs: options.runtime.resolveExtraArgs }, request.settings, request.signal, item => runLegacySync(runtime, onItem(item), argumentError), { knownIds: request.knownIds, profilePicture, resumeUrl: request.resumeUrl, checkpoint: request.checkpoint }) }, catch: cause => HostFailure.make({ operation: 'social.map', legacyMessage: cause instanceof Error ? cause.message : String(cause), cause }) }) })
   )
   const runtime = ManagedRuntime.make(socialProfileManagerLayer({ storageDir: options.storageDir }).pipe(Layer.provide(dependencies)))
   runtime.runSync(Effect.void)

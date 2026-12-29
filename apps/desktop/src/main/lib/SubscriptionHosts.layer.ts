@@ -5,6 +5,7 @@ import { normalizeInstagramProfileUrl } from "@vidbee/downloader-core/instagram-
 import { isMappedProfilePostUrl } from "@vidbee/downloader-core/mapped-profile-source";
 import { InstagramProfileCategory } from "@vidbee/downloader-core/Profile.model";
 import { ProfileFeed } from "@vidbee/subscriptions-core/ProfileFeed.service";
+import { profileHandle } from "@vidbee/subscriptions-core/profile-source";
 import { SubscriptionPlatform } from "@vidbee/subscriptions-core/Subscription.model";
 import { SubscriptionQueue } from "@vidbee/subscriptions-core/SubscriptionQueue.service";
 import { HostFailure } from "@vidbee/subscriptions-core/Subscriptions.errors";
@@ -48,8 +49,21 @@ const CATEGORY_TITLES: { readonly [key: string]: string } = {
   media: "Media",
   "posts-with-media": "Post",
   spotlight: "Spotlight",
+  submitted: "Post",
+  videos: "Video",
 };
-const MAPPED_PLATFORMS = ["x", "tiktok", "redgifs", "facebook", "vsco", "threads", "pinterest", "snapchat"] as const;
+const MAPPED_PLATFORMS = [
+  "x",
+  "tiktok",
+  "reddit",
+  "pimpbunny",
+  "redgifs",
+  "facebook",
+  "vsco",
+  "threads",
+  "pinterest",
+  "snapchat",
+] as const;
 
 const hostFailure = (original: unknown) =>
   HostFailure.make({
@@ -60,7 +74,7 @@ const hostFailure = (original: unknown) =>
 const itemTitle = (owner: string, category: string, title: string | undefined): string => {
   if (title !== undefined && Str.trim(title).length > 0) return Str.trim(title);
   const label = CATEGORY_TITLES[category];
-  return `@${owner} · ${label === undefined ? category : label}`;
+  return `${profileHandle(owner)} · ${label === undefined ? category : label}`;
 };
 
 const isMappedPlatform = (platform: string): platform is MappedProfilePlatform =>
@@ -131,7 +145,7 @@ const checkSocial = Effect.fnUntraced(function* (
       });
       yield* Effect.addFinalizer(() => Effect.asVoid(unsubscribe));
       const owner = subscription.profileOwner ?? subscription.title;
-      const result: ProfileCheckResult = { title: `@${owner}`, items: [], categoryErrors: {} };
+      const result: ProfileCheckResult = { title: profileHandle(owner), items: [], categoryErrors: {} };
       for (const category of subscription.categories) {
         const snapshot = yield* token.cancellation.snapshot;
         if (snapshot.aborted === true) break;
@@ -233,7 +247,11 @@ const enqueueProfile = Effect.fn("SubscriptionAdmission.enqueueProfile")(functio
           post: Str.slice(category.length + 1)(itemId),
         }),
   });
-  if (context.subscription.platform === "x" || context.subscription.platform === "tiktok") {
+  if (
+    context.subscription.platform === "x" ||
+    context.subscription.platform === "tiktok" ||
+    context.subscription.platform === "reddit"
+  ) {
     const result = yield* ports.downloadSocial({
       url: context.item.url,
       destination,

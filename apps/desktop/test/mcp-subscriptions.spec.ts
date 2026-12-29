@@ -54,6 +54,8 @@ const sources: Record<string, { platform: string; availableCategories: string[] 
   },
   'https://x.com/test': { platform: 'x', availableCategories: ['posts-with-media', 'media'] },
   'https://www.tiktok.com/@test': { platform: 'tiktok', availableCategories: ['posts', 'stories'] },
+  'https://www.reddit.com/r/test': { platform: 'reddit', availableCategories: ['posts'] },
+  'https://www.reddit.com/user/test': { platform: 'reddit', availableCategories: ['submitted'] },
   'https://example.org/feed': { platform: 'custom', availableCategories: [] }
 }
 const saved = (sourceUrl: string, categories: string[]) =>
@@ -138,6 +140,16 @@ describe('Desktop subscription MCP', () => {
     })
     expect(await moved({ url: x })).toMatchObject({ categories: ['posts-with-media', 'media'] })
     expect(await moved({ url })).not.toHaveProperty('categories')
+  })
+
+  it('follows the listing of a Reddit user when a community subscription moves there', async () => {
+    const user = 'https://www.reddit.com/user/test'
+    saved('https://www.reddit.com/r/test', ['posts'])
+    await invoke('update_subscription', { id: 's', url: user })
+    expect(api.update.mock.lastCall?.[0]).toMatchObject({ categories: ['submitted'] })
+    await expect(
+      invoke('update_subscription', { id: 's', url: user, categories: ['posts'] })
+    ).rejects.toThrow('Use submitted.')
   })
 
   it('keeps the sign-in of a feed whose address an agent writes back', async () => {

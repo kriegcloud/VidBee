@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -162,4 +162,40 @@ it('subtitle unavailable and auth-skipped outcomes differ', () => {
   const unavailable = setup(); unavailable.streams.stdout.emit('data', Buffer.from('There are no subtitles for the requested languages\n')); unavailable.emitter.emit('close', 0)
   const skipped = setup({}, { ...ctx, input: { ...ctx.input, url: 'https://www.bilibili.com/video/BVfixture' } }); skipped.emitter.emit('close', 0)
   expect([unavailable.trace.at(-1), skipped.trace.at(-1)]).toMatchSnapshot()
+})
+
+
+describe('PimpBunny player preparation', () => {
+  const url = 'https://pimpbunny.com/videos/example/'
+  const context = { ...ctx, input: { ...ctx.input, url } }
+
+  it('replaces the permalink with temporary player metadata and removes it on close', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'vidbee-info-test-'))
+    roots.push(directory)
+    const path = join(directory, 'video.json')
+    writeFileSync(path, '{}')
+    const state = setup({ prepareVideoInfo: async () => ({ path, directory }) }, context)
+    await vi.waitFor(() => expect(state.args).toHaveLength(1))
+    expect(state.args[0].slice(-2)).toEqual(['--load-info-json', path])
+    expect(state.args[0]).not.toContain(url)
+    expect(existsSync(path)).toBe(true)
+    state.emitter.emit('close', 0)
+    expect(existsSync(directory)).toBe(false)
+  })
+
+  it('cancels pending browser work without starting the downloader', async () => {
+    let aborted = false
+    const state = setup({
+      prepareVideoInfo: (_url, signal) => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          aborted = true
+          reject(new Error('cancelled'))
+        })
+      })
+    }, context)
+    await state.run.cancel()
+    expect(aborted).toBe(true)
+    expect(state.args).toEqual([])
+    expect(state.trace).toHaveLength(1)
+  })
 })

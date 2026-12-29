@@ -35,12 +35,29 @@ export interface SocialMappedItem {
   downloaded?: boolean
   /** Epoch ms of the post when the mapper can read it. */
   publishedAt?: number
+  /** Preview image on the site's own image host. */
+  thumbnail?: string
+  /** Video length in seconds. */
+  duration?: number
+  /** Who published the media first, for a crosspost or linked media. */
+  originalAuthor?: string
+  /** Page of the crossposted original or of the linked media. */
+  externalUrl?: string
+}
+
+/** How the last traversal of a category ended; see the kernel's `SocialCoverage`. */
+export interface SocialCoverage {
+  scanned: number
+  unavailable: number
+  end: 'exhausted' | 'site-limit' | 'incremental' | 'interrupted'
 }
 
 export interface SocialProfileCategory {
+  resumeUrl?: string
   state: 'unscanned' | 'mapping' | 'partial' | 'complete' | 'auth-required' | 'error'
   items: SocialMappedItem[]
   error?: string
+  coverage?: SocialCoverage
 }
 
 export interface SocialMappedProfile {
@@ -59,13 +76,25 @@ export const SocialMappedItemSchema = z.object({
   images: z.number().int().nonnegative(),
   videos: z.number().int().nonnegative(),
   downloaded: z.boolean().optional(),
-  publishedAt: z.number().int().nonnegative().optional()
+  publishedAt: z.number().int().nonnegative().optional(),
+  thumbnail: z.url().optional(),
+  duration: z.number().nonnegative().optional(),
+  originalAuthor: z.string().optional(),
+  externalUrl: z.url().optional()
+})
+
+export const SocialCoverageSchema = z.object({
+  scanned: z.number().int().nonnegative(),
+  unavailable: z.number().int().nonnegative(),
+  end: z.enum(['exhausted', 'site-limit', 'incremental', 'interrupted'])
 })
 
 export const SocialProfileCategorySchema = z.object({
+  resumeUrl: z.url().optional(),
   state: z.enum(['unscanned', 'mapping', 'partial', 'complete', 'auth-required', 'error']),
   items: z.array(SocialMappedItemSchema),
-  error: z.string().optional()
+  error: z.string().optional(),
+  coverage: SocialCoverageSchema.optional()
 })
 
 export const SocialMappedProfileSchema = z.object({
@@ -73,6 +102,8 @@ export const SocialMappedProfileSchema = z.object({
   platform: z.enum([
     'x',
     'tiktok',
+    'reddit',
+    'pimpbunny',
     'redgifs',
     'facebook',
     'vsco',
@@ -90,6 +121,8 @@ export const SocialMappedProfileSchema = z.object({
 
 /** Shared by the X/TikTok and Threads mappers when a refresh may stop early. */
 export interface ProfileMapOptions {
+  resumeUrl?: string
+  checkpoint?: (url: string) => void
   /**
    * Post ids already in the saved map. The extractor stops after a run of
    * consecutive known posts instead of walking the whole timeline again.

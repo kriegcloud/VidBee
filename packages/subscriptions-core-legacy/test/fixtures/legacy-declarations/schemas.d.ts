@@ -6,6 +6,8 @@ export declare const SubscriptionPlatformSchema: z.ZodEnum<{
     custom: "custom";
     instagram: "instagram";
     snapchat: "snapchat";
+    reddit: "reddit";
+    pimpbunny: "pimpbunny";
     threads: "threads";
     tiktok: "tiktok";
     x: "x";
@@ -35,6 +37,8 @@ export declare const ResolvedFeedSchema: z.ZodObject<{
         custom: "custom";
         instagram: "instagram";
         snapchat: "snapchat";
+        reddit: "reddit";
+        pimpbunny: "pimpbunny";
         threads: "threads";
         tiktok: "tiktok";
         x: "x";
@@ -75,6 +79,8 @@ export declare const SubscriptionRuleSchema: z.ZodObject<{
         custom: "custom";
         instagram: "instagram";
         snapchat: "snapchat";
+        reddit: "reddit";
+        pimpbunny: "pimpbunny";
         threads: "threads";
         tiktok: "tiktok";
         x: "x";
@@ -149,6 +155,8 @@ export declare const SubscriptionWithItemsSchema: z.ZodObject<{
         custom: "custom";
         instagram: "instagram";
         snapchat: "snapchat";
+        reddit: "reddit";
+        pimpbunny: "pimpbunny";
         threads: "threads";
         tiktok: "tiktok";
         x: "x";
@@ -221,6 +229,8 @@ export declare const SubscriptionCreateInputSchema: z.ZodObject<{
         custom: "custom";
         instagram: "instagram";
         snapchat: "snapchat";
+        reddit: "reddit";
+        pimpbunny: "pimpbunny";
         threads: "threads";
         tiktok: "tiktok";
         x: "x";
@@ -269,6 +279,8 @@ export declare const SubscriptionUpdateInputSchema: z.ZodObject<{
         custom: "custom";
         instagram: "instagram";
         snapchat: "snapchat";
+        reddit: "reddit";
+        pimpbunny: "pimpbunny";
         threads: "threads";
         tiktok: "tiktok";
         x: "x";
@@ -331,6 +343,8 @@ export declare const SubscriptionListOutputSchema: z.ZodObject<{
             custom: "custom";
             instagram: "instagram";
             snapchat: "snapchat";
+            reddit: "reddit";
+            pimpbunny: "pimpbunny";
             threads: "threads";
             tiktok: "tiktok";
             x: "x";

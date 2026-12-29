@@ -4,21 +4,27 @@ import path from 'node:path'
 import { resolveBrowserExecutable } from '@vidbee/browser-capture-legacy'
 import {
   type DedicatedSessionPlatform,
-  isDedicatedSessionPlatform
+  isDedicatedSessionPlatform,
+  isMappedProfilePostUrl,
+  resolveMappedProfileSource
 } from '@vidbee/downloader-core/mapped-profile-source'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
 import { app } from 'electron'
+import { type BrowserContext, chromium } from 'playwright-core'
 import { resolveSocialSessionKeyring } from './social-session-keyring'
 
 type SocialSessionSite = DedicatedSessionPlatform
 
 const site = (url: string): SocialSessionSite | null => {
-  const platform = resolveSocialSource(url)?.platform
+  const platform = resolveSocialSource(url)?.platform ?? resolveMappedProfileSource(url)?.platform
   return isDedicatedSessionPlatform(platform) ? platform : null
 }
 
 class SocialSessionManager {
   private readonly loginBrowsers = new Map<SocialSessionSite, ChildProcess>()
+  // Chrome takes an exclusive lock on the persistent profile.
+  private creatorQueue: Promise<void> = Promise.resolve()
+  private creatorBusy = false
   private kwalletAvailable: boolean | undefined
 
   private linuxKeyring(): 'kwallet' | null {
@@ -46,16 +52,87 @@ class SocialSessionManager {
     return path.join(app.getPath('userData'), 'social-sessions', platform, 'browser-session')
   }
 
+  async withCreatorBrowser<A>(
+    url: string,
+    signal: AbortSignal,
+    work: (browser: BrowserContext) => Promise<A>
+  ): Promise<A> {
+    signal.throwIfAborted()
+    const run = this.creatorQueue.then(async () => {
+      signal.throwIfAborted()
+      this.creatorBusy = true
+      try {
+        return await this.runCreatorBrowser(url, signal, work)
+      } finally {
+        this.creatorBusy = false
+      }
+    })
+    this.creatorQueue = run.then(
+      () => undefined,
+      () => undefined
+    )
+    return run
+  }
+
+  private async runCreatorBrowser<A>(
+    url: string,
+    signal: AbortSignal,
+    work: (browser: BrowserContext) => Promise<A>
+  ): Promise<A> {
+    const executablePath = resolveBrowserExecutable('chrome')
+    if (!executablePath) {
+      throw new Error('Install Chrome or Chromium to open PimpBunny.')
+    }
+    signal.throwIfAborted()
+    const { directory, args } = this.creatorSession(url)
+    const browser = await chromium.launchPersistentContext(directory, {
+      executablePath,
+      headless: false,
+      args: [...args, '--start-minimized'],
+      acceptDownloads: false,
+      serviceWorkers: 'block'
+    })
+    const close = () => void browser.close().catch(() => {})
+    signal.addEventListener('abort', close, { once: true })
+    try {
+      signal.throwIfAborted()
+      return await work(browser)
+    } finally {
+      signal.removeEventListener('abort', close)
+      await browser.close()
+    }
+  }
+
+  private creatorSession(url: string) {
+    const directory = this.directory('pimpbunny')
+    if (site(url) !== 'pimpbunny' && !isMappedProfilePostUrl('pimpbunny', url)) {
+      throw new Error('Invalid PimpBunny URL.')
+    }
+    this.checkLoginClosed('pimpbunny')
+    mkdirSync(directory, { recursive: true, mode: 0o700 })
+    return {
+      directory,
+      args: this.linuxKeyring() === 'kwallet' ? ['--password-store=kwallet'] : []
+    }
+  }
+
   async open(url: string): Promise<void> {
     const platform = site(url)
     if (!platform) {
       throw new Error('A dedicated browser session is available for X and TikTok profiles.')
     }
-    await this.launch(
-      platform,
-      [platform === 'x' ? 'https://x.com/home' : 'https://www.tiktok.com/'],
-      'ignore'
-    )
+    if (platform === 'pimpbunny' && this.creatorBusy) {
+      throw new Error('Wait for the PimpBunny browser to finish before signing in.')
+    }
+    const targetUrl =
+      platform === 'reddit'
+        ? 'https://www.reddit.com/'
+        : platform === 'pimpbunny'
+          ? (resolveMappedProfileSource(url)?.profileUrl ?? 'https://pimpbunny.com/')
+          : platform === 'x'
+            ? 'https://x.com/home'
+            : 'https://www.tiktok.com/'
+    await this.launch(platform, [targetUrl], 'ignore')
   }
 
   private async launch(
@@ -146,6 +223,13 @@ class SocialSessionManager {
     )
   }
 
+  private checkLoginClosed(platform: SocialSessionSite) {
+    const child = this.loginBrowsers.get(platform)
+    if (child && child.exitCode === null && child.signalCode === null) {
+      throw new Error('Close the dedicated login window before mapping or downloading.')
+    }
+  }
+
   cookieArgs(url: string): readonly string[] | null {
     const platform = site(url)
     if (!platform) {
@@ -155,10 +239,7 @@ class SocialSessionManager {
     if (!existsSync(directory)) {
       return null
     }
-    const child = this.loginBrowsers.get(platform)
-    if (child && child.exitCode === null && child.signalCode === null) {
-      throw new Error('Close the dedicated login window before mapping or downloading.')
-    }
+    this.checkLoginClosed(platform)
     const keyring = this.linuxKeyring() === 'kwallet' ? '+kwallet' : ''
     return ['--cookies-from-browser', `chrome${keyring}:${directory}`]
   }

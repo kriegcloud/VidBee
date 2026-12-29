@@ -26,6 +26,7 @@ import { SocialInventoryCodec } from "./SocialInventoryCodec.service.js";
 import { SocialTraversal } from "./SocialTraversal.service.js";
 import type { HostFailure } from "./Downloader.errors.js";
 import type { MappingJob, MappingJobState } from "./MappingJob.model.js";
+import type { MappedProfileView } from "./mapped-profile-source.js";
 import type { MappedProfilePlatform, SocialMappedItem, SocialMappedProfile } from "./ProfilePersistence.model.js";
 import type { DownloadRuntimeSettings } from "./types.js";
 
@@ -74,6 +75,13 @@ const profileSource = (url: string) => {
       )
     : Effect.succeed(source);
 };
+const listings = (source: { categories: readonly Listing[]; views?: readonly MappedProfileView[] }) => [
+  ...source.categories,
+  ...(source.views ?? []),
+];
+type Listing = Omit<MappedProfileView, "newestFirst">;
+/** Reddit repeats media through crossposts and links; every repeat names the same page. */
+const mediaPage = (item: SocialMappedItem): string => item.externalUrl ?? item.url;
 const preAggregated = HashSet.make("facebook", "vsco", "threads", "pinterest", "snapchat", "linkedin", "youtube", "vk");
 const codec = S.fromJsonString(S.Unknown);
 /** A map file is rewritten whole, so a running map saves its new posts at most this often. */
@@ -149,6 +157,10 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
           profile.categories[category.key] = saved;
           if (saved.state === "mapping" && !HashMap.has(active, target)) saved.state = "partial";
         }
+        for (const { key } of source.views ?? []) {
+          const saved = profile.categories[key];
+          if (saved?.state === "mapping" && !HashMap.has(active, target)) saved.state = "partial";
+        }
         return profile;
       });
       const list = Effect.fn("SocialProfileManager.list")(function* () {
@@ -177,6 +189,8 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         forked: boolean;
         readonly id: string;
         readonly mapOptions: SocialMapOptions;
+        /** Whether a run of saved posts proves that the rest of the listing is saved too. */
+        readonly newestFirst: boolean;
         readonly owner: string;
         readonly platform: MappedProfilePlatform;
         /** Counts the jobs of every profile, so two jobs of the same millisecond keep their order. */
@@ -211,20 +225,24 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         }
         job.state = "running";
         const profile = yield* get(job.url);
-        const mapped = profile.categories[job.category];
-        if (mapped === undefined)
-          return yield* InvalidDownload.make({
-            operation: "social.map",
-            legacyMessage: "Unsupported profile category.",
-          });
+        // Enqueue accepted the category; a view has no saved entry before its first map.
+        const mapped = profile.categories[job.category] ?? { state: "unscanned", items: [] };
+        profile.categories[job.category] = mapped;
         const { controller, target } = job;
-        const canStopEarly = job.mapOptions.incremental === true && mapped.state === "complete";
+        const canStopEarly = job.newestFirst && job.mapOptions.incremental === true && mapped.state === "complete";
         mapped.state = "mapping";
         mapped.error = undefined;
+        if (mapped.coverage !== undefined) mapped.coverage = undefined;
         yield* save(profile);
         let items = HashMap.fromIterable(A.map(mapped.items, (item) => [item.id, item] as const));
         const order = A.map(mapped.items, (item) => item.id);
+        const before = items;
         let seen = HashMap.empty<string, SocialMappedItem>();
+        let last: string | undefined;
+        let pages =
+          job.platform === "reddit"
+            ? HashMap.fromIterable(A.map(mapped.items, (item) => [mediaPage(item), item.id] as const))
+            : HashMap.empty<string, string>();
         let savedAt: number | undefined;
         let unsaved = false;
         let saveWaits = false;
@@ -263,11 +281,30 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
           }
           saveWaits = false;
         });
+        /** A traversal that broke off inside a gallery has not counted all of its media. */
+        const keepLastCounts = (): void => {
+          if (last === undefined || HashSet.has(preAggregated, job.platform)) return;
+          const saved = Option.getOrUndefined(HashMap.get(before, last));
+          const current = Option.getOrUndefined(HashMap.get(items, last));
+          if (saved === undefined || current === undefined) return;
+          items = HashMap.set(items, last, {
+            ...current,
+            images: Math.max(saved.images, current.images),
+            videos: Math.max(saved.videos, current.videos),
+          });
+        };
         const onItem = Effect.fn("SocialProfileManager.onItem")(function* (entry: SocialMappedItem) {
+          if (job.platform === "reddit") {
+            const page = mediaPage(entry);
+            if (Option.getOrElse(HashMap.get(pages, page), () => entry.id) !== entry.id) return;
+            pages = HashMap.set(pages, page, entry.id);
+          }
+          last = entry.id;
           const current = HashMap.get(seen, entry.id);
           const next =
             Option.isSome(current) && !HashSet.has(preAggregated, job.platform)
               ? {
+                  ...entry,
                   ...current.value,
                   url: entry.images !== 0 ? entry.url : current.value.url,
                   images: current.value.images + entry.images,
@@ -299,12 +336,21 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
               settings: job.settings,
               signal: controller.signal,
               knownIds,
+              ...(job.platform === "pimpbunny"
+                ? {
+                    resumeUrl: mapped.resumeUrl,
+                    checkpoint: (url: string) => {
+                      mapped.resumeUrl = url;
+                    },
+                  }
+                : {}),
             },
             onItem
           )
           .pipe(
             Effect.flatMap(
               Effect.fn("SocialProfileManager.complete")(function* (result) {
+                if (result.complete) delete mapped.resumeUrl;
                 const authRequired = Boolean(result.authRequired);
                 mapped.state = result.complete
                   ? "complete"
@@ -315,6 +361,8 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
                     ? "auth-required"
                     : "partial";
                 mapped.error = result.error;
+                if (result.coverage !== undefined) mapped.coverage = result.coverage;
+                if (!result.complete) keepLastCounts();
                 yield* saveAll();
               })
             ),
@@ -327,6 +375,7 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
                     ? "auth-required"
                     : "error";
                 mapped.error = failure.legacyMessage;
+                keepLastCounts();
                 yield* saveAll();
               })
             ),
@@ -399,7 +448,7 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         mapOptions: SocialMapOptions
       ) {
         const source = yield* profileSource(url);
-        const selected = Option.getOrUndefined(A.findFirst(source.categories, (entry) => entry.key === category));
+        const selected = Option.getOrUndefined(A.findFirst(listings(source), (entry) => entry.key === category));
         if (selected === undefined)
           return yield* InvalidDownload.make({
             operation: "social.map",
@@ -423,6 +472,7 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
           categoryUrl: selected.url,
           settings,
           mapOptions,
+          newestFirst: A.every(source.views ?? [], (view) => view.key !== category || view.newestFirst),
           enqueuedAt: yield* Clock.currentTimeMillis,
           controller: host.makeAbortController(),
           finished: yield* Deferred.make<void, ManagerError>(),

@@ -6,7 +6,7 @@ import * as O from "effect/Option";
 import * as Str from "effect/String";
 /**
  * Scheduling and auto-download policy for profile subscriptions (Instagram,
- * Threads, X, TikTok, Snapchat). Pure functions; `SubscriptionsApi` owns the
+ * Threads, X, TikTok, Snapchat, Reddit, PimpBunny). Pure functions; `SubscriptionsApi` owns the
  * side effects.
  *
  * Unlike RSS, mapped profile items often carry no date, so "new" means "not
@@ -15,6 +15,7 @@ import * as Str from "effect/String";
  * already-downloaded posts out.
  */
 import { dedupeFeedItems } from "./feed-items.js";
+import { profileHandle } from "./profile-source.js";
 import { DEFAULT_FEED_CHECK_INTERVAL_MS, profileItemCategory, profileItemId } from "./types.js";
 import type {
   NormalizedFeedItem,
@@ -114,7 +115,7 @@ export interface ProfileDownloadDecision {
 }
 
 const defaultTitle = (subscription: SubscriptionRule, category: string, id: string): string =>
-  `@${subscription.profileOwner ?? subscription.title} · ${category} · ${id}`;
+  `${profileHandle(subscription.profileOwner ?? subscription.title)} · ${category} · ${id}`;
 
 /**
  * Decide which mapped items are new. Item ids are `<category>:<id>`, so the

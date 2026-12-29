@@ -373,6 +373,7 @@
         "@vidbee/task-queue": "workspace:^",
         "@vidbee/task-queue-legacy": "workspace:^",
         "effect": "catalog:",
+        "playwright-core": "catalog:",
         "yt-dlp-wrap-plus": "catalog:",
         "zod": "catalog:",
       },

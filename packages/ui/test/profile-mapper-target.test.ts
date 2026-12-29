@@ -111,3 +111,29 @@ test('VK rows open the numeric user or community profile', () => {
     })
   }
 })
+
+test('Reddit posts open the community or user page they were posted to', () => {
+  for (const [url, page] of [
+    ['https://old.reddit.com/r/Fixture/comments/1abc/a_title/?utm_source=share', 'r/Fixture'],
+    ['https://www.reddit.com/r/Fixture/comments/1abc/a_title/9xyz/', 'r/Fixture'],
+    ['https://www.reddit.com/r/Fixture/s/AbCdEfGhIj', 'r/Fixture'],
+    ['https://www.reddit.com/r/Fixture/top?t=week', 'r/Fixture'],
+    ['https://www.reddit.com/r/u_Demo-User/comments/1abc/a_title/', 'user/Demo-User'],
+    ['https://www.reddit.com/user/Demo-User/comments/1abc/a_title/', 'user/Demo-User'],
+    ['https://www.reddit.com/u/Demo-User', 'user/Demo-User']
+  ]) {
+    assert.deepEqual(resolveProfileMapperTarget(url), {
+      profileUrl: `https://www.reddit.com/${page}`,
+      siteLabel: 'Reddit'
+    })
+  }
+  for (const url of [
+    'https://www.reddit.com/comments/1abc',
+    'https://redd.it/1abc',
+    'https://i.redd.it/asset.jpg',
+    'https://www.reddit.com/r/one+two/comments/1abc/a_title/',
+    'https://www.reddit.com/'
+  ]) {
+    assert.equal(resolveProfileMapperTarget(url), null)
+  }
+})

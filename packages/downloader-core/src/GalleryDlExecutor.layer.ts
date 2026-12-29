@@ -274,7 +274,7 @@ export const layer = Layer.effect(
                 value !== null &&
                 typeof value === "object" &&
                 "type" in value &&
-                (value.type === "item" || value.type === "profile")
+                (value.type === "item" || value.type === "profile" || value.type === "coverage")
               )
                 return;
               if (value !== null && typeof value === "object" && "type" in value && value.type === "asset") {

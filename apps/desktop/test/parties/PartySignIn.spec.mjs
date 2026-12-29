@@ -14,9 +14,11 @@ const native = vi.hoisted(() => ({
   root: '',
   settings: {},
   children: [],
+  launchCreator: vi.fn(),
   chrome: '/fixture/chrome'
 }))
 vi.mock('electron', () => ({ app: { getPath: () => native.root } }))
+vi.mock('playwright-core', () => ({ chromium: { launchPersistentContext: native.launchCreator } }))
 vi.mock('@vidbee/browser-capture-legacy', () => ({
   resolveBrowserExecutable: () => native.chrome
 }))
@@ -338,4 +340,50 @@ it('reserves a login window before Chrome answers and releases a failed launch',
   expect(socialSessionManager.browser(url)).toBeUndefined()
   await socialSessionManager.open(url)
   expect(socialSessionManager.browser(url)).toBe(native.children[1])
+})
+
+it('opens the login destination of each mapper without the separate check arguments', async () => {
+  const creator = 'https://pimpbunny.com/onlyfans-creators/atlas/'
+  for (const [profile, platform, target] of [
+    [x, 'x', 'https://x.com/home'],
+    [url, 'tiktok', 'https://www.tiktok.com/'],
+    ['https://www.reddit.com/r/atlas', 'reddit', 'https://www.reddit.com/'],
+    [creator, 'pimpbunny', creator]
+  ]) {
+    await socialSessionManager.open(profile)
+    const login = native.children.at(-1)
+    expect(login.options).toEqual({ stdio: 'ignore' })
+    expect(login.args).toEqual([
+      `--user-data-dir=${join(native.root, 'social-sessions', platform, 'browser-session')}`,
+      '--no-first-run',
+      target
+    ])
+    login.exit()
+  }
+  await expect(socialSessionManager.open('https://example.invalid/')).rejects.toThrow(
+    'A dedicated browser session is available'
+  )
+  expect(native.children).toHaveLength(4)
+})
+
+it('keeps a creator map and manual sign-in from using the same profile together', async () => {
+  const creator = 'https://pimpbunny.com/onlyfans-creators/atlas/'
+  const { signal } = new AbortController()
+  const browser = { close: vi.fn(async () => undefined) }
+  native.launchCreator.mockResolvedValueOnce(browser)
+  await socialSessionManager.withCreatorBrowser(creator, signal, async () => {
+    await expect(socialSessionManager.open(creator)).rejects.toThrow(
+      'Wait for the PimpBunny browser'
+    )
+    expect(native.children).toHaveLength(0)
+  })
+  expect(browser.close).toHaveBeenCalledOnce()
+  await socialSessionManager.open(creator)
+  const work = vi.fn()
+  await expect(socialSessionManager.withCreatorBrowser(creator, signal, work)).rejects.toThrow(
+    'Close the dedicated login window'
+  )
+  expect(work).not.toHaveBeenCalled()
+  expect(native.launchCreator).toHaveBeenCalledOnce()
+  native.children[0].exit()
 })

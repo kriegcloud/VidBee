@@ -6,6 +6,7 @@
  * that previously fired Sentry issues VIDBEE-39A / VIDBEE-39B.
  */
 import { normalizeInstagramProfileUrl } from "@vidbee/downloader-core/instagram-url";
+import { resolveMappedProfileSource } from "@vidbee/downloader-core/mapped-profile-source";
 import { normalizeSnapchatUrl } from "@vidbee/downloader-core/snapchat";
 import { resolveSocialSource } from "@vidbee/downloader-core/social-media";
 import { normalizeThreadsUrl } from "@vidbee/downloader-core/threads";
@@ -13,7 +14,8 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import { dual } from "effect/Function";
 import * as O from "effect/Option";
 import * as Str from "effect/String";
-import { PROFILE_FEED_URL_PROTOCOL, PROFILE_SUBSCRIPTION_CATEGORIES } from "./types.js";
+import { profileCatalogFor } from "./profile-source.js";
+import { PROFILE_FEED_URL_PROTOCOL } from "./types.js";
 import type { FeedPlatform, ProfilePlatform, ResolvedFeed } from "./types.js";
 
 const ensureUrlHasProtocol = (value: string): string => {
@@ -41,14 +43,17 @@ const feed = (sourceUrl: string, feedUrl: string, platform: FeedPlatform): Resol
   availableCategories: [],
 });
 
-const profile = (platform: ProfilePlatform, owner: string, sourceUrl: string): ResolvedFeed => ({
-  sourceUrl,
-  feedUrl: makeProfileFeedUrl(platform, owner),
-  platform,
-  sourceKind: "profile",
-  profileOwner: owner,
-  availableCategories: [...PROFILE_SUBSCRIPTION_CATEGORIES[platform]],
-});
+const profile = (platform: ProfilePlatform, owner: string, sourceUrl: string): ResolvedFeed => {
+  const feedUrl = makeProfileFeedUrl(platform, owner);
+  return {
+    sourceUrl,
+    feedUrl,
+    platform,
+    sourceKind: "profile",
+    profileOwner: owner,
+    availableCategories: [...profileCatalogFor(feedUrl)[platform]],
+  };
+};
 
 /** Synthetic, case-folded feed URL so one account can only be subscribed once. */
 const makeProfileFeedUrl = (platform: ProfilePlatform, owner: string): string =>
@@ -81,6 +86,10 @@ export const resolveProfileSource = (rawUrl: string): ResolvedFeed | null => {
     return social.platform === "x"
       ? profile("x", social.owner, `https://x.com/${social.owner}`)
       : profile("tiktok", social.owner, `https://www.tiktok.com/@${social.owner}`);
+  }
+  const mapped = resolveMappedProfileSource(normalized);
+  if (mapped?.platform === "reddit" || mapped?.platform === "pimpbunny") {
+    return profile(mapped.platform, mapped.owner, mapped.profileUrl);
   }
   return null;
 };

@@ -5,12 +5,12 @@ import {
   sanitizeCommaList,
   sanitizeTemplateInput
 } from '@vidbee/subscriptions-core/form'
+import { profileCatalogFor } from '@vidbee/subscriptions-core/profile-source'
 import {
   CHECK_INTERVAL_PRESETS_MS,
   DEFAULT_FEED_CHECK_INTERVAL_MS,
   DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE,
   isProfilePlatform,
-  PROFILE_SUBSCRIPTION_CATEGORIES,
   type ProfilePlatform,
   type SubscriptionDownloadPreferences,
   type SubscriptionRule
@@ -72,7 +72,9 @@ export const PROFILE_PLATFORM_LABELS: Record<ProfilePlatform, string> = {
   threads: 'Threads',
   x: 'X',
   tiktok: 'TikTok',
-  snapchat: 'Snapchat'
+  snapchat: 'Snapchat',
+  reddit: 'Reddit',
+  pimpbunny: 'PimpBunny'
 }
 
 const DEFAULT_INTERVAL = CHECK_INTERVAL_DEFAULT
@@ -295,7 +297,7 @@ export function SubscriptionFormDialog({
           platform: subscription.platform,
           profileOwner: subscription.profileOwner,
           availableCategories: isProfilePlatform(subscription.platform)
-            ? [...PROFILE_SUBSCRIPTION_CATEGORIES[subscription.platform]]
+            ? [...profileCatalogFor(subscription.feedUrl)[subscription.platform]]
             : []
         })
       )

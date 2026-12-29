@@ -1,6 +1,7 @@
+import { walkCreator } from '../src/pimpbunny.driver'
 import { NODE } from './fixtures/node-runtime'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -263,4 +264,153 @@ test('an X post already restored from disk is not queued again', async () => {
   const result = await downloadSocialMedia(queue, { url })
   assert.deepEqual(result.ids, [])
   assert.equal(additions, 0)
+})
+
+test('saved Reddit maps aggregate assets by base36 submission and reject mismatched IDs', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'reddit-map-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const bin = path.join(root, 'fixture')
+  await writeFile(
+    bin,
+    `#!${NODE}
+const fs = require('node:fs');
+const path = require('node:path');
+const raw = process.argv.find((arg) => arg.startsWith('extractor.vidbee-social.destination='));
+const destination = JSON.parse(raw.slice(raw.indexOf('=') + 1));
+const manifest = path.join(destination, '.vidbee', 'social-media.sqlite');
+fs.mkdirSync(path.dirname(manifest), { recursive: true });
+fs.writeFileSync(manifest, 'manifest');
+const emit = (value) => process.stdout.write('__VIDBEE_SOCIAL__\\t' + JSON.stringify(value) + '\\n');
+for (const [id, kind] of [['1abc', 'image'], ['1abc', 'video'], ['bad', 'image']]) {
+  emit({ type: 'item', item: { id, kind, author: 'fixture', url: 'https://www.reddit.com/r/demo/comments/1abc/title/' } });
+}
+emit({ type: 'complete', summary: { posts: 1, images: 1, videos: 1, downloaded: 0, existing: 0, failed: 0, totalSize: 0, reason: 'exhausted', manifestPath: manifest, startedAt: 1, finishedAt: 2 } });
+`,
+    { mode: 0o755 }
+  )
+  const manager = new SocialProfileManager({
+    storageDir: path.join(root, 'profiles'),
+    resolveYtDlpPath: () => bin,
+    runtime: { resolveBinaryPath: () => bin },
+    mapPimpBunny: (url, owner, signal, onItem) => walkCreator(url, owner, signal,
+      async address => address === url
+        ? { links: ['/videos/one/'], next: 'page/2/' }
+        : { links: ['/videos/one/', '/videos/two/'] }, onItem)
+  })
+  const user = 'https://www.reddit.com/user/fixture'
+  const saved = await manager.mapAndWait(user, 'submitted')
+  assert.equal(saved.categories.submitted?.state, 'complete', saved.categories.submitted?.error)
+  assert.deepEqual(manager.get(user + '/submitted/').categories.submitted?.items, [
+    { id: '1abc', author: 'fixture', url: 'https://www.reddit.com/comments/1abc', images: 1, videos: 1 }
+  ])
+  assert.deepEqual(manager.get('https://www.reddit.com/r/fixture/').categories.posts?.items, [])
+  const creator = 'https://pimpbunny.com/onlyfans-creators/fixture/'
+  const videos = await manager.mapAndWait(creator, 'videos')
+  assert.equal(videos.categories.videos?.state, 'complete', videos.categories.videos?.error)
+  assert.deepEqual(manager.get(creator).categories.videos?.items.map(item => item.id), ['one', 'two'])
+})
+
+const redditItem = { id: '1abc', kind: 'image', author: 'fixture', url: 'https://www.reddit.com/comments/1abc' }
+const redditFixture = async (t: { after: (run: () => unknown) => void }) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'reddit-listing-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const bin = path.join(root, 'fixture')
+  /** Prints the events, then ends the traversal or fails with a diagnostic. */
+  const answer = (events: unknown[], failure?: string) =>
+    writeFile(
+      bin,
+      `#!${NODE}
+const fs = require('node:fs');
+const path = require('node:path');
+const raw = process.argv.find((arg) => arg.startsWith('extractor.vidbee-social.destination='));
+const destination = JSON.parse(raw.slice(raw.indexOf('=') + 1));
+const manifest = path.join(destination, '.vidbee', 'social-media.sqlite');
+fs.mkdirSync(path.dirname(manifest), { recursive: true });
+fs.writeFileSync(manifest, 'manifest');
+fs.writeFileSync(${JSON.stringify(path.join(root, 'arguments.json'))}, JSON.stringify(process.argv));
+const emit = (value) => process.stdout.write('__VIDBEE_SOCIAL__\\t' + JSON.stringify(value) + '\\n');
+for (const event of ${JSON.stringify(events)}) emit(event);
+const failure = ${JSON.stringify(failure ?? '')};
+if (failure) { console.error(failure); process.exitCode = 4; }
+else emit({ type: 'complete', summary: { posts: 1, images: 1, videos: 0, downloaded: 0, existing: 0, failed: 0, totalSize: 0, reason: 'exhausted', manifestPath: manifest, startedAt: 1, finishedAt: 2 } });
+`,
+      { mode: 0o755 }
+    )
+  const map = (url: string) =>
+    mapSocialMediaProfile(url, { resolveBinaryPath: () => bin }, undefined, new AbortController().signal, () => {})
+  return { root, bin, answer, map }
+}
+const covered = (scanned: number, end = 'exhausted') => ({ type: 'coverage', coverage: { scanned, unavailable: 0, end } })
+
+test('an empty Reddit listing is not a finished map, but posts without media are', async t => {
+  const { answer, map } = await redditFixture(t)
+  const community = 'https://www.reddit.com/r/fixture'
+  await answer([covered(0)])
+  const [empty, window] = [await map(`${community}/new`), await map(`${community}/top?t=hour`)]
+  assert.equal(empty.complete, false)
+  assert.match(empty.error ?? '', /Reddit returned no posts/)
+  assert.equal(window.complete, true)
+  assert.equal((await map(`${community}/top?t=all`)).complete, false)
+  assert.equal((await map('https://www.reddit.com/user/fixture/submitted?sort=top&t=day')).complete, true)
+  await answer([])
+  assert.equal((await map(`${community}/new`)).complete, false)
+  await answer([covered(4)])
+  assert.deepEqual(await map(`${community}/new`), { complete: true, coverage: { scanned: 4, unavailable: 0, end: 'exhausted' } })
+})
+
+test('Reddit failures say whether access, rate, address or a linked site stopped the map', async t => {
+  const { answer, map } = await redditFixture(t)
+  for (const [diagnostic, expected] of [
+    ['[reddit][error] AuthorizationError: Insufficient privileges to access this resource', /^AuthRequired: Reddit/],
+    ["[reddit][error] \"You've been blocked by network security.\"", /^AuthRequired: Reddit/],
+    ['[reddit][error] Too Many Requests', /^RateLimited:/],
+    ["[reddit][error] HttpError: '429 Too Many Requests' for 'https://www.reddit.com/r/fixture/new/.json'", /^RateLimited:/],
+    ['[reddit][error] NotFoundError: Requested user could not be found', /could not find this page/],
+    ["[vidbee-social][warning] Linked redgifs media could not be read (HTTP 403): '403 Forbidden' for 'https://api.redgifs.com'", /linked from another site/],
+    ["[vidbee-social][warning] Linked imgur media could not be read (HTTP 429): '429 Too Many Requests'", /^RateLimited:/],
+    ['[reddit][error] Something else', /stopped before traversal completed/]
+  ] as const) {
+    await answer([{ type: 'item', item: redditItem }, covered(1, 'interrupted')], diagnostic)
+    const result = await map('https://www.reddit.com/r/fixture/new')
+    assert.equal(result.complete, false)
+    assert.match(result.error ?? '', expected)
+    assert.deepEqual(result.coverage, { scanned: 1, unavailable: 0, end: 'interrupted' })
+  }
+})
+
+test('a Reddit view is mapped on request and its details survive a reload', async t => {
+  const { root, bin, answer } = await redditFixture(t)
+  const details = {
+    title: 'A title', thumbnail: 'https://preview.redd.it/a.jpg?width=640&s=1', duration: 12.5,
+    originalAuthor: 'creator', externalUrl: 'https://www.redgifs.com/watch/clip'
+  }
+  await answer([
+    { type: 'item', item: { ...redditItem, ...details } },
+    { type: 'item', item: { ...redditItem, id: '2def', url: 'https://www.reddit.com/comments/2def',
+      thumbnail: 'https://example.org/a.jpg', duration: 'long', externalUrl: 'javascript:alert(1)' } },
+    covered(950, 'site-limit')
+  ])
+  const options = { storageDir: path.join(root, 'profiles'), resolveYtDlpPath: () => bin, runtime: { resolveBinaryPath: () => bin } }
+  const manager = new SocialProfileManager(options)
+  const community = 'https://www.reddit.com/r/fixture'
+  assert.deepEqual(Object.keys(manager.get(community).categories), ['posts'])
+  await manager.mapAndWait(community, 'top-week')
+  const saved = new SocialProfileManager(options).get(community)
+  assert.equal(saved.categories.posts?.state, 'unscanned')
+  assert.deepEqual(saved.categories['top-week'], {
+    state: 'complete',
+    items: [
+      { id: '1abc', url: redditItem.url, author: 'fixture', images: 1, videos: 0, ...details },
+      { id: '2def', url: 'https://www.reddit.com/comments/2def', author: 'fixture', images: 1, videos: 0 }
+    ],
+    coverage: { scanned: 950, unavailable: 0, end: 'site-limit' }
+  })
+  const argument = async () => (JSON.parse(await readFile(path.join(root, 'arguments.json'), 'utf8')) as string[])
+  assert.equal((await argument()).at(-1), `vidbee-social:${community}/top?t=week`)
+  // A ranked listing has no newest end, so a refresh cannot stop at saved posts.
+  await manager.mapAndWait(community, 'top-week', undefined, { incremental: true })
+  assert.equal((await argument()).some((value) => value.includes('known-items-file')), false)
+  await manager.mapAndWait(community, 'posts')
+  await manager.mapAndWait(community, 'posts', undefined, { incremental: true })
+  assert.equal((await argument()).some((value) => value.includes('known-items-file')), true)
 })

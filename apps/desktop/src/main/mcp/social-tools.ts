@@ -47,14 +47,17 @@ const browserPlatform = z.enum(['onlyfans', 'fansly'])
 
 /** Omit the potentially large inventories until a category page is requested. */
 function profileSummary(profile: SocialMappedProfile) {
-  const sources = resolveMappedProfileSource(profile.profileUrl)?.categories ?? []
+  const source = resolveMappedProfileSource(profile.profileUrl)
+  const sources = [...(source?.categories ?? []), ...(source?.views ?? [])]
   return {
     ...profile,
+    ...(source?.views && { views: source.views }),
     categories: Object.fromEntries(
       Object.entries(profile.categories).map(([key, value]) => [
         key,
         {
           state: value.state,
+          ...(value.coverage && { coverage: value.coverage }),
           error: value.error ? sanitizeOutput(value.error) : undefined,
           requiresAuth: sources.find((source) => source.key === key)?.requiresAuth,
           total: value.items.length
@@ -184,7 +187,7 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'list_social_profiles',
-      'List saved Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube and VK maps with per-category counts and progress. Read get_social_profile for item pages.',
+      'List saved Facebook, X, TikTok, Reddit, PimpBunny, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube and VK maps with per-category counts and progress. Read get_social_profile for item pages.',
       z.object(page),
       ({ offset, limit }) =>
         mcpPage(downloadEngine.listSocialProfiles().map(profileSummary), offset, limit),
@@ -209,7 +212,7 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'map_social_profile',
-      `Start a saved profile category map for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube or VK. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. ${mapsOnly('download_social_profile_items')} Mapping reuses existing site authentication, except for LinkedIn and VK, which are always mapped anonymously; stop_social_profile cancels traversal and preserves mapped items.`,
+      `Start a saved profile category map for Facebook, X, TikTok, Reddit, PimpBunny, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube or VK. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. ${mapsOnly('download_social_profile_items')} Mapping reuses existing site authentication, except for LinkedIn and VK, which are always mapped anonymously; stop_social_profile cancels traversal and preserves mapped items.`,
       z.object({ url: mcpWebUrl, category }),
       ({ url, category: key }) => profileSummary(downloadEngine.mapSocialProfile(url, key)),
       { openWorldHint: true }

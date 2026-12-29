@@ -1795,7 +1795,9 @@
         "tagged": "Markierte Beiträge",
         "media": "Medien",
         "posts-with-media": "Beiträge mit Medien",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "Eingereichte Beiträge",
+        "videos": "Videos"
       }
     }
   },
@@ -2629,6 +2631,14 @@
       "retry": "Beim letzten Erfassen war eine Anmeldung bei TikTok erforderlich. Prüfen Sie die gewählte Quelle und versuchen Sie es erneut. Gespeicherte Einträge bleiben erhalten."
     },
     "counts": "Beiträge: {{posts}} · Bilder: {{images}} · Videos: {{videos}} · Gespeichert: {{saved}} · Vorhanden: {{existing}} · Fehlgeschlagen: {{failed}}",
+    "originalAuthor": "Original von {{author}}",
+    "coverage": "{{scanned}} geprüft · {{unavailable}} nicht verfügbar",
+    "coverageEnd": {
+      "exhausted": "Ende der Liste",
+      "site-limit": "Plattformlimit erreicht",
+      "incremental": "Bekannte Beiträge erreicht",
+      "interrupted": "Unterbrochen"
+    },
     "categories": {
       "tweets": "Beiträge",
       "posts": "Beiträge",
@@ -2638,6 +2648,13 @@
       "likes": "Gefällt mir",
       "following": "Gefolgte Konten",
       "followers": "Follower",
+      "hot": "Beliebt",
+      "top-hour": "Beste · Stunde",
+      "top-day": "Beste · Tag",
+      "top-week": "Beste · Woche",
+      "top-month": "Beste · Monat",
+      "top-year": "Beste · Jahr",
+      "top-all": "Beste · Gesamt",
       "submitted": "Eingereichte Beiträge",
       "comments": "Kommentare",
       "saved": "Gespeichert",
