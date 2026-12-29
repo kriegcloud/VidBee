@@ -2909,6 +2909,11 @@
     "libraryChanged": "此視窗開啟期間媒體庫有變動。請重試以載入目前的圖片。",
     "libraryChangedEdit": "此視窗開啟期間媒體庫有變動。請重試以載入目前的圖片。你的編輯內容會保留。"
   },
+  "partyGallery": {
+    "layout": "圖庫版面配置",
+    "grid": "等距網格",
+    "masonry": "瀑布流"
+  },
   "parties": {
     "moveAccount": "移動帳號檔案…",
     "moveSelected": "移動（{{count}}）",

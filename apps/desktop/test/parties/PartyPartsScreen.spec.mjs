@@ -287,6 +287,121 @@ const screen = (id, counts, path, check) =>
     })
   )
 
+const typeInto = (input, value) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+for (const way of ['back', 'breadcrumb']) {
+  it.live(`returns to a handle search by ${way}, focusing the party on the right site`, () =>
+    screen(
+      `iris-${way}`,
+      { name: 'Iris Wynn', items: 3 },
+      '/parties',
+      async ({ party, client, router }) => {
+        const hit = (site) => [{ site, account: 'silverpine' }]
+        client['Parties.Find'].mockImplementation(async ({ search }) =>
+          search === '@silverpine'
+            ? page([
+                { ...party, name: 'Alder Field', id: 'alder', matchedAccounts: hit('tiktok') },
+                { ...party, matchedAccounts: hit('instagram') }
+              ])
+            : page([party])
+        )
+        const field = () => find('.party-directory-toolbar input')
+        await wait(() => expect(field()).toBeTruthy())
+        typeInto(field(), '@silverpine')
+        await wait(() =>
+          expect(all('.party-entry-match').map((node) => node.textContent)).toEqual([
+            'TikTok @silverpine',
+            'Instagram @silverpine'
+          ])
+        )
+        all('.party-entry')[1].click()
+        await wait(() => expect(all('.party-masonry .party-tile')).toHaveLength(3))
+        expect(router.state.location.pathname).toBe(`/parties/${party.id}`)
+        expect(JSON.stringify(router.state.location)).not.toContain('silverpine')
+        if (way === 'back') {
+          router.history.back()
+        } else {
+          find('.party-breadcrumb a').click()
+        }
+        await wait(() => expect(field()?.value).toBe('@silverpine'))
+        await wait(() => expect(document.activeElement).toBe(all('.party-entry')[1]))
+        expect(all('.party-entry')).toHaveLength(2)
+        expect(text('.party-directory')).toContain('Iris Wynn')
+      }
+    )
+  )
+}
+
+it.live('creates a group without an account and finds it after leaving a search', () =>
+  screen(
+    'cedar',
+    { name: 'Cedar Trail', accounts: 0, kind: 'collective' },
+    '/parties',
+    async ({ client, party }) => {
+      const field = () => find('.party-directory-toolbar input')
+      client['Parties.Find'].mockImplementation(async ({ search }) =>
+        page(search === party.name ? [party] : [])
+      )
+      client['Parties.Profiles'].mockImplementation(async () => page([]))
+      client['Parties.Create'] = vi.fn(async () => party)
+      await wait(() => expect(field()).toBeTruthy())
+      typeInto(field(), '@silverpine')
+      await wait(() => expect(text('.party-page')).toContain(p.noMatches))
+      button(p.create).click()
+      await wait(() => expect(find('[role="dialog"] input')).toBeTruthy())
+      typeInto(find('[role="dialog"] input'), party.name)
+      const kind = find('[role="dialog"] select')
+      kind.value = party.kind
+      kind.dispatchEvent(new Event('change', { bubbles: true }))
+      await wait(() => expect(find('[type="submit"]').disabled).toBe(false))
+      find('[type="submit"]').click()
+      await wait(() => expect(text('.party-heading')).toContain(party.name))
+      expect(client['Parties.Create']).toHaveBeenCalledTimes(1)
+      expect(client['Parties.Create']).toHaveBeenCalledWith({
+        name: party.name,
+        kind: party.kind,
+        requestId: expect.any(String)
+      })
+      expect(find('[role="dialog"]')).toBeNull()
+      find('.party-breadcrumb a').click()
+      await wait(() => expect(field()?.value).toBe(party.name))
+      await wait(() => expect(document.activeElement).toBe(find('.party-entry')))
+      expect(text('.party-entry')).toContain(party.name)
+    }
+  )
+)
+
+it.live('keeps file order, keyboard navigation and selection while switching the layout', () =>
+  screen('masonry', { items: 3 }, '/parties/masonry', async ({ client }) => {
+    await wait(() => expect(all('.party-masonry .party-tile')).toHaveLength(3))
+    const ids = () => all('.party-tile').map((tile) => tile.dataset.item)
+    const expected = ['saved0', 'saved1', 'saved2']
+    expect(ids()).toEqual(expected)
+    const move = (key) =>
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      )
+    const tiles = all('.party-tile')
+    tiles[0].focus()
+    move('End')
+    expect(document.activeElement).toBe(tiles[2])
+    move('Home')
+    expect(document.activeElement).toBe(tiles[0])
+    find('.party-file-select').click()
+    named(en.partyGallery.grid).click()
+    await wait(() => expect(find('.party-masonry')).toBeNull())
+    expect(ids()).toEqual(expected)
+    expect(find('.party-file-select').checked).toBe(true)
+    named(en.partyGallery.masonry).click()
+    await wait(() => expect(find('.party-masonry')).toBeTruthy())
+    expect(find('.party-file-select').checked).toBe(true)
+    expect(client['Parties.Library']).toHaveBeenCalledTimes(1)
+  })
+)
+
 const mixed = { items: 0, waiting: 16, unavailable: 3 }
 
 it.live('names every group of files in the directory, apart from the link that opens the row', () =>

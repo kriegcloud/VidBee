@@ -19,6 +19,8 @@ export function PartyParts({
   library = true,
   partyId,
   link,
+  directoryEntry,
+  onFollow,
   onOpen
 }: {
   counts: Counts
@@ -26,6 +28,8 @@ export function PartyParts({
   /** Without a handler each count links to the party and opens its files there. */
   partyId?: string
   link?: string
+  directoryEntry?: string
+  onFollow?: () => void
   onOpen?: (files: PartyFiles) => void
 }) {
   const { t } = useTranslation()
@@ -46,9 +50,14 @@ export function PartyParts({
           ) : (
             <Link
               aria-label={label}
+              onClick={onFollow}
               params={{ partyId }}
               search={link ? { link } : {}}
-              state={(previous) => ({ ...previous, partyFiles: part.files })}
+              state={(previous) => ({
+                ...previous,
+                partyFiles: part.files,
+                partyDirectory: directoryEntry
+              })}
               to="/parties/$partyId"
             >
               {text}

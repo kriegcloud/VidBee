@@ -453,8 +453,9 @@ verdicts automatically.
 
 ### Foundation comparisons and scale
 
-The foundation comparison with `--parties` requires exactly 27 insertions of
-the new rail label across the existing screens and kernel races. It also
+The foundation comparison with `--parties` checks 27 sidebar appearances
+across the existing screens and kernel races. Each must show Parties followed
+by Open video folder (added in `754b2f02f`) between Subscribe and Tools. It also
 requires the [settings reset broadcast](../../apps/desktop/src/main/SettingsApplication.service.ts)
 added in `4cc5ebc8`. Each of the 13 profiles that can reset must observe
 the defaults once before the reset call settles. It also checks that typing

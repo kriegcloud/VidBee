@@ -593,9 +593,11 @@ it.live(
         expect(fixture.navigate).toHaveBeenCalledWith({
           to: '/parties/$partyId',
           params: { partyId: guest.id },
-          search: { link: fixture.link }
+          search: { link: fixture.link },
+          state: expect.any(Function)
         })
       )
+      expect(fixture.navigate.mock.calls[0][0].state({})).toEqual({ partyDirectory: 'entry' })
       expect(client['Parties.Create']).toHaveBeenCalledWith({
         name: 'Rei',
         kind: 'person',
@@ -3562,9 +3564,144 @@ it.live('leaves arrows to other controls, overlays and modified shortcuts', () =
     group.setAttribute('role', 'dialog')
     expect(pressKey(close, 'ArrowRight').defaultPrevented).toBe(false)
     group.remove()
-    expect(pressKey(find('.party-tile'), 'ArrowRight').defaultPrevented).toBe(false)
-    await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('lake.jpg'))
+    expect(pressKey(find('.party-accounts-trigger'), 'ArrowRight').defaultPrevented).toBe(false)
+    // An arrow in the gallery moves the tile focus, never the open viewer.
+    const tiles = Array.from(document.querySelectorAll('.party-tile'))
+    const bounds = tiles.map((tile, index) =>
+      vi.spyOn(tile, 'getBoundingClientRect').mockReturnValue(new DOMRect(index * 150, 0, 140, 120))
+    )
+    try {
+      tiles[0].focus()
+      expect(pressKey(tiles[0], 'ArrowRight').defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(tiles[1])
+      await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('lake.jpg'))
+    } finally {
+      for (const box of bounds) {
+        box.mockRestore()
+      }
+    }
   })
+)
+
+it.live('reads saved comments for the open picture only and returns to the same tile', () =>
+  workspace('picture-comments', async ({ client, render }) => {
+    const canyon = {
+      ...photos[1],
+      path: '/fixture/Red canyon.jpg',
+      sources: [{ site: 'x', account: 'moth_studio', listing: 'media' }]
+    }
+    const items = [photos[0], canyon, photos[2]]
+    client['Parties.Library'].mockImplementation(async () => page(items))
+    client['Parties.OpenMedia'] = async ({ itemId }) => items.find((row) => row.id === itemId)
+    client['Parties.Collect'] = vi.fn()
+    client['Parties.SocialEvidence'] = vi.fn(async ({ itemId, section }) =>
+      page(
+        itemId === canyon.id && section === 'comments'
+          ? [
+              {
+                id: 'one',
+                kind: 'comment',
+                account: 'trail_reader',
+                site: 'x',
+                text: 'I remember that bend in the trail.',
+                observedAt: 1
+              }
+            ]
+          : []
+      )
+    )
+    render()
+    await wait(() =>
+      expect(document.querySelectorAll('.party-masonry .party-tile')).toHaveLength(3)
+    )
+    const visit = async (index, item) => {
+      const tile = document.querySelectorAll('.party-tile')[index]
+      tile.focus()
+      tile.click()
+      await wait(() =>
+        expect(find('.party-inspector h2')?.textContent).toBe(item.path.split('/').at(-1))
+      )
+      expect(find('.party-viewer-source').textContent).toContain(item.sources[0].account)
+      const details = find('details.party-social-disclosure')
+      details.open = true
+      details.dispatchEvent(new Event('toggle'))
+      await wait(() => expect(button(en.partySocial.section.comments, details)).toBeTruthy())
+      button(en.partySocial.section.comments, details).click()
+      await wait(() =>
+        expect(client['Parties.SocialEvidence']).toHaveBeenCalledWith({
+          partyId: 'picture-comments',
+          itemId: item.id,
+          section: 'comments',
+          limit: 24
+        })
+      )
+      if (item === canyon) {
+        await wait(() =>
+          expect(details.textContent).toContain('I remember that bend in the trail.')
+        )
+      } else {
+        await wait(() => expect(details.textContent).toContain(en.partySocial.emptyEvidence))
+        expect(details.textContent).not.toContain('I remember that bend in the trail.')
+      }
+      pressEscape(document.activeElement)
+      await wait(() => expect(document.activeElement).toBe(tile))
+    }
+    await visit(1, canyon)
+    await visit(2, items[2])
+    expect(client['Parties.Collect']).not.toHaveBeenCalled()
+  })
+)
+
+const returnAfterNewFile = (moveFocus) =>
+  workspace(`viewer-page-change-${moveFocus}`, async ({ client, render }) => {
+    let revision = 1
+    const next = Promise.withResolvers()
+    const newest = { ...photos[0], id: 'newest', path: '/fixture/newest.jpg' }
+    client['Parties.Status'] = async () => ({ revision, pending: 0 })
+    const profiles = client['Parties.Profiles']
+    client['Parties.Profiles'] = async (input) => ({ ...(await profiles(input)), revision })
+    client['Parties.Library'].mockImplementation(async ({ cursor }) => {
+      if (revision === 1) {
+        return page(photos)
+      }
+      if (cursor === 'rest') {
+        return next.promise
+      }
+      return { ...page([newest, ...photos.slice(0, 2)], revision), total: 4, next: 'rest' }
+    })
+    render()
+    const tile = () => find('.party-tile[data-item="ridge"]')
+    await wait(() => expect(tile()).toBeTruthy())
+    tile().click()
+    await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+    revision = 2
+    await wait(() => expect(find('.party-tile[data-item="newest"]')).toBeTruthy())
+    expect(tile()).toBeNull()
+    if (moveFocus) {
+      button(p.closeViewer).click()
+    } else {
+      pressEscape(document.activeElement)
+    }
+    const requests = () => client['Parties.Library'].mock.calls.filter(([query]) => query.cursor)
+    await wait(() => expect(requests()).toHaveLength(1))
+    expect(document.activeElement).toBe(find('.party-gallery-heading h2'))
+    const other = find('.party-tile[data-item="newest"]')
+    if (moveFocus) {
+      other.focus()
+    }
+    next.resolve({ ...page([photos[2]], revision), total: 4 })
+    await wait(() => expect(tile()).toBeTruthy())
+    expect(document.activeElement).toBe(moveFocus ? other : tile())
+    expect(requests()).toHaveLength(1)
+  })
+
+it.live(
+  'finds the original tile when a new file pushes it onto the next page while viewing it',
+  () => returnAfterNewFile(false)
+)
+
+it.live('respects a newer focus choice while returning to a tile on the next page', () =>
+  returnAfterNewFile(true)
 )
 
 it.live('closes the viewer with Escape and returns to its tile', () =>

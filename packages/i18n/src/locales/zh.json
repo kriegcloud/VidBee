@@ -2909,6 +2909,11 @@
     "libraryChanged": "此窗口打开期间资料库发生了变化。请重试以加载当前图片。",
     "libraryChangedEdit": "此窗口打开期间资料库发生了变化。请重试以加载当前图片。你的编辑内容会保留。"
   },
+  "partyGallery": {
+    "layout": "图库布局",
+    "grid": "均匀网格",
+    "masonry": "瀑布流"
+  },
   "parties": {
     "moveAccount": "移动账号文件…",
     "moveSelected": "移动（{{count}}）",
