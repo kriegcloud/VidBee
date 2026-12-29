@@ -172,8 +172,9 @@ export function createHost(scenario, notify, origin) {
           truncated: false
         }
       case 'LocalVideos.Probe':
-        return videos
-          .filter((file) => payload.videos.some((video) => video.path === file.filePath))
+        // The player matches the answers with its videos by their order.
+        return payload.videos
+          .flatMap(({ path }) => videos.filter((file) => file.filePath === path))
           .map((file) => ({
             _tag: 'Known',
             path: file.filePath,

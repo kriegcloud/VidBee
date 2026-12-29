@@ -1245,7 +1245,7 @@ describe("Clear voice and Close-up", () => {
     expect([asked, contexts]).toEqual([[], []]);
   });
 
-  it("says when Close-up does not run here, and the video plays on", async () => {
+  it("says when Close-up could not start, and the video plays on", async () => {
     installSound();
     // It has to come before the first test with sound. Later the sound thread is there and stays.
     isBroken = true;
@@ -1255,9 +1255,7 @@ describe("Clear voice and Close-up", () => {
     const { host } = await mount();
     await click(host, BOTH);
     await act(async () => switchOf(host, "Close-up").click());
-    await eventually(() =>
-      expect(text(host)).toBe("Close-up does not run on this computer. You hear the original sound.")
-    );
+    await eventually(() => expect(text(host)).toBe("Close-up could not start. You hear the original sound."));
     expect([isOn(host, "Close-up"), taken, videoOf(host).paused]).toEqual([false, [], false]);
   });
 
@@ -1274,8 +1272,8 @@ describe("Clear voice and Close-up", () => {
     expect(document.getElementById(bar()?.getAttribute("aria-labelledby") ?? "")?.textContent).toBe(
       "Downloading once, 10 MB: 45%"
     );
-    // A screen reader would read every new number there.
-    expect(text(host)).toBe("");
+    // A screen reader reads what changes there, and every single number would be too much.
+    expect(text(host)).toBe("Downloading once, 10 MB: 25%");
     expect(taken).toEqual([]);
 
     answer({ _tag: "Connected" }, [new MessageChannel().port2]);

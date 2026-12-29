@@ -3989,9 +3989,9 @@
       "fetching": "Yalnızca bir kez indirilir, 10 MB: %{{percent}}",
       "problem": {
         "download": "Net ses indirilemedi. Bağlantınızı ve boş disk alanını denetleyip yeniden açın.",
-        "start": "Net ses bu bilgisayarda çalışmıyor. Özgün sesi duyuyorsunuz.",
+        "start": "Net ses başlatılamadı. Özgün sesi duyuyorsunuz.",
         "stopped": "Net ses durdu. Özgün sesi duyuyorsunuz.",
-        "closeUp": "Yakın plan bu bilgisayarda çalışmıyor. Özgün sesi duyuyorsunuz."
+        "closeUp": "Yakın plan başlatılamadı. Özgün sesi duyuyorsunuz."
       }
     },
     "closeUp": {

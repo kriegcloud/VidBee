@@ -92,7 +92,7 @@ export const PlayerSoundControl = ({
       <PopoverContent
         align="end"
         aria-label={t('videos.closeUp.both')}
-        className="no-drag flex max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto motion-reduce:animate-none"
+        className="no-drag flex max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto overscroll-contain motion-reduce:animate-none"
         collisionPadding={8}
         container={container}
         data-interactive
@@ -153,11 +153,17 @@ export const PlayerSoundControl = ({
           {t('videos.clearVoice.compare')}
         </Button>
         {/* It stays in the page while it is empty, because a screen reader reads only what changes in it. */}
-        <div className="text-xs empty:-mt-3" role="status">
+        <div className="text-xs empty:-mt-3 has-[>.sr-only]:-mt-3" role="status">
           {problem ? <p>{t(`videos.clearVoice.problem.${problem}`)}</p> : null}
           {progress && !isPlaying && percent === null ? (
             <p className="text-muted-foreground">{t('videos.clearVoice.starting')}</p>
           ) : null}
+          {/* The text above the bar changes too often to be read out. */}
+          {percent === null ? null : (
+            <p className="sr-only">
+              {t('videos.clearVoice.fetching', { percent: percent - (percent % 25) })}
+            </p>
+          )}
         </div>
         {percent === null ? null : (
           <div className="space-y-2">

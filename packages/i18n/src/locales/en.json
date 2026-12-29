@@ -3989,9 +3989,9 @@
       "fetching": "Downloading once, 10 MB: {{percent}}%",
       "problem": {
         "download": "Clear voice could not be downloaded. Check your connection and free disk space, then switch it on again.",
-        "start": "Clear voice does not run on this computer. You hear the original sound.",
+        "start": "Clear voice could not start. You hear the original sound.",
         "stopped": "Clear voice stopped. You hear the original sound.",
-        "closeUp": "Close-up does not run on this computer. You hear the original sound."
+        "closeUp": "Close-up could not start. You hear the original sound."
       }
     },
     "closeUp": {

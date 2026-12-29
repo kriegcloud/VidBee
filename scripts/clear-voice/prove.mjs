@@ -38,6 +38,7 @@ const BUTTON = 'button[title="Clear voice and Close-up"]'
 const NUMBERS = 4
 
 const run = mkdtempSync(join(tmpdir(), "clear-voice-"))
+process.on("exit", () => rmSync(run, { force: true, recursive: true }))
 const models = join(run, "models")
 const clip = join(run, "clip.mp4")
 /** The player goes on to it, because its name comes later. */
@@ -480,6 +481,27 @@ const prove = async (app, page) => {
     )
   }
   await checkDirect()
+  await goTo(20)
+  await wait(500)
+  await frames()
+  await flip()
+  await probe(
+    (name) =>
+      new Promise((done) => {
+        const look = () => {
+          const { disabled } = [...document.querySelectorAll("button")].find((button) => button.textContent === name)
+          if (disabled) return requestAnimationFrame(look)
+          document.querySelector('[role="switch"]').click()
+          done()
+        }
+        look()
+      }),
+    HOLD
+  )
+  await wait(700)
+  const kept = pairs(await frames(), 0).filter(({ floor }) => floor > SOUND)
+  const least = Math.min(...kept.map(({ heard: out, sound }) => decibels(out / sound)))
+  check("switched off before it begins, nothing is missing", least > -1, `at worst ${least.toFixed(1)} dB for 10 ms`)
 
   writeFileSync(model, "damaged")
   await flip()
@@ -587,7 +609,6 @@ try {
   // An app that does not close must not keep this script open.
   await Promise.race([app.close(), wait(5000)])
   main.kill("SIGKILL")
-  rmSync(run, { force: true, recursive: true })
 }
 console.log(failures.length === 0 ? "\nEverything holds." : `\n${failures.length} failed: ${failures.join(", ")}`)
 process.exitCode = failures.length === 0 ? 0 : 1

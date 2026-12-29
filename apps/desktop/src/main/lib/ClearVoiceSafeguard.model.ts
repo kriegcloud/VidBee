@@ -85,14 +85,13 @@ const step = 1 / 30;
  *
  * **Details**
  *
- * `hear` takes the same moment before and after the cleaning, piece by piece, and answers the doubt from 0 to 1.
- * `forget` drops what was heard, because after a jump it belongs to another place.
+ * `hear` takes the same moment before and after the cleaning, piece by piece, and answers the doubt from 0 to 1. After a
+ * jump the sound belongs to another place, and that needs a safeguard of its own.
  *
  * @category models
  * @since 0.0.0
  */
 export interface ClearVoiceSafeguard {
-  readonly forget: () => void;
   readonly hear: (original: Float32Array, cleaned: Float32Array) => number;
 }
 
@@ -124,11 +123,6 @@ export const makeClearVoiceSafeguard = (): ClearVoiceSafeguard => {
     return total;
   };
   return {
-    forget: () => {
-      before.fill(0);
-      after.fill(0);
-      heard = 0;
-    },
     hear: (original, cleaned) => {
       before[heard % remembered] = hearOriginal(original);
       after[heard % remembered] = hearCleaned(cleaned);
