@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -36,6 +37,40 @@ import {
 import { namedStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
 import { PartyFailure } from '../../src/shared/Parties.model.js'
 
+/** Every change on the drive passes `step` first, so a test can act between two of them. */
+const drive = vi.hoisted(() => ({ step: undefined, renumbered: 0n }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal()
+  const watch =
+    (name, run) =>
+    async (path, ...args) => {
+      drive.step?.(name, path, ...args)
+      return run(path, ...args)
+    }
+  const inspect = (run) => async (path, options) => {
+    const info = await run(path, options)
+    if (options?.bigint) {
+      info.dev += drive.renumbered
+    }
+    return info
+  }
+  const changes = ['link', 'mkdir', 'rename', 'rm', 'rmdir', 'unlink', 'writeFile']
+  return {
+    ...real,
+    ...Object.fromEntries(changes.map((name) => [name, watch(name, real[name])])),
+    lstat: inspect(real.lstat),
+    stat: inspect(real.stat),
+    open: async (path, ...args) => {
+      drive.step?.('open', path, ...args)
+      const file = await real.open(path, ...args)
+      const { stat, writeFile } = file
+      file.stat = (options) => inspect(() => stat.call(file, options))(path, options)
+      file.writeFile = watch('write', (data) => writeFile.call(file, data))
+      return file
+    }
+  }
+})
+
 let root
 let dest
 beforeEach(() => {
@@ -44,6 +79,7 @@ beforeEach(() => {
   mkdirSync(dest)
 })
 afterEach(() => {
+  Object.assign(drive, { step: undefined, renumbered: 0n })
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   rmSync(root, { recursive: true, force: true })
@@ -124,7 +160,10 @@ const gallery = (files) => (ctx) => {
   })
   return { paths }
 }
-const saved = () => readdirSync(dest).filter((name) => name !== '.vidbee')
+const saved = () =>
+  readdirSync(dest)
+    .filter((name) => name !== '.vidbee')
+    .sort()
 const read = (name) => readFileSync(join(dest, name), 'utf8')
 
 it('passes every other task through, also one that copied the options of an update', async () => {
@@ -194,7 +233,7 @@ it('never replaces a file, a link or a folder that has the name', async () => {
     expect(readdirSync(join(dest, 'c.jpg'))).toEqual([])
   }
   expect(host.offer).not.toHaveBeenCalled()
-  expect(saved().sort()).toEqual(['a.jpg', 'b.jpg', 'c.jpg'])
+  expect(saved()).toEqual(['a.jpg', 'b.jpg', 'c.jpg'])
 })
 const noLinks = () => Object.assign(new Error('no links here'), { code: 'EPERM' })
 
@@ -319,7 +358,7 @@ it.each(['cancel', 'pause'])('takes back its own files when a %s comes last', as
   let handle
   const record = vi.fn(async (_id, { files }) => {
     if (files.length) {
-      expect(saved().sort()).toEqual(['a.jpg', 'b.jpg'])
+      expect(saved()).toEqual(['a.jpg', 'b.jpg'])
       await handle[how]()
     }
   })
@@ -680,7 +719,7 @@ it('sweeps only old folders that hold nothing but an update', async () => {
     const info = statSync(join(dest, name), { bigint: true })
     return {
       to: join(dest, name),
-      id: `${info.dev}:${info.ino}:${info.birthtimeNs}`,
+      born: String(info.birthtimeNs),
       from: join(parent, 'old', '0', 'x.jpg')
     }
   }
@@ -701,7 +740,7 @@ it('sweeps only old folders that hold nothing but an update', async () => {
   expect(readdirSync(parent).sort()).toEqual(['busy', 'renamed', 'strange', 'task', 'unmarked'])
   expect(readFileSync(join(parent, 'strange', 'letter.txt'), 'utf8')).toBe('keep')
   // The copy that the killed app cut off is gone. The file that took the other name since is not.
-  expect(saved().sort()).toEqual(['a.jpg', 'other.jpg'])
+  expect(saved()).toEqual(['a.jpg', 'other.jpg'])
 })
 
 it('refuses a private folder with other content and makes nothing behind a link', async () => {
@@ -743,7 +782,7 @@ it('finishes a copy that was cut off, but not over a file that is not its own', 
       {
         to: join(dest, 'a.jpg'),
         from: join(stage, '0', 'a.jpg'),
-        id: `${info.dev}:${info.ino}:${info.birthtimeNs}`
+        born: String(info.birthtimeNs)
       }
     ]
     writeFileSync(path, JSON.stringify(journal))
@@ -787,3 +826,308 @@ it.skipIf(process.getuid?.() === 0)(
     expect(tree()).toEqual([])
   }
 )
+
+/** The same files under other names. They keep their identity, as they do when an app is killed. */
+const twin = (from, to) => {
+  mkdirSync(to)
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const make = entry.isDirectory() ? twin : linkSync
+    make(join(from, entry.name), join(to, entry.name))
+  }
+}
+/** Kill a run right before one of its steps and leave the drive as it was then. Tells whether that step came. */
+const killed = async (at, run) => {
+  const copy = join(root, 'copy')
+  let count = 0
+  let dead = false
+  drive.step = (...step) => {
+    count += 1
+    if (!dead && at(step, count)) {
+      twin(dest, copy)
+      dead = true
+    }
+    if (dead) {
+      throw Object.assign(new Error('killed'), { code: 'EIO' })
+    }
+  }
+  await run()
+  drive.step = undefined
+  if (dead) {
+    rmSync(dest, { recursive: true })
+    renameSync(copy, dest)
+  }
+  return dead
+}
+const pair = { 'a.jpg': 'long a', 'b.jpg': 'long b' }
+const beforeSecond = ([name, path, to]) =>
+  (name === 'link' && to === join(dest, 'b.jpg')) ||
+  (name === 'open' && path === join(dest, 'b.jpg'))
+const noTransfer = () => virtualError('unknown', 'no transfer expected')
+const outcomes = (host) => host.record.mock.lastCall[1].files.map(({ outcome }) => outcome)
+const copying = { link: async () => Promise.reject(noLinks()) }
+
+it.each([
+  ['linked', {}],
+  ['copied', copying]
+])(
+  'continues after a kill at any step while files are %s',
+  { timeout: 30_000 },
+  async (_how, link) => {
+    const run = (host = makeHost(link)) => attempt(host, gallery(pair)).done
+    const refuse = async (_ref, files) => ({
+      decisions: files.map(() => ({ reason: 'excluded' })),
+      missing: []
+    })
+    const reset = () => {
+      rmSync(dest, { recursive: true })
+      mkdirSync(dest)
+    }
+    let steps = 0
+    while (await killed((_step, count) => count === steps + 1, run)) {
+      steps += 1
+      const host = makeHost(link)
+      expect(await run(host), `step ${steps}`).toMatchObject({ output: { fileCount: 2 } })
+      expect(saved().map(read), `step ${steps}`).toEqual(['long a', 'long b'])
+      if (host.record.mock.calls.length) {
+        expect(outcomes(host), `step ${steps}`).toEqual(['new', 'new'])
+      }
+      // If the library refuses the files by then, no part of one keeps its name.
+      reset()
+      await killed((_step, count) => count === steps, run)
+      await run(makeHost({ ...link, decide: refuse }))
+      expect(['long a', 'long b'], `step ${steps}`).toEqual(
+        expect.arrayContaining(saved().map(read))
+      )
+      // The next run can be killed as well.
+      reset()
+      await killed(beforeSecond, run)
+      await killed((_step, count) => count === steps, run)
+      expect(await run(), `step ${steps}`).toMatchObject({ output: { fileCount: 2 } })
+      expect(saved().map(read), `step ${steps}`).toEqual(['long a', 'long b'])
+      reset()
+    }
+    expect(steps).toBeGreaterThan(15)
+  }
+)
+
+/** Kill a run that copies `a.jpg`, after its first bytes. */
+const cutOff = async () => {
+  const staged = join(dest, '.vidbee', 'party-update', 'task', '0', 'a.jpg')
+  const place = join(dest, 'a.jpg')
+  const reads = ([name, path]) => name === 'open' && path === staged && existsSync(place)
+  await killed(reads, () => attempt(makeHost(copying), gallery({ 'a.jpg': 'long' })).done)
+  writeFileSync(place, 'lon', { flag: 'r+' })
+  return { staged, place }
+}
+
+it('replaces its cut-off copy also when the drive got another number', async () => {
+  await cutOff()
+  drive.renumbered = 1n
+  const volume = String(statSync(dest, { bigint: true }).dev + 1n)
+  const host = makeHost(copying)
+  const { done } = attempt(host, noTransfer, input({ partyUpdate: ref({ volume }) }))
+  expect(await done).toMatchObject({ type: 'success' })
+  expect(read('a.jpg')).toBe('long')
+  expect(outcomes(host)).toEqual(['new'])
+})
+
+it('keeps a file that takes the name while a cut-off copy is compared', async () => {
+  const { staged, place } = await cutOff()
+  let compared = false
+  drive.step = (name, path, flags) => {
+    if (name === 'open' && path === place && flags !== 'wx') {
+      compared = true
+    } else if (name === 'open' && path === staged && compared) {
+      compared = false
+      unlinkSync(place)
+      writeFileSync(place, 'mine')
+    }
+  }
+  expect(await attempt(makeHost(copying), noTransfer).done).toMatchObject({
+    error: { rawMessage: expect.stringContaining('party-update:conflict') }
+  })
+  expect(read('a.jpg')).toBe('mine')
+})
+
+it('can use its folder again after a full drive stopped a retry', async () => {
+  await killed(beforeSecond, () => attempt(makeHost(), gallery(pair)).done)
+  drive.step = (name) => {
+    if (name === 'write' || name === 'writeFile') {
+      throw Object.assign(new Error('full'), { code: 'ENOSPC' })
+    }
+  }
+  expect(await attempt(makeHost(), noTransfer).done).toMatchObject({
+    error: { category: 'disk-full' }
+  })
+  drive.step = undefined
+  const { done, executor } = attempt(makeHost(), noTransfer)
+  expect(await done).toMatchObject({ type: 'success', output: { fileCount: 2 } })
+  expect(executor.run).not.toHaveBeenCalled()
+})
+
+it.each(['present', 'changed'])(
+  'counts a file that a killed run gave back and the library calls %s',
+  async (reason) => {
+    const [former] = await lose('album/my own name.jpg')
+    const decide = (first) => async () => ({ decisions: [first, added], missing: [] })
+    const lost = makeHost({ decide: decide({ outcome: 'restored', former: [former] }) })
+    await killed(beforeSecond, () => attempt(lost, gallery(pair)).done)
+    expect(readFileSync(former.path, 'utf8')).toBe('long a')
+    const host = makeHost({ decide: decide({ reason }) })
+    expect((await attempt(host, noTransfer).done).output.memberPaths).toEqual([
+      former.path,
+      join(dest, 'b.jpg')
+    ])
+    expect(host.record.mock.lastCall[1]).toMatchObject({
+      files: [{ outcome: 'restored' }, { outcome: 'new' }],
+      unresolved: []
+    })
+    // Another file at that place is no result of this task.
+    rmSync(dest, { recursive: true })
+    mkdirSync(dest)
+    await lose('album/my own name.jpg')
+    await killed(beforeSecond, () => attempt(lost, gallery(pair)).done)
+    unlinkSync(former.path)
+    writeFileSync(former.path, 'theirs')
+    await attempt(host, noTransfer).done
+    expect(outcomes(host)).toEqual(['new'])
+    expect(readFileSync(former.path, 'utf8')).toBe('theirs')
+  }
+)
+
+it('knows its own file when a damaged stage needs another transfer', async () => {
+  await killed(beforeSecond, () => attempt(makeHost(), gallery(pair)).done)
+  writeFileSync(join(dest, '.vidbee', 'party-update', 'task', '0', 'b.jpg'), 'damaged')
+  const host = makeHost()
+  const { done, executor } = attempt(host, gallery(pair))
+  expect(await done).toMatchObject({ type: 'success' })
+  expect(executor.run).toHaveBeenCalledOnce()
+  expect(outcomes(host)).toEqual(['new', 'new'])
+})
+
+/** Places of files that are gone, as the library has them on record. */
+const lose = async (...names) => {
+  const former = []
+  for (const name of names) {
+    const path = join(dest, name)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, 'old')
+    former.push({ path, stamp: await namedStamp(path) })
+    rmSync(path)
+  }
+  return former
+}
+
+it('adds no second copy when a lost file comes back at another of its places', async () => {
+  const former = await lose('one/a.jpg', 'two/a.jpg')
+  const [one, two] = former.map(({ path }) => path)
+  const run = (bytes) => {
+    const decide = async () => {
+      writeFileSync(two, bytes)
+      return { decisions: [{ outcome: 'restored', former }], missing: [] }
+    }
+    return attempt(makeHost({ decide }), gallery({ 'x.jpg': 'back' })).done
+  }
+  expect((await run('back')).output.filePath).toBe(two)
+  expect(existsSync(one)).toBe(false)
+  // A file with other bytes is not the lost one. It stays, and the free place is right.
+  rmSync(join(dest, '.vidbee'), { recursive: true })
+  expect((await run('theirs')).output.filePath).toBe(one)
+  expect(readFileSync(two, 'utf8')).toBe('theirs')
+})
+
+it('gives a lost file its former name before a new file of the post can take it', async () => {
+  const former = await lose('f/1.jpg')
+  const decide = async () => ({
+    decisions: [added, { outcome: 'restored', former }, added],
+    missing: []
+  })
+  const host = makeHost({ decide })
+  const files = { 'f/1.jpg': 'new', 'f/2.jpg': 'back', 'f/0.jpg': 'other' }
+  expect((await attempt(host, gallery(files)).done).output.memberPaths).toEqual([
+    former[0].path,
+    join(dest, 'f', '0.jpg')
+  ])
+  expect(readFileSync(former[0].path, 'utf8')).toBe('back')
+  expect(host.record.mock.lastCall[1]).toMatchObject({
+    files: [{ outcome: 'restored' }, { outcome: 'new' }],
+    unresolved: [{ reason: 'conflict' }]
+  })
+})
+
+/** One of several updates that run at the same time. */
+const update = (taskId, host, files) =>
+  attempt(host, gallery(files), input({ partyUpdate: { ...ref(), taskId } }), {
+    taskId,
+    attemptId: taskId
+  })
+
+it('leaves out what the owner hides while the update waits for another one', async () => {
+  const [entered, release] = [Promise.withResolvers(), Promise.withResolvers()]
+  const find = async (_folder, files) => {
+    entered.resolve()
+    await release.promise
+    return files.map(() => undefined)
+  }
+  const { originals } = withParty()
+  const slow = makeHost({ originals: () => ({ ...originals(), find }) })
+  const first = update('one', slow, { 'a.jpg': 'a' })
+  await entered.promise
+  let answer = added
+  const decide = async () => ({ decisions: [answer], missing: [] })
+  const second = update('two', makeHost({ originals, decide }), { 'b.jpg': 'b' })
+  // It checked its file and is about to wait.
+  await vi.waitFor(() => expect(second.events.onStd).toHaveBeenCalledTimes(2))
+  answer = { reason: 'excluded' }
+  release.resolve()
+  expect(await first.done).toMatchObject({ type: 'success' })
+  expect(await second.done).toMatchObject({
+    error: { rawMessage: expect.stringContaining('party-update:excluded') }
+  })
+  expect(saved()).toEqual(['a.jpg'])
+})
+
+it('keeps the file of a cancelled update that another one uses by then', async () => {
+  const { originals } = withParty()
+  let second
+  const record = async (_id, { files }) => {
+    if (files.length) {
+      second = await update('two', makeHost({ originals }), { 'two.jpg': 'same' }).done
+      await first.handle.cancel()
+    }
+  }
+  const first = update('one', makeHost({ originals, record }), { 'one.jpg': 'same', 'x.jpg': 'x' })
+  expect(await first.done).toEqual({ type: 'cancelled' })
+  expect(second.output.filePath).toBe(join(dest, 'one.jpg'))
+  expect(saved()).toEqual(['one.jpg'])
+})
+
+it('leaves an empty replacement at the name of a cut-off copy', async () => {
+  const { place } = await cutOff()
+  renameSync(place, join(root, 'part'))
+  writeFileSync(place, '')
+  const identity = statSync(place, { bigint: true }).ino
+  const result = await attempt(makeHost(copying), noTransfer).done
+  expect(read('a.jpg')).toBe('')
+  expect(statSync(place, { bigint: true }).ino).toBe(identity)
+  expect(result).toMatchObject({
+    error: { rawMessage: expect.stringContaining('party-update:conflict') }
+  })
+})
+
+it('keeps a completed file when a resumed run is cancelled before reporting', async () => {
+  await killed(beforeSecond, () => attempt(makeHost(), gallery(pair)).done)
+  const existing = statSync(join(dest, 'a.jpg'), { bigint: true })
+  const host = makeHost({
+    record: async (_id, { files }) => {
+      if (files.length) {
+        await retry.handle.cancel()
+      }
+    }
+  })
+  const retry = attempt(host, noTransfer)
+  expect(await retry.done).toEqual({ type: 'cancelled' })
+  expect(saved()).toEqual(['a.jpg'])
+  expect(read('a.jpg')).toBe('long a')
+  expect(statSync(join(dest, 'a.jpg'), { bigint: true }).ino).toBe(existing.ino)
+})

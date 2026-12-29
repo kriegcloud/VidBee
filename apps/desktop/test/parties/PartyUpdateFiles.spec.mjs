@@ -121,6 +121,53 @@ it.effect(
 )
 
 it.effect(
+  'takes no hidden file for the lost one because a file of another kind fills the count',
+  Effect.fnUntraced(function* () {
+    const { db, file, decide } = yield* fixture(2)
+    yield* file('a', '', false)
+    yield* file('b', '', false)
+    yield* file('d', '7', true, 'old', 'dismissed')
+    yield* db.exec("INSERT INTO exclusion VALUES('p','a')")
+    yield* db.exec("INSERT INTO mapped_member VALUES('m','8',0)")
+    yield* db.advance()
+    // These bytes are new. They can be the hidden file as well as the lost one.
+    const either = { sha: sha('9') }
+    for (const [other, reason] of [
+      [{ sha: sha('1'), post: 'other' }, 'unrelated'],
+      [{ sha: sha('d'), member: '7' }, 'dismissed'],
+      [{ sha: sha('2'), member: '8' }, 'withdrawn']
+    ]) {
+      expect((yield* decide([other, either])).answers).toEqual([reason, 'unproven'])
+    }
+    // The hidden file came as it was, so only the lost one is left.
+    expect((yield* decide([{ sha: sha('a') }, either])).answers).toEqual(['excluded', 'restored'])
+  })
+)
+
+it.effect(
+  'finds nothing missing when one picture stands for two members of a post',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture(2)
+    yield* file('b', '1', false)
+    yield* db.exec(
+      `INSERT INTO occurrence(id,item_id,path,stamp,saved,available)
+      VALUES('c','b','/media/c.jpg','1:1:99:1:1:1',5,0)`
+    )
+    yield* db.exec(
+      `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      VALUES('c','c','a','a','posts','1','2','old','test','supported')`
+    )
+    yield* db.advance()
+    expect(yield* planPartyUpdate(app, ref)).toEqual({ wanted: ['1', '2'] })
+    const files = ['1', '2'].map((member) => ({ sha: sha('b'), member }))
+    expect(yield* decide(files)).toEqual({ answers: ['restored', 'repeated'], missing: [] })
+    // Either place is right for it.
+    const { decisions } = yield* decidePartyUpdate(app, ref, files)
+    expect(decisions[0].former.map(({ path }) => path)).toEqual(['/media/b.jpg', '/media/c.jpg'])
+  })
+)
+
+it.effect(
   'respects hidden, forgotten, dismissed, withdrawn, changed and offline files',
   Effect.fnUntraced(function* () {
     const { app, db, file, decide } = yield* fixture(9)

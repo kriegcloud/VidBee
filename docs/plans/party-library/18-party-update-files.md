@@ -49,9 +49,13 @@ other one ends as `skipped`, `failed` with `present`, or `verified` without a se
   exclusions. Keep a verified match at its old path, associate the new source and record the final digest as a copy.
   A companion already present in the same post stays untouched. A copy adds zero to the new and restored counts.
 - A hard link gives the file its name, which fails if the name exists. A drive without hard links gets an exclusive
-  copy. The former name comes first if it lies in the present folder.
-- Cancelling a staged task removes only files that the journal can still identify as its own. A task interrupted
-  after a complete transfer can recover from its journal without transferring those files again.
+  copy. A missing file has first claim on its former name in the current folder. If a new file wants that name
+  too, the result reports a conflict for the new file. A match at another recorded path avoids an extra copy.
+- A one-use marker identifies the new copy until the journal records its file identity. After that, recovery
+  checks both the identity and the bytes against the staged original. An empty replacement stays in place.
+- Cancelling an update removes only files the current attempt made and still owns. It keeps a completed file
+  another update has reused. After an interruption, the next attempt can report completed files from its
+  journal without downloading them again. Cancelling that attempt leaves those earlier files on disk.
 
 ## Limits
 

@@ -246,14 +246,14 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
   const filled: string[] = [];
   let ignored = 0;
   const seen: string[] = [];
-  const restore = (slot: string): FileDecision => {
-    if (A.contains(filled, slot)) return { reason: "repeated" };
-    filled.push(slot);
+  const restore = (back: ReadonlyArray<string>): FileDecision => {
+    if (A.some(back, (slot) => A.contains(filled, slot))) return { reason: "repeated" };
+    filled.push(...back);
     return {
       outcome: "restored",
       former: A.dedupeWith(
         A.map(
-          A.filter(evidence, (row) => row.slot === slot),
+          A.filter(evidence, (row) => A.contains(back, row.slot)),
           ({ path, stamp }) => ({ path, stamp })
         ),
         (a, b) => a.path === b.path
@@ -291,7 +291,9 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
       const exact = bySha(sha);
       const keyed = A.filter(evidence, ({ slot }) => member !== undefined && memberOf(slot) === member);
       const matched = exact.length > 0 ? exact : keyed;
-      const [first] = matched;
+      // A post can list one picture under several members. Its bytes bring all of them back at once.
+      const gone = A.filter(matched, ({ covered }) => covered === 1);
+      const first = gone[0] ?? matched[0];
       if (first !== undefined) {
         if (A.some(matched, ({ excluded }) => excluded)) return { reason: "excluded" };
         if (first.covered === 4) return { reason: "present" };
@@ -302,7 +304,7 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
         // Two different files with one key cannot both be the lost one.
         const rivals = A.filter(files, (file) => file.member === member && file.sha !== sha);
         if (exact.length === 0 && rivals.length > 0) return { reason: "unproven" };
-        return restore(first.slot);
+        return restore(slotsOf(gone));
       }
       const decision = A.findFirst(
         refused,
@@ -321,7 +323,14 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
   );
   const [slot] = open;
   const [only] = left;
-  // Every other file of the complete post is accounted for, so the last one is the lost one.
+  const arrived = (entry: string) =>
+    A.some(
+      files,
+      ({ sha, member }) =>
+        A.some(bySha(sha), (row) => row.slot === entry) || (member !== undefined && memberOf(entry) === member)
+    );
+  // Every other file of the complete post is accounted for, so the last one is the lost one. The count alone does not
+  // tell that: with a file of another post in it, the last one can be a hidden file that came with other bytes.
   const eliminated =
     slot !== undefined &&
     only !== undefined &&
@@ -329,10 +338,11 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
     left.length === 1 &&
     forgotten <= ignored &&
     (memberOf(slot) === undefined || only.file.member === undefined) &&
+    A.every(slots, (entry) => entry === slot || arrived(entry)) &&
     A.every(files, ({ sha }) => A.filter(files, (other) => other.sha === sha).length === 1) &&
     files.length === slots.length + ignored &&
     (expected === null || expected === files.length);
-  if (eliminated) decisions[only.index] = restore(slot);
+  if (eliminated) decisions[only.index] = restore([slot]);
   else {
     // An unkeyed file on record, or a forgotten one that did not come back unchanged, can be any of these.
     const certain = !unkeyed && forgotten <= ignored;
