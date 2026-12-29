@@ -29,3 +29,7 @@ About the second form, with two versions at a time:
 ## 2026-12-29 · Judgement
 
 > Honestly can we just use your judgement?
+
+## 2026-12-29 · Start
+
+Asked in a dialog whether Clear voice should be built now, Benjamin chose “Build it now”. The [decision](decisions/2026-12-29-build-clear-voice-now.md) has the options and what that answer promised.

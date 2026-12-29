@@ -12,6 +12,7 @@ options:
   - "Drop files into a video window"
 recommended: "Nothing yet, use it first"
 answer: "Nothing yet, use it first"
+superseded_by: ["explorations/audio-eraser/decisions/2026-12-29-build-clear-voice-now"]
 ---
 
 ## Question
