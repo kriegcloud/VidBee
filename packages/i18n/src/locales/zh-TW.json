@@ -3483,6 +3483,13 @@
     "sizeUnknown": "未知"
   },
   "partyHealth": {
+    "previewing": "正在檢查遺失的檔案…",
+    "queueing": "正在將下載加入佇列…",
+    "previewComplete": "預覽完成",
+    "noRecovery": "所選範圍內沒有可加入佇列的下載項目。關閉預覽即可檢視貼文或重新掃描檔案。",
+    "nothingQueued": "未將任何下載加入佇列。",
+    "queuedHint": "這些下載會自動繼續。",
+    "unavailableHint": "請檢視相關貼文或重新掃描檔案。",
     "title": "檢查檔案",
     "description": "比對已儲存的貼文和本機檔案。可復原確認遺失的檔案。",
     "global": "所有對象",
