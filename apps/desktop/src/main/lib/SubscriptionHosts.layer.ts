@@ -203,6 +203,7 @@ const enqueueProfile = Effect.fn("SubscriptionAdmission.enqueueProfile")(functio
     const reference = O.getOrUndefined(A.findFirst(inspected, (entry) => entry.url === context.item.url));
     if (reference === undefined) return null;
     const result = yield* ports.enqueueInstagram({
+      ...(context.trigger === "auto" ? { automatic: true } : {}),
       inspectionId,
       itemIds: [reference.id],
       categories: [category],

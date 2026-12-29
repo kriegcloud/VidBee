@@ -46,6 +46,8 @@ export interface EnqueueInstagramProfileOptions {
   batch?: { id: string; title: string }
   /** Defaults to `PRIORITY_USER`. */
   priority?: TaskPriority
+  /** Nobody asked for these items now, so a failed one gets no new attempts. */
+  automatic?: boolean
 }
 
 

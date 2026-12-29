@@ -24,12 +24,20 @@ export class ProfileHost extends Context.Service<
 >()("@vidbee/browser-capture/BrowserProfiles.service/ProfileHost") {}
 export interface ProfileOptions {
   readonly adapter: BrowserProfileAdapter;
+  /** A verified receipt can satisfy a retry before opening the dedicated browser. */
+  readonly lookup?: (
+    destination: string,
+    source: string,
+    member: string,
+    single: boolean
+  ) => Effect.Effect<{ readonly path: string; readonly size: number } | undefined>;
   readonly missingDownload?: (profileUrl: string, mediaId: string) => boolean;
   /** Return the published file, or undefined to use the normal rename. */
   readonly publish?: (
     destination: string,
     target: string,
-    source: string
+    source: string,
+    member?: string
   ) => Effect.Effect<{ readonly path: string; readonly reused: boolean } | undefined, HostFailure>;
   readonly storageDir: string;
 }

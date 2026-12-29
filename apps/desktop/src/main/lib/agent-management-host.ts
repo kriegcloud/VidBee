@@ -7,7 +7,9 @@ import {
   isLibraryTaskKind,
   isMediaTaskKind,
   ListInputSchema,
+  type RetryInitiator,
   removeSignIns,
+  retryWasRefused,
   sanitizeOutput,
   type Task,
   type TaskCreationMetadata
@@ -25,8 +27,9 @@ import { getDatabaseConnection } from './database'
 import { downloadEngine, downloadGroupKey, prepareDownloadTaskInput } from './download-facade'
 import { historyManager } from './history-manager'
 import { endedStart } from './legacy/StartOutcomes.driver'
+import { retryOptions } from './retry-options'
 import { getDesktopSubscriptions, removeDesktopSubscription } from './subscriptions-host'
-import { getDesktopTaskQueue } from './task-queue-host'
+import { getDesktopTaskQueue, startDesktopTaskQueue } from './task-queue-host'
 import { startTranscriptionForDownload } from './transcript-host'
 
 /** Restrict task/feed entry points to ordinary web URLs without embedded credentials. */
@@ -96,6 +99,12 @@ function startSummary(id: string): Record<string, unknown> | undefined {
     : { id, status: 'failed', error: { message: sanitizeOutput(reason) } }
 }
 
+/** Attempts of every retry cycle and what started the latest cycles. `attempt` counts only the present one. */
+const attemptHistory = (task: Readonly<Task>) => ({
+  lifetimeAttempts: task.lifetimeAttempts ?? task.attempt,
+  retryCycles: task.retryHistory ?? { count: 0, recent: [] }
+})
+
 /** Include persisted failure logs and explicit automatic retry state for diagnosis. */
 export async function getAgentTask(id: string): Promise<Record<string, unknown>> {
   const start = getDesktopTaskQueue().get(id) ? undefined : startSummary(id)
@@ -107,6 +116,7 @@ export async function getAgentTask(id: string): Promise<Record<string, unknown>>
   const log = await getDesktopTaskQueue().getTaskLog(id)
   return {
     ...taskSummary(task),
+    ...attemptHistory(task),
     log: log ? sanitizeOutput(log) : null,
     automaticRetry: task.status === 'retry-scheduled',
     children: children.tasks.map(taskSummary),
@@ -238,7 +248,10 @@ async function renameTaskFile(id: string, name: string): Promise<void> {
  * Retry like the window. Downloads run with the sign-in, cookies and proxy of the present settings,
  * and a finished collection gets a new task that fetches what its profile or album has added.
  */
-async function retryAgentTask(task: Readonly<Task>): Promise<Record<string, unknown>> {
+async function retryAgentTask(
+  task: Readonly<Task>,
+  initiator: RetryInitiator
+): Promise<Record<string, unknown>> {
   const update = task.kind === 'social-media' && task.status === 'completed'
   if (!(update || ['failed', 'cancelled'].includes(task.status))) {
     throw new Error(
@@ -246,15 +259,24 @@ async function retryAgentTask(task: Readonly<Task>): Promise<Record<string, unkn
     )
   }
   if (!isLibraryTaskKind(task.kind)) {
-    await getDesktopTaskQueue().retryManual(task.id)
+    await getDesktopTaskQueue().retryManual(task.id, undefined, { initiator })
     return { task: taskSummary(requireTask(task.id)) }
+  }
+  if (!update) {
+    await startDesktopTaskQueue()
+    // The same options as the retry of the window, which records itself as the initiator.
+    await getDesktopTaskQueue().retryManual(task.id, retryOptions(task), { initiator })
+    const retried = requireTask(task.id)
+    if (retryWasRefused(task, retried)) {
+      throw new Error(
+        'The task was not retried because its state has changed. Read get_task first.'
+      )
+    }
+    return { task: taskSummary(retried) }
   }
   const before = downloadEngine.getActiveDownloads().map((item) => item.id)
   if (!(await downloadEngine.retryDownload(task.id))) {
     throw new Error('The task was not retried because its state has changed. Read get_task first.')
-  }
-  if (!update) {
-    return { task: taskSummary(requireTask(task.id)) }
   }
   const started = downloadEngine
     .getActiveDownloads()
@@ -263,11 +285,10 @@ async function retryAgentTask(task: Readonly<Task>): Promise<Record<string, unkn
 }
 
 /** Route common lifecycle actions through the shared queue rather than download-only APIs. */
-export async function manageAgentTask(input: {
-  id: string
-  action: string
-  name?: string
-}): Promise<Record<string, unknown>> {
+export async function manageAgentTask(
+  input: { id: string; action: string; name?: string },
+  initiator: Extract<RetryInitiator, 'agent' | 'mcp'>
+): Promise<Record<string, unknown>> {
   const queue = getDesktopTaskQueue()
   const task = requireTask(input.id)
   switch (input.action) {
@@ -287,7 +308,7 @@ export async function manageAgentTask(input: {
       await queue.cancel(input.id)
       break
     case 'retry':
-      return retryAgentTask(task)
+      return retryAgentTask(task, initiator)
     case 'remove':
       await queue.cancel(input.id)
       await historyManager.removeHistoryItem(input.id)

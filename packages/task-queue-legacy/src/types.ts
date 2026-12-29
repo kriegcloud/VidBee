@@ -9,7 +9,8 @@ export {
   isDownloadTaskKind,
   canAdmitTranscription,
   isMediaTaskKind,
-  isLibraryTaskKind
+  isLibraryTaskKind,
+  retryWasRefused
 } from '@vidbee/task-queue/types'
 export const TRANSCRIBABLE_TASK_KINDS: ReadonlySet<TaskKind> = new Set(['video','audio','subscription-item'])
 export const TERMINAL_STATUSES: ReadonlySet<TaskStatus> = new Set(['completed','failed','cancelled'])

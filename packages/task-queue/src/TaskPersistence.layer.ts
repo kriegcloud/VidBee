@@ -11,6 +11,7 @@ import * as Issue from "effect/SchemaIssue";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as R from "./persist/Rows.model.js";
 import * as SQL from "./persist/Sql.js";
+import { RetryHistory } from "./Task.model.js";
 import { TaskPersistence } from "./TaskPersistence.service.js";
 import { HostFailure, TaskRowDecodeError } from "./TaskQueue.errors.js";
 import type { PersistTransitionInput } from "./Persist.model.js";
@@ -81,7 +82,18 @@ const emptyProgress: TaskProgress = {
 const readTask = Effect.fnUntraced(function* (raw: unknown) {
   const id = yield* decode(R.Id, raw, "unknown", "id");
   const r = yield* decode(R.RawTask, raw, id.id, "row");
-  const input = yield* readJson(R.Input, r.input_json, r.id, "input_json");
+  const {
+    retryHistory: storedHistory,
+    lifetimeAttempts: storedCount,
+    ...input
+  } = yield* readJson(R.StoredInput, r.input_json, r.id, "input_json");
+  // An unreadable history, for example with an initiator of a later build, must not hide the task.
+  const retryHistory = Option.getOrUndefined(S.decodeUnknownOption(RetryHistory)(storedHistory));
+  // Migrated tasks may have starts before the first recorded attempt row.
+  const lifetimeAttempts = Math.max(
+    typeof storedCount === "number" && Number.isSafeInteger(storedCount) ? storedCount : 0,
+    r.attempt_count > 0 ? r.attempt_count : r.attempt
+  );
   if (input.options?.startedAt == null && r.first_started_at != null)
     input.options = { ...input.options, startedAt: r.first_started_at };
   const progress =
@@ -109,6 +121,8 @@ const readTask = Effect.fnUntraced(function* (raw: unknown) {
     enteredStatusAt: r.entered_status_at,
     attempt: r.attempt,
     maxAttempts: r.max_attempts,
+    ...(lifetimeAttempts > 0 ? { lifetimeAttempts } : {}),
+    ...(retryHistory === undefined ? {} : { retryHistory }),
     nextRetryAt: r.next_retry_at,
     progress,
     output,
@@ -120,7 +134,13 @@ const readTask = Effect.fnUntraced(function* (raw: unknown) {
   } satisfies Task;
 });
 const bindTask = Effect.fnUntraced(function* (t: Task) {
-  const input = yield* encode(t.input, t.id, "input_json");
+  // The history shares the input column: this needs no new column, and an older build keeps fields it does not know.
+  const stored = {
+    ...t.input,
+    ...(t.retryHistory === undefined ? {} : { retryHistory: t.retryHistory }),
+    ...(t.lifetimeAttempts === undefined ? {} : { lifetimeAttempts: t.lifetimeAttempts }),
+  };
+  const input = yield* encode(stored, t.id, "input_json");
   const progress = yield* encode(t.progress, t.id, "progress_json");
   const output = P.isTruthy(t.output) ? yield* encode(t.output, t.id, "output_json") : null;
   const error = P.isTruthy(t.lastError) ? yield* encode(t.lastError, t.id, "last_error_json") : null;
@@ -317,6 +337,12 @@ export const makeMemory = () => {
   const journal: ProcessJournalRow[] = [];
   let seq = 0;
   const get = (id: string) => Option.getOrUndefined(M.get(tasks, id));
+  const attemptsOf = (id: string) =>
+    attempts.pipe(
+      M.values,
+      A.fromIterable,
+      A.filter((attempt) => attempt.taskId === id)
+    );
   const upsert = (input: PersistTransitionInput) => {
     M.set(tasks, input.task.id, structuredClone(input.task));
     M.set(progress, input.task.id, structuredClone(input.progress));
@@ -325,6 +351,7 @@ export const makeMemory = () => {
     for (const task of M.values(tasks)) if (task.parentId === id) remove(task.id);
     M.remove(tasks, id);
     M.remove(progress, id);
+    for (const attempt of attemptsOf(id)) M.remove(attempts, attempt.id);
   };
   const key = (row: ProcessJournalRow) => `${row.taskId}:${row.attemptId ?? "null"}:${row.pid}`;
   const service = TaskPersistence.of({
@@ -354,7 +381,7 @@ export const makeMemory = () => {
         M.set(attempts, i.attemptId, {
           id: i.attemptId,
           taskId: i.taskId,
-          attemptNumber: get(i.taskId)?.attempt ?? 1,
+          attemptNumber: attemptsOf(i.taskId).length + 1,
           startedAt: i.startedAt,
           endedAt: null,
           exitCode: null,

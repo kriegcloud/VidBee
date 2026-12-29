@@ -153,6 +153,10 @@ def receipts(database):
     db.execute("""CREATE TABLE IF NOT EXISTS gallery_members (
         root TEXT,source TEXT,member TEXT,path TEXT,PRIMARY KEY(root,source,member))""")
     db.execute("CREATE TABLE IF NOT EXISTS preserved (path TEXT, sha TEXT, PRIMARY KEY(path,sha))")
+    db.execute("""CREATE TABLE IF NOT EXISTS profile_members (
+        root TEXT, source TEXT, member TEXT, path TEXT, tagged TEXT,
+        PRIMARY KEY(root,source,member))""")
+    db.execute("CREATE INDEX IF NOT EXISTS sources_page ON sources(source)")
     return db
 
 
@@ -246,6 +250,7 @@ def annotate(db, root, path, original, expected, source, preserve, check=None, a
     db.execute("UPDATE originals SET tagged=? WHERE root=? AND path=? AND tagged=?",
                (final, str(root), str(path), expected))
     db.execute("INSERT OR REPLACE INTO originals VALUES(?,?,?,?)", (str(root), original, str(path), final))
+    db.execute("UPDATE profile_members SET tagged=? WHERE path=? AND tagged=?", (final, str(path), expected))
     db.execute("UPDATE sources SET tagged=? WHERE path=? AND tagged=?", (final, str(path), expected))
     db.execute("INSERT OR REPLACE INTO sources VALUES(?,?,?)", (str(path), source, final))
     return final
@@ -285,12 +290,62 @@ def remap(root, images, database):
     return changed
 
 
-def publish_result(root, target, source, database, excluded=()):
-    result = publish_staged(root, target, Path(str(target) + ".part"), browser_source(source), database, excluded)
+def verified_member(root, source, member, database, single, excluded=()):
+    """Read a committed receipt only. A page alone cannot identify siblings in a gallery."""
+    root = root.resolve(strict=True)
+    source = browser_source(source)
+    excluded = tuple(Path(d).resolve() for d in excluded)
+    if not re.fullmatch("[0-9]+", member) or not Path(database).is_file():
+        return None
+    db = sqlite3.connect(Path(database).resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+    try:
+        exact = None
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='profile_members'").fetchone():
+            exact = db.execute("SELECT path,tagged FROM profile_members WHERE root=? AND source=? AND member=?",
+                               (str(root), source, member)).fetchone()
+            if not exact and db.execute("SELECT 1 FROM profile_members WHERE root=? AND source=? LIMIT 1",
+                                        (str(root), source)).fetchone():
+                return None
+        if exact:
+            name, expected = exact
+        else:
+            # Older browser downloads stored the page and digest but no member id.
+            if not single:
+                return None
+            rows = db.execute("SELECT path,tagged FROM sources WHERE source=? LIMIT 2", (source,)).fetchall()
+            if len(rows) != 1:
+                return None
+            name, expected = rows[0]
+        path = Path(name)
+        if (path.suffix.lower() not in MEDIA or any(path.is_relative_to(d) for d in excluded)
+                or not path.is_relative_to(root) or path.resolve(strict=True) != path):
+            return None
+        before = stamp(path)
+        if not before[2] or before[0] != root.stat().st_dev or not same(path, root, expected):
+            return None
+        if not exact:
+            if path.suffix.lower() not in IMAGES:
+                return None
+            tool = os.getenv("VIDBEE_EXIFTOOL") or shutil.which("exiftool") or "/usr/bin/vendor_perl/exiftool"
+            tags = read_tags(tool, path)
+            relations = tags.get("Relation", [])
+            if tags.get("Source") != source and source not in (relations if isinstance(relations, list) else [relations]):
+                return None
+        if stamp(path) != before or path.resolve(strict=True) != path:
+            return None
+        return {"path": str(path), "size": before[2]}
+    except (OSError, ValueError, RuntimeError, sqlite3.Error, subprocess.SubprocessError):
+        return None
+    finally:
+        db.close()
+
+
+def publish_result(root, target, source, database, excluded=(), member=None):
+    result = publish_staged(root, target, Path(str(target) + ".part"), browser_source(source), database, excluded, member=member)
     return {"path": result["path"], "reused": result["reused"]}
 
 
-def publish_staged(root, target, part, source, database, excluded=(), *, tag_new_media=None):
+def publish_staged(root, target, part, source, database, excluded=(), *, tag_new_media=None, member=None):
     """Publish privately staged media after the caller validates the provider page."""
     relative = target.relative_to(root)
     staged = part.relative_to(root)
@@ -351,7 +406,10 @@ def publish_staged(root, target, part, source, database, excluded=(), *, tag_new
         if digest(path) != expected:
             raise ValueError("Original changed before publication")
         if source:
-            annotate(db, root, path, original, expected, source, match is not None)
+            tagged = annotate(db, root, path, original, expected, source, match is not None)
+            if member and re.fullmatch("[0-9]+", member):
+                db.execute("INSERT OR REPLACE INTO profile_members VALUES(?,?,?,?,?)",
+                           (str(root), source, member, str(path), tagged))
         verified = stamp(path)
         db.commit()
         if match is not None:
@@ -368,7 +426,13 @@ def publish(root, target, source, database):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--remap":
+    if sys.argv[1] == "--lookup":
+        directory, page, member, index, single, *excluded = sys.argv[2:]
+        print(json.dumps(verified_member(Path(directory), page, member, index, single == "single", excluded)))
+    elif sys.argv[1] == "--publish-member":
+        directory, output, page, member, index, *excluded = sys.argv[2:]
+        print(json.dumps(publish_result(Path(directory), Path(output), page, index, excluded, member)))
+    elif sys.argv[1] == "--remap":
         print("changed" if remap(Path(sys.argv[2]), json.load(sys.stdin.buffer), sys.argv[3]) else "unchanged")
     else:
         directory, output, page, index, *excluded = sys.argv[1:]

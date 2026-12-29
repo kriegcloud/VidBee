@@ -227,7 +227,8 @@ export const enqueueProfileSubscriptionItem = async (
       },
       defaultDownloadDir: deps.defaultDownloadDir(),
       batch: batchInfo,
-      priority: SUBSCRIPTION_PRIORITY
+      priority: SUBSCRIPTION_PRIORITY,
+      ...(trigger === 'auto' ? { automatic: true } : {})
     })
     return result.tasks[0]?.downloadId ?? null
   }

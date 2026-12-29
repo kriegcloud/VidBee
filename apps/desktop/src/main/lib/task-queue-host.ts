@@ -91,7 +91,8 @@ import {
   profileDestination,
   publishPartyOriginal,
   routePartyTask,
-  tagMappedOriginals
+  tagMappedOriginals,
+  verifiedPartyOriginal
 } from './legacy/PartyDestinations.driver'
 import { partyRouteHost, verifiedPartyImages } from './legacy/PartyRoutes.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
@@ -248,8 +249,10 @@ const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
 
 let fanslyProfiles: FanslyProfiles | null = null
 const browserRecovery = {
-  publish: (destination: string, target: string, source: string) =>
-    publishPartyOriginal(app.getPath('userData'), destination, target, source),
+  lookup: (destination: string, source: string, member: string, single: boolean) =>
+    verifiedPartyOriginal(app.getPath('userData'), destination, source, member, single),
+  publish: (destination: string, target: string, source: string, member?: string) =>
+    publishPartyOriginal(app.getPath('userData'), destination, target, source, member),
   missing: (url: string, mediaId: string) =>
     savedDownloadIsMissing(browserDownloadKey(url, mediaId)),
   restore: recoverSavedDownload
@@ -295,7 +298,8 @@ export const getDesktopOnlyFansRecovery = () => {
             .historicalProfile(url)
             .items.some((item) => item.id === id && item.state === 'available')
       ),
-    enqueue: (input) => getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input),
+    enqueue: (input, automatic) =>
+      getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input, automatic),
     // Home drops its notice that the downloads of this map did not start.
     started: (url) =>
       Effect.runFork(

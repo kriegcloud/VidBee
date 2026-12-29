@@ -89,7 +89,8 @@ const taskAccess = Layer.succeed(SubscriptionTaskAccess, {
   hasTask: (id) => Effect.flatMap(tasks, (queue) => queue.hasTask(id)),
   list: (options) => Effect.flatMap(tasks, (queue) => queue.list(options)),
   on: (type, listener) => Effect.flatMap(tasks, (queue) => queue.on(type, listener)),
-  retryManual: (id, options) => Effect.flatMap(tasks, (queue) => queue.retryManual(id, options)),
+  retryManual: (id, options, request) =>
+    Effect.flatMap(tasks, (queue) => queue.retryManual(id, options, request)),
   setMaxPerGroup: (group, maximum) =>
     Effect.flatMap(tasks, (queue) => queue.setMaxPerGroup(group, maximum))
 })
@@ -192,7 +193,15 @@ const profile = Layer.succeed(SubscriptionProfilePorts, {
       )
     ),
   readInstagram: (id) => sync(() => getDesktopInstagramProfileInspector().get(id)?.inspection),
-  enqueueInstagram: ({ inspectionId, itemIds, categories, destination, settings, batch }) =>
+  enqueueInstagram: ({
+    automatic,
+    inspectionId,
+    itemIds,
+    categories,
+    destination,
+    settings,
+    batch
+  }) =>
     profileEnqueue((queue) =>
       enqueueInstagramProfileWithQueue(
         queue,
@@ -207,6 +216,7 @@ const profile = Layer.succeed(SubscriptionProfilePorts, {
           },
           defaultDownloadDir: defaultDirectory(),
           batch,
+          automatic,
           priority: 10
         }
       )
