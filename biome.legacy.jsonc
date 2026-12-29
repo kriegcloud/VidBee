@@ -193,6 +193,7 @@
       "!**/src/main/lib/parties/PartyCuration.ts",
       "!**/src/main/lib/parties/PartyCuration.service.ts",
       "!**/src/main/lib/parties/PartySocial.ts",
+      "!**/src/main/lib/parties/PartyMapHistory.ts",
       "!**/src/shared/subscriptions/**",
       "!**/src/renderer/src/composition/SubscriptionCapabilitiesProvider.tsx",
       "!**/src/shared/RpcField.model.ts",
