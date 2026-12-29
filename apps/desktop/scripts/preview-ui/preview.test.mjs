@@ -72,7 +72,7 @@ it('reuses only a preview that identifies itself as this checkout', async () => 
 // Exercise the same codecs as the app, including the document handshake and registrations.
 async function connect(scenario = 'library') {
   const notices = []
-  const { vidbeeRpc, api } = createHost(scenario, (channel) => notices.push(channel))
+  const { vidbeeRpc, api } = createHost(scenario, (channel) => notices.push(channel), 'http://ui.localhost')
   const { session, parties } = await vidbeeRpc.connect()
   assert.isTrue(parties)
   const frames = []
@@ -136,6 +136,29 @@ it('links directory search, accounts and thumbnails to the sample library', asyn
   const feeds = await read('Subscriptions.List', { token: await request('Subscriptions.Changes') })
   assert.lengthOf(feeds, 2)
   assert.isEmpty(notices)
+})
+
+it('opens only sample clips with consistent file details and no recognition work', async () => {
+  const { read, request, notices } = await connect()
+  const partyId = 'northloop'
+  const { rows } = await read('Parties.Library', { partyId })
+  const { id: itemId, version } = rows[0]
+  const identity = { partyId, itemId, version }
+  const media = await read('Parties.OpenMedia', identity)
+  assert.equal(media.taskId, itemId)
+  assert.match(media.path, /^http:\/\/ui\.localhost\/Preview\/Downloads\/.+\.webm$/)
+  const attach = (filePath) => read('Player.Attach', { input: { filePath } })
+  assert.equal((await attach(media.path)).playablePath, media.path)
+  assert.equal((await attach('/outside-the-sample')).playablePath, '')
+  const details = (section) => read('Parties.Details', { partyId, itemId, section })
+  assert.equal((await details('copies')).rows[0].path, media.path.slice('http://ui.localhost'.length))
+  assert.equal((await details('sources')).rows[0].source.account, '@northloop')
+  assert.equal((await details('parties')).rows[0].party.id, partyId)
+  assert.isFalse((await read('Parties.Faces', { action: 'status' })).enabled)
+  assert.isEmpty(notices)
+  assert.isTrue(Exit.isFailure(await request('Parties.OpenMedia', { ...identity, partyId: 'mararivera' })))
+  assert.isTrue(Exit.isFailure(await request('Parties.Faces', { action: 'enable' })))
+  assert.deepStrictEqual(notices, ['Parties.Faces'])
 })
 
 it('changes sample data only for the current document and rejects desktop operations', async () => {

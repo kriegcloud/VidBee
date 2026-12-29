@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { assert, it } from '@effect/vitest'
 import { pinnedNode } from '../../../../scripts/cli/characterization/pinned-node.mjs'
+import { makeSamples } from './samples.mjs'
 
 it('serves the preview host before the app and lets Vite reconnect after a restart', async () => {
   // Use the direct fallback. Running the suite must never register or stop a Portless route.
@@ -37,6 +38,14 @@ it('serves the preview host before the app and lets Vite reconnect after a resta
       assert.include(html, "worker-src 'self' blob:")
       assert.include(html, '/@vite/client')
       assert.match(html, /preview-ui\/browser\.mjs[\s\S]*\/src\/main\.tsx/)
+      // The browser can seek through all samples without touching file: URLs.
+      for (const file of makeSamples('library', new URL(address).origin).downloads) {
+        const clip = await fetch(file.filePath, { headers: { Range: 'bytes=0-3' } })
+        assert.equal(clip.status, 206, file.title)
+        const video = file.type === 'video'
+        assert.equal(clip.headers.get('Content-Type'), video ? 'video/webm' : 'audio/ogg')
+        assert.equal(Buffer.from(await clip.arrayBuffer()).toString('hex'), video ? '1a45dfa3' : '4f676753')
+      }
       return
     }
     assert.fail('The preview stopped before it printed its address.')

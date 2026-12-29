@@ -8,12 +8,12 @@ export const scenarios = {
 export const directory = '/Preview/Downloads'
 
 const media = [
-  ['Beyond the tree line • A field guide to alpine light', 'North Loop Studio', 743, 389, 'video'],
-  ['The quiet work of a sound designer', 'The Listening Room', 2671, 41, 'audio'],
-  ['From sketch to screen — designing a title sequence', 'Frame by Frame', 913, 502, 'video'],
-  ['Making a pocket field recorder', 'Workbench Journal', 569, 178, 'video'],
-  ['An evening on the Oregon coast', 'North Loop Studio', 1755, 674, 'video'],
-  ['Conversations on typography, episode 14', 'Letterform Radio', 3182, 75, 'audio']
+  ['Beyond the tree line • A field guide to alpine light', 'North Loop Studio', 48, 38, 'video'],
+  ['The quiet work of a sound designer', 'The Listening Room', 24, 1, 'audio'],
+  ['From sketch to screen — designing a title sequence', 'Frame by Frame', 16, 12, 'video'],
+  ['Making a pocket field recorder', 'Workbench Journal', 16, 17, 'video'],
+  ['An evening on the Oregon coast', 'North Loop Studio', 16, 24, 'video'],
+  ['Conversations on typography, episode 14', 'Letterform Radio', 24, 1, 'audio']
 ]
 
 const illustrations = [
@@ -155,14 +155,14 @@ function subscription({ id, channel, url, downloadedAt }) {
   }
 }
 
-export function makeSamples(scenario) {
+export function makeSamples(scenario, origin = '') {
   const now = Date.now()
   const downloads =
     scenario === 'empty'
       ? []
       : media.map(([title, channel, duration, size, type], i) => {
           const time = now - [4, 32, 93, 1540, 2053, 3970][i] * 60000
-          const savedFileName = title + (type === 'video' ? '.mp4' : '.m4a')
+          const savedFileName = title + (type === 'video' ? '.webm' : '.ogg')
           return {
             id: 'sample-' + i,
             thumbnail: poster(i),
@@ -175,7 +175,7 @@ export function makeSamples(scenario) {
             url: 'https://example.invalid/sample-' + i,
             status: 'completed',
             savedFileName,
-            filePath: directory + '/' + savedFileName,
+            filePath: origin + directory + '/' + savedFileName,
             createdAt: time - 30000,
             downloadedAt: time,
             completedAt: time

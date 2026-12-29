@@ -95,8 +95,8 @@ const initialSettings = () => ({
   launchAtLogin: false
 })
 
-export function createHost(scenario, notify) {
-  const { history, active, downloads, subscriptions, transcripts } = makeSamples(scenario)
+export function createHost(scenario, notify, origin) {
+  const { history, active, downloads, subscriptions, transcripts } = makeSamples(scenario, origin)
   const parties = sampleParties(downloads)
   let settings = initialSettings()
   const unsupported = (channel) => {
@@ -134,7 +134,9 @@ export function createHost(scenario, notify) {
       case 'BrowserCookies.GetExtensionConnection':
         return { connected: false, sites: [], sources: [] }
       case 'Player.Attach':
-        return { playablePath: '', reason: 'Sample transcripts have no media file.' }
+        return downloads.some((file) => file.filePath === payload.input.filePath)
+          ? { playablePath: payload.input.filePath }
+          : { playablePath: '', reason: 'Only sample clips are available in this preview.' }
       case 'Player.SyncIconMenu':
       case 'Player.Detach':
       case 'Settings.MarkWhatsNewSeen':

@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { loadConfigFromFile } from 'electron-vite'
 import { createServer, normalizePath } from 'vite'
 import { showPreview } from './launch.mjs'
+import { makeSamples } from './samples.mjs'
 
 const desktop = resolve(import.meta.dirname, '../..')
 const publicUrl = process.env.PORTLESS_URL
@@ -39,8 +40,24 @@ const { renderer } = loaded.config
 // Vite starts a blob-backed SharedWorker to reconnect the tab after a server restart.
 // The response header and the renderer's own meta policy both apply to this document.
 const workers = "worker-src 'self' blob:"
+// Map only the six fictional download URLs to original silent clips. Vite handles byte
+// ranges for seeking. No part of a request is used to construct a filesystem path.
+const clips = makeSamples('library').downloads.map((file) => {
+  const name = file.type === 'audio' ? 'silence.ogg' : file.id + '.webm'
+  return {
+    url: encodeURI(file.filePath),
+    asset: '/@fs/' + normalizePath(resolve(import.meta.dirname, 'clips', name))
+  }
+})
 const preview = {
   name: 'vidbeep-ui-preview',
+  configureServer(server) {
+    server.middlewares.use((request, _response, next) => {
+      const clip = clips.find(({ url }) => url === request.url)
+      if (clip) request.url = clip.asset
+      next()
+    })
+  },
   transformIndexHtml: {
     order: 'pre',
     handler(html) {

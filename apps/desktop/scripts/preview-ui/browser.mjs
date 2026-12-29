@@ -20,7 +20,7 @@ function notify(channel) {
 }
 
 // Module scripts run in document order. Install the host before main.tsx imports the IPC facade.
-Object.assign(window, createHost(scenario, notify))
+Object.assign(window, createHost(scenario, notify, location.origin))
 function keepLinksLocal(event) {
   const link = event.target.closest?.('a[href]')
   if (link && link.origin !== location.origin) {
@@ -44,7 +44,7 @@ menu.popover = 'auto'
 toggle.popoverTargetElement = menu
 menu.setAttribute('aria-label', 'Preview scenarios')
 menu.innerHTML = `<p><strong>Sample data only</strong>
-  This preview is separate from your desktop library. Reload to reset sample changes.</p>`
+  This preview is separate from your desktop library. Clips are silent. Reload to reset sample changes.</p>`
 
 for (const [key, label] of Object.entries(scenarios)) {
   const link = document.createElement('a')
