@@ -390,7 +390,7 @@ export type Shortage = {
  * import { makeEvidenceWith } from "./PartyEvidence.js"
  * import type { StorageOwner } from "./PartyRecovery.js"
  * import type { Store } from "./PartyStore.js"
- * export const evidence = (db: Store, storage: StorageOwner) =>
+ * export const evidence = (db: Store) => (storage: StorageOwner) =>
  *   makeEvidenceWith({ db, ancestors: storage.edits?.ancestors })
  * ```
  *
