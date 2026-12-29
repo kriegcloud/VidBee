@@ -411,7 +411,15 @@ const headingCounts = (u, count) =>
 
 async function refresh(u) {
   await u.cdp.send('Page.bringToFront')
-  await u.click(p.refresh, { scope: page })
+  // Refresh can be below thumbnails that are still loading. Exercise the keyboard path.
+  const refreshButton = u.node('.party-index', 'button:enabled', p.refresh)
+  await until('focus on Refresh', () => u.view(`(() => {
+    const button = ${refreshButton}
+    if (!button) return false
+    button.focus()
+    return button === document.activeElement
+  })()`))
+  await u.key('Enter', 13)
   await until('refresh and verification idle', async () => {
     const result = await u.text('.party-index')
     return result.includes(p.updated.split('{{')[0]) && !/awaiting verification/i.test(result) &&

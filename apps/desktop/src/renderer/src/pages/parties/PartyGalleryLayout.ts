@@ -79,8 +79,22 @@ export function packGallery(list: HTMLUListElement) {
         ? active
         : undefined
     const pane = scrollPane(list)
+    // Late thumbnails can grow past their old grid tracks before we repack them.
+    // Anchor the actual footer control, since scrollHeight already includes that overflow.
+    const footer =
+      !focused && list.dataset.packed
+        ? list
+            .closest('.party-page')
+            ?.querySelector<HTMLElement>(
+              ':is(.party-index, .party-secondary-files, .party-page-footer):is(:focus-within, :hover)'
+            )
+        : undefined
+    const bounds = pane?.getBoundingClientRect()
+    const box = footer?.getBoundingClientRect()
+    const footerTop =
+      box && bounds && box.top < bounds.bottom && box.bottom > bounds.top ? box.top : undefined
     const anchor =
-      pane && list.getBoundingClientRect().top < pane.getBoundingClientRect().top
+      bounds && footerTop === undefined && list.getBoundingClientRect().top < bounds.top
         ? rememberGallery(list, focused)
         : undefined
     for (const { child, height } of changes) {
@@ -91,7 +105,9 @@ export function packGallery(list: HTMLUListElement) {
     if (changes.some(({ height }) => height > 0)) {
       list.dataset.packed = 'true'
     }
-    if (anchor) {
+    if (pane && footer && footerTop !== undefined) {
+      pane.scrollTop += footer.getBoundingClientRect().top - footerTop
+    } else if (anchor) {
       restoreGallery(list, anchor, false)
     }
   }
