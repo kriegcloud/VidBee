@@ -1796,8 +1796,10 @@ export type DownloadMedia = typeof DownloadMedia.Type;
  * @since 0.0.0
  */
 export const DownloadReview = S.Struct({
-  batchId: Id,
-  taskIds: Id.pipe(S.Array, S.optionalKey),
+  batchId: Id.annotate({ description: "id of the batch from list_party_download_batches." }),
+  taskIds: S.optionalKey(
+    S.Array(Id).annotate({ description: "Only these held downloads: taskId of items with state review." })
+  ),
 }).pipe(
   $I.annoteSchema("DownloadReview", {
     description: "Held downloads of one batch. Without taskIds it names all of them.",
@@ -2546,13 +2548,21 @@ export const requests = {
   StartDownloads: S.Struct({
     token: Id,
     galleries: S.optionalKey(
-      S.Union([S.Literal("all"), S.Array(Id).check(S.isMaxLength(500))]).annotate({
+      S.Union([
+        S.Literal("all"),
+        S.Array(Id.annotate({ description: "id from galleries of the preview." })).check(S.isMaxLength(500)),
+      ]).annotate({
         description:
           "Whole-gallery repairs to start as well: ids from galleries of the preview, or all. Left out, none of them starts.",
       })
     ),
     folders: S.optionalKey(
-      S.Array(S.Struct({ conflictId: Id, path: S.String.check(S.isMaxLength(4096)) }))
+      S.Array(
+        S.Struct({
+          conflictId: Id.annotate({ description: "id from conflicts of the preview." }),
+          path: S.String.check(S.isMaxLength(4096)).annotate({ description: "path from folders of that conflict." }),
+        })
+      )
         .check(S.isMaxLength(500))
         .annotate({
           description: "One folder for each entry in conflicts of the preview: its id and one of its paths.",

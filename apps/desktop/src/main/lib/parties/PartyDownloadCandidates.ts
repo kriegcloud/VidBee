@@ -1,9 +1,11 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import { healthSelection } from "./PartyHealth.js";
-import type { DownloadScope } from "../../../shared/Parties.model.js";
+import { encodePartyJson } from "./PartyStore.js";
+import type { DownloadScope, PartyFailure } from "../../../shared/Parties.model.js";
 import type { Candidate } from "./PartyDownloadPort.js";
 import type { PartyServices } from "./PartyServices.js";
 
@@ -21,17 +23,21 @@ const Row = S.Struct({
   receipt: S.NullOr(S.String),
   saved: S.NullOr(S.Int),
   partial: S.BooleanFromBit,
+  present: S.Int,
+  missing: S.NullOr(S.Int),
+  expected: S.NullOr(S.Int),
   kind: LiteralKit(["new", "missing", "partial", "excluded", "unavailable", "unknown"]),
   stamps: S.String.pipe(S.Array, S.fromJsonString, S.NullOr),
 });
 
 // A prior physical file stamp gives a size estimate. Legacy and synthetic
 // stamps have no reliable size. Never count a partially known receipt as exact.
+const sizeOf = (stamp: string | null) => /^1:\d+:\d+:(\d+):-?\d+:-?\d+$/.exec(stamp ?? "")?.[1];
 const estimate = (stamps: ReadonlyArray<string> | null) => {
   if (stamps === null) return null;
   let bytes = 0;
   for (const stamp of stamps) {
-    const size = /^1:\d+:\d+:(\d+):-?\d+:-?\d+$/.exec(stamp)?.[1];
+    const size = sizeOf(stamp);
     if (size === undefined) return null;
     bytes += Number(size);
     if (!Number.isSafeInteger(bytes)) return null;
@@ -44,7 +50,7 @@ const queryRows = (app: PartyServices, selection: ReturnType<typeof healthSelect
     .rows(
       Row,
       `${selection.sql}, lost AS (
-    SELECT DISTINCT e.account_id,e.mapped_id,e.task_id,e.occurrence_id,
+    SELECT DISTINCT e.account_id,e.mapped_id,e.task_id,e.occurrence_id,e.slot,
       coalesce(pm.completed,o.saved) saved,o.stamp,c.kind
     FROM evidence e CROSS JOIN slots s USING(account_id,mapped_id,slot)
     CROSS JOIN occurrence o ON o.id=e.occurrence_id
@@ -52,7 +58,7 @@ const queryRows = (app: PartyServices, selection: ReturnType<typeof healthSelect
     LEFT JOIN promoted_member pm ON pm.task_id=e.task_id AND pm.occurrence_id=e.occurrence_id
     WHERE s.status=1 AND e.status=1 AND e.task_id<>'' AND e.task_id NOT LIKE 'publisher:%'
   ), receipts AS (
-    SELECT account_id,mapped_id,task_id,max(saved) saved,json_group_array(stamp) stamps,
+    SELECT account_id,mapped_id,task_id,max(saved) saved,count(DISTINCT slot) missing,json_group_array(stamp) stamps,
       CASE WHEN min(kind)<>max(kind) THEN 'mixed' WHEN min(kind) IN ('image','video') THEN min(kind) ELSE 'unknown' END media
     FROM lost GROUP BY account_id,mapped_id,task_id
   )
@@ -62,7 +68,9 @@ const queryRows = (app: PartyServices, selection: ReturnType<typeof healthSelect
       ELSE json_array('post',a.site,d.post) END key,
     d.party_id partyId,d.account_id accountId,d.mapped_id mappedId,a.site,a.url profile,d.listing,d.post,m.url,
     coalesce(nullif(m.media,'unknown'),r.media,'unknown') media,r.task_id receipt,r.saved,r.stamps,
-    d.state='partial' partial,
+    d.state='partial' partial,d.saved present,nullif(d.expected,0) expected,
+    CASE WHEN r.task_id IS NOT NULL THEN r.missing WHEN d.expected>0 THEN d.expected-d.saved
+      WHEN d.missing>0 THEN d.missing END missing,
     CASE WHEN d.state='never' THEN 'new'
       WHEN d.state IN ('missing','partial') AND d.missing>0 THEN 'missing'
       WHEN d.state='partial' THEN 'partial'
@@ -93,38 +101,165 @@ export const candidates = Effect.fnUntraced(function* (app: PartyServices, scope
 });
 
 /**
- * Recheck ownership, locator and eligibility for one reviewed admission.
+ * Whether a download fetches files again that are still here. An unknown total counts as a repeat.
  *
- * **Example** (Verify a pending row)
+ * **Example** (Ask before a gallery is fetched again)
  * ```ts
- * import { currentCandidate } from "./PartyDownloadCandidates.js"
- * export const check = (app: Parameters<typeof currentCandidate>[0]) =>
- *   (row: Parameters<typeof currentCandidate>[1]) => currentCandidate(app, row)
+ * import { repeatsFiles } from "./PartyDownloadCandidates.js"
+ * export const ask = repeatsFiles({ kind: "missing", present: 9, missing: 1, files: 10 })
+ * ```
+ * @category predicates
+ * @since 0.0.0
+ */
+export const repeatsFiles = ({
+  kind,
+  member,
+  present,
+  missing,
+  files,
+}: Pick<Candidate, "kind" | "member" | "present" | "missing"> & { readonly files: number | null }) =>
+  kind !== "new" && member === undefined && files !== 1 && (files === null || present !== 0 || files > (missing ?? 0));
+
+type Post = Pick<Candidate, "partyId" | "accountId" | "mappedId" | "listing">;
+/**
+ * Read the present rows of one saved post for one owner.
+ *
+ * **Example** (Read a held post again)
+ * ```ts
+ * import { postCandidates } from "./PartyDownloadCandidates.js"
+ * export const again = (app: Parameters<typeof postCandidates>[0]) =>
+ *   (post: Parameters<typeof postCandidates>[1]) => postCandidates(app, post)
  * ```
  * @category queries
  * @since 0.0.0
  */
-export const currentCandidate = Effect.fnUntraced(function* (app: PartyServices, row: Candidate) {
-  const rows = yield* queryRows(
-    app,
-    healthSelection({ partyId: row.partyId, accountId: row.accountId, mappedId: row.mappedId, listing: row.listing })
+export const postCandidates = Effect.fnUntraced(function* (
+  app: PartyServices,
+  { partyId, accountId, mappedId, listing }: Post
+) {
+  return yield* queryRows(app, healthSelection({ partyId, accountId, mappedId, listing }));
+});
+
+const Id = S.Struct({ id: S.String });
+const observed = `FROM mapped_post m JOIN observation s ON s.observed_id=m.observed_id AND s.listing=m.listing
+  AND s.post=m.post JOIN occurrence o ON o.id=s.occurrence_id
+  WHERE m.id=? AND s.account_id=? AND o.current=1 AND s.state IN ('supported','attached')`;
+
+/**
+ * Look at the recorded files of this post only, so that a decision does not rest on an old check. Returns those that
+ * are here. Moving a file out of the trash and back changes its times, so its size tells whether it is the same one.
+ */
+const lookAgain = Effect.fnUntraced(function* (app: PartyServices, row: Candidate) {
+  const files = yield* app.db.rows(
+    Id,
+    `SELECT DISTINCT o.id ${observed} AND (? IS NULL OR s.member=?) ORDER BY o.id LIMIT 1024`,
+    row.mappedId,
+    row.accountId,
+    row.member ?? null,
+    row.member ?? null
   );
-  return A.some(
+  const here: Array<string> = [];
+  for (const { id } of files) {
+    const file = yield* app.evidence.current(id);
+    if (file === undefined) continue;
+    const found = yield* app.media.checkHealth(file);
+    if (found.state !== "present") continue;
+    const size = sizeOf(found.stamp);
+    if (found.stamp === file.stamp || (size !== undefined && size === sizeOf(file.stamp))) here.push(id);
+  }
+  return here;
+});
+
+/** The files behind a recovery receipt or a single member are all here, whatever else the post lacks. */
+const isRestored = Effect.fnUntraced(function* (
+  app: PartyServices,
+  { mappedId, accountId, member, receipt }: Candidate,
+  here: ReadonlyArray<string>
+) {
+  if (receipt === null && member === undefined) return false;
+  const seen = yield* encodePartyJson(here);
+  const { total, found } = yield* app.db.one(
+    S.Struct({ total: S.Int, found: S.Int }),
+    `SELECT count(*) total,count(*) FILTER(WHERE o.id IN (SELECT value FROM json_each(?)) OR (o.available=1 AND
+      NOT EXISTS(SELECT 1 FROM health_probe WHERE occurrence_id=o.id))) found
+    ${observed} AND ${receipt === null ? "s.member=?" : "s.task_id=?"}`,
+    seen,
+    mappedId,
+    accountId,
+    receipt ?? member
+  );
+  return receipt === null ? found > 0 : total > 0 && found === total;
+});
+
+const isSameSource = (next: Candidate, row: Candidate) =>
+  next.media === row.media &&
+  next.profile === row.profile &&
+  next.url === row.url &&
+  next.post === row.post &&
+  next.site === row.site;
+const isOutstanding = ({ kind }: Candidate) => kind !== "unavailable" && kind !== "excluded" && kind !== "unknown";
+const isSameWork = (next: Candidate, row: Candidate) =>
+  next.key === row.key &&
+  next.saved === row.saved &&
+  isOutstanding(next) &&
+  // The same receipt repeats the same transfer, however many of its files are gone now.
+  (row.receipt !== null ||
+    (next.bytes === row.bytes && next.kind === row.kind && next.partial === row.partial) ||
+    // A sibling browser download can turn a new post into a partial one.
+    (row.member !== undefined && row.kind === "new" && next.kind === "partial"));
+
+/**
+ * What became of a reviewed download: still the same work, no longer needed, or a change that needs a new preview.
+ * @category models
+ * @since 0.0.0
+ */
+export type Checked =
+  | { readonly state: "current"; readonly row: Candidate }
+  | { readonly state: "present" }
+  | { readonly state: "review"; readonly reason: "wider" | "source" | "account" | "files" };
+
+/**
+ * Recheck ownership, locator and evidence for one reviewed download. Repairs and changed posts are looked up on disk
+ * first. Only the files of this post are read.
+ *
+ * **Example** (Verify a pending row)
+ * ```ts
+ * import { checkCandidate } from "./PartyDownloadCandidates.js"
+ * export const check = (app: Parameters<typeof checkCandidate>[0]) =>
+ *   (row: Parameters<typeof checkCandidate>[1]) => checkCandidate(app, row)
+ * ```
+ * @category queries
+ * @since 0.0.0
+ */
+export const checkCandidate = Effect.fnUntraced(function* (
+  app: PartyServices,
+  row: Candidate
+): Effect.fn.Return<Checked, PartyFailure> {
+  const find = (rows: ReadonlyArray<Candidate>) =>
+    A.findFirst(rows, (next) => isSameWork(next, row) && isSameSource(next, row));
+  let rows: ReadonlyArray<Candidate> = yield* postCandidates(app, row);
+  let found = find(rows);
+  if (O.isNone(found) || found.value.kind !== "new") {
+    const here = yield* lookAgain(app, row);
+    rows = yield* postCandidates(app, row);
+    found = find(rows);
+    if (rows.length > 0 && (A.every(rows, ({ kind }) => kind === "excluded") || (yield* isRestored(app, row, here))))
+      return { state: "present" };
+  }
+  if (O.isSome(found))
+    return {
+      state: "current",
+      row: { ...found.value, ...(row.member === undefined ? {} : { member: row.member }) },
+    };
+  if (rows.length === 0) {
+    const known = yield* app.db.number("SELECT EXISTS(SELECT 1 FROM mapped_post WHERE id=?) n", row.mappedId);
+    return { state: "review", reason: known === 1 ? "account" : "source" };
+  }
+  if (!A.some(rows, (next) => isSameSource(next, row))) return { state: "review", reason: "source" };
+  // The post can only be fetched as a whole now, although some of its files are here.
+  const wider = A.some(
     rows,
-    (next) =>
-      next.key === row.key &&
-      // A sibling browser download can turn a new post into a partial one.
-      ((next.kind === row.kind && next.partial === row.partial) ||
-        (row.member !== undefined && row.kind === "new" && next.kind === "partial")) &&
-      next.kind !== "unavailable" &&
-      next.kind !== "excluded" &&
-      next.kind !== "unknown" &&
-      next.saved === row.saved &&
-      next.media === row.media &&
-      next.profile === row.profile &&
-      next.url === row.url &&
-      next.post === row.post &&
-      next.site === row.site &&
-      next.bytes === row.bytes
+    (next) => isOutstanding(next) && next.receipt === null && next.kind !== "new" && (next.present ?? 0) > 0
   );
+  return { state: "review", reason: wider ? "wider" : "files" };
 });

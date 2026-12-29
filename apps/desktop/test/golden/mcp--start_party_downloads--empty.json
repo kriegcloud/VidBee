@@ -8,6 +8,29 @@
           "$jsonText": {
             "result": {
               "id": "<id:1>",
+              "createdAt": "<timestamp>",
+              "phase": "complete",
+              "reason": null,
+              "posts": 0,
+              "affected": 0,
+              "total": 0,
+              "pending": 0,
+              "active": 0,
+              "completed": 0,
+              "failed": 0,
+              "review": 0,
+              "present": 0,
+              "skipped": 0,
+              "files": {
+                "waiting": 0,
+                "complete": 0,
+                "incomplete": 0,
+                "unavailable": 0,
+                "unknown": 0,
+                "present": 0,
+                "missing": 0,
+                "expected": null
+              },
               "scope": {
                 "partyIds": ["golden-unknown"],
                 "accountIds": [],
@@ -15,15 +38,9 @@
                 "policy": "all",
                 "media": "all"
               },
-              "createdAt": "<timestamp>",
-              "phase": "complete",
-              "reason": null,
-              "total": 0,
-              "pending": 0,
-              "active": 0,
-              "completed": 0,
-              "failed": 0,
-              "skipped": 0
+              "partiesKnown": true,
+              "shared": false,
+              "parties": []
             }
           }
         }
@@ -32,6 +49,29 @@
     "structuredContent": {
       "result": {
         "id": "<id:1>",
+        "createdAt": "<timestamp>",
+        "phase": "complete",
+        "reason": null,
+        "posts": 0,
+        "affected": 0,
+        "total": 0,
+        "pending": 0,
+        "active": 0,
+        "completed": 0,
+        "failed": 0,
+        "review": 0,
+        "present": 0,
+        "skipped": 0,
+        "files": {
+          "waiting": 0,
+          "complete": 0,
+          "incomplete": 0,
+          "unavailable": 0,
+          "unknown": 0,
+          "present": 0,
+          "missing": 0,
+          "expected": null
+        },
         "scope": {
           "partyIds": ["golden-unknown"],
           "accountIds": [],
@@ -39,15 +79,9 @@
           "policy": "all",
           "media": "all"
         },
-        "createdAt": "<timestamp>",
-        "phase": "complete",
-        "reason": null,
-        "total": 0,
-        "pending": 0,
-        "active": 0,
-        "completed": 0,
-        "failed": 0,
-        "skipped": 0
+        "partiesKnown": true,
+        "shared": false,
+        "parties": []
       }
     }
   }

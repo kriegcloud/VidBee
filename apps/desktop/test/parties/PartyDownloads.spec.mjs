@@ -113,10 +113,22 @@ const fixture = async (check) => {
   setDesktopTaskQueueRef(queue)
   const port = makePartyDownloads(root)
   const prepare = async (candidate) => run(port.prepare(service, candidate))
-  const admit = async (candidate, target, id = 'task', retry = false) =>
-    run(port.admit(service, candidate, target, id, retry))
+  const outcomes = []
+  const admit = async (candidate, target, id = 'task', retry = false, approval = {}) => {
+    const outcome = await run(
+      port.admit(service, candidate, target, id, retry, {
+        files: null,
+        gallery: false,
+        fixed: false,
+        ...approval
+      })
+    )
+    outcomes.push(outcome)
+    // A folder instead of a word says that the queue took it for another folder than the reviewed one.
+    return typeof outcome === 'object' ? 'queued' : outcome
+  }
   try {
-    await check({ port, queue, tasks, root, map, prepare, admit })
+    await check({ port, queue, tasks, root, map, prepare, admit, outcomes })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -218,7 +230,8 @@ it('reads maps, folders and settings once for each preview, apart from others an
     const first = open()
     expect(await first(row)).toEqual({ state: 'eligible', path: root })
     // An admission reads the map before the next one adds a post.
-    expect(await admit(other, { path: root, free: 1, volume: '' })).toBe('skipped')
+    const { target: reviewed } = await run(port.begin()(service, row))
+    expect(await admit(other, reviewed)).toBe('source')
     mapped(row.url, other.url)
     host.root = join(root, 'general')
     mkdirSync(host.root)
@@ -504,23 +517,30 @@ for (const [first, next] of [
   )
 }
 
-it('stops a batch when only the general folder changed since its preview', () =>
-  fixture(async ({ root, map, prepare, admit }) => {
+it('holds a download when only the general folder changed since its preview', () =>
+  fixture(async ({ root, map, tasks, prepare, admit }) => {
     map('social', social)
     const { target } = await prepare(row)
     host.root = join(root, 'general')
     mkdirSync(host.root)
-    expect(await admit(row, target)).toBe('storage')
+    expect(await admit(row, target)).toBe('destination')
+    // The drive comes first. It stops the whole batch, whatever else changed.
+    expect(await admit(row, { ...target, volume: 'detached' })).toBe('storage')
+    expect(await admit({ ...row, bytes: Number.MAX_SAFE_INTEGER }, target)).toBe('space')
+    expect(tasks.size).toBe(0)
   }))
 
 it('sends the rest of a batch to the own folder that its account got after the preview', () =>
-  fixture(async ({ root, map, tasks, prepare, admit }) => {
+  fixture(async ({ root, map, tasks, prepare, admit, outcomes }) => {
     map('social', social)
     const { target } = await prepare(row)
     const own = join(root, 'own')
     mkdirSync(own)
     await run(saveRoutes(root, (saved) => ({ ...saved, [accountKey('x', 'atlas')]: own })))
+    // A folder that was chosen for several parties does not follow one of them.
+    expect(await admit(row, target, 'shared', false, { fixed: true })).toBe('destination')
     expect(await admit(row, target)).toBe('queued')
+    expect(outcomes.at(-1)).toMatchObject({ path: own, volume: target.volume })
     expect(folderOf(root, tasks.get('task'))).toBe(own)
   }))
 
@@ -624,7 +644,7 @@ it('checks the original completion and missing files again before replaying the 
     const { target } = await prepare(candidate)
     expect((await prepare({ ...candidate, saved: 3 })).state).toBe('unavailable')
     host.inspect.mockResolvedValueOnce('unavailable')
-    expect(await admit(candidate, target)).toBe('skipped')
+    expect(await admit(candidate, target)).toBe('files')
     expect(tasks.size).toBe(1)
     expect(await admit(candidate, target)).toBe('queued')
     expect(tasks.get('task')).toMatchObject({
@@ -671,8 +691,53 @@ it('rejects a changed saved map without admitting new URLs', () =>
     map('social', social)
     const { target } = await prepare(row)
     map('social', { ...social, categories: {} })
-    expect(await admit(row, target)).toBe('skipped')
+    expect(await admit(row, target)).toBe('source')
     expect(tasks.size).toBe(0)
+  }))
+
+it('hands over no more files than approved and repeats no gallery without consent', () =>
+  fixture(async ({ root, map, tasks, port, prepare, admit }) => {
+    map('instagram', instagram(tagged.profile))
+    const { files, target } = await prepare(tagged)
+    expect(files).toBe(2)
+    expect(await admit(tagged, target, 'wider', false, { files: 1 })).toBe('wider')
+    expect(await admit({ ...tagged, kind: 'partial', present: 1, missing: 1 }, target)).toBe(
+      'wider'
+    )
+    expect(tasks.size).toBe(0)
+    const repair = { ...tagged, kind: 'missing', receipt: 'original', saved: 4, missing: 1 }
+    tasks.set('original', {
+      id: 'original',
+      status: 'completed',
+      kind: 'instagram-profile-category',
+      enteredStatusAt: 4,
+      createdAt: 1,
+      updatedAt: 4,
+      input: {
+        kind: 'instagram-profile-category',
+        url: 'https://www.instagram.com/p/Older123/',
+        options: { customDownloadPath: root, expectedAssetCount: 9 }
+      },
+      output: { filePath: join(root, '1.jpg'), size: 1, fileCount: 10, memberPaths: ['a', 'b'] }
+    })
+    host.inspect.mockResolvedValue('eligible')
+    const again = await prepare(repair)
+    expect(again).toMatchObject({ state: 'eligible', files: 10 })
+    expect(await admit({ ...repair, present: 9 }, again.target)).toBe('wider')
+    const approval = { files: 10, gallery: true }
+    expect(await admit({ ...repair, present: 9 }, again.target, 'task', false, approval)).toBe(
+      'queued'
+    )
+    expect(port.receipt('original')).toEqual({
+      created: 1,
+      completed: 4,
+      primary: join(root, '1.jpg'),
+      paths: ['a', 'b'],
+      count: 10
+    })
+    expect(port.receipt('task')).toBeNull()
+    host.ready = false
+    expect(port.receipt('original')).toBeUndefined()
   }))
 
 it.each([

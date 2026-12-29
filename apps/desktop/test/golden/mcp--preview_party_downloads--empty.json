@@ -9,12 +9,32 @@
             "result": {
               "token": "<id:1>",
               "eligible": 0,
+              "posts": 0,
               "knownBytes": 0,
               "unknownSizes": 0,
+              "files": {
+                "known": 0,
+                "unknown": 0
+              },
+              "repairs": {
+                "downloads": 0,
+                "posts": 0,
+                "missing": 0,
+                "unknownMissing": 0,
+                "files": 0,
+                "unknownFiles": 0,
+                "knownBytes": 0,
+                "unknownSizes": 0
+              },
               "destinations": [],
+              "conflicts": [],
+              "galleries": [],
+              "parties": [],
               "excluded": 0,
               "unavailable": 0,
-              "duplicates": 0
+              "duplicates": 0,
+              "shared": 0,
+              "queued": 0
             }
           }
         }
@@ -24,12 +44,32 @@
       "result": {
         "token": "<id:1>",
         "eligible": 0,
+        "posts": 0,
         "knownBytes": 0,
         "unknownSizes": 0,
+        "files": {
+          "known": 0,
+          "unknown": 0
+        },
+        "repairs": {
+          "downloads": 0,
+          "posts": 0,
+          "missing": 0,
+          "unknownMissing": 0,
+          "files": 0,
+          "unknownFiles": 0,
+          "knownBytes": 0,
+          "unknownSizes": 0
+        },
         "destinations": [],
+        "conflicts": [],
+        "galleries": [],
+        "parties": [],
         "excluded": 0,
         "unavailable": 0,
-        "duplicates": 0
+        "duplicates": 0,
+        "shared": 0,
+        "queued": 0
       }
     }
   }
