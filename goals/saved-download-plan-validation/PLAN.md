@@ -4,7 +4,7 @@ title: Saved download plan validation delivery
 description: Prove a single saved gallery first, then shared destinations and explicitly approved repairs.
 ---
 
-No open product questions or known blockers. Benjamin launched execution on 2026-12-29. Follow the [acceptance tests and six decisions](SPEC.md) and the [source map](../../explorations/saved-download-plan-validation/BRIEF.md#map).
+Benjamin launched execution on 2026-12-29. Follow the [acceptance tests and six decisions](SPEC.md) and the [source map](../../explorations/saved-download-plan-validation/BRIEF.md#map).
 
 | Step | Work | Status |
 | --- | --- | --- |
@@ -13,13 +13,13 @@ No open product questions or known blockers. Benjamin launched execution on 2026
 | 3 | Update preview, transfer feedback and scoped local checks. Prove slice 1 with delayed verification and no automatic retries. | done |
 | 4 | Preserve participating parties and folder choices through queueing and restart. Prove slice 2 with overlapping media and exact batch navigation. | done |
 | 5 | Add explicit gallery selection, revalidate each handoff and offer scoped review. Prove slice 3 with mixed outcomes, stale requests and storage pauses. | done |
-| 6 | Exercise interruptions, legacy data, large plans, keyboard and locale coverage. Record source gates and isolated packaged results separately. | doing |
-| 7 | Verify acceptance and merged implementation PRs, record lessons and close the packet through the repository gate. | todo |
+| 6 | Exercise interruptions, legacy data, large plans, keyboard and locale coverage. Record source gates and isolated packaged results separately. | done |
+| 7 | Verify acceptance and merged implementation PRs, record lessons and close the packet through the repository gate. | done |
 
 After the closure PR merges, verify with `bun run packets done saved-download-plan-validation`.
 
-## Verification in progress
+## Closing note
 
-On December 29 all 1,330 Parties tests passed at `3ab4bb66`, including the 50,000-item fixtures. The isolated Linux health and orchestration journeys passed before and after restart. The 128-download preview left the queue unchanged and the restored batch waited for Resume. These journeys cover the existing safeguards. The new saved-plan, shared, review and review-restart journeys passed on the rebuilt archive beginning `054e0169`. The fixtures use synthetic providers and the packaged queue. A final rebuild and source gate remain open.
+[PR #138](https://github.com/kriegcloud/VidBee/pull/138) landed at `f29f1e4e4`. The [acceptance record](history/2026-12-29-validation.md) separates the source receipt from the eight isolated Linux journeys. All three slices passed.
 
-Review caught a resumed task that could lose its original queue entry, a repeated post in the gallery count and stale file details after a drive returned. The screen suite at `c8671b34` also checks that a reconnect preserves the current page and keyboard focus. The locale checker passed for all 14 languages.
+A queue receipt can outlive a change to the source or destination. On restart, reconcile that receipt before considering another submission. Preserve the approved set of parties and count distinct posts even when several receipts describe one gallery. A successful transfer still needs a separate file check. Preserve the selected page and keyboard focus when a drive returns.
