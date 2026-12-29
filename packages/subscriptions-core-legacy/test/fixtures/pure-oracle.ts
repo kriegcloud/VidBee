@@ -28,6 +28,8 @@ export function observe(entry: OracleCase): unknown {
  try { return { value: encode(entry.run()) } }
  catch (error) { return { error: error instanceof Error ? error.name : typeof error, message: error instanceof Error ? error.message : String(error), engine: entry.engine === true } }
 }
+/** Case names carry an index, so later platforms are tested outside this frozen matrix. */
+const platforms = ['instagram', 'tiktok', 'snapchat', 'threads', 'x'] as const
 export function pureCases(): OracleCase[] {
  const cases: OracleCase[] = []
  const add = (name: string, run: () => unknown, engine = false) => cases.push({ name: `${cases.length}:${name}`, run, engine })
@@ -36,9 +38,9 @@ export function pureCases(): OracleCase[] {
  for (const [name, fn] of Object.entries(form).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) for (const value of [...scalars, ' a, b,a,A,, b ', 'C:\\Videos\\', '/a//b/', '/', '\\\\server\\share']) call(name, fn, [value])
  const urls = ['', ' ', 'youtube.com/channel/UC_123/videos', 'https://evil.invalid/youtube.com/channel/UC_123', 'youtube.com/user/a%20b', 'youtube.com/c/Foo', 'youtube.com/@Mixed', 'https://youtube.com/feeds/videos.xml?channel_id=abc', 'bilibili.com/space/123', 'space.bilibili.com/123', 'bilibili.com/user/123', 'rsshub.app/bilibili/user/video/123', 'https://EXAMPLE.com/A/?b=2&a=1#fragment', 'http://example.com/A?b=2&a=1', 'example.com/a', 'not a url', 'vidbee-profile://instagram/MiXeD', 'instagram.com/SomeOne/reels/', 'threads.net/@SomeOne/media', 'x.com/SomeOne/media', 'twitter.com/SomeOne', 'tiktok.com/@SomeOne', 'snapchat.com/@SomeOne/spotlight', 'https://user:pass@example.com/feed', 'ftp://example.com/feed']
  for (const url of [...urls, ...scalars.filter(value => typeof value !== 'string')]) for (const [name, fn] of Object.entries(resolver).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).filter(([name]) => name !== 'profileFeedUrl')) call(name, fn, [url])
- for (const platform of types.PROFILE_PLATFORMS) for (const owner of ['', 'Mixed Case', 'é/@?#']) call('profileFeedUrl', resolver.profileFeedUrl, [platform, owner])
+ for (const platform of platforms) for (const owner of ['', 'Mixed Case', 'é/@?#']) call('profileFeedUrl', resolver.profileFeedUrl, [platform, owner])
  add('catalog and constants', () => Object.fromEntries(Object.entries(types).filter(([, value]) => typeof value !== 'function')))
- for (const platform of [...types.PROFILE_PLATFORMS, 'custom', 'constructor', '', null]) {
+ for (const platform of [...platforms, 'custom', 'constructor', '', null]) {
  call('isProfilePlatform', types.isProfilePlatform, [platform])
  for (const id of ['posts:1', 'reels:1:2', 'stories:', 'media:1', 'posts-with-media:1', 'spotlight:1', ':1', 'posts', '']) call('profileItemCategory', types.profileItemCategory, [platform, id])
  }

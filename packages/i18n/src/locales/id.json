@@ -1795,7 +1795,9 @@
         "tagged": "Postingan yang ditandai",
         "media": "Media",
         "posts-with-media": "Postingan dengan media",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "Postingan kiriman",
+        "videos": "Video"
       }
     }
   },

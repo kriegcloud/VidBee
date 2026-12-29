@@ -27,6 +27,8 @@ export type {
  * the form dialog, the desktop fetcher and input validation all read this one
  * catalog. Snapchat `stories` covers the current story and saved highlights;
  * X `posts-with-media` is the Posts tab kept to entries that carry media.
+ * Reddit lists `posts` for communities and `submitted` for users; use
+ * `profileCatalogFor` for the ones a single account offers.
  */
 export const PROFILE_SUBSCRIPTION_CATEGORIES = {
   instagram: ["stories", "highlights", "posts", "reels", "tagged"],
@@ -34,6 +36,8 @@ export const PROFILE_SUBSCRIPTION_CATEGORIES = {
   snapchat: ["stories", "spotlight"],
   threads: ["media"],
   x: ["posts-with-media", "media"],
+  reddit: ["posts", "submitted"],
+  pimpbunny: ["videos"],
 } as const satisfies Record<ProfilePlatform, readonly string[]>;
 
 export type ProfileSubscriptionCategory<P extends ProfilePlatform = ProfilePlatform> =

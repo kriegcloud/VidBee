@@ -1795,7 +1795,9 @@
         "tagged": "被標記的貼文",
         "media": "媒體",
         "posts-with-media": "含媒體的貼文",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "發佈的貼文",
+        "videos": "影片"
       }
     }
   },

@@ -27,7 +27,9 @@ export const SubscriptionPlatformSchema = z.enum([
   'threads',
   'x',
   'tiktok',
-  'snapchat'
+  'snapchat',
+  'reddit',
+  'pimpbunny'
 ])
 const CheckIntervalSchema = z.number().int().min(MIN_CHECK_INTERVAL_MS).max(MAX_CHECK_INTERVAL_MS)
 const CategoriesSchema = z.array(z.string().regex(/^[a-z][a-z-]*$/)).max(16)

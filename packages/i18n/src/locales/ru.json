@@ -1885,7 +1885,9 @@
         "tagged": "Отметки",
         "media": "Медиа",
         "posts-with-media": "Публикации с медиа",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "Опубликованные посты",
+        "videos": "Видео"
       }
     }
   },

@@ -1795,7 +1795,9 @@
         "tagged": "被标记的帖子",
         "media": "媒体",
         "posts-with-media": "含媒体的帖子",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "发布的帖子",
+        "videos": "视频"
       }
     }
   },

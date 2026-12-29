@@ -12,7 +12,7 @@
 import type { OneClickContainerOption, OneClickQualityPreset } from '@vidbee/downloader-core/format-preferences';
 export type FeedPlatform = 'youtube' | 'bilibili' | 'custom';
 /** Accounts checked through VidBee's profile mappers instead of an RSS feed. */
-export type ProfilePlatform = 'instagram' | 'threads' | 'x' | 'tiktok' | 'snapchat';
+export type ProfilePlatform = 'instagram' | 'threads' | 'x' | 'tiktok' | 'snapchat' | 'reddit' | 'pimpbunny';
 export type SubscriptionPlatform = FeedPlatform | ProfilePlatform;
 export type SubscriptionSourceKind = 'feed' | 'profile';
 /**
@@ -27,6 +27,8 @@ export declare const PROFILE_SUBSCRIPTION_CATEGORIES: {
     readonly snapchat: readonly ["stories", "spotlight"];
     readonly threads: readonly ["media"];
     readonly x: readonly ["posts-with-media", "media"];
+    readonly reddit: readonly ["posts", "submitted"];
+    readonly pimpbunny: readonly ["videos"];
 };
 export type ProfileSubscriptionCategory<P extends ProfilePlatform = ProfilePlatform> = (typeof PROFILE_SUBSCRIPTION_CATEGORIES)[P][number];
 export declare const PROFILE_PLATFORMS: readonly ProfilePlatform[];

@@ -1840,7 +1840,9 @@
         "tagged": "Post taggati",
         "media": "Media",
         "posts-with-media": "Post con media",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "Post pubblicati",
+        "videos": "Video"
       }
     }
   },

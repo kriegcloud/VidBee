@@ -15,6 +15,7 @@
     "./feed-items": "./src/feed-items.ts",
     "./auto-download": "./src/auto-download.ts",
     "./profile-policy": "./src/profile-policy.ts",
+    "./profile-source": "./src/profile-source.ts",
     "./scheduler": "./src/scheduler.ts",
     "./leader": "./src/leader.ts",
     "./store": "./src/store.ts",

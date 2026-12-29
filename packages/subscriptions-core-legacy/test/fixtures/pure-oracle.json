@@ -812,7 +812,9 @@
         "tiktok",
         "snapchat",
         "threads",
-        "x"
+        "x",
+        "reddit",
+        "pimpbunny"
       ],
       "PROFILE_SUBSCRIPTION_CATEGORIES": {
         "instagram": [
@@ -836,6 +838,13 @@
         "x": [
           "posts-with-media",
           "media"
+        ],
+        "reddit": [
+          "posts",
+          "submitted"
+        ],
+        "pimpbunny": [
+          "videos"
         ]
       },
       "SUBSCRIPTION_DUPLICATE_FEED_ERROR": "SUBSCRIPTION_DUPLICATE_FEED_URL"

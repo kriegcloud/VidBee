@@ -1795,7 +1795,9 @@
         "tagged": "Tagged posts",
         "media": "Media",
         "posts-with-media": "Posts with media",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "Submitted posts",
+        "videos": "Videos"
       }
     }
   },

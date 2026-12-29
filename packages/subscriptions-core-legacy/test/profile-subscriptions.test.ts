@@ -6,7 +6,7 @@ import { NODE } from './fixtures/node-runtime.js'
 const inNode = process.argv[2] === '--profile-node'
 const registered: Array<{ name: string; run: () => unknown }> = []
 const vitest = inNode ? undefined : await import('@effect/vitest')
-const sqlCases = new Set(['profile subscriptions check through the fetcher, merge history and re-plan', 'hosts without a profile fetcher never touch profile subscriptions'])
+const sqlCases = new Set(['a Reddit community and user follow only the listing they offer', 'profile subscriptions check through the fetcher, merge history and re-plan', 'hosts without a profile fetcher never touch profile subscriptions'])
 const test = (name: string, run: () => unknown): void => {
   if (inNode) { registered.push({ name, run }); return }
   vitest!.it(name, () => {
@@ -71,7 +71,10 @@ test('profile URLs resolve to a synthetic per-account feed with the platform cat
     ['x.com/sydthebabee90/media', 'x', 'sydthebabee90', ['posts-with-media', 'media']],
     ['https://www.tiktok.com/@syddbabee', 'tiktok', 'syddbabee', ['stories', 'posts']],
     ['https://www.snapchat.com/@sydluv31', 'snapchat', 'sydluv31', ['stories', 'spotlight']],
-    ['https://snapchat.com/add/SydLuv31', 'snapchat', 'sydluv31', ['stories', 'spotlight']]
+    ['https://snapchat.com/add/SydLuv31', 'snapchat', 'sydluv31', ['stories', 'spotlight']],
+    ['https://old.reddit.com/r/Example/new/', 'reddit', 'r/example', ['posts']],
+    ['reddit.com/u/Example', 'reddit', 'user/example', ['submitted']],
+    ['https://www.pimpbunny.com/onlyfans-creators/Example', 'pimpbunny', 'example', ['videos']]
   ]
   for (const [input, platform, owner, categories] of cases) {
     const resolved = resolveFeedFromInput(input)
@@ -86,6 +89,36 @@ test('profile URLs resolve to a synthetic per-account feed with the platform cat
     buildFeedKey(resolveFeedFromInput('https://www.snapchat.com/@sydluv31').feedUrl),
     buildFeedKey(resolveFeedFromInput('https://snapchat.com/add/SYDLUV31').feedUrl)
   )
+})
+
+test('Reddit and PimpBunny sources are canonical and never share a feed', () => {
+  const urls = (input: string) => {
+    const { sourceUrl, feedUrl } = resolveFeedFromInput(input)
+    return [sourceUrl, feedUrl]
+  }
+  assert.deepEqual(urls('https://old.reddit.com/r/Example/new/?sort=new'), [
+    'https://www.reddit.com/r/Example',
+    'vidbee-profile://reddit/r%2Fexample'
+  ])
+  assert.deepEqual(urls('https://www.reddit.com/u/Example/submitted/'), [
+    'https://www.reddit.com/user/Example',
+    'vidbee-profile://reddit/user%2Fexample'
+  ])
+  assert.deepEqual(urls('http://www.pimpbunny.com/onlyfans-creators/Example?x=1'), [
+    'https://pimpbunny.com/onlyfans-creators/Example/',
+    'vidbee-profile://pimpbunny/example'
+  ])
+  // Other listings, single posts and Reddit's own RSS stay ordinary feeds.
+  for (const input of [
+    'https://www.reddit.com/r/example/.rss',
+    'https://www.reddit.com/r/example/top',
+    'https://www.reddit.com/r/one+two',
+    'https://www.reddit.com/r/example/comments/1abc/title/',
+    'https://www.reddit.com/user/example/saved',
+    'https://pimpbunny.com/videos/example/'
+  ]) {
+    assert.equal(resolveFeedFromInput(input).sourceKind, 'feed', input)
+  }
 })
 
 test('RSS inputs still resolve as feeds', () => {
@@ -354,6 +387,32 @@ test('profile subscriptions check through the fetcher, merge history and re-plan
   )
   const cleared = await api.update({ id: created.id, checkIntervalMs: null })
   assert.equal(cleared.checkIntervalMs, undefined)
+})
+
+test('a Reddit community and user follow only the listing they offer', async () => {
+  const { store, now } = openStore()
+  const api = new SubscriptionsApi({
+    kind: 'desktop',
+    pid: 1,
+    store,
+    metaStore: new InMemoryMetaStore(),
+    fetcher: { fetch: () => Promise.reject(new Error('unused')) },
+    profileFetcher: { fetch: () => Promise.reject(new Error('unused')) },
+    enqueueItem: () => Promise.resolve(null),
+    now
+  })
+  const community = resolveFeedFromInput('https://www.reddit.com/r/example')
+  const user = resolveFeedFromInput('https://www.reddit.com/user/example')
+  await assert.rejects(api.add({ ...community, categories: ['submitted'] }), /at least one category/)
+  const created = await api.add({ ...community })
+  assert.deepEqual(created.categories, ['posts'])
+  // The same name as a user is a separate subscription.
+  const other = await api.add({ ...user })
+  assert.deepEqual(other.categories, ['submitted'])
+  assert.equal(other.profileOwner, 'user/example')
+  await assert.rejects(api.add({ ...user }), /SUBSCRIPTION_DUPLICATE_FEED_URL/)
+  await assert.rejects(api.update({ id: other.id, categories: ['posts'] }), /at least one category/)
+  await assert.rejects(api.update({ id: created.id, categories: ['submitted'] }), /at least one category/)
 })
 
 test('hosts without a profile fetcher never touch profile subscriptions', async () => {
