@@ -125,6 +125,25 @@ test('attempts and retry cycles survive user retries and restarts', async (t) =>
   await third.queue.stop()
 })
 
+test('a migrated task retains earlier starts when its first recorded retry is reloaded', async (t) => {
+  const { db, persist } = sqlite()
+  t.after(() => db.close())
+  const first = await start(persist())
+  await first.add(3)
+  await first.fail()
+  await first.queue.stop()
+  db.exec("DELETE FROM attempts; UPDATE tasks SET attempt = 3, input_json = json_remove(input_json, '$.lifetimeAttempts')")
+  const second = await start(persist())
+  assert.equal(second.task().lifetimeAttempts, 3)
+  await second.retry(undefined, { initiator: 'user' })
+  await second.fail()
+  await second.queue.stop()
+  const third = await start(persist())
+  assert.equal(third.task().lifetimeAttempts, 4)
+  assert.equal(third.task().retryHistory?.recent[0]?.attemptsBefore, 3)
+  await third.queue.stop()
+})
+
 test('an unreadable history does not hide its task', async (t) => {
   const { db, persist } = sqlite()
   t.after(() => db.close())

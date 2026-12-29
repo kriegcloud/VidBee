@@ -6,7 +6,7 @@ const rest = [S.Record(S.String, S.Unknown)];
 export const Input = S.StructWithRest(T.TaskInput, rest);
 /** The column also holds the retry history of the task, which is not part of its input. */
 export const StoredInput = S.StructWithRest(
-  S.Struct({ ...T.TaskInput.fields, retryHistory: S.optional(S.Unknown) }),
+  S.Struct({ ...T.TaskInput.fields, retryHistory: S.optional(S.Unknown), lifetimeAttempts: S.optional(S.Unknown) }),
   rest
 );
 export const Summary = S.StructWithRest(T.SocialCollectionSummary, rest);

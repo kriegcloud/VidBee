@@ -203,7 +203,7 @@ export const RetryRequest = S.Struct({
 export type RetryRequest = typeof RetryRequest.Type;
 
 export const RetryCycle = S.Struct({
-  at: S.mutableKey(S.Finite),
+  startedAt: S.mutableKey(S.Finite),
   initiator: S.mutableKey(RetryInitiator),
   /** Attempts the task had started before this cycle. */
   attemptsBefore: S.mutableKey(S.Finite),

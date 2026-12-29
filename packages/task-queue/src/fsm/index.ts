@@ -32,7 +32,7 @@ const withRetryCycle = (task: Readonly<Task>, ctx: TransitionContext): RetryHist
   count: (task.retryHistory?.count ?? 0) + 1,
   recent: A.takeRight(
     A.append(task.retryHistory?.recent ?? [], {
-      at: ctx.now,
+      startedAt: ctx.now,
       initiator: ctx.retry?.initiator ?? "unknown",
       attemptsBefore: task.lifetimeAttempts ?? task.attempt,
     }),

@@ -82,11 +82,18 @@ const emptyProgress: TaskProgress = {
 const readTask = Effect.fnUntraced(function* (raw: unknown) {
   const id = yield* decode(R.Id, raw, "unknown", "id");
   const r = yield* decode(R.RawTask, raw, id.id, "row");
-  const { retryHistory: storedHistory, ...input } = yield* readJson(R.StoredInput, r.input_json, r.id, "input_json");
+  const {
+    retryHistory: storedHistory,
+    lifetimeAttempts: storedCount,
+    ...input
+  } = yield* readJson(R.StoredInput, r.input_json, r.id, "input_json");
   // An unreadable history, for example with an initiator of a later build, must not hide the task.
   const retryHistory = Option.getOrUndefined(S.decodeUnknownOption(RetryHistory)(storedHistory));
-  // Each start writes one row. Only a migrated task has attempts without rows.
-  const lifetimeAttempts = r.attempt_count > 0 ? r.attempt_count : r.attempt;
+  // Migrated tasks may have starts before the first recorded attempt row.
+  const lifetimeAttempts = Math.max(
+    typeof storedCount === "number" && Number.isSafeInteger(storedCount) ? storedCount : 0,
+    r.attempt_count > 0 ? r.attempt_count : r.attempt
+  );
   if (input.options?.startedAt == null && r.first_started_at != null)
     input.options = { ...input.options, startedAt: r.first_started_at };
   const progress =
@@ -128,7 +135,11 @@ const readTask = Effect.fnUntraced(function* (raw: unknown) {
 });
 const bindTask = Effect.fnUntraced(function* (t: Task) {
   // The history shares the input column: this needs no new column, and an older build keeps fields it does not know.
-  const stored = t.retryHistory === undefined ? t.input : { ...t.input, retryHistory: t.retryHistory };
+  const stored = {
+    ...t.input,
+    ...(t.retryHistory === undefined ? {} : { retryHistory: t.retryHistory }),
+    ...(t.lifetimeAttempts === undefined ? {} : { lifetimeAttempts: t.lifetimeAttempts }),
+  };
   const input = yield* encode(stored, t.id, "input_json");
   const progress = yield* encode(t.progress, t.id, "progress_json");
   const output = P.isTruthy(t.output) ? yield* encode(t.output, t.id, "output_json") : null;

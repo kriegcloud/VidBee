@@ -118,7 +118,7 @@ describe('Retry through MCP', () => {
   })
 
   it('reports the attempts of every cycle and what started the cycles', async () => {
-    const recent = [{ at: 5, initiator: 'browser-readmission', attemptsBefore: 5 }]
+    const recent = [{ startedAt: 5, initiator: 'browser-readmission', attemptsBefore: 5 }]
     has({
       ...task('v', 'video', 'failed'),
       attempt: 2,
