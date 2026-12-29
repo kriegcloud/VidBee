@@ -336,6 +336,308 @@ for (const way of ['back', 'breadcrumb']) {
   )
 }
 
+const field = () => find('.party-directory-toolbar input')
+const rowOf = (id) => find(`.party-directory [data-party="${id}"] .party-entry`)
+/** Long enough for a late focus: the page itself waits up to two frames before it moves one. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 80))
+const signal = (name, target = document.body) =>
+  target.dispatchEvent(
+    name === 'wheel'
+      ? new WheelEvent(name, { bubbles: true, deltaY: 120 })
+      : name === 'keydown'
+        ? new KeyboardEvent(name, { bubbles: true, key: 'PageDown' })
+        : new PointerEvent(name, { bubbles: true })
+  )
+
+/**
+ * Sixty parties on two pages, where row 58 was opened from the scrolled second page. Each row is
+ * 100 pixels high, so the scroll position shows where a return went.
+ */
+const fromRow58 = (id, check) =>
+  screen(id, { items: 2 }, '/parties', async ({ client, party, router }) => {
+    const parties = Array.from({ length: 60 }, (_, index) => ({
+      ...party,
+      id: `${id}-${index + 1}`,
+      name: `Party ${index + 1}`
+    }))
+    const read = async ({ search, cursor }) => {
+      const found = parties.filter(({ name }) => name.includes(search))
+      return cursor
+        ? page(found.slice(48), found.length)
+        : { ...page(found.slice(0, 48), found.length), next: found.length > 48 ? 'rest' : null }
+    }
+    client['Parties.Get'].mockImplementation(async ({ partyId }) =>
+      parties.find((row) => row.id === partyId)
+    )
+    const findParties = client['Parties.Find'].mockImplementation(read)
+    const pane = () => find('.party-page').parentElement
+    const original = Element.prototype.getBoundingClientRect
+    const boxes = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function () {
+        const index = this.matches('.party-directory > li')
+          ? [...this.parentElement.children].indexOf(this)
+          : -1
+        return index < 0
+          ? original.call(this)
+          : new DOMRect(0, index * 100 - pane().scrollTop, 800, 100)
+      })
+    try {
+      await wait(() => expect(rowOf(`${id}-1`)?.closest('[inert]')).toBeNull())
+      // The directory keeps its loaded pages, so an earlier test may have read both already.
+      button(p.loadMore)?.click()
+      await wait(() => expect(all('.party-entry')).toHaveLength(60))
+      const entry = router.state.location.state.__TSR_key
+      const target = `${id}-58`
+      pane().scrollTop = 5600
+      rowOf(target).click()
+      await wait(() => expect(text('.party-heading')).toContain('Party 58'))
+      pane().scrollTop = 0
+      await check({ client, entry, findParties, pane, read, router, target })
+    } finally {
+      boxes.mockRestore()
+    }
+  })
+
+for (const way of ['back', 'breadcrumb']) {
+  it.live(`reads on to row 58 of the directory by ${way} and focuses it in place`, () =>
+    fromRow58(`long-${way}`, async ({ entry, findParties, pane, read, router, target }) => {
+      // A scan refuses the second page once, so the first page comes back alone.
+      let refused = false
+      findParties.mockClear()
+      findParties.mockImplementation(async (query) => {
+        if (query.cursor && !refused) {
+          refused = true
+          throw Object.assign(new Error('fixture'), { code: 'staleCursor' })
+        }
+        return read(query)
+      })
+      if (way === 'back') {
+        router.history.back()
+      } else {
+        find('.party-breadcrumb a').click()
+      }
+      const further = () => findParties.mock.calls.filter(([{ cursor }]) => cursor)
+      await wait(() => expect(further()).toHaveLength(2))
+      await wait(() => expect(document.activeElement).toBe(rowOf(target)))
+      expect(document.activeElement.closest('li').dataset.party).toBe(target)
+      expect(all('.party-entry')).toHaveLength(60)
+      expect(all('.party-entry').indexOf(document.activeElement)).toBe(57)
+      expect(pane().scrollTop).toBe(5600)
+      const { pathname, state } = router.state.location
+      expect(pathname).toBe('/parties')
+      // Back is the same history entry. The breadcrumb makes a new one that names it.
+      expect(way === 'back' ? state.__TSR_key : state.partyDirectory).toBe(entry)
+      expect(JSON.stringify(router.state.location)).not.toContain('Party 58')
+    })
+  )
+}
+
+/** Goes back while the directory is still being read. The answer comes with `finish`. */
+const holdDirectory = async ({ findParties, read, router }) => {
+  const held = Promise.withResolvers()
+  findParties.mockClear()
+  findParties.mockImplementation(async (query) => {
+    await held.promise
+    return read(query)
+  })
+  router.history.back()
+  await wait(() => expect(findParties).toHaveBeenCalled())
+  return async () => {
+    held.resolve()
+    await wait(() => expect(find('.party-directory').inert).toBe(false))
+    await settle()
+  }
+}
+
+for (const [name, act, focused] of [
+  ['someone moves to the search field', () => field().focus(), field],
+  ['someone points somewhere', () => signal('pointerdown'), () => document.body],
+  ['someone scrolls', () => signal('wheel'), () => document.body],
+  ['someone scrolls with a key', () => signal('keydown'), () => document.body]
+]) {
+  it.live(`leaves focus and scroll alone when ${name} before the directory is back`, () =>
+    fromRow58(`yield-${name.replaceAll(' ', '-')}`, async (context) => {
+      const { pane, target } = context
+      const finish = await holdDirectory(context)
+      act()
+      pane().scrollTop = 700
+      await finish()
+      expect(rowOf(target)).toBeTruthy()
+      expect(document.activeElement).toBe(focused())
+      expect(pane().scrollTop).toBe(700)
+    })
+  )
+}
+
+it.live('leaves a new search alone when the directory comes back', () =>
+  fromRow58('yield-typing', async (context) => {
+    const { pane, target } = context
+    const finish = await holdDirectory(context)
+    field().focus()
+    // The row to return to is part of this search as well.
+    typeInto(field(), 'Party 5')
+    await finish()
+    await wait(() => expect(all('.party-entry')).toHaveLength(11))
+    await settle()
+    expect(rowOf(target)).toBeTruthy()
+    expect(document.activeElement).toBe(field())
+    expect(field().value).toBe('Party 5')
+    expect(pane().scrollTop).toBe(0)
+  })
+)
+
+it.live('keeps the focus in a dialog that opened before the directory is back', () =>
+  fromRow58('yield-dialog', async (context) => {
+    const { pane, target } = context
+    const finish = await holdDirectory(context)
+    const create = button(p.create)
+    create.focus()
+    create.click()
+    await wait(() => expect(find('[role="dialog"]')?.contains(document.activeElement)).toBe(true))
+    await finish()
+    expect(rowOf(target)).toBeTruthy()
+    expect(find('[role="dialog"]').contains(document.activeElement)).toBe(true)
+    expect(pane().scrollTop).toBe(0)
+    named(p.close).click()
+    await wait(() => expect(find('[role="dialog"]')).toBeNull())
+    await wait(() => expect(document.activeElement).toBe(create))
+  })
+)
+
+const directoryError = () => find('.party-page > .party-notice[role="alert"]')
+/** Goes back to a directory that cannot be read. */
+const failDirectory = async ({ findParties, router }, before = () => undefined) => {
+  const failed = Promise.withResolvers()
+  findParties.mockClear()
+  findParties.mockImplementation(() => failed.promise)
+  router.history.back()
+  await wait(() => expect(findParties).toHaveBeenCalled())
+  before()
+  failed.reject({ code: 'unavailable' })
+  await wait(() => expect(directoryError()).toBeTruthy())
+}
+
+it.live('searches after a failed return without going to the old row', () =>
+  fromRow58('error-search', async (context) => {
+    const { findParties, read, target } = context
+    await failDirectory(context)
+    findParties.mockImplementation(read)
+    field().focus()
+    typeInto(field(), 'Party 5')
+    await wait(() => expect(all('.party-entry')).toHaveLength(11))
+    await settle()
+    expect(rowOf(target)).toBeTruthy()
+    expect(document.activeElement).toBe(field())
+  })
+)
+
+for (const wentOn of [false, true]) {
+  it.live(
+    wentOn
+      ? 'does not go back to the row after a retry when someone had scrolled on before the failure'
+      : 'goes back to the row after a retry',
+    () =>
+      fromRow58(`retry-${wentOn}`, async (context) => {
+        const { findParties, pane, read, target } = context
+        await failDirectory(context, () => {
+          if (wentOn) {
+            signal('wheel')
+          }
+        })
+        findParties.mockImplementation(read)
+        // Reaching the button takes a key or the pointer.
+        signal('keydown')
+        const retry = button(p.retry)
+        retry.focus()
+        retry.click()
+        await wait(() => expect(find('.party-directory').inert).toBe(false))
+        await settle()
+        expect(document.activeElement === rowOf(target)).toBe(!wentOn)
+        expect(pane().scrollTop).toBe(wentOn ? 0 : 5600)
+      })
+  )
+}
+
+it.live('keeps the focus in a shared download that opens over a remembered directory', () =>
+  fromRow58('shared', async ({ client, entry, findParties, pane, read, router, target }) => {
+    const batch = {
+      id: 'shared-batch',
+      createdAt: 1000,
+      phase: 'paused',
+      scope: {
+        partyIds: [target, 'shared-1'],
+        accountIds: [],
+        listings: [],
+        policy: 'new',
+        media: 'all'
+      },
+      total: 2,
+      active: 0,
+      pending: 2,
+      completed: 0,
+      failed: 0,
+      skipped: 0
+    }
+    client['Parties.DownloadBatches'] = vi.fn(async () => [batch])
+    client['Parties.Health'].mockImplementation(async () => ({ sources: [] }))
+    expect(router.state.location.state.partyDirectory).toBe(entry)
+    find('[data-testid="downloads-open"]').click()
+    await wait(() => expect(button(en.partyDownloads.viewShared)).toBeTruthy())
+    const held = Promise.withResolvers()
+    findParties.mockClear()
+    findParties.mockImplementation(async (query) => {
+      await held.promise
+      return read(query)
+    })
+    button(en.partyDownloads.viewShared).click()
+    await wait(() => expect(router.state.location.pathname).toBe('/parties'))
+    await wait(() => expect(find('[data-testid="downloads-resume"]')).toBeTruthy())
+    await wait(() => expect(findParties).toHaveBeenCalled())
+    expect(router.state.location.state.partyDirectory).toBeUndefined()
+    held.resolve()
+    await wait(() => expect(find('.party-directory').inert).toBe(false))
+    await settle()
+    expect(rowOf(target)).toBeTruthy()
+    expect(find('[role="dialog"]').contains(document.activeElement)).toBe(true)
+    expect(pane().scrollTop).toBe(0)
+    named(p.close).click()
+    await wait(() => expect(find('[role="dialog"]')).toBeNull())
+    await wait(() => expect(document.activeElement).toBe(find('[data-testid="downloads-open"]')))
+  })
+)
+
+for (const way of ['back', 'breadcrumb']) {
+  it.live(`shows an edited search again on a later visit after a return by ${way}`, () =>
+    fromRow58(`edited-${way}`, async ({ router, target }) => {
+      const goBack = () =>
+        way === 'back' ? router.history.back() : find('.party-breadcrumb a').click()
+      goBack()
+      await wait(() => expect(document.activeElement).toBe(rowOf(target)))
+      typeInto(field(), 'Party 58')
+      await wait(() => expect(all('.party-entry')).toHaveLength(1))
+      rowOf(target).click()
+      await wait(() => expect(text('.party-heading')).toContain('Party 58'))
+      goBack()
+      await wait(() => expect(field()?.value).toBe('Party 58'))
+      await wait(() => expect(document.activeElement).toBe(rowOf(target)))
+      field().focus()
+      typeInto(field(), 'Party 5')
+      await wait(() => expect(all('.party-entry')).toHaveLength(11))
+      // Another part of the app opens a party without a word about the directory.
+      await router.navigate({ to: '/parties/$partyId', params: { partyId: target } })
+      await wait(() => expect(text('.party-heading')).toContain('Party 58'))
+      router.history.back()
+      await wait(() => expect(field()?.value).toBe('Party 5'))
+      await wait(() => expect(all('.party-entry')).toHaveLength(11))
+      await settle()
+      // Nobody opened a row from this search, so no row takes the focus.
+      expect(document.activeElement).toBe(document.body)
+      expect(JSON.stringify(router.state.location)).not.toContain('Party 5')
+    })
+  )
+}
+
 it.live('creates a group without an account and finds it after leaving a search', () =>
   screen(
     'cedar',

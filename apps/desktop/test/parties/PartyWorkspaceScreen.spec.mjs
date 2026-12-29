@@ -80,11 +80,16 @@ vi.mock('../../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js
   TranscriptVideoJsPlayer: ({ onPlaybackFailed, src }) =>
     createElement('video', { controls: true, onError: () => onPlaybackFailed(true), src })
 }))
-vi.mock('../../src/renderer/src/store/downloads.js', async () => ({
-  downloadRecordsAtom: null,
-  downloadsArrayAtom: (await import('jotai')).atom([])
+vi.mock('../../src/renderer/src/store/downloads.js', async () => {
+  const { atom } = await import('jotai')
+  return {
+    downloadRecordsAtom: atom(new Map([['clip', { id: 'clip', filePath: '/fixture/clip.mp4' }]])),
+    downloadsArrayAtom: atom([])
+  }
+})
+vi.mock('../../src/renderer/src/store/transcripts.js', async () => ({
+  transcriptMapAtom: (await import('jotai')).atom({ clip: { record: {} } })
 }))
-vi.mock('../../src/renderer/src/store/transcripts.js', () => ({ transcriptMapAtom: null }))
 
 const p = en.parties
 const guest = {
@@ -3359,7 +3364,9 @@ it.live('takes a shared download from the party to its directory batch exactly o
     await wait(() => expect(fixture.navigate).toHaveBeenCalled())
     const navigation = fixture.navigate.mock.lastCall[0]
     expect(navigation.to).toBe('/parties')
-    fixture.history = navigation.state({})
+    // The dialog takes the focus there, so the row this party was opened from must not.
+    fixture.history = navigation.state({ partyDirectory: 'entry' })
+    expect(fixture.history.partyDirectory).toBeUndefined()
     expect(fixture.history.downloadBatch).toBe(shared.id)
     fixture.partyId = undefined
     render()
@@ -3751,8 +3758,15 @@ it.live('reads saved comments for the open picture only and returns to the same 
   })
 )
 
-const returnAfterNewFile = (moveFocus) =>
-  workspace(`viewer-page-change-${moveFocus}`, async ({ client, render }) => {
+const signal = (name, target = document.body) =>
+  target.dispatchEvent(
+    name === 'wheel'
+      ? new WheelEvent(name, { bubbles: true, deltaY: 120 })
+      : new PointerEvent(name, { bubbles: true })
+  )
+
+const returnAfterNewFile = (goOn) =>
+  workspace(`viewer-page-change-${goOn}`, async ({ client, render }) => {
     let revision = 1
     const next = Promise.withResolvers()
     const newest = { ...photos[0], id: 'newest', path: '/fixture/newest.jpg' }
@@ -3776,32 +3790,376 @@ const returnAfterNewFile = (moveFocus) =>
     revision = 2
     await wait(() => expect(find('.party-tile[data-item="newest"]')).toBeTruthy())
     expect(tile()).toBeNull()
-    if (moveFocus) {
+    if (goOn) {
       button(p.closeViewer).click()
     } else {
       pressEscape(document.activeElement)
     }
     const requests = () => client['Parties.Library'].mock.calls.filter(([query]) => query.cursor)
     await wait(() => expect(requests()).toHaveLength(1))
-    expect(document.activeElement).toBe(find('.party-gallery-heading h2'))
+    const heading = find('.party-gallery-heading h2')
+    expect(document.activeElement).toBe(heading)
     const other = find('.party-tile[data-item="newest"]')
-    if (moveFocus) {
+    if (goOn === 'focus') {
       other.focus()
+    } else if (goOn === 'wheel') {
+      signal('wheel')
     }
     next.resolve({ ...page([photos[2]], revision), total: 4 })
     await wait(() => expect(tile()).toBeTruthy())
-    expect(document.activeElement).toBe(moveFocus ? other : tile())
+    expect(document.activeElement).toBe({ focus: other, wheel: heading }[goOn] ?? tile())
     expect(requests()).toHaveLength(1)
   })
 
 it.live(
   'finds the original tile when a new file pushes it onto the next page while viewing it',
-  () => returnAfterNewFile(false)
+  () => returnAfterNewFile()
 )
 
 it.live('respects a newer focus choice while returning to a tile on the next page', () =>
-  returnAfterNewFile(true)
+  returnAfterNewFile('focus')
 )
+
+it.live('stays where someone scrolled to while returning to a tile on the next page', () =>
+  returnAfterNewFile('wheel')
+)
+
+/** Long enough for a late focus: the page itself waits up to two frames before it moves one. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 80))
+const tileOf = (id) => find(`.party-tile[data-item="${id}"]`)
+const librarySearch = () => find('.party-library-search input')
+const scrollPane = () => find('.party-page').parentElement
+
+/**
+ * Sixty pictures on two pages. Each is 100 pixels high in a pane of 300 pixels, so the scroll
+ * position shows where a return went.
+ */
+const longLibrary = (id, check) =>
+  workspace(id, async (context) => {
+    const { client, render } = context
+    const rows = Array.from({ length: 60 }, (_, index) => ({
+      ...photos[0],
+      id: `tile-${index + 1}`,
+      path: `/fixture/tile-${index + 1}.jpg`
+    }))
+    const live = { revision: 1 }
+    const read = async ({ search = '', cursor }) => {
+      const found = rows.filter(({ path }) => path.includes(search))
+      return {
+        ...page(cursor ? found.slice(48) : found.slice(0, 48), live.revision),
+        total: found.length,
+        next: !cursor && found.length > 48 ? 'rest' : null
+      }
+    }
+    client['Parties.Status'] = async () => ({ revision: live.revision, pending: 0 })
+    const profiles = client['Parties.Profiles']
+    client['Parties.Profiles'] = async (query) => ({
+      ...(await profiles(query)),
+      revision: live.revision
+    })
+    client['Parties.Mapped'].mockImplementation(async () => page([], live.revision))
+    client['Parties.OpenMedia'] = async ({ itemId }) =>
+      [...rows, ...photos].find((row) => row.id === itemId)
+    const library = client['Parties.Library'].mockImplementation(read)
+    const original = Element.prototype.getBoundingClientRect
+    const boxes = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function () {
+        if (this === find('.party-page')?.parentElement) {
+          return new DOMRect(0, 0, 900, 300)
+        }
+        const index = this.matches('.party-tile')
+          ? [...document.querySelectorAll('.party-tile')].indexOf(this)
+          : -1
+        return index < 0
+          ? original.call(this)
+          : new DOMRect(0, index * 100 - scrollPane().scrollTop, 100, 100)
+      })
+    try {
+      render()
+      await wait(() => expect(button(p.loadMore)?.disabled).toBe(false))
+      button(p.loadMore).click()
+      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(60))
+      await check({ ...context, library, live, read, rows })
+    } finally {
+      boxes.mockRestore()
+    }
+  })
+
+/** Leaves the library at picture 51 and comes back while its second page is still being read. */
+const holdLibrary = async ({ library, read }) => {
+  scrollPane().scrollTop = 5000
+  // Appearances is another list, so the library starts again with its first page.
+  button(p.appearances).click()
+  await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+  scrollPane().scrollTop = 0
+  const held = Promise.withResolvers()
+  library.mockClear()
+  library.mockImplementation(async (query) => {
+    if (query.cursor) {
+      await held.promise
+    }
+    return read(query)
+  })
+  button(p.library).focus()
+  button(p.library).click()
+  await wait(() => expect(library.mock.calls.filter(([{ cursor }]) => cursor)).toHaveLength(1))
+  expect(document.querySelectorAll('.party-tile')).toHaveLength(48)
+  return held
+}
+
+it.live('returns from another tab to a picture on the second page', () =>
+  longLibrary('tab-return', async (context) => {
+    const held = await holdLibrary(context)
+    expect(document.activeElement).toBe(button(p.library))
+    held.resolve()
+    await wait(() => expect(document.activeElement).toBe(tileOf('tile-51')))
+    expect(scrollPane().scrollTop).toBe(5000)
+  })
+)
+
+for (const [name, act, focused] of [
+  ['someone moves to the search field', () => librarySearch().focus(), librarySearch],
+  ['someone points somewhere', () => signal('pointerdown'), () => button(p.library)],
+  ['someone scrolls', () => signal('wheel'), () => button(p.library)]
+]) {
+  it.live(`leaves focus and scroll alone when ${name} before the library is back`, () =>
+    longLibrary(`library-${name.replaceAll(' ', '-')}`, async (context) => {
+      const held = await holdLibrary(context)
+      act()
+      scrollPane().scrollTop = 700
+      held.resolve()
+      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(60))
+      await settle()
+      expect(document.activeElement).toBe(focused())
+      expect(scrollPane().scrollTop).toBe(700)
+      // The place that someone chose instead is the one to return to from now on.
+      context.library.mockImplementation(context.read)
+      button(p.mapped).click()
+      await wait(() => expect(find('.party-tile')).toBeNull())
+      scrollPane().scrollTop = 0
+      button(p.library).click()
+      await wait(() => expect(document.activeElement).toBe(tileOf('tile-8')))
+      expect(scrollPane().scrollTop).toBe(700)
+    })
+  )
+}
+
+it.live('keeps the picture that someone opens while more pages of an earlier place load', () =>
+  longLibrary('library-newer-tile', async (context) => {
+    const held = await holdLibrary(context)
+    scrollPane().scrollTop = 200
+    const newer = tileOf('tile-4')
+    newer.click()
+    await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+    held.resolve()
+    await settle()
+    expect(document.activeElement).toBe(button(p.closeViewer))
+    expect(find('.party-inspector h2').textContent).toBe('tile-4.jpg')
+    expect(scrollPane().scrollTop).toBe(200)
+    button(p.closeViewer).click()
+    await wait(() => expect(document.activeElement).toBe(newer))
+    expect(scrollPane().scrollTop).toBe(200)
+  })
+)
+
+it.live('keeps typing in the search while more pages of an earlier place load', () =>
+  longLibrary('library-newer-search', async (context) => {
+    const held = await holdLibrary(context)
+    librarySearch().focus()
+    // The picture to return to is part of this search as well.
+    input(librarySearch(), 'tile-5')
+    held.resolve()
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(11))
+    await settle()
+    expect(tileOf('tile-51')).toBeTruthy()
+    expect(document.activeElement).toBe(librarySearch())
+    expect(scrollPane().scrollTop).toBe(0)
+  })
+)
+
+for (const next of ['search', 'retry']) {
+  it.live(
+    next === 'search'
+      ? 'searches after a failed return without going to the old picture'
+      : 'goes back to the picture after a failed page was read again',
+    () =>
+      longLibrary(`library-error-${next}`, async (context) => {
+        const held = await holdLibrary(context)
+        held.reject({ code: 'unavailable' })
+        await wait(() => expect(find('.party-view-content > [role="alert"]')).toBeTruthy())
+        context.library.mockImplementation(context.read)
+        if (next === 'search') {
+          librarySearch().focus()
+          input(librarySearch(), 'tile-5')
+          await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(11))
+          await settle()
+          expect(tileOf('tile-51')).toBeTruthy()
+          expect(document.activeElement).toBe(librarySearch())
+          return
+        }
+        const retry = button(p.retry)
+        retry.focus()
+        signal('pointerdown', retry)
+        retry.click()
+        await wait(() => expect(document.activeElement).toBe(tileOf('tile-51')))
+        expect(scrollPane().scrollTop).toBe(5000)
+      })
+  )
+}
+
+for (const goOn of [false, true]) {
+  it.live(
+    goOn
+      ? 'does not leave the search for the picture behind Back to saved files'
+      : 'waits on the heading and returns to the picture behind Back to saved files',
+    () =>
+      longLibrary(`trail-${goOn}`, async ({ client, library, live, read }) => {
+        const owner = { ...(await client['Parties.Get']()), partialPosts: 1 }
+        client['Parties.Get'] = async () => owner
+        live.revision = 2
+        await wait(() => expect(find('.party-partial-posts')).toBeTruthy())
+        scrollPane().scrollTop = 5000
+        find('.party-partial-posts').click()
+        const back = () => button(en.partyPostDetail.backToFiles)
+        await wait(() => expect(document.activeElement).toBe(back()))
+        // Something changed in the meantime, so the library must be read again.
+        const posts = client['Parties.Mapped'].mock.calls.length
+        live.revision = 3
+        await wait(() => expect(client['Parties.Mapped'].mock.calls.length).toBeGreaterThan(posts))
+        const held = Promise.withResolvers()
+        library.mockClear()
+        library.mockImplementation(async (query) => {
+          await held.promise
+          return read(query)
+        })
+        scrollPane().scrollTop = 0
+        back().click()
+        await wait(() => expect(library).toHaveBeenCalled())
+        await settle()
+        // The button is gone. The page must not pick a control of its own during the read.
+        expect(back()).toBeUndefined()
+        expect(document.activeElement).toBe(find('.party-gallery-heading h2'))
+        if (goOn) {
+          librarySearch().focus()
+        }
+        held.resolve()
+        await settle()
+        await wait(() =>
+          expect(document.activeElement).toBe(goOn ? librarySearch() : tileOf('tile-51'))
+        )
+        expect(scrollPane().scrollTop).toBe(goOn ? 0 : 5000)
+      })
+  )
+}
+
+for (const action of ['hide', 'move']) {
+  it.live(`forgets the place of a picture when a successful ${action} closes it`, () =>
+    longLibrary(`place-${action}`, async ({ client, live, rows }) => {
+      client['Parties.Details'] = async () => page([], live.revision)
+      client['Parties.SetExcluded'] = vi.fn(async ({ itemId }) => {
+        rows.splice(
+          rows.findIndex((row) => row.id === itemId),
+          1
+        )
+        live.revision += 1
+        return { revision: live.revision }
+      })
+      client['Parties.MoveMedia'].mockResolvedValue({ cancelled: false, moved: 1 })
+      if (action === 'move') {
+        find('.party-file-select').click()
+        await wait(() => expect(find('.party-move-bar')).toBeTruthy())
+      }
+      scrollPane().scrollTop = 4000
+      tileOf('tile-42').click()
+      await wait(() => expect(button(p.exclude)?.disabled).toBe(false))
+      if (action === 'move') {
+        find('.party-move-bar button:last-child').click()
+      } else {
+        button(p.exclude).click()
+      }
+      await wait(() => expect(find('.party-viewer')).toBeNull())
+      await wait(() =>
+        expect(document.activeElement).toBe(
+          find(action === 'move' ? '.party-move-feedback' : '.party-removal-feedback')
+        )
+      )
+      // Look at another part of the library, then visit Posts.
+      scrollPane().scrollTop = 200
+      button(p.mapped).click()
+      await wait(() => expect(find('.party-tile')).toBeNull())
+      scrollPane().scrollTop = 0
+      button(p.library).click()
+      await wait(() => expect(document.activeElement).toBe(tileOf('tile-3')))
+      expect(scrollPane().scrollTop).toBe(200)
+    })
+  )
+}
+
+for (const goOn of ['nothing', 'search', 'wheel']) {
+  it.live(
+    {
+      nothing: 'opens the video again after its transcript',
+      search: 'keeps a search that was edited before the video of a transcript is back',
+      wheel: 'leaves the video closed when someone scrolls before the library is back'
+    }[goOn],
+    () =>
+      workspace(`transcript-${goOn}`, async ({ client, render }) => {
+        const video = { id: 'clip', kind: 'video', path: '/fixture/clip.mp4', taskId: 'clip' }
+        const files = [{ ...photos[0], ...video }, ...photos]
+        const read = async ({ search = '' }) =>
+          page(files.filter(({ path }) => path.includes(search)))
+        const library = client['Parties.Library'].mockImplementation(read)
+        client['Parties.OpenMedia'] = async ({ itemId }) => files.find((row) => row.id === itemId)
+        render()
+        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(4))
+        input(librarySearch(), 'clip')
+        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
+        tileOf('clip').click()
+        await wait(() => expect(button(en.transcript.title)).toBeTruthy())
+        button(en.transcript.title).click()
+        expect(fixture.navigate.mock.lastCall[0].params).toEqual({ downloadId: 'clip' })
+        render(null)
+        await wait(() => expect(find('.party-page')).toBeNull())
+
+        const held = Promise.withResolvers()
+        library.mockClear()
+        library.mockImplementation(async (query) => {
+          await held.promise
+          return read(query)
+        })
+        render()
+        await wait(() => expect(library).toHaveBeenCalled())
+        expect(librarySearch().value).toBe('clip')
+        if (goOn === 'search') {
+          librarySearch().focus()
+          input(librarySearch(), 'lake')
+        } else if (goOn === 'wheel') {
+          signal('wheel')
+          scrollPane().scrollTop = 40
+        }
+        held.resolve()
+        await wait(() => expect(find('.party-gallery').inert).toBe(false))
+        await settle()
+        if (goOn === 'nothing') {
+          await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+          expect(find('.party-inspector h2').textContent).toBe('clip.mp4')
+          return
+        }
+        expect(find('.party-viewer')).toBeNull()
+        expect(document.activeElement).toBe(goOn === 'search' ? librarySearch() : document.body)
+        expect(scrollPane().scrollTop).toBe(goOn === 'wheel' ? 40 : 0)
+        // The same history entry again: the return is over, and so is the search it began with.
+        render(null)
+        await wait(() => expect(find('.party-page')).toBeNull())
+        render()
+        await wait(() => expect(find('.party-tile')).toBeTruthy())
+        await settle()
+        expect(librarySearch().value).toBe(goOn === 'search' ? 'lake' : 'clip')
+        expect(find('.party-viewer')).toBeNull()
+      })
+  )
+}
 
 it.live('closes the viewer with Escape and returns to its tile', () =>
   workspace('escape', async ({ render }) => {
