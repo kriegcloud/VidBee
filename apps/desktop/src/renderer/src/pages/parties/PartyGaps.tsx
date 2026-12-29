@@ -1,6 +1,7 @@
 import { type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AccountGap } from '../../../../shared/Parties.model'
+import { useCheckReplacement } from '../../components/download/ProfileMapBatchStatus'
 import { Button } from '../../components/ui/button'
 import {
   mapPartyAccount,
@@ -31,11 +32,13 @@ export function PartyCheckStart({
   describedBy?: string
   /** Unavailable for a reason other than the current check. */
   disabled?: boolean
-  onStart: () => void
+  onStart: (runId: string | null) => void
   size?: 'sm' | 'default'
 }) {
   const { t } = useTranslation()
-  const busy = profileMapBusy(useProfileMapQueue())
+  const queue = useProfileMapQueue()
+  const replacement = useCheckReplacement(queue)
+  const busy = profileMapBusy(queue)
   const busyId = useId()
   const blocked = busy && !disabled
   return (
@@ -44,12 +47,13 @@ export function PartyCheckStart({
         aria-describedby={[describedBy, blocked && busyId].filter(Boolean).join(' ') || undefined}
         className={className}
         disabled={disabled || busy}
-        onClick={onStart}
+        onClick={() => replacement.request(onStart)}
         size={size}
         variant="outline"
       >
         {children}
       </Button>
+      {replacement.dialog}
       {blocked && (
         <>
           <span className="party-muted" id={busyId}>
@@ -94,7 +98,7 @@ export function PartyAccountGap({
         <PartyCheckStart
           describedBy={textId}
           disabled={disabled}
-          onStart={() => void mapPartyAccount(partyId, accountId)}
+          onStart={(runId) => void mapPartyAccount(partyId, accountId, runId)}
         >
           {t('parties.gapCheckAgain')}
         </PartyCheckStart>

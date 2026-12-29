@@ -76,7 +76,8 @@ export interface MapQueuePort {
   readonly download: (
     account: MapAccount,
     key: string,
-    wanted: Effect.Effect<boolean, MapProblem>
+    wanted: Effect.Effect<boolean, MapProblem>,
+    retrying: boolean
   ) => Effect.Effect<boolean, MapProblem>;
   readonly sources: (account: MapAccount) => Stream.Stream<MapSource, MapProblem>;
   readonly store: MapFile;
@@ -312,10 +313,16 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     errors = [];
     if (saved.problem?.incident !== undefined) {
       const { code, message, state } = saved.problem.incident;
-      addError({ label: null, code, state, message });
+      addError({
+        label: null,
+        code,
+        state,
+        message,
+        ...(saved.problem.id !== undefined ? { stepId: saved.problem.id } : {}),
+      });
     }
     A.forEach(
-      A.flatMap(entries ?? [], (entry) => entry.failed),
+      A.flatMap(entries ?? [], (entry) => A.appendAll(entry.failed, retried(entry))),
       recall
     );
     show({ phase: onlyFailures(batch) ? "finished" : "paused" });
@@ -454,6 +461,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       yield* conclude(account, [last], "succeeded");
     const step = { key, label, id: last?.id ?? id ?? uuidV4Unsafe(), incident };
     change(index, (entry) => ({ ...entry, failed: A.append(entry.failed, step), retry: without(retried(entry), key) }));
+    dropErrors([step]);
     yield* complain(label, problem, incident.code, step.id);
     if (batch !== null) yield* history.record([yield* attempt(batch, step, "failed", account.accountId)]);
     if (problem.code === "downloadFailed") yield* remember(account, step, shown(problem) ?? "");
@@ -471,6 +479,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     });
     if (steps.length === 0) return;
     change(index, (entry) => ({ ...entry, retry: without(retried(entry), key) }));
+    dropErrors(steps);
     yield* conclude(account, steps, outcome);
   }, Effect.uninterruptible);
   /** The accounts can be read again. */
@@ -557,11 +566,12 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       failed: A.appendAll(entry.failed, unreached),
       retry: A.filter(retried(entry), ({ key }) => A.contains(entry.done, key)),
     }));
-    A.forEach(unreached, recall);
+
     yield* save;
   });
   // Browser downloads share the mapper's session, so they wait until every map has ended.
-  const downloadPending = Effect.fnUntraced(function* (index: number, { account, failed, pending }: MapEntry) {
+  const downloadPending = Effect.fnUntraced(function* (index: number, entry: MapEntry) {
+    const { account, failed, pending } = entry;
     for (const step of pending) {
       const { key, label } = step;
       if (has(failed, key)) continue;
@@ -571,7 +581,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
         Effect.flatMap((allowed) => {
           if (!allowed) return Effect.succeed(false);
           show({ phase: "downloading", current: label });
-          return port.download(account, key, check);
+          return port.download(account, key, check, has(retried(entry), key));
         }),
         guarded,
         Effect.result
@@ -624,7 +634,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       const incident = incidentOf(failure, "accounts", batch.problem?.incident);
       const step = { key: "", label, id: batch.problem?.id ?? uuidV4Unsafe(), incident };
       batch = { ...batch, problem: step };
-      yield* complain(null, failure, incident.code);
+      yield* complain(null, failure, incident.code, step.id);
       yield* history.record([yield* attempt(batch, step, "failed")]);
       if (!(yield* trySave)) problem = "storageError";
     }
@@ -727,7 +737,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
         };
       }),
     };
-    dropErrors(taken);
+    // Retrying steps stay unresolved until they settle, including through a paused restart.
     return yield* begin;
   });
   const discard = Effect.gen(function* () {
@@ -833,7 +843,10 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       }),
     control: Effect.fn("PartyMapQueue.control")(function* (input: MapQueueChange) {
       const known = Effect.suspend(() =>
-        "runId" in input && input.runId !== owner.runId ? Effect.succeed(false) : apply(input)
+        ("runId" in input && input.runId !== owner.runId) ||
+        ("replaceRunId" in input && input.replaceRunId !== (errors.length > 0 ? owner.runId : null))
+          ? Effect.succeed(false)
+          : apply(input)
       );
       const change = Effect.map(Effect.andThen(load, known), (accepted) => ({ ...report(), accepted }));
       return yield* commands.withPermit(Effect.uninterruptible(change));

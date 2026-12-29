@@ -2833,6 +2833,8 @@
     "filtered": "Verifiche di questo account",
     "retryAll": "Riprova tutti i passaggi non riusciti",
     "noEvidence": "Nessun dettaglio diagnostico registrato per questo passaggio.",
+    "fullMap": "Indice completo dei post",
+    "partialMap": "Indice parziale dei post",
     "newWarning": "Una nuova verifica sostituisce le opzioni di recupero attuali. I contenuti multimediali salvati e il registro resteranno.",
     "confirmNew": "Verifica di nuovo questo account",
     "busy": "È in corso un’altra verifica. Apri “Verifiche” in “Soggetti” per gestirla.",

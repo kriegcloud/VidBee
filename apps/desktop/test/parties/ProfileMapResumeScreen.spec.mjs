@@ -268,7 +268,8 @@ it('keeps the notice of a map by hand until a run downloads the same part', asyn
   const client = await import('../../src/renderer/src/lib/map-queue-client')
   const names = () => notices().flatMap((notice) => notice.names)
   const run = async (count) => {
-    await client.mapAllPartyAccounts('fixture')
+    const previous = (await read()).queue
+    await client.mapAllPartyAccounts('fixture', previous?.errorCount ? previous.runId : null)
     await vi.waitFor(
       async () => {
         expect(map).toHaveBeenCalledTimes(count * categories.length)
@@ -615,7 +616,11 @@ it('starts one run for the party from the button of its accounts', async () => {
   await pressed('profileMapBatch.mapLinked')
   await vi.waitFor(() => expect(control).toHaveBeenCalledOnce())
   expect(host.textContent).not.toContain('profileMapBatch.pause')
-  expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'start', partyId: 'fixture' })
+  expect(control).toHaveBeenCalledExactlyOnceWith({
+    action: 'start',
+    replaceRunId: null,
+    partyId: 'fixture'
+  })
   expect((await Effect.runPromise(queue.status({}))).queue).toMatchObject({
     partyId: 'fixture',
     stopping: false
@@ -677,7 +682,12 @@ it.each([
   field().dispatchEvent(new window.Event('input', { bubbles: true }))
   await pressed('instagramResume.mapAll')
   await vi.waitFor(() => expect(control).toHaveBeenCalled())
-  expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'start', url: profile, ...chosen })
+  expect(control).toHaveBeenCalledExactlyOnceWith({
+    action: 'start',
+    replaceRunId: null,
+    url: profile,
+    ...chosen
+  })
 })
 
 it.each([1, 2])(
@@ -912,7 +922,8 @@ it.each([true, false])(
       expect(control).toHaveBeenCalledExactlyOnceWith({
         action: 'start',
         partyId: evidence.partyId,
-        accountId: evidence.accountId
+        accountId: evidence.accountId,
+        replaceRunId: null
       })
     )
   }
@@ -966,6 +977,7 @@ it('blocks download-only retry while automatic downloads are disabled', async ()
     autoDownload: false,
     queue: {
       runId: 'old',
+      problem: 'storageError',
       partyId: 'linked',
       phase: 'finished',
       total: 1,
@@ -985,4 +997,26 @@ it('blocks download-only retry while automatic downloads are disabled', async ()
     ).disabled
   ).toBe(true)
   expect(control).not.toHaveBeenCalled()
+})
+
+it('uses one alias across a retained attempt and a legacy checkpoint for the same account', async () => {
+  const { checkReport } = await import('../../src/renderer/src/pages/parties/check-report')
+  const report = checkReport(
+    [
+      evidence,
+      {
+        ...evidence,
+        accountId: null,
+        label: {
+          ...evidence.label,
+          site: null,
+          account: 'https://www.instagram.com/sample_handle/'
+        }
+      }
+    ],
+    '2.3.0',
+    false
+  )
+  expect(report.match(/Account 1 · instagram/g)).toHaveLength(2)
+  expect(report).not.toContain('sample_handle')
 })

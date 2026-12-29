@@ -103,7 +103,7 @@ import {
   selectedPlaylistEntries,
   wholePlaylist
 } from './PlaylistDownloadPresentation.model'
-import { ProfileMapBatchStatus } from './ProfileMapBatchStatus'
+import { ProfileMapBatchStatus, useCheckReplacement } from './ProfileMapBatchStatus'
 import { SingleVideoDownload, type SingleVideoState } from './SingleVideoDownload'
 
 interface DownloadDialogProps {
@@ -501,6 +501,9 @@ export function DownloadDialog({
 
   const mappingJobs = useMappingJobs()
   const profileBatch = useProfileMapQueue()
+  const replacement = useCheckReplacement(profileBatch)
+  const requestCheck = async (url: string, destination?: string) =>
+    replacement.request((runId) => void mapAllProfileSources(url, destination, runId))
   const batchMapping = profileMapBusy(profileBatch)
   const instagramBatchPhase =
     profileBatch && profileMapScope(profileBatch) === profileUrl ? profileBatch.phase : undefined
@@ -1212,6 +1215,7 @@ export function DownloadDialog({
 
   return (
     <>
+      {replacement.dialog}
       <DownloadDialogLayout
         activeTab={activeTab}
         addUrlPopover={
@@ -1591,7 +1595,7 @@ export function DownloadDialog({
                 })
               }
             }}
-            onMapAll={() => mapAllProfileSources(profileUrl, profileDownloadPathRef.current)}
+            onMapAll={() => requestCheck(profileUrl, profileDownloadPathRef.current)}
             onMapCategory={(category) => {
               void (profileQueueKnown ? queueInstagramCategory : inspectInstagramProfile)(
                 profileUrl,
@@ -1703,7 +1707,7 @@ export function DownloadDialog({
             </>
           }
           onClose={() => setOnlyFansUrl(null)}
-          onMapAll={(directory) => mapAllProfileSources(onlyFansUrl, directory)}
+          onMapAll={(directory) => requestCheck(onlyFansUrl, directory)}
           onMapStarted={followOnlyFansMap}
           recovery={onlyFansRecovery}
           url={onlyFansUrl}
@@ -1798,7 +1802,7 @@ export function DownloadDialog({
             setSocialProfileUrl(null)
             setSocialProfileDestination('')
           }}
-          onMapAll={(directory) => mapAllProfileSources(socialProfileUrl, directory)}
+          onMapAll={(directory) => requestCheck(socialProfileUrl, directory)}
           onSubscribe={(profileUrl) => profileSubscribe.openSubscribe(profileUrl)}
           openLogin={(profileUrl) => ipcServices.download.openSocialProfileLogin(profileUrl)}
           stopProfile={async (profileUrl) => {

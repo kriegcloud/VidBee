@@ -7,7 +7,8 @@ import { parsePartyProfile, profileForAccount } from '../../../../shared/PartySo
 import {
   errorText,
   labelText,
-  ProfileMapBatchStatus
+  ProfileMapBatchStatus,
+  savedWork
 } from '../../components/download/ProfileMapBatchStatus'
 import { Button } from '../../components/ui/button'
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog'
@@ -164,7 +165,7 @@ export function CheckLog({ scope }: { scope: Scope | null }) {
                       {item.message && <small className="block">{item.message}</small>}
                     </p>
                     <p>
-                      {t('profileChecks.saved')} · {item.saved ?? t('profileChecks.unknown')}
+                      {t('profileChecks.saved')} · {savedWork(t, item.saved)}
                     </p>
                     {item.omitted && <small>{t('profileChecks.partial')}</small>}
                     <p className="font-mono text-xs">
@@ -184,10 +185,15 @@ export function CheckLog({ scope }: { scope: Scope | null }) {
                       >
                         {t('profileChecks.copy')}
                       </Button>
-                      {item.outcome === 'failed' &&
+                      {item.outcome !== 'succeeded' &&
+                        history.findLast((row) => row.stepId === item.stepId) === item &&
                         !profileMapBusy(queue) &&
                         !queue?.errors.some((error) => error.stepId === item.stepId) && (
-                          <FreshCheck item={item} />
+                          <FreshCheck
+                            item={item}
+                            key={queue?.runId}
+                            replaceRunId={queue?.errorCount ? queue.runId : null}
+                          />
                         )}
                     </div>
                   </div>
@@ -206,7 +212,7 @@ export function CheckLog({ scope }: { scope: Scope | null }) {
   )
 }
 
-function FreshCheck({ item }: { item: CheckAttempt }) {
+function FreshCheck({ item, replaceRunId }: { item: CheckAttempt; replaceRunId: string | null }) {
   const { partyId, accountId, label } = item
   const profile =
     !partyId && label
@@ -262,6 +268,11 @@ function FreshCheck({ item }: { item: CheckAttempt }) {
             ? t('profileMapBatch.loading')
             : t('profileMapBatch.reason_missing')}
       </p>
+      {standalone && target.data && (
+        <p>
+          {t('settings.downloadPath')} · {t('partyFolders.general')}
+        </p>
+      )}
       <Button onClick={() => setReview(false)} size="sm" variant="outline">
         {t('profileChecks.back')}
       </Button>
@@ -270,9 +281,9 @@ function FreshCheck({ item }: { item: CheckAttempt }) {
           onClick={() => {
             setReview(false)
             if (partyId && accountId) {
-              void mapPartyAccount(partyId, accountId)
+              void mapPartyAccount(partyId, accountId, replaceRunId)
             } else if (standalone) {
-              void mapAllProfileSources(standalone.url)
+              void mapAllProfileSources(standalone.url, undefined, replaceRunId)
             }
           }}
           size="sm"

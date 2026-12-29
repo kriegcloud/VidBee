@@ -375,7 +375,15 @@ it.live('shows the missing categories and the matching check on the affected acc
       // Without a saved check of this account there is only a new one to offer.
       expect(button(en.partyAccounts.viewCheck)).toBeUndefined()
       button(p.gapCheckAgain, first).click()
-      expect(mapPartyAccount).toHaveBeenCalledExactlyOnceWith('affected', 'one')
+      expect(mapPartyAccount).not.toHaveBeenCalled()
+      await wait(() => expect(document.body.textContent).toContain(en.profileChecks.newWarning))
+      button(en.profileChecks.fresh).click()
+      expect(mapPartyAccount).toHaveBeenCalledExactlyOnceWith(
+        'affected',
+        'one',
+        failedElsewhere.runId
+      )
+      await wait(() => expect(document.body.textContent).not.toContain(en.profileChecks.newWarning))
 
       // The button that takes its place takes the focus too.
       button(p.gapCheckAgain, first).focus()

@@ -58,7 +58,7 @@ export function PartyStartFailures({ partyId, revision }: { partyId: string; rev
           {accountId && (
             <PartyCheckStart
               className="h-7 px-2.5 text-xs"
-              onStart={() => void mapPartyAccount(partyId, accountId)}
+              onStart={(runId) => void mapPartyAccount(partyId, accountId, runId)}
             >
               {t('parties.gapCheckAgain')}
             </PartyCheckStart>

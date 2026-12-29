@@ -195,7 +195,11 @@ const savedFile = (file: string, name: 'checkpoint' | 'history'): MapFile => {
       }
     }),
     setAside: Effect.ignore(
-      storage('set aside', () => rename(file, file.replace(/(\.json)?$/, '.invalid.json')))
+      storage('set aside', () =>
+        name === 'checkpoint'
+          ? rename(file, file.replace(/(\.json)?$/, '.invalid.json'))
+          : rm(file, { force: true })
+      )
     ),
     write: (text) =>
       storage('write', async () => {
@@ -295,12 +299,23 @@ export const makeMapQueuePort = ({
     account: MapAccount,
     url: string,
     signal: AbortSignal,
-    wanted: Wanted
+    wanted: Wanted,
+    retrying: boolean
   ): Promise<boolean> => {
     if (resolveDownloadWorkflow(url).surface !== 'browser-profile') {
       throw problem('invalid')
     }
-    const latest = await browserCommand({ url, action: 'get' })
+    let latest = await browserCommand({ url, action: 'get' })
+    if (retrying && latest.state !== 'complete' && (await wanted()) && !signal.aborted) {
+      const option = browserOptions(account.url, latest).find((candidate) => candidate.url === url)
+      if (option || onlyFansProfile(url)) {
+        latest = await mapBrowser(
+          url,
+          option?.key === 'profile' ? 'posts' : (option?.category ?? 'posts'),
+          signal
+        )
+      }
+    }
     if (latest.state !== 'complete') {
       throw incomplete(latest.state, latest.error)
     }
@@ -503,10 +518,10 @@ export const makeMapQueuePort = ({
   }
 
   /** Start the downloads that a finished map left. Only without its saved result is the category mapped again. */
-  const download: MapQueuePort['download'] = (account, key, wanted) => {
+  const download: MapQueuePort['download'] = (account, key, wanted, retrying) => {
     if (!(normalizeInstagramProfileUrl(account.url) || resolveMappedProfileSource(account.url))) {
       return mapperJob((signal) =>
-        downloadBrowser(account, key, signal, () => Effect.runPromise(wanted))
+        downloadBrowser(account, key, signal, () => Effect.runPromise(wanted), retrying)
       )
     }
     return mapperJob(() => downloadSaved(account, key, () => Effect.runPromise(wanted))).pipe(

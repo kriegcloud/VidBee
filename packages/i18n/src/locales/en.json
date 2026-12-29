@@ -2779,6 +2779,8 @@
     "filtered": "Showing checks for this account",
     "retryAll": "Retry all failed steps",
     "noEvidence": "No diagnostic details were recorded for this step.",
+    "fullMap": "Complete post index",
+    "partialMap": "Partial post index",
     "newWarning": "A new check replaces the current recovery options. Saved media and the log will stay.",
     "confirmNew": "Check this account again",
     "busy": "Another check is in progress. Open Checks in Parties to manage it.",

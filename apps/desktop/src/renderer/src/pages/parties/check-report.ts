@@ -5,7 +5,7 @@ import { parsePartyProfile } from '../../../../shared/PartySourceUrls.model'
 // Reports cross a privacy boundary. Render only recognized vocabulary and local aliases.
 // A provider's free text, an account address and an opaque step key can all contain secrets.
 const vocabulary =
-  /^(?:instagram|facebook|threads|x|vk|youtube|tiktok|snapchat|linkedin|vsco|pinterest|redgifs|onlyfans|fansly|posts|stories|highlights|tagged|reels|videos|photos|opened|purchased|gallery|messages|media|pins|shorts|streams|likes|profile|chat|feed|timeline|wall|albums|clips|saved|map|mapping|download|downloading|discovery|listing|inspect|account|accounts|queue|rateLimited|authRequired|unsupported|invalid|chatMissing|downloadFailed|previousFailure|failed|succeeded|discarded|incomplete|rate-limited|auth-required|not-found|network|binary-missing|unavailable|error|partial|cancelled|unscanned|idle|ready|empty|complete|ok|success|unknown|pending|none)$/i
+  /^(?:spotlight|tweets|with_replies|following|followers|reposts|all|staleCursor|recovery|storageError|instagram|facebook|threads|x|vk|youtube|tiktok|snapchat|linkedin|vsco|pinterest|redgifs|onlyfans|fansly|posts|stories|highlights|tagged|reels|videos|photos|opened|purchased|gallery|messages|media|pins|shorts|streams|likes|profile|chat|feed|timeline|wall|albums|clips|saved|map|mapping|download|downloading|discovery|listing|inspect|account|accounts|queue|rateLimited|authRequired|unsupported|invalid|chatMissing|downloadFailed|previousFailure|failed|succeeded|discarded|incomplete|rate-limited|auth-required|not-found|network|binary-missing|unavailable|error|partial|cancelled|unscanned|idle|ready|empty|complete|ok|success|unknown|pending|none)$/i
 const term = (value: string | null) => (value && vocabulary.test(value) ? value : 'unknown')
 const reference = (id: string, fallback: number) =>
   /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? id : String(fallback)
@@ -76,7 +76,12 @@ export function checkReport(attempts: readonly ReportAttempt[], version: string,
   ]
   for (const [index, item] of attempts.entries()) {
     const { label, incidentId } = item
-    const identity = JSON.stringify([item.partyId, item.accountId, label?.site, label?.account])
+    const profile = label && !label.site ? parsePartyProfile(label.account) : null
+    const identity = JSON.stringify([
+      item.partyId,
+      label?.site ?? profile?.site,
+      (profile?.account ?? label?.account)?.replace(/^@/, '').toLowerCase()
+    ])
     if (!accounts.includes(identity)) {
       accounts.push(identity)
     }
@@ -84,7 +89,6 @@ export function checkReport(attempts: readonly ReportAttempt[], version: string,
       incidents.push(incidentId)
     }
     const alias = `Account ${accounts.indexOf(identity) + 1}`
-    const profile = label && !label.site ? parsePartyProfile(label.account) : null
     const handle = names && label && safeHandle(profile?.account ?? label.account)
     const date = item.at === null ? null : new Date(item.at)
     lines.push(

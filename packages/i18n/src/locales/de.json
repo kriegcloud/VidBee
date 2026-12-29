@@ -2779,6 +2779,8 @@
     "filtered": "Prüfungen für dieses Konto werden angezeigt",
     "retryAll": "Alle fehlgeschlagenen Schritte wiederholen",
     "noEvidence": "Für diesen Schritt wurden keine Diagnosedetails aufgezeichnet.",
+    "fullMap": "Vollständiger Beitragsindex",
+    "partialMap": "Teilweiser Beitragsindex",
     "newWarning": "Eine neue Prüfung ersetzt die aktuellen Wiederherstellungsoptionen. Gespeicherte Medien und das Protokoll bleiben erhalten.",
     "confirmNew": "Dieses Konto erneut prüfen",
     "busy": "Es läuft bereits eine andere Prüfung. Öffnen Sie „Prüfungen“ unter „Akteure“, um sie zu verwalten.",

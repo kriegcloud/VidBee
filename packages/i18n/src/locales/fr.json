@@ -2833,6 +2833,8 @@
     "filtered": "Affichage des vérifications de ce compte",
     "retryAll": "Relancer toutes les étapes en échec",
     "noEvidence": "Aucun détail de diagnostic n’a été enregistré pour cette étape.",
+    "fullMap": "Index complet des publications",
+    "partialMap": "Index partiel des publications",
     "newWarning": "Une nouvelle vérification remplace les options de récupération actuelles. Les médias enregistrés et le journal seront conservés.",
     "confirmNew": "Vérifier à nouveau ce compte",
     "busy": "Une autre vérification est en cours. Ouvrez « Vérifications » dans « Entités » pour la gérer.",

@@ -1266,6 +1266,12 @@ describe('the evidence of failed checks', () => {
     const first = make()
     await send(first, startParty)
     await ends(first, 4)
+    expect(await send(first, { ...startParty, replaceRunId: null })).toMatchObject({
+      accepted: false
+    })
+    expect(await send(first, { ...startParty, replaceRunId: 'stale' })).toMatchObject({
+      accepted: false
+    })
     broken = false
     calls.length = 0
     const errors = (await view(first))?.errors ?? []
@@ -1278,7 +1284,7 @@ describe('the evidence of failed checks', () => {
       runId,
       stepIds: [chosen?.stepId ?? '']
     })
-    expect(answer).toMatchObject({ accepted: true, queue: { errorCount: 3 } })
+    expect(answer).toMatchObject({ accepted: true, queue: { errorCount: 4 } })
     await ends(first, 3)
     expect(calls).toEqual(['user 1 reels'])
 
@@ -1364,7 +1370,8 @@ describe('the evidence of failed checks', () => {
     disk.store.file.value = checkpoint
     phase = 'works'
     const second = make()
-    expect(await view(second)).toMatchObject({ phase: 'paused', errorCount: 1 })
+    expect(await view(second)).toMatchObject({ phase: 'paused', errorCount: 2 })
+    expect((await failing(second)).ids).toEqual(ids)
     expect(calls).toHaveLength(3)
     await send(second, { action: 'resume' })
     await ends(second, 1)
@@ -1512,7 +1519,14 @@ describe('the evidence of failed checks', () => {
     await reaches(first, 'paused')
     const second = make()
     expect((await view(second))?.errors).toEqual([
-      { id: 0, label: null, code: 'failed', state: 'recovery', message: null }
+      {
+        id: 0,
+        stepId: expect.any(String),
+        label: null,
+        code: 'failed',
+        state: 'recovery',
+        message: null
+      }
     ])
     broken = false
     await send(second, { action: 'resume' })

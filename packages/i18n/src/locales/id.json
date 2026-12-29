@@ -2779,6 +2779,8 @@
     "filtered": "Menampilkan pemeriksaan untuk akun ini",
     "retryAll": "Coba lagi semua langkah yang gagal",
     "noEvidence": "Tidak ada detail diagnostik yang dicatat untuk langkah ini.",
+    "fullMap": "Indeks postingan lengkap",
+    "partialMap": "Indeks postingan sebagian",
     "newWarning": "Pemeriksaan baru menggantikan opsi pemulihan saat ini. Media tersimpan dan log akan tetap ada.",
     "confirmNew": "Periksa akun ini lagi",
     "busy": "Pemeriksaan lain sedang berlangsung. Buka Pemeriksaan di Entitas untuk mengelolanya.",

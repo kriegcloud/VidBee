@@ -24,6 +24,7 @@ import {
 import { partySite } from '../../lib/party-site'
 import { usePartyQuery } from '../../pages/parties/PartyQueries'
 import { partyClient } from '../../runtime/PartyClient.entry'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '../ui/dialog'
 import { MapAutoDownloadToggle } from './MapAutoDownloadToggle'
 
 const profileName = (account: string) => {
@@ -78,6 +79,11 @@ const isSiteState = (state: string): state is SiteState => Object.hasOwn(stateRe
 const messageReasons = [
   [/\bRateLimited:/, 'reason_limited'],
   [/\bAuthRequired:/, 'reason_signIn'],
+  [/The site limited requests/, 'reason_limited'],
+  [/The site asked for a sign-in/, 'reason_signIn'],
+  [/The site did not find the page/, 'reason_missing'],
+  [/The connection to the site failed/, 'reason_network'],
+  [/The site returned no media/, 'reason_nothing'],
   [/mapping stopped before/, 'reason_stopped'],
   [
     /\b(X returned no downloadable posts|No media pins were found|No posts were found|No accessible Facebook photos)/,
@@ -253,13 +259,22 @@ function StopCheck({ state }: { state: MapQueueState }) {
   )
 }
 
+export const savedWork = (t: TFunction, saved: string | null) =>
+  saved === 'map'
+    ? t('profileChecks.fullMap')
+    : saved === 'partial'
+      ? t('profileChecks.partialMap')
+      : t('profileChecks.unknown')
+
 function Failures({ state }: { state: MapQueueState }) {
   const { t } = useTranslation()
   const [selected, setSelected] = useState<readonly string[]>([])
   const [review, setReview] = useState<'all' | 'selected' | null>(null)
   const [limit, setLimit] = useState(25)
   const retryable =
-    state.phase === 'finished' && !state.problem && state.errors.some((error) => error.stepId)
+    state.phase === 'finished' &&
+    state.problem !== 'invalid' &&
+    state.errors.some((error) => error.stepId && error.label)
   const targets = state.errors.filter(
     (error) => error.stepId && (review === 'all' || selected.includes(error.stepId))
   )
@@ -289,6 +304,7 @@ function Failures({ state }: { state: MapQueueState }) {
           const name =
             label &&
             (state.url && label.account === state.url && category ? category : labelText(t, label))
+          const saved = id && history.findLast((item) => item.stepId === id)?.saved
           return (
             <li className="flex items-start gap-2 break-words py-2" key={error.id}>
               {retryable && id && !review && (
@@ -314,6 +330,11 @@ function Failures({ state }: { state: MapQueueState }) {
                   </strong>
                 )}
                 {!legacy && <ErrorText error={error} />}
+                {saved && (
+                  <small className="block">
+                    {t('profileChecks.saved')} · {savedWork(t, saved)}
+                  </small>
+                )}
               </div>
             </li>
           )
@@ -364,4 +385,48 @@ function Failures({ state }: { state: MapQueueState }) {
       )}
     </section>
   )
+}
+
+export function useCheckReplacement(queue: MapQueueState | null) {
+  const { t } = useTranslation()
+  const [pending, setPending] = useState<{
+    runId: string
+    start: (runId: string | null) => void
+  } | null>(null)
+  const request = (start: (runId: string | null) => void) => {
+    if (queue?.errorCount) {
+      setPending({ runId: queue.runId, start })
+    } else {
+      start(null)
+    }
+  }
+  const dialog = pending && (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) {
+          setPending(null)
+        }
+      }}
+      open
+    >
+      <DialogContent>
+        <DialogTitle>{t('profileChecks.fresh')}</DialogTitle>
+        <DialogDescription>{t('profileChecks.newWarning')}</DialogDescription>
+        <DialogFooter>
+          <Button onClick={() => setPending(null)} variant="outline">
+            {t('profileChecks.back')}
+          </Button>
+          <Button
+            onClick={() => {
+              setPending(null)
+              pending.start(pending.runId)
+            }}
+          >
+            {t('profileChecks.fresh')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+  return { request, dialog }
 }

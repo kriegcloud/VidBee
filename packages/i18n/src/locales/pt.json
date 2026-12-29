@@ -2833,6 +2833,8 @@
     "filtered": "Mostrando as verificações desta conta",
     "retryAll": "Repetir todas as etapas com falha",
     "noEvidence": "Nenhum detalhe de diagnóstico foi registrado para esta etapa.",
+    "fullMap": "Índice completo de publicações",
+    "partialMap": "Índice parcial de publicações",
     "newWarning": "Uma nova verificação substitui as opções de recuperação atuais. As mídias salvas e o registro serão mantidos.",
     "confirmNew": "Verificar esta conta novamente",
     "busy": "Outra verificação está em andamento. Abra “Verificações” em “Entidades” para gerenciá-la.",

@@ -146,7 +146,8 @@ const control = async (input: MapQueueChange): Promise<void> => {
   try {
     await ready()
     const client = await partyClient()
-    const { autoDownload, queue, history, accepted } = await client['Parties.ControlMapQueue'](input)
+    const { autoDownload, queue, history, accepted } =
+      await client['Parties.ControlMapQueue'](input)
     if (sent === changes) {
       publish({ autoDownload, queue, history })
       if (accepted === false) {
@@ -203,15 +204,30 @@ export const profileMapQueue = {
   cancel: (runId: string) => control({ action: 'cancel', runId })
 }
 
-export const mapAllPartyAccounts = (partyId: string): Promise<void> =>
-  control({ action: 'start', partyId })
+// Bind consent to the recovery being replaced, including the absence of a failed run.
+const startCheck = async (
+  input: Extract<MapQueueChange, { action: 'start' }>,
+  reviewed?: string | null
+) => {
+  await control({ ...input, replaceRunId: reviewed ?? null })
+}
+
+export const mapAllPartyAccounts = (partyId: string, reviewed?: string | null): Promise<void> =>
+  startCheck({ action: 'start', partyId }, reviewed)
 
 /** Check every category of one linked account again. */
-export const mapPartyAccount = (partyId: string, accountId: string): Promise<void> =>
-  control({ action: 'start', partyId, accountId })
+export const mapPartyAccount = (
+  partyId: string,
+  accountId: string,
+  reviewed?: string | null
+): Promise<void> => startCheck({ action: 'start', partyId, accountId }, reviewed)
 
-export const mapAllProfileSources = async (url: string, destination?: string): Promise<void> => {
-  await control({ action: 'start', url, ...(destination ? { destination } : {}) })
+export const mapAllProfileSources = async (
+  url: string,
+  destination?: string,
+  reviewed?: string | null
+): Promise<void> => {
+  await startCheck({ action: 'start', url, ...(destination ? { destination } : {}) }, reviewed)
   void refreshMappingJobs()
 }
 

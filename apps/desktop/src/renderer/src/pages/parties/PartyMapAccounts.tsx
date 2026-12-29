@@ -9,7 +9,7 @@ export function PartyMapAccounts({ partyId, disabled }: { partyId: string; disab
     <div className="party-row party-between">
       <PartyCheckStart
         disabled={disabled}
-        onStart={() => void mapAllPartyAccounts(partyId)}
+        onStart={(runId) => void mapAllPartyAccounts(partyId, runId)}
         size="default"
       >
         {t('profileMapBatch.mapLinked')}

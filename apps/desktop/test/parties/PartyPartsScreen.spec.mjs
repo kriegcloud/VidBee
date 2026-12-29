@@ -779,7 +779,7 @@ it.live('names the unfinished account, checks only it, and is silent once it is 
       find('.party-gap > span')
     )
     again.click()
-    expect(fixture.queue.check).toHaveBeenCalledExactlyOnceWith('one', mapGap.accountId)
+    expect(fixture.queue.check).toHaveBeenCalledExactlyOnceWith('one', mapGap.accountId, null)
 
     const running = {
       runId: 'run',
@@ -834,7 +834,7 @@ it.live('says on the page of a party which of its accounts have downloads that d
         urls: ['https://x.com/northline_two', 'https://x.com/someone']
       })
       button(p.gapCheckAgain).click()
-      expect(fixture.queue.check).toHaveBeenCalledExactlyOnceWith('stuck', 'account-b')
+      expect(fixture.queue.check).toHaveBeenCalledExactlyOnceWith('stuck', 'account-b', null)
       // One check runs at a time.
       fixture.setQueue({ partyId: 'stuck', phase: 'mapping', results: [] })
       await wait(() => expect(button(p.gapCheckAgain).disabled).toBe(true))

@@ -2833,6 +2833,8 @@
     "filtered": "Mostrando las revisiones de esta cuenta",
     "retryAll": "Reintentar todos los pasos fallidos",
     "noEvidence": "No se registraron detalles de diagnóstico para este paso.",
+    "fullMap": "Índice completo de publicaciones",
+    "partialMap": "Índice parcial de publicaciones",
     "newWarning": "Una revisión nueva reemplaza las opciones de recuperación actuales. El contenido multimedia guardado y el registro se conservarán.",
     "confirmNew": "Revisar esta cuenta de nuevo",
     "busy": "Hay otra revisión en curso. Abre «Revisiones» en «Entidades» para gestionarla.",

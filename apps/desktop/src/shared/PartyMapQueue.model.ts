@@ -87,7 +87,7 @@ export type MapErrorCode = typeof MapErrorCode.Type;
 /**
  * Progress of the one mapping queue that the window and agents share. It belongs to a party or to one profile address.
  * A queue restored after a restart waits as `paused`. `errors` holds every one of the `errorCount` failures that still
- * need an action. `stepId` names a failed step across retries and restarts. A failure without it concerns the whole run,
+ * need an action. `stepId` names a failed step across retries and restarts. A failure without it can concern the whole run,
  * and a resume tries that again.
  * `runId` names the run until it is replaced or the application restarts. A pause, resume or retry keeps it.
  *
@@ -304,9 +304,15 @@ export type MapQueueReading = typeof MapQueueReading.Type;
  * @since 0.0.0
  */
 export const MapQueueChange = S.Union([
-  S.Struct({ action: S.Literal("start"), partyId: id, accountId: S.optionalKey(id) }),
   S.Struct({
     action: S.Literal("start"),
+    replaceRunId: id.pipe(S.NullOr, S.optionalKey),
+    partyId: id,
+    accountId: S.optionalKey(id),
+  }),
+  S.Struct({
+    action: S.Literal("start"),
+    replaceRunId: id.pipe(S.NullOr, S.optionalKey),
     url,
     destination: S.optionalKey(S.NonEmptyString.check(S.isMaxLength(4096))),
   }),

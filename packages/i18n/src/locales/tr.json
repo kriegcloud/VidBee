@@ -2779,6 +2779,8 @@
     "filtered": "Bu hesabın kontrolleri gösteriliyor",
     "retryAll": "Tüm başarısız adımları yeniden dene",
     "noEvidence": "Bu adım için tanılama ayrıntısı kaydedilmedi.",
+    "fullMap": "Tam gönderi dizini",
+    "partialMap": "Kısmi gönderi dizini",
     "newWarning": "Yeni kontrol, mevcut kurtarma seçeneklerinin yerini alır. Kaydedilen medya ve günlük korunur.",
     "confirmNew": "Bu hesabı yeniden kontrol et",
     "busy": "Başka bir kontrol sürüyor. Yönetmek için “Kişiler, kuruluşlar ve gruplar” bölümünde “Kontroller”i açın.",
