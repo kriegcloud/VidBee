@@ -1,5 +1,5 @@
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { type ChildProcess, type StdioOptions, spawn, spawnSync } from 'node:child_process'
+import { existsSync, lstatSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { resolveBrowserExecutable } from '@vidbee/browser-capture-legacy'
 import {
@@ -51,6 +51,18 @@ class SocialSessionManager {
     if (!platform) {
       throw new Error('A dedicated browser session is available for X and TikTok profiles.')
     }
+    await this.launch(
+      platform,
+      [platform === 'x' ? 'https://x.com/home' : 'https://www.tiktok.com/'],
+      'ignore'
+    )
+  }
+
+  private async launch(
+    platform: SocialSessionSite,
+    target: readonly string[],
+    stdio: StdioOptions
+  ): Promise<ChildProcess> {
     const executable = resolveBrowserExecutable('chrome')
     if (!executable) {
       throw new Error('Install Chrome or Chromium to sign in to this profile.')
@@ -67,15 +79,62 @@ class SocialSessionManager {
         `--user-data-dir=${directory}`,
         '--no-first-run',
         ...(this.linuxKeyring() === 'kwallet' ? ['--password-store=kwallet'] : []),
-        platform === 'x' ? 'https://x.com/home' : 'https://www.tiktok.com/'
+        ...target
       ],
-      { stdio: 'ignore' }
+      { stdio }
     )
     await new Promise<void>((resolve, reject) => {
       child.once('spawn', resolve)
       child.once('error', reject)
     })
     this.loginBrowsers.set(platform, child)
+    return child
+  }
+
+  /**
+   * Open the same profile in a short-lived window of the app, to ask the site whether it is signed in.
+   * File descriptors 3 and 4 are the private DevTools pipe. No other program can reach it. The sign-in
+   * window itself never gets one. The caller has to close this browser.
+   */
+  openCheck(url: string): Promise<ChildProcess> {
+    const platform = site(url)
+    if (!platform) {
+      return Promise.reject(new Error('This site has no dedicated browser session.'))
+    }
+    return this.launch(
+      platform,
+      ['--remote-debugging-pipe', 'about:blank'],
+      ['ignore', 'ignore', 'ignore', 'pipe', 'pipe']
+    )
+  }
+
+  /** The window that this app started last for the site, also after it closed. */
+  browser(url: string): ChildProcess | undefined {
+    const platform = site(url)
+    return platform ? this.loginBrowsers.get(platform) : undefined
+  }
+
+  hasSession(url: string): boolean {
+    const platform = site(url)
+    return platform !== null && existsSync(this.directory(platform))
+  }
+
+  /** No window of this app uses the profile and Chrome holds no lock on it, also from an earlier run. */
+  isReleased(url: string): boolean {
+    const platform = site(url)
+    if (!platform) {
+      return false
+    }
+    const child = this.loginBrowsers.get(platform)
+    if (child && child.exitCode === null && child.signalCode === null) {
+      return false
+    }
+    // SingletonLock is a dangling link on Linux and macOS. Windows uses lockfile.
+    return ['SingletonLock', 'lockfile'].every(
+      (name) =>
+        lstatSync(path.join(this.directory(platform), name), { throwIfNoEntry: false }) ===
+        undefined
+    )
   }
 
   cookieArgs(url: string): readonly string[] | null {

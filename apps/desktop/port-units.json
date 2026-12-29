@@ -404,6 +404,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/main/lib/legacy/PartySignIn.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/PartyPortrait.driver.ts",
       "partition": "legacy",
       "capability": "parties",
