@@ -4,12 +4,12 @@ title: Cleaner sound for videos
 description: Can VidBeep make voices in noisy videos easier to hear, as Samsung’s Audio eraser does?
 status: graduated
 stage: graduated
-next: Track Clear voice and Close-up in goals/clear-voice.
+next: Clear voice and Close-up are done. A saved copy and the sliders wait for a word from Benjamin.
 ---
 
 # Cleaner sound for videos
 
-The [request](CAPTURE.md) asks how far a feature like Samsung’s Audio eraser can go in VidBeep, what exists for it, and for a plan. The [brief](BRIEF.md) is the plan, and the [goal](../../goals/clear-voice/SPEC.md) builds its first step.
+The [request](CAPTURE.md) asks how far a feature like Samsung’s Audio eraser can go in VidBeep, what exists for it, and for a plan. The [brief](BRIEF.md) is the plan, and the [goal](../../goals/clear-voice/SPEC.md) built its first step.
 
 ## Answer
 
@@ -19,7 +19,7 @@ The [request](CAPTURE.md) asks how far a feature like Samsung’s Audio eraser c
 - **Samsung’s six sliders: not now.** No open model does wind, crowd and nature well on an ordinary computer.
 - **An ASMR mode: yes, and it is almost the opposite.** Clear voice removes breaths and sips. Bringing them out takes sound filters, a small step after Clear voice.
 
-[Benjamin’s own clips](research/06-own-clips.md) are harder than the made-up mixes: in 5 of 24 with speech the light model removes nearly everything. A [safeguard](research/07-judged-without-listening.md#the-safeguard) catches this by going back to a weaker setting. Nobody has listened to it yet.
+[Benjamin’s own clips](research/06-own-clips.md) are harder than the made-up mixes: in 5 of 24 with speech the light model removes nearly everything. A [safeguard](research/07-judged-without-listening.md#the-safeguard) catches this by going back to a weaker setting.
 
 ## Research
 
@@ -38,6 +38,8 @@ The [request](CAPTURE.md) asks how far a feature like Samsung’s Audio eraser c
 - [The faults in dubbing are repaired now, in a pull request of their own](decisions/2026-12-28-repair-dubbing-now.md).
 - [Clear voice is worth building, at 30 dB and with a safeguard](decisions/2026-12-29-clear-voice-is-worth-building.md). An agent chose this for Benjamin, who then confirmed it.
 - [Clear voice is built now, and the ASMR mode after it](decisions/2026-12-29-build-clear-voice-now.md).
+- [The version with both is installed on the workstation](decisions/2026-12-29-install-clear-voice.md).
+- After listening: [Clear voice stays at 30 dB](decisions/2026-12-29-keep-clear-voice-at-30-db.md), and [Close-up stays as strong as it is](decisions/2026-12-29-keep-close-up-strength.md).
 
 ## Open questions
 

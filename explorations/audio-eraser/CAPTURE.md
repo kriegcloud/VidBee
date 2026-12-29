@@ -33,3 +33,11 @@ About the second form, with two versions at a time:
 ## 2026-12-29 · Start
 
 Asked in a dialog whether Clear voice should be built now, Benjamin chose “Build it now”. The [decision](decisions/2026-12-29-build-clear-voice-now.md) has the options and what that answer promised.
+
+## 2026-12-29 · Installation and sound
+
+Asked in a dialog whether the version with both modes may be installed, Benjamin chose “Yes, when VidBeep is closed”, and then wrote:
+
+> Should be closed
+
+Asked how both sound in the installed player, Benjamin chose “Keep it as it is” for Clear voice and “Keep this strength” for Close-up.
