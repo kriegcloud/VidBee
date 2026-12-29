@@ -119,7 +119,7 @@ describe('the parity check', () => {
     expect(problems[0]).toContain("Add a row 'Jobs.Rename'")
     expect(parityHelp).toContain('apps/desktop/test/mcp-parity/Parity.table.ts')
     expect(parityHelp).toContain(
-      'clipboard, system share menu, navigation, playback surface, local face review, sign-in or credentials'
+      'clipboard, system share menu, navigation, playback surface, local face review, local originals review, sign-in or credentials'
     )
   })
 
@@ -395,6 +395,12 @@ describe('the parity check', () => {
   it('reserves local face review for the desktop recognition command', () => {
     expect(check(table({ 'Jobs.Start': windowOnly('local face review') }))).toContain(
       'Jobs.Start cannot use local face review. Only Parties.Faces owns that decision.'
+    )
+  })
+
+  it('reserves local originals review for the desktop archive command', () => {
+    expect(check(table({ 'Jobs.Start': windowOnly('local originals review') }))).toContain(
+      'Jobs.Start cannot use local originals review. Only Parties.Originals owns that decision.'
     )
   })
 

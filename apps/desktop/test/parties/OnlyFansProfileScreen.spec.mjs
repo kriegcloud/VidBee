@@ -351,3 +351,17 @@ test('tells which kind of media is shown and keeps the folder next to the action
   assert.ok(folder.closest('.sticky').contains(button('Download selected')))
   await dialog.close()
 })
+
+test('shows the resolved party folder for a linked chat without pinning it as a manual override', async () => {
+  const onMapAll = vi.fn()
+  const dialog = await open({
+    url: 'https://onlyfans.com/my/chats/chat/7',
+    recovery: async () => view({ suggestedDirectory: '/party/ORIGINAL' }),
+    onMapAll
+  })
+  const folder = [...document.querySelectorAll('input')].find((entry) => entry.dir === 'ltr')
+  assert.equal(folder.value, '/party/ORIGINAL')
+  await click('Map all')
+  assert.deepEqual(onMapAll.mock.calls, [['/downloads']])
+  await dialog.close()
+})

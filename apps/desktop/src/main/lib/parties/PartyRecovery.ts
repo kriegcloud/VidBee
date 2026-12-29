@@ -9,7 +9,7 @@ import { fail } from "./PartyStore.js";
 import type { Request } from "../../../shared/Parties.model.js";
 import type { Evidence } from "./PartyEvidence.js";
 import type { Library } from "./PartyLibrary.js";
-import type { PartyFiles } from "./PartyMedia.js";
+import type { EditReceipts, PartyFiles } from "./PartyMedia.js";
 import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
 
@@ -24,9 +24,16 @@ export interface StorageOwner {
   readonly backupExists: () => boolean;
   readonly block: (generation: number) => Effect.Effect<void, PartyFailure>;
   readonly close: () => void;
+  /** What the metadata editor saved about its edits. Without it every changed file counts as a different one. */
+  readonly edits?: EditReceipts;
   readonly finish: Effect.Effect<void, PartyFailure>;
   readonly initialized: () => boolean;
   readonly open: Effect.Effect<Store, PartyFailure>;
+  /** Verified source receipts can outlive a cleared download queue. */
+  readonly originals?: Effect.Effect<
+    ReadonlyArray<{ readonly path: string; readonly source: string; readonly tagged: string }>,
+    PartyFailure
+  >;
   readonly restore: (
     live?: (id: string, created: number, completed: number) => boolean,
     damage?: "preserve"

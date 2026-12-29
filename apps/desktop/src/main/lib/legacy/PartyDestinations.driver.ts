@@ -1,20 +1,43 @@
+import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, existsSync, readFileSync } from 'node:fs'
-import { access, copyFile, lstat, mkdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { constants, existsSync, readFileSync, realpathSync } from 'node:fs'
+import {
+  access,
+  copyFile,
+  lstat,
+  mkdir,
+  readdir,
+  realpath,
+  rename,
+  stat,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { promisify } from 'node:util'
+import { onlyFansAdapter } from '@vidbee/browser-capture/onlyfans-profile'
+import type { OnlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
 import type { Executor } from '@vidbee/task-queue-legacy'
+import DatabaseConstructor from 'better-sqlite3'
 import * as Effect from 'effect/Effect'
 import * as HashSet from 'effect/HashSet'
+import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import * as Semaphore from 'effect/Semaphore'
-import { PartyFailure, PartyLabel } from '../../../shared/Parties.model'
+import {
+  type OriginalCommand,
+  OriginalReport,
+  PartyFailure,
+  PartyLabel
+} from '../../../shared/Parties.model'
 import {
   browserRoute,
   parsePartyPost,
   parsePartyProfile
 } from '../../../shared/PartySourceUrls.model'
+import { resolveBundledResourcesPath } from '../bundled-resources-path'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { fileVersion } from '../parties/PartyEvidence'
 import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
@@ -976,6 +999,7 @@ export function makeMediaDestinations(
   const ask = io(choose)
   return {
     choose: ask,
+    originals: makeOriginalsPanel(root),
     check: Effect.fnUntraced(function* (db, { partyId, scope }, resolved) {
       yield* db.one(TextId, 'SELECT id FROM party WHERE id=?', partyId)
       if ('accountId' in scope) {
@@ -1031,7 +1055,7 @@ export function makeMediaDestinations(
           const fresh = yield* attempt(
             async () => (await lstat(file.path)).birthtimeMs >= started
           ).pipe(Effect.orElseSucceed(() => false))
-          if (fresh) {
+          if (fresh && !preservedOriginal(root, file.path)) {
             yield* moveOne(db, file, dirname(file.path)).pipe(Effect.uninterruptible, Effect.ignore)
           }
           yield* Effect.sleep(75)
@@ -1042,4 +1066,377 @@ export function makeMediaDestinations(
       }
     })
   }
+}
+
+// Replacing an image to add metadata may reset its birth time. A pre-existing
+// original must never be renamed as if it were a fresh download.
+const preservedOriginal = (root: string, path: string) => {
+  const index = join(root, 'party-originals.sqlite')
+  if (!existsSync(index)) {
+    return false
+  }
+  try {
+    const db = new DatabaseConstructor(index, { readonly: true })
+    try {
+      return db.prepare('SELECT 1 FROM preserved WHERE path=? LIMIT 1').get(path) !== undefined
+    } finally {
+      db.close()
+    }
+  } catch {
+    return true
+  }
+}
+
+const originalWorker = () => {
+  const program =
+    process.env.VIDBEE_COLLECTION_PYTHON?.trim() ||
+    (process.platform === 'win32' ? 'python' : 'python3')
+  const worker = join(
+    resolveBundledResourcesPath(['party-collection']),
+    'party-collection',
+    'originals.py'
+  )
+  return { program, worker }
+}
+const runOriginalWorker = promisify(execFile)
+const readPublication = S.decodeUnknownSync(
+  S.fromJsonString(S.Struct({ path: S.String, reused: S.Boolean }))
+)
+
+// Probe before sending any file paths. A launcher may exist without a working
+// interpreter. Do not repeat a worker that may have already published the file.
+const canPublish = (program: string) =>
+  runOriginalWorker(
+    program,
+    ['-I', '-B', '-c', 'import sqlite3,sys; print(int(sys.version_info >= (3, 9)))'],
+    { windowsHide: true, timeout: 5000 }
+  ).then(
+    ({ stdout }) => stdout.trim() === '1',
+    () => false
+  )
+
+const canonicalFolder = (path: string) => {
+  try {
+    return realpathSync(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
+const nestedParties = (userData: string, folder: string) => {
+  const root = canonicalFolder(folder)
+  return Object.entries(routes(userData))
+    .filter(([key]) => key.startsWith(partyKey('')))
+    .map(([, path]) => canonicalFolder(path))
+    .filter((path) => path !== root && isInside(root, path))
+}
+
+const publishWithoutPython = async (
+  folder: string,
+  target: string,
+  excluded: readonly string[]
+) => {
+  const part = `${target}.part`
+  const info = await lstat(part, { bigint: true })
+  const stamp = physicalStamp(info)
+  if (!stamp || info.size === 0n || info.nlink !== 1n || (await realpath(part)) !== part) {
+    throw new Error('Expected a private, completed download')
+  }
+  const sha = await fingerprint(part, stamp)
+  const media = /\.(?:jpe?g|webp|png|hei[cf]|tiff?|avif|gif|mp4|mov|m4v)$/i
+  const folders = [folder]
+  while (folders.length) {
+    const current = folders.pop()
+    if (!current) {
+      break
+    }
+    const entries = await readdir(current, { withFileTypes: true }).catch((error: unknown) => {
+      if (current === folder) {
+        throw error
+      }
+      return []
+    })
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.isSymbolicLink()) {
+        continue
+      }
+      const path = join(current, entry.name)
+      if (entry.isDirectory()) {
+        const dir = await lstat(path, { bigint: true }).catch(() => undefined)
+        if (dir?.isDirectory() && dir.dev === info.dev && !excluded.includes(path)) {
+          folders.push(path)
+        }
+        continue
+      }
+      if (!(entry.isFile() && media.test(path))) {
+        continue
+      }
+      const candidate = await lstat(path, { bigint: true }).catch(() => undefined)
+      if (!candidate || candidate.size !== info.size || candidate.dev !== info.dev) {
+        continue
+      }
+      const before = physicalStamp(candidate)
+      if (!before || (await realpath(path).catch(() => undefined)) !== path) {
+        continue
+      }
+      if ((await fingerprint(path, before).catch(() => undefined)) !== sha) {
+        continue
+      }
+      if ((await namedStamp(part)) !== stamp || (await namedStamp(path)) !== before) {
+        throw new Error('File changed before reuse')
+      }
+      await unlink(part)
+      return { path, reused: true }
+    }
+  }
+  let path = target
+  try {
+    await copyFile(part, path, constants.COPYFILE_EXCL)
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+      throw error
+    }
+    const ext = extname(target)
+    path = join(dirname(target), `${basename(target, ext)}-${randomUUID()}${ext}`)
+    await copyFile(part, path, constants.COPYFILE_EXCL)
+  }
+  const saved = await namedStamp(path)
+  if (!saved || (await fingerprint(path, saved)) !== sha || (await namedStamp(part)) !== stamp) {
+    throw new Error('File changed before publication')
+  }
+  await unlink(part)
+  return { path, reused: false }
+}
+
+/** Only current, explicitly configured party folders can supply an existing original. */
+export const partyPublication = (userData: string, destination: string) => {
+  const folder = holding(
+    Object.entries(routes(userData))
+      .filter(([key]) => key.startsWith(partyKey('')))
+      .map(([, path]) => path),
+    destination
+  )
+  if (!folder) {
+    return undefined
+  }
+  return {
+    root: folder,
+    database: join(userData, 'party-originals.sqlite'),
+    excluded: nestedParties(userData, folder)
+  }
+}
+
+export const galleryPartyOptions = (userData: string, destination: string) => {
+  const publication = partyPublication(userData, destination)
+  if (!publication) {
+    return []
+  }
+  const hook = join(
+    resolveBundledResourcesPath(['gallery-dl-extractors']),
+    'gallery-dl-extractors',
+    'party_publication.py'
+  )
+  const processors = [
+    { name: 'python', event: 'prepare', function: `${hook}:prepare` },
+    { name: 'python', event: 'file', function: `${hook}:publish` }
+  ]
+  return [
+    '-o',
+    `extractor.vidbee-social.publication=${JSON.stringify(publication)}`,
+    '-o',
+    `extractor.vidbee-publication=${JSON.stringify(publication)}`,
+    '-o',
+    `extractor.postprocessors=${JSON.stringify(processors)}`
+  ]
+}
+
+export const publishPartyOriginal = async (
+  userData: string,
+  destination: string,
+  target: string,
+  source: string
+): Promise<{ readonly path: string; readonly reused: boolean } | undefined> => {
+  const folder = holding(
+    Object.entries(routes(userData))
+      .filter(([key]) => key.startsWith(partyKey('')))
+      .map(([, path]) => path),
+    destination
+  )
+  if (!folder) {
+    return undefined
+  }
+  if (!isInside(folder, target)) {
+    throw new Error('Unexpected party download path')
+  }
+  const { program, worker } = originalWorker()
+  const canonical = await realpath(folder)
+  const excluded = nestedParties(userData, folder)
+  const output = join(canonical, relative(folder, target))
+  if (excluded.some((path) => isInside(path, output))) {
+    throw new Error('The output belongs to another party folder.')
+  }
+  if (!(await canPublish(program))) {
+    console.warn('Python unavailable. Checking file bytes without embedding metadata.')
+    return publishWithoutPython(canonical, output, excluded)
+  }
+  const database = join(userData, 'party-originals.sqlite')
+  const { stdout, stderr } = await runOriginalWorker(
+    program,
+    ['-I', '-B', worker, folder, target, source, database, ...excluded],
+    { windowsHide: true }
+  ).catch(() => {
+    throw new Error('Could not safely save the party file. Check the folder and retry.')
+  })
+  if (stderr.trim()) {
+    console.warn('Could not embed verified source metadata in the party image.')
+  }
+  const file = readPublication(stdout)
+  if (!isInside(canonical, file.path)) {
+    throw new Error('Unexpected party output path')
+  }
+  return file
+}
+
+/** Match an earlier download by the full mapped identity, then recheck its content on disk. */
+export const tagMappedOriginals = async (
+  userData: string,
+  profile: OnlyFansProfile,
+  verified: (
+    site: string,
+    account: string
+  ) => readonly {
+    path: string
+    sha: string
+    member: string
+    post: string
+  }[]
+) => {
+  const owner =
+    profile.chatId || profile.purchasedUserId ? profile.creatorUsername : profile.username
+  if (!owner) {
+    return false
+  }
+  const folder = partyDestination(userData, `https://onlyfans.com/${owner}`)
+  if (!folder) {
+    return false
+  }
+  const pages = MutableHashMap.empty<string, string>()
+  for (const item of profile.items) {
+    if (item.category === 'photos') {
+      const post = profile.chatId ? `chat:${profile.chatId}:${item.postId}` : item.postId
+      MutableHashMap.set(pages, `${post}/${item.id}`, onlyFansAdapter.queueUrl(item, profile))
+    }
+  }
+  const canonical = await realpath(folder)
+  const excluded = nestedParties(userData, folder)
+  const images = verified('onlyfans', owner).flatMap(({ path, sha, post, member }) => {
+    const source = Option.getOrUndefined(MutableHashMap.get(pages, `${post}/${member}`))
+    const file = isInside(folder, path) ? join(canonical, relative(folder, path)) : path
+    if (!(source && isInside(canonical, file)) || excluded.some((dir) => isInside(dir, file))) {
+      return []
+    }
+    return [{ path: file, sha, source }]
+  })
+  if (!images.length) {
+    return false
+  }
+  const { program, worker } = originalWorker()
+  const pending = runOriginalWorker(
+    program,
+    ['-I', '-B', worker, '--remap', folder, join(userData, 'party-originals.sqlite')],
+    { windowsHide: true }
+  )
+  pending.child.stdin?.on('error', () => undefined)
+  pending.child.stdin?.end(JSON.stringify(images))
+  const { stdout, stderr } = await pending
+  if (stderr.trim()) {
+    console.warn('Could not verify source metadata for some mapped images.')
+  }
+  return stdout.trim() === 'changed'
+}
+
+// A preview grants one operation to the same window, party and configured
+// destination. The worker independently recomputes the plan before writing.
+const makeOriginalsPanel = (userData: string) => {
+  const approvals = MutableHashMap.empty<
+    string,
+    { token: string; plan: string; folder: string; action: 'repair' | 'restore' }
+  >()
+  const decode = S.decodeUnknownSync(S.fromJsonString(OriginalReport))
+  return (input: OriginalCommand, client: number) =>
+    Effect.tryPromise({
+      try: async (signal) => {
+        const folder = routes(userData)[partyKey(input.partyId)]
+        if (!(folder && isAbsolute(folder)) || process.platform !== 'linux') {
+          return emptyOriginalReport
+        }
+        const canonical = await realpath(folder)
+        if (nestedParties(userData, folder).length > 0) {
+          return emptyOriginalReport
+        }
+        const keyFor = (operation: string) => JSON.stringify([client, input.partyId, operation])
+        const key = keyFor(input.action === 'restore' ? 'restore' : 'repair')
+        const approval = Option.getOrUndefined(MutableHashMap.get(approvals, key))
+        const { action } = input
+        const writing = action === 'repair' || action === 'restore'
+        if (
+          writing &&
+          (!approval ||
+            approval.token !== input.token ||
+            approval.action !== action ||
+            approval.folder !== canonical)
+        ) {
+          throw PartyFailure.make({ code: 'stalePreview' })
+        }
+        if (writing || action === 'scan' || action === 'preview') {
+          MutableHashMap.remove(approvals, key)
+        }
+        const { program, worker } = originalWorker()
+        const pending = runOriginalWorker(
+          program,
+          ['-I', '-B', join(dirname(worker), 'library_health.py')],
+          { windowsHide: true, signal, maxBuffer: 4 * 1024 * 1024 }
+        )
+        pending.child.stdin?.on('error', () => undefined)
+        pending.child.stdin?.end(
+          JSON.stringify({
+            root: canonical,
+            data: userData,
+            action,
+            token: writing ? approval?.plan : undefined
+          })
+        )
+        const report = decode((await pending).stdout)
+        if (writing && report.state === 'unavailable') {
+          throw PartyFailure.make({ code: 'unavailable' })
+        }
+        if (report.token && (action === 'preview' || action === 'repair' || action === 'status')) {
+          const token = randomUUID()
+          MutableHashMap.set(approvals, keyFor(action === 'preview' ? 'repair' : 'restore'), {
+            token,
+            plan: report.token,
+            folder: canonical,
+            action: action === 'preview' ? 'repair' : 'restore'
+          })
+          return { ...report, token }
+        }
+        return report
+      },
+      catch: (cause) =>
+        cause instanceof PartyFailure ? cause : PartyFailure.make({ code: 'unavailable' })
+    })
+}
+
+const emptyOriginalReport: OriginalReport = {
+  state: 'unavailable',
+  files: 0,
+  bytes: 0,
+  linked: 0,
+  unknown: 0,
+  metadataGaps: 0,
+  multiSource: 0,
+  duplicateGroups: 0,
+  derivativePairs: 0,
+  review: 0,
+  rows: []
 }

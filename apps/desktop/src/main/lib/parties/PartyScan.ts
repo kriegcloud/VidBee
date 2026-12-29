@@ -7,12 +7,14 @@ import * as O from "effect/Option";
 import * as R from "effect/Record";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
+import { SourceProfile } from "../../../shared/PartySources.model.js";
+import { parsePartyPost } from "../../../shared/PartySourceUrls.model.js";
 import { queueFaces } from "./PartyFaces.js";
 import { findFile } from "./PartyMedia.js";
 import { matchPartySourceTasks, partySourceInventory, recentPartySourceIndex } from "./PartySources.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { PartyFailure, Portrait } from "../../../shared/Parties.model.js";
-import type { SourceIssue, SourcePost, SourceProfile } from "../../../shared/PartySources.model.js";
+import type { SourceIssue, SourcePost } from "../../../shared/PartySources.model.js";
 import type { CheckedLocation, FoundGap, ObservationInput, Shortage } from "./PartyEvidence.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { PartyServices } from "./PartyServices.js";
@@ -100,6 +102,59 @@ export const completionState = ({ createdAt, enteredStatusAt, input, output }: R
   encodeState([createdAt, enteredStatusAt, input, output]);
 const locator = (profile: SourceProfile) => `${profile.site}\0${profile.account}`;
 const pause = Effect.sleep(1);
+const ReceiptPost = S.Struct({ ...SourceProfile.fields, listing: S.String, post: S.String, page: S.String });
+
+// A page from a receipt is acquisition evidence only for the same mapped post.
+// Do not infer ownership from a folder, a file name or a tag in the image.
+const importOriginals = Effect.fnUntraced(function* ({ files, services }: ScanInputs) {
+  const { originals, db, evidence } = services;
+  if (originals === undefined) return true;
+  const receipts = yield* Effect.result(originals);
+  if (Result.isFailure(receipts)) return false;
+  for (const batch of A.chunksOf(receipts.success, 32)) {
+    for (const receipt of batch) {
+      const parsed = parsePartyPost(receipt.source);
+      if (parsed === null) continue;
+      const posts = yield* db.rows(
+        ReceiptPost,
+        `SELECT a.site,a.handle account,a.url,m.listing,m.post,m.url page FROM mapped_post m
+        JOIN account a ON a.id=m.observed_id JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+        WHERE a.site=? AND m.post=? AND a.standing='live' AND m.listing<>'tagged'`,
+        parsed.site,
+        parsed.post
+      );
+      const matched = A.filter(posts, (row) => row.page === receipt.source || parsed.site === "x");
+      if (matched.length === 0 || !A.every(matched, (row) => row.account === matched[0]?.account)) continue;
+      const stamp = yield* files.inspect(receipt.path);
+      if (stamp === null) continue;
+      const known = yield* evidence.location(receipt.path);
+      if (known !== undefined && known.stamp !== stamp) continue;
+      if (known?.sha !== receipt.tagged) {
+        const verified = yield* Effect.result(files.verify(receipt.path, stamp, false));
+        if (Result.isFailure(verified) || verified.success !== receipt.tagged) continue;
+      }
+      if ((yield* files.inspect(receipt.path)) !== stamp) continue;
+      yield* evidence.ingest(
+        A.map(matched, (row) => ({
+          stamp,
+          digest: receipt.tagged,
+          source: {
+            profile: { site: row.site, account: row.account, url: row.url },
+            listing: row.listing,
+            post: row.post,
+            path: receipt.path,
+            taskId: `original:${row.site}:${row.post}`,
+            reason: "verified-original",
+            savedAt: 0,
+            uncertain: false,
+          },
+        }))
+      );
+    }
+    yield* pause;
+  }
+  return true;
+});
 
 const reconcilePending = Effect.fnUntraced(function* (services: PartyServices, queue: PartyQueue) {
   const { db, evidence } = services;
@@ -257,7 +312,7 @@ const matchCompleted = Effect.fnUntraced(function* (
   findings: Findings
 ) {
   const { services, files } = input;
-  const { evidence, db, media } = services;
+  const { edits, evidence, db, media } = services;
   const seen = H.empty<string>();
   let cursor: string | null = null;
   do {
@@ -379,6 +434,15 @@ const matchCompleted = Effect.fnUntraced(function* (
             findings.tasks.push({ accounts: source.uncertain ? [] : [source.profile], taskId: source.taskId });
           continue;
         }
+        // An edit of the metadata alone must be followed before the new version is recorded as a different file.
+        const known = yield* evidence.location(source.path);
+        if (known !== undefined && known.stamp !== stamp) {
+          const carried = yield* Effect.result(edits.carry(known, stamp));
+          if (Result.isFailure(carried)) {
+            findings.transient = true;
+            continue;
+          }
+        }
         if (!guarded) {
           inputs.push({ source, stamp });
           continue;
@@ -391,6 +455,12 @@ const matchCompleted = Effect.fnUntraced(function* (
         if (!H.has(linked, locator(source.profile))) continue;
         const verified = yield* Effect.result(files.verify(source.path, stamp, false));
         if (Result.isFailure(verified) || (yield* files.inspect(source.path)) !== stamp) {
+          findings.transient = true;
+          continue;
+        }
+        // Nobody can tell yet whether these bytes were forgotten under a former digest.
+        const forgotten = yield* Effect.result(evidence.ignored(verified.success));
+        if (Result.isFailure(forgotten)) {
           findings.transient = true;
           continue;
         }
@@ -430,6 +500,11 @@ const matchCompleted = Effect.fnUntraced(function* (
           if (stamp === null) continue;
           const digest = yield* Effect.result(files.verify(path, stamp, false));
           if (Result.isFailure(digest) || (yield* files.inspect(path)) !== stamp) continue;
+          const forgotten = yield* Effect.result(evidence.ignored(digest.success));
+          if (Result.isFailure(forgotten)) {
+            findings.transient = true;
+            continue;
+          }
           yield* db.write(
             Effect.gen(function* () {
               if ((yield* evidence.ignored(digest.success)) === 1 || (yield* evidence.location(path)) !== undefined)
@@ -495,7 +570,9 @@ const savePictures = Effect.fnUntraced(function* ({ picture, services }: ScanInp
  */
 export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   const { files, services, userData, queue } = input;
-  const { evidence, media } = services;
+  const { edits, evidence, media } = services;
+  // Every later step compares files with their saved versions.
+  const followed = yield* edits.follow;
   if (queue !== undefined) {
     yield* reconcilePending(services, queue);
     // Runs before sources are matched so that a linked file can also record where it came from.
@@ -524,9 +601,11 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   yield* savePictures(input, index);
   const seen = yield* renumberDrives(input);
   const findings = makeFindings();
+  findings.transient = !followed;
   findings.inventory(index.issues);
   if (queue === undefined) findings.interrupted = true;
   else yield* matchCompleted(input, queue, index, findings);
+  if (followed && (yield* importOriginals(input)) === false) findings.transient = true;
   yield* refreshLocations(input, findings, seen);
   yield* resolveTasks(input, findings);
   const open = H.fromIterable(

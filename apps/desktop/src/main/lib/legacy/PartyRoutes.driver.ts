@@ -64,3 +64,29 @@ export const partyRouteHost = (general: () => string): RouteHost => ({
     orNull(() => subscriptionProfile(taskId, subscriptionId)),
   author: (site, post) => orNull(() => mappedAuthor(site, post))
 })
+
+const SavedImage = S.Struct({
+  path: S.String,
+  sha: S.String,
+  member: S.String,
+  post: S.String
+})
+
+/** A remap may add provenance only to files the library already verified for this account. */
+export const verifiedPartyImages = (site: string, account: string) => {
+  if (!library.open) {
+    return []
+  }
+  return Effect.runSync(
+    library.open.rows(
+      SavedImage,
+      `SELECT DISTINCT o.path,c.sha,b.member,b.post
+       FROM account a JOIN observation b ON b.observed_id=a.id
+       JOIN occurrence o ON o.id=b.occurrence_id JOIN content c ON c.id=o.item_id
+       WHERE a.site=? AND a.handle=? AND a.standing='live' AND b.state='supported'
+       AND o.available=1 AND o.current=1 AND c.kind='image' AND c.sha IS NOT NULL`,
+      site,
+      account
+    )
+  )
+}

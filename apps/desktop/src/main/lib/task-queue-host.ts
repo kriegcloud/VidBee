@@ -84,8 +84,16 @@ import { DesktopAsrModelExecutor } from './legacy/AsrModelExecutor.entry'
 import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
 import { runInFolder } from './legacy/DispatchFolders.driver'
 import { prepareVideoPublication } from './legacy/PartyCollection.driver'
-import { goneTaskFolder, routePartyTask } from './legacy/PartyDestinations.driver'
-import { partyRouteHost } from './legacy/PartyRoutes.driver'
+import {
+  galleryPartyOptions,
+  goneTaskFolder,
+  partyDestination,
+  profileDestination,
+  publishPartyOriginal,
+  routePartyTask,
+  tagMappedOriginals
+} from './legacy/PartyDestinations.driver'
+import { partyRouteHost, verifiedPartyImages } from './legacy/PartyRoutes.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
 import { announceAccountPicture } from './parties/AccountPictures'
 import {
@@ -93,6 +101,7 @@ import {
   observeGalleryDispatches,
   offerGalleryMembers
 } from './parties/GalleryReports'
+import { announceMappingEnd } from './parties/MappingEnds'
 import { validateGalleryPaths } from './parties/PartyFilesNode'
 import { withPartyHost } from './parties/PartyHost.entry'
 import { setDesktopTaskQueueRef } from './queue-ref'
@@ -212,7 +221,10 @@ const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
   })
   const galleryDl = new GalleryDlExecutor({
     resolveBinaryPath: () => galleryDlManager.getPath(),
-    resolveExtraArgs: (settings, url) => galleryDlManager.getRuntimeArgs(settings, url),
+    resolveExtraArgs: (settings, url, destination) => [
+      ...galleryDlManager.getRuntimeArgs(settings, url),
+      ...(destination ? galleryPartyOptions(app.getPath('userData'), destination) : [])
+    ],
     resolveFfmpegLocation,
     defaultDownloadDir: resolveDesktopDownloadDir(),
     offerMembers: offerGalleryMembers
@@ -236,6 +248,8 @@ const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
 
 let fanslyProfiles: FanslyProfiles | null = null
 const browserRecovery = {
+  publish: (destination: string, target: string, source: string) =>
+    publishPartyOriginal(app.getPath('userData'), destination, target, source),
   missing: (url: string, mediaId: string) =>
     savedDownloadIsMissing(browserDownloadKey(url, mediaId)),
   restore: recoverSavedDownload
@@ -263,6 +277,12 @@ export const getDesktopOnlyFansRecovery = () => {
     lastResponseAt: (url) => getDesktopOnlyFansProfiles().lastResponseAt(url),
     mapping: () => getDesktopOnlyFansProfiles().isMapping(),
     directory: resolveDesktopDownloadDir,
+    suggestedDirectory: (url) => {
+      const root = app.getPath('userData')
+      const saved = getDesktopOnlyFansProfiles().historicalProfile(url)
+      const account = saved.creatorUsername ? `https://onlyfans.com/${saved.creatorUsername}` : url
+      return profileDestination(root, account) ?? partyDestination(root, account)
+    },
     verify: verifyOnlyFansFiles,
     restore: (url, id, directory) =>
       restoreOnlyFansFile(
@@ -297,7 +317,13 @@ export const getDesktopOnlyFansProfiles = (): OnlyFansProfiles => {
         ...browserRecovery,
         enqueueNew: (input: OnlyFansDownload) => getDesktopOnlyFansRecovery().automatic(input)
       }
-    )
+    ),
+    undefined,
+    async (profile) => {
+      if (await tagMappedOriginals(app.getPath('userData'), profile, verifiedPartyImages)) {
+        announceMappingEnd()
+      }
+    }
   )
   return onlyFansProfiles
 }

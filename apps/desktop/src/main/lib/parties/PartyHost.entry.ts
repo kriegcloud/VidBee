@@ -34,6 +34,8 @@ import type { DesktopChange } from "../../../shared/DesktopEvents.model.js";
 import type {
   AddLinksResult,
   LinkResult,
+  OriginalCommand,
+  OriginalReport,
   PartyFailure,
   Portrait,
   Request,
@@ -114,6 +116,8 @@ export interface PartyDesktop {
       PartyFailure
     >;
     readonly nameImages: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
+    /** Check or repair the original files of one party. A token serves only the client that received it. */
+    readonly originals?: (input: OriginalCommand, client: number) => Effect.Effect<OriginalReport, PartyFailure>;
   };
   readonly discovery?: {
     readonly tools: Effect.Effect<DiscoveryTools, PartyFailure>;
@@ -1170,6 +1174,28 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       read((app) =>
         desktop.faces === undefined ? fail("unavailable") : faceMedia(app.db, id, desktop.faces, files.inspect)
       ),
+    // A scan reads every file of a folder, so it does not hold up the library.
+    originals: (input: OriginalCommand, clientId: number) => {
+      const run = () => desktop.destinations?.originals?.(input, clientId) ?? fail("unavailable");
+      if (input.action !== "repair" && input.action !== "restore") return run();
+      // Folder changes share this gate. Refresh source links after the worker commits.
+      return exclusive(
+        Effect.gen(function* () {
+          if (stopped) return yield* fail("cancelled");
+          maintaining = true;
+          return yield* cancelScan.pipe(
+            Effect.andThen(run),
+            Effect.ensuring(
+              Effect.sync(() => {
+                maintaining = false;
+                schedule();
+                if (enqueued) pump();
+              })
+            )
+          );
+        })
+      );
+    },
     // It reads only the picture itself, so it does not wait for the library.
     tilePicture: (input: TileRequest) => desktop.tilePicture?.(input) ?? fail("unavailable"),
     scanHealth,

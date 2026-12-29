@@ -25,6 +25,12 @@ export class ProfileHost extends Context.Service<
 export interface ProfileOptions {
   readonly adapter: BrowserProfileAdapter;
   readonly missingDownload?: (profileUrl: string, mediaId: string) => boolean;
+  /** Return the published file, or undefined to use the normal rename. */
+  readonly publish?: (
+    destination: string,
+    target: string,
+    source: string
+  ) => Effect.Effect<{ readonly path: string; readonly reused: boolean } | undefined, HostFailure>;
   readonly storageDir: string;
 }
 export interface TransferSink {
@@ -40,7 +46,7 @@ export interface BrowserProfilesShape {
     destination: string,
     signal: AbortSignal,
     sink: TransferSink
-  ) => Effect.Effect<{ filePath: string; size: number }, CaptureError>;
+  ) => Effect.Effect<{ filePath: string; size: number; reused?: boolean }, CaptureError>;
   readonly enqueue: (
     queue: DownloadQueueOperations,
     input: OnlyFansDownload

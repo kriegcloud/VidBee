@@ -4,6 +4,7 @@ The parent selects the linked account, output root and local downloader binaries
 No profile discovery, login prompts, config inheritance or recursive follow jobs.
 The caller owns retention. Raw downloader output never goes to an application log.
 """
+from contextlib import closing
 import hashlib
 import importlib.util
 import json
@@ -76,7 +77,7 @@ def stamp(info):
     return f"1:{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
 
 
-def verify(path, directory, post):
+def verify(path, directory, post, publication=None, destination=None):
     """Never rewrite a skipped download unless it belongs to this isolated job."""
     if not metadata.stable_page(post):
         raise ValueError("invalid source")
@@ -87,21 +88,36 @@ def verify(path, directory, post):
     if not stat.S_ISREG(before.st_mode) or before.st_size < 1 or before.st_nlink != 1:
         raise ValueError("not a private file")
     page = post["page"]
+    if publication:
+        originals = module("vidbee_originals", HERE / "originals.py")
+        root = Path(publication["root"])
+        if Path(publication["database"]).resolve().is_relative_to(root.resolve()):
+            raise ValueError("invalid receipt store")
+        saved = originals.publish_staged(root, destination / path.name, path, originals.source_page(page),
+                                         publication["database"], publication["excluded"], tag_new_media=writer.tag_staged)
+        path = Path(saved["path"])
     file = str(path)
-    embedded = writer.verify_source(file, page)
-    if embedded == "failed":
+    embedded = writer.verify_source(file, page, create_sidecar=not publication or not saved["reused"])
+    if embedded == "failed" and not publication:
         writer.tag_file(file, page)
         embedded = writer.verify_source(file, page)
-    if embedded == "failed":
+    if embedded == "failed" and not publication:
         embedded = writer.remux_source(file, page)
-    if embedded == "failed":
-        raise ValueError("unverified source")
-    post["embedding"] = embedded
     with path.open("rb") as stream:
         first = stamp(os.fstat(stream.fileno()))
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     if stamp(path.lstat()) != first:
         raise ValueError("changed file")
+    if embedded == "failed" and publication:
+        # A second video post cannot replace the first post's comment.
+        # Verify the committed association without claiming an embedded tag.
+        with closing(originals.receipts(publication["database"])) as db:
+            if db.execute("SELECT 1 FROM sources WHERE path=? AND source=? AND tagged=?",
+                          (file, page, digest)).fetchone():
+                embedded = "receipt"
+    if embedded == "failed":
+        raise ValueError("unverified source")
+    post["embedding"] = embedded
     return {"type": "member", "metadata": post, "path": file, "stamp": first,
             "sha256": digest, "bytes": path.stat().st_size, "savedAt": int(time.time() * 1000)}
 
@@ -239,6 +255,14 @@ def run(job, send=emit):
         return {"type": "end", "status": status, "reason": failure, "count": comments}
     is_list = listing in ("followers", "following")
     reels = site == "facebook" and listing == "reels"
+    if job.get("publication") and not is_list:
+        with tempfile.TemporaryDirectory(dir=folder, prefix=".vidbee-incoming-") as stage:
+            return download(job, send, parent, Path(stage), folder, url, is_list, reels)
+    return download(job, send, parent, folder, folder, url, is_list, reels)
+
+
+def download(job, send, parent, folder, destination, url, is_list, reels):
+    site = job["site"]
     args = reels_args(job, folder, url) if reels else gallery_args(job, folder, url, is_list)
     flags = set()
     count = 0
@@ -316,7 +340,7 @@ def run(job, send=emit):
                         path = result["path"]
                     if not post or post["site"] != site:
                         raise ValueError("unknown source")
-                    event = verify(Path(path), folder, post)
+                    event = verify(Path(path), folder, post, job.get("publication"), destination)
                     send(event)
                     count += 1
                 except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):

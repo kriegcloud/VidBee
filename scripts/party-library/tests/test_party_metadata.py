@@ -423,6 +423,49 @@ class ReadbackTest(unittest.TestCase):
             for name in os.listxattr(path):
                 self.assert_private(os.getxattr(path, name))
 
+    @unittest.skipUnless(EXIFTOOL, "requires ExifTool")
+    def test_collection_publishes_two_posts_to_one_preexisting_image(self):
+        prior = self.image("prior.jpg")
+        original = prior.read_bytes()
+        folder = self.directory / "instagram"
+        folder.mkdir()
+        collision = folder / "1.jpg"
+        collision.write_bytes(b"unrelated")
+        with TemporaryDirectory() as data, TemporaryDirectory(dir=folder, prefix=".incoming-") as stage:
+            publication = dict(root=str(self.directory), database=str(Path(data) / "receipts.sqlite"), excluded=[])
+            for index in (1, 2):
+                part = Path(stage) / "1.jpg"
+                part.write_bytes(original)
+                post = party.collect(instagram(post_url=f"https://www.instagram.com/p/Fixture_{index}/"))
+                event = worker.verify(part, Path(stage), post, publication, folder)
+                self.assertEqual(event["path"], str(prior))
+                self.assertEqual(event["sha256"], hashlib.sha256(prior.read_bytes()).hexdigest())
+                self.assertEqual(event["metadata"]["embedding"], "exif" if index == 1 else "xmp")
+                self.assertFalse(part.exists())
+                self.assertEqual(collision.read_bytes(), b"unrelated")
+
+    @unittest.skipUnless(EXIFTOOL, "requires ExifTool")
+    def test_reused_video_preserves_first_post_and_verifies_second_receipt(self):
+        original = self.video("fixture.mp4", fragmented=True)
+        content = original.read_bytes()
+        streams = self.packet_hashes(original)
+        original.unlink()
+        with TemporaryDirectory() as data, TemporaryDirectory(dir=self.directory, prefix=".stage-") as stage:
+            publication = dict(root=str(self.directory), database=str(Path(data) / "receipts.sqlite"), excluded=[])
+            for index in (1, 2):
+                part = Path(stage) / f"post{index}.mp4"
+                part.write_bytes(content)
+                post = party.collect(instagram(post_url=f"https://www.instagram.com/p/Fixture_{index}/"))
+                event = worker.verify(part, Path(stage), post, publication, self.directory)
+                self.assertEqual(event["path"], str(self.directory / "post1.mp4"))
+                if index == 1:
+                    self.assertIn(event["metadata"]["embedding"], ("quicktime", "xmp"))
+                    tagged = Path(event["path"]).read_bytes()
+                else:
+                    self.assertEqual(event["metadata"]["embedding"], "receipt")
+                    self.assertEqual(Path(event["path"]).read_bytes(), tagged)
+                self.assertEqual(self.packet_hashes(Path(event["path"])), streams)
+
     def test_verify_rejects_signed_source_from_collection_frame_before_persistence(self):
         path = self.directory / "asset.dat"
         path.write_bytes(b"fixture")

@@ -287,6 +287,11 @@ export const parityTable: Record<string, Route> = {
     'local face review',
     'Review crops and decide identities in Parties.'
   ),
+  // Its preview lists local file names, and a repair writes to the archive.
+  'Parties.Originals': windowOnly(
+    'local originals review',
+    'Review and confirm repairs of original files in Library Health.'
+  ),
   'Parties.FaceMedia': windowOnly(
     'playback surface',
     'Seek to a reviewed face in the local viewer.'
