@@ -53,7 +53,7 @@ export function currentReport(
     ...missing.map(
       (error): ReportAttempt => ({
         ...error,
-        incidentId: queue.runId,
+        incidentId: error.stepId ?? '',
         attemptId: '',
         partyId: queue.partyId,
         accountId: null,
@@ -89,7 +89,9 @@ export function checkReport(attempts: readonly ReportAttempt[], version: string,
     const date = item.at === null ? null : new Date(item.at)
     lines.push(
       '',
-      `Incident ${reference(incidentId, incidents.indexOf(incidentId) + 1)} · Attempt ${reference(item.attemptId, index + 1)} · ${date && Number.isFinite(date.getTime()) ? date.toISOString() : 'unknown'}`,
+      item.at === null
+        ? `Checkpoint · Step ${reference(incidentId, index + 1)} · Attempt and time unknown`
+        : `Incident ${reference(incidentId, incidents.indexOf(incidentId) + 1)} · Attempt ${reference(item.attemptId, index + 1)} · ${date && Number.isFinite(date.getTime()) ? date.toISOString() : 'unknown'}`,
       `${handle || alias} · ${term(label?.site ?? profile?.site ?? null)} · ${term(label?.category ?? null)}`,
       `${term(item.stage)} · ${term(item.outcome)} · code=${term(item.code)} · state=${term(item.state)}`,
       `Saved work: ${term(item.saved)}`,

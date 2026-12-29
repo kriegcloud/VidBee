@@ -947,3 +947,42 @@ it('names a restored standalone profile once and keeps its two category labels',
     'highlights'
   ])
 })
+
+it('keeps checkpoint references stable across new run ids without inventing attempt numbers', async () => {
+  const { currentReport, checkReport } = await import(
+    '../../src/renderer/src/pages/parties/check-report'
+  )
+  const errors = [failure({ stepId: evidence.incidentId, code: 'previousFailure' }, 0)]
+  const render = (runId) =>
+    checkReport(currentReport({ runId, partyId: null, errors }, []), '2.4.0', false)
+  expect(render(crypto.randomUUID())).toBe(render(crypto.randomUUID()))
+  expect(render('run')).toContain(evidence.incidentId)
+  expect(render('run')).toContain('Attempt and time unknown')
+})
+
+it('blocks download-only retry while automatic downloads are disabled', async () => {
+  const errors = [failure({ stepId: 'pending-download', code: 'downloadFailed' }, 0)]
+  const status = {
+    autoDownload: false,
+    queue: {
+      runId: 'old',
+      partyId: 'linked',
+      phase: 'finished',
+      total: 1,
+      processed: 1,
+      errorCount: 1,
+      errors
+    }
+  }
+  const control = vi.fn()
+  fixture.client = { 'Parties.MapQueue': async () => status, 'Parties.ControlMapQueue': control }
+  const { host } = await open('directory')
+  await pressed('profileChecks.retryAll')
+  await vi.waitFor(() => expect(host.textContent).toContain('parties.mapAutoOff'))
+  expect(
+    [...host.querySelectorAll('button')].find(
+      (button) => button.textContent === 'profileChecks.confirm'
+    ).disabled
+  ).toBe(true)
+  expect(control).not.toHaveBeenCalled()
+})
