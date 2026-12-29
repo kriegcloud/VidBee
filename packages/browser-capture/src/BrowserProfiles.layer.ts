@@ -601,7 +601,10 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           }
           yield* current.onResponse(listener);
           yield* current.goto(
-            P.isTruthy(profile.chatId) || P.isTruthy(profile.purchasedUserId)
+            // OnlyFans renders the Posts timeline at the creator URL. /posts is an API path.
+            P.isTruthy(profile.chatId) ||
+              P.isTruthy(profile.purchasedUserId) ||
+              (adapter.key === "onlyfans" && category === "posts")
               ? profile.profileUrl
               : `${profile.profileUrl}/${category}`,
             {
@@ -1205,17 +1208,21 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               operation: "media length",
               legacyMessage: "The downloaded file is incomplete.",
             });
-          yield* files.rename(`${target}.part`, target, {
-            sync: true,
-          });
+          const published =
+            options.publish === undefined
+              ? undefined
+              : yield* options.publish(destination, target, adapter.queueUrl(item, profile));
+          if (published === undefined) yield* files.rename(`${target}.part`, target, { sync: true });
+          const filePath = published?.path ?? target;
           const stored = Option.getOrUndefined(A.findFirst(profile.items, (entry) => entry.id === mediaId));
           if (stored !== undefined) stored.downloaded = true;
           yield* save(profile);
-          const info = yield* files.stat(target, {
+          const info = yield* files.stat(filePath, {
             sync: true,
           });
           return {
-            filePath: target,
+            filePath,
+            ...(published?.reused === true ? { reused: true } : {}),
             size: info.size,
           };
         });

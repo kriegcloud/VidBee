@@ -1688,6 +1688,89 @@ export const HealthReport = S.Struct({
 export type HealthReport = typeof HealthReport.Type;
 
 /**
+ * One request for the original files of one party. The desktop finds the folder and keeps the preview, so a caller names
+ * neither a path nor a file. Repair takes the token of a preview, and restore takes the token of a repair.
+ *
+ * **Example** (Request a repair that was reviewed before)
+ * ```ts
+ * import { OriginalCommand } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const request = S.decodeEffect(OriginalCommand)({ partyId: "party-quartz", action: "repair", token: "reviewed" })
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const OriginalCommand = S.Struct({
+  ...party,
+  action: LiteralKit(["status", "scan", "preview", "repair", "restore", "derivatives", "export"]),
+  token: S.optionalKey(Id),
+})
+  .check(
+    S.makeFilter(({ action, token }) =>
+      token !== undefined || (action !== "repair" && action !== "restore") ? true : "Repair and restore need a token"
+    )
+  )
+  .pipe($I.annoteSchema("OriginalCommand", { description: "A check or repair of the original files of one party." }));
+/**
+ * One request for the original files of one party.
+ * @category models
+ * @since 0.0.0
+ */
+export type OriginalCommand = typeof OriginalCommand.Type;
+
+/**
+ * State of the original files of one party and the rows that a person can review. A preview or a repair adds the token
+ * for the step that follows it.
+ *
+ * **Example** (Check a response field)
+ * ```ts
+ * import { OriginalReport } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isOriginalReport = S.is(OriginalReport)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const OriginalReport = S.Struct({
+  state: LiteralKit(["unscanned", "complete", "partial", "unavailable"]),
+  files: Count,
+  bytes: Count,
+  /** Files with at least one verified source. */
+  linked: Count,
+  unknown: Count,
+  metadataGaps: Count,
+  multiSource: Count,
+  /** Groups of files with the same content. */
+  duplicateGroups: Count,
+  /** Pairs that look alike. Only a person can say whether they belong together. */
+  derivativePairs: Count,
+  review: Count,
+  rows: S.Array(
+    S.Struct({
+      kind: LiteralKit(["duplicate", "derivative", "match", "review"]),
+      path: S.String,
+      other: S.String,
+      source: S.String,
+    })
+  ),
+  token: S.optionalKey(Id),
+  restored: S.optionalKey(Count),
+  repaired: S.optionalKey(Count),
+  /** Where the local report was saved. */
+  exported: S.optionalKey(S.String),
+  /** The rows leave out some of what was found. */
+  truncated: S.optionalKey(S.Boolean),
+}).pipe(
+  $I.annoteSchema("OriginalReport", { description: "Totals and review rows for the original files of one party." })
+);
+/**
+ * Totals and review rows for the original files of one party.
+ * @category models
+ * @since 0.0.0
+ */
+export type OriginalReport = typeof OriginalReport.Type;
+
+/**
  * One-use approval token and counts of saved download tasks.
  *
  * **Example** (Check a response field)

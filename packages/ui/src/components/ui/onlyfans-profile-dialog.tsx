@@ -309,7 +309,7 @@ export function OnlyFansProfileDialog({
   const [profile, setProfile] = useState<OnlyFansProfile | null>(null)
   const [selected, setSelected] = useState(HashSet.empty<string>())
   const [category, setCategory] = useState<'media' | 'photos' | 'videos'>('media')
-  const [directory, setDirectory] = useState(destination)
+  const [editedDirectory, setDirectory] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -318,6 +318,9 @@ export function OnlyFansProfileDialog({
     shownUrl.current = targetUrl
   }, [targetUrl])
   const files = useOnlyFansRecovery(isFansly ? undefined : recovery, targetUrl)
+  // An inherited folder is a preview. Dispatch resolves it again if the party moves.
+  const directory = editedDirectory ?? destination
+  const displayedDirectory = editedDirectory ?? files.view?.suggestedDirectory ?? destination
   const hasRecovery = Boolean(recovery) && !isFansly
   const refresh = useCallback(async () => {
     const value = await command({ url: targetUrl, action: 'get' })
@@ -723,7 +726,7 @@ export function OnlyFansProfileDialog({
           ))}
         </div>
         <ProfileDialogFooter
-          directory={directory}
+          directory={displayedDirectory}
           inputId={inputId}
           onDirectoryChange={setDirectory}
         >

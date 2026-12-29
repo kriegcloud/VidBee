@@ -24,7 +24,7 @@ import { partyClient } from '../../runtime/PartyClient.entry'
 import { isLiveProfile } from './PartyAccounts.model'
 import { type HealthSelection, PartyHealth } from './PartyHealth'
 import { failureCode, usePartyPoll, usePartyQuery } from './PartyQueries'
-import { PartyDialogContent, PartyError, partyListing, partyProfile } from './PartyUI'
+import { PartyDialogContent, PartyError, partyListing, partyProfile, partySize } from './PartyUI'
 
 /** Choices that another view makes before it opens this dialog. */
 export interface DownloadPlan {
@@ -66,16 +66,6 @@ function labelsFor(sources: Sources, t: TFunction, { partyId, name }: Props): La
       sources.filter((s) => s.listing).map((s) => [s.listing, partyListing(t, s.listing)])
     )
   }
-}
-
-function size(bytes: number, language: string) {
-  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte']
-  const index = Math.min(4, Math.floor(Math.log10(Math.max(bytes, 1)) / 3))
-  return (bytes / 1000 ** index).toLocaleString(language, {
-    style: 'unit',
-    unit: units[index],
-    maximumFractionDigits: 2
-  })
 }
 
 export function PartyDownloads(props: Props) {
@@ -533,7 +523,7 @@ function FolderChoice({
               {owners} ·{' '}
               {free == null
                 ? t('partyDownloads.unchecked')
-                : t('partyDownloads.free', { size: size(free, i18n.language) })}
+                : t('partyDownloads.free', { size: partySize(free, i18n.language) })}
             </small>
           </span>
         </label>
@@ -758,7 +748,7 @@ function Review({
             <dd>
               {count > 0 && unknown >= count
                 ? t('partyDownloads.sizeUnknown')
-                : size(bytes, i18n.language)}
+                : partySize(bytes, i18n.language)}
             </dd>
           </div>
           <div>
@@ -804,7 +794,7 @@ function Review({
             <span>
               {free === null
                 ? t('partyDownloads.unchecked')
-                : t('partyDownloads.free', { size: size(free, i18n.language) })}
+                : t('partyDownloads.free', { size: partySize(free, i18n.language) })}
             </span>
           </li>
         ))}

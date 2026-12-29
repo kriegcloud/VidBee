@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as O from "effect/Option";
 import { Path } from "effect/Path";
 import * as S from "effect/Schema";
+import * as Str from "effect/String";
 import {
   loadPartySourceIndex,
   matchPartySourceTasks,
@@ -837,6 +838,37 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       yield* json("onlyfans-profiles", "atlas.json", browser("https://onlyfans.com/atlas"));
       const browserMembers = yield* members();
       expect(browserMembers).toEqual([["42"]]);
+    })
+  );
+
+  it.effect("links a completed chat attachment across matching tabs on remap", () =>
+    Effect.gen(function* () {
+      const { userData, media, json } = yield* fixture();
+      const path = yield* media("original.jpg");
+      const chat = "https://onlyfans.com/my/chats/chat/7";
+      const inventory = { ...browser(chat), username: "7", chatId: "7", creatorUsername: "atlas" };
+      yield* json("onlyfans-profiles", "messages.json", inventory);
+      yield* json("onlyfans-profiles", "gallery.json", { ...inventory, profileUrl: chat + "/gallery" });
+      yield* json("onlyfans-profiles", "opened.json", {
+        ...inventory,
+        profileUrl: chat + "/gallery/opened",
+        creatorUsername: "other",
+      });
+      yield* json("onlyfans-profiles", "photos.json", {
+        ...inventory,
+        profileUrl: chat + "/gallery/photos",
+        items: A.map(inventory.items, (item) => ({ ...item, postId: "999" })),
+      });
+      const saved = task("messages", chat + "?firstId=123", path);
+      saved.input.options = { onlyFansProfile: chat, onlyFansMediaId: "42" };
+      const scan = yield* scanPartySources({ userData, tasks: [saved], ...callbacks });
+      expect(
+        A.sort(
+          A.map(scan.files, (file) => file.listing),
+          Str.Order
+        )
+      ).toEqual(["chat:7:gallery:photos", "chat:7:messages:photos"]);
+      expect(A.every(scan.files, (file) => file.path === path && !file.uncertain)).toBe(true);
     })
   );
 

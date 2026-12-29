@@ -48,6 +48,7 @@ export const PartyRpcs = RpcGroup.make(
   operation("Health", M.HealthReport),
   operation("ScanHealth", M.HealthScan),
   Rpc.make("Parties.Faces", { payload: FaceCommand, success: FacePage, error: M.PartyFailure }),
+  Rpc.make("Parties.Originals", { payload: M.OriginalCommand, success: M.OriginalReport, error: M.PartyFailure }),
   Rpc.make("Parties.FaceMedia", { payload: FaceLookup, success: FaceMedia, error: M.PartyFailure }),
   Rpc.make("Parties.TilePicture", { payload: M.TileRequest, success: M.TilePicture, error: M.PartyFailure }),
   operation("PreviewRecovery", M.HealthPreview),

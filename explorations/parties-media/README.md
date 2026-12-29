@@ -24,4 +24,6 @@ The [profile checks goal](../../goals/profile-checks/SPEC.md) covers both screen
 - 2026-12-28 [Benjamin confirmed the profile checks brief](decisions/2026-12-28-checks-confirmation.md).
 - 2026-12-28 Graduated the [brief](BRIEF.md) into [profile-checks](../../goals/profile-checks/SPEC.md) with both Library and Manage accounts regressions.
 - 2026-12-29 Benjamin requested execution through completion. Follow the [plan](../../goals/profile-checks/PLAN.md).
+- 2026-12-29 Benjamin chose [verified reuse for identical downloads](decisions/2026-12-29-identical-downloads.md).
 - 2026-12-29 [PR #128](https://github.com/kriegcloud/VidBee/pull/128) delivered directory Checks, account-specific gaps, local reports and selective retry. Both screenshot scenarios passed in the isolated Linux desktop.
+- 2026-12-29 Benjamin approved all five milestones and requested execution through completion in the [party media reconciliation goal](../../goals/party-media-reconciliation/SPEC.md).

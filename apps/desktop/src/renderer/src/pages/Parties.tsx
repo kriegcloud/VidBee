@@ -1225,6 +1225,7 @@ function PartyDetail({
               <PartyHealth
                 gaps={data.gaps}
                 name={data.name}
+                onMissing={(trigger) => setPlan({ policy: 'missing', trigger })}
                 partyId={partyId}
                 revision={index.revision}
               />

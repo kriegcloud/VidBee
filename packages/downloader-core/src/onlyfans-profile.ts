@@ -98,6 +98,7 @@ export const OnlyFansRecoveryRequestSchema = S.Struct({
 });
 const RecoveryIssue = S.Struct({ id: NumericId, reason: S.String });
 export const OnlyFansRecoveryViewSchema = S.Struct({
+  suggestedDirectory: S.optional(S.String),
   lastResponseAt: S.optional(S.Finite),
   checking: S.Boolean,
   files: S.Array(
