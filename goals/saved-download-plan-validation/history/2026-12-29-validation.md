@@ -31,6 +31,12 @@ The bootstrap suite also caught a new settings lookup on ordinary downloads with
 
 The next build included [reused profile files](https://github.com/kriegcloud/VidBee/pull/144) and consistent German recovery prompts. On `6cb62f0de20bea077fb19d8a4e198296d5f39583`, archive `56f35af90cd6fbd8677d61d2f38a389842d1fc279ec1813d53083dd9b22bc4cd` passed all eight journeys and the additional shared-folder run. The graph remained mounted for all 60 sampled frames while the download finished.
 
+### Changing profiles in Add subscription
+
+All eight journeys and the instrumented shared run passed on `eab8efa87fcaad8931a47122b381dca6096cf2d4` (Linux app.asar SHA-256 `2c6e36f79cce86a361a988629ac04223fb5929aed731a4c289ea47193f76e7b5`). In one form, Alice’s **Download folder** matched View account. Changing the URL to an unlinked profile restored **Custom directory** and the general Subscriptions path. Changing it again to Bob showed **Download folder** with Bob’s path. Neither change retained Alice’s folder.
+
+During the transfer, Connections stayed at the same position across 62 frames. No frame lost the list or detached the canvas. Arrow navigation, focus return and the empty recovery preview also passed.
+
 ## Source checks
 
 The implementation gate on `246b4fbba` passed the source check, 1,373 Parties tests and 4,416 transport tests before interruption. No final receipt was produced for that run. The optional CodeRabbit review was cancelled.
