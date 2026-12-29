@@ -1,7 +1,12 @@
 import type { TaskOutput } from "./types.js";
 
-// ProfileExecutor deliberately leaves another source's manifest untouched on exact file reuse.
-// Only that single-member result can use the normal file check instead of collection checks.
+/**
+ * Recognizes a single original reused by profile capture without writing a new manifest.
+ * The caller still checks that the original exists and has a positive size.
+ *
+ * @category predicates
+ * @since 0.0.0
+ */
 export const isReusedProfileFile = (output: TaskOutput): boolean =>
   output.collectionSummary === undefined &&
   output.outputDirectory === undefined &&
