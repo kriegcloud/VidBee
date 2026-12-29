@@ -1,4 +1,7 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import type { OnlyFansDownload } from '@vidbee/downloader-core/onlyfans-profile'
+import { resolvePlayer } from '@vidbee/downloader-core-legacy/pimpbunny.driver'
 import { browserDownloadKey, instagramDownloadKey } from './legacy/DownloadReconciliation.driver'
 import {
   recoverSavedDownload,
@@ -10,6 +13,7 @@ import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
 import { announceBrowserMaps, announceInstagramMaps } from './legacy/MappingEnds.driver'
 import { makeOnlyFansRecovery } from './legacy/OnlyFansRecovery.driver'
 import { stopRemoteCaptionLifetime } from './legacy/RemoteCaptionLifetime.entry'
+import { socialSessionManager } from './social-session-manager'
 /**
  * Desktop host for @vidbee/task-queue-legacy (NEX-131, A1 artifact).
  *
@@ -199,6 +203,38 @@ let stopPowerSaveGuard: (() => void) | null = null
 const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
   const ytDlp = new YtDlpExecutor({
     resolveYtDlpPath,
+    prepareVideoInfo: (url, signal) =>
+      socialSessionManager.withCreatorBrowser(url, signal, async (browser) => {
+        const page = await browser.newPage()
+        const media = await resolvePlayer(page, url)
+        const id = new URL(url).pathname.split('/')[2]
+        const directory = await mkdtemp(path.join(tmpdir(), 'vidbee-creator-'))
+        try {
+          const file = path.join(directory, 'video.json')
+          const title = await page
+            .locator('meta[property="og:title"]')
+            .first()
+            .getAttribute('content', { timeout: 1000 })
+            .catch(() => null)
+          await writeFile(
+            file,
+            JSON.stringify({
+              id,
+              title: title || id,
+              extractor: 'pimpbunny',
+              webpage_url: url,
+              url: media,
+              ext: 'mp4',
+              http_headers: { Referer: url }
+            }),
+            { mode: 0o600 }
+          )
+          return { path: file, directory }
+        } catch (error) {
+          await rm(directory, { recursive: true, force: true })
+          throw error
+        }
+      }),
     resolveFfmpegLocation,
     offerMembers: offerGalleryMembers,
     preparePublication: (member, url, started, signal) =>

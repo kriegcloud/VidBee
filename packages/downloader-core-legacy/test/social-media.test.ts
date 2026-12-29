@@ -242,3 +242,36 @@ describe('Reddit and PimpBunny maps', () => {
     expect(result.error).toMatch(/verification/)
   })
 })
+
+describe('creator map recovery', () => {
+  const url = 'https://pimpbunny.com/onlyfans-creators/demo/'
+  it('resumes a checked page after interruption and rejects a foreign resume address', async () => {
+    const visited: string[] = []
+    let checkpoint = ''
+    const read = async (address: string) => {
+      visited.push(address)
+      return address === url ? { links: ['/videos/one/'], next: 'page/2/' } : { links: [], blocked: true }
+    }
+    const signal = new AbortController().signal
+    await walkCreator(url, 'demo', signal, read, () => {}, [], {
+      resumeUrl: 'https://example.org/page/2/',
+      checkpoint: address => { checkpoint = address }
+    })
+    expect(visited).toEqual([url, url + 'page/2/'])
+    expect(checkpoint).toBe(url + 'page/2/')
+    const result = await walkCreator(url, 'demo', signal, async address => {
+      expect(address).toBe(checkpoint)
+      return { links: ['/videos/two/'] }
+    }, () => {}, [], { resumeUrl: checkpoint })
+    expect(result.complete).toBe(true)
+  })
+  it('halts incremental refresh after twelve distinct known videos without replacing their metadata', async () => {
+    const known = Array.from({length: 12}, (_, index) => String(index))
+    const added: string[] = []
+    const result = await walkCreator(url, 'demo', new AbortController().signal,
+      async () => ({links: ['new', ...known].map(id => '/videos/' + id + '/'), next: '?page=2'}),
+      item => added.push(item.id), known)
+    expect(added).toEqual(['new'])
+    expect(result.complete).toBe(true)
+  })
+})

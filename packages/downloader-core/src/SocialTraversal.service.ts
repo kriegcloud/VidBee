@@ -7,10 +7,12 @@ import type { DownloadRuntimeSettings } from "./types.js";
 
 export interface SocialTraversalRequest {
   readonly category: string;
+  readonly checkpoint?: ((url: string) => void) | undefined;
   readonly knownIds: readonly string[] | undefined;
   readonly owner: string;
   readonly platform: MappedProfilePlatform;
   readonly profileUrl: string;
+  readonly resumeUrl?: string | undefined;
   readonly settings: DownloadRuntimeSettings | undefined;
   readonly signal: AbortSignal;
   readonly url: string;

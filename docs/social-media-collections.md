@@ -37,11 +37,14 @@ in newest-first listings. An empty listing is reported as incomplete, except for
 top listing of a limited period.
 
 For PimpBunny, paste `https://pimpbunny.com/onlyfans-creators/example/` to open
-**Videos**. This experimental mapper uses a temporary Chrome or Chromium session.
-It recognizes `/video/` and `/videos/` permalinks and numbered next pages.
-It keeps previously mapped rows if the site requests browser verification or the
-listing cannot be read. A saved link does not establish that yt-dlp can download
-the video.
+**Videos**. The mapper uses its own Chrome or Chromium profile. Use **Open browser** to
+complete any verification, then close that window before mapping. A video card
+must link back to the chosen creator. The mapper reads titles, durations, dates
+and artwork, follows numbered pages and checks for dynamically loaded cards.
+It keeps partial results and resumes interrupted numbered listings.
+On download, the browser checks the video against the published duration and
+the site's own MP4 response. The map stores the post permalink. The player
+address is resolved again for each download attempt.
 
 ## Collection sources
 

@@ -78,6 +78,23 @@ describe('Desktop social MCP boundaries', () => {
     vi.useRealTimers()
   })
 
+  it('reports optional Reddit views and coverage without exposing inventories', async () => {
+    const url = 'https://www.reddit.com/user/example'
+    const coverage = { scanned: 923, unavailable: 4, end: 'site-limit' }
+    engine.getSocialProfile.mockReturnValueOnce({
+      ...profile,
+      platform: 'reddit',
+      profileUrl: url,
+      categories: { saved: { state: 'complete', items, coverage } }
+    })
+    const result = await invoke('get_social_profile', { url })
+    expect(result).toMatchObject({
+      categories: { saved: { requiresAuth: true, total: items.length, coverage } },
+      views: expect.arrayContaining([expect.objectContaining({ key: 'submitted-top-week' })])
+    })
+    expect(result).not.toHaveProperty('categories.saved.items')
+  })
+
   it('pages active category jobs in host order and cancels only the selected ID', async () => {
     const jobs = Array.from({ length: 26 }, (_, index) => ({
       id: `job-${index}`,
@@ -161,7 +178,7 @@ describe('Desktop social MCP boundaries', () => {
     const recorded = golden.result.tools.find((tool) => tool.name === 'map_social_profile')
     const current = tools.find((tool) => tool.definition.name === 'map_social_profile')
     expect(current?.definition.description).toContain(
-      'except for PimpBunny, LinkedIn and VK, which are always mapped anonymously'
+      'except for LinkedIn and VK, which are always mapped anonymously'
     )
     expect(current?.definition.description).toBe(recorded?.description)
   })

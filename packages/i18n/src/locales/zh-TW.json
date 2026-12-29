@@ -2629,6 +2629,14 @@
       "retry": "上次取得清單時，TikTok 要求登入。請確認所選來源後再試一次。已儲存的項目仍會保留。"
     },
     "counts": "{{posts}} 則貼文 · {{images}} 張圖片 · {{videos}} 部影片 · 已儲存 {{saved}} · 已存在 {{existing}} · 失敗 {{failed}}",
+    "originalAuthor": "原作者 {{author}}",
+    "coverage": "已掃描 {{scanned}} 筆 · {{unavailable}} 筆無法使用",
+    "coverageEnd": {
+      "exhausted": "清單結尾",
+      "site-limit": "已達網站上限",
+      "incremental": "已找到已知貼文",
+      "interrupted": "已中斷"
+    },
     "categories": {
       "tweets": "貼文",
       "posts": "貼文",
@@ -2638,6 +2646,13 @@
       "likes": "喜歡",
       "following": "追蹤中",
       "followers": "追蹤者",
+      "hot": "熱門",
+      "top-hour": "最佳 · 一小時",
+      "top-day": "最佳 · 一天",
+      "top-week": "最佳 · 一週",
+      "top-month": "最佳 · 一個月",
+      "top-year": "最佳 · 一年",
+      "top-all": "最佳 · 所有時間",
       "submitted": "發佈的貼文",
       "comments": "留言",
       "saved": "已儲存",

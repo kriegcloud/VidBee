@@ -2629,6 +2629,14 @@
       "retry": "지난번 목록을 가져올 때 TikTok 로그인이 필요했습니다. 선택한 소스를 확인하고 다시 시도하세요. 저장된 항목은 그대로 유지됩니다."
     },
     "counts": "게시물 {{posts}}개 · 이미지 {{images}}개 · 동영상 {{videos}}개 · 저장 {{saved}}개 · 기존 {{existing}}개 · 실패 {{failed}}개",
+    "originalAuthor": "원작자 {{author}}",
+    "coverage": "{{scanned}}개 확인 · {{unavailable}}개 이용 불가",
+    "coverageEnd": {
+      "exhausted": "목록 끝",
+      "site-limit": "사이트 한도 도달",
+      "incremental": "기존 게시물에 도달",
+      "interrupted": "중단됨"
+    },
     "categories": {
       "tweets": "게시물",
       "posts": "게시물",
@@ -2638,6 +2646,13 @@
       "likes": "좋아요",
       "following": "팔로잉",
       "followers": "팔로워",
+      "hot": "인기",
+      "top-hour": "최고 · 시간",
+      "top-day": "최고 · 하루",
+      "top-week": "최고 · 주간",
+      "top-month": "최고 · 월간",
+      "top-year": "최고 · 연간",
+      "top-all": "최고 · 전체 기간",
       "submitted": "작성한 게시물",
       "comments": "댓글",
       "saved": "저장됨",

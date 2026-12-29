@@ -53,6 +53,7 @@ export interface SocialCoverage {
 }
 
 export interface SocialProfileCategory {
+  resumeUrl?: string
   state: 'unscanned' | 'mapping' | 'partial' | 'complete' | 'auth-required' | 'error'
   items: SocialMappedItem[]
   error?: string
@@ -89,6 +90,7 @@ export const SocialCoverageSchema = z.object({
 })
 
 export const SocialProfileCategorySchema = z.object({
+  resumeUrl: z.url().optional(),
   state: z.enum(['unscanned', 'mapping', 'partial', 'complete', 'auth-required', 'error']),
   items: z.array(SocialMappedItemSchema),
   error: z.string().optional(),
@@ -119,6 +121,8 @@ export const SocialMappedProfileSchema = z.object({
 
 /** Shared by the X/TikTok and Threads mappers when a refresh may stop early. */
 export interface ProfileMapOptions {
+  resumeUrl?: string
+  checkpoint?: (url: string) => void
   /**
    * Post ids already in the saved map. The extractor stops after a run of
    * consecutive known posts instead of walking the whole timeline again.

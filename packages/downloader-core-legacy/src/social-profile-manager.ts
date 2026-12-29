@@ -37,7 +37,7 @@ import { SocialInventoryCodec } from '../../downloader-core/src/SocialInventoryC
 import { SocialTraversal } from '../../downloader-core/src/SocialTraversal.service.js'
 import { SocialProfileManager as NativeManager, socialProfileManagerLayer } from '../../downloader-core/src/social-profile-manager.js'
 export interface SocialProfileManagerOptions {
-  mapPimpBunny?: (url: string, owner: string, signal: AbortSignal, onItem: (item: SocialMappedItem) => void) => Promise<{ complete: boolean; error?: string }>
+  mapPimpBunny?: (url: string, owner: string, signal: AbortSignal, onItem: (item: SocialMappedItem) => void, options: ProfileMapOptions) => Promise<{ complete: boolean; error?: string }>
   /** Receives the signed picture URL when a map reads the profile's own picture. */
   profilePicture?: (picture: { profileUrl: string; pictureUrl: string }) => void
   storageDir: string
@@ -64,7 +64,7 @@ function runtimeFor(options: SocialProfileManagerOptions) {
       const release = await runtime.admission?.acquire(url, signal)
       try {
         if (signal.aborted) return { complete: false }
-        return await options.mapPimpBunny(url, owner, signal, onItem)
+        return await options.mapPimpBunny(url, owner, signal, onItem, mapOptions)
       } finally {
         release?.()
       }
@@ -148,7 +148,7 @@ function runtimeFor(options: SocialProfileManagerOptions) {
     Layer.succeed(Scheduler.PreventSchedulerYield, true),
     Layer.succeed(DownloadTiming, { turn: () => Effect.promise(() => Promise.resolve()), sleep: milliseconds => Effect.promise(() => new Promise(resolve => setTimeout(resolve, milliseconds))) }),
     Layer.succeed(SocialInventoryCodec, { decode: text => Effect.try({ try: () => SocialMappedProfileSchema.parse(JSON.parse(text)), catch: cause => HostFailure.make({ operation: 'social.read', legacyMessage: cause instanceof Error ? cause.message : String(cause), cause }) }) }),
-    Layer.succeed(SocialTraversal, { map: (request, onItem) => Effect.tryPromise({ try: () => { const profilePicture = (pictureUrl: string) => options.profilePicture?.({ profileUrl: request.profileUrl, pictureUrl }); return startMapping(request.platform, request.url, request.category, request.owner, { admission: options.runtime.admission, profilePicture, resolveGalleryDlPath: options.runtime.resolveBinaryPath, resolveYtDlpPath: options.resolveYtDlpPath, resolveGalleryDlArgs: options.runtime.resolveExtraArgs }, request.settings, request.signal, item => runLegacySync(runtime, onItem(item), argumentError), { knownIds: request.knownIds, profilePicture }) }, catch: cause => HostFailure.make({ operation: 'social.map', legacyMessage: cause instanceof Error ? cause.message : String(cause), cause }) }) })
+    Layer.succeed(SocialTraversal, { map: (request, onItem) => Effect.tryPromise({ try: () => { const profilePicture = (pictureUrl: string) => options.profilePicture?.({ profileUrl: request.profileUrl, pictureUrl }); return startMapping(request.platform, request.url, request.category, request.owner, { admission: options.runtime.admission, profilePicture, resolveGalleryDlPath: options.runtime.resolveBinaryPath, resolveYtDlpPath: options.resolveYtDlpPath, resolveGalleryDlArgs: options.runtime.resolveExtraArgs }, request.settings, request.signal, item => runLegacySync(runtime, onItem(item), argumentError), { knownIds: request.knownIds, profilePicture, resumeUrl: request.resumeUrl, checkpoint: request.checkpoint }) }, catch: cause => HostFailure.make({ operation: 'social.map', legacyMessage: cause instanceof Error ? cause.message : String(cause), cause }) }) })
   )
   const runtime = ManagedRuntime.make(socialProfileManagerLayer({ storageDir: options.storageDir }).pipe(Layer.provide(dependencies)))
   runtime.runSync(Effect.void)

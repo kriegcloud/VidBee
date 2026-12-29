@@ -2629,6 +2629,14 @@
       "retry": "TikTok meminta Anda login saat pemetaan terakhir. Periksa sumber yang dipilih dan coba lagi. Item yang sudah disimpan tetap tersedia."
     },
     "counts": "{{posts}} postingan · {{images}} gambar · {{videos}} video · {{saved}} disimpan · {{existing}} sudah ada · {{failed}} gagal",
+    "originalAuthor": "Asli oleh {{author}}",
+    "coverage": "{{scanned}} diperiksa · {{unavailable}} tidak tersedia",
+    "coverageEnd": {
+      "exhausted": "Akhir daftar",
+      "site-limit": "Batas situs tercapai",
+      "incremental": "Mencapai kiriman yang sudah dikenal",
+      "interrupted": "Terputus"
+    },
     "categories": {
       "tweets": "Postingan",
       "posts": "Postingan",
@@ -2638,6 +2646,13 @@
       "likes": "Suka",
       "following": "Mengikuti",
       "followers": "Pengikut",
+      "hot": "Populer",
+      "top-hour": "Teratas · Jam",
+      "top-day": "Teratas · Hari",
+      "top-week": "Teratas · Minggu",
+      "top-month": "Teratas · Bulan",
+      "top-year": "Teratas · Tahun",
+      "top-all": "Teratas · Sepanjang waktu",
       "submitted": "Postingan kiriman",
       "comments": "Komentar",
       "saved": "Tersimpan",

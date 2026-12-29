@@ -60,6 +60,7 @@ export const SocialCoverage = S.Struct({
 export type SocialCoverage = typeof SocialCoverage.Type;
 export const SocialProfileCategory = S.Struct({
   state: SocialProfileState.pipe(S.mutableKey),
+  resumeUrl: Url.pipe(S.optional, S.mutableKey),
   items: S.Array(SocialMappedItem).pipe(S.mutable, S.mutableKey),
   error: S.String.pipe(S.optional, S.mutableKey),
   coverage: SocialCoverage.pipe(S.optional, S.mutableKey),

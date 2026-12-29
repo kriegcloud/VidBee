@@ -2682,6 +2682,14 @@
       "retry": "TikTok pidió iniciar sesión en la última exploración. Revisa la fuente seleccionada y vuelve a intentarlo. Se conservaron los elementos guardados."
     },
     "counts": "Publicaciones: {{posts}} · Imágenes: {{images}} · Vídeos: {{videos}} · Guardados: {{saved}} · Existentes: {{existing}} · Fallidos: {{failed}}",
+    "originalAuthor": "Original de {{author}}",
+    "coverage": "{{scanned}} revisados · {{unavailable}} no disponibles",
+    "coverageEnd": {
+      "exhausted": "Fin de la lista",
+      "site-limit": "Límite del sitio alcanzado",
+      "incremental": "Se llegó a publicaciones conocidas",
+      "interrupted": "Interrumpido"
+    },
     "categories": {
       "tweets": "Publicaciones",
       "posts": "Publicaciones",
@@ -2691,6 +2699,13 @@
       "likes": "Me gusta",
       "following": "Siguiendo",
       "followers": "Seguidores",
+      "hot": "Populares",
+      "top-hour": "Mejores · Hora",
+      "top-day": "Mejores · Día",
+      "top-week": "Mejores · Semana",
+      "top-month": "Mejores · Mes",
+      "top-year": "Mejores · Año",
+      "top-all": "Mejores · Siempre",
       "submitted": "Publicaciones enviadas",
       "comments": "Comentarios",
       "saved": "Guardados",

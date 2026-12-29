@@ -336,12 +336,21 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
               settings: job.settings,
               signal: controller.signal,
               knownIds,
+              ...(job.platform === "pimpbunny"
+                ? {
+                    resumeUrl: mapped.resumeUrl,
+                    checkpoint: (url: string) => {
+                      mapped.resumeUrl = url;
+                    },
+                  }
+                : {}),
             },
             onItem
           )
           .pipe(
             Effect.flatMap(
               Effect.fn("SocialProfileManager.complete")(function* (result) {
+                if (result.complete) delete mapped.resumeUrl;
                 const authRequired = Boolean(result.authRequired);
                 mapped.state = result.complete
                   ? "complete"

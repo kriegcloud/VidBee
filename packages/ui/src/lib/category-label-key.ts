@@ -1,5 +1,8 @@
 /** Category names live in three i18n namespaces, by the platform that owns them. */
 export const categoryLabelKey = (platform: string | undefined, key: string): string => {
+  if (platform === 'reddit') {
+    return `socialMedia.categories.${key.replace(/^submitted-/, '')}`
+  }
   if (key === 'reels') {
     return 'instagramProfile.categories.reels'
   }

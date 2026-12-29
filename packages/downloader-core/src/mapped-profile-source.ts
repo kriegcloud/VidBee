@@ -125,7 +125,12 @@ export const MAPPED_PROFILE_SITE_LABELS: Record<MappedProfilePlatform, string> =
  * desktop session manager and the mapper dialog both read this list, so the
  * dialog can never offer a login window the main process would refuse.
  */
-export const DEDICATED_SESSION_PLATFORMS = ["x", "tiktok"] as const satisfies readonly MappedProfilePlatform[];
+export const DEDICATED_SESSION_PLATFORMS = [
+  "x",
+  "tiktok",
+  "reddit",
+  "pimpbunny",
+] as const satisfies readonly MappedProfilePlatform[];
 
 export type DedicatedSessionPlatform = (typeof DEDICATED_SESSION_PLATFORMS)[number];
 

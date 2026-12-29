@@ -2682,6 +2682,14 @@
       "retry": "O TikTok solicitou login no último mapeamento. Confira a fonte selecionada e tente de novo. Os itens salvos foram mantidos."
     },
     "counts": "Publicações: {{posts}} · Imagens: {{images}} · Vídeos: {{videos}} · Salvos: {{saved}} · Existentes: {{existing}} · Falhas: {{failed}}",
+    "originalAuthor": "Original de {{author}}",
+    "coverage": "{{scanned}} verificados · {{unavailable}} indisponíveis",
+    "coverageEnd": {
+      "exhausted": "Fim da lista",
+      "site-limit": "Limite do site atingido",
+      "incremental": "Publicações conhecidas alcançadas",
+      "interrupted": "Interrompido"
+    },
     "categories": {
       "tweets": "Publicações",
       "posts": "Publicações",
@@ -2691,6 +2699,13 @@
       "likes": "Curtidas",
       "following": "Seguindo",
       "followers": "Seguidores",
+      "hot": "Em alta",
+      "top-hour": "Melhores · Hora",
+      "top-day": "Melhores · Dia",
+      "top-week": "Melhores · Semana",
+      "top-month": "Melhores · Mês",
+      "top-year": "Melhores · Ano",
+      "top-all": "Melhores · Todo o período",
       "submitted": "Publicações enviadas",
       "comments": "Comentários",
       "saved": "Salvos",

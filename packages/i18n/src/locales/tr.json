@@ -2629,6 +2629,14 @@
       "retry": "Son taramada TikTok oturum açmanızı istedi. Seçili kaynağı kontrol edip yeniden deneyin. Kayıtlı öğeler korundu."
     },
     "counts": "{{posts}} gönderi · {{images}} görsel · {{videos}} video · {{saved}} kaydedildi · {{existing}} mevcut · {{failed}} başarısız",
+    "originalAuthor": "İlk paylaşan {{author}}",
+    "coverage": "{{scanned}} tarandı · {{unavailable}} kullanılamıyor",
+    "coverageEnd": {
+      "exhausted": "Liste sonu",
+      "site-limit": "Site sınırına ulaşıldı",
+      "incremental": "Bilinen gönderilere ulaşıldı",
+      "interrupted": "Kesildi"
+    },
     "categories": {
       "tweets": "Gönderiler",
       "posts": "Gönderiler",
@@ -2638,6 +2646,13 @@
       "likes": "Beğeniler",
       "following": "Takip edilenler",
       "followers": "Takipçiler",
+      "hot": "Popüler",
+      "top-hour": "En iyi · Saat",
+      "top-day": "En iyi · Gün",
+      "top-week": "En iyi · Hafta",
+      "top-month": "En iyi · Ay",
+      "top-year": "En iyi · Yıl",
+      "top-all": "En iyi · Tüm zamanlar",
       "submitted": "Paylaşılan gönderiler",
       "comments": "Yorumlar",
       "saved": "Kaydedilenler",

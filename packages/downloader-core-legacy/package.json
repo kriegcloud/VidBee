@@ -51,6 +51,7 @@
     "check:characterization": "tsc --noEmit -p tsconfig.characterization.json"
   },
   "dependencies": {
+    "playwright-core": "catalog:",
     "yt-dlp-wrap-plus": "catalog:",
     "zod": "catalog:",
     "@vidbee/task-queue-legacy": "workspace:^",

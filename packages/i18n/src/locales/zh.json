@@ -2629,6 +2629,14 @@
       "retry": "上次获取列表时，TikTok 要求登录。请检查所选来源后重试。已保存的项目仍然保留。"
     },
     "counts": "{{posts}} 个帖子 · {{images}} 张图片 · {{videos}} 个视频 · 已保存 {{saved}} · 已存在 {{existing}} · 失败 {{failed}}",
+    "originalAuthor": "原作者 {{author}}",
+    "coverage": "已扫描 {{scanned}} 条 · {{unavailable}} 条不可用",
+    "coverageEnd": {
+      "exhausted": "列表结束",
+      "site-limit": "已达到网站限制",
+      "incremental": "已找到已知帖子",
+      "interrupted": "已中断"
+    },
     "categories": {
       "tweets": "帖子",
       "posts": "帖子",
@@ -2638,6 +2646,13 @@
       "likes": "喜欢",
       "following": "正在关注",
       "followers": "关注者",
+      "hot": "热门",
+      "top-hour": "最佳 · 一小时",
+      "top-day": "最佳 · 一天",
+      "top-week": "最佳 · 一周",
+      "top-month": "最佳 · 一个月",
+      "top-year": "最佳 · 一年",
+      "top-all": "最佳 · 全部时间",
       "submitted": "发布的帖子",
       "comments": "评论",
       "saved": "已保存",
