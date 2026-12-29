@@ -198,6 +198,61 @@ describe('Agent chat turns', () => {
     expect(publicAgentThread(store.get(id) as AgentThread).runs).toEqual(complete.runs)
   })
 
+  it('repairs interrupted tool batches on the selected branch without replaying orphan results', () => {
+    const thread = threeTurns()
+    const entry = (id: string, message: unknown) => ({
+      id,
+      timestamp: new Date(1000).toISOString(),
+      type: 'message',
+      message
+    })
+    const result = { role: 'toolResult', toolCallId: 'done' }
+    const calls = entry('calls', {
+      role: 'assistant',
+      content: [
+        { type: 'toolCall', id: 'pending', name: 'download' },
+        { type: 'toolCall', id: 'done', name: 'lookup' }
+      ]
+    })
+    const interrupted = entry('partial', {
+      role: 'assistant',
+      stopReason: 'aborted',
+      errorMessage: 'cancelled',
+      content: [
+        { type: 'toolCall', id: 'discard', name: 'retry' },
+        { type: 'text', text: 'partial answer' }
+      ]
+    })
+    thread.runs[2].sessionEntries = [
+      entry('orphan', result),
+      calls,
+      entry('saved', result),
+      entry('duplicate', result),
+      interrupted
+    ]
+
+    const restored = restoreVideoAgentEntries({ thread, history: [] })
+    expect(restored).toHaveLength(4)
+    expect(restored[0]).toMatchObject({ ...calls, parentId: null })
+    expect(restored[1]).toMatchObject({ ...entry('saved', result), parentId: 'calls' })
+    expect(restored[2]).toMatchObject({
+      parentId: 'saved',
+      message: { role: 'toolResult', toolCallId: 'pending', toolName: 'download', isError: true }
+    })
+    expect(restored[3]).toMatchObject({
+      id: 'partial',
+      parentId: restored[2].id,
+      timestamp: interrupted.timestamp,
+      message: {
+        stopReason: 'stop',
+        content: [
+          { type: 'text', text: 'partial answer' },
+          { type: 'text', text: expect.stringContaining('Previous response aborted') }
+        ]
+      }
+    })
+  })
+
   it('a new turn continues from every entry of the selected reply', async () => {
     const thread = threeTurns()
     const run = getAgentChatStore().get(thread.id)?.runs.at(-1)
