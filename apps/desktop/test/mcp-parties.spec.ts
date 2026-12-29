@@ -195,9 +195,9 @@ beforeEach(() => {
 })
 
 describe('Party MCP parity', () => {
-  it('keeps face review and playback desktop-only', () => {
-    // The desktop recognition brief defers agent access to face data and decisions.
-    const desktopOnly = ['Faces', 'FaceMedia', 'TilePicture']
+  it('keeps face review, playback and originals review desktop-only', () => {
+    // Face decisions stay local. Original repairs require confirmation in the previewing window.
+    const desktopOnly = ['Faces', 'FaceMedia', 'TilePicture', 'Originals']
     for (const method of desktopOnly) {
       expect(requests).not.toHaveProperty(method)
     }

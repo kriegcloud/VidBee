@@ -346,6 +346,9 @@ const rememberBrowserPosts = (
     rememberPost(index, entry);
     for (const member of members) {
       add(index.byBrowserMember, `${site}\0${route.profileUrl}\0${member}`, { entry, member });
+      if (route.chatId !== undefined) {
+        add(index.byBrowserMember, `chat\0${route.chatId}\0${member}`, { entry, member });
+      }
     }
   }
 };
@@ -1036,10 +1039,23 @@ const browserMatches = (index: PartySourceIndex, task: Task, post: string | unde
       ? context.success.post
       : undefined;
   const expectedPost = post ?? capturedPost;
-  const matches = A.filter(
+  const direct = A.filter(
     at(index.byBrowserMember, `${route.site}\0${route.profileUrl}\0${member}`) ?? [],
     ({ entry }) => expectedPost === undefined || entry.observation.post === expectedPost
   );
+  // A conversation can list the same attachment in Messages and several gallery tabs.
+  // Require the original route as evidence, then match the creator, message and media kind too.
+  const first = direct[0]?.entry.observation;
+  const matches =
+    route.chatId !== undefined && first !== undefined && direct.length === 1
+      ? A.filter(
+          at(index.byBrowserMember, `chat\0${route.chatId}\0${member}`) ?? [],
+          ({ entry }) =>
+            entry.observation.post === first.post &&
+            entry.observation.media === first.media &&
+            profileKey(entry.observation.profile) === profileKey(first.profile)
+        )
+      : direct;
   const candidates = H.fromIterable(
     A.map(matches, ({ entry }) => postKey(entry.observation.profile.site, entry.observation.post))
   );

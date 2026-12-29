@@ -1206,7 +1206,7 @@ it.live('a second scan of the same maps writes no post, member or account', () =
 
 it.live('a scan looks again only at files whose record differs from what it saw', () =>
   Effect.gen(function* () {
-    const { app, db, files, party, save, scan } = yield* fixture()
+    const { app, db, files, party, save, scan, storage } = yield* fixture()
     const one = x('quartz_demo')
     yield* party('Quartz', one)
     const [kept, marked, away, gone, back] = [
@@ -1232,7 +1232,7 @@ it.live('a scan looks again only at files whose record differs from what it saw'
       })
     const services = makePartyServices({
       db,
-      storage: undefined,
+      storage,
       files: { ...files, probe },
       liveTask: () => false
     })

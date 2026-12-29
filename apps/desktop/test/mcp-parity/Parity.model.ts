@@ -13,6 +13,7 @@ export const WindowReason = LiteralKit([
   'navigation',
   'playback surface',
   'local face review',
+  'local originals review',
   'sign-in or credentials',
   'MCP server control'
 ])

@@ -295,6 +295,21 @@ describe('OnlyFans browser mapping', () => {
     ).toBe(false)
   })
 
+  it.each(['posts', 'media', 'photos', 'videos'] as const)(
+    'opens the creator timeline for posts and keeps the %s route distinct',
+    async (category) => {
+      const { profiles, page } = setup(true, true)
+      const url = 'https://onlyfans.com/example'
+      await profiles.command({ url, action: 'map', category })
+      await vi.waitFor(() => expect(profiles.get(url).state).toBe('complete'))
+      expect(page.goto).toHaveBeenCalledWith(
+        category === 'posts' ? url : `${url}/${category}`,
+        expect.anything()
+      )
+      await profiles.stop()
+    }
+  )
+
   it('saves a purchased photo filter separately from the chat and other purchases', async () => {
     const { profiles, dir, page } = setup(true, true, false, 'messages', true)
     const url = 'https://onlyfans.com/my/collections/user-lists/purchased/posts/7?postType=photos'

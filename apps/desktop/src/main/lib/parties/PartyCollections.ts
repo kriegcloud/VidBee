@@ -313,8 +313,7 @@ export const makeCollections = ({
             taskId: `collection:${job.id}`,
             savedAt: event.savedAt,
           };
-          if ((yield* db.number("SELECT EXISTS(SELECT 1 FROM ignored WHERE sha=?) n", event.sha256)) === 1)
-            return { revision: (yield* db.metadata).revision };
+          if ((yield* evidence.ignored(event.sha256)) === 1) return { revision: (yield* db.metadata).revision };
           yield* evidence.remember({
             profile,
             listing: job.listing,

@@ -42,6 +42,7 @@ import {
   makeFileMover,
   makeMediaDestinations,
   partyDestination,
+  partyPublication,
   profileDestination,
   QueueRollbackFailure
 } from './PartyDestinations.driver'
@@ -208,6 +209,9 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
           if (goneAccountFolder(userData, job.url, general) !== undefined) {
             throw PartyFailure.make({ code: 'folder' })
           }
+          const destination =
+            profileDestination(userData, job.url) ??
+            join(partyDestination(userData, job.url) ?? general, 'VidBeep Parties')
           return {
             program:
               process.env.VIDBEE_COLLECTION_PYTHON?.trim() ||
@@ -217,9 +221,8 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
               'party-collection',
               'collect.py'
             ),
-            destination:
-              profileDestination(userData, job.url) ??
-              join(partyDestination(userData, job.url) ?? general, 'VidBeep Parties'),
+            destination,
+            publication: partyPublication(userData, destination),
             ...(job.listing === 'reels'
               ? { video: ytdlpManager.getPath() }
               : job.listing === 'comments'

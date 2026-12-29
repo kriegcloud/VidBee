@@ -317,6 +317,16 @@ export function PartyDialogContent({
   )
 }
 
+export function partySize(bytes: number, language: string) {
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte']
+  const index = Math.min(4, Math.floor(Math.log10(Math.max(bytes, 1)) / 3))
+  return (bytes / 1000 ** index).toLocaleString(language, {
+    style: 'unit',
+    unit: units[index],
+    maximumFractionDigits: 2
+  })
+}
+
 export function PartyError({
   code,
   message,

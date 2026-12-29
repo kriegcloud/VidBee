@@ -538,7 +538,13 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     );
     if (skip) return;
     if (!(yield* eligible(account, key))) return yield* settleStep(index, account, key, "discarded");
-    const label = { ...accountLabel(account), category: source.category, labelKey: source.labelKey };
+    // A single chat URL can expand to several pages, including the creator timeline.
+    const label = {
+      ...accountLabel(account),
+      account: account.site === null && browserRoute(key) !== null ? key : account.name,
+      category: source.category,
+      labelKey: source.labelKey,
+    };
     // Its download is still the same step when its map had failed before.
     const known = O.flatMap(entryAt(index), (entry) => A.findFirst(retried(entry), (old) => old.key === key));
     const id = O.getOrUndefined(known)?.id;
