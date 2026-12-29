@@ -106,6 +106,21 @@ const initialSettings = () => ({
   launchAtLogin: false
 })
 
+export async function pages(read, tag) {
+  const rows = new Map()
+  let offset = 0
+  while (true) {
+    const { items, nextOffset } = await read(tag, { offset })
+    for (const item of items) {
+      const key = tag === 'entries' ? JSON.stringify([item.subscriptionId, item.id]) : item.id
+      if (!rows.has(key)) rows.set(key, item)
+    }
+    if (nextOffset === null) return [...rows.values()]
+    if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset) throw new Error('Invalid page')
+    offset = nextOffset
+  }
+}
+
 export function createHost(scenario, notify, origin, live) {
   const { history, active, downloads, subscriptions, transcripts } = makeSamples(
     live ? 'empty' : scenario,
@@ -113,35 +128,30 @@ export function createHost(scenario, notify, origin, live) {
   )
   const videos = downloads.filter((file) => file.type === 'video')
   const parties = sampleParties(downloads)
-  let loading
-  const getHistory = () => {
-    if (!live) {
-      return history
+  const cache = new Map()
+  const load = (tag) => {
+    if (!cache.has(tag)) {
+      const pending = pages(live, tag).catch((error) => {
+        if (cache.get(tag) === pending) cache.delete(tag)
+        throw error
+      })
+      cache.set(tag, pending)
     }
-    loading ??= loadHistory()
-    return loading
+    return cache.get(tag)
   }
-  async function loadHistory() {
-    let offset = 0
-    const seen = new Set()
-    do {
-      const page = await live('history', { offset })
-      for (const file of page.items) {
-        if (seen.has(file.id)) {
-          continue
-        }
-        seen.add(file.id)
-        history.push(file)
-        if (file.filePath) {
-          downloads.push(file)
-        }
-        if (file.filePath && /\.(mp4|webm|mov|m4v|mkv)$/i.test(file.filePath)) {
-          videos.push(file)
-        }
-      }
-      offset = page.nextOffset
-    } while (offset !== null)
-    return history
+  const getHistory = () => live ? load('history') : history
+  const getActive = () => live ? load('active') : active
+  async function getSubscriptions() {
+    if (!live) return subscriptions
+    const [feeds, entries] = await Promise.all([load('subscriptions'), load('entries')])
+    const rows = new Map(feeds.map((feed) => [feed.id, { ...feed, items: [] }]))
+    for (const { subscriptionId, ...item } of entries) rows.get(subscriptionId)?.items.push(item)
+    return [...rows.values()]
+  }
+  async function refresh(tags, initial) {
+    const updated = await Promise.all(tags.map((tag) => initial ? load(tag) : pages(live, tag)))
+    for (const [i, tag] of tags.entries()) cache.set(tag, Promise.resolve(updated[i]))
+    return updated[0]
   }
   const previewMedia = (path) =>
     typeof path === 'string' && path.startsWith(`${origin}/__vidbeep_live/`)
@@ -195,6 +205,7 @@ export function createHost(scenario, notify, origin, live) {
       case 'Thumbnail.GetThumbnailPath':
         return live && previewMedia(payload.url) ? payload.url : null
       case 'Thumbnail.GetLocalPoster':
+        if (live && previewMedia(payload.request?.filePath)) return payload.request.filePath + '?poster'
         return (
           downloads.find((file) => file.filePath === payload.request?.filePath)?.thumbnail ?? null
         )
@@ -205,10 +216,10 @@ export function createHost(scenario, notify, origin, live) {
           downloads.some((file) => file.filePath === payload.input.filePath)
           ? { playablePath: payload.input.filePath }
           : { playablePath: '', reason: 'Only sample clips are available in this preview.' }
-      case 'LocalVideos.List':
-        return {
+      case 'LocalVideos.List': {
+        const list = (rows) => ({
           name: 'Downloads',
-          videos: videos.map((file) => ({
+          videos: rows.map((file) => ({
             path: file.filePath,
             name: file.savedFileName,
             folder: directory,
@@ -221,7 +232,11 @@ export function createHost(scenario, notify, origin, live) {
           otherVideos: 0,
           unreadable: 0,
           truncated: false
-        }
+        })
+        return live
+          ? getHistory().then((rows) => list(rows.filter((row) => /\.(mp4|webm|mov|m4v|mkv)$/i.test(row.filePath))))
+          : list(videos)
+      }
       case 'LocalVideos.Probe':
         if (live) {
           return payload.videos.map(({ path }) => ({ _tag: 'Denied', path }))
@@ -239,6 +254,7 @@ export function createHost(scenario, notify, origin, live) {
             audioCodec: 'opus'
           }))
       case 'LocalVideos.Poster':
+        if (live && previewMedia(payload.path)) return payload.path + '?poster'
         return videos.find((file) => file.filePath === payload.path)?.thumbnail ?? null
       case 'Player.SyncIconMenu':
       case 'Player.Detach':
@@ -286,9 +302,9 @@ export function createHost(scenario, notify, origin, live) {
       case 'Downloads.ListMappingJobs':
         return []
       case 'Downloads.GetActiveDownloads':
-        return active
+        return getActive()
       case 'Subscriptions.List':
-        return subscriptions
+        return getSubscriptions()
       default:
         return unsupported(tag)
     }
@@ -319,7 +335,7 @@ export function createHost(scenario, notify, origin, live) {
         case 'history.getHistoryById':
           return byId(arg)
         case 'download.getActiveDownloads':
-          return active
+          return getActive()
         case 'browserCookies.inspectCookieHealth':
           return { status: 'unconfigured', source: 'none', sites: [] }
         case 'fs.openExternal':
@@ -368,6 +384,7 @@ export function createHost(scenario, notify, origin, live) {
     }
   }
   return {
+    ...(live && { refresh }),
     vidbeeRpc,
     electron: { process: { platform: 'linux', versions: {}, env: {} }, ipcRenderer },
     api: { ...ipcRenderer, getPathForFile: () => null }

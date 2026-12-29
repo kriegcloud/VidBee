@@ -10,6 +10,9 @@ import { pipeline } from 'node:stream/promises'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
+const libraryReads = ['history', 'active', 'subscriptions', 'entries', 'changes', 'conversations', 'transcripts']
+const site = (url) => /^https?:/.test(url) && URL.canParse(url) ? new URL(url).origin : ''
+
 const reads = {
   'Parties.Status': 'get_party_status',
   'Parties.Find': 'find_parties',
@@ -107,10 +110,57 @@ export function liveLibrary(origin, call) {
   }
 
   async function read(tag, args) {
-    if (tag === 'history') {
+    if (tag === 'changes') {
+      const { after } = args
+      if (after !== undefined && typeof after !== 'string') throw new Error('Invalid cursor')
+      const { events, next, more, gap } = await call('get_desktop_events', {
+        ...(after === undefined ? {} : { after }),
+        kinds: ['taskChanged', 'taskRemoved', 'subscriptionsChanged', 'agentChanged', 'transcriptChanged'],
+        limit: 200
+      })
+      return { next, more, gap: Boolean(gap), kinds: [...new Set(events.map(({ change }) => change.kind))] }
+    }
+    if (libraryReads.includes(tag)) {
       const offset = args.offset
       if (!Number.isSafeInteger(offset) || offset < 0) {
         throw new Error('Invalid offset')
+      }
+      const page = { offset, limit: 100 }
+      if (tag === 'active') {
+        const { items, nextOffset } = await call('list_active_downloads', page)
+        return {
+          nextOffset,
+          items: items.map(({ id, title, type, status, origin, createdAt, progress }) => ({
+            id, title: title ?? '', type, status, origin, createdAt, url: '',
+            ...(progress && { progress: { percent: progress.percent, indeterminate: progress.indeterminate } })
+          }))
+        }
+      }
+      if (tag === 'subscriptions') {
+        const { subscriptions, nextOffset } = await call('list_subscriptions', { offset })
+        return {
+          nextOffset,
+          items: subscriptions.map(({ id, title, sourceUrl, feedUrl, platform, keywords, tags,
+            onlyDownloadLatest, autoDownload, enabled, status, createdAt, updatedAt, sourceKind,
+            categories, lastCheckedAt, lastSuccessAt, latestVideoTitle, latestVideoPublishedAt }) => ({
+            id, title, sourceUrl: site(sourceUrl), feedUrl: site(feedUrl), platform, keywords, tags,
+            onlyDownloadLatest, autoDownload, enabled, status, createdAt, updatedAt, sourceKind,
+            categories, lastCheckedAt, lastSuccessAt, latestVideoTitle, latestVideoPublishedAt, items: []
+          }))
+        }
+      }
+      if (tag === 'entries') {
+        const { items, nextOffset } = await call('list_subscription_items', page)
+        return {
+          nextOffset,
+          items: items.map(({ subscriptionId, id, title, url, publishedAt, addedToQueue, taskId }) =>
+            ({ subscriptionId, id, title, url: site(url), publishedAt, addedToQueue, taskId }))
+        }
+      }
+      if (tag === 'conversations' || tag === 'transcripts') {
+        const name = tag === 'conversations' ? 'list_agent_threads' : 'list_transcripts'
+        const { items, nextOffset } = await call(name, page)
+        return { nextOffset, items: items.map(({ title, status }) => ({ title, status })) }
       }
       const { items, nextOffset } = await call('list_download_history', { offset, limit: 100 })
       return {
@@ -311,7 +361,7 @@ export function liveMiddleware(origin, call) {
           }
         }
         const { tag, args } = JSON.parse(body)
-        if (tag !== 'history' && !Object.hasOwn(reads, tag)) {
+        if (!libraryReads.includes(tag) && !Object.hasOwn(reads, tag)) {
           return response.writeHead(403).end()
         }
         const result = await read(tag, args)

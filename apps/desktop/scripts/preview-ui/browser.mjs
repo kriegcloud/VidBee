@@ -2,6 +2,7 @@ import { clearVoiceChannel } from '@shared/ClearVoice.model'
 import { isVideoWindowHash, videoWindowHash } from '@shared/VideoWindow.model'
 import { createHost } from './bridge.mjs'
 import { directory, makeSamples, scenarios } from './samples.mjs'
+import { controls } from './updates.mjs'
 import './preview.css'
 
 const requested = new URL(location.href).searchParams.get('scenario')
@@ -38,15 +39,11 @@ if (scenario === 'player' && !isVideoWindowHash(location.hash)) {
 async function readLive(tag, args) {
   const response = await fetch('/__vidbeep_live/read', {
     method: 'POST',
+    signal: AbortSignal.timeout(15000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ tag, args })
   })
   if (!response.ok) {
-    if (response.status === 503 && (tag === 'history' || tag === 'Parties.Status')) {
-      clearTimeout(timer)
-      notice.textContent =
-        'Live library unavailable. Check VidBeep Desktop and its MCP connection, then reload.'
-    }
     throw new Error('Live read unavailable')
   }
   return response.json()
@@ -54,7 +51,8 @@ async function readLive(tag, args) {
 if (live) {
   document.documentElement.dataset.livePreview = 'true'
 }
-Object.assign(window, createHost(scenario, notify, location.origin, live ? readLive : undefined))
+const { refresh, ...host } = createHost(scenario, notify, location.origin, live ? readLive : undefined)
+Object.assign(window, host)
 
 // Clear voice asks with a message, because a port cannot go through the preload. No model runs
 // here: the download is pretended once, and every piece of sound comes back as it is.
@@ -93,7 +91,7 @@ toggle.id = 'preview-samples'
 toggle.type = 'button'
 toggle.textContent = live ? 'Live' : 'Sample'
 toggle.title = live
-  ? 'Live library · Read-only · Reload to refresh'
+  ? 'Live library · Read-only · Connecting…'
   : `Preview with sample data · ${scenarios[scenario]}`
 toggle.setAttribute(
   'aria-label',
@@ -106,9 +104,11 @@ menu.popover = 'auto'
 toggle.popoverTargetElement = menu
 menu.setAttribute('aria-label', 'Preview scenarios')
 menu.innerHTML = live
-  ? '<p><strong>Live · Read-only</strong>Reload to refresh your library. Edits cannot be saved. Annotations may include private media.</p>'
+  ? '<p><strong>Live · Read-only</strong>Updates automatically. Edits cannot be saved. Annotations may include private media.</p>'
   : `<p><strong>Sample data only</strong>
   This preview is separate from your desktop library. Clips are silent. Reload to reset sample changes.</p>`
+
+if (live) controls(menu, toggle, readLive, refresh)
 
 for (const [key, label] of Object.entries(options)) {
   const link = document.createElement('a')

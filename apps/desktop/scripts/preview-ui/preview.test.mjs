@@ -1,3 +1,4 @@
+import { makeSamples } from './samples.mjs'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
@@ -274,4 +275,21 @@ it('loads live history once across both IPC surfaces and keeps mutations out of 
   )
   assert.isTrue(Exit.isFailure(await request('History.RemoveHistoryItem', { id: 'photo' })))
   assert.deepEqual(calls, ['history', 'history'])
+})
+
+it('serves the Live queue and subscriptions through the desktop codecs', async () => {
+  const { active, subscriptions } = makeSamples('downloading')
+  const feeds = subscriptions.map((row) => ({ ...row, items: [] }))
+  const entries = feeds.map(({ id }) => ({
+    subscriptionId: id, id: 'shared', title: 'Episode', url: 'https://example.invalid',
+    publishedAt: 20, addedToQueue: false
+  }))
+  const { read, request } = await connect('live', async (tag) => ({
+    items: { active, subscriptions: feeds, entries }[tag], nextOffset: null
+  }))
+  const items = await read('Downloads.GetActiveDownloads', { token: await request('Downloads.Watch') })
+  assert.equal(items[0].progress.percent, 62)
+  const rows = await read('Subscriptions.List', { token: await request('Subscriptions.Changes') })
+  assert.deepEqual(rows.map((row) => row.items.length), [1, 1])
+  assert.isTrue(Exit.isFailure(await request('History.RemoveHistoryItem', { id: 'shared' })))
 })
