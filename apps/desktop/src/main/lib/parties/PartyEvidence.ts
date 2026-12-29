@@ -1345,35 +1345,60 @@ export const makeEvidence = (db: Store) => {
           row.reference
         );
   });
+  // Whether the last scan of this session read everything, so that only the recorded account gaps are open. The library
+  // keeps one flag for all causes, so a restart forgets this and a partial library stays in doubt until its next scan.
+  let onlyGaps = false;
   /** Saved records that the last complete scan could not read and that name no account. */
   const unattributed = db.number("SELECT unattributed n FROM library WHERE singleton=1");
   // Only a complete scan passes what it found. Without it the earlier gaps and the time of the last scan stay.
   const refresh = (time: number, incomplete: boolean, found?: FoundGaps) =>
-    db.write(
-      Effect.gen(function* () {
-        const old = yield* db.metadata;
-        const recorded = yield* unattributed;
-        const before = yield* changed;
-        if (found !== undefined) yield* settleGaps(found);
-        const moved = (yield* changed) !== before;
-        const nameless = found?.unattributed ?? recorded;
-        const partial =
-          incomplete || nameless > 0 || (yield* db.number("SELECT EXISTS(SELECT 1 FROM account_gap) n")) === 1;
-        yield* db.exec(
-          "UPDATE library SET last_refresh=?,partial=?,unattributed=?",
-          found === undefined ? old.last_refresh : time,
-          partial ? 1 : 0,
-          nameless
-        );
-        if (
-          moved ||
-          old.partial !== (partial ? 1 : 0) ||
-          recorded !== nameless ||
-          (old.last_refresh === null && found !== undefined)
+    db
+      .write(
+        Effect.gen(function* () {
+          const old = yield* db.metadata;
+          const recorded = yield* unattributed;
+          const before = yield* changed;
+          if (found !== undefined) yield* settleGaps(found);
+          const moved = (yield* changed) !== before;
+          const nameless = found?.unattributed ?? recorded;
+          const partial =
+            incomplete || nameless > 0 || (yield* db.number("SELECT EXISTS(SELECT 1 FROM account_gap) n")) === 1;
+          const narrowed = found !== undefined && !incomplete && nameless === 0;
+          const settled = narrowed !== onlyGaps;
+          yield* db.exec(
+            "UPDATE library SET last_refresh=?,partial=?,unattributed=?",
+            found === undefined ? old.last_refresh : time,
+            partial ? 1 : 0,
+            nameless
+          );
+          if (
+            moved ||
+            (partial && settled) ||
+            old.partial !== (partial ? 1 : 0) ||
+            recorded !== nameless ||
+            (old.last_refresh === null && found !== undefined)
+          )
+            yield* db.advance();
+          onlyGaps = narrowed;
+        })
+      )
+      .pipe(
+        Effect.onError(() =>
+          Effect.sync(() => {
+            onlyGaps = false;
+          })
         )
-          yield* db.advance();
-      })
-    );
+      );
+  /**
+   * Where a count of zero can still be wrong: nowhere, on the accounts with a gap, or everywhere. A record without an
+   * account and an interrupted scan can concern any post.
+   */
+  const doubt = Effect.gen(function* () {
+    const { last_refresh, partial } = yield* db.metadata;
+    if (last_refresh === null) return "all" as const;
+    if (partial === 0) return "none" as const;
+    return onlyGaps && (yield* unattributed) === 0 ? ("accounts" as const) : ("all" as const);
+  });
   return {
     ...AccountIdentity.of({ accounts, ensure }),
     known,
@@ -1409,6 +1434,7 @@ export const makeEvidence = (db: Store) => {
     copies,
     accounted,
     unattributed,
+    doubt,
     refresh,
     hasIgnores,
     forgetContent,

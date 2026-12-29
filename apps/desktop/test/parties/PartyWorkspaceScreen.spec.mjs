@@ -3113,7 +3113,7 @@ it.live('plans the download of a post that was never saved', () =>
     await wait(() => expect(button(p.mapped)).toBeTruthy())
     button(p.mapped).click()
     await wait(() => expect(button(p.planDownload)).toBeTruthy())
-    expect(document.querySelectorAll('.party-post button')).toHaveLength(1)
+    expect(document.querySelectorAll('.party-post button:not(.party-post-open)')).toHaveLength(1)
     button(p.planDownload).click()
     await wait(() => expect(find('[data-testid="downloads-preview"]')?.disabled).toBe(false))
     find('[data-testid="downloads-preview"]').click()
@@ -3514,7 +3514,9 @@ it.live('offers for each incomplete post only what can bring its files back', ()
     const posts = [...document.querySelectorAll('.party-post')]
     for (const [index, [id, , repair, offer]] of rows.entries()) {
       const reason = repair === 'copied' || repair === 'unreadable'
-      const buttons = [...posts[index].querySelectorAll('button')].map((node) => node.textContent)
+      const buttons = [...posts[index].querySelectorAll('button:not(.party-post-open)')].map(
+        (node) => node.textContent
+      )
       expect(buttons, id).toEqual(offer && !reason ? [offer] : [])
       if (reason) {
         expect(posts[index].textContent, id).toContain(offer)

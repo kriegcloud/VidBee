@@ -72,6 +72,7 @@ export const partyHandlers = PartyRpcs.toLayer(
     "Parties.Library": (input, { client }) => op.Library(input, client.id),
     "Parties.Appearances": (input, { client }) => op.Appearances(input, client.id),
     "Parties.Mapped": (input, { client }) => op.Mapped(input, client.id),
+    "Parties.Post": (input, { client }) => op.Post(input, client.id),
     "Parties.Sources": (input, { client }) => op.Sources(input, client.id),
     "Parties.Details": (input, { client }) => op.Details(input, client.id),
     "Parties.OpenMedia": (input, { client }) => op.OpenMedia(input, client.id),

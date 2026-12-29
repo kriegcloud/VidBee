@@ -111,6 +111,7 @@ export const partyOperations = {
   Appearances: (input: Request<"Appearances">, client: number) =>
     library((app) => app.library.gallery(client, input, "appearances")),
   Mapped: (input: Request<"Mapped">, client: number) => library((app) => app.library.mapped(client, input)),
+  Post: (input: Request<"Post">, _client: number) => library((app) => app.library.post(input)),
   Sources: (input: Request<"Sources">, client: number) => library((app) => app.library.sources(client, input)),
   Details: (input: Request<"Details">, client: number) => library((app) => app.library.details(client, input)),
   OpenMedia: (input: Request<"OpenMedia">, _client: number) => library((app) => app.media.open(input)),

@@ -860,6 +860,88 @@ export const Post = S.Struct({
  */
 export type Post = typeof Post.Type;
 /**
+ * Filter mapped posts by their save status. A post without found files is `missing` only after a finished check, and
+ * otherwise `unverified`. `uncounted` posts have saved files, but the site did not say how many files there are.
+ *
+ * **Example** (Name the posts that need another check)
+ * ```ts
+ * import { PostStatus } from "./Parties.model.js"
+ * export const needsCheck = (status: PostStatus) => PostStatus.is.unverified(status)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const PostStatus = LiteralKit(["saved", "partial", "missing", "unavailable", "unverified", "uncounted"]).pipe(
+  $I.annoteSchema("PostStatus", {
+    description:
+      "missing: a finished check found no saved file. unverified: no file was found, but the check is not finished. uncounted: files are saved and the total is unknown.",
+  })
+);
+/**
+ * Decoded save status of a mapped post. See {@link PostStatus} for the codec and example.
+ * @category models
+ * @since 0.0.0
+ */
+export type PostStatus = typeof PostStatus.Type;
+/**
+ * A file on record for a mapped post. A `copied` file is gone from its place while the same content exists elsewhere.
+ *
+ * **Example** (Recognize a lost file)
+ * ```ts
+ * import type { PostFile } from "./Parties.model.js"
+ * export const lost = (file: PostFile) => file.state === "missing"
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const PostFile = S.Struct({
+  itemId: Id,
+  name: S.String,
+  kind: kinds,
+  state: LiteralKit(["present", "copied", "missing", "unavailable", "changed"]),
+  // Hidden from this party by a person. The file itself stays.
+  excluded: S.Boolean,
+}).pipe($I.annoteSchema("PostFile", { description: "A file on record for a mapped post and where it stands now." }));
+/**
+ * Decoded file of a mapped post. See {@link PostFile} for the codec and example.
+ * @category models
+ * @since 0.0.0
+ */
+export type PostFile = typeof PostFile.Type;
+/**
+ * Everything on record about one mapped post. Reading it starts no scan and no download.
+ *
+ * **Example** (Say whether a count of zero is certain)
+ * ```ts
+ * import type { PostDetail } from "./Parties.model.js"
+ * export const isCheckedZero = ({ checked, post }: PostDetail) => checked && post.saved === 0
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const PostDetail = S.Struct({
+  revision: Count,
+  post: Post,
+  // Whether everything that could hold a file of this post was read. Without it more files can exist than were found.
+  checked: S.Boolean,
+  // Whether any file was ever matched to this post. Forgotten files leave no record, so false does not mean "never".
+  recorded: S.Boolean,
+  // Files that may belong to this post and wait for an answer about their account.
+  waiting: Count,
+  files: S.Array(PostFile),
+  total: Count,
+  // Known files of the saved download that a repeat would transfer again. Null when that is not known or only one.
+  transfer: S.NullOr(Count),
+  // The one linked account that holds this post, with the sizes of its Library and Posts.
+  account: S.NullOr(S.Struct({ id: Id, files: Count, posts: Count })),
+}).pipe($I.annoteSchema("PostDetail", { description: "The local record of one mapped post, its files and account." }));
+/**
+ * Decoded record of one mapped post. See {@link PostDetail} for the codec and example.
+ * @category models
+ * @since 0.0.0
+ */
+export type PostDetail = typeof PostDetail.Type;
+/**
  * A source observation with its attribution state and version. Use the row version when applying a source correction.
  *
  * **Example** (Select an uncertain observation for review)
@@ -2188,7 +2270,19 @@ export const requests = {
   }),
   RemoveWebsite: S.Struct({ ...party, id: Id }),
   Library: LibraryQuery,
-  Mapped: S.Struct({ ...party, ...paging, accountId: S.optionalKey(Id), missing: S.optionalKey(S.Boolean) }),
+  Mapped: S.Struct({
+    ...party,
+    ...paging,
+    accountId: S.optionalKey(Id),
+    missing: S.optionalKey(S.Boolean),
+    status: S.optionalKey(PostStatus),
+    ids: S.optionalKey(
+      S.Array(Id)
+        .check(S.isMaxLength(1000))
+        .annotate({ description: "Exactly these posts, such as the result of an update. An empty list matches none." })
+    ),
+  }),
+  Post: S.Struct({ ...party, mappedId: Id, accountId: S.optionalKey(Id) }),
   Appearances: LibraryQuery,
   Sources: S.Struct({
     ...party,

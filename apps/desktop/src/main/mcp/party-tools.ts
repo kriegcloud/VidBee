@@ -498,7 +498,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'list_party_mapped_posts',
       'Mapped',
-      `List the posts that maps found on the linked accounts, with their coverage: saved, partial, missing, unknown (the number of files is not known) or unavailable. missing=true hides only the posts that are saved completely, so partial, unknown and unavailable posts stay in the list. id is the mappedId of other tools. Download what is missing with preview_party_downloads. ${paging}`,
+      `List the posts that maps found on the linked accounts, with their coverage: saved, partial, missing, unknown (the number of files is not known) or unavailable. missing=true hides only the posts that are saved completely, so partial, unknown and unavailable posts stay in the list. status keeps the posts of one kind: missing after a finished check, unverified while the check of the account is open. ids keeps exactly these posts. id is the mappedId of other tools. Download what is missing with preview_party_downloads. ${paging}`,
       read
     ),
     ...createMcpPartyHealthTools(),

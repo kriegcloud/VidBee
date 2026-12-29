@@ -423,6 +423,8 @@ it.effect(
       }))
       yield* app.evidence.importInventory([instagram], listings)
       yield* app.evidence.ingest(weak)
+      // Only a finished scan proves that a post has no file.
+      yield* app.evidence.refresh(1000, false, { gaps: [], checked: [], unattributed: 0 })
       const review = (state = 'uncertain') => app.library.sources(1, { partyId: band, state })
       const candidates = yield* review()
       expect(candidates.total).toBe(3)
@@ -1034,6 +1036,8 @@ it.effect(
       yield* verifyGallery(app, band, ids, 'ABC', '', 'ABC')
       const info = yield* app.directory.get(band)
       expect(info).toMatchObject({ accounts: 2, items: 3, mapped: 4 })
+      // Only a finished scan proves that a post has no file.
+      yield* app.evidence.refresh(1000, false, { gaps: [], checked: [], unattributed: 0 })
       const map = yield* app.library.mapped(1, { partyId: band })
       expect(map.total).toBe(4)
       expect(map.rows.reduce((saved, post) => saved + post.saved, 0)).toBe(4)
