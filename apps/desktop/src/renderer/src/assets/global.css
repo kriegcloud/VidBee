@@ -92,8 +92,11 @@
 }
 
 /* Scaleflex uses its light palette for the resting input wrapper, even in dark mode. */
+.FIE_editor-content
+  [class*="-option-wrapper"]
+  .SfxInput-root:not(:focus-within),
 .FIE_resize-tool-options
-:is(.FIE_resize-width-option, .FIE_resize-height-option):not(:focus-within) {
+  :is(.FIE_resize-width-option, .FIE_resize-height-option):not(:focus-within) {
   background-color: var(--background);
   border-color: var(--input);
 }

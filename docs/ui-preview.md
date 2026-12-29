@@ -108,3 +108,12 @@ The command refuses detached HEAD, main itself, local edits, untracked files
 and unmerged commits. It does not reset, stash, rebase or push. Restart the
 preview after a sync to pick up server changes. Run the normal frozen install
 if the dependency lock changed.
+
+### Test the editor themes
+
+Run `bunx --bun vitest run apps/desktop/scripts/preview-ui/theme.test.mjs`
+with Chromium at `/usr/bin/chromium` or Google Chrome installed. The repository
+suite includes the same test. It starts an isolated Sample preview, substitutes
+a local still image and compares rendered pixels against the current theme
+tokens in both color schemes. On failure the matching screenshot goes to
+`.cache/preview-ui/theme-light-failed.png` or `.cache/preview-ui/theme-dark-failed.png`.

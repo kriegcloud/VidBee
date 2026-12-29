@@ -118,6 +118,9 @@ export function ImageDetail() {
   const [natural, setNatural] = useState<ImageSize | null>(null)
   const [zoom, setZoom] = useState<{ scale: number; isFit: boolean }>({ isFit: true, scale: 1 })
   const [editing, setEditing] = useState(false)
+  const handleScaleChange = useCallback((scale: number, isFit: boolean) => {
+    setZoom({ isFit, scale })
+  }, [])
   const closeEditor = useCallback(() => setEditing(false), [])
 
   const record = useMemo(() => {
@@ -506,7 +509,7 @@ export function ImageDetail() {
                 label={t('imageDetail.viewerLabel')}
                 onError={() => setLoadFailed(true)}
                 onLoad={setNatural}
-                onScaleChange={(scale, isFit) => setZoom({ isFit, scale })}
+                onScaleChange={handleScaleChange}
                 placeholderSrc={record?.thumbnail ?? null}
                 ref={viewerRef}
                 src={src}
