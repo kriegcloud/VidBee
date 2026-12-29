@@ -145,8 +145,11 @@ const below = (slots: readonly Slot[], path: string): string | undefined => {
 /** A file that this task made, with its identity from the drive. */
 const Made = S.Struct({ to: S.String, id: S.String })
 type Made = typeof Made.Type
-/** A copy that was begun under its final name. */
-const Claim = S.Struct({ ...Made.fields, from: S.String })
+/**
+ * A final name that a run is about to use for a staged file, noted before it exists. The time of birth tells whether
+ * the file there is the one that the run made. A drive can get another number after a restart, so that is left out.
+ */
+const Claim = S.Struct({ to: S.String, from: S.String, born: S.String })
 type Claim = typeof Claim.Type
 const Bytes = S.Struct({ sha: S.String, size: S.Number })
 /** What the gallery hook notes about a file before it embeds the source. */
@@ -191,17 +194,19 @@ const Journal = S.fromJsonString(
 )
 type Journal = typeof Journal.Type
 const decodeJournal = S.decodeUnknownOption(Journal)
-const saveJournal = async (stage: string, journal: Journal) => {
+/** Replace one file of a stage in a single step. A killed app or a full drive leaves the former one whole. */
+const saveIn = async (stage: string, name: string, content: object) => {
   const temp = join(stage, `journal.${randomUUID()}`)
   const file = await open(temp, 'wx', 0o600)
   try {
-    await file.writeFile(JSON.stringify(journal))
+    await file.writeFile(JSON.stringify(content))
     await file.sync()
   } finally {
     await file.close()
   }
-  await rename(temp, join(stage, 'journal.json'))
+  await rename(temp, join(stage, name))
 }
+const saveJournal = (stage: string, journal: Journal) => saveIn(stage, 'journal.json', journal)
 
 /** Two names of one file that exist at the same time. Later the drive can give the number to another file. */
 const nodeId = ({ dev, ino }: BigIntStats) => `${dev}:${ino}`
@@ -211,6 +216,7 @@ const birthId = (info: BigIntStats) =>
 /** One version of a file. Another link to it changes nothing here. */
 const versionId = (info: BigIntStats) =>
   `${nodeId(info)}:${info.birthtimeNs}:${info.size}:${info.mtimeNs}`
+const bornAt = (info: BigIntStats) => String(info.birthtimeNs)
 const lookAt = (path: string) => lstat(path, { bigint: true }).catch(absent)
 
 /** Hash one regular file or its first bytes. A symbolic link or a file that changes meanwhile has no digest. */
@@ -255,16 +261,49 @@ const digest = async (
   }
 }
 
-/** Whether a file is an interrupted copy of another one: it was made for it and holds only its first bytes. */
-const isUnfinished = async ({ to, from, id }: Claim, stopped: () => void) => {
-  const [part, whole] = [await lookAt(to), await lookAt(from)]
-  return (
-    part?.isFile() === true &&
-    birthId(part) === id &&
-    whole?.isFile() === true &&
-    part.size < whole.size &&
-    (await digest(to, stopped)) === (await digest(from, stopped, part.size))
-  )
+/** Whether two names lead to one file or to two regular files with equal bytes. */
+const sameBytes = async (first: string, second: string, stopped: () => void) => {
+  const [one, other] = [await lookAt(first), await lookAt(second)]
+  if (!(one?.isFile() && other?.isFile() && one.size === other.size)) {
+    return false
+  }
+  if (nodeId(one) === nodeId(other)) {
+    return true
+  }
+  const sha = await digest(first, stopped)
+  return sha !== undefined && sha === (await digest(second, stopped))
+}
+
+/**
+ * Remove the copies that a killed run cut off. Only the staged files prove what they are, so this comes before the
+ * stage is emptied. Otherwise such a part would keep the name of the picture for good. Any other content stays.
+ */
+const dropCutOff = async (
+  stage: string,
+  { slots, claims }: Pick<Journal, 'slots' | 'claims'>
+): Promise<void> => {
+  // A stopped task still finishes this, because it removes its stage next.
+  const stopped = () => undefined
+  for (const { to, from, born } of claims) {
+    if (!(isInside(stage, from) && slots.some((slot) => isInside(slot.to, to)))) {
+      continue
+    }
+    const [part, whole] = [await lookAt(to), await lookAt(from)]
+    if (
+      !(part?.isFile() && whole?.isFile() && part.size < whole.size) ||
+      // An empty file can have been made right before its birth was noted.
+      (part.size > 0n && bornAt(part) !== born)
+    ) {
+      continue
+    }
+    const sha = await digest(to, stopped)
+    const cut = sha !== undefined && sha === (await digest(from, stopped, part.size))
+    // Another file can have taken the name during the comparison.
+    const there = cut ? await lookAt(to) : undefined
+    if (there && versionId(there) === versionId(part)) {
+      await unlink(to)
+    }
+  }
 }
 
 /** The folders from the first one that was made to the last. */
@@ -407,6 +446,8 @@ const Owner = S.fromJsonString(S.Struct({ version: S.Literal(1), task: S.String 
 const isOwner = S.decodeUnknownOption(Owner)
 /** The names that a run gives to the entries of its folder. Anything else there is not ours. */
 const stageEntry = /^(?:\d+|owner\.json|journal\.(?:json|[\da-f-]{36}))$/
+/** What can lie in a folder that was interrupted before it got its mark. */
+const unmarkedEntry = /^(?:owner\.json|journal\.[\da-f-]{36})$/
 
 /** Whether a private folder was made for this task and holds nothing else. */
 const isOwnStage = async (stage: string) => {
@@ -417,12 +458,12 @@ const isOwnStage = async (stage: string) => {
   const saved = await readFile(join(stage, ownerFile), 'utf8').catch(absent)
   const owner = Option.getOrUndefined(isOwner(saved))
   return owner === undefined
-    ? names.every((name) => name === ownerFile)
+    ? names.every((name) => unmarkedEntry.test(name))
     : owner.task === basename(stage)
 }
-const emptyStage = async (stage: string, kept?: string) => {
+const emptyStage = async (stage: string) => {
   for (const name of await readdir(stage)) {
-    if (name !== kept && stageEntry.test(name)) {
+    if (name !== ownerFile && stageEntry.test(name)) {
       await rm(join(stage, name), { recursive: true, force: true })
     }
   }
@@ -438,6 +479,8 @@ const discard = async (
   }
   const removal = Promise.resolve(first?.())
     .then(() => emptyStage(stage))
+    // The mark goes last. Without it a killed app would leave a folder that no later run may use.
+    .then(() => rm(join(stage, ownerFile), { force: true }))
     .then(() => rmdir(stage))
     .catch(() => undefined)
     .then(() => {
@@ -471,6 +514,9 @@ const privateFolder = async (path: string) => {
     throw new StagingFailure('permission-denied', 'party-update:storage: unsafe folder')
   }
 }
+
+/** Versions of files that an update found and uses. The run that made such a file does not take it back any more. */
+const shared = MutableHashSet.empty<string>()
 
 let turn: Promise<unknown> = Promise.resolve()
 /** Two updates that bring the same bytes must not both find that the party lacks them. */
@@ -509,11 +555,15 @@ interface Original {
   readonly sha: string
   readonly size: number
 }
-interface Added {
+/** The final name of a staged file, or the file of the party that takes its place. */
+interface Place {
   readonly file: Staged
+  readonly original: Original | undefined
   readonly to: string
   readonly root: string
   readonly outcome: UpdateRecord['files'][number]['outcome']
+}
+interface Added extends Omit<Place, 'original'> {
   /** The file was there before, so neither it nor the files beside it are ours. */
   readonly reused: boolean
   readonly sha: string
@@ -805,7 +855,7 @@ class StagedRun {
     const { input } = this.#context
     const alone = single(input, plan.wanted)
     for (const request of alone ? [alone, input] : [input]) {
-      await emptyStage(this.#stage, ownerFile)
+      await emptyStage(this.#stage)
       const staged = await redirect(request, this.#stage)
       const { event, offers } = await this.#transfer(staged.input)
       this.#check()
@@ -862,7 +912,7 @@ class StagedRun {
     } catch (error) {
       const code = errno(error)
       if (code === 'EEXIST') {
-        return this.#take(from, to, journal)
+        return this.#take(from, to)
       }
       if (code !== undefined && noLinks.includes(code)) {
         return this.#copy(from, to, journal)
@@ -883,37 +933,57 @@ class StagedRun {
   }
 
   /** The name exists. It counts when this task made it before an interruption, or when it holds the same bytes. */
-  async #take(from: string, to: string, journal: Journal): Promise<PlaceResult> {
-    const [mine, there] = [await lookAt(from), await lookAt(to)]
-    if (!(mine && there?.isFile())) {
+  async #take(from: string, to: string): Promise<PlaceResult> {
+    const there = await lookAt(to)
+    if (!(there && (await sameBytes(from, to, this.#check)))) {
       return 'refused'
     }
-    if (this.#isOurs(there, mine)) {
-      if (
-        nodeId(there) === nodeId(mine) ||
-        (await digest(from, this.#check)) === (await digest(to, this.#check))
-      ) {
-        return this.#own(to, there)
-      }
-      const claim = this.#claims.find((entry) => entry.to === to)
-      if (claim && (await isUnfinished({ ...claim, from }, this.#check))) {
-        await unlink(to)
-        return this.#copy(from, to, journal)
-      }
-      return 'refused'
-    }
-    return (await digest(from, this.#check)) === (await digest(to, this.#check))
-      ? 'held'
-      : 'refused'
+    return (await this.#isOurs(there, await lookAt(from))) ? this.#own(to, there) : 'held'
   }
 
   /** Whether an interrupted run of this task gave a file its name. */
-  #isOurs(there: BigIntStats, staged: BigIntStats | undefined) {
-    const id = birthId(there)
-    return (
-      (staged && nodeId(there) === nodeId(staged)) ||
-      (id !== undefined && this.#claims.some((claim) => claim.id === id))
-    )
+  async #isOurs(there: BigIntStats, staged: BigIntStats | undefined) {
+    if (staged && nodeId(there) === nodeId(staged)) {
+      return true
+    }
+    for (const { to, born } of this.#claims) {
+      if (there.birthtimeNs > 0n && born === bornAt(there)) {
+        const named = await lookAt(to)
+        if (named && nodeId(named) === nodeId(there)) {
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  /** The place that a killed run gave a staged file already, if the file is still there. */
+  async #earlier({ path }: Staged): Promise<string | undefined> {
+    const to = this.#claims.find(({ from }) => from === path)?.to
+    const there = to === undefined ? undefined : await lookAt(to)
+    return to !== undefined &&
+      there &&
+      (await this.#isOurs(there, await lookAt(path))) &&
+      (await sameBytes(path, to, this.#check))
+      ? to
+      : undefined
+  }
+
+  /** Note the free names that the files get, so that a run after a kill can tell its own files and parts of them. */
+  async #claim(places: readonly Place[], journal: Journal) {
+    const fresh: Claim[] = []
+    for (const { file, to } of places) {
+      const staged = await lookAt(file.path)
+      if (staged && !(await lookAt(to))) {
+        // A hard link shares the birth of the staged file. A copy notes its own as soon as it exists.
+        fresh.push({ to, from: file.path, born: bornAt(staged) })
+      }
+    }
+    if (fresh.length) {
+      const names = fresh.map(({ to }) => to)
+      this.#claims = [...this.#claims.filter(({ to }) => !names.includes(to)), ...fresh]
+      await saveJournal(this.#stage, { ...journal, claims: this.#claims })
+    }
   }
 
   async #copy(from: string, to: string, journal: Journal): Promise<PlaceResult> {
@@ -922,7 +992,7 @@ class StagedRun {
       target = await open(to, 'wx')
     } catch (error) {
       if (errno(error) === 'EEXIST') {
-        return this.#take(from, to, journal)
+        return this.#take(from, to)
       }
       throw error
     }
@@ -930,9 +1000,8 @@ class StagedRun {
     let made: BigIntStats | undefined
     try {
       made = await target.stat({ bigint: true })
-      const id = birthId(made)
       const others = this.#claims.filter((claim) => claim.to !== to)
-      this.#claims = id === undefined ? others : [...others, { to, from, id }]
+      this.#claims = [...others, { to, from, born: bornAt(made) }]
       await saveJournal(this.#stage, { ...journal, claims: this.#claims })
       const source = await openPhysicalFile(from)
       try {
@@ -963,11 +1032,11 @@ class StagedRun {
     return this.#own(to, made)
   }
 
-  /** Take back only what this run added. A file that changed or was replaced since stays. */
+  /** Take back only what this run added. A file that changed, was replaced or serves another update since stays. */
   async #rollback() {
     for (const { to, id } of this.#created.splice(0).reverse()) {
       const there = await lookAt(to).catch(() => undefined)
-      if (there && versionId(there) === id) {
+      if (there && versionId(there) === id && !MutableHashSet.has(shared, id)) {
         await unlink(to).catch(() => undefined)
       }
     }
@@ -983,7 +1052,10 @@ class StagedRun {
     }
   }
 
-  /** The place of a lost file, if it can have it again, or else the usual place of the download. */
+  /**
+   * The place of a lost file, if it can have it again, or else the usual place of the download. The file can be on
+   * record at several places. If it came back at one of them meanwhile, it must not get another copy.
+   */
   async #target(
     { path }: Staged,
     decision: Extract<FileDecision, { outcome: unknown }>,
@@ -994,7 +1066,8 @@ class StagedRun {
     if (!(usual && own)) {
       return 'unproven'
     }
-    let former: { readonly to: string; readonly root: string } | undefined
+    let free: { readonly to: string; readonly root: string } | undefined
+    let taken: typeof free
     for (const place of decision.former) {
       const found = await probePhysicalFile(place.path, deviceFromStamp(place.stamp))
       // A drive without this file is another matter than a drive that is not there.
@@ -1002,13 +1075,21 @@ class StagedRun {
         return 'offline'
       }
       const root = slots.find(({ to }) => isInside(to, place.path))
+      const back = found.state === 'present'
       if (root && extname(place.path).toLowerCase() === extname(path).toLowerCase()) {
-        former ??= { to: place.path, root: root.to }
-      } else if (found.state === 'present') {
+        const former = { to: place.path, root: root.to }
+        if (!back) {
+          free ??= former
+        } else if (await sameBytes(path, place.path, this.#check)) {
+          return former
+        } else {
+          taken ??= former
+        }
+      } else if (back) {
         return 'changed'
       }
     }
-    return former ?? { to: usual, root: own.to }
+    return free ?? taken ?? { to: usual, root: own.to }
   }
 
   /** Files that the downloader wrote beside a media file, such as its source note or captions. */
@@ -1168,7 +1249,7 @@ class StagedRun {
         const match = matches[position]
         const there = match && (await lookAt(match.path))
         // An interrupted run of this task can have placed the file itself.
-        if (match && there && !this.#isOurs(there, await lookAt(file.path))) {
+        if (match && there && !(await this.#isOurs(there, await lookAt(file.path)))) {
           found[index] = { path: match.path, sha: match.sha, size: Number(there.size) }
           content[index] = match.sha
         }
@@ -1235,8 +1316,6 @@ class StagedRun {
   async #publish(journal: Journal) {
     const { files, slots } = journal
     this.#claims = [...journal.claims]
-    const answer = await this.#decide(files)
-    const decisions = [...answer.decisions]
     const unresolved: UpdateRecord['unresolved'][number][] = []
     const leave = (reason: UpdateReason, member?: string) => {
       // Files that the party has are the usual companions of a missing one.
@@ -1246,10 +1325,33 @@ class StagedRun {
     }
     let calm: UpdateReason = 'notFound'
     this.#busy()
-    const placed = await inTurn(this.#abort.signal, async () => {
-      const originals = await this.#find(journal, decisions)
-      const added: Added[] = []
+    const { placed, missing } = await inTurn(this.#abort.signal, async () => {
+      // Another update can take long. What the owner hid or deleted in that time must not come back.
+      const answer = await this.#decide(files)
+      const decisions = [...answer.decisions]
       for (const [index, file] of files.entries()) {
+        const decision = decisions[index]
+        if ('reason' in decision && ['present', 'changed'].includes(decision.reason)) {
+          // The library can have seen what a killed run gave back. That is still the result of this task.
+          const path = await this.#earlier(file)
+          if (path) {
+            decisions[index] = { outcome: 'restored', former: [{ path, stamp: '' }] }
+          }
+        }
+      }
+      const originals = await this.#find(journal, decisions)
+      const places: Place[] = []
+      // A lost file has an older right to its name than a new one, wherever the site lists them now.
+      const isLost = (index: number) => {
+        const decision = decisions[index]
+        return 'outcome' in decision && decision.outcome === 'restored'
+      }
+      const entries = [...files.entries()]
+      const order = [
+        ...entries.filter(([index]) => isLost(index)),
+        ...entries.filter(([index]) => !isLost(index))
+      ]
+      for (const [index, file] of order) {
         const decision = decisions[index]
         if ('reason' in decision) {
           calm = decision.reason
@@ -1262,23 +1364,36 @@ class StagedRun {
           leave(target, file.member)
           continue
         }
-        const { root } = target
         const original = originals[index]
         const to = original?.path ?? target.to
-        if (added.some((entry) => entry.to === to)) {
+        const { root } = target
+        const rival = places.find((place) => place.to === to)
+        if (original && rival?.original) {
+          // One file of the party stands for both.
           continue
         }
-        const state = original
-          ? 'held'
-          : this.#originals?.foreign(root, to)
-            ? 'refused'
-            : await this.#place(file.path, to, root, journal)
+        if (rival || (!original && this.#originals?.foreign(root, to))) {
+          leave('conflict', file.member)
+          continue
+        }
+        places.push({ file, original, to, root, outcome: decision.outcome })
+      }
+      await this.#claim(places, journal)
+      const added: Added[] = []
+      for (const { file, original, to, root, outcome } of places) {
+        this.#busy()
+        const state = original ? 'held' : await this.#place(file.path, to, root, journal)
         if (state === 'refused') {
           leave('conflict', file.member)
           continue
         }
         const reused = state === 'held'
-        if (!reused) {
+        if (reused) {
+          const there = await lookAt(to)
+          if (there) {
+            MutableHashSet.add(shared, versionId(there))
+          }
+        } else {
           await this.#companions(file, to, root, journal)
         }
         added.push({
@@ -1286,16 +1401,17 @@ class StagedRun {
           to,
           root,
           reused,
-          outcome: reused && decision.outcome === 'new' ? 'copy' : decision.outcome,
+          outcome: reused && outcome === 'new' ? 'copy' : outcome,
           sha: (original ?? file).sha,
           size: (original ?? file).size,
           ...(file.metadata === undefined ? {} : { metadata: file.metadata })
         })
       }
       this.#check()
-      return this.#settle(added)
+      added.sort((first, second) => files.indexOf(first.file) - files.indexOf(second.file))
+      return { placed: await this.#settle(added), missing: answer.missing }
     })
-    for (const { member } of answer.missing) {
+    for (const { member } of missing) {
       if (!unresolved.some((entry) => entry.member === member)) {
         leave('notFound', member)
       }
@@ -1373,7 +1489,7 @@ class StagedRun {
     ) {
       return
     }
-    // A copy that was cut off keeps its name until the same bytes are here again.
+    await dropCutOff(this.#stage, journal).catch(() => undefined)
     this.#claims = [...journal.claims]
     for (const file of journal.placed?.files ?? journal.files) {
       if (!(await lookAt(file.path)) || (await digest(file.path, this.#check)) !== file.sha) {
@@ -1425,9 +1541,7 @@ class StagedRun {
       if ((await realpath(stage)) !== stage || !(await isOwnStage(stage))) {
         throw new StagingFailure('permission-denied', 'party-update:storage: unsafe folder')
       }
-      const owner = join(stage, ownerFile)
-      await rm(owner, { force: true })
-      await writeFile(owner, JSON.stringify({ version: 1, task: basename(stage) }), { flag: 'wx' })
+      await saveIn(stage, ownerFile, { version: 1, task: basename(stage) })
     } catch (error) {
       MutableHashMap.remove(active, stage)
       throw error
@@ -1462,11 +1576,8 @@ class StagedRun {
       await discard(stage, sweeper, async () => {
         const text = await readFile(join(stage, 'journal.json'), 'utf8').catch(absent)
         const journal = Option.getOrUndefined(decodeJournal(text))
-        for (const claim of journal?.claims ?? []) {
-          const inside = journal?.slots.some(({ to }) => isInside(to, claim.to))
-          if (inside && isInside(stage, claim.from) && (await isUnfinished(claim, this.#check))) {
-            await unlink(claim.to)
-          }
+        if (journal) {
+          await dropCutOff(stage, journal)
         }
       })
     }
