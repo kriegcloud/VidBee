@@ -182,3 +182,25 @@ it('tells which collection is shown and keeps a title in its own direction', asy
     dialog.close()
   }
 })
+
+it('offers subscriptions for Reddit submissions but not manual views', async () => {
+  const onSubscribe = vi.fn()
+  const dialog = mount({
+    url: 'https://www.reddit.com/user/example/saved',
+    getProfile: async () => ({ owner: 'user/example', categories: {} }),
+    onSubscribe
+  })
+  try {
+    const subscribe = () => button(en.subscriptions.profile.subscribe)
+    await until(() => expect(button('Saved')?.getAttribute('aria-pressed')).toBe('true'))
+    expect(subscribe()).toBeUndefined()
+    button('Submitted posts').click()
+    await until(() => expect(subscribe()).toBeDefined())
+    subscribe().click()
+    expect(onSubscribe).toHaveBeenCalledWith('https://www.reddit.com/user/example', 'submitted')
+    button('Top · Week').click()
+    await until(() => expect(subscribe()).toBeUndefined())
+  } finally {
+    dialog.close()
+  }
+})

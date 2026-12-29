@@ -103,6 +103,7 @@ export function SocialProfileDialog({
       source?.categories[0]?.key ??
       'posts'
   )
+  const manualView = source?.views?.some((view) => view.key === category)
   const [selected, setSelected] = useState(new Set<string>())
   const [editedDirectory, setDirectory] = useState<string>()
   const directory = editedDirectory ?? destination ?? ''
@@ -281,7 +282,7 @@ export function SocialProfileDialog({
               {t(mapping ? 'instagramResume.stop' : 'instagramResume.map')}
             </Button>
           )}
-          {onSubscribe && source && isProfilePlatform(source.platform) && (
+          {onSubscribe && source && !manualView && isProfilePlatform(source.platform) && (
             <Button
               disabled={subscribed || (signIn !== undefined && busy)}
               onClick={() => onSubscribe(source.profileUrl, category)}
