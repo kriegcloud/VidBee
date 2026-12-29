@@ -63,3 +63,4 @@ window, and a gallery of pictures.
 - 2026-12-28 — Benjamin settled what comes next and confirmed the shared understanding.
 - 2026-12-28 — Repeat, quitting, continuing and the sound of the main window were merged as [#118](https://github.com/kriegcloud/VidBee/pull/118) and installed on the workstation.
 - 2026-12-28 — Benjamin saw the design review and approved all ten changes.
+- 2026-12-28 — The new look, with its behaviour in narrow windows, was proposed as [#120](https://github.com/kriegcloud/VidBee/pull/120).
