@@ -799,13 +799,15 @@ export function PartyViewer({
                   {t(`parties.saved_${displayVerdict}`, { name: target.name })}
                 </p>
               )}
-              {displayVerdict === 'appears' && !showOwner && !answer.loading && (
+              {/* A refresh can run while the training dialog saves a choice. Keep it mounted. */}
+              {displayVerdict === 'appears' && !showOwner && (
                 <div className="party-row party-next-steps">
-                  <Button onClick={onConfirmed} size="sm" variant="ghost">
+                  <Button disabled={answer.loading} onClick={onConfirmed} size="sm" variant="ghost">
                     {t('partyPeople.showConfirmed')}
                   </Button>
                   {party.kind === 'person' && item.kind === 'image' && (
                     <PartyTraining
+                      disabled={answer.loading}
                       itemId={itemId}
                       name={party.name}
                       partyId={partyId}

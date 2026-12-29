@@ -99,10 +99,12 @@ function Choice({
   busy,
   data,
   onSave,
+  reload,
   row
 }: {
   busy: boolean
   data: Dashboard
+  reload: () => void
   onSave: (row: Row, decision: 'train' | 'review', digest: string) => void
   row: Row
 }) {
@@ -115,7 +117,11 @@ function Choice({
       <div className="party-review-image">
         {preview.data && <img alt={nameOf(row)} src={preview.data.image} />}
         {preview.loading && <span role="status">{t('parties.loading')}</span>}
-        <CurationError code={preview.error} retry={preview.retry} />
+        {/* The same preview of a changed library is refused each time. Load the current photos. */}
+        <CurationError
+          code={preview.error}
+          retry={preview.error === 'staleCursor' ? reload : preview.retry}
+        />
       </div>
       <strong className="party-break">
         <bdi>{nameOf(row)}</bdi>
@@ -137,23 +143,33 @@ function Choice({
   )
 }
 
-function TrainingPanel({ itemId, name, partyId, revision }: TrainingProps) {
+function TrainingPanel({
+  busy,
+  itemId,
+  name,
+  partyId,
+  revision,
+  setBusy
+}: TrainingProps & { busy: boolean; setBusy: (busy: boolean) => void }) {
   const { t } = useTranslation()
   const read = usePartyQuery(partyId, revision, () => resume(partyId))
   const [saved, setSaved] = useState<Dashboard>()
   const [current, setCurrent] = useState(itemId)
-  const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<FailureCode>()
   const [notice, setNotice] = useState<'selected' | 'unselected'>()
   const heading = useRef<HTMLHeadingElement>(null)
   const data = saved && read.data ? newer(saved, read.data) : (saved ?? read.data)
+  // Reading the draft compares library versions only, never the bytes of a file.
+  const problem = (
+    <CurationError
+      code={read.error === 'changed' ? 'staleCursor' : read.error}
+      retry={read.retry}
+    />
+  )
   if (!data) {
     return (
       <>
-        <CurationError
-          code={read.error === 'changed' ? 'staleCursor' : read.error}
-          retry={read.retry}
-        />
+        {problem}
         {read.loading && <p role="status">{t('parties.loading')}</p>}
       </>
     )
@@ -162,6 +178,10 @@ function TrainingPanel({ itemId, name, partyId, revision }: TrainingProps) {
   const others = data.rows.filter((row) => !chosen.includes(row))
   const row = data.rows.find(({ source }) => source.itemId === current)
   const open = (id: string) => {
+    // The outcome of a running save belongs to the photo that is shown.
+    if (busy) {
+      return
+    }
     setCurrent(id)
     setFailure(undefined)
     setNotice(undefined)
@@ -198,7 +218,7 @@ function TrainingPanel({ itemId, name, partyId, revision }: TrainingProps) {
   }
   return (
     <>
-      <CurationError code={read.error} retry={read.retry} />
+      {problem}
       <h3 ref={heading} tabIndex={-1}>
         {t('partyPeople.savedCount', { count: chosen.length })}
       </h3>
@@ -222,6 +242,7 @@ function TrainingPanel({ itemId, name, partyId, revision }: TrainingProps) {
           data={data}
           key={row.source.itemId}
           onSave={(picked, decision, digest) => void save(picked, decision, digest)}
+          reload={read.retry}
           row={row}
         />
       )}
@@ -254,6 +275,7 @@ function TrainingPanel({ itemId, name, partyId, revision }: TrainingProps) {
 }
 
 interface TrainingProps {
+  disabled?: boolean
   partyId: string
   name: string
   revision: number
@@ -264,10 +286,20 @@ interface TrainingProps {
 /** Choose confirmed photos for the saved training draft. The full review keeps crops, captions and exports. */
 export function PartyTraining(props: TrainingProps) {
   const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
   return (
-    <Dialog>
+    <Dialog
+      onOpenChange={(value) => {
+        // Closing during a save would hide that it failed.
+        if (!busy) {
+          setOpen(value)
+        }
+      }}
+      open={open}
+    >
       <DialogTrigger asChild>
-        <Button data-testid="training-open" size="sm" variant="outline">
+        <Button data-testid="training-open" disabled={props.disabled} size="sm" variant="outline">
           <ImagePlus aria-hidden="true" />
           {t('partyPeople.training')}
         </Button>
@@ -281,7 +313,7 @@ export function PartyTraining(props: TrainingProps) {
             {t('partyPeople.trainingHelp', { tool: t('curation.title') })}
           </DialogDescription>
         </DialogHeader>
-        <TrainingPanel {...props} />
+        <TrainingPanel {...props} busy={busy} setBusy={setBusy} />
       </PartyDialogContent>
     </Dialog>
   )

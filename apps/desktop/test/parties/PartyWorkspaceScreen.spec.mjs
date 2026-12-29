@@ -4671,8 +4671,10 @@ it.live(
         image: 'data:image/png;base64,AA==',
         rendered
       })
+      const saving = Promise.withResolvers()
       client['Parties.Curate'] = vi.fn(async (request) => {
         if (request.action === 'save') {
+          await saving.promise
           draft = {
             ...draft,
             draftVersion: 2,
@@ -4721,7 +4723,20 @@ it.live(
       await wait(() => expect(open()).toBeTruthy())
       open().click()
       await wait(() => expect(button(people.select)?.disabled).toBe(false))
+      const dialog = find('.party-training')
       button(people.select).click()
+      // An unrelated change reloads the viewer verdict while this selection is being saved.
+      const reads = client['Parties.Library'].mock.calls.length
+      revision += 1
+      try {
+        await vi.waitFor(
+          () => expect(client['Parties.Library'].mock.calls.length).toBeGreaterThan(reads),
+          { timeout: 2500, interval: 10 }
+        )
+        expect(dialog.isConnected).toBe(true)
+      } finally {
+        saving.resolve()
+      }
       await wait(() =>
         expect(find('.party-training').textContent).toContain('Saved training images: 1')
       )
