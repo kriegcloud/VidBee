@@ -6,7 +6,7 @@ export const SubscriptionDownloadType = LiteralKit(["video", "audio", "subtitles
 export const FeedPlatform = LiteralKit(["youtube", "bilibili", "custom"]);
 export type FeedPlatform = typeof FeedPlatform.Type;
 
-export const ProfilePlatform = LiteralKit(["instagram", "threads", "x", "tiktok", "snapchat"]);
+export const ProfilePlatform = LiteralKit(["instagram", "threads", "x", "tiktok", "snapchat", "reddit", "pimpbunny"]);
 export type ProfilePlatform = typeof ProfilePlatform.Type;
 
 export const SubscriptionPlatform = LiteralKit([...FeedPlatform.literals, ...ProfilePlatform.literals]);

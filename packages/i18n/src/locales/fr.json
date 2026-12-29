@@ -1840,7 +1840,9 @@
         "tagged": "Publications identifiées",
         "media": "Médias",
         "posts-with-media": "Publications avec médias",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "Publications envoyées",
+        "videos": "Vidéos"
       }
     }
   },
@@ -2682,6 +2684,14 @@
       "retry": "TikTok a demandé une connexion lors du dernier recensement. Vérifiez la source choisie et réessayez. Les éléments enregistrés ont été conservés."
     },
     "counts": "Publications : {{posts}} · Images : {{images}} · Vidéos : {{videos}} · Enregistrés : {{saved}} · Existants : {{existing}} · Échecs : {{failed}}",
+    "originalAuthor": "Original de {{author}}",
+    "coverage": "{{scanned}} examinés · {{unavailable}} indisponibles",
+    "coverageEnd": {
+      "exhausted": "Fin de la liste",
+      "site-limit": "Limite du site atteinte",
+      "incremental": "Publications connues atteintes",
+      "interrupted": "Interrompu"
+    },
     "categories": {
       "tweets": "Publications",
       "posts": "Publications",
@@ -2691,6 +2701,13 @@
       "likes": "Mentions J’aime",
       "following": "Abonnements",
       "followers": "Abonnés",
+      "hot": "Populaires",
+      "top-hour": "Meilleurs · Heure",
+      "top-day": "Meilleurs · Jour",
+      "top-week": "Meilleurs · Semaine",
+      "top-month": "Meilleurs · Mois",
+      "top-year": "Meilleurs · Année",
+      "top-all": "Meilleurs · Depuis toujours",
       "submitted": "Publications envoyées",
       "comments": "Commentaires",
       "saved": "Enregistrés",

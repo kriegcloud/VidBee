@@ -67,7 +67,7 @@ export const classifyPastedLink = (value: string): PastedLink => {
   return { kind: collection ? 'collection' : 'media', url }
 }
 
-/** The library knows no Reddit posts, but the downloader does: a shared address of one carries tracking keys. */
+/** Shared social links can carry tracking keys. */
 const mediaAddress = (value: string): string => {
   const url = singleMediaUrl(value)
   return resolveSocialSource(url)?.url ?? url

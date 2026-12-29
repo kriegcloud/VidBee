@@ -1795,7 +1795,9 @@
         "tagged": "タグ付けされた投稿",
         "media": "メディア",
         "posts-with-media": "メディア付きの投稿",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "送信した投稿",
+        "videos": "動画"
       }
     }
   },
@@ -2629,6 +2631,14 @@
       "retry": "前回の一覧取得時に TikTok へのログインが必要でした。選択した取得元を確認して再試行してください。保存済みの項目は保持されています。"
     },
     "counts": "投稿 {{posts}} 件 · 画像 {{images}} 枚 · 動画 {{videos}} 本 · 保存 {{saved}} 件 · 既存 {{existing}} 件 · 失敗 {{failed}} 件",
+    "originalAuthor": "元の投稿者 {{author}}",
+    "coverage": "{{scanned}}件を確認 · {{unavailable}}件は利用不可",
+    "coverageEnd": {
+      "exhausted": "一覧の末尾",
+      "site-limit": "サイトの上限に到達",
+      "incremental": "既知の投稿に到達",
+      "interrupted": "中断"
+    },
     "categories": {
       "tweets": "投稿",
       "posts": "投稿",
@@ -2638,6 +2648,13 @@
       "likes": "いいね",
       "following": "フォロー中",
       "followers": "フォロワー",
+      "hot": "話題",
+      "top-hour": "上位 · 1時間",
+      "top-day": "上位 · 1日",
+      "top-week": "上位 · 1週間",
+      "top-month": "上位 · 1か月",
+      "top-year": "上位 · 1年",
+      "top-all": "上位 · 全期間",
       "submitted": "送信した投稿",
       "comments": "コメント",
       "saved": "保存済み",

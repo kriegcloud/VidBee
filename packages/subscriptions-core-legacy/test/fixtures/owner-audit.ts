@@ -39,7 +39,7 @@ const countUnknown = (path: string, value: string | null, known: readonly string
   if (value !== null && !known.includes(value)) unknownEnums[path] = (unknownEnums[path] ?? 0) + 1
 }
 for (const row of rules) {
-  countUnknown('subscriptions.platform', row.platform, ['youtube','bilibili','custom','instagram','threads','x','tiktok','snapchat'])
+  countUnknown('subscriptions.platform', row.platform, ['youtube','bilibili','custom','instagram','threads','x','tiktok','snapchat','reddit','pimpbunny'])
   countUnknown('subscriptions.status', row.status, ['idle','checking','up-to-date','failed','rate-limited','auth-required'])
   countUnknown('subscriptions.sourceKind', row.sourceKind, ['feed','profile'])
   countUnknown('subscriptions.downloadType', row.downloadType, ['video','audio','subtitles'])

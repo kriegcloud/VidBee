@@ -176,3 +176,70 @@ it.effect("jobs of several profiles from the same millisecond are listed in the 
     yield* Scope.close(h.scope, Exit.void);
   })
 );
+
+const community = "https://www.reddit.com/r/fixture";
+const submission = (id: string, extra: Partial<SocialMappedItem> = {}): SocialMappedItem => ({
+  id,
+  url: `https://www.reddit.com/comments/${id}`,
+  author: "fixture",
+  images: 1,
+  videos: 0,
+  ...extra,
+});
+/** Each run hands over its posts and ends as told. */
+const redditMaps = Effect.fn("fixture.redditMaps")(function* (
+  runs: ReadonlyArray<{ readonly items: ReadonlyArray<SocialMappedItem>; readonly complete: boolean }>
+) {
+  let index = 0;
+  const h = yield* start((onItem) => {
+    const run = runs[index++] ?? { items: [], complete: true };
+    return Effect.forEach(run.items, onItem, { concurrency: 1, discard: true }).pipe(
+      Effect.as({ complete: run.complete })
+    );
+  });
+  const results: SocialMappedItem[][] = [];
+  for (const _ of runs) results.push((yield* h.manager.mapAndWait(community, "posts")).categories.posts?.items ?? []);
+  return results;
+});
+
+it.effect("Reddit media that is posted again stays one item across refreshes", () =>
+  Effect.gen(function* () {
+    const clip = "https://www.redgifs.com/watch/clip";
+    const original = submission("orig");
+    const [first, second] = yield* redditMaps([
+      { items: [original, original, submission("link1", { externalUrl: clip })], complete: true },
+      {
+        items: [
+          submission("link2", { externalUrl: clip }),
+          submission("cross", { externalUrl: original.url }),
+          submission("new", { title: "New" }),
+          original,
+          original,
+        ],
+        complete: true,
+      },
+    ]);
+    expect(A.map(first ?? [], (item) => [item.id, item.images])).toEqual([
+      ["orig", 2],
+      ["link1", 1],
+    ]);
+    expect(A.map(second ?? [], (item) => [item.id, item.images])).toEqual([
+      ["orig", 2],
+      ["link1", 1],
+      ["new", 1],
+    ]);
+  })
+);
+
+it.effect("a map that breaks off inside a gallery keeps the saved counts of that gallery", () =>
+  Effect.gen(function* () {
+    const [, broken, repaired] = yield* redditMaps([
+      { items: [submission("g"), submission("g"), submission("g")], complete: true },
+      { items: [submission("g")], complete: false },
+      { items: [submission("g"), submission("g")], complete: true },
+    ]);
+    expect(broken?.[0]?.images).toBe(3);
+    // A finished map has counted the whole gallery, so a removed picture shows.
+    expect(repaired?.[0]?.images).toBe(2);
+  })
+);

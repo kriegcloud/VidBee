@@ -12,6 +12,7 @@ import {
   interpretThumbnail,
   readRawFeedField,
 } from "./feed-items.js";
+import { profileHandle } from "./profile-source.js";
 import { SubscriptionDates } from "./SubscriptionDates.service.js";
 import { SubscriptionPolicy, SubscriptionPolicyHistory } from "./SubscriptionPolicy.service.js";
 import { SubscriptionQueue } from "./SubscriptionQueue.service.js";
@@ -131,7 +132,7 @@ export const layer = Layer.effect(
                 (item) => {
                   const id = profileItemId(item.category, item.id);
                   if (Boolean(item.versioned)) MutableHashSet.add(versioned, id);
-                  const fallback = `@${subscription.profileOwner ?? subscription.title} · ${item.category} · ${item.id}`;
+                  const fallback = `${profileHandle(subscription.profileOwner ?? subscription.title)} · ${item.category} · ${item.id}`;
                   const title = item.title === undefined || item.title === null ? undefined : Str.trim(item.title);
                   const entry: NormalizedFeedItem = {
                     id,

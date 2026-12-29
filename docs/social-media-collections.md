@@ -5,6 +5,49 @@ same collection dialog and schema. Choose images, videos, or both; the default
 has no post limit. Profiles offer explicit categories. Single-post video format
 options remain available through the existing yt-dlp flow.
 
+## Saved desktop maps
+
+In **Add URL**, paste a single community such as `https://www.reddit.com/r/example/`
+to map its newest posts. A Reddit user page and its `/submitted/` tab open the
+same **Submitted posts** map. The mapper keeps community and user inventories
+separate even when the names match. Each row links to the submission and counts
+its images and videos, with a title, preview image and video length when Reddit
+states them. Upvoted posts, searches and other sorts remain in the collection dialog.
+
+Newest posts are the default. These listings are mapped only on request, so work
+that covers a whole profile does not include them. `resolveMappedProfileSource`
+lists them as `views`; an address of one, such as `/r/example/top?t=week`, also
+adds it to `categories`.
+
+| Page | Listing keys |
+| --- | --- |
+| Community | `posts` (default), `hot`, `top-hour`, `top-day`, `top-week`, `top-month`, `top-year`, `top-all` |
+| User | `submitted` (default), `submitted-hot`, `submitted-top-<window>`, `comments`, `saved` (own account, signed in) |
+
+A crosspost, its original and a repeated link to the same Redgifs or Imgur media
+are one row; the first one found stays. `originalAuthor` and `externalUrl` name
+the source. A comment with media keeps its own row and page,
+`/comments/<post>/comment/<comment>`.
+
+Each finished category has a `coverage` record: posts read (`scanned`), media that
+is gone (`unavailable`) and how the traversal ended. `site-limit` means that Reddit
+offers no older posts, because it ends every listing near 1000. This is inferred
+from 900 or more posts read. An incremental refresh stops at saved posts only
+in newest-first listings. An empty listing is reported as incomplete, except for a
+top listing of a limited period.
+
+For PimpBunny, paste `https://pimpbunny.com/onlyfans-creators/example/` to open
+**Videos**. The mapper uses its own Chrome or Chromium profile. Use **Open browser** to
+complete any verification, then close that window before mapping. A video card
+must link back to the chosen creator. The mapper reads titles, durations, dates
+and artwork, follows numbered pages and checks for dynamically loaded cards.
+It keeps partial results and resumes interrupted numbered listings.
+On download, the browser checks the video against the published duration and
+the site's own MP4 response. The map stores the post permalink. The player
+address is resolved again for each download attempt.
+
+## Collection sources
+
 | Platform | Supported collection surfaces |
 | --- | --- |
 | X / Twitter | Individual posts and conversations; profiles, tweets, timeline, media, replies, highlights, likes, following/followers; home feeds, notifications, search/hashtags, bookmarks/history, lists/list members, communities, and events |

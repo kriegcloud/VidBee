@@ -229,6 +229,15 @@ const resolveReddit = (url: URL, parts: string[]): SocialSource => {
   if ((first === "r" || first === "user" || first === "u") && third === "s" && parts.length === 4) {
     return { ...source, kind: "post", category: "share", owner: name, supportsThread: true };
   }
+  if (first === "comments" && third === "comment" && parts.length === 4 && POST_ID.test(name) && POST_ID.test(id)) {
+    return {
+      ...source,
+      url: `https://www.reddit.com/comments/${name}/comment/${id}`,
+      kind: "post",
+      category: "comment",
+      owner: "posts",
+    };
+  }
   const postId = first === "comments" || first === "gallery" ? name : third === "comments" ? id : "";
   if (POST_ID.test(postId)) {
     return {
@@ -453,7 +462,7 @@ const MANIFEST_CATEGORY: Record<string, string> = {
 };
 
 const X_STATUS_ID = /\/status\/(\d+)/;
-const REDDIT_POST_ID = /\/comments\/([a-z0-9]+)/i;
+const REDDIT_POST_ID = /\/comments\/(?:[a-z0-9]+\/comment\/)?([a-z0-9]+)/i;
 const TIKTOK_POST_ID = /\/(?:video|photo)\/(\d+)/;
 
 /**

@@ -201,7 +201,11 @@ async function inventory(root: string, family: string): Promise<Index> {
                     post: item.id
                   }
                   const batch = { batchId: id, batchTitle: `@${map.owner}`, batchOrder: 0 }
-                  if (map.platform === 'x' || map.platform === 'tiktok') {
+                  if (
+                    map.platform === 'reddit' ||
+                    map.platform === 'x' ||
+                    map.platform === 'tiktok'
+                  ) {
                     return {
                       groupKey: `social:${map.platform}`,
                       input: {

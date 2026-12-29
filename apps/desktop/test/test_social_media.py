@@ -15,7 +15,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from gallery_dl import config, extractor, job
+from gallery_dl import config, exception, extractor, job
 from gallery_dl.extractor.common import Extractor, Message
 from gallery_dl.extractor import instagram, reddit, tiktok
 
@@ -122,6 +122,7 @@ class SocialMediaTest(unittest.TestCase):
             download.run()
         events = [json.loads(line[len(social.PREFIX):]) for line in output.getvalue().splitlines() if line.startswith(social.PREFIX)]
         self.assertTrue(events, output.getvalue())
+        self.events = events
         return download.status, events[-1]['summary']
 
     def test_generic_gallery_file_hook_reuses_bytes_before_finalization(self):
@@ -479,6 +480,227 @@ class SocialMediaTest(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(result['downloaded'], 1)
         self.assertEqual(len(list((Path(self.temp.name) / 'Reddit/fixture/reply').glob('*.png'))), 1)
+
+    def test_reddit_mapping_emits_a_canonical_post_without_downloading(self):
+        config.set(('extractor', 'vidbee-social'), 'inspect', True)
+        config.set(('extractor', 'vidbee-social'), 'map-items', True)
+        config.set(('extractor', 'vidbee-social'), 'source',
+                   {'platform': 'reddit', 'kind': 'feed', 'owner': 'fixture'})
+        post = {'id': '1abc', 'author': 'fixture', 'created_utc': 1789516800,
+                'url': 'https://www.reddit.com/gallery/1abc', 'is_video': False,
+                'is_self': False, 'selftext_html': '', 'subreddit': 'fixture',
+                'title': 'gallery', 'gallery_data': {'items': [{'media_id': 'asset'}]},
+                'media_metadata': {'asset': {'status': 'valid',
+                    's': {'u': Fixture.asset_url + '/original.png', 'x': 2000, 'y': 1000}}}}
+        with patch.object(reddit.RedditSubredditExtractor, 'submissions', return_value=iter([(post, [])])):
+            status, _ = self.run_download(url='https://www.reddit.com/r/fixture/new', linkedMedia=False)
+        self.assertEqual(status, 0)
+        items = [event['item'] for event in self.events if event['type'] == 'item']
+        self.assertEqual([item['url'] for item in items], ['https://www.reddit.com/comments/1abc'])
+        self.assertEqual(Handler.requests, 0)
+
+    def test_reddit_linked_video_belongs_to_its_submission(self):
+        config.set(('extractor', 'vidbee-social'), 'inspect', True)
+        config.set(('extractor', 'vidbee-social'), 'map-items', True)
+        class Linked(Fixture):
+            category = 'redgifs'
+            subcategory = 'image'
+            def items(self):
+                yield Message.Url, Fixture.asset_url + '/video.mp4', {'id': 'other', 'extension': 'mp4'}
+        def feed(child):
+            yield Message.Queue, 'https://www.redgifs.com/watch/demo', {'id': '1abc', 'author': 'demo'}
+        upstream = extractor.find
+        def find(url, *args, **kwargs):
+            if 'redgifs.com' in url:
+                return Linked.from_url('https://x.com/fixture/status/1')
+            return upstream(url, *args, **kwargs)
+        with patch.object(extractor, 'find', find), patch.object(reddit.RedditUserExtractor, 'items', feed):
+            status, _ = self.run_download(url='https://www.reddit.com/user/demo/submitted', linkedMedia=False)
+        self.assertEqual(status, 0)
+        items = [event['item'] for event in self.events if event['type'] == 'item']
+        self.assertEqual(items, [{'id': '1abc', 'author': 'demo', 'kind': 'video',
+                                  'externalUrl': 'https://x.com/fixture/status/1',
+                                  'url': 'https://www.reddit.com/comments/1abc'}])
+        self.assertEqual(Handler.requests, 0)
+
+    def reddit_post(self, post_id, images=0, **extra):
+        post = {'id': post_id, 'author': 'demo', 'author_fullname': 't2_demo', 'created_utc': 1789516800,
+                'num_comments': 3, 'url': '', 'is_video': False, 'is_self': True, 'selftext_html': '',
+                'subreddit': 'fixture', 'title': f'Post {post_id}', 'permalink': f'/r/fixture/comments/{post_id}/t/'}
+        if images:
+            names = [f'{post_id}n{index}' for index in range(images)]
+            post.update(is_self=False, url=f'https://www.reddit.com/gallery/{post_id}',
+                        gallery_data={'items': [{'media_id': name} for name in names]},
+                        media_metadata={name: {'status': 'valid', 's': {'u': f'https://preview.redd.it/{name}.jpg?s=1', 'x': 900, 'y': 900},
+                                               'p': [{'u': f'https://preview.redd.it/{name}.jpg?width={width}&amp;s=2', 'x': width} for width in (108, 640)]}
+                                        for name in names})
+        return {'kind': 't3', 'data': {**post, **extra}}
+
+    def reddit_comment(self, comment_id, post_id, **extra):
+        return {'kind': 't1', 'data': {'id': comment_id, 'link_id': 't3_' + post_id, 'author': 'demo', 'author_fullname': 't2_demo',
+                                       'created_utc': 1789516800, 'subreddit': 'fixture', 'body_html': '', 'replies': '',
+                                       'permalink': f'/r/fixture/comments/{post_id}/t/{comment_id}/', **extra}}
+
+    def map_reddit(self, path, children, category='new', known=(), user=None, owner='fixture'):
+        """Run the pinned Reddit extractor; only its HTTP call is replaced."""
+        for key, value in {'inspect': True, 'map-items': True,
+                           'source': {'platform': 'reddit', 'kind': 'feed', 'owner': owner, 'category': category}}.items():
+            config.set(('extractor', 'vidbee-social'), key, value)
+        if known:
+            file = Path(self.temp.name) / 'known.json'
+            file.write_text(json.dumps(list(known)))
+            config.set(('extractor', 'vidbee-social'), 'known-items-file', str(file))
+        self.calls = []
+        def call(api, endpoint, params):
+            self.calls.append((endpoint, dict(params)))
+            if endpoint.endswith('/about.json'):
+                return {'data': user or {'name': owner, 'id': 'demo'}}
+            return {'data': {'children': children, 'after': None}}
+        with patch.object(reddit.RedditAPI, '_call', call):
+            status, _ = self.run_download(url='https://www.reddit.com' + path, linkedMedia=False)
+        coverage = [event['coverage'] for event in self.events if event['type'] == 'coverage']
+        self.assertEqual(len(coverage), 1)
+        return status, [event['item'] for event in self.events if event['type'] == 'item'], coverage[0]
+
+    def linked_hosts(self, fail=None):
+        """Route redgifs links to a fixture that answers with one video or raises `fail`."""
+        visits = []
+        class Linked(Fixture):
+            category = 'redgifs'
+            subcategory = 'image'
+            def items(self):
+                visits.append(self.key)
+                if fail:
+                    raise fail
+                yield Message.Directory, '', {'id': self.key}
+                yield Message.Url, Fixture.asset_url + '/video.mp4', {'id': self.key, 'userName': 'maker', 'duration': 12.5, 'extension': 'mp4'}
+        upstream = extractor.find
+        def find(url, *args, **kwargs):
+            if 'redgifs.com' not in url:
+                return upstream(url, *args, **kwargs)
+            child = Linked.from_url('https://x.com/fixture/status/1')
+            child.key = url.rpartition('/')[2]
+            return child
+        patcher = patch.object(extractor, 'find', find)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return visits
+
+    def test_reddit_map_describes_posts_and_reads_full_pages(self):
+        video = {'reddit_video': {'dash_url': 'https://v.redd.it/x/DASH.mpd', 'duration': 31}}
+        detail = {'display_name': 'fixture', 'community_icon': 'https://styles.redditmedia.com/icon.png?width=256&amp;s=1'}
+        status, items, coverage = self.map_reddit('/r/fixture/top?t=week', [
+            self.reddit_post('aa1', images=2, title='A &amp; B', sr_detail=detail),
+            self.reddit_post('aa2', is_self=False, is_video=True, url='https://v.redd.it/x', secure_media=video, thumbnail='nsfw'),
+            self.reddit_post('aa3')], category='top')
+        self.assertEqual(status, 0)
+        self.assertEqual([(item['id'], item['kind']) for item in items], [('aa1', 'image'), ('aa1', 'image'), ('aa2', 'video')])
+        self.assertEqual(items[0]['title'], 'A & B')
+        self.assertEqual(items[0]['thumbnail'], 'https://preview.redd.it/aa1n0.jpg?width=640&s=2')
+        self.assertEqual(items[2]['duration'], 31)
+        self.assertNotIn('thumbnail', items[2])
+        self.assertNotIn('externalUrl', items[2])
+        self.assertEqual(coverage, {'scanned': 3, 'unavailable': 0, 'end': 'exhausted'})
+        self.assertEqual([event['picture'] for event in self.events if event['type'] == 'profile'],
+                         ['https://styles.redditmedia.com/icon.png?width=256&s=1'])
+        # Threads stay closed: one listing request with the requested window.
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual({key: self.calls[0][1][key] for key in ('t', 'limit')}, {'t': 'week', 'limit': '100'})
+
+    def test_reddit_crosspost_names_its_original_and_is_listed_once(self):
+        original = self.reddit_post('orig1', images=2, author='creator')['data']
+        crosspost = self.reddit_post('cross1', is_self=False, url='https://www.reddit.com/gallery/orig1',
+                                     crosspost_parent_list=[original])
+        status, items, _ = self.map_reddit('/r/fixture/new', [crosspost, {'kind': 't3', 'data': original}])
+        self.assertEqual(status, 0)
+        self.assertEqual([item['id'] for item in items], ['cross1', 'cross1'])
+        self.assertEqual(items[0]['author'], 'demo')
+        self.assertEqual(items[0]['originalAuthor'], 'creator')
+        self.assertEqual(items[0]['externalUrl'], 'https://www.reddit.com/comments/orig1')
+        self.assertEqual(items[0]['url'], 'https://www.reddit.com/comments/cross1')
+
+    def test_reddit_linked_media_is_credited_and_listed_once(self):
+        self.linked_hosts()
+        link = lambda post_id, url: self.reddit_post(post_id, is_self=False, url=url)
+        status, items, _ = self.map_reddit('/r/fixture/new', [
+            link('ln1', 'https://www.redgifs.com/watch/SomeClip'), link('ln2', 'https://www.redgifs.com/ifr/someclip')])
+        self.assertEqual(status, 0)
+        self.assertEqual([item['id'] for item in items], ['ln1'])
+        self.assertEqual({key: items[0][key] for key in ('originalAuthor', 'externalUrl', 'duration')},
+                         {'originalAuthor': 'maker', 'externalUrl': 'https://www.redgifs.com/watch/someclip', 'duration': 12.5})
+
+    def test_removed_reddit_media_does_not_end_the_map(self):
+        visits = self.linked_hosts(exception.NotFoundError('gif'))
+        status, items, coverage = self.map_reddit('/r/fixture/new', [
+            self.reddit_post('gone1', is_self=False, url='https://www.redgifs.com/watch/gone'),
+            self.reddit_post('gone2', images=1, media_metadata=None),
+            self.reddit_post('kept', images=1)])
+        self.assertEqual((status, visits, [item['id'] for item in items]), (0, ['gone'], ['kept']))
+        self.assertEqual(coverage, {'scanned': 3, 'unavailable': 2, 'end': 'exhausted'})
+
+    def test_unreadable_linked_host_leaves_the_map_incomplete_and_is_not_asked_again(self):
+        response = type('Response', (), {'status_code': 429, 'reason': 'Too Many Requests', 'url': 'https://api.redgifs.com'})()
+        visits = self.linked_hosts(exception.HttpError('', response))
+        with self.assertLogs('vidbee-social', 'WARNING') as logs:
+            status, items, coverage = self.map_reddit('/r/fixture/new', [
+                self.reddit_post('one', is_self=False, url='https://www.redgifs.com/watch/one'),
+                self.reddit_post('two', is_self=False, url='https://www.redgifs.com/watch/two'),
+                self.reddit_post('kept', images=1)])
+        self.assertNotEqual(status, 0)
+        self.assertEqual((visits, [item['id'] for item in items], coverage['end']), (['one'], ['kept'], 'interrupted'))
+        self.assertIn('Linked redgifs media could not be read (HTTP 429)', logs.output[0])
+
+    def test_incremental_refresh_keeps_the_last_known_gallery_whole(self):
+        posts = [self.reddit_post(f'g{index}', images=3) for index in range(20)]
+        status, items, coverage = self.map_reddit('/r/fixture/new', posts, known=[f'g{index}' for index in range(1, 20)])
+        self.assertEqual(status, 0)
+        self.assertEqual(coverage['end'], 'incremental')
+        counts = {}
+        for item in items:
+            counts[item['id']] = counts.get(item['id'], 0) + 1
+        self.assertEqual(counts, {f'g{index}': 3 for index in range(13)})
+
+    def test_reddit_reports_the_end_of_a_capped_listing(self):
+        with patch.object(social, 'REDDIT_LISTING_END', 2):
+            _, _, coverage = self.map_reddit('/r/fixture/new', [self.reddit_post('t1'), self.reddit_post('t2')])
+        self.assertEqual(coverage, {'scanned': 2, 'unavailable': 0, 'end': 'site-limit'})
+
+    def test_reddit_user_comments_keep_their_own_page(self):
+        media = {'asset': {'status': 'valid', 's': {'u': 'https://preview.redd.it/reply.png?s=1', 'x': 1, 'y': 1}}}
+        status, items, coverage = self.map_reddit('/user/demo/comments', [
+            self.reddit_comment('c1', 'p1', link_title='Thread', media_metadata=media), self.reddit_comment('c2', 'p1')],
+            category='comments', owner='demo',
+            user={'name': 'demo', 'id': 'demo', 'icon_img': 'https://styles.redditmedia.com/user.png'})
+        self.assertEqual((status, coverage['scanned']), (0, 2))
+        self.assertEqual(items, [{'id': 'c1', 'kind': 'image', 'author': 'demo', 'title': 'Thread', 'date': 1789516800000,
+                                  'thumbnail': 'https://preview.redd.it/reply.png?s=1',
+                                  'url': 'https://www.reddit.com/comments/p1/comment/c1'}])
+        self.assertIn({'type': 'profile', 'picture': 'https://styles.redditmedia.com/user.png'}, self.events)
+
+    def test_reddit_saved_map_keeps_other_authors_and_opens_no_thread(self):
+        media = {'asset': {'status': 'valid', 's': {'u': 'https://preview.redd.it/reply.png', 'x': 1, 'y': 1}}}
+        status, items, _ = self.map_reddit('/user/demo/saved', [
+            self.reddit_post('s1', images=1, author='someone', author_fullname='t2_other'),
+            self.reddit_comment('c9', 'p9', author='another', author_fullname='t2_more', media_metadata=media)],
+            category='saved', owner='demo')
+        self.assertEqual(status, 0)
+        self.assertEqual([(item['id'], item['author']) for item in items], [('s1', 'someone'), ('c9', 'another')])
+        self.assertFalse([endpoint for endpoint, _ in self.calls if 'comments' in endpoint])
+
+    def test_reddit_comment_page_downloads_only_that_comment(self):
+        config.set(('extractor', 'vidbee-social'), 'source',
+                   {'platform': 'reddit', 'kind': 'post', 'owner': 'posts', 'category': 'comment'})
+        media = lambda name: {name: {'status': 'valid', 's': {'u': Fixture.asset_url + f'/{name}.png', 'x': 1, 'y': 1}}}
+        reply = self.reddit_comment('other', 'p1', media_metadata=media('other'))
+        comment = self.reddit_comment('c1', 'p1', media_metadata=media('mine'),
+                                      replies={'data': {'children': [reply]}})
+        def call(api, endpoint, params):
+            self.assertEqual((endpoint, params['comment']), ('/comments/p1/.json', 'c1'))
+            return ({'data': {'children': [self.reddit_post('p1', images=1)]}}, {'data': {'children': [comment]}})
+        with patch.object(reddit.RedditAPI, '_call', call):
+            status, result = self.run_download(url='https://www.reddit.com/comments/p1/comment/c1')
+        self.assertEqual((status, result['downloaded']), (0, 1))
+        self.assertEqual(len(list((Path(self.temp.name) / 'Reddit/fixture/c1').glob('*.png'))), 1)
 
     def test_pinned_reddit_gallery_quality_metadata_is_enforced(self):
         post = {'id': 'abc123', 'author': 'fixture', 'created_utc': 1789516800,

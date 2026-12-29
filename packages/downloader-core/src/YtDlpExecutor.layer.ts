@@ -9,6 +9,7 @@ import * as Result from "effect/Result";
 import * as Str from "effect/String";
 import { DownloadFiles } from "./DownloadFiles.service.js";
 import { DownloadTiming } from "./DownloadTiming.service.js";
+import { isMappedProfilePostUrl } from "./mapped-profile-source.js";
 import * as Helpers from "./YtDlpExecutor.helpers.js";
 import { YtDlpExecutorHost } from "./YtDlpExecutorHost.service.js";
 import {
@@ -67,12 +68,15 @@ export const layer = Layer.effect(
         let progressAggregator = new DownloadProgressAggregator();
         let subtitleFallbackAttempted = false;
         const identity = { taskId: ctx.taskId, attemptId: ctx.attemptId };
+        let infoDirectory: string | undefined;
+        let abortInfo: Effect.Effect<void> | undefined;
         const finishOnce = Effect.fn("YtDlpExecutor.finishOnce")(function* (
           event: ExecutorFinishEvent,
           member?: GalleryMemberMetadata
         ) {
           if (settled) return;
           settled = true;
+          if (infoDirectory !== undefined) yield* files.remove(infoDirectory, true).pipe(Effect.ignore);
           if (killTimer !== undefined) {
             yield* Fiber.interrupt(killTimer);
             killTimer = undefined;
@@ -150,6 +154,7 @@ export const layer = Layer.effect(
         const pendingCancel = Effect.fn("YtDlpExecutor.pendingCancel")(function* (timeout?: number) {
           if (settled) return;
           cancelRequested = true;
+          if (abortInfo !== undefined) yield* abortInfo;
           if (launched !== undefined) return yield* launched.cancel(timeout);
           yield* finishOnce({
             ...identity,
@@ -199,6 +204,28 @@ export const layer = Layer.effect(
           const publicError = (message: string) =>
             publication === undefined ? message : sanitizePublicationError(message);
           const controller = yield* host.cancellation;
+          if (
+            host.prepareVideoInfo !== undefined &&
+            sourceUrl === ctx.input.url &&
+            (ctx.input.rawArgs?.length ?? 0) === 0 &&
+            isMappedProfilePostUrl("pimpbunny", sourceUrl)
+          ) {
+            abortInfo = controller.abort;
+            const info = yield* Effect.result(host.prepareVideoInfo(sourceUrl, controller.signal));
+            abortInfo = undefined;
+            if (Result.isFailure(info)) {
+              yield* preflightFailure(info.failure.legacyMessage, "unknown", true);
+              return noop;
+            }
+            infoDirectory = info.success.directory;
+            if (settled || cancelRequested) {
+              yield* files.remove(infoDirectory, true).pipe(Effect.ignore);
+              return noop;
+            }
+            args.pop();
+            if (args.at(-1) === "--") args.pop();
+            args.push("--load-info-json", info.success.path);
+          }
           const binary = yield* Effect.result(host.binary);
           if (Result.isFailure(binary)) {
             yield* preflightFailure(binary.failure.legacyMessage, "binary-missing", true);
@@ -522,13 +549,17 @@ export const layer = Layer.effect(
           yield* spawn(args, true);
           return { cancel, pause: cancel(host.killGraceMs) };
         });
-        if (host.prepareSettings === undefined) {
+        const needsPlayer =
+          host.prepareVideoInfo !== undefined &&
+          (ctx.input.rawArgs?.length ?? 0) === 0 &&
+          isMappedProfilePostUrl("pimpbunny", ctx.input.url);
+        if (host.prepareSettings === undefined && !needsPlayer) {
           const result = yield* Effect.result(launch());
           if (Result.isSuccess(result)) return result.success;
           yield* finishError(result.failure.legacyMessage, false);
           return noop;
         }
-        const prepared = host.prepareSettings(ctx.input).pipe(
+        const prepared = (host.prepareSettings?.(ctx.input) ?? Effect.undefined).pipe(
           Effect.matchEffect({
             onFailure: (error) => preflightFailure(error.legacyMessage, "unknown", true),
             onSuccess: Effect.fn("YtDlpExecutor.prepared")(function* (settings) {

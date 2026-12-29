@@ -1,3 +1,5 @@
+import { resolveMappedProfileSource, isMappedProfilePostUrl } from '../src/mapped-profile-source'
+import { walkCreator } from '../src/pimpbunny.driver'
 import { describe, expect, it } from 'vitest'
 import { resolveDownloadTaskKind, shouldUseGalleryDl } from '../src/gallery-dl-executor'
 import {
@@ -162,5 +164,114 @@ describe('social post media', () => {
     ['https://www.youtube.com/watch?v=x', null]
   ])('derives the manifest post key for %s', (url, expected) => {
     expect(socialManifestPostKeyPrefix(url)).toBe(expected)
+  })
+})
+
+describe('Reddit and PimpBunny maps', () => {
+  it('shares the user submission map and keeps subreddit identities distinct', () => {
+    const user = resolveMappedProfileSource('https://www.reddit.com/user/SecretKumchie/')
+    expect(user).toEqual(resolveMappedProfileSource('https://www.reddit.com/user/SecretKumchie/submitted/'))
+    expect(user?.categories[0]?.url).toBe('https://www.reddit.com/user/SecretKumchie/submitted')
+    expect(resolveMappedProfileSource('https://www.reddit.com/r/kimchiee/')?.categories[0]?.url)
+      .toBe('https://www.reddit.com/r/kimchiee/new')
+    expect(resolveMappedProfileSource('https://reddit.com/r/SecretKumchie')?.owner).not.toBe(user?.owner)
+    for (const path of ['user/test/upvoted', 'r/test/rising', 'r/test/search', 'r/a+b', 'r/test/comments/abc123/title', '']) {
+      expect(resolveMappedProfileSource('https://reddit.com/' + path)).toBeNull()
+    }
+    expect(isMappedProfilePostUrl('reddit', 'https://www.reddit.com/comments/1abc')).toBe(true)
+  })
+
+  it.each([
+    ['r/test', 'posts', 'r/test/new'],
+    ['r/test/new', 'posts', 'r/test/new'],
+    ['r/test/hot', 'hot', 'r/test/hot'],
+    ['r/test/top', 'top-day', 'r/test/top?t=day'],
+    ['r/test/top/?t=year&utm_source=share', 'top-year', 'r/test/top?t=year'],
+    ['r/test/top?t=decade', 'top-day', 'r/test/top?t=day'],
+    ['u/test', 'submitted', 'user/test/submitted'],
+    ['user/test/submitted?sort=new', 'submitted', 'user/test/submitted'],
+    ['user/test/submitted?sort=hot', 'submitted-hot', 'user/test/submitted?sort=hot'],
+    ['user/test/submitted/?sort=top&t=month', 'submitted-top-month', 'user/test/submitted?sort=top&t=month'],
+    ['user/test/submitted?sort=top', 'submitted-top-all', 'user/test/submitted?sort=top&t=all'],
+    ['user/test/comments', 'comments', 'user/test/comments'],
+    ['user/test/saved', 'saved', 'user/test/saved']
+  ])('opens the Reddit listing of %s', (path, category, listing) => {
+    const source = resolveMappedProfileSource(`https://old.reddit.com/${path}`)
+    const url = `https://www.reddit.com/${listing}`
+    expect(source?.category).toBe(category)
+    expect(source?.categories.find((entry) => entry.key === category)?.url).toBe(url)
+    // Work that covers a whole profile sees only the default and what the address asked for.
+    const main = path.startsWith('r/') ? 'posts' : 'submitted'
+    expect(source?.categories.map((entry) => entry.key)).toEqual([...new Set([main, category])])
+    // The listing address leads back to the same listing.
+    expect(resolveMappedProfileSource(url)?.category).toBe(category)
+  })
+
+  it('offers sorts, comments and saved posts as listings on request', () => {
+    const windows = ['hour', 'day', 'week', 'month', 'year', 'all']
+    const views = (url: string) => resolveMappedProfileSource(url)?.views ?? []
+    expect(views('https://reddit.com/r/test').map((view) => view.key)).toEqual(['hot', ...windows.map((window) => `top-${window}`)])
+    const user = views('https://reddit.com/user/test')
+    expect(user.map((view) => view.key)).toEqual([
+      'submitted-hot', ...windows.map((window) => `submitted-top-${window}`), 'comments', 'saved'
+    ])
+    expect(user.filter((view) => view.requiresAuth).map((view) => view.key)).toEqual(['saved'])
+    expect(user.filter((view) => view.newestFirst).map((view) => view.key)).toEqual(['comments', 'saved'])
+  })
+
+  it('keeps a mapped comment apart from its submission', () => {
+    const url = 'https://www.reddit.com/comments/1abc/comment/9xyz'
+    expect(resolveSocialSource(url)).toMatchObject({ url, kind: 'post', category: 'comment' })
+    expect(isMappedProfilePostUrl('reddit', url)).toBe(true)
+    expect(socialManifestPostKeyPrefix(url)).toBe('reddit:9xyz:')
+    expect(resolveSocialSource('https://www.reddit.com/r/test/comments/1abc/title/9xyz')?.url)
+      .toBe('https://www.reddit.com/comments/1abc')
+  })
+
+  it('walks only creator pages, deduplicates posts and preserves partial results on verification', async () => {
+    const root = 'https://pimpbunny.com/onlyfans-creators/kimchie/'
+    expect(resolveMappedProfileSource(root)).toMatchObject({ platform: 'pimpbunny', owner: 'kimchie', category: 'videos' })
+    expect(resolveMappedProfileSource(root.replace('.com', '.com.example'))).toBeNull()
+    const ids: string[] = []
+    const result = await walkCreator(root, 'kimchie', new AbortController().signal,
+      async url => url === root
+        ? { links: ['/videos/a/', '/videos/a/?ref=test', 'https://example.org/videos/b/'], next: '?page=2' }
+        : { links: [], blocked: true }, item => ids.push(item.id))
+    expect(ids).toEqual(['a'])
+    expect(result.complete).toBe(false)
+    expect(result.error).toMatch(/verification/)
+  })
+})
+
+describe('creator map recovery', () => {
+  const url = 'https://pimpbunny.com/onlyfans-creators/demo/'
+  it('resumes a checked page after interruption and rejects a foreign resume address', async () => {
+    const visited: string[] = []
+    let checkpoint = ''
+    const read = async (address: string) => {
+      visited.push(address)
+      return address === url ? { links: ['/videos/one/'], next: 'page/2/' } : { links: [], blocked: true }
+    }
+    const signal = new AbortController().signal
+    await walkCreator(url, 'demo', signal, read, () => {}, [], {
+      resumeUrl: 'https://example.org/page/2/',
+      checkpoint: address => { checkpoint = address }
+    })
+    expect(visited).toEqual([url, url + 'page/2/'])
+    expect(checkpoint).toBe(url + 'page/2/')
+    const result = await walkCreator(url, 'demo', signal, async address => {
+      expect(address).toBe(checkpoint)
+      return { links: ['/videos/two/'] }
+    }, () => {}, [], { resumeUrl: checkpoint })
+    expect(result.complete).toBe(true)
+  })
+  it('halts incremental refresh after twelve distinct known videos without replacing their metadata', async () => {
+    const known = Array.from({length: 12}, (_, index) => String(index))
+    const added: string[] = []
+    const result = await walkCreator(url, 'demo', new AbortController().signal,
+      async () => ({links: ['new', ...known].map(id => '/videos/' + id + '/'), next: '?page=2'}),
+      item => added.push(item.id), known)
+    expect(added).toEqual(['new'])
+    expect(result.complete).toBe(true)
   })
 })

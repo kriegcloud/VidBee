@@ -1975,7 +1975,9 @@
         "tagged": "المنشورات المُشار إليها",
         "media": "الوسائط",
         "posts-with-media": "منشورات تحتوي على وسائط",
-        "spotlight": "Spotlight"
+        "spotlight": "Spotlight",
+        "submitted": "المنشورات المرسلة",
+        "videos": "الفيديوهات"
       }
     }
   },
@@ -2841,6 +2843,14 @@
       "retry": "تطلّب آخر حصر لعناصر TikTok تسجيل الدخول. تحقّق من المصدر المختار وأعد المحاولة. بقيت العناصر المحفوظة متاحة."
     },
     "counts": "المنشورات: {{posts}} · الصور: {{images}} · الفيديوهات: {{videos}} · المحفوظة: {{saved}} · الموجودة: {{existing}} · الفاشلة: {{failed}}",
+    "originalAuthor": "الكاتب الأصلي {{author}}",
+    "coverage": "تم فحص {{scanned}} · غير متاح {{unavailable}}",
+    "coverageEnd": {
+      "exhausted": "نهاية القائمة",
+      "site-limit": "تم بلوغ حد الموقع",
+      "incremental": "تم الوصول إلى منشورات معروفة",
+      "interrupted": "انقطع الفحص"
+    },
     "categories": {
       "tweets": "المنشورات",
       "posts": "المنشورات",
@@ -2850,6 +2860,13 @@
       "likes": "الإعجابات",
       "following": "المتابَعون",
       "followers": "المتابِعون",
+      "hot": "رائج",
+      "top-hour": "الأفضل · ساعة",
+      "top-day": "الأفضل · يوم",
+      "top-week": "الأفضل · أسبوع",
+      "top-month": "الأفضل · شهر",
+      "top-year": "الأفضل · سنة",
+      "top-all": "الأفضل · كل الوقت",
       "submitted": "المنشورات المرسلة",
       "comments": "التعليقات",
       "saved": "المحفوظات",

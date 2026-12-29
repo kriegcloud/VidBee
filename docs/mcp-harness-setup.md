@@ -89,7 +89,9 @@ python scripts/test-setup-vidbee-mcp.py
 
 The Desktop MCP server exposes the same profile managers and authenticated
 sessions as the application. `get_social_profile` returns categories and counts
-for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest and Snapchat. Start a
+for Facebook, X, TikTok, Reddit, PimpBunny, RedGIFs, VSCO, Threads, Pinterest,
+Snapchat, LinkedIn, YouTube and VK. Reddit communities use `posts`, Reddit users
+use `submitted`, and PimpBunny creators use `videos`. Start a
 category with `map_social_profile`, poll `get_social_profile`, and follow
 `nextOffset` on category item pages before claiming the complete map was read.
 `stop_social_profile` retains collected items. Download up to 100 mapped IDs per

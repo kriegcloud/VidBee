@@ -1064,7 +1064,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "3a2e41f911daf679eda2ef58a0d1584120e1f7a9c8e5625bb0df00f1c18f39ad"
+      "digest": "ff4e627779d04fa640e5b0f806bbd1777c64871f99904cafa199e784c96bcfbd"
     },
     {
       "file": "apps/desktop/src/shared/PartyConnections.model.ts",

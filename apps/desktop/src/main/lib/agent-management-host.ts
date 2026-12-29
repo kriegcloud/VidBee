@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { linkSync, lstatSync, unlinkSync } from 'node:fs'
 import path from 'node:path'
 import type { SubscriptionUpdateInput } from '@vidbee/subscriptions-core'
+import { profileHandle } from '@vidbee/subscriptions-core/profile-source'
 import { normalizeFeedItems, RssParserFeedFetcher } from '@vidbee/subscriptions-core-legacy'
 import {
   isLibraryTaskKind,
@@ -360,7 +361,7 @@ async function probeSubscription(url: string, signal?: AbortSignal) {
       resolved,
       discovered: false,
       corrected: false,
-      title: `@${resolved.profileOwner ?? ''}`,
+      title: profileHandle(resolved.profileOwner ?? ''),
       parsedItems: 0,
       usableItems: 0,
       samples: []
@@ -412,7 +413,8 @@ export async function testAgentSubscription(
 /**
  * Match the followed parts of a profile with the source they are for. The store keeps the known
  * names of a list and drops the others without a word, so a wrong name has to fail here. A
- * subscription that moves to another site follows every part of it unless the caller chose some.
+ * subscription that moves to a source without its saved parts follows every part of it unless the
+ * caller chose some.
  */
 async function followedCategories(
   categories: SubscriptionUpdateInput['categories'],
@@ -426,7 +428,10 @@ async function followedCategories(
   const saved = id ? await api.get({ id }) : undefined
   const source = probed ?? api.resolve({ rawUrl: saved?.sourceUrl ?? '' })
   if (!categories) {
-    const moved = saved?.platform !== source.platform
+    // A Reddit community and a Reddit user share a site but offer different parts.
+    const moved =
+      saved?.platform !== source.platform ||
+      saved.categories?.some((entry) => !source.availableCategories.includes(entry))
     return moved && (saved?.categories?.length || source.availableCategories.length)
       ? source.availableCategories
       : undefined
