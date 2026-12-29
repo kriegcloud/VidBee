@@ -421,13 +421,13 @@ it.live('loads file evidence only on demand and keeps the party on each page', (
 })
 
 it.live(
-  'updates open file details after the disconnected drive returns',
+  'keeps the current file page and keyboard focus when the drive returns',
   () => {
     const offline = { ...verified, files: { unavailable: 1, expected: null, waiting: 0 } }
     return scenario({}, async () => {
       await vi.waitFor(() => expect(get('file-details')).toBeTruthy())
       let connected = false
-      calls.list.mockImplementation(async ({ itemState }) => {
+      calls.list.mockImplementation(async ({ itemState, itemsOffset }) => {
         const batch = connected ? verified : offline
         const files = connected
           ? { state: 'incomplete', present: 2, expected: 3 }
@@ -436,7 +436,16 @@ it.live(
           ? [
               {
                 ...batch,
-                items: [{ taskId: 't', site: 'x', post: 'Lake', state: 'completed', files }]
+                nextItemsOffset: itemsOffset === 0 ? 1 : null,
+                items: [
+                  {
+                    taskId: 't',
+                    site: 'x',
+                    post: itemsOffset ? 'Lake' : 'Hill',
+                    state: 'completed',
+                    files
+                  }
+                ]
               }
             ]
           : [batch]
@@ -445,11 +454,16 @@ it.live(
       details.open = true
       details.dispatchEvent(new Event('toggle'))
       await vi.waitFor(() => expect(details.textContent).toContain('partyDownloads.drive'))
+      details.querySelector('button:last-child').click()
+      await vi.waitFor(() => expect(details.textContent).toContain('Lake — partyDownloads.drive'))
+      const previous = details.querySelector('button')
+      previous.focus()
       connected = true
       await vi.waitFor(() => expect(details.textContent).toContain('Lake — 2 of 3 files present'), {
         timeout: 8500
       })
       expect(details.open).toBe(true)
+      expect(document.activeElement).toBe(previous)
       expect(calls.start).not.toHaveBeenCalled()
     }, [offline])
   },

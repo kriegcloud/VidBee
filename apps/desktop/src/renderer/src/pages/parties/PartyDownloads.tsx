@@ -912,7 +912,7 @@ function BatchItems({
   readonly id: string
   readonly partyId?: string
   readonly itemState: 'completed' | 'review'
-  readonly revision: number
+  readonly revision: number | string
 }) {
   const { t } = useTranslation()
   const [pages, setPages] = useState([0])
@@ -1116,9 +1116,8 @@ function Batch({
               <BatchItems
                 id={id}
                 itemState="completed"
-                key={JSON.stringify(batch.files)}
                 partyId={partyId}
-                revision={batch.completed - (batch.files.waiting ?? 0)}
+                revision={JSON.stringify([batch.completed, batch.files])}
               />
             )}
           </details>
