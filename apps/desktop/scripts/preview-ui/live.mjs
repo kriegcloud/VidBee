@@ -14,6 +14,7 @@ const reads = {
   'Parties.Status': 'get_party_status',
   'Parties.Find': 'find_parties',
   'Parties.Get': 'get_party',
+  'Parties.Folders': 'get_party_folders',
   'Parties.Profiles': 'list_party_profiles',
   'Parties.Library': 'list_party_library',
   'Parties.Appearances': 'list_party_appearances',

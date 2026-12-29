@@ -36,6 +36,17 @@ it('projects only library media and preserves the same item across history and p
   assert.match(items[0].filePath, /^http:\/\/ui\.localhost\/__vidbeep_live\/[\da-f-]+\.webm$/)
 })
 
+it('reads the party folder summary without issuing media URLs for directories', async () => {
+  const folders = { partyId: 'a', general: '/downloads', directory: '/downloads/a', accounts: [] }
+  const library = liveLibrary('http://ui.localhost', async (name, args) => {
+    assert.equal(name, 'get_party_folders')
+    assert.deepEqual(args, { partyId: 'a' })
+    return folders
+  })
+  assert.deepEqual(await library.read('Parties.Folders', { partyId: 'a' }), folders)
+  assert.equal(library.paths.size, 0)
+})
+
 it('rejects writes and unrelated origins before calling Desktop and serves only issued media', async () => {
   const server = createServer()
   server.listen(0, '127.0.0.1')
@@ -63,6 +74,8 @@ it('rejects writes and unrelated origins before calling Desktop and serves only 
       })
     for (const tag of [
       'Parties.Create',
+      'Parties.SetFolder',
+      'set_party_folder',
       'Parties.Refresh',
       'save_edited_image_copy',
       'Files.SaveImageCopy',
