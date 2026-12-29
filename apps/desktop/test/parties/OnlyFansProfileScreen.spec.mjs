@@ -347,7 +347,7 @@ test('tells which kind of media is shown and keeps the folder next to the action
   assert.match(text(), /1 item/)
   assert.doesNotMatch(text(), /91 \/ 1/)
   const folder = [...document.querySelectorAll('input')].find((entry) => entry.dir === 'ltr')
-  assert.equal(folder.labels[0].textContent, 'Download location')
+  assert.equal(folder.labels[0].textContent, 'Download folder')
   assert.ok(folder.closest('.sticky').contains(button('Download selected')))
   await dialog.close()
 })

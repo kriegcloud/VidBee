@@ -150,7 +150,13 @@ it.live('narrows global health to a source, post and missing file before explici
     await vi.waitFor(() => expect(get('apply')).toBeNull())
     expect(calls.apply).not.toHaveBeenCalled()
     await click('preview')
+    const applying = Promise.withResolvers()
+    calls.apply.mockReturnValueOnce(applying.promise)
     await click('apply')
+    await vi.waitFor(() => expect(get('apply').textContent).toContain('partyHealth.queueing'))
+    expect(get('apply').disabled).toBe(true)
+    expect(button('parties.cancel').matches(':disabled, [aria-disabled="true"]')).toBe(true)
+    applying.resolve({ admitted: 1, skipped: 1, failed: 0 })
     await vi.waitFor(() => expect(get('result')).toBeTruthy())
     expect(calls.apply).toHaveBeenCalledExactlyOnceWith({ token: 'reviewed' })
   })
@@ -218,18 +224,35 @@ it.live('keeps pagination, state filtering and scan controls scoped to the Party
     expect(calls.scan.mock.calls).toEqual(
       ['start', 'pause', 'resume'].map((action) => [{ partyId: 'P', action }])
     )
-    calls.preview.mockResolvedValueOnce({
-      token: 'empty',
-      eligible: 0,
-      queued: 1,
-      unavailable: 2,
-      failed: 0
-    })
-    await click('preview')
-    await vi.waitFor(() => expect(get('apply')?.disabled).toBe(true))
-    expect(calls.preview).toHaveBeenCalledWith({ partyId: 'P' })
-    expect(calls.apply).not.toHaveBeenCalled()
   })
+)
+
+it.live(
+  'shows progress and a completed preview with a next step when nothing can be recovered',
+  () =>
+    scenario({ partyId: 'P', name: 'Taylor' }, async () => {
+      const pending = Promise.withResolvers()
+      calls.preview.mockReturnValueOnce(pending.promise)
+      await click('preview')
+      await vi.waitFor(() => expect(get('preview').textContent).toContain('partyHealth.previewing'))
+      expect(get('preview').disabled).toBe(true)
+      pending.resolve({ token: 'none', eligible: 0, queued: 0, unavailable: 0, failed: 0 })
+      await vi.waitFor(() =>
+        expect(document.body.textContent).toContain('partyHealth.previewComplete')
+      )
+      expect(document.body.textContent).toContain('partyHealth.nothingQueued')
+      expect(document.body.textContent).toContain('partyHealth.noRecovery')
+      expect(document.body.textContent).not.toContain('partyHealth.warning')
+      expect(document.querySelector('.party-recovery-stats')).toBeNull()
+      expect(get('apply')).toBeNull()
+      expect(button('parties.cancel')).toBeUndefined()
+      button('parties.close').click()
+      await vi.waitFor(() =>
+        expect(document.body.textContent).not.toContain('partyHealth.previewComplete')
+      )
+      expect(calls.preview).toHaveBeenCalledWith({ partyId: 'P' })
+      expect(calls.apply).not.toHaveBeenCalled()
+    })
 )
 
 it.live('discards stale approvals and returns from an account to global health', () =>
@@ -334,3 +357,34 @@ it.live('closes before it hands missing files to the download planner', () => {
     expect(calls.apply).not.toHaveBeenCalled()
   })
 })
+
+it.live('explains only the queued and unavailable downloads present in each preview', () =>
+  scenario({}, async () => {
+    for (const [queued, unavailable] of [
+      [1, 0],
+      [0, 2],
+      [1, 2]
+    ]) {
+      calls.preview.mockResolvedValueOnce({
+        token: 'empty',
+        eligible: 0,
+        queued,
+        unavailable,
+        failed: 0
+      })
+      await click('preview')
+      await vi.waitFor(() =>
+        expect(document.body.textContent).toContain('partyHealth.nothingQueued')
+      )
+      const dialog = button('parties.close').closest('[role="dialog"]')
+      expect(dialog.textContent.includes('partyHealth.queuedHint')).toBe(queued > 0)
+      expect(dialog.textContent.includes('partyHealth.unavailableHint')).toBe(unavailable > 0)
+      expect(dialog.textContent).not.toContain('partyHealth.noRecovery')
+      expect(get('apply')).toBeNull()
+      expect(button('parties.cancel')).toBeUndefined()
+      button('parties.close').click()
+      await vi.waitFor(() => expect(dialog.isConnected).toBe(false))
+    }
+    expect(calls.apply).not.toHaveBeenCalled()
+  })
+)

@@ -158,7 +158,7 @@ function Inspection({ item, ...props }: DiscoveryProps & { item: Connection }) {
         <ul className="party-account-list">
           <ReviewItem
             {...props}
-            busy={props.busy || account.loading}
+            busy={props.busy || account.loading || account.error !== undefined}
             expanded={expanded}
             inspect={() => setExpanded(!expanded)}
             picked={false}
@@ -265,19 +265,25 @@ export function PartyConnections({ name, ...props }: DiscoveryProps & { name: st
   const [stopping, stop] = useState(false)
   const [notice, setNotice] = useState<'copied' | 'stopConfirmed'>()
   const [pagination, seek] = useState<{ key: string; pages: string[] }>({ key: '', pages: [] })
-  const filter = JSON.stringify([partyId, generation, revision, kind, search])
+  // Cursors expire on revision changes. Keep the graph visible while the first page refreshes.
+  const scope = JSON.stringify([partyId, generation, kind, search])
+  const filter = JSON.stringify([scope, revision])
   const pages = pagination.key === filter ? pagination.pages : []
   const cursor = pages.at(-1)
-  const query = usePartyQuery(JSON.stringify([filter, cursor]), revision, async () => {
-    const client = await partyClient()
-    return client['Parties.Connections']({
-      partyId,
-      limit: 18,
-      ...(kind === 'all' ? {} : { kind }),
-      ...(search ? { search } : {}),
-      ...(cursor ? { cursor } : {})
-    })
-  })
+  const query = usePartyQuery(
+    scope,
+    revision < 0 ? revision : JSON.stringify([revision, cursor]),
+    async () => {
+      const client = await partyClient()
+      return client['Parties.Connections']({
+        partyId,
+        limit: 18,
+        ...(kind === 'all' ? {} : { kind }),
+        ...(search ? { search } : {}),
+        ...(cursor ? { cursor } : {})
+      })
+    }
+  )
   const friends = usePartyQuery(
     JSON.stringify([partyId, generation]),
     revision,
@@ -287,6 +293,7 @@ export function PartyConnections({ name, ...props }: DiscoveryProps & { name: st
     },
     sharing
   )
+  const outdated = query.loading || query.error !== undefined
   const rows = query.data?.rows
   const points = useMemo(
     () =>
@@ -448,7 +455,9 @@ export function PartyConnections({ name, ...props }: DiscoveryProps & { name: st
           <p className="party-muted">{t('partyDiscovery.limits')}</p>
           <div className="party-row">
             <Button
-              disabled={busy || stale || !recipient.trim() || !chosen.length}
+              disabled={
+                busy || outdated || friends.loading || stale || !recipient.trim() || !chosen.length
+              }
               onClick={present}
             >
               {t('partyDiscovery.preview')} · {chosen.length}
@@ -565,7 +574,7 @@ export function PartyConnections({ name, ...props }: DiscoveryProps & { name: st
           const mediaCount = chosen.filter((id) => id.startsWith('media/')).length
           const blocked =
             busy ||
-            query.loading ||
+            outdated ||
             (!checked && (chosen.length >= 50 || (row.kind === 'media' && mediaCount >= 3)))
           const label = strings(row, t)
           const peer = row.related
@@ -630,7 +639,7 @@ export function PartyConnections({ name, ...props }: DiscoveryProps & { name: st
               )}
               {sharing && checked && peer && !chosen.includes(peer) && (
                 <Button
-                  disabled={busy || chosen.length >= 50}
+                  disabled={busy || outdated || chosen.length >= 50}
                   onClick={() => toggle(peer)}
                   size="sm"
                   variant="outline"
@@ -640,7 +649,7 @@ export function PartyConnections({ name, ...props }: DiscoveryProps & { name: st
                   })}
                 </Button>
               )}
-              {active && <Inspection {...props} item={row} />}
+              {active && <Inspection {...props} busy={busy || outdated} item={row} />}
             </li>
           )
         })}
@@ -648,7 +657,7 @@ export function PartyConnections({ name, ...props }: DiscoveryProps & { name: st
       {(pages.length > 0 || next) && (
         <div className="party-row party-between">
           <Button
-            disabled={query.loading || !pages.length}
+            disabled={outdated || !pages.length}
             onClick={() => move(pages.slice(0, -1))}
             size="sm"
             variant="outline"
@@ -657,7 +666,7 @@ export function PartyConnections({ name, ...props }: DiscoveryProps & { name: st
           </Button>
           <span>{pages.length + 1}</span>
           <Button
-            disabled={query.loading || !next}
+            disabled={outdated || !next}
             onClick={() => next && move([...pages, next])}
             size="sm"
             variant="outline"
