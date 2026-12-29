@@ -562,9 +562,10 @@ function Directory({
               <PartyCover cover={party.cover} name={party.name} portrait={party.portrait} />
               <strong>
                 <bdi>{party.name}</bdi>
-                {party.matchedAccounts?.map(({ site, account }) => (
+                {party.matchedAccounts?.map(({ site, account, standing }) => (
                   <small className="party-entry-match" key={JSON.stringify([site, account])}>
                     {partySite(site)} <bdi>@{account}</bdi>
+                    {standing === 'historical' && ` · ${t('partyAccounts.former')}`}
                   </small>
                 ))}
               </strong>

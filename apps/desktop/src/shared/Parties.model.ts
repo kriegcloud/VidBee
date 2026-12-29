@@ -308,7 +308,24 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
  */
 export const Summary = S.Struct({
   ...PartyLabel.fields,
-  matchedAccounts: S.optionalKey(S.Array(S.Struct({ site: Locator, account: Locator })).check(S.isMaxLength(4))),
+  matchedAccounts: S.optionalKey(
+    S.Array(
+      S.Struct({
+        site: Locator,
+        account: Locator,
+        standing: S.optionalKey(
+          S.Literal("historical").annotate({
+            description: "This party used the handle in the past. Another account can have it now.",
+          })
+        ),
+      })
+    )
+      .check(S.isMaxLength(4))
+      .annotate({
+        description:
+          "Up to four matching handles, exact matches first. Empty when only the name matched or no search was entered.",
+      })
+  ),
   accounts: Count,
   items: Count.annotate({ description: "Files in the party library, without hidden and withheld files." }),
   waiting: Count.annotate({

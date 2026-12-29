@@ -165,9 +165,13 @@ const connect = (
     )
     return yield* Effect.gen(function* () {
       yield* operation(() => chmodSync(path, 0o600))
-      yield* operation(() =>
+      yield* operation(() => {
         handle.function('face_similarity', { deterministic: true }, makeFaceSimilarity())
-      )
+        // SQLite lower() handles ASCII only. Match the directory's JavaScript search text.
+        handle.function('party_lower', { deterministic: true, directOnly: true }, (name: string) =>
+          name.toLowerCase()
+        )
+      })
       const store = yield* operation(() =>
         runtimeForHandle(handle).runSync(
           makeStore().pipe(Effect.provide(MessageDigest.layerWebCrypto))

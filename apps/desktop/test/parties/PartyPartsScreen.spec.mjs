@@ -305,7 +305,13 @@ for (const way of ['back', 'breadcrumb']) {
           search === '@silverpine'
             ? page([
                 { ...party, name: 'Alder Field', id: 'alder', matchedAccounts: hit('tiktok') },
-                { ...party, matchedAccounts: hit('instagram') }
+                { ...party, matchedAccounts: hit('instagram') },
+                {
+                  ...party,
+                  id: 'river',
+                  name: 'River Studio',
+                  matchedAccounts: [{ ...hit('instagram')[0], standing: 'historical' }]
+                }
               ])
             : page([party])
         )
@@ -315,7 +321,8 @@ for (const way of ['back', 'breadcrumb']) {
         await wait(() =>
           expect(all('.party-entry-match').map((node) => node.textContent)).toEqual([
             'TikTok @silverpine',
-            'Instagram @silverpine'
+            'Instagram @silverpine',
+            `Instagram @silverpine · ${en.partyAccounts.former}`
           ])
         )
         all('.party-entry')[1].click()
@@ -329,7 +336,8 @@ for (const way of ['back', 'breadcrumb']) {
         }
         await wait(() => expect(field()?.value).toBe('@silverpine'))
         await wait(() => expect(document.activeElement).toBe(all('.party-entry')[1]))
-        expect(all('.party-entry')).toHaveLength(2)
+        expect(all('.party-entry')).toHaveLength(3)
+        expect(text('.party-directory')).toContain(en.partyAccounts.former)
         expect(text('.party-directory')).toContain('Iris Wynn')
       }
     )

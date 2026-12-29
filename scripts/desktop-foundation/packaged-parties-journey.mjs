@@ -1002,6 +1002,31 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await image(u, names.b)
   await back(u)
   await accountJourney(u, false)
+  // Creation during a search must bring the new group back into view. SQLite's
+  // built-in lower() alone would lose the capital É when comparing the name.
+  const beforeCreate = queue(owned)
+  await directory()
+  await u.field(search, '@northline')
+  await u.first('.party-entry-match')
+  await u.click(p.create, { scope: '.party-directory-heading' })
+  await u.field(`${dialog} input`, 'Élan')
+  await u.select(`${dialog} select`, 'collective')
+  await u.click(p.create, { scope: dialog })
+  await nameHeading(u, 'Élan')
+  await u.expectText('.party-heading', fill(p.accountCount_other, { count: 0 }))
+  await directory()
+  await until('the new group has focus in its own search', () => u.evaluate(selector =>
+    document.querySelector(selector)?.value === 'Élan' &&
+    document.activeElement.matches('.party-entry') &&
+    document.activeElement.querySelector('strong > bdi')?.textContent === 'Élan', search))
+  await u.field(search, '@northline')
+  await u.first('.party-entry-match')
+  await u.field(search, 'élan')
+  await until('the group matches across letter case', () => u.evaluate(selector =>
+    document.querySelector(selector)?.value === 'élan' &&
+    document.querySelector('.party-directory:not([inert]):not([aria-busy="true"]) .party-entry strong > bdi')
+      ?.textContent === 'Élan', search))
+  assert.deepEqual(queue(owned), beforeCreate, 'Searching and creating a group started work')
   await verifyOriginals(fixture)
 }
 

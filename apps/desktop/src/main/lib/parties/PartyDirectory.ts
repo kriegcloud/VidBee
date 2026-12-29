@@ -47,16 +47,19 @@ const summaryColumns = `p.id,p.name,p.kind,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND g.verdict='appears') confirmed,
   (SELECT o.path FROM reference r JOIN occurrence o ON r.item_id=o.item_id AND o.available=1
     WHERE r.party_id=p.id AND r.cover=1 ORDER BY o.saved DESC LIMIT 1) cover`;
-// Search both sides of a joined account. Keep the site beside each matching handle,
-// with an exact match ahead of longer handles. Never fetch the party's entire account list.
+// One result per site and handle. A joined name belongs to the past. If the same
+// party has claimed that name again, show its current account only.
 const FindRow = S.Struct({
   ...M.Summary.fields,
   matchedAccounts: S.fromJsonString(M.Summary.fields.matchedAccounts),
 });
 const matches = `CASE WHEN ?='' THEN '[]' ELSE (
-  SELECT json_group_array(json_object('site',site,'account',handle)) FROM (
-    SELECT DISTINCT a.site,a.handle FROM claim c CROSS JOIN account a ON ${joinedAccount}
+  SELECT json_group_array(CASE WHEN currentName THEN json_object('site',site,'account',handle)
+    ELSE json_object('site',site,'account',handle,'standing','historical') END) FROM (
+    SELECT a.site,a.handle,max(a.standing='live' AND a.canonical IS NULL) currentName
+    FROM claim c CROSS JOIN account a ON ${joinedAccount}
     WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0
+    GROUP BY a.site,a.handle
     ORDER BY (lower(a.handle)=?) DESC,a.site,a.handle LIMIT 4
   )) END matchedAccounts`;
 const partyQuery = `SELECT ${summaryColumns},
@@ -259,11 +262,11 @@ export const makeDirectory = ({
       Effect.gen(function* () {
         const search = searchText(input.search);
         const handle = Str.replace(/^@/, "")(search);
-        const from = `FROM party p WHERE (instr(lower(p.name),?)>0 OR (?<>'' AND EXISTS(
+        const from = `FROM party p WHERE (?='' OR instr(party_lower(p.name),?)>0 OR (?<>'' AND EXISTS(
       SELECT 1 FROM claim c CROSS JOIN account a ON ${joinedAccount}
         WHERE c.party_id=p.id AND instr(lower(a.handle),?)>0))) AND (? IS NULL OR p.kind=?)`;
         const kind = input.kind ?? null;
-        const filter = [search, handle, handle, kind, kind];
+        const filter = [search, search, handle, handle, kind, kind];
         const total = yield* db.number(`SELECT count(*) n ${from}`, ...filter);
         const meta = yield* pageMeta(db);
         return yield* session.page(

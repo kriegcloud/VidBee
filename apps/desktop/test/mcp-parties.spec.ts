@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
@@ -871,6 +872,25 @@ describe('Party MCP parity', () => {
     await expect(invoke('find_parties', { cursor: 'old' })).rejects.toThrow(
       /Party staleCursor: .*restart paging/
     )
+  })
+
+  it('reports former and current handle matches in find_parties and documents their limit', async () => {
+    const matchedAccounts = [
+      { site: 'instagram', account: 'rei' },
+      { site: 'x', account: 'rei', standing: 'historical' }
+    ]
+    const party = { id: 'p', name: 'Alder', kind: 'person', matchedAccounts }
+    mocks.operations.Find.mockReturnValueOnce(Effect.succeed({ rows: [party], next: null }))
+    expect(await answer('find_parties', { search: '@rei' })).toEqual({
+      rows: [{ ...party, hasPortrait: false }],
+      next: null
+    })
+    const { definition } = toolNamed('find_parties')
+    expect(definition.description).toMatch(/optional @.*matchedAccounts.*four.*exact.*historical/)
+    const golden: { result: { tools: { name: string }[] } } = JSON.parse(
+      readFileSync(new URL('./golden/mcp--tools-list.json', import.meta.url), 'utf8')
+    )
+    expect(golden.result.tools.find(({ name }) => name === 'find_parties')).toEqual(definition)
   })
 
   it('returns pictures as image content and never inside the JSON', async () => {

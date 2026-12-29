@@ -157,15 +157,23 @@ export function sampleParties(downloads) {
           lastRefresh: null,
           backup: false
         }
-      case 'Parties.Find':
+      case 'Parties.Find': {
+        // Each sample has at most one profile. Only the profile display includes the @.
+        const handle = search.trim().toLowerCase().replace(/^@/, '')
+        const found = parties.map((row) => ({
+          ...row,
+          matchedAccounts: profiles
+            .filter((profile) => profile.owner.id === row.id)
+            .map(({ site, account }) => ({ site, account: account.replace(/^@/, '') }))
+            .filter(({ account }) => handle && account.toLowerCase().includes(handle))
+        }))
         return page(
-          parties.filter(
+          found.filter(
             (row) =>
-              (!kind || kind === row.kind) &&
-              (matches(row.name) ||
-                profiles.some((p) => p.owner.id === row.id && matches(p.account)))
+              (!kind || kind === row.kind) && (matches(row.name) || row.matchedAccounts.length)
           )
         )
+      }
       case 'Parties.Get': {
         const row = parties.find((entry) => entry.id === partyId)
         if (!row) {

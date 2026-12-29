@@ -133,6 +133,10 @@ it('links directory search, accounts and thumbnails to the sample library', asyn
   assert.lengthOf(next.rows, 2)
   const match = await read('Parties.Find', { search: '@NORTHLOOP' })
   assert.equal(match.total, 1)
+  assert.deepEqual(match.rows[0].matchedAccounts, [{ site: 'youtube', account: 'northloop' }])
+  assert.deepEqual((await read('Parties.Find', { search: 'northloop' })).rows, match.rows)
+  assert.deepEqual((await read('Parties.Find', { search: 'Studio' })).rows[0].matchedAccounts, [])
+  assert.equal((await read('Parties.Find', { search: '@' })).total, 0)
   const partyId = match.rows[0].id
   const party = await read('Parties.Get', { partyId })
   const profiles = await read('Parties.Profiles', { partyId })
