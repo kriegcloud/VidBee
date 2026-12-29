@@ -22,6 +22,16 @@ reach the unit.
 | Pull request | Head | Why it is mine | What is missing | Order |
 | --- | --- | --- | --- | --- |
 
+## Cleanup register
+
+One row for each worktree, branch or stash that outlived its unit, from `bun run work:audit` on each machine.
+Outcome is the pull request's integration commit, an intentional hold with its reason, or the next action
+and who does it. Write "none" when no ignored file needs to be kept, not an empty cell. Remove a row only
+after both the path and the branch were checked, following T3's release, and are gone or kept on purpose.
+
+| Pull request | Owner (thread link) | Machine and path | Branch | Head | Remote (branch and head, or not pushed) | Ignored files kept at | Outcome | After release: path | After release: branch |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+
 ## Open questions for Benjamin
 
 | Asked | Question | Who waits | Where the answer goes |

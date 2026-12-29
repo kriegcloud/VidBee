@@ -107,6 +107,47 @@ describe('Desktop conversation tools', () => {
     aiSettings.mockReturnValue({ prompts: [{ name: 'overview' }], activeProviderId: null })
   })
 
+  it('pages selected replies and recent runs without exposing private session data', async () => {
+    const target = { threadId: 'thread-1' }
+    const text = 'a'.repeat(10_000)
+    const runs = Array.from({ length: 21 }, (_, index) =>
+      run({ id: `run-${index}`, sessionEntries: ['private session'], instruction: 'private prompt' })
+    )
+    store.get.mockReturnValue(
+      conversation({
+        leafId: reply.id,
+        messages: [
+          { ...reply, id: 'parent', role: 'user', runId: null, text: 'Question' },
+          { ...reply, id: 'other', parentId: 'parent', text: 'Other', thinking: 'private thought' },
+          { ...reply, parentId: 'parent', text: text + 'b', thinking: 'hidden' }
+        ],
+        runs
+      })
+    )
+
+    const state = await invoke('get_agent_thread', target)
+    expect(store.get).toHaveBeenCalledWith(target.threadId, { sessionEntries: false })
+    expect(state).toMatchObject({
+      items: [
+        { id: 'parent', truncated: false },
+        { id: reply.id, text, textLength: 10_001, truncated: true }
+      ],
+      runs: runs.slice(1).map(({ id }) => ({ id }))
+    })
+    expect(JSON.stringify(state)).not.toMatch(/private session|private prompt|hidden|private thought/)
+    expect(await invoke('get_agent_thread', { ...target, allBranches: true, offset: 1, limit: 1 }))
+      .toMatchObject({ items: [{ id: 'other', text: 'Other' }] })
+    expect(await invoke('get_agent_message', { ...target, messageId: reply.id, offset: 10_000 }))
+      .toMatchObject({ text: 'b', nextOffset: null })
+    const other = { ...target, messageId: 'other', offset: 5, limit: 3 }
+    expect(await invoke('get_agent_message', other)).toMatchObject({
+      text: '', thinking: undefined, nextOffset: null
+    })
+    expect(await invoke('get_agent_message', { ...other, includeThinking: true })).toMatchObject({
+      text: '', thinking: 'te ', nextOffset: 8
+    })
+  })
+
   it('creates a standalone conversation without a media task', async () => {
     expect(await invoke('create_agent_thread')).toMatchObject({ standalone: true })
     expect(runner.createAgentThread).toHaveBeenCalledWith(AGENT_WORKSPACE_ID)

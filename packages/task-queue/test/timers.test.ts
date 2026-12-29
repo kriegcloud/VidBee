@@ -82,6 +82,41 @@ layer(Layer.succeed(QueueTimers)(retryTimers.timers))((it) => {
     })
   );
 });
+const failedDue = recording();
+layer(Layer.succeed(QueueTimers)(failedDue.timers))((it) => {
+  it.effect("a failed callback retries one second from tick start behind existing tasks due then", () =>
+    Effect.gen(function* () {
+      failedDue.setNow(100);
+      const calls: string[] = [];
+      const retry = yield* makeRetry((id, at) =>
+        Effect.suspend(() => {
+          calls.push(`${id}:${at}`);
+          if (calls.length === 1) {
+            failedDue.setNow(350);
+            return Effect.fail("fixture failure");
+          }
+          return Effect.void;
+        })
+      );
+      yield* retry.enqueue("a", 100);
+      yield* retry.enqueue("b", 100);
+      yield* retry.enqueue("c", 1100);
+      yield* failedDue.fire;
+      expect(calls).toEqual(["a:100", "b:100"]);
+      expect(failedDue.nextMs()).toBe(750);
+      failedDue.setNow(1099);
+      yield* retry.tick;
+      expect(calls).toEqual(["a:100", "b:100"]);
+      expect(failedDue.nextMs()).toBe(1);
+      failedDue.setNow(1100);
+      yield* failedDue.fire;
+      expect(calls).toEqual(["a:100", "b:100", "c:1100", "a:1100"]);
+      const size = yield* retry.size;
+      expect(size).toBe(0);
+      expect(M.size(failedDue.pending)).toBe(0);
+    })
+  );
+});
 const distant = recording();
 layer(Layer.succeed(QueueTimers)(distant.timers))((it) => {
   it.effect("waits in steps for a retry that is further away than a timer can reach", () =>
