@@ -423,6 +423,27 @@ class ReadbackTest(unittest.TestCase):
             for name in os.listxattr(path):
                 self.assert_private(os.getxattr(path, name))
 
+    @unittest.skipUnless(EXIFTOOL, "requires ExifTool")
+    def test_collection_publishes_two_posts_to_one_preexisting_image(self):
+        prior = self.image("prior.jpg")
+        original = prior.read_bytes()
+        folder = self.directory / "instagram"
+        folder.mkdir()
+        collision = folder / "1.jpg"
+        collision.write_bytes(b"unrelated")
+        with TemporaryDirectory() as data, TemporaryDirectory(dir=folder, prefix=".incoming-") as stage:
+            publication = dict(root=str(self.directory), database=str(Path(data) / "receipts.sqlite"), excluded=[])
+            for index in (1, 2):
+                part = Path(stage) / "1.jpg"
+                part.write_bytes(original)
+                post = party.collect(instagram(post_url=f"https://www.instagram.com/p/Fixture_{index}/"))
+                event = worker.verify(part, Path(stage), post, publication, folder)
+                self.assertEqual(event["path"], str(prior))
+                self.assertEqual(event["sha256"], hashlib.sha256(prior.read_bytes()).hexdigest())
+                self.assertEqual(event["metadata"]["embedding"], "exif" if index == 1 else "xmp")
+                self.assertFalse(part.exists())
+                self.assertEqual(collision.read_bytes(), b"unrelated")
+
     def test_verify_rejects_signed_source_from_collection_frame_before_persistence(self):
         path = self.directory / "asset.dat"
         path.write_bytes(b"fixture")

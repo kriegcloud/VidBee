@@ -216,16 +216,19 @@ def verify_source(path, page, *, create_sidecar=True):
     tool = _resolve_exiftool()
     if not tool:
         return "failed"
-    result = subprocess.run([tool, "-j", "-G1", "-XMP-dc:Source", "-EXIF:UserComment", "-ItemList:Comment",
+    result = subprocess.run([tool, "-j", "-G1", "-XMP-dc:Source", "-XMP-dc:Relation", "-EXIF:UserComment", "-ItemList:Comment",
                              os.path.abspath(path)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, timeout=COMMAND_TIMEOUT_SECONDS)
     if result.returncode:
         return "failed"
     fields = json.loads(result.stdout)[0]
-    if extension in EXIF_EXTENSIONS:
-        return "exif" if fields.get("ExifIFD:UserComment") == page else "failed"
+    if extension in EXIF_EXTENSIONS and fields.get("ExifIFD:UserComment") == page:
+        return "exif"
     if extension in QUICKTIME_EXTENSIONS and fields.get("ItemList:Comment") == page:
         return "quicktime"
+    related = fields.get("XMP-dc:Relation", [])
+    if page in (related if isinstance(related, list) else [related]):
+        return "xmp"
     return "xmp" if fields.get("XMP-dc:Source") == page else "failed"
 
 

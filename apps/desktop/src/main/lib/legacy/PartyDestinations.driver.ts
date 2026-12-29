@@ -1193,7 +1193,7 @@ const publishWithoutPython = async (
 }
 
 /** Only current, explicitly configured party folders can supply an existing original. */
-export const galleryPartyOptions = (userData: string, destination: string) => {
+export const partyPublication = (userData: string, destination: string) => {
   const folder = holding(
     Object.entries(routes(userData))
       .filter(([key]) => key.startsWith(partyKey('')))
@@ -1201,12 +1201,19 @@ export const galleryPartyOptions = (userData: string, destination: string) => {
     destination
   )
   if (!folder) {
-    return []
+    return undefined
   }
-  const publication = {
+  return {
     root: folder,
     database: join(userData, 'party-originals.sqlite'),
     excluded: nestedParties(userData, folder)
+  }
+}
+
+export const galleryPartyOptions = (userData: string, destination: string) => {
+  const publication = partyPublication(userData, destination)
+  if (!publication) {
+    return []
   }
   const hook = join(
     resolveBundledResourcesPath(['gallery-dl-extractors']),
