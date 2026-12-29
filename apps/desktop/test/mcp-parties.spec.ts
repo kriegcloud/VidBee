@@ -643,6 +643,35 @@ describe('Party MCP parity', () => {
     expect(mocks.operations.SetFolder).toHaveBeenCalledTimes(3)
   })
 
+  it('keeps the local attempt history out of both agent queue responses', async () => {
+    const errors = Array.from({ length: 105 }, (_, id) => ({
+      id,
+      stepId: 'local',
+      code: 'failed',
+      state: null,
+      label: null,
+      message: null
+    }))
+    const status = {
+      autoDownload: false,
+      queue: { errors, errorCount: 105 },
+      history: [{ message: 'private history' }]
+    }
+    mocks.operations.MapQueue.mockReturnValueOnce(Effect.succeed(status))
+    mocks.operations.ControlMapQueue.mockReturnValueOnce(
+      Effect.succeed({ ...status, accepted: false })
+    )
+    for (const result of [
+      await answer('get_map_queue', {}),
+      await answer('control_map_queue', { action: 'pause' })
+    ]) {
+      expect(result).not.toHaveProperty('history')
+      expect(result).toHaveProperty('queue.errorCount', 105)
+      expect(result).toHaveProperty('queue.errors.length', 100)
+      expect(result).not.toHaveProperty('queue.errors.0.stepId')
+    }
+  })
+
   it('maps every queue action to the shared queue and refuses mixed fields', async () => {
     const url = 'https://vsco.co/rei'
     for (const [input, expected] of [
