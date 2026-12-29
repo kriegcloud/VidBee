@@ -1358,6 +1358,12 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/dubbing-background.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/dubbing-text.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -1515,6 +1521,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/local-poster-limit.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/local-speech-archives.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["node"]
@@ -5350,6 +5362,12 @@
     {
       "file": "apps/desktop/test/foundation-adoption.spec.ts",
       "partition": "strict",
+      "capability": "9.0-foundation",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/dubbing-background.spec.ts",
+      "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["test"]
     },

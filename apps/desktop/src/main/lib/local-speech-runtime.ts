@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, writeFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import type { ModelManagerOptions } from '@vidbee/transcription-legacy'
 import { ModelManager, sherpaWorkerEnv } from '@vidbee/transcription-legacy'
 import { DEFAULT_TTS_MODEL_ID, type TtsModelId } from '../../compatibility/shared/tts-models'
 import { runAgentMediaProcess } from './agent-media'
+import {
+  SPEECH_ARCHIVE_DIGESTS,
+  SPEECH_RUNTIME_VERSION,
+  speechRuntimeName
+} from './local-speech-archives'
 import {
   installedSpeechInfo,
   requireSpeechModel,
@@ -19,25 +23,8 @@ import { localSpeechConfig, speechModelEntries, speechModelReferences } from './
 import type { LocalSpeechRequest } from './local-speech-worker'
 import { resolveWorkerBundle } from './transcription-worker-path'
 
-const VERSION = createRequire(import.meta.url)('sherpa-onnx-node/package.json').version as string
 const SEPARATION = 'sherpa-onnx-spleeter-2stems-fp16'
 type ModelFileSpec = NonNullable<ModelManagerOptions['catalog']>[number]
-const ARCHIVE_DIGESTS: Record<string, string> = {
-  'sherpa-onnx-v1.13.8-osx-arm64-shared.tar.bz2':
-    'b10e5c7e2c30ea03de9c442655d14860d9edc475c6251d58a8f5f06e913a1d56',
-  'sherpa-onnx-v1.13.8-osx-x64-shared.tar.bz2':
-    '54aad64acee9d2d596535a6080d6f22602a720af5460e1d50461b1e1b06bee40',
-  'sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2':
-    'c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4',
-  'sherpa-onnx-v1.13.8-linux-aarch64-shared-cpu.tar.bz2':
-    '4e3734f82bc1379fd91f219f5869c7e9d03b7a4f7561907d8abca4849c51a789',
-  'sherpa-onnx-v1.13.8-win-x64-shared-MD-Release.tar.bz2':
-    '3e971a04b2e0ba4dfa53d381a006367ce8c9f5f09b4ae00043e9845c2baded22',
-  'sherpa-onnx-v1.13.8-win-arm64-shared-MD-Release.tar.bz2':
-    '40fd749779c41e357c4a1382b071970999d4828ceb50b133b1643878ca08ead8',
-  'sherpa-onnx-spleeter-2stems-fp16.tar.bz2':
-    'd54561979bd2e08a51e7dbd99ac36bb47564e089eefd403636dbca93e811bba2'
-}
 
 /** Describe one required member of a checksum-pinned publisher archive. */
 function speechArchiveMember(directory: string, file: string, release: string): ModelFileSpec {
@@ -131,7 +118,7 @@ async function fetchSpeechArchive(
       .split('/')
       .at(-1) ?? ''
   const asset = assets.get(name)
-  const expected = asset?.sha256 ?? ARCHIVE_DIGESTS[name]
+  const expected = asset?.sha256 ?? SPEECH_ARCHIVE_DIGESTS[name]
   if (!(asset || expected)) {
     throw new Error('Unknown local speech archive')
   }
@@ -155,23 +142,6 @@ async function fetchSpeechArchive(
     })
   )
   return new Response(body, { status: response.status, headers: response.headers })
-}
-
-/** Resolve the optional separation CLI matching the bundled native addon's version. */
-export function speechRuntimeName(platform = process.platform, arch = process.arch): string {
-  const platforms: Record<string, string> = {
-    'darwin:arm64': 'osx-arm64-shared',
-    'darwin:x64': 'osx-x64-shared',
-    'linux:arm64': 'linux-aarch64-shared-cpu',
-    'linux:x64': 'linux-x64-shared',
-    'win32:arm64': 'win-arm64-shared-MD-Release',
-    'win32:x64': 'win-x64-shared-MD-Release'
-  }
-  const target = platforms[`${platform}:${arch}`]
-  if (!target) {
-    throw new Error(`Local speech is unavailable on ${platform}/${arch}`)
-  }
-  return `sherpa-onnx-v${VERSION}-${target}`
 }
 
 /** Fetch only the requested local speech assets using the existing atomic model downloader. */
@@ -202,9 +172,9 @@ export async function prepareLocalSpeech(
       speechArchiveMember(
         runtime,
         `bin/sherpa-onnx-offline-source-separation${executableSuffix}`,
-        `v${VERSION}`
+        `v${SPEECH_RUNTIME_VERSION}`
       ),
-      speechArchiveMember(runtime, 'lib', `v${VERSION}`)
+      speechArchiveMember(runtime, 'lib', `v${SPEECH_RUNTIME_VERSION}`)
     )
     for (const file of ['vocals.fp16.onnx', 'accompaniment.fp16.onnx']) {
       catalog.push(speechArchiveMember(SEPARATION, file, 'source-separation-models'))

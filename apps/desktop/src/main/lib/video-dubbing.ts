@@ -9,6 +9,11 @@ import {
 import { buildAssDocument } from '../../shared/subtitle-export'
 import { settingsManager } from '../settings.compatibility'
 import { runAgentMediaProcess, withAgentMedia } from './agent-media'
+import {
+  backgroundPieces,
+  readBackgroundPieceArgs,
+  trimBackgroundPieceArgs
+} from './dubbing-background'
 import { type IndexedSubtitleCue, resolveSpokenCues } from './dubbing-text'
 import { escapeFfmpegSubtitlePath } from './export-video-subtitles-args'
 import { ffmpegManager } from './ffmpeg-manager'
@@ -31,7 +36,6 @@ import {
 type Progress = (text: string) => void
 type SpeechRuntime = Awaited<ReturnType<typeof prepareLocalSpeech>>
 const SAMPLE_RATE = 24_000
-const SEGMENT_SECONDS = 60
 
 /** Run only an owned background process with bounded output and cancellation. */
 async function processMedia(
@@ -284,40 +288,16 @@ async function separateBackground(
   if (!runtime.separator) {
     throw new Error('Local source separation runtime is unavailable')
   }
+  const wav = path.join(directory, 'separation-input.wav')
+  const vocals = path.join(directory, 'vocals.wav')
+  const accompaniment = path.join(directory, 'accompaniment.wav')
   const files: string[] = []
-  for (let start = 0; start < duration; start += SEGMENT_SECONDS) {
+  const pieces = backgroundPieces(duration)
+  for (const [index, piece] of pieces.entries()) {
     signal.throwIfAborted()
-    progress(
-      `Separating original vocals ${Math.floor(start / SEGMENT_SECONDS) + 1}/${Math.ceil(duration / SEGMENT_SECONDS)}`
-    )
-    const wav = path.join(directory, 'separation-input.wav')
-    const vocals = path.join(directory, 'vocals.wav')
-    const file = `background-${files.length}.wav`
-    await processMedia(
-      ffmpeg,
-      [
-        '-nostdin',
-        '-v',
-        'error',
-        '-y',
-        '-ss',
-        String(start),
-        '-i',
-        source,
-        '-t',
-        String(Math.min(SEGMENT_SECONDS, duration - start)),
-        '-vn',
-        '-ar',
-        '44100',
-        '-ac',
-        '2',
-        '-c:a',
-        'pcm_s16le',
-        wav
-      ],
-      directory,
-      signal
-    )
+    progress(`Separating original vocals ${index + 1}/${pieces.length}`)
+    const file = `background-${index}.wav`
+    await processMedia(ffmpeg, readBackgroundPieceArgs(source, piece, wav), directory, signal)
     await processMedia(
       runtime.separator,
       [
@@ -326,20 +306,27 @@ async function separateBackground(
         '--num-threads=1',
         `--input-wav=${wav}`,
         `--output-vocals-wav=${vocals}`,
-        `--output-accompaniment-wav=${path.join(directory, file)}`
+        `--output-accompaniment-wav=${accompaniment}`
       ],
       directory,
       signal,
       runtime.env
     )
+    await processMedia(
+      ffmpeg,
+      trimBackgroundPieceArgs(accompaniment, piece, path.join(directory, file)),
+      directory,
+      signal
+    )
     files.push(file)
-    await rm(vocals, { force: true })
   }
   await concatenate(ffmpeg, directory, files, 'background.wav', signal)
   for (const file of files) {
     await rm(path.join(directory, file))
   }
-  await rm(path.join(directory, 'separation-input.wav'), { force: true })
+  for (const file of [wav, vocals, accompaniment]) {
+    await rm(file, { force: true })
+  }
 }
 
 /** Render a dubbed video or audio file using managed local models and the existing FFmpeg engine. */
