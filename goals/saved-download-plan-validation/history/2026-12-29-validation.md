@@ -17,6 +17,14 @@ The unpacked Linux build used Node 22.23.4 and UTC. Its app.asar SHA-256 was `69
 - **Repair consent.** Two ten-file galleries with one missing file each started unchecked. Individual and group choices changed the start count without starting work. With both unchecked, one restored file was skipped, one expanded repair was held, and only the unchanged repair transferred. After restart the new preview contained only the held gallery and required explicit consent. The two unapproved galleries stayed incomplete.
 - **Interruption.** A missing drive paused admission. In the 128-download backlog, restart admitted no new work until Resume and preserved tasks already in Downloads. The health journeys also passed before and after restart.
 
+## Combined verification
+
+After [recovery feedback](https://github.com/kriegcloud/VidBee/pull/139), [Connections refresh](https://github.com/kriegcloud/VidBee/pull/140), [viewer navigation](https://github.com/kriegcloud/VidBee/pull/141) and [subscription folders](https://github.com/kriegcloud/VidBee/pull/142) landed, the same eight journeys passed again on the unpacked Linux build from `c2c75466a`. Its app.asar SHA-256 was `52a94e036b0d70ea1c3f9f5907d920a859cd4d46d3f08cfbb761126f5996adbd`.
+
+A separate instrumented run of the shared journey held Alice’s last transfer, opened Connections and released the transfer. Across 60 animation frames the top of the dialog stayed at 16 px, the list never emptied and the original canvas stayed mounted. With Close viewer focused, Right selected another image and Left returned to the original. Escape restored focus to the gallery tile. A recovery preview with no candidates explained the result and offered Close without a queue action. This sample covers one isolated refresh.
+
+The combined workspace suite exposed a duplicate React key when the party detail and mapper were siblings. Distinct keys restored all 110 workspace tests. The download contract census then needed the new source locations of existing calls. Both census tests passed after updating those locations. The census change in `914eefabf` affects tests only.
+
 ## Source checks
 
 The implementation gate on `246b4fbba` passed the source check, 1,373 Parties tests and 4,416 transport tests before interruption. No final receipt was produced for that run. The optional CodeRabbit review was cancelled.
