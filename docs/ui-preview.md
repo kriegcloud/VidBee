@@ -22,10 +22,13 @@ that answers requests from [fictional examples](../apps/desktop/scripts/preview-
 in memory. The **Sample** label stays visible in both regular and incognito tabs.
 Neither has access to your live Parties directory, history, credentials or files.
 
-You can try dialogs, change settings and create a sample party. Downloads,
-media playback, AI calls and native file or window operations require the
-desktop app. Use isolated Electron tests for those behaviors. Never pass
-secrets, a live profile or a desktop bridge token to the preview.
+You can try dialogs, change settings and create a sample party. Play or seek
+through the silent samples to review the player and captions. The videos
+hold the original thumbnail illustrations on screen. The audio tracks contain
+silence. Downloads, playback of your files, AI calls and native file or window
+operations require the desktop app. Use isolated Electron tests for those
+behaviors. Never pass secrets, a live profile or a desktop bridge token to
+the preview.
 
 ## Run from a terminal
 

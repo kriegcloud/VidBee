@@ -1,7 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadConfigFromFile } from 'electron-vite'
 import { createServer, normalizePath } from 'vite'
 import { showPreview } from './launch.mjs'
+import { makeSamples } from './samples.mjs'
 
 const desktop = resolve(import.meta.dirname, '../..')
 const publicUrl = process.env.PORTLESS_URL
@@ -9,8 +11,22 @@ const port = publicUrl ? Number(process.env.PORT) : 0
 if (publicUrl && !/^http:\/\/[a-z0-9-]+\.vidbeep\.localhost:\d+$/.test(publicUrl)) {
   throw new Error('The preview requires a local Portless address. Try PORTLESS=0 for direct Vite.')
 }
-if (publicUrl && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+if (publicUrl && (!Number.isInteger(port) || port < 1 || port > 65_535)) {
   throw new Error('Portless did not supply a valid renderer port.')
+}
+
+// Vite replaces the optimizer directory on a cold start. A second preview or the
+// HTTP smoke test must never evict modules that a running tab still needs.
+const cacheRoot = resolve(desktop, '../../.cache/preview-ui')
+mkdirSync(cacheRoot, { recursive: true })
+const cacheDir = publicUrl
+  ? resolve(cacheRoot, `portless-${new URL(publicUrl).port}`)
+  : mkdtempSync(resolve(cacheRoot, `direct-${process.pid}-`))
+if (!publicUrl) {
+  process.once('exit', () => rmSync(cacheDir, { recursive: true, force: true }))
+  // Vite handles SIGTERM. Ensure normal terminal shutdown also runs the exit cleanup.
+  process.on('SIGINT', () => process.exit(130))
+  process.on('SIGHUP', () => process.exit(129))
 }
 
 // Reuse the desktop aliases, React instance, icons, optimizer and CSS pipeline. Only the
@@ -24,8 +40,26 @@ const { renderer } = loaded.config
 // Vite starts a blob-backed SharedWorker to reconnect the tab after a server restart.
 // The response header and the renderer's own meta policy both apply to this document.
 const workers = "worker-src 'self' blob:"
+// Map only the six fictional download URLs to original silent clips. Vite handles byte
+// ranges for seeking. No part of a request is used to construct a filesystem path.
+const clips = makeSamples('library').downloads.map((file) => {
+  const name = file.type === 'audio' ? 'silence.ogg' : `${file.id}.webm`
+  return {
+    url: encodeURI(file.filePath),
+    asset: `/@fs/${normalizePath(resolve(import.meta.dirname, 'clips', name))}`
+  }
+})
 const preview = {
   name: 'vidbeep-ui-preview',
+  configureServer(server) {
+    server.middlewares.use((request, _response, next) => {
+      const clip = clips.find(({ url }) => url === request.url)
+      if (clip) {
+        request.url = clip.asset
+      }
+      next()
+    })
+  },
   transformIndexHtml: {
     order: 'pre',
     handler(html) {
@@ -37,7 +71,7 @@ const preview = {
             tag: 'script',
             attrs: {
               type: 'module',
-              src: '/@fs/' + normalizePath(resolve(import.meta.dirname, 'browser.mjs'))
+              src: `/@fs/${normalizePath(resolve(import.meta.dirname, 'browser.mjs'))}`
             },
             injectTo: 'head'
           }
@@ -52,7 +86,7 @@ const server = await createServer({
   envPrefix: [],
   clearScreen: false,
   root: resolve(desktop, 'src/renderer'),
-  cacheDir: resolve(desktop, '../../.cache/preview-ui/vite'),
+  cacheDir,
   resolve: renderer.resolve,
   optimizeDeps: renderer.optimizeDeps,
   legacy: renderer.legacy,
@@ -83,4 +117,6 @@ const server = await createServer({
 await server.listen()
 const address = publicUrl ?? server.resolvedUrls.local[0]
 showPreview(address, process.argv.includes('--t3'))
-if (publicUrl) console.log('  Vite port for T3 agents: ' + port)
+if (publicUrl) {
+  console.log(`  Vite port for T3 agents: ${port}`)
+}

@@ -11,11 +11,15 @@ export const previewCommand = (root, env, node, t3) => {
     Object.entries(env).filter(([key]) => key !== 'PORT' && !key.startsWith('PORTLESS'))
   )
   const serve = [node, join(root, 'apps/desktop/scripts/preview-ui/server.mjs')]
-  if (t3) serve.push('--t3')
-  if (env.PORTLESS === '0') return { cmd: serve, env: clean }
+  if (t3) {
+    serve.push('--t3')
+  }
+  if (env.PORTLESS === '0') {
+    return { cmd: serve, env: clean }
+  }
 
   const port = Number(env.PORTLESS_PORT || 1356)
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+  if (!Number.isInteger(port) || port < 1024 || port > 65_535) {
     throw new Error('Use a PORTLESS_PORT between 1024 and 65535, or set PORTLESS=0.')
   }
   // Keep the name stable across branch changes and distinct even for same-named worktrees.
@@ -27,7 +31,7 @@ export const previewCommand = (root, env, node, t3) => {
       .replace(/[^a-z0-9]+/g, '-')
       .slice(0, 32)
       .replace(/^-|-$/g, '') || 'ui'
-  const label = prefix + '-' + createHash('sha256').update(root).digest('hex').slice(0, 8)
+  const label = `${prefix}-${createHash('sha256').update(root).digest('hex').slice(0, 8)}`
   return {
     address: `http://${label}.vidbeep.localhost:${port}`,
     // Run the pinned CLI directly so a nested package runner cannot reload a .env file.
@@ -44,7 +48,7 @@ export const previewCommand = (root, env, node, t3) => {
     ],
     env: {
       ...clean,
-      PORTLESS_STATE_DIR: join(homedir(), '.cache', 'vidbeep-ui', 'portless-' + port),
+      PORTLESS_STATE_DIR: join(homedir(), '.cache', 'vidbeep-ui', `portless-${port}`),
       PORTLESS_PORT: String(port),
       PORTLESS_HTTPS: '0',
       PORTLESS_LAN: '0',
@@ -58,7 +62,7 @@ export const previewCommand = (root, env, node, t3) => {
 export async function previewIsRunning(address) {
   const { host, port } = new URL(address)
   try {
-    const response = await fetch('http://127.0.0.1:' + port, {
+    const response = await fetch(`http://127.0.0.1:${port}`, {
       method: 'HEAD',
       headers: { Host: host },
       redirect: 'manual',
@@ -72,28 +76,37 @@ export async function previewIsRunning(address) {
 
 export function showPreview(address, t3) {
   console.log('VidBeep UI preview · sample data only')
-  console.log('  ' + address)
-  if (!t3 || !process.env.T3CODE_THREAD_ID) return
+  console.log(`  ${address}`)
+  if (!(t3 && process.env.T3CODE_THREAD_ID)) {
+    return
+  }
   // T3's static previewUrl would point every worktree at the same checkout.
   const open = spawn('t3', ['browser', 'open', address], { stdio: 'inherit' })
   open.on('error', (error) => console.warn('Open the preview address in T3.', error.message))
   open.on('exit', (code) => {
-    if (code !== 0) console.warn('Open the preview address above in the T3 browser panel.')
+    if (code !== 0) {
+      console.warn('Open the preview address above in the T3 browser panel.')
+    }
   })
 }
 
 if (import.meta.main) {
+  const { which, spawn: startPreview } = await import('bun')
   const { values } = parseArgs({ options: { t3: { type: 'boolean' } } })
   const root = resolve(import.meta.dirname, '../../../..')
-  const node = Bun.which('node')
-  if (!node) throw new Error('Install the Node version in .node-version to preview the renderer.')
+  const node = which('node')
+  if (!node) {
+    throw new Error('Install the Node version in .node-version to preview the renderer.')
+  }
   const { address, cmd, env } = previewCommand(root, process.env, node, values.t3)
   if (address && (await previewIsRunning(address))) {
     console.log('Reusing the running preview for this checkout.')
     showPreview(address, values.t3)
   } else {
-    const child = Bun.spawn({ cmd, env, cwd: root, stdio: ['inherit', 'inherit', 'inherit'] })
-    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => child.kill(signal))
+    const child = startPreview({ cmd, env, cwd: root, stdio: ['inherit', 'inherit', 'inherit'] })
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+      process.once(signal, () => child.kill(signal))
+    }
     process.exitCode = await child.exited
   }
 }
