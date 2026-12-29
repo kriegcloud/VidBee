@@ -763,6 +763,26 @@ describe('Party MCP parity', () => {
     })
   })
 
+  it('gives an agent the first hundred failures and no log of earlier attempts', async () => {
+    const errors = Array.from({ length: 120 }, (_, id) => ({ id, code: 'failed' }))
+    const status = {
+      autoDownload: true,
+      queue: { runId: 'run', errorCount: 120, errors },
+      history: [{ attemptId: 'attempt' }]
+    }
+    mocks.operations.MapQueue.mockReturnValueOnce(Effect.succeed({ ...status, downloads: [] }))
+    mocks.operations.ControlMapQueue.mockReturnValueOnce(
+      Effect.succeed({ ...status, accepted: true })
+    )
+    for (const shown of [
+      await answer('get_map_queue', {}),
+      await answer('control_map_queue', { action: 'retry', runId: 'run' })
+    ]) {
+      expect(shown).not.toHaveProperty('history')
+      expect(shown.queue).toEqual({ ...status.queue, errors: errors.slice(0, 100) })
+    }
+  })
+
   it('reports PartyFailure codes with a recovery hint', async () => {
     mocks.operations.Find.mockImplementationOnce(() =>
       Effect.fail(PartyFailure.make({ code: 'staleCursor' }))

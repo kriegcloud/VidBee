@@ -4,7 +4,11 @@ import { resolveDownloadWorkflow } from '@vidbee/ui/lib/download-workflow'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
-import { type MapDownload, MapQueueState } from '../../shared/PartyMapQueue.model'
+import {
+  type MapDownload,
+  MapQueueState,
+  type MapQueueStatus
+} from '../../shared/PartyMapQueue.model'
 import { browserRoute } from '../../shared/PartySourceUrls.model'
 import { canMapProfile } from '../lib/legacy/PartyMapQueue.driver'
 import { absolute, call, type FailureHints, read } from './party-tool-runtime'
@@ -81,6 +85,12 @@ const refuseFormerName = async (url: string, signal: AbortSignal) => {
   }
 }
 
+const shownErrors = 100
+/** An agent gets the first failures and no log of earlier attempts, which can be long. */
+const forAgent = <Status extends MapQueueStatus>({ history: _history, ...status }: Status) => ({
+  ...status,
+  queue: status.queue && { ...status.queue, errors: status.queue.errors.slice(0, shownErrors) }
+})
 /** The queue answers with at most this many parts at once. */
 const partsPerAnswer = 500
 const shownStartFailures = 100
@@ -101,7 +111,7 @@ const readQueue = async (signal: AbortSignal) => {
     const last = downloads.at(-1)
     if (last === undefined || downloads.length < partsPerAnswer) {
       return {
-        ...status,
+        ...forAgent(status),
         startFailureCount: failed.length,
         startFailures: failed.toReversed().slice(0, shownStartFailures)
       }
@@ -129,7 +139,7 @@ export function createMcpPartyMappingTools(): DesktopMcpTool[] {
           if (input.url !== undefined) {
             await refuseFormerName(input.url, signal)
           }
-          return call(
+          const started = await call(
             'ControlMapQueue',
             input.partyId === undefined
               ? {
@@ -141,8 +151,9 @@ export function createMcpPartyMappingTools(): DesktopMcpTool[] {
             signal,
             queueHints
           )
+          return forAgent(started)
         }
-        return call(
+        const changed = await call(
           'ControlMapQueue',
           input.action === 'set_auto_download'
             ? { action: 'autoDownload', enabled: input.enabled === true }
@@ -153,6 +164,7 @@ export function createMcpPartyMappingTools(): DesktopMcpTool[] {
           signal,
           queueHints
         )
+        return forAgent(changed)
       },
       // A run visits the sites and may download, and cancel drops its saved progress.
       { openWorldHint: true, destructiveHint: true }

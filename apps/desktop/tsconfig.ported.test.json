@@ -538,6 +538,7 @@
     "src/main/lib/parties/PartyChosenPath.ts",
     "src/main/lib/parties/PartyMaintenanceLog.ts",
     "src/main/lib/parties/MappingEnds.ts",
+    "src/main/lib/parties/PartyMapHistory.ts",
     "src/main/lib/parties/PartyMapQueue.ts",
     "src/main/lib/parties/PartyMapQueue.model.ts",
     "src/main/lib/parties/GalleryReports.ts",
