@@ -279,4 +279,59 @@ layer(dependencies, { buildPerTest: true })((it) => {
       expect(started).toEqual(["download", "asr"]);
     })
   );
+  it.effect("reducing capacity demotes lower priority tasks in start order for ties", () =>
+    Effect.gen(function* () {
+      const store = yield* TaskStore;
+      const demoted: string[] = [];
+      const scheduler = yield* make({
+        maxConcurrency: 3,
+        admissionEnabled: false,
+        dispatch: () => Effect.succeed(true),
+        demote: (id) =>
+          Effect.sync(() => {
+            demoted.push(id);
+          }),
+      });
+      for (const id of ["urgent", "z", "a"]) {
+        const priority = id === "urgent" ? 0 : 20;
+        yield* store.insert({ ...task(id), priority, groupKey: id === "urgent" ? "keep" : "bulk" });
+        yield* scheduler.enqueue(id, priority);
+      }
+      yield* scheduler.setMaxConcurrency(1);
+      expect(demoted).toEqual(["z", "a"]);
+      const stats = yield* scheduler.stats;
+      expect(stats).toEqual({ capacity: 1, running: 1, queued: 0, perGroup: { keep: 1 } });
+    })
+  );
+  it.effect("invalid limits leave the group blocked until its cap is removed", () =>
+    Effect.gen(function* () {
+      const store = yield* TaskStore;
+      const started: string[] = [];
+      const scheduler = yield* make({
+        maxConcurrency: 2,
+        admissionEnabled: false,
+        dispatch: (id) => Effect.sync(() => started.push(id) > 0),
+        demote: () => Effect.void,
+      });
+      yield* scheduler.setMaxPerGroup("g", 1);
+      for (const n of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+        for (const change of [
+          scheduler.setMaxConcurrency(n),
+          scheduler.setMaxConcurrentDownloads(n),
+          scheduler.setMaxPerGroup("g", n),
+        ]) {
+          expect((yield* Effect.flip(change))._tag).toBe("InvalidConcurrency");
+        }
+      }
+      for (const id of ["first", "second"]) {
+        yield* store.insert(task(id));
+        yield* scheduler.enqueue(id, 0);
+      }
+      expect(started).toEqual(["first"]);
+      expect((yield* scheduler.stats).capacity).toBe(2);
+      yield* scheduler.setMaxPerGroup("g", null);
+      yield* Effect.yieldNow;
+      expect(started).toEqual(["first", "second"]);
+    })
+  );
 });
