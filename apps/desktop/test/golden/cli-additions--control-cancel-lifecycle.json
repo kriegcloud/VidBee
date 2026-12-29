@@ -10,6 +10,8 @@
     "nextRetryAt": null,
     "error": null,
     "filename": null,
+    "lifetimeAttempts": 1,
+    "retryCycles": { "count": 0, "recent": [] },
     "automaticRetry": false,
     "children": [],
     "childrenNextCursor": null,

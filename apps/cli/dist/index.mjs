@@ -190,12 +190,12 @@ var init_equal = __esm({
   "../../node_modules/effect/dist/internal/equal.js"() {
     errorSiteKeys = ["line", "column", "sourceURL", "originalLine", "originalColumn"];
     getAllObjectKeys = (obj) => {
-      const keys3 = new Set(Reflect.ownKeys(obj));
-      if (obj.constructor === Object) return keys3;
+      const keys4 = new Set(Reflect.ownKeys(obj));
+      if (obj.constructor === Object) return keys4;
       if (obj instanceof Error) {
-        keys3.delete("stack");
+        keys4.delete("stack");
         for (const key of errorSiteKeys) {
-          if (!Object.prototype.propertyIsEnumerable.call(obj, key)) keys3.delete(key);
+          if (!Object.prototype.propertyIsEnumerable.call(obj, key)) keys4.delete(key);
         }
       }
       const proto = Object.getPrototypeOf(obj);
@@ -203,14 +203,14 @@ var init_equal = __esm({
       while (current !== null && current !== Object.prototype) {
         const ownKeys = Reflect.ownKeys(current);
         for (let i = 0; i < ownKeys.length; i++) {
-          keys3.add(ownKeys[i]);
+          keys4.add(ownKeys[i]);
         }
         current = Object.getPrototypeOf(current);
       }
-      if (keys3.has("constructor") && typeof obj.constructor === "function" && proto === obj.constructor.prototype) {
-        keys3.delete("constructor");
+      if (keys4.has("constructor") && typeof obj.constructor === "function" && proto === obj.constructor.prototype) {
+        keys4.delete("constructor");
       }
-      return keys3;
+      return keys4;
     };
     byReferenceInstances = /* @__PURE__ */ new WeakSet();
     viewBytes = (view) => new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
@@ -406,9 +406,9 @@ var init_Hash = __esm({
       }
       return optimize(h);
     };
-    structureKeys = (o, keys3) => {
+    structureKeys = (o, keys4) => {
       let h = 12289;
-      for (const key of keys3) {
+      for (const key of keys4) {
         h ^= combine(hash(key), hash(o[key]));
       }
       return optimize(h);
@@ -685,13 +685,13 @@ ${ind(d)}]`;
       } else if (Symbol.iterator in v) {
         output2 = `${v.constructor.name}(${recur(Array.from(v), d)})`;
       } else {
-        const keys3 = ownKeys(v);
-        if (!gap || keys3.length <= 1) {
-          const body = `{${keys3.map((k) => `${formatPropertyKey(k)}:${recur(safeGet(v, k), d)}`).join(",")}}`;
+        const keys4 = ownKeys(v);
+        if (!gap || keys4.length <= 1) {
+          const body = `{${keys4.map((k) => `${formatPropertyKey(k)}:${recur(safeGet(v, k), d)}`).join(",")}}`;
           output2 = wrap(v, body);
         } else {
           const body = `{
-${keys3.map((k) => `${ind(d + 1)}${formatPropertyKey(k)}: ${recur(safeGet(v, k), d + 1)}`).join(",\n")}
+${keys4.map((k) => `${ind(d + 1)}${formatPropertyKey(k)}: ${recur(safeGet(v, k), d + 1)}`).join(",\n")}
 ${ind(d)}}`;
           output2 = wrap(v, body);
         }
@@ -777,10 +777,10 @@ function hasGetter(object3) {
 }
 function redactingView(object3) {
   const view = Array.isArray(object3) ? [] : {};
-  const keys3 = Array.isArray(object3) ? Array.from({
+  const keys4 = Array.isArray(object3) ? Array.from({
     length: object3.length
   }, (_, i) => String(i)) : Object.keys(object3);
-  for (const key of keys3) {
+  for (const key of keys4) {
     Object.defineProperty(view, key, {
       enumerable: true,
       get: () => {
@@ -1755,22 +1755,22 @@ var init_Context = __esm({
       self.maxDepth = maxDepth;
       return self;
     };
-    applyOverlays = (map13, overlay) => {
+    applyOverlays = (map14, overlay) => {
       if (!overlay) return;
-      applyOverlays(map13, overlay.parent);
-      map13.set(overlay.key, overlay.value);
+      applyOverlays(map14, overlay.parent);
+      map14.set(overlay.key, overlay.value);
     };
     flatten = (self) => {
       if (self._flat) return self._flat;
       if (!self.overlay) return self._flat = self.base;
-      const map13 = new Map(self.base);
-      applyOverlays(map13, self.overlay);
-      return self._flat = map13;
+      const map14 = new Map(self.base);
+      applyOverlays(map14, self.overlay);
+      return self._flat = map14;
     };
     withFlat = (self, f) => {
-      const map13 = new Map(self.mapUnsafe);
-      f(map13);
-      return makeImpl(void 0, map13, void 0, 0, self.maxDepth);
+      const map14 = new Map(self.mapUnsafe);
+      f(map14);
+      return makeImpl(void 0, map14, void 0, 0, self.maxDepth);
     };
     notFound = /* @__PURE__ */ Symbol();
     lookup = (self, key) => {
@@ -1833,10 +1833,10 @@ var init_Context = __esm({
       const impl2 = self;
       const cacheRoot = cacheKeys.has(key) ? void 0 : impl2.cacheRoot;
       if (impl2.depth >= impl2.maxDepth) {
-        const map13 = new Map(impl2._flat ?? impl2.base);
-        if (!impl2._flat) applyOverlays(map13, impl2.overlay);
-        map13.set(key, service3);
-        return makeImpl(cacheRoot, map13, void 0, 0, impl2.maxDepth);
+        const map14 = new Map(impl2._flat ?? impl2.base);
+        if (!impl2._flat) applyOverlays(map14, impl2.overlay);
+        map14.set(key, service3);
+        return makeImpl(cacheRoot, map14, void 0, 0, impl2.maxDepth);
       }
       return makeImpl(cacheRoot, impl2.base, {
         key,
@@ -1882,20 +1882,20 @@ var init_Context = __esm({
     merge = /* @__PURE__ */ dual(2, (self, that) => {
       if (self.mapUnsafe.size === 0) return that;
       if (that.mapUnsafe.size === 0) return self;
-      return withFlat(self, (map13) => that.mapUnsafe.forEach((value3, key) => map13.set(key, value3)));
+      return withFlat(self, (map14) => that.mapUnsafe.forEach((value3, key) => map14.set(key, value3)));
     });
     mergeAll = (...ctxs) => {
-      const map13 = /* @__PURE__ */ new Map();
+      const map14 = /* @__PURE__ */ new Map();
       for (let i = 0; i < ctxs.length; i++) {
         ctxs[i].mapUnsafe.forEach((value3, key) => {
-          map13.set(key, value3);
+          map14.set(key, value3);
         });
       }
-      return makeUnsafe(map13);
+      return makeUnsafe(map14);
     };
-    omit = (...keys3) => (self) => withFlat(self, (map13) => {
-      for (let i = 0; i < keys3.length; i++) {
-        map13.delete(keys3[i].key);
+    omit = (...keys4) => (self) => withFlat(self, (map14) => {
+      for (let i = 0; i < keys4.length; i++) {
+        map14.delete(keys4[i].key);
       }
     });
     Reference = Service;
@@ -2387,7 +2387,7 @@ var init_Tuple = __esm({
 });
 
 // ../../node_modules/effect/dist/Iterable.js
-var findFirst;
+var findFirst, map3;
 var init_Iterable = __esm({
   "../../node_modules/effect/dist/Iterable.js"() {
     init_Function();
@@ -2410,18 +2410,39 @@ var init_Iterable = __esm({
       }
       return none2();
     });
+    map3 = /* @__PURE__ */ dual(2, (self, f) => ({
+      [Symbol.iterator]() {
+        const iterator = self[Symbol.iterator]();
+        let i = 0;
+        return {
+          next() {
+            const result5 = iterator.next();
+            if (result5.done) {
+              return {
+                done: true,
+                value: void 0
+              };
+            }
+            return {
+              done: false,
+              value: f(result5.value, i++)
+            };
+          }
+        };
+      }
+    }));
   }
 });
 
 // ../../node_modules/effect/dist/Record.js
-var fromEntries, has, map3, keys, isSubrecordBy, makeEquivalence2;
+var fromEntries, has, map4, keys, isSubrecordBy, makeEquivalence2;
 var init_Record = __esm({
   "../../node_modules/effect/dist/Record.js"() {
     init_Function();
     init_record();
     fromEntries = Object.fromEntries;
     has = /* @__PURE__ */ dual(2, (self, key) => Object.hasOwn(self, key));
-    map3 = /* @__PURE__ */ dual(2, (self, f) => {
+    map4 = /* @__PURE__ */ dual(2, (self, f) => {
       const out = {
         ...self
       };
@@ -2454,7 +2475,7 @@ function isCanonicalArrayIndex(key) {
 function isOutOfBounds(i, as3) {
   return !Number.isFinite(i) || i < 0 || i >= as3.length;
 }
-var Array2, fromIterable, append, isArray, isArrayEmpty, isReadonlyArrayEmpty, isArrayNonEmpty2, isReadonlyArrayNonEmpty, get2, getUnsafe2, headNonEmpty, last, lastNonEmpty, clampCount, drop, findFirstIndex, findFirst2, reverse, sort, zip, zipWith, containsWith, contains, hashBucketsAdd, empty2, of, map4, flatMap2, filterMap, filter2, reduce, every, some3, makeEquivalence3, dedupe, join;
+var Array2, fromIterable, append, isArray, isArrayEmpty, isReadonlyArrayEmpty, isArrayNonEmpty2, isReadonlyArrayNonEmpty, get2, getUnsafe2, headNonEmpty, last, lastNonEmpty, clampCount, takeRight, drop, dropRight, findFirstIndex, findFirst2, reverse, sort, zip, zipWith, containsWith, contains, hashBucketsAdd, empty2, of, map5, flatMap2, filterMap, filter2, reduce, every, some3, makeEquivalence3, dedupe, join;
 var init_Array = __esm({
   "../../node_modules/effect/dist/Array.js"() {
     init_Equal();
@@ -2490,9 +2511,18 @@ var init_Array = __esm({
     last = (self) => isReadonlyArrayNonEmpty(self) ? some2(lastNonEmpty(self)) : none2();
     lastNonEmpty = (self) => self[self.length - 1];
     clampCount = (n, length) => Math.min(normalize(n), length);
+    takeRight = /* @__PURE__ */ dual(2, (self, n) => {
+      const input2 = fromIterable(self);
+      const i = clampCount(n, input2.length);
+      return i === 0 ? [] : input2.slice(-i);
+    });
     drop = /* @__PURE__ */ dual(2, (self, n) => {
       const input2 = fromIterable(self);
       return input2.slice(clampCount(n, input2.length), input2.length);
+    });
+    dropRight = /* @__PURE__ */ dual(2, (self, n) => {
+      const input2 = fromIterable(self);
+      return input2.slice(0, input2.length - clampCount(n, input2.length));
     });
     findFirstIndex = /* @__PURE__ */ dual(2, (self, predicate) => {
       let i = 0;
@@ -2551,7 +2581,7 @@ var init_Array = __esm({
     };
     empty2 = () => [];
     of = (a) => [a];
-    map4 = /* @__PURE__ */ dual(2, (self, f) => self.map(f));
+    map5 = /* @__PURE__ */ dual(2, (self, f) => self.map(f));
     flatMap2 = /* @__PURE__ */ dual(2, (self, f) => {
       if (isReadonlyArrayEmpty(self)) {
         return [];
@@ -3046,7 +3076,7 @@ var init_tracer = __esm({
 function interruptChildrenPatch() {
   fiberMiddleware.interruptChildren ??= fiberInterruptChildren;
 }
-var Interrupt, causeInterrupt, hasFails, findError, findErrorOption, hasDies, causeElectDefects, findRecoverableError, hasInterrupts, causeFilterInterruptors, reasonAnnotations, causeMap, causeSquash, causePrettyErrors, causePrettyError, causePrettyMessage, locationRegExp, cleanErrorStack, addStackAnnotations, interruptCauseStack, currentStackTrace, causePretty, renderPrettyError, renderErrorCause, FiberTypeId, fiberVariance, fiberIdStore, AsyncResource, captureAsyncContext, getCurrentFiber, FiberImpl, makeFiberContextCache, deferredInterruptCont, maxInlineSteps, fiberMiddleware, fiberStackAnnotations, fiberInterruptChildren, fiberAwait, fiberAwaitAll, fiberJoin, fiberInterrupt, fiberInterruptAs, fiberInterruptAll, succeed3, failCause, fail3, sync, suspend, fromResult, yieldNowWith, yieldNow, succeedNone, failCauseSync, die, failSync, void_, try_2, promise, tryPromise, callbackOptions, asyncFinalizer, callback, never, gen, fnBody, fnUntraced, defineFunctionLength, fnStackCleaner, fn, makeFn, fnUntracedEager, fromIteratorEagerUnsafe, fromIteratorUnsafe, as, evaluateCont, OnSuccessProto, ContImpl, returnPayload, succeedPayload, continuationMarksStack, mapCont, andThenCont, tapCont, tapEffectCont, asSome, andThen, tap, asVoid, raceAllFirst, interruptRaceLosers, raceFirst, flatMap3, effectIsExit, flatMapEager, flatten2, map5, mapEager, mapErrorEager, catchEager, exitInterrupt, exitIsSuccess, exitIsFailure, exitFilterCause, exitHasInterrupts, exitVoid, exitMap, exitMapError, exitZipRight, exitAsVoidAll, serviceOption, updateContext, updateService, context, getContext, contextWith, provideContext, provideService, provideServiceImpl, provideServiceEffect, zipWith2, when, forever, catchCause, OnFailureProto, OnFailureImpl, catchCauseFilter, catch_, tapCause, tapCauseFilter, tapError, catchIf, catchTag, catchReason, mapError2, mapBoth, orDie, orElseSucceed, ignoreCauseLogger, ignore, ignoreCause, option, result, matchCauseEffect, OnSuccessAndFailureProto, OnSuccessAndFailureImpl, matchSuccess, makeMatch, MatchImpl, matchEffect, match4, matchEager, exit, exitPrimitive, timeoutOrElse, timeoutErrorFromDuration, timeout, timeoutOption, ScopeTypeId, ScopeCloseableTypeId, scopeTag, scopeClose, scopeCloseUnsafe, runFinalizer, combineFinalizerCause, scopeCloseFinalizers, scopeFork, scopeForkUnsafe, scopeAddFinalizerExit, scopeAddFinalizer, scopeAddFinalizerUnsafe, scopeRemoveFinalizerUnsafe, scopeMakeUnsafe, makeScope, constScopeEmpty, scopeMake, scope, provideScope, scoped, scopedWith, acquireRelease, addFinalizer, OnExitImpl, onExitPrimitive, onExitUnsafe, onExit, ensuring, onExitFilter, onError, onErrorFilter, onInterrupt, infiniteTTL, makeCachedUnsafe, cached, interrupt, uninterruptible, setInterruptible, setInterruptibleTrue, setInterruptibleFalse, setFiberInterruptible, fiberEnterUninterruptibleUnsafe, interruptible, uninterruptibleMask, all, whileLoop, forEach, forEachSequential, resolveConcurrency, iterateEager, iterateConcurrentImpl, iterateConcurrent, forEachConcurrent, forkChild, forkUnsafe, fiberScopeFinalizer, forkIn, forkScoped, runForkWith, fiberRunIn, runFork, runCallbackWith, runCallback, runPromiseExitWith, runPromiseExit, runPromiseWith, runPromise, runSyncExitWith, runSyncExit, runSyncWith, runSync, succeedTrue, succeedFalse, Latch, makeLatchUnsafe, bigint02, NoopSpanProto, noopSpan, filterDisablePropagation, makeSpanUnsafe, makeSpanScoped, provideSpanStackFrame, endSpan, useSpan, provideParentSpan, withParentSpan, ClockRef, MAX_TIMER_MILLIS, ClockImpl, nanosPerMilli, monotonicNowNanos, wallTimeNanos, clockWith, sleep, currentTimeMillis, TimeoutErrorTypeId, TimeoutError, IllegalArgumentErrorTypeId, IllegalArgumentError, ExceededCapacityErrorTypeId, ExceededCapacityError, AsyncFiberErrorTypeId, AsyncFiberError, UnknownErrorTypeId, UnknownError, ConsoleRef, logLevelToOrder, LogLevelOrder, isLogLevelGreaterThan, CurrentLoggers, LogToStderr, LoggerTypeId, LoggerProto, loggerMake, formatLabel, formatLogSpan, logWithLevel, colors, logLevelColors, defaultDateFormat, defaultLogger, tracerLogger, undefined_;
+var Interrupt, causeInterrupt, hasFails, findError, findErrorOption, hasDies, causeElectDefects, findRecoverableError, findDefect, hasInterrupts, causeFilterInterruptors, reasonAnnotations, causeMap, causeSquash, causePrettyErrors, causePrettyError, causePrettyMessage, locationRegExp, cleanErrorStack, addStackAnnotations, interruptCauseStack, currentStackTrace, causePretty, renderPrettyError, renderErrorCause, FiberTypeId, fiberVariance, fiberIdStore, AsyncResource, captureAsyncContext, getCurrentFiber, FiberImpl, makeFiberContextCache, deferredInterruptCont, maxInlineSteps, fiberMiddleware, fiberStackAnnotations, fiberInterruptChildren, fiberAwait, fiberAwaitAll, fiberJoin, fiberInterrupt, fiberInterruptAs, fiberInterruptAll, succeed3, failCause, fail3, sync, suspend, fromResult, yieldNowWith, yieldNow, succeedNone, failCauseSync, die, failSync, void_, try_2, promise, tryPromise, withFiberId, fiberId, callbackOptions, asyncFinalizer, callback, never, gen, fnBody, fnUntraced, defineFunctionLength, fnStackCleaner, fn, makeFn, fnUntracedEager, fromIteratorEagerUnsafe, fromIteratorUnsafe, as, evaluateCont, OnSuccessProto, ContImpl, returnPayload, succeedPayload, continuationMarksStack, mapCont, andThenCont, tapCont, tapEffectCont, asSome, andThen, tap, asVoid, raceAllFirst, interruptRaceLosers, raceFirst, flatMap3, effectIsExit, flatMapEager, flatten2, map6, mapEager, mapErrorEager, catchEager, exitInterrupt, exitIsSuccess, exitIsFailure, exitFilterCause, exitHasInterrupts, exitVoid, exitMap, exitMapError, exitZipRight, exitAsVoidAll, serviceOption, updateContext, updateService, context, getContext, contextWith, provideContext, provideService, provideServiceImpl, provideServiceEffect, zipWith2, when, forever, catchCause, OnFailureProto, OnFailureImpl, catchCauseFilter, catch_, catchDefect, tapCause, tapCauseFilter, tapError, catchIf, catchTag, catchReason, mapError2, mapBoth, orDie, orElseSucceed, ignoreCauseLogger, ignore, ignoreCause, option, result, matchCauseEffect, OnSuccessAndFailureProto, OnSuccessAndFailureImpl, matchSuccess, makeMatch, MatchImpl, matchEffect, match4, matchEager, exit, exitPrimitive, timeoutOrElse, timeoutErrorFromDuration, timeout, timeoutOption, ScopeTypeId, ScopeCloseableTypeId, scopeTag, scopeClose, scopeCloseUnsafe, runFinalizer, combineFinalizerCause, scopeCloseFinalizers, scopeFork, scopeForkUnsafe, scopeAddFinalizerExit, scopeAddFinalizer, scopeAddFinalizerUnsafe, scopeRemoveFinalizerUnsafe, scopeMakeUnsafe, makeScope, constScopeEmpty, scopeMake, scope, provideScope, scoped, scopedWith, acquireRelease, addFinalizer, OnExitImpl, onExitPrimitive, onExitUnsafe, onExit, ensuring, onExitFilter, onError, onErrorFilter, onInterrupt, infiniteTTL, makeCachedUnsafe, cached, interrupt, uninterruptible, setInterruptible, setInterruptibleTrue, setInterruptibleFalse, setFiberInterruptible, fiberEnterUninterruptibleUnsafe, interruptible, uninterruptibleMask, all, whileLoop, forEach, forEachSequential, resolveConcurrency, iterateEager, iterateConcurrentImpl, iterateConcurrent, forEachConcurrent, forkChild, forkUnsafe, fiberScopeFinalizer, forkIn, forkScoped, runForkWith, fiberRunIn, runFork, runCallbackWith, runCallback, runPromiseExitWith, runPromiseExit, runPromiseWith, runPromise, runSyncExitWith, runSyncExit, runSyncWith, runSync, succeedTrue, succeedFalse, Latch, makeLatchUnsafe, bigint02, NoopSpanProto, noopSpan, filterDisablePropagation, makeSpanUnsafe, makeSpanScoped, provideSpanStackFrame, endSpan, useSpan, provideParentSpan, withParentSpan, ClockRef, MAX_TIMER_MILLIS, ClockImpl, nanosPerMilli, monotonicNowNanos, wallTimeNanos, clockWith, sleep, currentTimeMillis, TimeoutErrorTypeId, TimeoutError, IllegalArgumentErrorTypeId, IllegalArgumentError, ExceededCapacityErrorTypeId, ExceededCapacityError, AsyncFiberErrorTypeId, AsyncFiberError, UnknownErrorTypeId, UnknownError, ConsoleRef, logLevelToOrder, LogLevelOrder, isLogLevelGreaterThan, CurrentLoggers, LogToStderr, LoggerTypeId, LoggerProto, loggerMake, formatLabel, formatLogSpan, logWithLevel, colors, logLevelColors, defaultDateFormat, defaultLogger, tracerLogger, undefined_;
 var init_effect = __esm({
   "../../node_modules/effect/dist/internal/effect.js"() {
     init_Array();
@@ -3074,9 +3104,9 @@ var init_effect = __esm({
     init_stackTraceLimit();
     init_tracer();
     Interrupt = class extends ReasonBase {
-      constructor(fiberId2, annotations = constEmptyAnnotations) {
+      constructor(fiberId3, annotations = constEmptyAnnotations) {
         super("Interrupt", annotations, "Interrupted");
-        this.fiberId = fiberId2;
+        this.fiberId = fiberId3;
       }
       toString() {
         return `Interrupt(${this.fiberId})`;
@@ -3094,7 +3124,7 @@ var init_effect = __esm({
         return string(`${this._tag}:${this.fiberId}`);
       }
     };
-    causeInterrupt = (fiberId2) => new CauseImpl([new Interrupt(fiberId2)]);
+    causeInterrupt = (fiberId3) => new CauseImpl([new Interrupt(fiberId3)]);
     hasFails = (self) => self.reasons.some(isFailReason);
     findError = (self) => {
       for (let i = 0; i < self.reasons.length; i++) {
@@ -3109,6 +3139,10 @@ var init_effect = __esm({
     hasDies = (self) => self.reasons.some(isDieReason);
     causeElectDefects = (self) => hasDies(self) && hasFails(self) ? causeFromReasons(self.reasons.map((reason) => reason._tag === "Fail" && !isDone(reason.error) ? new Die(reason.error, reason.annotations) : reason)) : self;
     findRecoverableError = (self) => hasDies(self) ? fail2(causeElectDefects(self)) : findError(self);
+    findDefect = (self) => {
+      const reason = self.reasons.find(isDieReason);
+      return reason ? succeed2(reason.defect) : fail2(self);
+    };
     hasInterrupts = (self) => self.reasons.some(isInterruptReason);
     causeFilterInterruptors = (self) => {
       let interruptors;
@@ -3243,9 +3277,9 @@ ${currentStackTrace(frame)}`;
     interruptCauseStack = (error62, interrupts) => {
       const out = [`${error62.name}: ${error62.message}`];
       for (const current of interrupts) {
-        const fiberId2 = current.fiberId !== void 0 ? `#${current.fiberId}` : "unknown";
+        const fiberId3 = current.fiberId !== void 0 ? `#${current.fiberId}` : "unknown";
         const frame = current.annotations.get(InterruptorStackTrace.key);
-        out.push(`    at fiber (${fiberId2})`);
+        out.push(`    at fiber (${fiberId3})`);
         if (frame) out.push(currentStackTrace(frame));
       }
       return out.join("\n");
@@ -3356,11 +3390,11 @@ ${prefix}}`;
           this._observers.splice(index3, 1);
         }
       }
-      interruptUnsafe(fiberId2, annotations) {
+      interruptUnsafe(fiberId3, annotations) {
         if (this._exit) {
           return;
         }
-        let cause = causeInterrupt(fiberId2);
+        let cause = causeInterrupt(fiberId3);
         if (this.cache.stackFrame) {
           cause = causeAnnotate(cause, make3(StackTraceKey, this.cache.stackFrame));
         }
@@ -3628,10 +3662,10 @@ ${prefix}}`;
       });
     };
     fiberInterrupt = (self) => withFiber((fiber2) => fiberInterruptAs(self, fiber2.id));
-    fiberInterruptAs = /* @__PURE__ */ dual((args2) => hasProperty(args2[0], FiberTypeId), (self, fiberId2, annotations) => withFiber((parent) => {
+    fiberInterruptAs = /* @__PURE__ */ dual((args2) => hasProperty(args2[0], FiberTypeId), (self, fiberId3, annotations) => withFiber((parent) => {
       let ann = fiberStackAnnotations(parent);
       ann = ann && annotations ? merge(ann, annotations) : ann ?? annotations;
-      self.interruptUnsafe(fiberId2, ann);
+      self.interruptUnsafe(fiberId3, ann);
       return asVoid(fiberAwait(self));
     }));
     fiberInterruptAll = (fibers) => withFiber((parent) => {
@@ -3710,6 +3744,8 @@ ${prefix}}`;
         }
       }, f.length !== 0);
     };
+    withFiberId = (f) => withFiber((fiber2) => f(fiber2.id));
+    fiberId = /* @__PURE__ */ withFiberId(succeed3);
     callbackOptions = /* @__PURE__ */ (function() {
       const Proto13 = /* @__PURE__ */ makePrimitiveProto({
         op: "Async",
@@ -3965,7 +4001,7 @@ ${prefix}}`;
     tapEffectCont = function(value3) {
       return new ContImpl(this.payload, succeedPayload, value3);
     };
-    asSome = (self) => map5(self, some2);
+    asSome = (self) => map6(self, some2);
     andThen = /* @__PURE__ */ dual(2, (self, f) => new ContImpl(self, isEffect(f) ? returnPayload : andThenCont, f));
     tap = /* @__PURE__ */ dual(2, (self, f) => new ContImpl(self, isEffect(f) ? tapEffectCont : tapCont, f));
     asVoid = (self) => new ContImpl(self, returnPayload, exitVoid);
@@ -4013,8 +4049,8 @@ ${prefix}}`;
       return flatMap3(self, f);
     });
     flatten2 = (self) => flatMap3(self, identity);
-    map5 = /* @__PURE__ */ dual(2, (self, f) => new ContImpl(self, mapCont, f));
-    mapEager = /* @__PURE__ */ dual(2, (self, f) => effectIsExit(self) ? exitMap(self, f) : map5(self, f));
+    map6 = /* @__PURE__ */ dual(2, (self, f) => new ContImpl(self, mapCont, f));
+    mapEager = /* @__PURE__ */ dual(2, (self, f) => effectIsExit(self) ? exitMap(self, f) : map6(self, f));
     mapErrorEager = /* @__PURE__ */ dual(2, (self, f) => effectIsExit(self) ? exitMapError(self, f) : mapError2(self, f));
     catchEager = /* @__PURE__ */ dual(2, (self, f) => {
       if (effectIsExit(self)) {
@@ -4025,7 +4061,7 @@ ${prefix}}`;
       }
       return catch_(self, f);
     });
-    exitInterrupt = (fiberId2) => exitFailCause(causeInterrupt(fiberId2));
+    exitInterrupt = (fiberId3) => exitFailCause(causeInterrupt(fiberId3));
     exitIsSuccess = (self) => self._tag === "Success";
     exitIsFailure = (self) => self._tag === "Failure";
     exitFilterCause = (self) => self._tag === "Failure" ? succeed2(self.cause) : fail2(self);
@@ -4079,9 +4115,9 @@ ${prefix}}`;
     };
     provideServiceImpl = (self, service3, implementation) => updateContext(self, add(service3, implementation));
     provideServiceEffect = /* @__PURE__ */ dual(3, (self, service3, acquire) => flatMap3(acquire, (implementation) => provideService(self, service3, implementation)));
-    zipWith2 = /* @__PURE__ */ dual((args2) => isEffect(args2[1]), (self, that, f, options) => options?.concurrent ? map5(all([self, that], {
+    zipWith2 = /* @__PURE__ */ dual((args2) => isEffect(args2[1]), (self, that, f, options) => options?.concurrent ? map6(all([self, that], {
       concurrency: 2
-    }), ([a, a2]) => f(a, a2)) : flatMap3(self, (a) => map5(that, (a2) => f(a, a2))));
+    }), ([a, a2]) => f(a, a2)) : flatMap3(self, (a) => map6(that, (a2) => f(a, a2))));
     when = /* @__PURE__ */ dual(2, (self, condition) => flatMap3(condition, (pass) => pass ? asSome(self) : succeedNone));
     forever = /* @__PURE__ */ dual((args2) => isEffect(args2[0]), (self, options) => whileLoop({
       while: constTrue,
@@ -4103,6 +4139,7 @@ ${prefix}}`;
       return isFailure2(eb) ? failCause(eb.failure) : f(eb.success, cause);
     }));
     catch_ = /* @__PURE__ */ dual(2, (self, f) => catchCauseFilter(self, findRecoverableError, (e) => f(e)));
+    catchDefect = /* @__PURE__ */ dual(2, (self, f) => catchCauseFilter(self, findDefect, f));
     tapCause = /* @__PURE__ */ dual(2, (self, f) => catchCause(self, (cause) => andThen(f(cause), failCause(cause))));
     tapCauseFilter = /* @__PURE__ */ dual(3, (self, filter9, f) => catchCause(self, (cause) => {
       const result5 = filter9(cause);
@@ -4541,7 +4578,7 @@ ${prefix}}`;
       } else if (options?.discard) {
         return options.mode === "result" ? forEach(Object.values(arg), result, options) : forEach(Object.values(arg), identity, options);
       }
-      return suspend(() => map5(forEach(Object.entries(arg), ([key, effect2]) => map5(options?.mode === "result" ? result(effect2) : effect2, (value3) => [key, value3]), {
+      return suspend(() => map6(forEach(Object.entries(arg), ([key, effect2]) => map6(options?.mode === "result" ? result(effect2) : effect2, (value3) => [key, value3]), {
         concurrency: options?.concurrency
       }), Object.fromEntries));
     };
@@ -5388,7 +5425,7 @@ var init_Deferred = __esm({
     done2 = completeWith;
     fail5 = /* @__PURE__ */ dual(2, (self, error62) => done2(self, exitFail(error62)));
     failCause3 = /* @__PURE__ */ dual(2, (self, cause) => done2(self, exitFailCause(cause)));
-    interruptWith = /* @__PURE__ */ dual(2, (self, fiberId2) => failCause3(self, causeInterrupt(fiberId2)));
+    interruptWith = /* @__PURE__ */ dual(2, (self, fiberId3) => failCause3(self, causeInterrupt(fiberId3)));
     isDone2 = (self) => sync(() => isDoneUnsafe(self));
     isDoneUnsafe = (self) => self.effect !== void 0;
     succeed5 = /* @__PURE__ */ dual(2, (self, value3) => done2(self, exitSucceed(value3)));
@@ -5531,7 +5568,7 @@ var init_Layer = __esm({
         return current ? forkMemoMapUnsafe(current) : makeMemoMapUnsafe();
       }
     };
-    buildWithMemoMap = /* @__PURE__ */ dual(3, (self, memoMap, scope3) => provideService(map5(suspend(() => self.build(memoMap, scope3)), add(CurrentMemoMap, memoMap)), CurrentMemoMap, memoMap));
+    buildWithMemoMap = /* @__PURE__ */ dual(3, (self, memoMap, scope3) => provideService(map6(suspend(() => self.build(memoMap, scope3)), add(CurrentMemoMap, memoMap)), CurrentMemoMap, memoMap));
     build = (self) => withFiber((fiber2) => buildWithMemoMap(self, CurrentMemoMap.forkOrCreate(fiber2.context), getUnsafe(fiber2.context, Scope)));
     buildWithScope = /* @__PURE__ */ dual(2, (self, scope3) => withFiber((fiber2) => buildWithMemoMap(self, CurrentMemoMap.forkOrCreate(fiber2.context), scope3)));
     succeed6 = function() {
@@ -5554,23 +5591,23 @@ var init_Layer = __esm({
       }
       return effectImpl(arguments[0], arguments[1]);
     };
-    effectImpl = (service3, effect2) => effectContext(map5(effect2, (value3) => make3(service3, value3)));
+    effectImpl = (service3, effect2) => effectContext(map6(effect2, (value3) => make3(service3, value3)));
     effectContext = (effect2) => fromBuildMemo((_, scope3) => provide(effect2, scope3));
     mergeAllEffect = (layers, memoMap, scope3) => {
       const parentScope = forkUnsafe2(scope3, "parallel");
       return forEach(layers, (layer32) => layer32.build(memoMap, forkUnsafe2(parentScope, "sequential")), {
         concurrency: layers.length
-      }).pipe(map5((context3) => mergeAll(...context3)));
+      }).pipe(map6((context3) => mergeAll(...context3)));
     };
     mergeAll2 = (...layers) => fromBuildMemo((memoMap, scope3) => mergeAllEffect(layers, memoMap, scope3));
-    provideWith = (self, that, f) => fromBuildMemo((memoMap, scope3) => flatMap3(Array.isArray(that) ? mergeAllEffect(that, memoMap, scope3) : that.build(memoMap, scope3), (context3) => self.build(memoMap, scope3).pipe(provideContext(context3), map5((merged) => f(merged, context3)))));
+    provideWith = (self, that, f) => fromBuildMemo((memoMap, scope3) => flatMap3(Array.isArray(that) ? mergeAllEffect(that, memoMap, scope3) : that.build(memoMap, scope3), (context3) => self.build(memoMap, scope3).pipe(provideContext(context3), map6((merged) => f(merged, context3)))));
     provide2 = /* @__PURE__ */ dual(2, (self, that) => provideWith(self, that, identity));
     provideMerge = /* @__PURE__ */ dual(2, (self, that) => provideWith(self, that, (self2, that2) => merge(that2, self2)));
   }
 });
 
 // ../../node_modules/effect/dist/Cause.js
-var isCause2, isFailReason2, isDieReason2, fromReasons, fail6, die2, makeFailReason, makeDieReason, map6, combine2, squash, findErrorOption2, hasInterrupts2, pretty, isDone3, Done2, done3, IllegalArgumentError2, UnknownError2, reasonAnnotations2;
+var isCause2, isFailReason2, isDieReason2, fromReasons, fail6, die2, makeFailReason, makeDieReason, map7, combine2, squash, findErrorOption2, hasInterrupts2, pretty, isDone3, Done2, done3, IllegalArgumentError2, UnknownError2, reasonAnnotations2;
 var init_Cause = __esm({
   "../../node_modules/effect/dist/Cause.js"() {
     init_core();
@@ -5583,7 +5620,7 @@ var init_Cause = __esm({
     die2 = causeDie;
     makeFailReason = (error62) => new Fail(error62);
     makeDieReason = (defect) => new Die(defect);
-    map6 = causeMap;
+    map7 = causeMap;
     combine2 = causeCombine;
     squash = causeSquash;
     findErrorOption2 = findErrorOption;
@@ -5970,7 +6007,7 @@ var init_layer = __esm({
 });
 
 // ../../node_modules/effect/dist/MutableHashMap.js
-var TypeId8, MutableHashMapProto, empty3, fromIterable2, get3, isSimpleKey, values, getFromBucket, has2, set, getRefKey, remove, clear, size;
+var TypeId8, MutableHashMapProto, empty3, fromIterable2, get3, isSimpleKey, keys2, values, getFromBucket, has2, set, getRefKey, remove, clear, size;
 var init_MutableHashMap = __esm({
   "../../node_modules/effect/dist/MutableHashMap.js"() {
     init_Equal();
@@ -6029,6 +6066,7 @@ var init_MutableHashMap = __esm({
       return getFromBucket(self, bucket, key);
     });
     isSimpleKey = (u) => typeof u !== "object" && typeof u !== "function";
+    keys2 = (self) => self.backing.keys();
     values = (self) => self.backing.values();
     getFromBucket = (self, bucket, key) => {
       for (let i = 0, len = bucket.length; i < len; i++) {
@@ -6100,7 +6138,7 @@ var init_MutableHashMap = __esm({
 });
 
 // ../../node_modules/effect/dist/Effect.js
-var isEffect2, all2, forEach2, whileLoop2, promise2, tryPromise2, succeed7, suspend2, sync3, void_3, undefined_2, callback2, never2, gen2, fail7, failSync2, failCause4, failCauseSync2, die3, try_3, withFiber2, fromResult2, flatMap4, flatten3, andThen2, tap2, result2, option2, exit2, map7, as2, asVoid2, zipWith3, catch_2, catchTag2, catchReason2, catchCause2, catchIf2, mapError3, mapBoth2, orDie2, tapError2, tapCause2, ignore2, ignoreCause2, orElseSucceed2, timeout2, timeoutOrElse2, sleep2, raceFirst2, when2, matchCauseEffect2, matchEffect3, context2, contextWith2, provide4, provideContext2, serviceOption2, updateContext2, provideService2, provideServiceEffect2, scope2, scoped2, scopedWith2, acquireRelease2, addFinalizer3, ensuring2, onError2, onExitPrimitive2, onExit2, cached2, interrupt2, onInterrupt2, uninterruptible2, uninterruptibleMask2, forever2, makeSpanScoped2, useSpan2, withParentSpan2, forkChild2, forkIn2, forkScoped2, runFork2, runForkWith2, runCallbackWith2, runCallback2, runPromise2, runPromiseWith2, runPromiseExit2, runPromiseExitWith2, runSync2, runSyncWith2, runSyncExit2, runSyncExitWith2, fnUntraced2, fn2, clockWith2, logError, effectify, mapEager2, mapErrorEager2, flatMapEager2, catchEager2, fnUntracedEager2;
+var isEffect2, all2, forEach2, whileLoop2, promise2, tryPromise2, succeed7, suspend2, sync3, void_3, undefined_2, callback2, never2, gen2, fail7, failSync2, failCause4, failCauseSync2, die3, try_3, withFiber2, fromResult2, flatMap4, flatten3, andThen2, tap2, result2, option2, exit2, map8, as2, asVoid2, zipWith3, catch_2, catchTag2, catchReason2, catchCause2, catchDefect2, catchIf2, mapError3, mapBoth2, orDie2, tapError2, tapCause2, ignore2, ignoreCause2, orElseSucceed2, timeout2, timeoutOrElse2, sleep2, raceFirst2, when2, matchCauseEffect2, matchEffect3, context2, contextWith2, provide4, provideContext2, serviceOption2, updateContext2, provideService2, provideServiceEffect2, scope2, scoped2, scopedWith2, acquireRelease2, addFinalizer3, ensuring2, onError2, onExitPrimitive2, onExit2, cached2, interrupt2, onInterrupt2, uninterruptible2, uninterruptibleMask2, forever2, makeSpanScoped2, useSpan2, withParentSpan2, forkChild2, forkIn2, forkScoped2, fiberId2, runFork2, runForkWith2, runCallbackWith2, runCallback2, runPromise2, runPromiseWith2, runPromiseExit2, runPromiseExitWith2, runSync2, runSyncWith2, runSyncExit2, runSyncExitWith2, fnUntraced2, fn2, clockWith2, logError, effectify, mapEager2, mapErrorEager2, flatMapEager2, catchEager2, fnUntracedEager2;
 var init_Effect = __esm({
   "../../node_modules/effect/dist/Effect.js"() {
     init_core();
@@ -6135,7 +6173,7 @@ var init_Effect = __esm({
     result2 = result;
     option2 = option;
     exit2 = exit;
-    map7 = map5;
+    map8 = map6;
     as2 = as;
     asVoid2 = asVoid;
     zipWith3 = zipWith2;
@@ -6143,6 +6181,7 @@ var init_Effect = __esm({
     catchTag2 = catchTag;
     catchReason2 = catchReason;
     catchCause2 = catchCause;
+    catchDefect2 = catchDefect;
     catchIf2 = catchIf;
     mapError3 = mapError2;
     mapBoth2 = mapBoth;
@@ -6188,6 +6227,7 @@ var init_Effect = __esm({
     forkChild2 = forkChild;
     forkIn2 = forkIn;
     forkScoped2 = forkScoped;
+    fiberId2 = fiberId;
     runFork2 = runFork;
     runForkWith2 = runForkWith;
     runCallbackWith2 = runCallbackWith;
@@ -6783,7 +6823,7 @@ function mergeLeaves(edit, shift, hash1, node1, hash22, node2) {
   const children = bit1 >>> 0 < bit2 >>> 0 ? [node1, node2] : [node2, node1];
   return new IndexedNode(edit, bitmap, children);
 }
-var HashMapTypeId, SHIFT, BUCKET_SIZE, MIN_ARRAY_NODE, MAX_INDEX_NODE, BITMAP_INDEX_MASK, popcount, mask, bitpos, index, hashMapSeed, entryHash2, childrenHash, Node, EmptyNode, LeafNode, CollisionNode, IndexedNode, ArrayNode, HashMapIterator, toEntry, toValue, HashMapImpl, emptyNode, isHashMap, empty4, fromIterable3, get4, getUnsafe3, has3, setHash, set2, keys2, values2, size2, removeHash, remove2;
+var HashMapTypeId, SHIFT, BUCKET_SIZE, MIN_ARRAY_NODE, MAX_INDEX_NODE, BITMAP_INDEX_MASK, popcount, mask, bitpos, index, hashMapSeed, entryHash2, childrenHash, Node, EmptyNode, LeafNode, CollisionNode, IndexedNode, ArrayNode, HashMapIterator, toEntry, toValue, HashMapImpl, emptyNode, isHashMap, empty4, fromIterable3, get4, getUnsafe3, has3, setHash, set2, keys3, values2, size2, removeHash, remove2;
 var init_hashMap = __esm({
   "../../node_modules/effect/dist/internal/hashMap.js"() {
     init_Equal();
@@ -7419,7 +7459,7 @@ var init_hashMap = __esm({
     set2 = /* @__PURE__ */ dual(3, (self, key, value3) => {
       return setHash(self, key, hash(key), value3);
     });
-    keys2 = (self) => new HashMapIterator(self._root, identity);
+    keys3 = (self) => new HashMapIterator(self._root, identity);
     values2 = (self) => new HashMapIterator(self._root, toValue);
     size2 = (self) => self.size;
     removeHash = (self, key, hash3) => {
@@ -7486,7 +7526,7 @@ var init_hashSet = __esm({
         return isHashSet(that) && size4(this) === size4(that) && every3(this, (value3) => has5(that, value3));
       },
       [Symbol.iterator]() {
-        return keys2(keyMap(this));
+        return keys3(keyMap(this));
       },
       toString() {
         return `HashSet(${format(Array.from(this))})`;
@@ -7515,16 +7555,16 @@ var init_hashSet = __esm({
     empty6 = () => makeImpl2(empty4());
     make14 = (...values4) => fromIterable5(values4);
     fromIterable5 = (values4) => {
-      let map13 = empty4();
+      let map14 = empty4();
       for (const value3 of values4) {
-        map13 = set2(map13, value3, true);
+        map14 = set2(map14, value3, true);
       }
-      return makeImpl2(map13);
+      return makeImpl2(map14);
     };
     has5 = (self, value3) => has3(keyMap(self), value3);
     add3 = (self, value3) => {
-      const map13 = keyMap(self);
-      return has3(map13, value3) ? self : makeImpl2(set2(map13, value3, true));
+      const map14 = keyMap(self);
+      return has3(map14, value3) ? self : makeImpl2(set2(map14, value3, true));
     };
     size4 = (self) => size2(keyMap(self));
     every3 = (self, predicate) => {
@@ -7726,7 +7766,7 @@ var init_Cookies = __esm({
       toJSON() {
         return {
           _id: "effect/Cookies",
-          cookies: map3(this.cookies, (cookie) => cookie.toJSON())
+          cookies: map4(this.cookies, (cookie) => cookie.toJSON())
         };
       },
       pipe() {
@@ -8079,8 +8119,8 @@ var init_UrlParams = __esm({
       const out = [];
       for (let i = 0; i < parsed.length; i++) {
         if (Array.isArray(parsed[i][0])) {
-          const [keys3, value3] = parsed[i];
-          out.push([`${keys3[0]}[${keys3.slice(1).join("][")}]`, value3]);
+          const [keys4, value3] = parsed[i];
+          out.push([`${keys4[0]}[${keys4.slice(1).join("][")}]`, value3]);
         } else {
           out.push(parsed[i]);
         }
@@ -8114,12 +8154,12 @@ var init_UrlParams = __esm({
     empty9 = /* @__PURE__ */ make18([]);
     setAll2 = /* @__PURE__ */ dual(2, (self, input2) => {
       const params = fromInput2(input2).params.slice();
-      const keys3 = /* @__PURE__ */ new Set();
+      const keys4 = /* @__PURE__ */ new Set();
       for (let i = 0; i < params.length; i++) {
-        keys3.add(params[i][0]);
+        keys4.add(params[i][0]);
       }
       for (let i = 0; i < self.params.length; i++) {
-        if (keys3.has(self.params[i][0])) continue;
+        if (keys4.has(self.params[i][0])) continue;
         params.push(self.params[i]);
       }
       return make18(params);
@@ -8182,13 +8222,17 @@ var init_UrlParams = __esm({
 function resolve(ast) {
   return ast.checks ? ast.checks[ast.checks.length - 1].annotations : ast.annotations;
 }
-var STRUCTURAL_ANNOTATION_KEY, SENTINELS_ANNOTATION_KEY, CONSTRUCTOR_ANNOTATION_KEY, getExpected;
+function resolveAt(key) {
+  return (ast) => resolve(ast)?.[key];
+}
+var STRUCTURAL_ANNOTATION_KEY, SENTINELS_ANNOTATION_KEY, CONSTRUCTOR_ANNOTATION_KEY, resolveIdentifier, getExpected;
 var init_annotations = __esm({
   "../../node_modules/effect/dist/internal/schema/annotations.js"() {
     init_Function();
     STRUCTURAL_ANNOTATION_KEY = "~structural";
     SENTINELS_ANNOTATION_KEY = "~sentinels";
     CONSTRUCTOR_ANNOTATION_KEY = "~constructor";
+    resolveIdentifier = /* @__PURE__ */ resolveAt("identifier");
     getExpected = /* @__PURE__ */ memoize((ast) => {
       const identifier3 = resolve(ast)?.identifier;
       if (typeof identifier3 === "string") return identifier3;
@@ -8251,7 +8295,7 @@ function normalizeFilterOutput(ast, out, input2, options) {
     if (!isReadonlyArrayNonEmpty(out)) {
       return void 0;
     }
-    return out.length === 1 ? makeFilterIssue(out[0], input2, options) : new Composite(ast, map4(out, (entry) => makeFilterIssue(entry, input2, options)), input2, options);
+    return out.length === 1 ? makeFilterIssue(out[0], input2, options) : new Composite(ast, map5(out, (entry) => makeFilterIssue(entry, input2, options)), input2, options);
   }
   return makeSingle(out, input2, options);
 }
@@ -9432,14 +9476,14 @@ function extractStructuralChecks(checks) {
   return isArrayNonEmpty2(out) ? out : void 0;
 }
 function canPreserveEncodingChecks(ast) {
-  let preserve = true;
+  let preserve2 = true;
   function visit2(child) {
-    preserve = preserve && !child.encoding && !isSuspend(child);
-    if (preserve && "recur" in child) child.recur(visit2);
+    preserve2 = preserve2 && !child.encoding && !isSuspend(child);
+    if (preserve2 && "recur" in child) child.recur(visit2);
     return child;
   }
   if ("recur" in ast) ast.recur(visit2);
-  return preserve;
+  return preserve2;
 }
 function flipEncoding(ast, encoding) {
   const links = encoding;
@@ -9562,14 +9606,14 @@ function isTree(u, isLeaf) {
     }
     while (stack.length > 0) {
       const frame = stack[stack.length - 1];
-      const keys3 = frame.keys;
-      if (typeof keys3 === "number") {
-        if (frame.index < keys3) {
+      const keys4 = frame.keys;
+      if (typeof keys4 === "number") {
+        if (frame.index < keys4) {
           u = frame.value[frame.index++];
           continue outer;
         }
-      } else if (frame.index < keys3.length) {
-        u = frame.value[keys3[frame.index++]];
+      } else if (frame.index < keys4.length) {
+        u = frame.value[keys4[frame.index++]];
         continue outer;
       }
       cache3.set(frame.value, true);
@@ -9584,7 +9628,7 @@ function isJson(u) {
 function isStringTree(u) {
   return isTree(u, isStringTreeLeaf);
 }
-var isDeclaration, isNever2, isLiteral, isUniqueSymbol, isArrays, isObjects, isUnion, isSuspend, Link, defaultParseOptions, Context, TypeId15, ASTNodeImpl, Declaration, Null, null_, Undefined, undefinedToNull, undefined_3, Unknown, unknown, Literal, String5, string2, Number5, number2, Boolean2, boolean, BigInt4, bigInt, Arrays, parseArrayOptions, parseArray, parseArrayConcurrent, wrapPropertyKeyIssue, FINITE_PATTERN, PropertySignature, IndexSignature, Objects, parsePropertiesOptions, parseProperties, parsePropertiesConcurrent, toCandidate, candidateIndexCache, emptyCandidates, getRuntimeType, objectPrototypeKeys, requiresOwnProperty, hasPropertySignature, Union, parseUnion, nonFiniteLiterals, Filter2, FilterGroup, finite, numberToJson, bodyOwners, optionalKey, optionalKeyLastLink, optional, mutableKey, mutableKeyLastLink, toType, toEncoded, flip2, parameterFromPropertyKey, parameterFromString, isStringFiniteRegExp, isStringNumberRegExp, finiteString, finiteToString, numberToString, BIGINT_PATTERN, isStringBigIntRegExp, bigIntString, bigIntToString, REGEXP_PATTERN, isStringSymbolRegExp, Json, StringTree, unknownToStringTree;
+var isDeclaration, isNever2, isLiteral, isUniqueSymbol, isArrays, isObjects, isUnion, isSuspend, Link, defaultParseOptions, Context, TypeId15, ASTNodeImpl, Declaration, Null, null_, Undefined, undefinedToNull, undefined_3, Unknown, unknown, Literal, String5, string2, Number5, number2, Boolean2, boolean, BigInt4, bigInt, Arrays, parseArrayOptions, parseArray, parseArrayConcurrent, wrapPropertyKeyIssue, FINITE_PATTERN, PropertySignature, IndexSignature, Objects, parsePropertiesOptions, parseProperties, parsePropertiesConcurrent, toCandidate, candidateIndexCache, emptyCandidates, getRuntimeType, objectPrototypeKeys, requiresOwnProperty, hasPropertySignature, Union, parseUnion, nonFiniteLiterals, Filter2, FilterGroup, finite, numberToJson, bodyOwners, optionalKey, optionalKeyLastLink, optional, mutableKey, mutableKeyLastLink, toType, toEncoded, flip2, parameterFromPropertyKey, parameterFromString, isStringFiniteRegExp, isStringNumberRegExp, finiteString, finiteToString, numberToString, BIGINT_PATTERN, isStringBigIntRegExp, bigIntString, bigIntToString, REGEXP_PATTERN, isStringSymbolRegExp, resolveIdentifier2, Json, StringTree, unknownToStringTree;
 var init_SchemaAST = __esm({
   "../../node_modules/effect/dist/SchemaAST.js"() {
     init_Array();
@@ -10012,7 +10056,7 @@ var init_SchemaAST = __esm({
       }
       const issue3 = getSchemaIssue(exit3.cause);
       if (issue3 === void 0) {
-        return failCause2(map6(exit3.cause, (issue4) => new Composite(ast, [new Pointer([key], issue4)], s.input, s.options)));
+        return failCause2(map7(exit3.cause, (issue4) => new Composite(ast, [new Pointer([key], issue4)], s.input, s.options)));
       }
       const pointer = new Pointer([key], issue3);
       if (s.options.errors === "all") {
@@ -10144,8 +10188,8 @@ var init_SchemaAST = __esm({
             if (onExcessPropertyError) {
               const coveredKeys = indexKeys ? new Set(expectedKeys) : expectedKeys;
               if (indexKeys) {
-                for (const keys3 of indexKeys) {
-                  for (const key of keys3) coveredKeys.add(key);
+                for (const keys4 of indexKeys) {
+                  for (const key of keys4) coveredKeys.add(key);
                 }
               }
               const inputKeys = Reflect.ownKeys(record4);
@@ -10177,9 +10221,9 @@ var init_SchemaAST = __esm({
               for (let i = 0; i < indexCount; i++) {
                 const index3 = indexes[i];
                 const parse3 = index3.is.parameter === string2 ? parseStringIndex : parseIndex;
-                const keys3 = indexKeys?.[i] ?? (index3.is.parameter === string2 ? Object.keys(record4) : getIndexSignatureKeys(record4, index3.is.parameter, options));
-                for (let j = 0; j < keys3.length; j++) {
-                  const eff = parse3(state2, keys3[j], index3);
+                const keys4 = indexKeys?.[i] ?? (index3.is.parameter === string2 ? Object.keys(record4) : getIndexSignatureKeys(record4, index3.is.parameter, options));
+                for (let j = 0; j < keys4.length; j++) {
+                  const eff = parse3(state2, keys4[j], index3);
                   if (!effectIsExit(eff)) yield* eff;
                   else if (eff._tag === "Failure") return yield* eff;
                 }
@@ -10188,9 +10232,9 @@ var init_SchemaAST = __esm({
               const keyPairs = empty2();
               for (let i = 0; i < indexCount; i++) {
                 const index3 = indexes[i];
-                const keys3 = indexKeys?.[i] ?? (index3.is.parameter === string2 ? Object.keys(record4) : getIndexSignatureKeys(record4, index3.is.parameter, options));
-                for (let j = 0; j < keys3.length; j++) {
-                  keyPairs.push([keys3[j], index3]);
+                const keys4 = indexKeys?.[i] ?? (index3.is.parameter === string2 ? Object.keys(record4) : getIndexSignatureKeys(record4, index3.is.parameter, options));
+                for (let j = 0; j < keys4.length; j++) {
+                  keyPairs.push([keys4[j], index3]);
                 }
               }
               const eff = parseIndexes(state2, keyPairs, {
@@ -10553,6 +10597,7 @@ var init_SchemaAST = __esm({
     bigIntToString = /* @__PURE__ */ new Link(bigIntString, bigintFromString);
     REGEXP_PATTERN = "Symbol\\(([\\s\\S]*)\\)";
     isStringSymbolRegExp = /* @__PURE__ */ new globalThis.RegExp(`^${REGEXP_PATTERN}$`);
+    resolveIdentifier2 = resolveIdentifier;
     Json = /* @__PURE__ */ new Declaration([], () => (input2, ast, options) => isJson(input2) ? sameExit : fail7(new InvalidType(ast, input2, options)), {
       representation: {
         id: "effect/schema/Json",
@@ -10748,7 +10793,7 @@ var init_interpreter = __esm({
     init_parser();
     flatMapTransformation = (result5, current, f) => isSameExit(result5) ? f(current) : flatMapEager2(result5, f);
     fromOptionalEffect = (effect2) => flatMapEager2(effect2, fromOptionExit);
-    wrapEncoding = (ast, input2, options, effect2) => catchCause2(effect2, (cause) => failCauseSync2(() => map6(cause, (issue3) => new Encoding(ast, issue3, input2, options))));
+    wrapEncoding = (ast, input2, options, effect2) => catchCause2(effect2, (cause) => failCauseSync2(() => map7(cause, (issue3) => new Encoding(ast, issue3, input2, options))));
   }
 });
 
@@ -10940,6 +10985,9 @@ function encodeUnknownEffect(schema2, options) {
   const parser = run(flip2(schema2.ast));
   return options === void 0 ? parser : (input2, overrideOptions) => parser(input2, mergeParseOptions(options, overrideOptions));
 }
+function encodeUnknownOption(schema2, options) {
+  return asOption(encodeUnknownEffect(schema2, options));
+}
 function encodeUnknownResult(schema2, options) {
   return asResult(encodeUnknownEffect(schema2, options));
 }
@@ -11044,7 +11092,7 @@ function makeClassSync(ast, input2, options, construct) {
     throwConstructorDefect(error62);
   }
 }
-var decodeOption, mergeParseOptions, getValue, constructorDefectMessage, normalCompiler, constructorCompiler;
+var decodeOption, encodeOption, mergeParseOptions, getValue, constructorDefectMessage, normalCompiler, constructorCompiler;
 var init_SchemaParser = __esm({
   "../../node_modules/effect/dist/SchemaParser.js"() {
     init_Cause();
@@ -11059,6 +11107,7 @@ var init_SchemaParser = __esm({
     init_SchemaAST();
     init_SchemaIssue();
     decodeOption = decodeUnknownOption;
+    encodeOption = encodeUnknownOption;
     mergeParseOptions = (options, overrideOptions) => overrideOptions ? {
       ...options,
       ...overrideOptions
@@ -11311,10 +11360,10 @@ function fromIssueEffect(self) {
   if (effectIsExit(self)) {
     return fromIssueExit(self);
   }
-  return catchCause2(self, (cause) => failCauseSync2(() => map6(cause, (issue3) => new SchemaError(issue3))));
+  return catchCause2(self, (cause) => failCauseSync2(() => map7(cause, (issue3) => new SchemaError(issue3))));
 }
 function fromIssueExit(exit3) {
-  return isSuccess3(exit3) ? exit3 : failCause2(map6(exit3.cause, (issue3) => new SchemaError(issue3)));
+  return isSuccess3(exit3) ? exit3 : failCause2(map7(exit3.cause, (issue3) => new SchemaError(issue3)));
 }
 function decodeUnknownEffect2(schema2, options) {
   const parser = decodeUnknownEffect(schema2, options);
@@ -11451,7 +11500,7 @@ function toIssueEffect(self) {
   if (effectIsExit(self) && self._tag === "Success") {
     return self;
   }
-  return catchCause2(self, (cause) => failCauseSync2(() => map6(cause, (error62) => error62.issue)));
+  return catchCause2(self, (cause) => failCauseSync2(() => map7(cause, (error62) => error62.issue)));
 }
 function withDecodingDefault(defaultValue, options) {
   const encode6 = options?.encodingStrategy === "omit" ? omit2() : passthrough();
@@ -11477,7 +11526,7 @@ function toTaggedUnion(tag2) {
     const discriminants = [];
     const discriminantKeys = /* @__PURE__ */ new Set();
     const guards = {};
-    const isAnyOf = (keys3) => (value3) => keys3.includes(value3[tag2]);
+    const isAnyOf = (keys4) => (value3) => keys4.includes(value3[tag2]);
     walk2(self);
     return Object.assign(self, {
       tag: tag2,
@@ -11904,7 +11953,7 @@ function getClassSchemaFactory(from, identifier3, annotations) {
 function isStruct(schema2) {
   return isSchema(schema2);
 }
-var TypeId17, SchemaError, is2, decodeEffect2, decodeUnknownOption2, decodeOption2, decodeResult, encodeEffect, encodeResult, make21, optionalKey2, optional2, mutableKey2, readonlyKey, toType2, toEncoded2, Unknown2, Null2, Undefined2, String6, Number6, Boolean3, BigInt6, canonicalPropertyKey, ArraySchema, mutable2, NullOr, UndefinedOr, makeFilter2, TRIMMED_PATTERN, Finite, isGreaterThan3, isGreaterThanOrEqualTo4, isBetween2, Int, getErrorOptionsKey, getErrorOptions, defectSchemaCache, RegExp2, URLString, URL2, JsonString, File2, URLSearchParams2, Trimmed, Trim, Base64String, Uint8Array2, arbitraryMinimumDateTimestamp, arbitraryMaximumDateTimestamp, arbitraryMinimumZonedDateTimeTimestamp, arbitraryMaximumZonedDateTimeTimestamp, arbitraryMinimumTimeZoneOffset, arbitraryMaximumTimeZoneOffset, immerable, payloadToken, Class4, Error4, TaggedError3, toCodecStringTree2, Json2;
+var TypeId17, SchemaError, is2, decodeEffect2, decodeUnknownOption2, decodeOption2, decodeResult, encodeEffect, encodeOption2, encodeResult, make21, optionalKey2, optional2, mutableKey2, readonlyKey, toType2, toEncoded2, Unknown2, Null2, Undefined2, String6, Number6, Boolean3, BigInt6, canonicalPropertyKey, ArraySchema, mutable2, NullOr, UndefinedOr, makeFilter2, TRIMMED_PATTERN, Finite, isGreaterThan3, isGreaterThanOrEqualTo4, isBetween2, Int, NonEmptyString, getErrorOptionsKey, getErrorOptions, defectSchemaCache, RegExp2, URLString, URL2, JsonString, File2, URLSearchParams2, Trimmed, Trim, Base64String, Uint8Array2, arbitraryMinimumDateTimestamp, arbitraryMaximumDateTimestamp, arbitraryMinimumZonedDateTimeTimestamp, arbitraryMaximumZonedDateTimeTimestamp, arbitraryMinimumTimeZoneOffset, arbitraryMaximumTimeZoneOffset, immerable, payloadToken, Class4, Error4, TaggedError3, toCodecStringTree2, Json2;
 var init_Schema = __esm({
   "../../node_modules/effect/dist/Schema.js"() {
     init_Cause();
@@ -11968,6 +12017,7 @@ var init_Schema = __esm({
     decodeOption2 = decodeOption;
     decodeResult = decodeUnknownResult2;
     encodeEffect = encodeUnknownEffect2;
+    encodeOption2 = encodeOption;
     encodeResult = encodeUnknownResult2;
     make21 = make20;
     optionalKey2 = /* @__PURE__ */ lambda((schema2) => make21(optionalKey(schema2.ast), {
@@ -12073,6 +12123,7 @@ var init_Schema = __esm({
       }
     });
     Int = /* @__PURE__ */ Number6.check(/* @__PURE__ */ isInt());
+    NonEmptyString = /* @__PURE__ */ String6.check(/* @__PURE__ */ isNonEmpty());
     getErrorOptionsKey = (options) => (options?.includeStack === true ? 1 : 0) | (options?.excludeCause === true ? 2 : 0);
     getErrorOptions = (key) => {
       switch (key) {
@@ -12344,7 +12395,7 @@ var init_builders = __esm({
       string: String
     };
     literalKey = (literal3) => (literalKeyByType[typeof literal3] ?? String)(literal3);
-    deriveKeys = (literals) => map4(literals, literalKey);
+    deriveKeys = (literals) => map5(literals, literalKey);
     unhandled = (literals, key, value3) => {
       throw LiteralKitUnhandledCaseError.make({ key: String(key), value: value3, literals });
     };
@@ -12378,9 +12429,9 @@ var init_builders = __esm({
        * the same value and is allowed, so kits composed from overlapping literal
        * lists stay valid.
        */
-      assertUniqueHelperKeys(literals, keys3) {
+      assertUniqueHelperKeys(literals, keys4) {
         reduce(
-          zip(keys3, literals),
+          zip(keys4, literals),
           empty5(),
           (seen, [key, literal3]) => {
             const existing = get5(seen, key);
@@ -12394,20 +12445,20 @@ var init_builders = __esm({
       /**
        * Builds one record keyed by helper key in a single pass.
        */
-      keyed(literals, keys3, value3) {
-        return fromEntries(zipWith(keys3, literals, (key, literal3) => [key, value3(literal3)]));
+      keyed(literals, keys4, value3) {
+        return fromEntries(zipWith(keys4, literals, (key, literal3) => [key, value3(literal3)]));
       },
       /**
        * The `Enum` record: helper key to the literal itself.
        */
-      enum(literals, keys3) {
-        return this.keyed(literals, keys3, identity);
+      enum(literals, keys4) {
+        return this.keyed(literals, keys4, identity);
       },
       /**
        * The `is` record: helper key to a strict-equality guard for that literal.
        */
-      guards(literals, keys3) {
-        return this.keyed(literals, keys3, (literal3) => (input2) => input2 === literal3);
+      guards(literals, keys4) {
+        return this.keyed(literals, keys4, (literal3) => (input2) => input2 === literal3);
       },
       /**
        * Attaches `makeStatics(schema)` to `schema` as readonly, non-configurable
@@ -12422,7 +12473,7 @@ var init_builders = __esm({
         const upstreamRebuild = schema2.rebuild;
         const installed = Object.defineProperties(
           schema2,
-          map3(
+          map4(
             makeStatics(schema2),
             (value3) => ({
               value: value3,
@@ -12449,13 +12500,13 @@ var init_builders = __esm({
 
 // ../../packages/schema/src/LiteralKit/LiteralKit.schema.ts
 function LiteralKit(literals) {
-  const keys3 = deriveKeys(literals);
-  literalKitBuilders.assertUniqueHelperKeys(literals, keys3);
+  const keys4 = deriveKeys(literals);
+  literalKitBuilders.assertUniqueHelperKeys(literals, keys4);
   const base = Literals(literals);
   const toTaggedUnion2 = (tag2) => (cases) => {
     const union6 = base.mapMembers((members2) => {
       const literalMembers = members2;
-      return map4(literalMembers, (member) => {
+      return map5(literalMembers, (member) => {
         if (!isPropertyKey(member.literal)) {
           throw LiteralKitTaggedUnionLiteralError.make({
             literal: member.literal
@@ -12486,8 +12537,8 @@ function LiteralKit(literals) {
     return LiteralKit(kept);
   };
   const helpers = {
-    Enum: literalKitBuilders.enum(literals, keys3),
-    is: literalKitBuilders.guards(literals, keys3),
+    Enum: literalKitBuilders.enum(literals, keys4),
+    is: literalKitBuilders.guards(literals, keys4),
     match: makeMatch2(literals),
     matchOrElse: makeMatchOrElse(literals),
     pick: pick2,
@@ -14196,7 +14247,7 @@ var init_Channel = __esm({
     }).pipe(tap2((queue) => addFinalizer2(scope3, shutdown(queue))), tap2((queue) => provide(f(queue), scope3).pipe(catchCause2((cause) => failCause5(queue, cause)), forkIn2(scope3, {
       startImmediately: true
     }))));
-    callbackArray = (f, options) => fromTransform((_, scope3) => map7(asyncQueue(scope3, f, options), takeAll3));
+    callbackArray = (f, options) => fromTransform((_, scope3) => map8(asyncQueue(scope3, f, options), takeAll3));
     suspend3 = (evaluate2) => fromTransform((upstream, scope3) => suspend2(() => toTransform(evaluate2())(upstream, scope3)));
     succeed9 = (value3) => fromEffect(succeed7(value3));
     empty10 = /* @__PURE__ */ fromPull(/* @__PURE__ */ succeed7(/* @__PURE__ */ done3()));
@@ -14214,7 +14265,7 @@ var init_Channel = __esm({
     fromEffectDrain = (effect2) => fromPull(flatMap4(effect2, () => done3()));
     fromQueueArray = (queue) => fromPull(succeed7(takeAll3(queue)));
     fromSubscriptionArray = (subscription) => fromPull(succeed7(onInterrupt2(takeAll2(subscription), () => done3())));
-    fromPubSubArray = (pubsub) => unwrap2(map7(subscribe(pubsub), fromSubscriptionArray));
+    fromPubSubArray = (pubsub) => unwrap2(map8(subscribe(pubsub), fromSubscriptionArray));
     fromReadableStream = (options) => fromTransform((_, scope3) => readableStreamToPullUnsafe({
       scope: scope3,
       readable: options.evaluate(),
@@ -14363,7 +14414,7 @@ var init_Channel = __esm({
       const streamOptions = {
         stream: true
       };
-      let pull = upstream.pipe(map7(map4((bytes2) => decoder2.decode(bytes2, streamOptions))), catchDone((leftover) => {
+      let pull = upstream.pipe(map8(map5((bytes2) => decoder2.decode(bytes2, streamOptions))), catchDone((leftover) => {
         pull = done3(leftover);
         const last2 = decoder2.decode();
         return last2.length > 0 ? succeed7(of(last2)) : pull;
@@ -14393,14 +14444,14 @@ var init_Channel = __esm({
       const makePull = toTransform(self)(done3(), scope3);
       return catchDone(flatMap4(makePull, f), onHalt ? onHalt : succeed7).pipe(onExit2((exit3) => close(scope3, exit3)));
     });
-    provideService3 = /* @__PURE__ */ dual(3, (self, key, service3) => fromTransform((upstream, scope3) => map7(provideService2(toTransform(self)(upstream, scope3), key, service3), provideService2(key, service3))));
+    provideService3 = /* @__PURE__ */ dual(3, (self, key, service3) => fromTransform((upstream, scope3) => map8(provideService2(toTransform(self)(upstream, scope3), key, service3), provideService2(key, service3))));
     runDrain = (self) => runWith(self, (pull) => forever2(pull, {
       disableYield: true
     }));
     runForEach = /* @__PURE__ */ dual(2, (self, f) => runWith(self, (pull) => forever2(flatMap4(pull, f), {
       disableYield: true
     })));
-    mkUint8Array = (self) => map7(runFold(self, () => ({
+    mkUint8Array = (self) => map8(runFold(self, () => ({
       bytes: 0,
       arrays: []
     }), (acc, chunk) => {
@@ -14662,7 +14713,7 @@ var init_Sink = __esm({
     forEachArray = (f) => fromTransform2((upstream) => upstream.pipe(flatMap4(f), forever2({
       disableYield: true
     }), catchDone(() => endVoid)));
-    unwrap3 = (effect2) => fromChannel2(unwrap2(map7(effect2, toChannel)));
+    unwrap3 = (effect2) => fromChannel2(unwrap2(map8(effect2, toChannel)));
   }
 });
 
@@ -14701,7 +14752,7 @@ var init_Stream = __esm({
     fromQueue = (queue) => fromChannel3(fromQueueArray(queue));
     fromPubSub = (pubsub) => fromChannel3(fromPubSubArray(pubsub));
     fromReadableStream2 = (options) => fromChannel3(fromReadableStream(options));
-    unwrap4 = (effect2) => fromChannel3(unwrap2(map7(effect2, toChannel2)));
+    unwrap4 = (effect2) => fromChannel3(unwrap2(map8(effect2, toChannel2)));
     drainFork = /* @__PURE__ */ dual(2, (self, that) => mergeEffect2(self, runDrain2(that)));
     merge4 = /* @__PURE__ */ dual((args2) => isStream(args2[0]) && isStream(args2[1]), (self, that, options) => fromChannel3(merge3(toChannel2(self), toChannel2(that), options)));
     mergeEffect2 = /* @__PURE__ */ dual(2, (self, effect2) => self.channel.pipe(mergeEffect(effect2), fromChannel3));
@@ -14720,7 +14771,7 @@ var init_Stream = __esm({
         done4 = fail4(error62);
         return done3();
       }));
-      const pull = map7(suspend2(() => sink.transform(upstreamWithLeftover, scope3)), ([value3, leftover_]) => {
+      const pull = map8(suspend2(() => sink.transform(upstreamWithLeftover, scope3)), ([value3, leftover_]) => {
         leftover = leftover_;
         return of(value3);
       });
@@ -14731,7 +14782,7 @@ var init_Stream = __esm({
     interruptWhen2 = /* @__PURE__ */ dual(2, (self, effect2) => fromChannel3(interruptWhen(self.channel, effect2)));
     ensuring4 = /* @__PURE__ */ dual(2, (self, finalizer) => fromChannel3(ensuring3(self.channel, finalizer)));
     provideService4 = /* @__PURE__ */ dual(3, (self, key, service3) => fromChannel3(provideService3(self.channel, key, service3)));
-    run2 = /* @__PURE__ */ dual(2, (self, sink) => scopedWith2((scope3) => toPullScoped(self.channel, scope3).pipe(flatMap4((upstream) => runSink(sink, upstream, scope3)), map7(([a]) => a))));
+    run2 = /* @__PURE__ */ dual(2, (self, sink) => scopedWith2((scope3) => toPullScoped(self.channel, scope3).pipe(flatMap4((upstream) => runSink(sink, upstream, scope3)), map8(([a]) => a))));
     runSink = (sink, upstream, scope3) => restoreUpstreamFailure(
       // The upstream pull runs in this fiber, which already provides `R`.
       sink.transform(upstreamFailureToDefect(upstream), scope3)
@@ -14752,7 +14803,7 @@ var init_Stream = __esm({
     }));
     runDrain2 = (self) => runDrain(self.channel);
     mkString = (self) => runFold(self.channel, () => "", (acc, chunk) => acc + chunk.join(""));
-    mkArrayBuffer = (self) => map7(mkUint8Array(self.channel), (bytes2) => bytes2.buffer);
+    mkArrayBuffer = (self) => map8(mkUint8Array(self.channel), (bytes2) => bytes2.buffer);
     toReadableStreamWith = /* @__PURE__ */ dual((args2) => isStream(args2[0]), (self, context3, options) => {
       let currentResolve = void 0;
       let fiber2 = void 0;
@@ -14799,7 +14850,7 @@ var init_Stream = __esm({
         }
       }, options?.strategy);
     });
-    toReadableStreamEffect = /* @__PURE__ */ dual((args2) => isStream(args2[0]), (self, options) => map7(context2(), (context3) => toReadableStreamWith(self, context3, options)));
+    toReadableStreamEffect = /* @__PURE__ */ dual((args2) => isStream(args2[0]), (self, options) => map8(context2(), (context3) => toReadableStreamWith(self, context3, options)));
   }
 });
 
@@ -15370,7 +15421,7 @@ var init_glob = __esm({
       const isUnlisted = (value3) => value3 === "." || value3 === ".." || isRoot(value3);
       const probe = (parent, name, named) => {
         const path3 = toFsPath(join3(parent, name));
-        return fs3.stat(path3).pipe(map7((info) => info.type), catchReason2("PlatformError", "NotFound", () => fs3.readLink(path3).pipe(as2("SymbolicLink"), catchIf2(isNotLink, () => succeed7(void 0)))), catchIf2(named ? isMissing : isIgnorable, () => succeed7(void 0)), map7((type) => type === void 0 ? void 0 : {
+        return fs3.stat(path3).pipe(map8((info) => info.type), catchReason2("PlatformError", "NotFound", () => fs3.readLink(path3).pipe(as2("SymbolicLink"), catchIf2(isNotLink, () => succeed7(void 0)))), catchIf2(named ? isMissing : isIgnorable, () => succeed7(void 0)), map8((type) => type === void 0 ? void 0 : {
           name,
           type
         }));
@@ -15425,7 +15476,7 @@ var init_glob = __esm({
           return child(type === "Directory", false);
         }
         const path3 = toFsPath(relative);
-        return fs3.stat(path3).pipe(map7((info) => info.type === "Directory"), catchIf2(isIgnorable, () => succeed7(false)), flatMap4((isDirectory) => {
+        return fs3.stat(path3).pipe(map8((info) => info.type === "Directory"), catchIf2(isIgnorable, () => succeed7(false)), flatMap4((isDirectory) => {
           const resolved = child(isDirectory, type === "SymbolicLink");
           if (type === "SymbolicLink" || resolved?.next === void 0 || result5.globstar.size === 0) {
             return succeed7(resolved);
@@ -15451,7 +15502,7 @@ var init_glob = __esm({
           const child = visit2(entry, relative, states, excluded);
           if (isEffect2(child)) {
             const index4 = children.push(void 0) - 1;
-            pending.push(map7(child, (child2) => {
+            pending.push(map8(child, (child2) => {
               children[index4] = child2;
             }));
           } else {
@@ -15627,7 +15678,7 @@ var init_FileSystem = __esm({
       sink: (path3, options) => pipe(impl2.open(path3, {
         ...options,
         flag: options?.flag ?? "w"
-      }), map7((file3) => forEach4((_) => file3.writeAll(_))), unwrap3),
+      }), map8((file3) => forEach4((_) => file3.writeAll(_))), unwrap3),
       writeFileString: (path3, data, options) => flatMap4(try_3({
         try: () => new TextEncoder().encode(data),
         catch: (cause) => badArgument({
@@ -16272,7 +16323,7 @@ var init_HttpClientResponse = __esm({
       }
       textBody;
       get text() {
-        return this.textBody ??= map7(this.arrayBuffer, (_) => new TextDecoder().decode(_));
+        return this.textBody ??= map8(this.arrayBuffer, (_) => new TextDecoder().decode(_));
       }
       get urlParamsBody() {
         return flatMap4(this.arrayBuffer, (bytes2) => try_3({
@@ -16377,8 +16428,8 @@ var init_tracing = __esm({
       }
     };
     redactedNames = (urlParams2, redactedNames2) => {
-      const keys3 = urlParams2.params.filter(([, value3]) => typeof value3 !== "string").map(([key]) => key);
-      return keys3.length === 0 ? redactedNames2 : [...redactedNames2, ...new URLSearchParams(keys3.map((key) => [key, ""])).keys()];
+      const keys4 = urlParams2.params.filter(([, value3]) => typeof value3 !== "string").map(([key]) => key);
+      return keys4.length === 0 ? redactedNames2 : [...redactedNames2, ...new URLSearchParams(keys4.map((key) => [key, ""])).keys()];
     };
     addHeaderAttributes = (span, phase, headers, filter9, redactedNames2) => {
       for (const name in headers) {
@@ -16530,7 +16581,7 @@ var init_HttpClient = __esm({
     SpanNameGenerator = /* @__PURE__ */ Reference("effect/http/HttpClient/SpanNameGenerator", {
       defaultValue: () => (request) => request.method
     });
-    layerMergedContext = (effect2) => effect(HttpClient)(contextWith2((context3) => map7(effect2, (client) => transformResponse(client, updateContext2((input2) => merge(context3, input2))))));
+    layerMergedContext = (effect2) => effect(HttpClient)(contextWith2((context3) => map8(effect2, (client) => transformResponse(client, updateContext2((input2) => merge(context3, input2))))));
     responseRegistry = /* @__PURE__ */ (() => {
       if ("FinalizationRegistry" in globalThis && globalThis.FinalizationRegistry) {
         const registry2 = /* @__PURE__ */ new FinalizationRegistry((controller) => {
@@ -16728,7 +16779,7 @@ var init_ChildProcessSpawner = __esm({
       ...params
     }, HandleProto);
     make38 = (spawn4) => {
-      const streamString = (command, options) => spawn4(command).pipe(map7((handle) => decodeText2(options?.includeStderr === true ? handle.all : drainFork(handle.stdout, handle.stderr))), unwrap4);
+      const streamString = (command, options) => spawn4(command).pipe(map8((handle) => decodeText2(options?.includeStderr === true ? handle.all : drainFork(handle.stdout, handle.stderr))), unwrap4);
       const streamLines = (command, options) => splitLines2(streamString(command, options));
       return ChildProcessSpawner.of({
         spawn: spawn4,
@@ -17061,26 +17112,26 @@ var init_Reactivity = __esm({
           });
         }
       };
-      const invalidateUnsafe = (keys3) => {
+      const invalidateUnsafe = (keys4) => {
         const hashes = /* @__PURE__ */ new Set();
-        keysToHashes(keys3, (hash3) => hashes.add(hash3));
+        keysToHashes(keys4, (hash3) => hashes.add(hash3));
         runHandlers(hashes);
       };
-      const invalidate2 = (keys3) => contextWith2((services) => {
+      const invalidate2 = (keys4) => contextWith2((services) => {
         const pending = getOrUndefined2(services, PendingInvalidation);
         if (pending) {
-          keysToHashes(keys3, (hash3) => {
+          keysToHashes(keys4, (hash3) => {
             pending.add(hash3);
           });
         } else {
-          invalidateUnsafe(keys3);
+          invalidateUnsafe(keys4);
         }
         return void_3;
       });
-      const mutation = (keys3, effect2) => tap2(effect2, invalidate2(keys3));
-      const registerUnsafe = (keys3, handler) => {
+      const mutation = (keys4, effect2) => tap2(effect2, invalidate2(keys4));
+      const registerUnsafe = (keys4, handler) => {
         const resolvedKeys = [];
-        keysToHashes(keys3, (hash3) => {
+        keysToHashes(keys4, (hash3) => {
           resolvedKeys.push(hash3);
           let set9 = handlers.get(hash3);
           if (set9 === void 0) {
@@ -17100,7 +17151,7 @@ var init_Reactivity = __esm({
           }
         };
       };
-      const query = (keys3, effect2) => gen2(function* () {
+      const query = (keys4, effect2) => gen2(function* () {
         const services = yield* context2();
         const scope3 = get(services, Scope);
         const results2 = yield* make25();
@@ -17135,12 +17186,12 @@ var init_Reactivity = __esm({
           running = true;
           runFork3(effect2).addObserver(handleExit);
         }
-        const cancel = registerUnsafe(keys3, run4);
+        const cancel = registerUnsafe(keys4, run4);
         yield* addFinalizer2(scope3, sync3(cancel));
         run4();
         return results2;
       });
-      const stream2 = (tables, effect2) => query(tables, effect2).pipe(map7(fromQueue), unwrap4);
+      const stream2 = (tables, effect2) => query(tables, effect2).pipe(map8(fromQueue), unwrap4);
       const withBatch = (effect2) => suspend2(() => {
         const pending = /* @__PURE__ */ new Set();
         return effect2.pipe(provideService2(PendingInvalidation, pending), onExit2((_) => sync3(() => runHandlers(pending))));
@@ -17159,16 +17210,16 @@ var init_Reactivity = __esm({
     PendingInvalidation = class extends (/* @__PURE__ */ Service()("effect/reactivity/Reactivity/PendingInvalidation")) {
     };
     layer = /* @__PURE__ */ effect(Reactivity)(make41);
-    keysToHashes = (keys3, f) => {
-      if (Array.isArray(keys3)) {
-        for (let i = 0; i < keys3.length; i++) {
-          f(stringOrHash(keys3[i]));
+    keysToHashes = (keys4, f) => {
+      if (Array.isArray(keys4)) {
+        for (let i = 0; i < keys4.length; i++) {
+          f(stringOrHash(keys4[i]));
         }
         return;
       }
-      for (const key in keys3) {
+      for (const key in keys4) {
         f(key);
-        const ids = keys3[key];
+        const ids = keys4[key];
         for (let i = 0; i < ids.length; i++) {
           f(`${key}:${stringOrHash(ids[i])}`);
         }
@@ -17799,16 +17850,16 @@ var init_Statement = __esm({
               break;
             }
             case "RecordInsertHelper": {
-              const keys3 = Object.keys(segment.value[0]);
+              const keys4 = Object.keys(segment.value[0]);
               if (opts.onInsert) {
                 const values4 = new Array(segment.value.length);
                 let placeholders2 = "";
                 for (let i2 = 0; i2 < segment.value.length; i2++) {
-                  const row = new Array(keys3.length);
+                  const row = new Array(keys4.length);
                   values4[i2] = row;
                   placeholders2 += i2 === 0 ? "(" : ",(";
-                  for (let j = 0; j < keys3.length; j++) {
-                    const key = keys3[j];
+                  for (let j = 0; j < keys4.length; j++) {
+                    const key = keys4[j];
                     const value3 = segment.value[i2][key];
                     const primitive = extractPrimitive(value3, opts.onCustom, placeholderNoIncrement, withoutTransform);
                     row[j] = primitive;
@@ -17816,22 +17867,22 @@ var init_Statement = __esm({
                   }
                   placeholders2 += ")";
                 }
-                const [s, b] = opts.onInsert(keys3.map((_) => opts.onIdentifier(_, withoutTransform)), placeholders2, values4, typeof segment.returningIdentifier === "string" ? [segment.returningIdentifier, []] : segment.returningIdentifier ? this.compile(segment.returningIdentifier, withoutTransform, placeholder) : void 0);
+                const [s, b] = opts.onInsert(keys4.map((_) => opts.onIdentifier(_, withoutTransform)), placeholders2, values4, typeof segment.returningIdentifier === "string" ? [segment.returningIdentifier, []] : segment.returningIdentifier ? this.compile(segment.returningIdentifier, withoutTransform, placeholder) : void 0);
                 sql2 += s;
                 binds.push.apply(binds, b);
               } else {
                 let placeholders2 = "";
                 for (let i2 = 0; i2 < segment.value.length; i2++) {
                   placeholders2 += i2 === 0 ? "(" : ",(";
-                  for (let j = 0; j < keys3.length; j++) {
-                    const value3 = segment.value[i2][keys3[j]];
+                  for (let j = 0; j < keys4.length; j++) {
+                    const value3 = segment.value[i2][keys4[j]];
                     const primitive = extractPrimitive(value3, opts.onCustom, placeholderNoIncrement, withoutTransform);
                     binds.push(primitive);
                     placeholders2 += j === 0 ? placeholder(value3) : `,${placeholder(value3)}`;
                   }
                   placeholders2 += ")";
                 }
-                sql2 += `${generateColumns(keys3, opts.onIdentifier, withoutTransform)} VALUES ${placeholders2}`;
+                sql2 += `${generateColumns(keys4, opts.onIdentifier, withoutTransform)} VALUES ${placeholders2}`;
                 if (typeof segment.returningIdentifier === "string") {
                   sql2 += ` RETURNING ${segment.returningIdentifier}`;
                 } else if (segment.returningIdentifier) {
@@ -17844,23 +17895,23 @@ var init_Statement = __esm({
               break;
             }
             case "RecordUpdateHelperSingle": {
-              let keys3 = Object.keys(segment.value);
+              let keys4 = Object.keys(segment.value);
               if (segment.omit.length > 0) {
-                keys3 = keys3.filter((key) => !segment.omit.includes(key));
+                keys4 = keys4.filter((key) => !segment.omit.includes(key));
               }
               if (opts.onRecordUpdateSingle) {
-                const [s, b] = opts.onRecordUpdateSingle(keys3.map((_) => opts.onIdentifier(_, withoutTransform)), keys3.map((key) => extractPrimitive(segment.value[key], opts.onCustom, placeholderNoIncrement, withoutTransform)), typeof segment.returningIdentifier === "string" ? [segment.returningIdentifier, []] : segment.returningIdentifier ? this.compile(segment.returningIdentifier, withoutTransform, placeholder) : void 0);
+                const [s, b] = opts.onRecordUpdateSingle(keys4.map((_) => opts.onIdentifier(_, withoutTransform)), keys4.map((key) => extractPrimitive(segment.value[key], opts.onCustom, placeholderNoIncrement, withoutTransform)), typeof segment.returningIdentifier === "string" ? [segment.returningIdentifier, []] : segment.returningIdentifier ? this.compile(segment.returningIdentifier, withoutTransform, placeholder) : void 0);
                 sql2 += s;
                 binds.push.apply(binds, b);
               } else {
-                for (let i2 = 0, len2 = keys3.length; i2 < len2; i2++) {
-                  const column = opts.onIdentifier(keys3[i2], withoutTransform);
+                for (let i2 = 0, len2 = keys4.length; i2 < len2; i2++) {
+                  const column = opts.onIdentifier(keys4[i2], withoutTransform);
                   if (i2 === 0) {
-                    sql2 += `${column} = ${placeholder(segment.value[keys3[i2]])}`;
+                    sql2 += `${column} = ${placeholder(segment.value[keys4[i2]])}`;
                   } else {
-                    sql2 += `, ${column} = ${placeholder(segment.value[keys3[i2]])}`;
+                    sql2 += `, ${column} = ${placeholder(segment.value[keys4[i2]])}`;
                   }
-                  binds.push(extractPrimitive(segment.value[keys3[i2]], opts.onCustom, placeholderNoIncrement, withoutTransform));
+                  binds.push(extractPrimitive(segment.value[keys4[i2]], opts.onCustom, placeholderNoIncrement, withoutTransform));
                 }
                 if (typeof segment.returningIdentifier === "string") {
                   if (this.dialect === "mssql") {
@@ -17878,22 +17929,22 @@ var init_Statement = __esm({
               break;
             }
             case "RecordUpdateHelper": {
-              const keys3 = Object.keys(segment.value[0]);
+              const keys4 = Object.keys(segment.value[0]);
               const values4 = new Array(segment.value.length);
               let placeholders2 = "";
               for (let i2 = 0; i2 < segment.value.length; i2++) {
-                const row = new Array(keys3.length);
+                const row = new Array(keys4.length);
                 values4[i2] = row;
                 placeholders2 += i2 === 0 ? "(" : ",(";
-                for (let j = 0; j < keys3.length; j++) {
-                  const key = keys3[j];
+                for (let j = 0; j < keys4.length; j++) {
+                  const key = keys4[j];
                   const value3 = segment.value[i2][key];
                   row[j] = extractPrimitive(value3, opts.onCustom, placeholderNoIncrement, withoutTransform);
                   placeholders2 += j === 0 ? placeholder(value3) : `,${placeholder(value3)}`;
                 }
                 placeholders2 += ")";
               }
-              const [s, b] = opts.onRecordUpdate(placeholders2, opts.onIdentifier(segment.alias, true), generateColumns(keys3, opts.onIdentifier, withoutTransform), values4, typeof segment.returningIdentifier === "string" ? [segment.returningIdentifier, []] : segment.returningIdentifier ? this.compile(segment.returningIdentifier, withoutTransform, placeholder) : void 0);
+              const [s, b] = opts.onRecordUpdate(placeholders2, opts.onIdentifier(segment.alias, true), generateColumns(keys4, opts.onIdentifier, withoutTransform), values4, typeof segment.returningIdentifier === "string" ? [segment.returningIdentifier, []] : segment.returningIdentifier ? this.compile(segment.returningIdentifier, withoutTransform, placeholder) : void 0);
               sql2 += s;
               binds.push.apply(binds, b);
               break;
@@ -18022,7 +18073,7 @@ var init_Statement = __esm({
           span.attribute(ATTR_DB_QUERY_TEXT, sql2);
           const propagate = fiber2.cache.tracerEnabled && fiber2.getRef(SpanPropagationEnabled);
           const clock = propagate ? waitClock(fiber2) : void 0;
-          const acquire = map7(self.acquirer, (connection) => {
+          const acquire = map8(self.acquirer, (connection) => {
             if (clock !== void 0) recordConnectionWait(span, clock);
             return connection.executeStream(sql2, params, self.transformRows);
           });
@@ -18081,13 +18132,13 @@ var init_Statement = __esm({
       }
       return result5;
     };
-    generateColumns = (keys3, escape, withoutTransform) => {
-      if (keys3.length === 0) {
+    generateColumns = (keys4, escape, withoutTransform) => {
+      if (keys4.length === 0) {
         return "()";
       }
-      let str = `(${escape(keys3[0], withoutTransform)}`;
-      for (let i = 1; i < keys3.length; i++) {
-        str += `,${escape(keys3[i], withoutTransform)}`;
+      let str = `(${escape(keys4[0], withoutTransform)}`;
+      for (let i = 1; i < keys4.length; i++) {
+        str += `,${escape(keys4[i], withoutTransform)}`;
       }
       return str + ")";
     };
@@ -18191,7 +18242,7 @@ var init_SqlClient = __esm({
           client2.withoutTransforms = () => client2;
           return client2;
         },
-        reactive: options.reactiveQueue ? (keys3, effect2) => options.reactiveQueue(keys3, effect2).pipe(map7(fromQueue), unwrap4) : reactivity.stream,
+        reactive: options.reactiveQueue ? (keys4, effect2) => options.reactiveQueue(keys4, effect2).pipe(map8(fromQueue), unwrap4) : reactivity.stream,
         reactiveMailbox: options.reactiveQueue ?? reactivity.query
       });
       client.safe = client;
@@ -18278,11 +18329,11 @@ var init_SqlClient = __esm({
       const afterCommit = makeAfterCommit(options.transactionService);
       const target = spanTarget(options.spanAttributes);
       const deferInvalidations = (reactivity) => {
-        const invalidate2 = (keys3) => afterCommit(sync3(() => reactivity.invalidateUnsafe(keys3)));
+        const invalidate2 = (keys4) => afterCommit(sync3(() => reactivity.invalidateUnsafe(keys4)));
         return {
           ...reactivity,
           invalidate: invalidate2,
-          mutation: (keys3, effect2) => tap2(effect2, invalidate2(keys3))
+          mutation: (keys4, effect2) => tap2(effect2, invalidate2(keys4))
         };
       };
       return (effect2) => uninterruptibleMask2((restore) => useSpan2("sql.transaction", {
@@ -18306,7 +18357,7 @@ var init_SqlClient = __esm({
           return effect3;
         });
         const connOption = getOption(services, options.transactionService);
-        const conn = connOption._tag === "Some" ? map7(suspend2(() => activeTransactionConnection(connOption.value)), (conn2) => [void 0, conn2]) : flatMap4(make8(), (scope3) => provide(options.acquireConnection(restore), scope3).pipe(provideService2(ParentSpan, span), map7((conn2) => {
+        const conn = connOption._tag === "Some" ? map8(suspend2(() => activeTransactionConnection(connOption.value)), (conn2) => [void 0, conn2]) : flatMap4(make8(), (scope3) => provide(options.acquireConnection(restore), scope3).pipe(provideService2(ParentSpan, span), map8((conn2) => {
           if (waitedClock !== void 0) recordConnectionWait(span, waitedClock);
           return [scope3, conn2];
         }), onError2((cause) => close(scope3, failCause2(cause)))));
@@ -20661,8 +20712,8 @@ var init_MutableHashSet = __esm({
       return set9;
     };
     empty14 = () => fromHashMap(empty3());
-    fromIterable8 = (keys3) => fromHashMap(fromIterable2(Array.from(keys3).map((k) => [k, true])));
-    make44 = (...keys3) => fromIterable8(keys3);
+    fromIterable8 = (keys4) => fromHashMap(fromIterable2(Array.from(keys4).map((k) => [k, true])));
+    make44 = (...keys4) => fromIterable8(keys4);
     add5 = /* @__PURE__ */ dual(2, (self, key) => (set(self.keyMap, key, true), self));
     has7 = /* @__PURE__ */ dual(2, (self, key) => has2(self.keyMap, key));
     remove8 = /* @__PURE__ */ dual(2, (self, key) => (remove(self.keyMap, key), self));
@@ -20713,6 +20764,7 @@ var init_SourceAdmission_layer = __esm({
     keyOf = (url2) => {
       try {
         const host = replace(/^www\./, "")(toLowerCase(new URL(url2).hostname));
+        if (/^(?:m\.)?(?:vk\.(?:com|ru)|vkvideo\.ru)$/.test(host)) return "vk.com";
         for (const domain2 of [
           "instagram.com",
           "tiktok.com",
@@ -20916,7 +20968,7 @@ var init_TaskExecutor_service = __esm({
 });
 
 // ../../packages/task-queue/src/Task.model.ts
-var TaskKind, TaskStatus, TaskPriority, ErrorCategory, TaskOrigin, CookieSourceType, CollectionReason, StdStream, SubtitleVisibility, TaskCreationMetadata, TaskInput, TranscriptResultKind, TranscriptTaskResult, SubtitleDownloadStatus, SocialCollectionSummary, DownloadCookieSource, TaskOutput, TaskProgress, ClassifiedError, Task, AttemptRow, ProcessJournalOp, ProcessJournalRow, ProcessKind, TaskReadonly, TaskProgressReadonly, TaskSnapshot, TaskQueueStats;
+var TaskKind, TaskStatus, TaskPriority, ErrorCategory, TaskOrigin, CookieSourceType, CollectionReason, StdStream, SubtitleVisibility, TaskCreationMetadata, TaskInput, TranscriptResultKind, TranscriptTaskResult, SubtitleDownloadStatus, SocialCollectionSummary, DownloadCookieSource, TaskOutput, TaskProgress, ClassifiedError, RetryInitiator, RetryBudget, RetryRequest, RetryCycle, RetryHistory, Task, AttemptRow, ProcessJournalOp, ProcessJournalRow, ProcessKind, TaskReadonly, TaskProgressReadonly, TaskSnapshot, TaskQueueStats;
 var init_Task_model = __esm({
   "../../packages/task-queue/src/Task.model.ts"() {
     "use strict";
@@ -20936,6 +20988,8 @@ var init_Task_model = __esm({
       "threads-post",
       "threads-profile",
       "snapchat-media",
+      "linkedin-media",
+      "vk-media",
       "subscription-item",
       "yt-dlp-forward",
       "transcription",
@@ -21025,6 +21079,7 @@ var init_Task_model = __esm({
         visibility: SubtitleVisibility.pipe(optional2, mutableKey2)
       }).pipe(optional2, mutableKey2),
       filePath: mutableKey2(String6),
+      memberPaths: ArraySchema(String6).pipe(mutable2, optional2, mutableKey2),
       size: mutableKey2(Finite),
       durationMs: Union2([Finite, Null2]).pipe(mutableKey2),
       sha256: Union2([String6, Null2]).pipe(mutableKey2),
@@ -21057,6 +21112,37 @@ var init_Task_model = __esm({
       retryable: mutableKey2(Boolean3),
       suggestedRetryAfterMs: Union2([Finite, Null2]).pipe(mutableKey2)
     });
+    RetryInitiator = LiteralKit([
+      "user",
+      "agent",
+      "mcp",
+      "automation",
+      "cli",
+      "group-resume",
+      "party-batch",
+      "browser-readmission",
+      "profile-readmission",
+      "subscription",
+      "file-recovery",
+      "transcription",
+      "unknown"
+    ]);
+    RetryBudget = LiteralKit(["renew", "keep"]);
+    RetryRequest = Struct({
+      initiator: optional2(RetryInitiator).pipe(mutableKey2),
+      /** Defaults to `renew`. Automatic callers must pass `keep`. */
+      budget: optional2(RetryBudget).pipe(mutableKey2)
+    });
+    RetryCycle = Struct({
+      startedAt: mutableKey2(Finite),
+      initiator: mutableKey2(RetryInitiator),
+      /** Attempts the task had started before this cycle. */
+      attemptsBefore: mutableKey2(Finite)
+    });
+    RetryHistory = Struct({
+      count: mutableKey2(Finite),
+      recent: ArraySchema(RetryCycle).pipe(mutableKey2)
+    });
     Task = Struct({
       id: mutableKey2(String6),
       kind: mutableKey2(TaskKind),
@@ -21070,6 +21156,9 @@ var init_Task_model = __esm({
       enteredStatusAt: mutableKey2(Finite),
       attempt: mutableKey2(Finite),
       maxAttempts: mutableKey2(Finite),
+      /** Attempts started since the task exists. `attempt` counts only the present budget. */
+      lifetimeAttempts: optional2(Finite).pipe(mutableKey2),
+      retryHistory: optional2(RetryHistory).pipe(mutableKey2),
       nextRetryAt: Union2([Finite, Null2]).pipe(mutableKey2),
       progress: mutableKey2(TaskProgress),
       output: Union2([TaskOutput, Null2]).pipe(mutableKey2),
@@ -21117,6 +21206,8 @@ var init_Task_model = __esm({
       enteredStatusAt: readonlyKey(Task.fields.enteredStatusAt),
       attempt: readonlyKey(Task.fields.attempt),
       maxAttempts: readonlyKey(Task.fields.maxAttempts),
+      lifetimeAttempts: readonlyKey(Task.fields.lifetimeAttempts),
+      retryHistory: readonlyKey(Task.fields.retryHistory),
       nextRetryAt: readonlyKey(Task.fields.nextRetryAt),
       progress: readonlyKey(Task.fields.progress),
       output: readonlyKey(Task.fields.output),
@@ -21150,7 +21241,7 @@ var init_Task_model = __esm({
 });
 
 // ../../packages/task-queue/src/persist/Rows.model.ts
-var rest, Input, Summary, Progress, Output, Error5, InputJson, ProgressJson, OutputJson, ErrorJson, SqlNumber, RawTask, RawAttempt, RawJournal, Count, Id, Exists;
+var rest, Input, StoredInput, Summary, Progress, Output, Error5, InputJson, ProgressJson, OutputJson, ErrorJson, SqlNumber, RawTask, RawAttempt, RawJournal, Count, Id, Exists;
 var init_Rows_model = __esm({
   "../../packages/task-queue/src/persist/Rows.model.ts"() {
     "use strict";
@@ -21159,6 +21250,10 @@ var init_Rows_model = __esm({
     init_Task_model();
     rest = [Record(String6, Unknown2)];
     Input = StructWithRest(TaskInput, rest);
+    StoredInput = StructWithRest(
+      Struct({ ...TaskInput.fields, retryHistory: optional2(Unknown2), lifetimeAttempts: optional2(Unknown2) }),
+      rest
+    );
     Summary = StructWithRest(SocialCollectionSummary, rest);
     Progress = StructWithRest(
       Struct({ ...TaskProgress.fields, collectionSummary: Summary.pipe(optional2, mutableKey2) }),
@@ -21212,6 +21307,7 @@ var init_Rows_model = __esm({
       updated_at: SqlNumber,
       input_json: String6,
       first_started_at: NullOr(SqlNumber),
+      attempt_count: SqlNumber,
       progress_json: NullOr(String6),
       output_json: NullOr(String6),
       last_error_json: NullOr(String6)
@@ -21246,7 +21342,7 @@ var init_Rows_model = __esm({
 });
 
 // ../../packages/task-queue/src/persist/Sql.ts
-var SQL_INSERT_TASK, SQL_UPSERT_TASK, SQL_UPSERT_PROGRESS, SQL_INSERT_ATTEMPT, SQL_CLOSE_ATTEMPT, SQL_APPEND_JOURNAL, SQL_FIND_OPEN_SPAWNS, SQL_HAS_TASK, SQL_LOAD_ALL_TASKS, SQL_LOAD_LATEST_ATTEMPT, SQL_AGE_JOURNAL;
+var SQL_INSERT_TASK, SQL_UPSERT_TASK, SQL_UPSERT_PROGRESS, SQL_INSERT_ATTEMPT, SQL_CLOSE_ATTEMPT, SQL_APPEND_JOURNAL, SQL_RECONCILED_SEQ, SQL_LATEST_JOURNAL_SEQ, SQL_MARK_JOURNAL_RECONCILED, SQL_FIND_OPEN_SPAWNS, SQL_HAS_TASK, SQL_LOAD_ALL_TASKS, SQL_LOAD_LATEST_ATTEMPT, SQL_AGE_JOURNAL, SQL_JOURNAL_MARK;
 var init_Sql = __esm({
   "../../packages/task-queue/src/persist/Sql.ts"() {
     "use strict";
@@ -21305,10 +21401,21 @@ WHERE id = ?
 INSERT INTO process_journal (ts, op, task_id, attempt_id, pid, pid_started_at, exit_code, signal)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `;
+    SQL_RECONCILED_SEQ = `
+SELECT IFNULL(MAX(CAST(value AS INTEGER)), 0) FROM schema_meta WHERE key = 'journal_reconciled_seq'
+`;
+    SQL_LATEST_JOURNAL_SEQ = `
+SELECT IFNULL(MAX(seq), 0) AS n FROM process_journal
+`;
+    SQL_MARK_JOURNAL_RECONCILED = `
+INSERT INTO schema_meta (key, value) VALUES ('journal_reconciled_seq', ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value
+`;
     SQL_FIND_OPEN_SPAWNS = `
 SELECT s.*
 FROM process_journal s
 WHERE s.op = 'spawn'
+  AND s.seq > (${SQL_RECONCILED_SEQ})
   AND NOT EXISTS (
     SELECT 1 FROM process_journal c
     WHERE c.task_id = s.task_id
@@ -21325,7 +21432,9 @@ SELECT 1 AS present FROM tasks WHERE id = ?
     SQL_LOAD_ALL_TASKS = `
 SELECT tasks.*, (
   SELECT MIN(started_at) FROM attempts WHERE attempts.task_id = tasks.id
-) AS first_started_at
+) AS first_started_at, (
+  SELECT COUNT(*) FROM attempts WHERE attempts.task_id = tasks.id
+) AS attempt_count
 FROM tasks`;
     SQL_LOAD_LATEST_ATTEMPT = `
 SELECT * FROM attempts
@@ -21335,6 +21444,9 @@ LIMIT 1
 `;
     SQL_AGE_JOURNAL = `
 DELETE FROM process_journal WHERE ts < ?
+`;
+    SQL_JOURNAL_MARK = `
+SELECT (${SQL_RECONCILED_SEQ}) AS n
 `;
   }
 });
@@ -21447,6 +21559,7 @@ var init_TaskPersistence_layer = __esm({
     init_SqlClient();
     init_Rows_model();
     init_Sql();
+    init_Task_model();
     init_TaskPersistence_service();
     init_TaskQueue_errors();
     JournalAgeMs = Reference("@vidbee/task-queue/TaskPersistence.layer/JournalAgeMs", {
@@ -21455,10 +21568,10 @@ var init_TaskPersistence_layer = __esm({
     issuePaths = (error62) => {
       const issues = makeFormatterStandardSchemaV1()(error62.issue).issues;
       return join(
-        map4(
+        map5(
           issues,
           (item) => join(
-            map4(item.path ?? [], (segment) => typeof segment === "object" ? String(segment.key) : String(segment)),
+            map5(item.path ?? [], (segment) => typeof segment === "object" ? String(segment.key) : String(segment)),
             "."
           )
         ),
@@ -21510,7 +21623,16 @@ var init_TaskPersistence_layer = __esm({
     readTask = fnUntraced2(function* (raw2) {
       const id = yield* decode2(Id, raw2, "unknown", "id");
       const r = yield* decode2(RawTask, raw2, id.id, "row");
-      const input2 = yield* readJson(Input, r.input_json, r.id, "input_json");
+      const {
+        retryHistory: storedHistory,
+        lifetimeAttempts: storedCount,
+        ...input2
+      } = yield* readJson(StoredInput, r.input_json, r.id, "input_json");
+      const retryHistory = getOrUndefined(decodeUnknownOption2(RetryHistory)(storedHistory));
+      const lifetimeAttempts = Math.max(
+        typeof storedCount === "number" && Number.isSafeInteger(storedCount) ? storedCount : 0,
+        r.attempt_count > 0 ? r.attempt_count : r.attempt
+      );
       if (input2.options?.startedAt == null && r.first_started_at != null)
         input2.options = { ...input2.options, startedAt: r.first_started_at };
       const progress = r.progress_json !== null && r.progress_json !== "" ? yield* readJson(Progress, r.progress_json, r.id, "progress_json") : { ...emptyProgress };
@@ -21529,6 +21651,8 @@ var init_TaskPersistence_layer = __esm({
         enteredStatusAt: r.entered_status_at,
         attempt: r.attempt,
         maxAttempts: r.max_attempts,
+        ...lifetimeAttempts > 0 ? { lifetimeAttempts } : {},
+        ...retryHistory === void 0 ? {} : { retryHistory },
         nextRetryAt: r.next_retry_at,
         progress,
         output: output2,
@@ -21540,7 +21664,13 @@ var init_TaskPersistence_layer = __esm({
       };
     });
     bindTask = fnUntraced2(function* (t) {
-      const input2 = yield* encode3(t.input, t.id, "input_json");
+      const stored = {
+        ...t.input,
+        ...t.retryHistory === void 0 ? {} : { retryHistory: t.retryHistory },
+        // Keep legacy input unchanged when the current counter already carries the full total.
+        ...t.lifetimeAttempts === void 0 || t.lifetimeAttempts === t.attempt && t.retryHistory === void 0 ? {} : { lifetimeAttempts: t.lifetimeAttempts }
+      };
+      const input2 = yield* encode3(stored, t.id, "input_json");
       const progress = yield* encode3(t.progress, t.id, "progress_json");
       const output2 = isTruthy(t.output) ? yield* encode3(t.output, t.id, "output_json") : null;
       const error62 = isTruthy(t.lastError) ? yield* encode3(t.lastError, t.id, "last_error_json") : null;
@@ -21662,6 +21792,14 @@ var init_TaskPersistence_layer = __esm({
             }
             return result5;
           }),
+          latestJournalSeq: gen2(function* () {
+            const rows = yield* sql2.unsafe(SQL_LATEST_JOURNAL_SEQ);
+            const row = yield* decode2(Count, rows[0], "unknown", "process_journal");
+            return Number(row.n);
+          }),
+          markJournalReconciled: fnUntraced2(function* (seq) {
+            yield* sql2.unsafe(SQL_MARK_JOURNAL_RECONCILED, [String(seq)]);
+          }),
           loadAllTasks: gen2(function* () {
             const rows = yield* sql2.unsafe(SQL_LOAD_ALL_TASKS);
             const tasks = [];
@@ -21717,6 +21855,11 @@ var init_TaskPersistence_layer = __esm({
       const journal = [];
       let seq = 0;
       const get10 = (id) => getOrUndefined(get3(tasks, id));
+      const attemptsOf = (id) => attempts.pipe(
+        values,
+        fromIterable,
+        filter2((attempt4) => attempt4.taskId === id)
+      );
       const upsert = (input2) => {
         set(tasks, input2.task.id, structuredClone(input2.task));
         set(progress, input2.task.id, structuredClone(input2.progress));
@@ -21725,6 +21868,7 @@ var init_TaskPersistence_layer = __esm({
         for (const task of values(tasks)) if (task.parentId === id) remove10(task.id);
         remove(tasks, id);
         remove(progress, id);
+        for (const attempt4 of attemptsOf(id)) remove(attempts, attempt4.id);
       };
       const key = (row) => `${row.taskId}:${row.attemptId ?? "null"}:${row.pid}`;
       const service3 = TaskPersistence.of({
@@ -21754,7 +21898,7 @@ var init_TaskPersistence_layer = __esm({
             set(attempts, i.attemptId, {
               id: i.attemptId,
               taskId: i.taskId,
-              attemptNumber: get10(i.taskId)?.attempt ?? 1,
+              attemptNumber: attemptsOf(i.taskId).length + 1,
               startedAt: i.startedAt,
               endedAt: null,
               exitCode: null,
@@ -21790,6 +21934,8 @@ var init_TaskPersistence_layer = __esm({
             (row) => row.op === "spawn" && !some3(journal, (close3) => (close3.op === "close" || close3.op === "killed") && key(close3) === key(row))
           )
         ),
+        latestJournalSeq: sync3(() => seq),
+        markJournalReconciled: fn2("TaskPersistence")(() => void_3),
         loadAllTasks: memoryOperation(() => Array.from(values(tasks), (t) => structuredClone(t))),
         loadLatestAttempt: fn2("TaskPersistence")(
           (id) => sync3(() => {
@@ -21850,6 +21996,8 @@ var init_Classifier_model = __esm({
       output: UndefinedOr(TaskOutput).pipe(optional2, mutableKey2),
       error: UndefinedOr(ClassifiedError).pipe(optional2, mutableKey2),
       nextRetryAt: UndefinedOr(Finite).pipe(optional2, mutableKey2),
+      /** Origin and budget of a `retry-manual` or `requeue`. */
+      retry: UndefinedOr(RetryRequest).pipe(optional2, mutableKey2),
       now: mutableKey2(Finite)
     });
     ClassifierRuleMissing = class extends TaggedError3()(
@@ -21869,19 +22017,50 @@ function getRuleForCategory(c) {
   if (isNone2(found)) throw ClassifierRuleMissing.make({ category: c });
   return found.value;
 }
-function sanitizeOutput(s) {
-  let out = s;
-  for (const re of SECRET_PATTERNS) {
+function hideValue([, name]) {
+  return `${name}: ${REDACTED}`;
+}
+function hideUserInfo(address, remove10) {
+  const [authority = "", user = "", host = ""] = /^(?:((?:[^/\\?#]|\\["'])*)@)?((?:[^/\\?#@]|\\["'])*)/.exec(address) ?? [];
+  let end3 = user.length;
+  const full = /^[\w-]+(?:\.[\w-]+)*\.[a-z][\w-]*(?::(\d*))?$/i.exec(host);
+  const named = full !== null && (user !== "" || (full[1] ?? "") !== "");
+  if (includes(":")(authority) && !named && !CERTAIN_HOST.test(host)) {
+    const signs = /[?&;][^=&;?/@]+=[^=&;?/@]*@|\/@|(@)/g;
+    signs.lastIndex = authority.length;
+    let first = 0;
+    let last2 = 0;
+    for (let sign2 = signs.exec(address); sign2 !== null; sign2 = signs.exec(address)) {
+      const at = signs.lastIndex - 1;
+      first = first || at;
+      last2 = sign2[1] === void 0 ? last2 : at;
+    }
+    const cut = /^[^:]+(?::\d+)?$/.test(host) ? 0 : first;
+    end3 = last2 || cut || end3;
+  }
+  const certain = end3 === user.length && user !== REDACTED && !includes('"')(user);
+  if (remove10 && end3 > 0 && certain) return slice(end3 + 1)(address);
+  return end3 > 0 ? `${REDACTED}${slice(end3)(address)}` : address;
+}
+function rewrite(text3, secrets) {
+  let out = text3;
+  for (const [pattern, print] of secrets) {
     let redacted = "";
     let end3 = 0;
-    re.lastIndex = 0;
-    for (let match7 = re.exec(out); match7 !== null; match7 = re.exec(out)) {
-      redacted += slice(end3, match7.index)(out) + (typeof match7[1] === "string" ? `${match7[1]}: <redacted>` : "<redacted>");
+    pattern.lastIndex = 0;
+    for (let match7 = pattern.exec(out); match7 !== null; match7 = pattern.exec(out)) {
+      redacted += slice(end3, match7.index)(out) + print(match7);
       end3 = match7.index + match7[0].length;
     }
     out = redacted + slice(end3)(out);
   }
   return out;
+}
+function sanitizeOutput(s) {
+  return rewrite(s, SECRETS);
+}
+function removeSignIns(text3) {
+  return rewrite(text3, SIGN_INS);
 }
 function buildError(rule, sanitizedTail, input2, now2, parseDate) {
   let suggestedRetryAfterMs = rule.defaultBackoffMs;
@@ -21912,7 +22091,7 @@ function buildError(rule, sanitizedTail, input2, now2, parseDate) {
 function defaultMaxAttempts(c) {
   return getRuleForCategory(c).defaultMaxAttempts;
 }
-var CLASSIFIER_RULES, STDERR_TAIL_BYTES, SECRET_PATTERNS, takeStderrTail, nativeParseDate, parseRetryAfterWithDateParser, parseRetryAfter2, RETRY_AFTER_REGEX, classifyWithDateParser, classify, virtualError;
+var CLASSIFIER_RULES, STDERR_TAIL_BYTES, REDACTED, CERTAIN_HOST, signIns, SIGN_INS, MARKED_SIGN_INS, SECRETS, takeStderrTail, nativeParseDate, parseRetryAfterWithDateParser, parseRetryAfter2, RETRY_AFTER_REGEX, classifyWithDateParser, classify, virtualError;
 var init_classifier = __esm({
   "../../packages/task-queue/src/classifier/index.ts"() {
     "use strict";
@@ -22046,12 +22225,55 @@ var init_classifier = __esm({
       }
     ];
     STDERR_TAIL_BYTES = 8 * 1024;
-    SECRET_PATTERNS = [
+    REDACTED = "<redacted>";
+    CERTAIN_HOST = /^(?:[a-z]:|(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[\da-f:.]+\])(?::\d*)?[^\w@]*)$/i;
+    signIns = (remove10) => [
+      // Addresses, also those inside another address. A program can print a mistyped one with one slash or three.
+      // A double quote belongs to the address, because a password can hold one, unless the text goes on behind it as in
+      // `"http://a:1","b":"c@d"`.
+      [
+        /((?<=\b(?:https?|ftp|socks(?:4a?|5h?)?)):\/+|:\/\/+)((?:(?!:\/\/|\bhttps?:\/)(?:[^\s"]|"(?![\s,:{}[\]]|$)))+)/gi,
+        ([, separator, address = ""]) => `${separator}${hideUserInfo(address, remove10)}`
+      ],
+      // The same in an address that is a query value: %3A%2F%2F is "://" and %40 is "@". In an address that is encoded
+      // twice these are %253A%252F%252F and %2540. A sign that is encoded more often than its address is part of the password.
+      // Some programs leave ":", "/" or "@" as they are. The number of slashes can be wrong here too.
+      [
+        /((?::|%((?:25){0,4})3A)(?:(?:\/|%\2(?:2F)){2,}|(?<=(?:https?|ftp|socks(?:4a?|5h?)?)(?::|%\2(?:3A)))(?:\/|%\2(?:2F))))(?:(?!%\2(?:2F|3F|23))[^\s"&/?#@])+(@|%\2(?:40))/gi,
+        ([text3, separator = "", , at]) => remove10 && !includes(REDACTED)(text3) ? separator : `${separator}${REDACTED}${at}`
+      ]
+    ];
+    SIGN_INS = signIns(true);
+    MARKED_SIGN_INS = [
+      ...signIns(false),
+      // The part of "user:password" that a library reads as the host or the port
+      [
+        /(?:'([^'\r\n]*)'|"([^"\r\n]*)")(?= (?:is not a valid host or port|contains invalid character))/g,
+        ([quoted, single, double = ""]) => {
+          const host = single ?? double;
+          return includes(":")(host) && !CERTAIN_HOST.test(host) ? `'${REDACTED}'` : quoted;
+        }
+      ],
+      [/(cast to integer value as |nonnumeric port: )(?:'[^'\r\n]*'|"[^"\r\n]*")/g, ([, text3]) => `${text3}'${REDACTED}'`],
+      // yt-dlp makes the ID of a plain address from its last part, which can be the user name and password
+      [/(\[generic\] |\[info\] (?=\S+: Downloading ))[^\s@]\S*@/g, ([, tag2]) => `${tag2}${REDACTED}@`]
+    ];
+    SECRETS = [
+      ...MARKED_SIGN_INS,
       // Authorization / cookie / api key headers
-      /(authorization|cookie|x-api-key|x-auth-token):\s*([^\r\n]+)/gi,
+      [/(authorization|cookie|x-api-key|x-auth-token):\s*[^\r\n]+/gi, hideValue],
       // Inline cookies/tokens that yt-dlp may print as flags
-      /(--cookies(?:-from-browser)?)\s+("[^"]*"|'[^']*'|\S+)/gi,
-      /(token|secret|password)=([^\s&]+)/gi
+      [/(--cookies(?:-from-browser)?)\s+(?:"[^"]*"|'[^']*'|\S+)/gi, hideValue],
+      [/(token|secret|password)=[^\s&]+/gi, hideValue],
+      // Signed addresses and sessions. A longer word such as "design" is not meant.
+      [/((?<![a-z\d])(?:sig|signature|session[-_]?id|api[-_]?key|key-pair-id))=[^\s&]+/gi, hideValue],
+      // Ordinary text has "auth=" and "policy=" too, so these count only in a query.
+      [/([?&;](?:auth|policy))=[^\s&]+/gi, hideValue],
+      // The same names in an encoded query, where %3D is "=" and %26 is "&"
+      [
+        /(token|secret|password|(?:(?<![a-z\d])|%(?:25)*(?:3F|26))(?:sig|signature|session[-_]?id|api[-_]?key|key-pair-id)|%(?:25)*(?:3F|26)(?:auth|policy))%((?:25)*)3D(?:(?!%(?:\2)?26)[^\s&])+/gi,
+        hideValue
+      ]
     ];
     takeStderrTail = dual(
       (args2) => args2.length >= 2 || args2.length === 1 && args2[0] !== void 0 && typeof args2[0] !== "number",
@@ -22098,7 +22320,7 @@ var init_classifier = __esm({
     RETRY_AFTER_REGEX = /Retry-After:\s*([^\r\n]+)/i;
     classifyWithDateParser = dual(3, (input2, now2, parseDate) => {
       const tail = takeStderrTail(input2.stderr ?? "");
-      const sanitizedTail = sanitizeOutput(tail);
+      const sanitizedTail = takeStderrTail(sanitizeOutput(input2.stderr ?? ""));
       for (const rule of CLASSIFIER_RULES) {
         if (rule.regex === null) {
           continue;
@@ -22166,6 +22388,12 @@ function downloadIdentity(input2) {
       return null;
     }
     const options = input2.options ?? {};
+    if (typeof options.recoveryOf === "string") {
+      return identityJson(["saved-output-recovery", options.recoveryOf]);
+    }
+    if (typeof options.onlyFansProfile === "string" && typeof options.onlyFansMediaId === "string") {
+      return identityJson([options.onlyFansProfile, options.onlyFansMediaId, options.customDownloadPath ?? ""]);
+    }
     if (input2.kind === "subtitles") {
       return identityJson([
         mediaUrlIdentity(input2.url),
@@ -22209,7 +22437,7 @@ var init_download_identity = __esm({
 });
 
 // ../../packages/task-queue/src/types.ts
-var TRANSCRIBABLE_TASK_KINDS, TRANSCRIPTION_GROUP_KEY, isDownloadTaskKind, canAdmitTranscription, isMediaTaskKind, isLibraryTaskKind, TERMINAL_STATUSES, PRIORITY_USER, PRIORITY_SUBSCRIPTION, PRIORITY_BACKGROUND, EMPTY_PROGRESS;
+var TRANSCRIBABLE_TASK_KINDS, TRANSCRIPTION_GROUP_KEY, isDownloadTaskKind, canAdmitTranscription, isMediaTaskKind, isLibraryTaskKind, TERMINAL_STATUSES, PRIORITY_USER, PRIORITY_SUBSCRIPTION, PRIORITY_BACKGROUND, EMPTY_PROGRESS, RETRY_CYCLES_KEPT, retryWasRefused;
 var init_types = __esm({
   "../../packages/task-queue/src/types.ts"() {
     "use strict";
@@ -22241,6 +22469,11 @@ var init_types = __esm({
       etaMs: null,
       ticks: 0
     };
+    RETRY_CYCLES_KEPT = 20;
+    retryWasRefused = dual(
+      2,
+      (before, after) => after !== void 0 && after.status === before.status && after.enteredStatusAt === before.enteredStatusAt
+    );
   }
 });
 
@@ -22255,16 +22488,28 @@ function illegal(from, to, reason) {
     })
   );
 }
-var LEGAL_TRANSITIONS, isLegalTransition, transition;
+var withRetryCycle, LEGAL_TRANSITIONS, isLegalTransition, transition;
 var init_fsm = __esm({
   "../../packages/task-queue/src/fsm/index.ts"() {
     "use strict";
+    init_Array();
     init_Function();
     init_HashSet();
     init_Predicate();
     init_Result();
     init_TaskQueue_errors();
     init_types();
+    withRetryCycle = (task, ctx) => ({
+      count: (task.retryHistory?.count ?? 0) + 1,
+      recent: takeRight(
+        append(task.retryHistory?.recent ?? [], {
+          startedAt: ctx.now,
+          initiator: ctx.retry?.initiator ?? "unknown",
+          attemptsBefore: task.lifetimeAttempts ?? task.attempt
+        }),
+        RETRY_CYCLES_KEPT
+      )
+    });
     LEGAL_TRANSITIONS = {
       queued: fromIterable6(["running", "paused", "cancelled"]),
       running: fromIterable6([
@@ -22309,6 +22554,7 @@ var init_fsm = __esm({
           if (from === "queued" && task.attempt === 0) {
             next2.attempt = 1;
           }
+          next2.lifetimeAttempts = task.lifetimeAttempts === void 0 ? next2.attempt : task.lifetimeAttempts + 1;
           break;
         case "queued":
           if (has6(TERMINAL_STATUSES, from)) {
@@ -22320,15 +22566,18 @@ var init_fsm = __esm({
           if (ctx.trigger === "retry-tick") {
             next2.attempt = task.attempt + 1;
             next2.nextRetryAt = null;
-          } else if (ctx.trigger === "retry-manual") {
-            next2.attempt = 0;
+            next2.progress = { ...EMPTY_PROGRESS };
+          } else if (ctx.trigger === "retry-manual" || ctx.trigger === "requeue") {
+            if (ctx.retry?.budget === "keep") next2.attempt = task.attempt === 0 ? 0 : task.attempt + 1;
+            else if (ctx.trigger === "retry-manual") next2.attempt = 0;
             next2.lastError = null;
             next2.nextRetryAt = null;
-          } else if (ctx.trigger === "requeue") {
-            next2.lastError = null;
-            next2.nextRetryAt = null;
+            next2.progress = { ...EMPTY_PROGRESS };
+            next2.lifetimeAttempts = task.lifetimeAttempts ?? task.attempt;
+            next2.retryHistory = withRetryCycle(task, ctx);
           } else if (ctx.trigger === "resume") {
             next2.nextRetryAt = null;
+            if (task.prevStatus === "retry-scheduled") next2.progress = { ...EMPTY_PROGRESS };
           }
           break;
         case "completed": {
@@ -22390,7 +22639,7 @@ var init_ProcessRegistry_service = __esm({
 });
 
 // ../../packages/task-queue/src/process/ProcessRegistry.layer.ts
-var make45, layer9;
+var KILL_POLL_MS, RECONCILE_CONCURRENCY, make45, layer9;
 var init_ProcessRegistry_layer = __esm({
   "../../packages/task-queue/src/process/ProcessRegistry.layer.ts"() {
     "use strict";
@@ -22403,6 +22652,8 @@ var init_ProcessRegistry_layer = __esm({
     init_QueueTimers_service();
     init_TaskPersistence_service();
     init_ProcessRegistry_service();
+    KILL_POLL_MS = 250;
+    RECONCILE_CONCURRENCY = 4;
     make45 = fnUntraced2(function* (killGracePeriodMs = 1e4) {
       const persist = yield* TaskPersistence;
       const timing = yield* LegacyTiming;
@@ -22423,11 +22674,15 @@ var init_ProcessRegistry_layer = __esm({
             yield* processes.kill(pid, "SIGTERM");
             onTerm();
             signal = "SIGTERM";
-            yield* timers.sleep(killGracePeriodMs);
-            if (yield* same(pid, pidStartedAt)) {
-              yield* processes.kill(pid, "SIGKILL");
-              signal = "SIGKILL";
-            }
+            let slept = 0;
+            do {
+              const pause = Math.min(KILL_POLL_MS, killGracePeriodMs - slept);
+              yield* timers.sleep(pause);
+              slept += pause;
+              if (!(yield* same(pid, pidStartedAt))) return;
+            } while (slept < killGracePeriodMs);
+            yield* processes.kill(pid, "SIGKILL");
+            signal = "SIGKILL";
           }).pipe(ignore2);
         }
         return signal;
@@ -22483,13 +22738,21 @@ var init_ProcessRegistry_layer = __esm({
           });
         }),
         reconcile: gen2(function* () {
+          const mark = yield* persist.latestJournalSeq;
           const open4 = yield* persist.findOpenSpawns;
           const reconciled = [];
-          for (const row of open4) {
-            let killed = false;
-            const signal = yield* kill(row.pid, row.pidStartedAt, () => {
-              killed = true;
-            });
+          const ended = yield* forEach2(
+            open4,
+            fnUntraced2(function* (row) {
+              let killed = false;
+              const signal = yield* kill(row.pid, row.pidStartedAt, () => {
+                killed = true;
+              });
+              return { row, signal, killed };
+            }),
+            { concurrency: RECONCILE_CONCURRENCY }
+          );
+          for (const { row, signal, killed } of ended) {
             yield* append4({
               op: "killed",
               taskId: row.taskId,
@@ -22501,6 +22764,7 @@ var init_ProcessRegistry_layer = __esm({
             });
             reconciled.push({ taskId: row.taskId, attemptId: row.attemptId, pid: row.pid, killed });
           }
+          yield* persist.markJournalReconciled(mark).pipe(ignore2);
           return reconciled;
         }),
         size: sync3(() => size(handles))
@@ -22651,6 +22915,15 @@ var init_Watchdog_layer = __esm({
   }
 });
 
+// ../../packages/task-queue/src/reused-profile-file.ts
+var isReusedProfileFile;
+var init_reused_profile_file = __esm({
+  "../../packages/task-queue/src/reused-profile-file.ts"() {
+    "use strict";
+    isReusedProfileFile = (output2) => output2.collectionSummary === void 0 && output2.outputDirectory === void 0 && output2.fileCount === 1 && output2.skippedCount === 1 && (output2.failedCount ?? 0) === 0 && (output2.downloadedCount ?? 0) === 0 && output2.memberPaths?.length === 1 && output2.memberPaths[0] === output2.filePath;
+  }
+});
+
 // ../../packages/task-queue/src/util/min-heap.ts
 var MinHeap;
 var init_min_heap = __esm({
@@ -22742,7 +23015,7 @@ var init_RetryScheduler_service = __esm({
 });
 
 // ../../packages/task-queue/src/scheduler/RetryScheduler.layer.ts
-var computeBackoffMs, make47, layerFromHooks2;
+var MAX_TIMER_MS, computeBackoffMs, make47, layerFromHooks2;
 var init_RetryScheduler_layer = __esm({
   "../../packages/task-queue/src/scheduler/RetryScheduler.layer.ts"() {
     "use strict";
@@ -22753,6 +23026,7 @@ var init_RetryScheduler_layer = __esm({
     init_TaskQueue_service();
     init_min_heap();
     init_RetryScheduler_service();
+    MAX_TIMER_MS = 2 ** 31 - 1;
     computeBackoffMs = dual(
       3,
       (attempt4, suggestedMs, rng) => suggestedMs != null && suggestedMs >= 0 ? suggestedMs : Math.floor(rng() * Math.min(6e4, 2e3 * 2 ** Math.max(0, attempt4)))
@@ -22778,7 +23052,7 @@ var init_RetryScheduler_layer = __esm({
         if (top === void 0) return;
         const now2 = yield* timers.now;
         timer = yield* timers.after(
-          Math.max(0, top.nextRetryAt - now2),
+          Math.min(Math.max(0, top.nextRetryAt - now2), MAX_TIMER_MS),
           suspend2(() => {
             timer = null;
             return tick;
@@ -22908,9 +23182,32 @@ var init_Scheduler_layer = __esm({
       const scope3 = yield* scope2;
       const owner = yield* context2();
       const mutex = yield* make26(1);
-      const ready = new MinHeap(
-        (a, b) => a.priority === b.priority ? a.seq - b.seq : a.priority - b.priority
-      );
+      const ready = new MinHeap((a, b) => a.priority === b.priority ? a.seq - b.seq : a.priority - b.priority);
+      const full = empty3();
+      const held = empty3();
+      let look = false;
+      const park = (key, entry) => {
+        const group = getOrElse(get3(full, key), () => empty3());
+        set(group, entry.taskId, entry);
+        set(full, key, group);
+      };
+      const giveBack = (tasks) => {
+        for (const [, entry] of tasks) ready.push(entry);
+        clear(tasks);
+      };
+      const unpark = (key) => {
+        const group = get3(full, key);
+        if (isSome2(group)) giveBack(group.value);
+        remove(full, key);
+      };
+      const parked = () => append(full.pipe(values, fromIterable), held);
+      const waitingCount = () => reduce(parked(), ready.size(), (sum, tasks) => sum + size(tasks));
+      const isWaiting = (id) => some3(parked(), (tasks) => has2(tasks, id)) || some3(ready.toArray(), (entry) => entry.taskId === id);
+      const removeWaiting = (id) => {
+        const tasks = findFirst2(parked(), (candidate) => has2(candidate, id));
+        if (isSome2(tasks)) remove(tasks.value, id);
+        return ready.remove((entry) => entry.taskId === id) !== void 0 || isSome2(tasks);
+      };
       const running = empty14();
       const reservations = empty3();
       let reservationSeq = 0;
@@ -22931,17 +23228,24 @@ var init_Scheduler_layer = __esm({
           reservations: size(reservations),
           leases: size(leases),
           groups: size(groups),
-          ready: ready.size()
+          ready: waitingCount()
         }));
       let seq = 0;
       let max3 = options.maxConcurrency;
       let downloadMax = null;
+      const capOf = (key) => getOrElse(get3(caps, key), () => options.defaultMaxPerGroup ?? null);
       const groupCount = (key) => getOrElse(get3(groups, key), () => 0);
       const inc = (key) => set(groups, key, groupCount(key) + 1);
       const dec = (key) => {
         const n = groupCount(key);
         if (n <= 1) remove(groups, key);
         else set(groups, key, n - 1);
+        unpark(key);
+      };
+      const leave = (id) => {
+        remove8(running, id);
+        remove(reservations, id);
+        look = true;
       };
       const releaseAdmission = fnUntraced2(function* (id) {
         const release2 = get3(leases, id);
@@ -22957,14 +23261,16 @@ var init_Scheduler_layer = __esm({
         }).pipe(mutex.withPermits(1));
       });
       const pop = fnUntraced2(function* () {
-        const skipped = [];
-        let chosen;
         while (ready.size() > 0) {
           const top = ready.pop();
           if (top === void 0) break;
           const task = yield* store.get(top.taskId);
           if (task === void 0 || has7(running, top.taskId)) continue;
-          const cap = getOrElse(get3(caps, task.groupKey), () => options.defaultMaxPerGroup ?? null);
+          const cap = capOf(task.groupKey);
+          if (cap !== null && groupCount(task.groupKey) >= cap) {
+            park(task.groupKey, top);
+            continue;
+          }
           let waits = false;
           if (downloadMax !== null && (task.kind === "transcription" || task.groupKey === TRANSCRIPTION_GROUP_KEY)) {
             let count = 0;
@@ -22974,23 +23280,21 @@ var init_Scheduler_layer = __esm({
             }
             waits = !canAdmitTranscription(count, downloadMax);
           }
-          if (waits || cap !== null && groupCount(task.groupKey) >= cap) {
-            skipped.push(top);
+          if (waits) {
+            set(held, top.taskId, top);
             continue;
           }
           if (options.admissionEnabled !== false && task.kind !== "transcription") {
             const release2 = yield* admission.tryAcquire(task.input.url);
             if (isNone2(release2)) {
-              skipped.push(top);
+              set(held, top.taskId, top);
               continue;
             }
             set(leases, top.taskId, release2.value);
           }
-          chosen = top;
-          break;
+          return top;
         }
-        for (const entry of skipped) ready.push(entry);
-        return chosen;
+        return void 0;
       });
       const rollback = fnUntraced2(function* (id) {
         remove8(dispatching, id);
@@ -22998,10 +23302,9 @@ var init_Scheduler_layer = __esm({
           gen2(function* () {
             yield* releaseAdmission(id);
             if (has7(running, id)) {
-              remove8(running, id);
-              remove(reservations, id);
+              leave(id);
               const task = yield* store.get(id);
-              if (task !== void 0 && isTruthy(task.groupKey)) dec(task.groupKey);
+              if (task !== void 0) dec(task.groupKey);
             }
           })
         );
@@ -23013,6 +23316,8 @@ var init_Scheduler_layer = __esm({
           (restore) => gen2(function* () {
             yield* lock(
               gen2(function* () {
+                if (look) giveBack(held);
+                look = false;
                 while (size6(running) < max3 && ready.size() > 0) {
                   const candidate = yield* pop();
                   if (candidate === void 0) break;
@@ -23066,20 +23371,22 @@ var init_Scheduler_layer = __esm({
       const ensureEnqueued = fnUntraced2(function* (id, priority) {
         yield* lock(
           sync3(() => {
-            if (!has7(running, id) && !some3(ready.toArray(), (entry) => entry.taskId === id))
-              ready.push({ taskId: id, priority, seq: ++seq });
+            if (!(has7(running, id) || isWaiting(id))) ready.push({ taskId: id, priority, seq: ++seq });
           })
         );
         yield* dispatch2();
         yield* timing.turn("scheduler.enqueue.dispatch");
       });
       const detach = (effect2) => effect2.pipe(provideContext2(owner), forkIn2(scope3, { startImmediately: true }), asVoid2);
-      yield* acquireRelease2(admission.subscribe(detach(dispatch2())), (off) => sync3(off));
+      const sourceIsFree = sync3(() => {
+        look = true;
+      }).pipe(andThen2(detach(dispatch2())));
+      yield* acquireRelease2(admission.subscribe(sourceIsFree), (off) => sync3(off));
       return Scheduler2.of({
         enqueue: ensureEnqueued,
         ensureEnqueued,
         dequeue: fnUntraced2(function* (id) {
-          const result5 = yield* lock(sync3(() => ready.remove((entry) => entry.taskId === id) != null));
+          const result5 = yield* lock(sync3(() => removeWaiting(id)));
           yield* timing.turn("scheduler.dequeue.adoption.1");
           yield* timing.turn("scheduler.dequeue.adoption.2");
           return result5;
@@ -23090,10 +23397,9 @@ var init_Scheduler_layer = __esm({
             gen2(function* () {
               yield* releaseAdmission(id);
               if (!has7(running, id)) return;
-              remove8(running, id);
-              remove(reservations, id);
+              leave(id);
               const task = yield* store.get(id);
-              if (task !== void 0 && isTruthy(task.groupKey)) dec(task.groupKey);
+              if (task !== void 0) dec(task.groupKey);
             })
           );
           yield* dispatch2();
@@ -23105,8 +23411,7 @@ var init_Scheduler_layer = __esm({
                 if (has7(dispatching, id)) continue;
                 const live = isLive(id);
                 if (isEffect2(live) ? yield* live : live) continue;
-                remove8(running, id);
-                remove(reservations, id);
+                leave(id);
                 yield* releaseAdmission(id);
               }
               clear(groups);
@@ -23114,6 +23419,8 @@ var init_Scheduler_layer = __esm({
                 const task = yield* store.get(id);
                 if (task !== void 0) inc(task.groupKey);
               }
+              for (const key of full.pipe(keys2, fromIterable)) unpark(key);
+              look = true;
             })
           );
           yield* dispatch2();
@@ -23137,10 +23444,9 @@ var init_Scheduler_layer = __esm({
                 }
                 if (!isTruthy(victim) || victim === void 0) break;
                 demote.push(victim);
-                remove8(running, victim);
-                remove(reservations, victim);
+                leave(victim);
                 const task = yield* store.get(victim);
-                if (task !== void 0 && isTruthy(task.groupKey)) dec(task.groupKey);
+                if (task !== void 0) dec(task.groupKey);
               }
             })
           );
@@ -23159,6 +23465,7 @@ var init_Scheduler_layer = __esm({
           yield* lock(
             sync3(() => {
               downloadMax = n;
+              look = true;
             })
           );
           yield* dispatch2();
@@ -23166,6 +23473,7 @@ var init_Scheduler_layer = __esm({
         setMaxPerGroup: fnUntraced2(function* (key, n) {
           yield* lock(
             gen2(function* () {
+              const before = capOf(key);
               if (n == null) remove(caps, key);
               else {
                 if (!Number.isInteger(n) || n < 1)
@@ -23174,13 +23482,14 @@ var init_Scheduler_layer = __esm({
                   });
                 set(caps, key, n);
               }
+              if (capOf(key) !== before) unpark(key);
             })
           );
           yield* detach(dispatch2());
         }),
         stats: sync3(() => ({
           running: size6(running),
-          queued: ready.size(),
+          queued: waitingCount(),
           capacity: max3,
           perGroup: fromEntries(groups)
         }))
@@ -23333,13 +23642,14 @@ var init_sha256 = __esm({
 });
 
 // ../../packages/task-queue/src/TaskQueue.layer.ts
-var make49, defaultGroupKey, layer11, internalLayers;
+var make49, attemptBudget, defaultGroupKey, layer11, internalLayers;
 var init_TaskQueue_layer = __esm({
   "../../packages/task-queue/src/TaskQueue.layer.ts"() {
     "use strict";
     init_Array();
     init_Deferred();
     init_Effect();
+    init_Exit();
     init_Fiber();
     init_HashSet();
     init_Layer();
@@ -23362,6 +23672,7 @@ var init_TaskQueue_layer = __esm({
     init_QueueRandom_service();
     init_QueueTimers_service();
     init_RegistryInspection_service();
+    init_reused_profile_file();
     init_RetryScheduler_layer();
     init_RetryScheduler_service();
     init_Scheduler_layer();
@@ -23375,6 +23686,7 @@ var init_TaskQueue_layer = __esm({
     init_types();
     init_sha256();
     make49 = fnUntraced2(function* (options = {}) {
+      const legacyAcquisitionControls = options.legacyAcquisitionControls === true;
       const store = yield* TaskStore;
       const bus = yield* TaskEvents;
       const persist = yield* TaskPersistence;
@@ -23394,6 +23706,7 @@ var init_TaskQueue_layer = __esm({
       const starting = empty3();
       const finished3 = empty3();
       const pendingAdmissions = empty3();
+      const saving = empty14();
       const progressLastWrite = empty3();
       const progressDirty = empty3();
       const pendingPause = empty3();
@@ -23406,6 +23719,7 @@ var init_TaskQueue_layer = __esm({
           finished: size(finished3),
           starting: size(starting),
           pendingAdmissions: size(pendingAdmissions),
+          saving: size6(saving),
           pendingPause: size(pendingPause),
           pendingCancel: size6(pendingCancel),
           removing: size6(removing),
@@ -23418,14 +23732,14 @@ var init_TaskQueue_layer = __esm({
       let idleTimer = null;
       const idleMs = options.idleQueueKickMs ?? 15e3;
       const zombieMs = options.zombieRunningMs ?? 8e3;
-      const lookup2 = (map13, key) => getOrUndefined(get3(map13, key));
+      const lookup2 = (map14, key) => getOrUndefined(get3(map14, key));
       const detach = (effect2) => effect2.pipe(
         catchCause2((cause) => logError(cause)),
         forkIn2(scope3, { startImmediately: true }),
         asVoid2
       );
       const outputComplete = fnUntraced2(function* (kind, out) {
-        if (kind === "social-media")
+        if (kind === "social-media" && !isReusedProfileFile(out))
           return isTruthy(out.collectionSummary) && out.collectionSummary !== void 0 && out.collectionSummary.reason !== "incomplete" && out.collectionSummary.failed === 0 && isTruthy(out.outputDirectory) && (yield* probe.filePresent(out.outputDirectory ?? "")) && (yield* probe.filePresent(out.collectionSummary.manifestPath));
         if (contains(
           [
@@ -23436,7 +23750,9 @@ var init_TaskQueue_layer = __esm({
             "tiktok-photo",
             "threads-post",
             "threads-profile",
-            "snapchat-media"
+            "snapchat-media",
+            "linkedin-media",
+            "vk-media"
           ],
           kind
         ))
@@ -23590,8 +23906,7 @@ var init_TaskQueue_layer = __esm({
           error: error62,
           at: yield* timers.now
         });
-        const max3 = Math.max(task?.maxAttempts ?? 0, defaultMaxAttempts(error62.category));
-        if (error62.retryable && (task?.attempt ?? 0) < max3) {
+        if (error62.retryable && (task?.attempt ?? 0) < attemptBudget(task, error62.category)) {
           const rng = error62.suggestedRetryAfterMs !== null && error62.suggestedRetryAfterMs >= 0 ? 0 : yield* random3.next;
           const wait = computeBackoffMs(task?.attempt ?? 0, error62.suggestedRetryAfterMs, () => rng);
           const nextRetryAt = (yield* timers.now) + wait;
@@ -23682,7 +23997,7 @@ var init_TaskQueue_layer = __esm({
           }
           if (event.type === "progress") {
             const current = yield* store.get(id);
-            if (current === void 0 || has6(TERMINAL_STATUSES, current.status)) return;
+            if (current?.status !== "running" && current?.status !== "processing") return;
             yield* applyProgress(id, event.progress).pipe(orDie2);
             yield* watchdog.bump(id);
             if (event.enteredProcessing) yield* enterProcessing(id, attemptId);
@@ -23705,9 +24020,15 @@ var init_TaskQueue_layer = __esm({
         });
         return yield* uninterruptibleMask2(
           (restore) => gen2(function* () {
-            const start2 = { suspended: false };
+            const start2 = { suspended: false, fiberId: void 0 };
             set(starting, id, start2);
-            const startFiber = yield* executor.run({ taskId: id, attemptId, attemptNumber: admitted.success.attempt, input: task.input }, { emit: emit2 }).pipe(forkChild2({ startImmediately: true }));
+            const startFiber = yield* withFiber2((fiber2) => {
+              start2.fiberId = fiber2.id;
+              return executor.run(
+                { taskId: id, attemptId, attemptNumber: admitted.success.attempt, input: task.input },
+                { emit: emit2 }
+              );
+            }).pipe(forkChild2({ startImmediately: true }));
             start2.suspended = startFiber.pollUnsafe() === void 0;
             const result5 = yield* restore(join2(startFiber)).pipe(
               result2,
@@ -23738,6 +24059,10 @@ var init_TaskQueue_layer = __esm({
               });
               if (start2.suspended && has7(pendingCancel, id)) yield* detach(result5.success.cancel());
               else if (start2.suspended && has2(pendingPause, id)) yield* detach(result5.success.pause);
+              else if (!legacyAcquisitionControls && has7(pendingCancel, id))
+                yield* detach(result5.success.cancel());
+              else if (!legacyAcquisitionControls && has2(pendingPause, id))
+                yield* detach(result5.success.pause);
             }
             return true;
           })
@@ -23755,6 +24080,9 @@ var init_TaskQueue_layer = __esm({
             })
           )
         );
+      });
+      const putInLine = fnUntraced2(function* (id, priority) {
+        if (!has7(saving, id)) yield* scheduler.ensureEnqueued(id, priority);
       });
       const retryDue = fnUntraced2(function* (id) {
         const task = yield* store.get(id);
@@ -23780,9 +24108,10 @@ var init_TaskQueue_layer = __esm({
         const page = yield* store.list({ limit: Number.MAX_SAFE_INTEGER });
         for (const task of page.tasks) {
           if (task.parentId !== parentId || task.status === "failed" || task.status === "cancelled") continue;
+          if (downloadIdentity(task.input) !== identity2) continue;
           if (task.status === "completed" && (task.output === null || !(yield* outputComplete(task.kind, task.output))))
             continue;
-          if (downloadIdentity(task.input) === identity2) return task;
+          return task;
         }
         return void 0;
       });
@@ -23832,26 +24161,31 @@ var init_TaskQueue_layer = __esm({
           createdAt: now2,
           updatedAt: now2
         };
-        yield* store.insert(task);
-        const pending = yield* make7();
-        const write3 = yield* persist.insertTask(task).pipe(
-          tapError2((error62) => fail5(pending, error62)),
-          tap2(() => succeed5(pending, void 0)),
-          forkIn2(scope3, { startImmediately: true })
+        const write3 = yield* uninterruptible2(
+          gen2(function* () {
+            yield* store.insert(task);
+            add5(saving, id);
+            const pending = yield* make7();
+            const fiber2 = yield* persist.insertTask(task).pipe(
+              onExit2(
+                fnUntraced2(function* (exit3) {
+                  remove8(saving, id);
+                  remove(pendingAdmissions, id);
+                  if (isFailure3(exit3)) yield* store.remove(id);
+                  yield* done2(pending, exit3);
+                })
+              ),
+              forkIn2(scope3, { startImmediately: true })
+            );
+            if (has7(saving, id)) set(pendingAdmissions, id, pending);
+            return fiber2;
+          })
         );
-        set(pendingAdmissions, id, pending);
-        yield* join2(write3).pipe(
-          catch_2(
-            fnUntraced2(function* (error62) {
-              yield* store.remove(id);
-              return yield* error62;
-            })
-          ),
-          ensuring2(sync3(() => remove(pendingAdmissions, id)))
-        );
+        yield* join2(write3);
         yield* bus.emit({ type: "transition", taskId: id, from: null, to: "queued", reason: null, attempt: 0, at: now2 });
         yield* bus.emit({ type: "snapshot-changed", taskId: id, task, at: now2 });
-        yield* scheduler.enqueue(id, task.priority);
+        const saved = yield* store.get(id);
+        if (saved?.status === "queued") yield* scheduler.enqueue(id, task.priority);
         yield* timing.turn("add.enqueued");
         return { id };
       });
@@ -23933,20 +24267,20 @@ var init_TaskQueue_layer = __esm({
         );
       });
       const pause = fnUntraced2(function* (id, reason = "user") {
+        const waiting = yield* store.get(id);
+        if (waiting?.status === "queued") yield* scheduler.dequeue(id);
+        if (waiting?.status === "retry-scheduled") yield* retry3.remove(id);
         const task = yield* store.get(id);
         if (task === void 0) return;
-        if (task.status === "queued") {
-          yield* scheduler.dequeue(id);
-          yield* applyTransition(id, "paused", { trigger: "pause", reason });
-          return;
-        }
-        if (task.status === "retry-scheduled") {
-          yield* retry3.remove(id);
+        if (task.status === "queued" || task.status === "retry-scheduled") {
           yield* applyTransition(id, "paused", { trigger: "pause", reason });
           return;
         }
         if (task.status === "running" || task.status === "processing") {
           const run4 = lookup2(active, id);
+          const acquisition = lookup2(starting, id);
+          if (!legacyAcquisitionControls && acquisition !== void 0 && acquisition.fiberId !== (yield* fiberId2))
+            set(pendingPause, id, reason);
           if (run4 !== void 0 || lookup2(starting, id)?.suspended === true) set(pendingPause, id, reason);
           if (run4 !== void 0) {
             yield* run4.run.pause.pipe(
@@ -23960,11 +24294,17 @@ var init_TaskQueue_layer = __esm({
           }
         }
       });
-      const resume = fnUntraced2(function* (id) {
+      const resume = fnUntraced2(function* (id, opts) {
         const task = yield* store.get(id);
         if (task?.status !== "paused") return;
-        yield* applyTransition(id, "queued", { trigger: "resume", reason: "resume" });
-        yield* scheduler.enqueue(id, task.priority);
+        const next2 = opts ?? options.resumeOptions?.(task);
+        yield* applyTransition(
+          id,
+          "queued",
+          { trigger: "resume", reason: "resume" },
+          next2 === void 0 ? void 0 : { ...task.input, options: next2 }
+        );
+        yield* putInLine(id, task.priority);
       });
       const reconcileQueue = gen2(function* () {
         if (!started || reconcileBusy) return;
@@ -23982,13 +24322,13 @@ var init_TaskQueue_layer = __esm({
             }
           }
           yield* scheduler.sweepDeadSlots(
-            (id) => map7(
+            (id) => map8(
               store.get(id),
               (task) => task !== void 0 && (task.status === "running" || task.status === "processing") && (has2(active, id) || now2 - task.enteredStatusAt < zombieMs)
             )
           );
           const queued = yield* store.list({ limit: 1e3, status: "queued" });
-          for (const task of queued.tasks) yield* scheduler.ensureEnqueued(task.id, task.priority);
+          for (const task of queued.tasks) yield* putInLine(task.id, task.priority);
         }).pipe(
           ensuring2(
             sync3(() => {
@@ -24100,13 +24440,13 @@ var init_TaskQueue_layer = __esm({
           const page = yield* store.list({ limit: Number.MAX_SAFE_INTEGER });
           const affected = filter2(
             page.tasks,
-            (task) => task.output?.filePath === from || task.input.options?.sourceFilePath === from
+            (task) => task.output?.filePath === from || (task.output?.memberPaths?.includes(from) ?? false) || task.input.options?.sourceFilePath === from
           );
           if (some3(affected, (task) => !has6(TERMINAL_STATUSES, task.status)))
             return yield* FileInUse.make({
               legacyMessage: "Finish or cancel tasks using this file before renaming it"
             });
-          const ids = fromIterable6(map4(affected, (task) => task.id));
+          const ids = fromIterable6(map5(affected, (task) => task.id));
           if (some3(
             page.tasks,
             (task) => isTruthy(task.parentId) && task.parentId !== null && has6(ids, task.parentId) && !has6(TERMINAL_STATUSES, task.status)
@@ -24120,13 +24460,17 @@ var init_TaskQueue_layer = __esm({
               const next2 = {
                 ...task,
                 input: task.input.options?.sourceFilePath === from ? { ...task.input, options: { ...task.input.options, sourceFilePath: to } } : task.input,
-                output: task.output?.filePath === from ? { ...task.output, filePath: to } : task.output,
+                output: task.output === null ? null : {
+                  ...task.output,
+                  filePath: task.output.filePath === from ? to : task.output.filePath,
+                  ...task.output.memberPaths === void 0 ? {} : { memberPaths: map5(task.output.memberPaths, (path3) => path3 === from ? to : path3) }
+                },
                 updatedAt: yield* timers.now
               };
               updated.push(next2);
               yield* store.update(next2);
             }
-            yield* persist.upsertTasks(map4(updated, (task) => ({ task, progress: task.progress })));
+            yield* persist.upsertTasks(map5(updated, (task) => ({ task, progress: task.progress })));
           }).pipe(
             onError2(
               () => gen2(function* () {
@@ -24153,16 +24497,22 @@ var init_TaskQueue_layer = __esm({
           const combined = trim(join(parts2, "\n"));
           return combined.length > 0 ? combined : null;
         }),
-        retryManual: fnUntraced2(function* (id, opts) {
+        retryManual: fnUntraced2(function* (id, opts, request) {
           const task = yield* store.get(id);
           if (task === void 0 || task.status !== "failed" && task.status !== "cancelled") return;
+          const automatic = request?.budget === "keep";
+          if (automatic && task.attempt >= attemptBudget(task, task.lastError?.category)) return;
           yield* applyTransition(
             id,
             "queued",
-            { trigger: task.status === "failed" ? "retry-manual" : "requeue", reason: "manual" },
+            {
+              trigger: task.status === "failed" ? "retry-manual" : "requeue",
+              reason: automatic ? "readmission" : "manual",
+              retry: request
+            },
             isTruthy(opts) && opts !== void 0 ? { ...task.input, options: opts } : void 0
           );
-          yield* scheduler.enqueue(id, task.priority);
+          yield* putInLine(id, task.priority);
         }),
         setMaxConcurrency: scheduler.setMaxConcurrency,
         setMaxConcurrentDownloads: scheduler.setMaxConcurrentDownloads,
@@ -24234,6 +24584,7 @@ var init_TaskQueue_layer = __esm({
         on: bus.on
       });
     });
+    attemptBudget = (task, category) => Math.max(task?.maxAttempts ?? 0, category === void 0 ? 0 : defaultMaxAttempts(category));
     defaultGroupKey = (input2) => {
       if (input2.kind === "transcription") return TRANSCRIPTION_GROUP_KEY;
       if (isTruthy(input2.subscriptionId) && input2.subscriptionId !== void 0) return `sub:${input2.subscriptionId}`;
@@ -24288,18 +24639,18 @@ var init_TaskStore_layer = __esm({
         listingOrder.length = 0;
       };
       const get10 = (id) => getOrUndefined(get3(tasks, id));
-      const bucket = (map13, key) => {
-        const existing = get3(map13, key);
+      const bucket = (map14, key) => {
+        const existing = get3(map14, key);
         if (isSome2(existing)) return existing.value;
         const fresh = empty14();
-        set(map13, key, fresh);
+        set(map14, key, fresh);
         return fresh;
       };
-      const drop2 = (map13, key, id, removeEmpty) => {
-        const found = get3(map13, key);
+      const drop2 = (map14, key, id, removeEmpty) => {
+        const found = get3(map14, key);
         if (isSome2(found)) {
           remove8(found.value, id);
-          if (removeEmpty && size6(found.value) === 0) remove(map13, key);
+          if (removeEmpty && size6(found.value) === 0) remove(map14, key);
         }
       };
       for (const status of TaskStatus.literals) bucket(statuses, status);
@@ -24369,7 +24720,7 @@ var init_TaskStore_layer = __esm({
             const key = isSuccess2(encodedKey) ? encodedKey.success : "";
             let listing = cacheable ? getOrUndefined(get3(listings, key)) : void 0;
             if (listing === void 0) {
-              const candidates = isTruthy(options?.parentId) && options?.parentId !== void 0 ? getOrElse(get3(parents, options.parentId), () => []) : isTruthy(options?.status) && options?.status !== void 0 ? getOrElse(get3(statuses, options.status), () => []) : isTruthy(options?.groupKey) && options?.groupKey !== void 0 ? getOrElse(get3(groups, options.groupKey), () => []) : map4(fromIterable(tasks), ([id]) => id);
+              const candidates = isTruthy(options?.parentId) && options?.parentId !== void 0 ? getOrElse(get3(parents, options.parentId), () => []) : isTruthy(options?.status) && options?.status !== void 0 ? getOrElse(get3(statuses, options.status), () => []) : isTruthy(options?.groupKey) && options?.groupKey !== void 0 ? getOrElse(get3(groups, options.groupKey), () => []) : map5(fromIterable(tasks), ([id]) => id);
               const all4 = filterMap(fromIterable(candidates), (id) => {
                 const task = get10(id);
                 if (task === void 0) return failVoid;
@@ -24387,8 +24738,8 @@ ${task.input.url}`)))
                 return succeed2(task);
               });
               all4.sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-              const ids = map4(all4, (task) => task.id);
-              listing = { ids, positions: fromIterable2(map4(ids, (id, index3) => [id, index3])) };
+              const ids = map5(all4, (task) => task.id);
+              listing = { ids, positions: fromIterable2(map5(ids, (id, index3) => [id, index3])) };
               if (cacheable) {
                 if (size(listings) >= 32) {
                   const oldest = listingOrder.shift();
@@ -24848,7 +25199,7 @@ function isOnlyFansSite(value3) {
     return false;
   }
 }
-var OnlyFansCategorySchema, OnlyFansScanSchema, onlyFansChatRoutes, onlyFansChatTargets, onlyFansChatUrlDataFirst, onlyFansChatUrl, onlyFansPurchasedRoutes, onlyFansPurchasedTargets, onlyFansPurchasedUrlDataFirst, onlyFansPurchasedUrl, OnlyFansChatRouteSchema, OnlyFansPurchasedRouteSchema, OnlyFansItemState, OnlyFansProfileState, OnlyFansAction, NumericId, ChatId, Username, OnlyFansItemSchema, OnlyFansProfileSchema, OnlyFansCommandSchema, OnlyFansDownloadSchema, RESERVED;
+var OnlyFansCategorySchema, OnlyFansScanSchema, onlyFansChatRoutes, onlyFansChatTargets, onlyFansChatUrlDataFirst, onlyFansChatUrl, onlyFansPurchasedRoutes, onlyFansPurchasedTargets, onlyFansPurchasedUrlDataFirst, onlyFansPurchasedUrl, OnlyFansChatRouteSchema, OnlyFansPurchasedRouteSchema, OnlyFansItemState, OnlyFansProfileState, OnlyFansAction, NumericId, ChatId, Username, OnlyFansItemSchema, OnlyFansProfileSchema, OnlyFansCommandSchema, OnlyFansRecoveryRequestSchema, RecoveryIssue, OnlyFansRecoveryViewSchema, OnlyFansDownloadSchema, RESERVED;
 var init_onlyfans_profile = __esm({
   "../../packages/downloader-core/src/onlyfans-profile.ts"() {
     "use strict";
@@ -24920,7 +25271,39 @@ var init_onlyfans_profile = __esm({
       action: OnlyFansAction.pipe(mutableKey2),
       category: OnlyFansScanSchema.pipe(withDecodingDefault(succeed7("media")), mutableKey2)
     });
+    OnlyFansRecoveryRequestSchema = Struct({
+      url: ProfileUrl,
+      action: LiteralKit(["status", "verify", "download", "restore", "cancel"]),
+      itemIds: optional2(ArraySchema(NumericId).check(isMinLength(1), isMaxLength(1e4))),
+      customDownloadPath: optional2(String6),
+      requestId: optional2(String6)
+    });
+    RecoveryIssue = Struct({ id: NumericId, reason: String6 });
+    OnlyFansRecoveryViewSchema = Struct({
+      suggestedDirectory: optional2(String6),
+      lastResponseAt: optional2(Finite),
+      checking: Boolean3,
+      files: ArraySchema(
+        Struct({
+          id: NumericId,
+          state: LiteralKit(["present", "missing", "unverified", "unavailable", "never", "active"]),
+          path: optional2(String6)
+        })
+      ),
+      requests: ArraySchema(
+        Struct({
+          id: String6,
+          action: LiteralKit(["download", "restore"]),
+          itemIds: ArraySchema(NumericId),
+          phase: LiteralKit(["waiting", "running", "done", "cancelled"]),
+          queued: Finite,
+          skipped: ArraySchema(RecoveryIssue),
+          failed: ArraySchema(RecoveryIssue)
+        })
+      )
+    });
     OnlyFansDownloadSchema = Struct({
+      newOnly: Boolean3.pipe(optional2, mutableKey2),
       url: ProfileUrl.pipe(mutableKey2),
       itemIds: ArraySchema(NumericId).check(isMinLength(1), isMaxLength(1e4)).pipe(mutable2, mutableKey2),
       customDownloadPath: String6.pipe(optional2, mutableKey2)
@@ -24942,7 +25325,7 @@ var init_onlyfans_profile = __esm({
 });
 
 // ../../packages/downloader-core/src/social-media.ts
-var SocialMediaKind, SocialMediaScope, SocialPlatform, SocialSourceKind, SocialAssetKind, IsoDate, SocialMediaOptionsSchema, SocialSourceSchema, X_HOSTS, REDDIT_HOSTS, TIKTOK_HOSTS, INSTAGRAM_HOSTS, INSTAGRAM_USER, INSTAGRAM_SHORTCODE, X_USER, TIKTOK_USER, REDDIT_USER, NUMERIC, POST_ID, X_CATEGORIES, REDDIT_CATEGORIES, TIKTOK_CATEGORIES, SORTS, X_RESERVED, REDDIT_QUERY_KEYS, descriptor, profile, resolveX, resolveReddit, resolveTikTok, resolveInstagram, resolveSocialSource, socialCollectionUrl, Counter, SocialMediaPreviewSchema, SocialAssetFile, readSocialAsset, PRIMARY_KIND_ORDER, selectPrimarySocialFile;
+var SocialMediaKind, SocialMediaScope, SocialPlatform, TikTokSignIn, SocialSourceKind, SocialAssetKind, IsoDate, SocialMediaOptionsSchema, SocialSourceSchema, X_HOSTS, REDDIT_HOSTS, TIKTOK_HOSTS, INSTAGRAM_HOSTS, INSTAGRAM_USER, INSTAGRAM_SHORTCODE, X_USER, TIKTOK_USER, REDDIT_USER, NUMERIC, POST_ID, X_CATEGORIES, REDDIT_CATEGORIES, TIKTOK_CATEGORIES, SORTS, X_RESERVED, REDDIT_QUERY_KEYS, descriptor, profile, resolveX, resolveReddit, resolveTikTok, resolveInstagram, resolveSocialSource, socialCollectionUrl, Counter, SocialMediaPreviewSchema, SocialAssetFile, readSocialAsset, PRIMARY_KIND_ORDER, selectPrimarySocialFile;
 var init_social_media = __esm({
   "../../packages/downloader-core/src/social-media.ts"() {
     "use strict";
@@ -24957,6 +25340,7 @@ var init_social_media = __esm({
     SocialMediaKind = LiteralKit(["all", "images", "videos"]);
     SocialMediaScope = LiteralKit(["post", "thread"]);
     SocialPlatform = LiteralKit(["x", "reddit", "tiktok", "instagram"]);
+    TikTokSignIn = LiteralKit(["auto", "settings", "dedicated"]);
     SocialSourceKind = LiteralKit(["post", "profile", "feed", "image", "unsupported"]);
     SocialAssetKind = LiteralKit(["image", "video", "audio"]);
     IsoDate = String6.check(
@@ -25033,7 +25417,7 @@ var init_social_media = __esm({
     INSTAGRAM_USER = /^[A-Za-z0-9_.]{1,30}$/;
     INSTAGRAM_SHORTCODE = /^[A-Za-z0-9_-]+$/;
     X_USER = /^[A-Za-z0-9_]{1,15}$/;
-    TIKTOK_USER = /^@[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
+    TIKTOK_USER = /^@(?=\.*\w)[\w.-]{1,64}$/;
     REDDIT_USER = /^[A-Za-z0-9_-]+$/;
     NUMERIC = /^\d+$/;
     POST_ID = /^[a-z0-9]+$/i;
@@ -25070,7 +25454,7 @@ var init_social_media = __esm({
       ...source,
       kind: selected !== void 0 && selected !== null && selected !== "" ? "feed" : "profile",
       category: selected ?? "posts",
-      categories: map4(categories, (key) => ({
+      categories: map5(categories, (key) => ({
         key,
         url: `${root}/${key}`,
         requiresAuth: ["likes", "saved", "upvoted", "downvoted", "following", "followers"].includes(key)
@@ -25409,6 +25793,7 @@ var init_Download_model = __esm({
     DownloadRuntimeSettings = Struct({
       downloadPath: String6.pipe(optional2, mutableKey2),
       browserForCookies: String6.pipe(optional2, mutableKey2),
+      tiktokSignIn: TikTokSignIn.pipe(optional2, mutableKey2),
       cookiesPath: String6.pipe(optional2, mutableKey2),
       cookieSource: DownloadCookieSource.pipe(optional2, mutableKey2),
       proxy: String6.pipe(optional2, mutableKey2),
@@ -25500,6 +25885,7 @@ var init_Download_model = __esm({
       settings: DownloadRuntimeSettings.pipe(optional2, mutableKey2)
     });
     InstagramProfileDownloadInput = Struct({
+      newOnly: Boolean3.pipe(optional2, mutableKey2),
       inspectionId: String6.pipe(mutableKey2),
       itemIds: ArraySchema(String6).pipe(mutable2, optional2, mutableKey2),
       categories: ArraySchema(InstagramProfileCategory).pipe(mutable2, mutableKey2),
@@ -25552,19 +25938,6655 @@ var init_Download_model = __esm({
   }
 });
 
+// ../../packages/identity/src/internal/compat.generated.ts
+var compatibility;
+var init_compat_generated = __esm({
+  "../../packages/identity/src/internal/compat.generated.ts"() {
+    "use strict";
+    compatibility = [
+      {
+        logical: "@vidbee/browser-capture/BrowserProfiles.layer/Json",
+        value: "@vidbee/browser-capture/BrowserProfiles.layer/Json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/BrowserProfiles.service/BrowserProfiles",
+        value: "@vidbee/browser-capture/BrowserProfiles.service/BrowserProfiles",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/BrowserProfiles.service/BrowserProfiles",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/BrowserProfiles.service/ProfileCodec",
+        value: "@vidbee/browser-capture/BrowserProfiles.service/ProfileCodec",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/BrowserProfiles.service/ProfileCodec",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/BrowserProfiles.service/ProfileHost",
+        value: "@vidbee/browser-capture/BrowserProfiles.service/ProfileHost",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/BrowserProfiles.service/ProfileHost",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/BrowserProfiles.service/ProfileQueue",
+        value: "@vidbee/browser-capture/BrowserProfiles.service/ProfileQueue",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/BrowserProfiles.service/ProfileQueue",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/BoundaryDecodeError",
+        value: "@vidbee/browser-capture/BoundaryDecodeError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/BoundaryDecodeError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/CaptureErrorSchema",
+        value: "@vidbee/browser-capture/Capture.errors/CaptureErrorSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/CaptureJobInvalid",
+        value: "@vidbee/browser-capture/CaptureJobInvalid",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/CaptureJobInvalid",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/CaptureProcessFailure",
+        value: "@vidbee/browser-capture/CaptureProcessFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/CaptureProcessFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/CaptureUnavailable",
+        value: "@vidbee/browser-capture/CaptureUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/CaptureUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/DisplayUnavailable",
+        value: "@vidbee/browser-capture/DisplayUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/DisplayUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/HostFailure",
+        value: "@vidbee/browser-capture/HostFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/HostFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/MediaTransferFailure",
+        value: "@vidbee/browser-capture/MediaTransferFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/MediaTransferFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/MediaUnavailable",
+        value: "@vidbee/browser-capture/MediaUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/MediaUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/PlaybackFailure",
+        value: "@vidbee/browser-capture/PlaybackFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/PlaybackFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/ProfileBusy",
+        value: "@vidbee/browser-capture/ProfileBusy",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/ProfileBusy",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/ProfileIdentityMismatch",
+        value: "@vidbee/browser-capture/ProfileIdentityMismatch",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/ProfileIdentityMismatch",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.errors/ProfileUnavailable",
+        value: "@vidbee/browser-capture/ProfileUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/ProfileUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.model/CaptureJob",
+        value: "@vidbee/browser-capture/Capture.model/CaptureJob",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.model/CaptureResult",
+        value: "@vidbee/browser-capture/Capture.model/CaptureResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Capture.service/Capture",
+        value: "@vidbee/browser-capture/Capture.service/Capture",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/Capture.service/Capture",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/CaptureExecutor.service/CaptureExecutorOptions",
+        value: "@vidbee/browser-capture/CaptureExecutor.service/CaptureExecutorOptions",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/CaptureExecutor.service/CaptureExecutorOptions",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/CaptureFiles.service/CaptureFiles",
+        value: "@vidbee/browser-capture/CaptureFiles.service/CaptureFiles",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/CaptureFiles.service/CaptureFiles",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/CaptureHost.service/CaptureHost",
+        value: "@vidbee/browser-capture/CaptureHost.service/CaptureHost",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/CaptureHost.service/CaptureHost",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/CaptureHost.service/CaptureHostDriver",
+        value: "@vidbee/browser-capture/CaptureHost.service/CaptureHostDriver",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/CaptureHost.service/CaptureHostDriver",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/CaptureTimers.service/CaptureTimers",
+        value: "@vidbee/browser-capture/CaptureTimers.service/CaptureTimers",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/CaptureTimers.service/CaptureTimers",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/Cookies.model/NetscapeCookieRow",
+        value: "@vidbee/browser-capture/Cookies.model/NetscapeCookieRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Cookies.model/PlaywrightCookie",
+        value: "@vidbee/browser-capture/Cookies.model/PlaywrightCookie",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Cookies.model/SameSite",
+        value: "@vidbee/browser-capture/Cookies.model/SameSite",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/drm-fallback/DrmFallbackDependencies",
+        value: "@vidbee/browser-capture/drm-fallback/DrmFallbackDependencies",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/drm-fallback/DrmFallbackDependencies",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/executor/Json",
+        value: "@vidbee/browser-capture/executor/Json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Host.model/CaptureFileInfo",
+        value: "@vidbee/browser-capture/Host.model/CaptureFileInfo",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Host.model/DirectoryOptions",
+        value: "@vidbee/browser-capture/Host.model/DirectoryOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Host.model/FileOptions",
+        value: "@vidbee/browser-capture/Host.model/FileOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Host.model/HostSnapshot",
+        value: "@vidbee/browser-capture/Host.model/HostSnapshot",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Host.model/RemoveOptions",
+        value: "@vidbee/browser-capture/Host.model/RemoveOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Host.model/WriteOptions",
+        value: "@vidbee/browser-capture/Host.model/WriteOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Manifest.model/PhotoManifest",
+        value: "@vidbee/browser-capture/Manifest.model/PhotoManifest",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/MediaTransport.service/MediaTransport",
+        value: "@vidbee/browser-capture/MediaTransport.service/MediaTransport",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/MediaTransport.service/MediaTransport",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/Playback.model/DecodedQuality",
+        value: "@vidbee/browser-capture/Playback.model/DecodedQuality",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Playback.model/MediaClock",
+        value: "@vidbee/browser-capture/Playback.model/MediaClock",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Playback.model/PlaybackProgress",
+        value: "@vidbee/browser-capture/Playback.model/PlaybackProgress",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Playback.model/Playing",
+        value: "@vidbee/browser-capture/Playback.model/Playing",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Playback.model/Position",
+        value: "@vidbee/browser-capture/Playback.model/Position",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Playback.model/Rectangle",
+        value: "@vidbee/browser-capture/Playback.model/Rectangle",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Playback.service/Playback",
+        value: "@vidbee/browser-capture/Playback.service/Playback",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/Playback.service/Playback",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/Playwright.driver/Carousel",
+        value: "@vidbee/browser-capture/Playwright.driver/Carousel",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Playwright.service/BrowserCallbacks",
+        value: "@vidbee/browser-capture/Playwright.service/BrowserCallbacks",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/Playwright.service/BrowserCallbacks",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/Playwright.service/Playwright",
+        value: "@vidbee/browser-capture/Playwright.service/Playwright",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/Playwright.service/Playwright",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/Profile.model/ChatVideoAttachment",
+        value: "@vidbee/browser-capture/Profile.model/ChatVideoAttachment",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Profile.model/DownloadResult",
+        value: "@vidbee/browser-capture/Profile.model/DownloadResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Profile.model/EnqueueResult",
+        value: "@vidbee/browser-capture/Profile.model/EnqueueResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Profile.model/MediaReference",
+        value: "@vidbee/browser-capture/Profile.model/MediaReference",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Profile.model/TransferProgress",
+        value: "@vidbee/browser-capture/Profile.model/TransferProgress",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/ProfileExecutor.layer/Json",
+        value: "@vidbee/browser-capture/ProfileExecutor.layer/Json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/ProfileExecutor.service/ProfileExecutorDependencies",
+        value: "@vidbee/browser-capture/ProfileExecutor.service/ProfileExecutorDependencies",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/ProfileExecutor.service/ProfileExecutorDependencies",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/ProfileExecutor.service/ProfileExecutorOptions",
+        value: "@vidbee/browser-capture/ProfileExecutor.service/ProfileExecutorOptions",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/ProfileExecutor.service/ProfileExecutorOptions",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/Protocol.model/ConsumedDone",
+        value: "@vidbee/browser-capture/Protocol.model/ConsumedDone",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Protocol.model/ConsumedSidecarEvent",
+        value: "@vidbee/browser-capture/Protocol.model/ConsumedSidecarEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Protocol.model/RawSidecarEvent",
+        value: "@vidbee/browser-capture/Protocol.model/RawSidecarEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Protocol.model/SidecarDone",
+        value: "@vidbee/browser-capture/Protocol.model/SidecarDone",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Protocol.model/SidecarError",
+        value: "@vidbee/browser-capture/Protocol.model/SidecarError",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Protocol.model/SidecarEvent",
+        value: "@vidbee/browser-capture/Protocol.model/SidecarEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Protocol.model/SidecarEventType",
+        value: "@vidbee/browser-capture/Protocol.model/SidecarEventType",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Protocol.model/SidecarLog",
+        value: "@vidbee/browser-capture/Protocol.model/SidecarLog",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Protocol.model/SidecarProgress",
+        value: "@vidbee/browser-capture/Protocol.model/SidecarProgress",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Protocol.model/SidecarSpawn",
+        value: "@vidbee/browser-capture/Protocol.model/SidecarSpawn",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/protocol/Json",
+        value: "@vidbee/browser-capture/protocol/Json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Recorder.model/RecorderInput",
+        value: "@vidbee/browser-capture/Recorder.model/RecorderInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Recorder.model/RecorderStart",
+        value: "@vidbee/browser-capture/Recorder.model/RecorderStart",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Recorder.model/ScanInput",
+        value: "@vidbee/browser-capture/Recorder.model/ScanInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/Recorder.service/Recorder",
+        value: "@vidbee/browser-capture/Recorder.service/Recorder",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/Recorder.service/Recorder",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/Sidecar.service/SidecarJson",
+        value: "@vidbee/browser-capture/Sidecar.service/SidecarJson",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/Sidecar.service/SidecarJson",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/browser-capture/VirtualDisplay.model/DisplaySize",
+        value: "@vidbee/browser-capture/VirtualDisplay.model/DisplaySize",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/browser-capture/VirtualDisplay.service/VirtualDisplay",
+        value: "@vidbee/browser-capture/VirtualDisplay.service/VirtualDisplay",
+        identifierMode: "explicit",
+        identifier: "@vidbee/browser-capture/VirtualDisplay.service/VirtualDisplay",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/Automation.model/AutomationClientOptions",
+        value: "@vidbee/cli/Automation.model/AutomationClientOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Automation.model/HandshakeWire",
+        value: "@vidbee/cli/Automation.model/HandshakeWire",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Automation.model/HttpObservation",
+        value: "@vidbee/cli/Automation.model/HttpObservation",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Automation.model/WireTaskId",
+        value: "@vidbee/cli/Automation.model/WireTaskId",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Cli.errors/AutomationHttpError",
+        value: "@vidbee/cli/Cli.errors/AutomationHttpError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/Cli.errors/AutomationHttpError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/cli/Cli.errors/CliFailure",
+        value: "@vidbee/cli/Cli.errors/CliFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/Cli.errors/CliFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/cli/Cli.errors/ListParseError",
+        value: "@vidbee/cli/Cli.errors/ListParseError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/Cli.errors/ListParseError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/cli/Cli.errors/ParseError",
+        value: "@vidbee/cli/Cli.errors/ParseError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/Cli.errors/ParseError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/cli/Cli.model/RunResult",
+        value: "@vidbee/cli/Cli.model/RunResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/CliAutomation.service/CliAutomation",
+        value: "@vidbee/cli/CliAutomation.service/CliAutomation",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliAutomation.service/CliAutomation",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliAutostart.service/CliAutostart",
+        value: "@vidbee/cli/CliAutostart.service/CliAutostart",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliAutostart.service/CliAutostart",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliConnection.service/CliConnection",
+        value: "@vidbee/cli/CliConnection.service/CliConnection",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliConnection.service/CliConnection",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliDescriptor.service/CliDescriptor",
+        value: "@vidbee/cli/CliDescriptor.service/CliDescriptor",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliDescriptor.service/CliDescriptor",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliHost.service/CliHost",
+        value: "@vidbee/cli/CliHost.service/CliHost",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliHost.service/CliHost",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliLauncher.service/CliLauncher",
+        value: "@vidbee/cli/CliLauncher.service/CliLauncher",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliLauncher.service/CliLauncher",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliLocal.service/CliLocal",
+        value: "@vidbee/cli/CliLocal.service/CliLocal",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliLocal.service/CliLocal",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliOutput.service/CliOutput",
+        value: "@vidbee/cli/CliOutput.service/CliOutput",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliOutput.service/CliOutput",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliPidLiveness.service/CliPidLiveness",
+        value: "@vidbee/cli/CliPidLiveness.service/CliPidLiveness",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliPidLiveness.service/CliPidLiveness",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliProbe.service/CliProbe",
+        value: "@vidbee/cli/CliProbe.service/CliProbe",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliProbe.service/CliProbe",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliProbeProcess.service/CliProbeProcess",
+        value: "@vidbee/cli/CliProbeProcess.service/CliProbeProcess",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliProbeProcess.service/CliProbeProcess",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliProgram.service/CliProgram",
+        value: "@vidbee/cli/CliProgram.service/CliProgram",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliProgram.service/CliProgram",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliRegistry.service/CliRegistry",
+        value: "@vidbee/cli/CliRegistry.service/CliRegistry",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliRegistry.service/CliRegistry",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliUpgrade.service/CliUpgrade",
+        value: "@vidbee/cli/CliUpgrade.service/CliUpgrade",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliUpgrade.service/CliUpgrade",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/CliVersion.service/CliVersion",
+        value: "@vidbee/cli/CliVersion.service/CliVersion",
+        identifierMode: "explicit",
+        identifier: "@vidbee/cli/CliVersion.service/CliVersion",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/cli/Connection.model/AutostartOptions",
+        value: "@vidbee/cli/Connection.model/AutostartOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Connection.model/AutostartResult",
+        value: "@vidbee/cli/Connection.model/AutostartResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Connection.model/LauncherSpec",
+        value: "@vidbee/cli/Connection.model/LauncherSpec",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Connection.model/LocalClientOptions",
+        value: "@vidbee/cli/Connection.model/LocalClientOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Descriptor.model/DescriptorPayload",
+        value: "@vidbee/cli/Descriptor.model/DescriptorPayload",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Descriptor.model/ReadDescriptorResult",
+        value: "@vidbee/cli/Descriptor.model/ReadDescriptorResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Descriptor.model/ResolveDescriptorOptions",
+        value: "@vidbee/cli/Descriptor.model/ResolveDescriptorOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Envelope.model/DownloadDetachedEnvelope",
+        value: "@vidbee/cli/Envelope.model/DownloadDetachedEnvelope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Envelope.model/DownloadWaitFailureEnvelope",
+        value: "@vidbee/cli/Envelope.model/DownloadWaitFailureEnvelope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Envelope.model/DownloadWaitSuccessEnvelope",
+        value: "@vidbee/cli/Envelope.model/DownloadWaitSuccessEnvelope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Envelope.model/Envelope",
+        value: "@vidbee/cli/Envelope.model/Envelope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Envelope.model/ErrorCode",
+        value: "@vidbee/cli/Envelope.model/ErrorCode",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Envelope.model/ErrorEnvelope",
+        value: "@vidbee/cli/Envelope.model/ErrorEnvelope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Envelope.model/ProbeOutput",
+        value: "@vidbee/cli/Envelope.model/ProbeOutput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Envelope.model/ProbeSuccessEnvelope",
+        value: "@vidbee/cli/Envelope.model/ProbeSuccessEnvelope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Envelope.model/RenderOptions",
+        value: "@vidbee/cli/Envelope.model/RenderOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Envelope.model/WaitOutput",
+        value: "@vidbee/cli/Envelope.model/WaitOutput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/local-info/version/Package",
+        value: "@vidbee/cli/local-info/version/Package",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Parser.model/ListInput",
+        value: "@vidbee/cli/Parser.model/ListInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Parser.model/ListStatus",
+        value: "@vidbee/cli/Parser.model/ListStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Parser.model/ParsedArgv",
+        value: "@vidbee/cli/Parser.model/ParsedArgv",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Parser.model/Priority",
+        value: "@vidbee/cli/Parser.model/Priority",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Parser.model/Target",
+        value: "@vidbee/cli/Parser.model/Target",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Parser.model/VidbeeFlags",
+        value: "@vidbee/cli/Parser.model/VidbeeFlags",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Probe.model/ProbeOptions",
+        value: "@vidbee/cli/Probe.model/ProbeOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Probe.model/ProbeResult",
+        value: "@vidbee/cli/Probe.model/ProbeResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/transport/descriptor/object",
+        value: "@vidbee/cli/transport/descriptor/object",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Upgrade.model/CliVersionInfo",
+        value: "@vidbee/cli/Upgrade.model/CliVersionInfo",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Upgrade.model/UpgradeCache",
+        value: "@vidbee/cli/Upgrade.model/UpgradeCache",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Upgrade.model/UpgradeCheckInput",
+        value: "@vidbee/cli/Upgrade.model/UpgradeCheckInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/cli/Upgrade.model/UpgradeCheckResult",
+        value: "@vidbee/cli/Upgrade.model/UpgradeCheckResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Db.errors/DbMigrationError",
+        value: "@vidbee/db/DbMigrationError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/DbMigrationError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/Db.errors/DbRowDecodeError",
+        value: "@vidbee/db/DbRowDecodeError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/DbRowDecodeError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/Db.errors/MigrationName",
+        value: "@vidbee/db/Db.errors/MigrationName",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Db.errors/TableName",
+        value: "@vidbee/db/Db.errors/TableName",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Drizzle.service/Drizzle",
+        value: "@vidbee/db/Drizzle.service/Drizzle",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/Drizzle.service/Drizzle",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/db/History.model/DownloadHistoryInsert",
+        value: "@vidbee/db/History.model/DownloadHistoryInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/History.model/DownloadHistoryRow",
+        value: "@vidbee/db/DownloadHistoryRow",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/DownloadHistoryRow",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/History.model/DownloadHistoryRowFromSql",
+        value: "@vidbee/db/History.model/DownloadHistoryRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/history/DownloadHistoryRowFields",
+        value: "@vidbee/db/history/DownloadHistoryRowFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Migrations.layer/Columns",
+        value: "@vidbee/db/Migrations.layer/Columns",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Migrations.service/DbSchema",
+        value: "@vidbee/db/Migrations.service/DbSchema",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/Migrations.service/DbSchema",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/db/prompt-runs/TranscriptPromptRunRowFields",
+        value: "@vidbee/db/prompt-runs/TranscriptPromptRunRowFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/PromptRuns.model/TranscriptPromptRunInsert",
+        value: "@vidbee/db/PromptRuns.model/TranscriptPromptRunInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/PromptRuns.model/TranscriptPromptRunRow",
+        value: "@vidbee/db/TranscriptPromptRunRow",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/TranscriptPromptRunRow",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/PromptRuns.model/TranscriptPromptRunRowFromSql",
+        value: "@vidbee/db/PromptRuns.model/TranscriptPromptRunRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Query.model/CountRow",
+        value: "@vidbee/db/Query.model/CountRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Query.model/ExistsRow",
+        value: "@vidbee/db/Query.model/ExistsRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Query.model/IdRow",
+        value: "@vidbee/db/Query.model/IdRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Subscriptions.model/SubscriptionInsert",
+        value: "@vidbee/db/Subscriptions.model/SubscriptionInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Subscriptions.model/SubscriptionItemInsert",
+        value: "@vidbee/db/Subscriptions.model/SubscriptionItemInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Subscriptions.model/SubscriptionItemRow",
+        value: "@vidbee/db/SubscriptionItemRow",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/SubscriptionItemRow",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/Subscriptions.model/SubscriptionItemRowFromSql",
+        value: "@vidbee/db/Subscriptions.model/SubscriptionItemRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Subscriptions.model/SubscriptionRow",
+        value: "@vidbee/db/SubscriptionRow",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/SubscriptionRow",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/Subscriptions.model/SubscriptionRowFromSql",
+        value: "@vidbee/db/Subscriptions.model/SubscriptionRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Subscriptions.model/SubscriptionsMetaInsert",
+        value: "@vidbee/db/Subscriptions.model/SubscriptionsMetaInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Subscriptions.model/SubscriptionsMetaRow",
+        value: "@vidbee/db/SubscriptionsMetaRow",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/SubscriptionsMetaRow",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/Subscriptions.model/SubscriptionsMetaRowFromSql",
+        value: "@vidbee/db/Subscriptions.model/SubscriptionsMetaRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/subscriptions/SubscriptionItemRowFields",
+        value: "@vidbee/db/subscriptions/SubscriptionItemRowFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/subscriptions/SubscriptionRowFields",
+        value: "@vidbee/db/subscriptions/SubscriptionRowFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/subscriptions/SubscriptionsMetaRowFields",
+        value: "@vidbee/db/subscriptions/SubscriptionsMetaRowFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/task-queue/AttemptRowDbFields",
+        value: "@vidbee/db/task-queue/AttemptRowDbFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/task-queue/ProcessJournalRowDbFields",
+        value: "@vidbee/db/task-queue/ProcessJournalRowDbFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/task-queue/SchemaMetaRowFields",
+        value: "@vidbee/db/task-queue/SchemaMetaRowFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/task-queue/TaskRowFields",
+        value: "@vidbee/db/task-queue/TaskRowFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/AttemptInsert",
+        value: "@vidbee/db/TaskQueue.model/AttemptInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/AttemptRowDb",
+        value: "@vidbee/db/AttemptRowDb",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/AttemptRowDb",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/AttemptRowDbFromSql",
+        value: "@vidbee/db/TaskQueue.model/AttemptRowDbFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/ProcessJournalInsert",
+        value: "@vidbee/db/TaskQueue.model/ProcessJournalInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/ProcessJournalRowDb",
+        value: "@vidbee/db/ProcessJournalRowDb",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/ProcessJournalRowDb",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/ProcessJournalRowDbFromSql",
+        value: "@vidbee/db/TaskQueue.model/ProcessJournalRowDbFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/SchemaMetaInsert",
+        value: "@vidbee/db/TaskQueue.model/SchemaMetaInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/SchemaMetaRow",
+        value: "@vidbee/db/SchemaMetaRow",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/SchemaMetaRow",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/SchemaMetaRowFromSql",
+        value: "@vidbee/db/TaskQueue.model/SchemaMetaRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/TaskInsert",
+        value: "@vidbee/db/TaskQueue.model/TaskInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/TaskRow",
+        value: "@vidbee/db/TaskRow",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/TaskRow",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/TaskQueue.model/TaskRowFromSql",
+        value: "@vidbee/db/TaskQueue.model/TaskRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Transcripts.model/TranscriptInsert",
+        value: "@vidbee/db/Transcripts.model/TranscriptInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Transcripts.model/TranscriptRow",
+        value: "@vidbee/db/TranscriptRow",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/TranscriptRow",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/Transcripts.model/TranscriptRowFromSql",
+        value: "@vidbee/db/Transcripts.model/TranscriptRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Transcripts.model/TranscriptSegmentInsert",
+        value: "@vidbee/db/Transcripts.model/TranscriptSegmentInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Transcripts.model/TranscriptSegmentRow",
+        value: "@vidbee/db/TranscriptSegmentRow",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/TranscriptSegmentRow",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/Transcripts.model/TranscriptSegmentRowFromSql",
+        value: "@vidbee/db/Transcripts.model/TranscriptSegmentRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Transcripts.model/TranscriptSpeakerInsert",
+        value: "@vidbee/db/Transcripts.model/TranscriptSpeakerInsert",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/Transcripts.model/TranscriptSpeakerRow",
+        value: "@vidbee/db/TranscriptSpeakerRow",
+        identifierMode: "explicit",
+        identifier: "@vidbee/db/TranscriptSpeakerRow",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/db/Transcripts.model/TranscriptSpeakerRowFromSql",
+        value: "@vidbee/db/Transcripts.model/TranscriptSpeakerRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/transcripts/TranscriptRowFields",
+        value: "@vidbee/db/transcripts/TranscriptRowFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/transcripts/TranscriptSegmentRowFields",
+        value: "@vidbee/db/transcripts/TranscriptSegmentRowFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/db/transcripts/TranscriptSpeakerRowFields",
+        value: "@vidbee/db/transcripts/TranscriptSpeakerRowFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/CookieBrowserId",
+        value: "@vidbee/downloader-core/Cookie.model/CookieBrowserId",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/CookieHealth",
+        value: "@vidbee/downloader-core/Cookie.model/CookieHealth",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/CookieHealthReason",
+        value: "@vidbee/downloader-core/Cookie.model/CookieHealthReason",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/CookieHealthSource",
+        value: "@vidbee/downloader-core/Cookie.model/CookieHealthSource",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/CookieHealthStatus",
+        value: "@vidbee/downloader-core/Cookie.model/CookieHealthStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/CookieSetupFailureKind",
+        value: "@vidbee/downloader-core/Cookie.model/CookieSetupFailureKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/CookieSetupMethod",
+        value: "@vidbee/downloader-core/Cookie.model/CookieSetupMethod",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/CookieSetupReason",
+        value: "@vidbee/downloader-core/Cookie.model/CookieSetupReason",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/CookieSetupRecommendation",
+        value: "@vidbee/downloader-core/Cookie.model/CookieSetupRecommendation",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/CookieSiteMatch",
+        value: "@vidbee/downloader-core/Cookie.model/CookieSiteMatch",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/InstalledCookieBrowser",
+        value: "@vidbee/downloader-core/Cookie.model/InstalledCookieBrowser",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Cookie.model/NetscapeCookieInput",
+        value: "@vidbee/downloader-core/Cookie.model/NetscapeCookieInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/CoreMetadata.model/CoreMetadataJson",
+        value: "@vidbee/downloader-core/CoreMetadata.model/CoreMetadataJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/CoreMetadata.model/record",
+        value: "@vidbee/downloader-core/CoreMetadata.model/record",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/CreateDownloadInput",
+        value: "@vidbee/downloader-core/Download.model/CreateDownloadInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/DirectoryEntry",
+        value: "@vidbee/downloader-core/Download.model/DirectoryEntry",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/DirectoryListInput",
+        value: "@vidbee/downloader-core/Download.model/DirectoryListInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/DownloadProgress",
+        value: "@vidbee/downloader-core/Download.model/DownloadProgress",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/DownloadRuntimeSettings",
+        value: "@vidbee/downloader-core/Download.model/DownloadRuntimeSettings",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/DownloadStatus",
+        value: "@vidbee/downloader-core/Download.model/DownloadStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/DownloadTask",
+        value: "@vidbee/downloader-core/Download.model/DownloadTask",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/DownloadType",
+        value: "@vidbee/downloader-core/Download.model/DownloadType",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/FileExistsOutput",
+        value: "@vidbee/downloader-core/Download.model/FileExistsOutput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/FileOperationOutput",
+        value: "@vidbee/downloader-core/Download.model/FileOperationOutput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/FilePathInput",
+        value: "@vidbee/downloader-core/Download.model/FilePathInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/InstagramProfileDownloadInput",
+        value: "@vidbee/downloader-core/Download.model/InstagramProfileDownloadInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/InstagramProfileDownloadResult",
+        value: "@vidbee/downloader-core/Download.model/InstagramProfileDownloadResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/InstagramProfileDownloadTask",
+        value: "@vidbee/downloader-core/Download.model/InstagramProfileDownloadTask",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/InstagramProfileInspectInput",
+        value: "@vidbee/downloader-core/Download.model/InstagramProfileInspectInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/ListDirectoriesOutput",
+        value: "@vidbee/downloader-core/Download.model/ListDirectoriesOutput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/PlaylistDownloadEntry",
+        value: "@vidbee/downloader-core/Download.model/PlaylistDownloadEntry",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/PlaylistDownloadInput",
+        value: "@vidbee/downloader-core/Download.model/PlaylistDownloadInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/PlaylistDownloadResult",
+        value: "@vidbee/downloader-core/Download.model/PlaylistDownloadResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/PlaylistInfoInput",
+        value: "@vidbee/downloader-core/Download.model/PlaylistInfoInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/SocialMediaOptions",
+        value: "@vidbee/downloader-core/Download.model/SocialMediaOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/TaskQueueErrorCategory",
+        value: "@vidbee/downloader-core/Download.model/TaskQueueErrorCategory",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/TaskQueueInternalStatus",
+        value: "@vidbee/downloader-core/Download.model/TaskQueueInternalStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/TaskQueueSubStatus",
+        value: "@vidbee/downloader-core/Download.model/TaskQueueSubStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/UploadSettingsFileInput",
+        value: "@vidbee/downloader-core/Download.model/UploadSettingsFileInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/UploadSettingsFileKind",
+        value: "@vidbee/downloader-core/Download.model/UploadSettingsFileKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/UploadSettingsFileOutput",
+        value: "@vidbee/downloader-core/Download.model/UploadSettingsFileOutput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Download.model/VideoInfoInput",
+        value: "@vidbee/downloader-core/Download.model/VideoInfoInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadArguments.model/YtDlpDownloadOptions",
+        value: "@vidbee/downloader-core/DownloadArguments.model/YtDlpDownloadOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadArguments.model/YtDlpDownloadSettings",
+        value: "@vidbee/downloader-core/DownloadArguments.model/YtDlpDownloadSettings",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadArguments.service/DownloadArguments",
+        value: "@vidbee/downloader-core/DownloadArguments.service/DownloadArguments",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/DownloadArguments.service/DownloadArguments",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.errors/BinaryUnavailable",
+        value: "@vidbee/downloader-core/BinaryUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/BinaryUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.errors/BoundaryDecodeError",
+        value: "@vidbee/downloader-core/BoundaryDecodeError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/BoundaryDecodeError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.errors/HostFailure",
+        value: "@vidbee/downloader-core/HostFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/HostFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.errors/InvalidDownload",
+        value: "@vidbee/downloader-core/InvalidDownload",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/InvalidDownload",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.errors/MetadataFailure",
+        value: "@vidbee/downloader-core/MetadataFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/MetadataFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.errors/ProfileBusy",
+        value: "@vidbee/downloader-core/ProfileBusy",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/ProfileBusy",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.errors/ProfileIdentityMismatch",
+        value: "@vidbee/downloader-core/ProfileIdentityMismatch",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/ProfileIdentityMismatch",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.errors/ProfileUnavailable",
+        value: "@vidbee/downloader-core/ProfileUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/ProfileUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.model/DownloaderEvent",
+        value: "@vidbee/downloader-core/Downloader.model/DownloaderEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.model/DownloaderInitialization",
+        value: "@vidbee/downloader-core/Downloader.model/DownloaderInitialization",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.model/DownloaderOptions",
+        value: "@vidbee/downloader-core/Downloader.model/DownloaderOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.model/DownloaderStatus",
+        value: "@vidbee/downloader-core/Downloader.model/DownloaderStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Downloader.service/Downloader",
+        value: "@vidbee/downloader-core/Downloader.service/Downloader",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/Downloader.service/Downloader",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloaderHost.service/DownloaderHost",
+        value: "@vidbee/downloader-core/DownloaderHost.service/DownloaderHost",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/DownloaderHost.service/DownloaderHost",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadFiles.model/FileStat",
+        value: "@vidbee/downloader-core/DownloadFiles.model/FileStat",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadFiles.service/DownloadFiles",
+        value: "@vidbee/downloader-core/DownloadFiles.service/DownloadFiles",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/DownloadFiles.service/DownloadFiles",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadHost.service/DownloadHost",
+        value: "@vidbee/downloader-core/DownloadHost.service/DownloadHost",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/DownloadHost.service/DownloadHost",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/DownloadMediaType",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/DownloadMediaType",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/FacebookMapCategory",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/FacebookMapCategory",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/GalleryOutputFailureKind",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/GalleryOutputFailureKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/InstagramInspectionKeys",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/InstagramInspectionKeys",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/OnlyFansFeed",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/OnlyFansFeed",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/ProcessOutputChannel",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/ProcessOutputChannel",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/ProcessOutputEnd",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/ProcessOutputEnd",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/SnapchatMapCategory",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/SnapchatMapCategory",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/SnapchatUrlKind",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/SnapchatUrlKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/SubtitleSkipReason",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/SubtitleSkipReason",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/SubtitleSourceKeys",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/SubtitleSourceKeys",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/SubtitleVisibility",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/SubtitleVisibility",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/TerminationSignal",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/TerminationSignal",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/ThreadsUrlKind",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/ThreadsUrlKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/VscoUrlKind",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/VscoUrlKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadLiterals.model/YtDlpPreflightFailureKind",
+        value: "@vidbee/downloader-core/DownloadLiterals.model/YtDlpPreflightFailureKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadProcess.service/DownloadProcess",
+        value: "@vidbee/downloader-core/DownloadProcess.service/DownloadProcess",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/DownloadProcess.service/DownloadProcess",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadQueue.service/DownloadQueue",
+        value: "@vidbee/downloader-core/DownloadQueue.service/DownloadQueue",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/DownloadQueue.service/DownloadQueue",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/DownloadTiming.service/DownloadTiming",
+        value: "@vidbee/downloader-core/DownloadTiming.service/DownloadTiming",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/DownloadTiming.service/DownloadTiming",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/ExecutorOptions.model/GalleryDlTaskOptions",
+        value: "@vidbee/downloader-core/ExecutorOptions.model/GalleryDlTaskOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ExecutorOptions.model/YtDlpTaskOptions",
+        value: "@vidbee/downloader-core/ExecutorOptions.model/YtDlpTaskOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/fansly-profile/FanslyCategory",
+        value: "@vidbee/downloader-core/fansly-profile/FanslyCategory",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/fansly-profile/FanslyCommandSchema",
+        value: "@vidbee/downloader-core/fansly-profile/FanslyCommandSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/filename-style/FilenameStyle",
+        value: "@vidbee/downloader-core/filename-style/FilenameStyle",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/format-preferences/OneClickContainerOption",
+        value: "@vidbee/downloader-core/format-preferences/OneClickContainerOption",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/format-preferences/OneClickQualityPreset",
+        value: "@vidbee/downloader-core/format-preferences/OneClickQualityPreset",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/gallery-dl-json-run/json",
+        value: "@vidbee/downloader-core/gallery-dl-json-run/json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/GalleryDlExecutor.layer/Json",
+        value: "@vidbee/downloader-core/GalleryDlExecutor.layer/Json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/GalleryDlExecutorHost.service/GalleryDlExecutorHost",
+        value: "@vidbee/downloader-core/GalleryDlExecutorHost.service/GalleryDlExecutorHost",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/GalleryDlExecutorHost.service/GalleryDlExecutorHost",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/instagram-profile/InstagramProfileInspector",
+        value: "@vidbee/downloader-core/instagram-profile/InstagramProfileInspector",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/instagram-profile/InstagramProfileInspector",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/InstagramEnqueue.model/InspectionCacheEntry",
+        value: "@vidbee/downloader-core/InstagramEnqueue.model/InspectionCacheEntry",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/InstagramEnqueue.model/InstagramEnqueueInput",
+        value: "@vidbee/downloader-core/InstagramEnqueue.model/InstagramEnqueueInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/InstagramEnqueue.model/InstagramTaskIdentityJson",
+        value: "@vidbee/downloader-core/InstagramEnqueue.model/InstagramTaskIdentityJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/InstagramEnqueue.service/InstagramInspectionLookup",
+        value: "@vidbee/downloader-core/InstagramEnqueue.service/InstagramInspectionLookup",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/InstagramEnqueue.service/InstagramInspectionLookup",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/InstagramScan.model/GalleryJsonResult",
+        value: "@vidbee/downloader-core/InstagramScan.model/GalleryJsonResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/InstagramScan.service/json",
+        value: "@vidbee/downloader-core/InstagramScan.service/json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/MediaInfo.model/PlaylistEntry",
+        value: "@vidbee/downloader-core/MediaInfo.model/PlaylistEntry",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/MediaInfo.model/PlaylistInfo",
+        value: "@vidbee/downloader-core/MediaInfo.model/PlaylistInfo",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/MediaInfo.model/PlaylistMediaKind",
+        value: "@vidbee/downloader-core/MediaInfo.model/PlaylistMediaKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/MediaInfo.model/VideoFormat",
+        value: "@vidbee/downloader-core/MediaInfo.model/VideoFormat",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/MediaInfo.model/VideoInfo",
+        value: "@vidbee/downloader-core/MediaInfo.model/VideoInfo",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/ChatId",
+        value: "@vidbee/downloader-core/onlyfans-profile/ChatId",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/NumericId",
+        value: "@vidbee/downloader-core/onlyfans-profile/NumericId",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansAction",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansAction",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansCategorySchema",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansCategorySchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansChatRouteSchema",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansChatRouteSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansCommandSchema",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansCommandSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansDownloadSchema",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansDownloadSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansItemSchema",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansItemSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansItemState",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansItemState",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansProfileSchema",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansProfileSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansProfileState",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansProfileState",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansPurchasedRouteSchema",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansPurchasedRouteSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/OnlyFansScanSchema",
+        value: "@vidbee/downloader-core/onlyfans-profile/OnlyFansScanSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/onlyfans-profile/Username",
+        value: "@vidbee/downloader-core/onlyfans-profile/Username",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/playlist-plan/PlaylistEntryFields",
+        value: "@vidbee/downloader-core/playlist-plan/PlaylistEntryFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/LiveSignallingState",
+        value: "@vidbee/downloader-core/Process.model/LiveSignallingState",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/NativeFailure",
+        value: "@vidbee/downloader-core/Process.model/NativeFailure",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/NativeOutcome",
+        value: "@vidbee/downloader-core/Process.model/NativeOutcome",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/ProcessBackend",
+        value: "@vidbee/downloader-core/Process.model/ProcessBackend",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/ProcessDisposition",
+        value: "@vidbee/downloader-core/Process.model/ProcessDisposition",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/ProcessEvent",
+        value: "@vidbee/downloader-core/Process.model/ProcessEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/ProcessOutcome",
+        value: "@vidbee/downloader-core/Process.model/ProcessOutcome",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/ProcessOutputConsumption",
+        value: "@vidbee/downloader-core/Process.model/ProcessOutputConsumption",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/ProcessSignal",
+        value: "@vidbee/downloader-core/Process.model/ProcessSignal",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/ProcessSpec",
+        value: "@vidbee/downloader-core/Process.model/ProcessSpec",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/RawCloseObservation",
+        value: "@vidbee/downloader-core/Process.model/RawCloseObservation",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/RawErrorObservation",
+        value: "@vidbee/downloader-core/Process.model/RawErrorObservation",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/RawExitObservation",
+        value: "@vidbee/downloader-core/Process.model/RawExitObservation",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/RawObservationStart",
+        value: "@vidbee/downloader-core/Process.model/RawObservationStart",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/RawSpawnObservation",
+        value: "@vidbee/downloader-core/Process.model/RawSpawnObservation",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Process.model/RawSpawnObservationPolicy",
+        value: "@vidbee/downloader-core/Process.model/RawSpawnObservationPolicy",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProcessCapabilities.service/ProcessCapabilities",
+        value: "@vidbee/downloader-core/ProcessCapabilities.service/ProcessCapabilities",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/ProcessCapabilities.service/ProcessCapabilities",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/Profile.model/InstagramCategoryState",
+        value: "@vidbee/downloader-core/Profile.model/InstagramCategoryState",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Profile.model/InstagramCategorySummary",
+        value: "@vidbee/downloader-core/Profile.model/InstagramCategorySummary",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Profile.model/InstagramInspectionErrorCode",
+        value: "@vidbee/downloader-core/Profile.model/InstagramInspectionErrorCode",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Profile.model/InstagramProfileCategory",
+        value: "@vidbee/downloader-core/Profile.model/InstagramProfileCategory",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Profile.model/InstagramProfileInspection",
+        value: "@vidbee/downloader-core/Profile.model/InstagramProfileInspection",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/Profile.model/InstagramProfileItem",
+        value: "@vidbee/downloader-core/Profile.model/InstagramProfileItem",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/Counter",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/Counter",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/InstagramCategory",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/InstagramCategory",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/InstagramInventory",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/InstagramInventory",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/InstagramInventoryJson",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/InstagramInventoryJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/InstagramItem",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/InstagramItem",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/MappedProfilePlatform",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/MappedProfilePlatform",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/SocialInventoryJson",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/SocialInventoryJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/SocialMappedItem",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/SocialMappedItem",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/SocialMappedProfile",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/SocialMappedProfile",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/SocialProfileCategory",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/SocialProfileCategory",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfilePersistence.model/SocialProfileState",
+        value: "@vidbee/downloader-core/ProfilePersistence.model/SocialProfileState",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ProfileUrl.model/ProfileUrl",
+        value: "@vidbee/downloader-core/ProfileUrl.model/ProfileUrl",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/redgifs-profile-service/json",
+        value: "@vidbee/downloader-core/redgifs-profile-service/json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/redgifs-profile-service/record",
+        value: "@vidbee/downloader-core/redgifs-profile-service/record",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/CollectionSummary",
+        value: "@vidbee/downloader-core/schemas/CollectionSummary",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/Counter",
+        value: "@vidbee/downloader-core/schemas/Counter",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/CreateDownloadInputSchema",
+        value: "@vidbee/downloader-core/schemas/CreateDownloadInputSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/DownloadRuntimeSettingsSchema",
+        value: "@vidbee/downloader-core/schemas/DownloadRuntimeSettingsSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/DownloadTaskSchema",
+        value: "@vidbee/downloader-core/schemas/DownloadTaskSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/FilePathInputSchema",
+        value: "@vidbee/downloader-core/schemas/FilePathInputSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/InstagramCategorySummarySchema",
+        value: "@vidbee/downloader-core/schemas/InstagramCategorySummarySchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/InstagramProfileDownloadInputSchema",
+        value: "@vidbee/downloader-core/schemas/InstagramProfileDownloadInputSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/InstagramProfileDownloadResultSchema",
+        value: "@vidbee/downloader-core/schemas/InstagramProfileDownloadResultSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/InstagramProfileDownloadTaskSchema",
+        value: "@vidbee/downloader-core/schemas/InstagramProfileDownloadTaskSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/InstagramProfileInspectInputSchema",
+        value: "@vidbee/downloader-core/schemas/InstagramProfileInspectInputSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/InstagramProfileInspectionSchema",
+        value: "@vidbee/downloader-core/schemas/InstagramProfileInspectionSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/NonEmpty",
+        value: "@vidbee/downloader-core/schemas/NonEmpty",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/PlaylistDownloadEntrySchema",
+        value: "@vidbee/downloader-core/schemas/PlaylistDownloadEntrySchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/PlaylistDownloadInputSchema",
+        value: "@vidbee/downloader-core/schemas/PlaylistDownloadInputSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/PlaylistDownloadResultSchema",
+        value: "@vidbee/downloader-core/schemas/PlaylistDownloadResultSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/PlaylistEntrySchema",
+        value: "@vidbee/downloader-core/schemas/PlaylistEntrySchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/PlaylistInfoInputSchema",
+        value: "@vidbee/downloader-core/schemas/PlaylistInfoInputSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/PlaylistInfoSchema",
+        value: "@vidbee/downloader-core/schemas/PlaylistInfoSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/PositiveInteger",
+        value: "@vidbee/downloader-core/schemas/PositiveInteger",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/UploadSettingsFileInputSchema",
+        value: "@vidbee/downloader-core/schemas/UploadSettingsFileInputSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/schemas/VideoInfoInputSchema",
+        value: "@vidbee/downloader-core/schemas/VideoInfoInputSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/ShortLinkResolver.service/ShortLinkResolver",
+        value: "@vidbee/downloader-core/ShortLinkResolver.service/ShortLinkResolver",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/ShortLinkResolver.service/ShortLinkResolver",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media-service/SocialAdmission",
+        value: "@vidbee/downloader-core/social-media-service/SocialAdmission",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/social-media-service/SocialAdmission",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media-service/socialItemEvent",
+        value: "@vidbee/downloader-core/social-media-service/socialItemEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media-service/SocialOptionsCodec",
+        value: "@vidbee/downloader-core/social-media-service/SocialOptionsCodec",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/social-media-service/SocialOptionsCodec",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/Counter",
+        value: "@vidbee/downloader-core/social-media/Counter",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/IsoDate",
+        value: "@vidbee/downloader-core/social-media/IsoDate",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/SocialAssetFile",
+        value: "@vidbee/downloader-core/social-media/SocialAssetFile",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/SocialAssetKind",
+        value: "@vidbee/downloader-core/social-media/SocialAssetKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/SocialMediaKind",
+        value: "@vidbee/downloader-core/social-media/SocialMediaKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/SocialMediaOptionsSchema",
+        value: "@vidbee/downloader-core/social-media/SocialMediaOptionsSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/SocialMediaPreviewSchema",
+        value: "@vidbee/downloader-core/social-media/SocialMediaPreviewSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/SocialMediaScope",
+        value: "@vidbee/downloader-core/social-media/SocialMediaScope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/SocialPlatform",
+        value: "@vidbee/downloader-core/social-media/SocialPlatform",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/SocialSourceKind",
+        value: "@vidbee/downloader-core/social-media/SocialSourceKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-media/SocialSourceSchema",
+        value: "@vidbee/downloader-core/social-media/SocialSourceSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-profile-manager/codec",
+        value: "@vidbee/downloader-core/social-profile-manager/codec",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/social-profile-manager/SocialProfileManager",
+        value: "@vidbee/downloader-core/social-profile-manager/SocialProfileManager",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/social-profile-manager/SocialProfileManager",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/SocialDownloads.service/SocialDownloads",
+        value: "@vidbee/downloader-core/SocialDownloads.service/SocialDownloads",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/SocialDownloads.service/SocialDownloads",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/SocialInventoryCodec.service/SocialInventoryCodec",
+        value: "@vidbee/downloader-core/SocialInventoryCodec.service/SocialInventoryCodec",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/SocialInventoryCodec.service/SocialInventoryCodec",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/SocialTraversal.service/SocialTraversal",
+        value: "@vidbee/downloader-core/SocialTraversal.service/SocialTraversal",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/SocialTraversal.service/SocialTraversal",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/tiktok-short-link/TikTokShortLink",
+        value: "@vidbee/downloader-core/tiktok-short-link/TikTokShortLink",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/tiktok-short-link/TikTokShortLink",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/YtDlpExecutorHost.service/YtDlpExecutorHost",
+        value: "@vidbee/downloader-core/YtDlpExecutorHost.service/YtDlpExecutorHost",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/YtDlpExecutorHost.service/YtDlpExecutorHost",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/YtDlpProcess.service/YtDlpProcess",
+        value: "@vidbee/downloader-core/YtDlpProcess.service/YtDlpProcess",
+        identifierMode: "explicit",
+        identifier: "@vidbee/downloader-core/YtDlpProcess.service/YtDlpProcess",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/downloader-core/YtDlpProgress.model/YtDlpProgressPayload",
+        value: "@vidbee/downloader-core/YtDlpProgress.model/YtDlpProgressPayload",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/YtDlpWrapper.model/WrapperObservation",
+        value: "@vidbee/downloader-core/YtDlpWrapper.model/WrapperObservation",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/YtDlpWrapper.model/WrapperProgress",
+        value: "@vidbee/downloader-core/YtDlpWrapper.model/WrapperProgress",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/downloader-core/YtDlpWrapper.model/WrapperState",
+        value: "@vidbee/downloader-core/YtDlpWrapper.model/WrapperState",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/i18n/I18n.errors/I18nInitializationError",
+        value: "@vidbee/i18n/I18n.errors/I18nInitializationError",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/i18n/I18n.model/I18nOptions",
+        value: "@vidbee/i18n/I18n.model/I18nOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/i18n/I18n.model/LanguageCode",
+        value: "@vidbee/i18n/I18n.model/LanguageCode",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/i18n/I18n.model/LanguageDefinition",
+        value: "@vidbee/i18n/I18n.model/LanguageDefinition",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/i18n/I18n.model/SystemProfile",
+        value: "@vidbee/i18n/I18n.model/SystemProfile",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/i18n/I18n.model/SystemProfileHints",
+        value: "@vidbee/i18n/I18n.model/SystemProfileHints",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/i18n/I18n.model/SystemProfileInput",
+        value: "@vidbee/i18n/I18n.model/SystemProfileInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/i18n/I18n.model/TranslationDictionary",
+        value: "@vidbee/i18n/I18n.model/TranslationDictionary",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/i18n/I18n.service/I18nInitializer",
+        value: "@vidbee/i18n/I18n.service/I18nInitializer",
+        identifierMode: "explicit",
+        identifier: "@vidbee/i18n/I18n.service/I18nInitializer",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/logger/Logger.model/CaughtErrorEvent",
+        value: "@vidbee/logger/Logger.model/CaughtErrorEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/logger/Logger.model/LoggerOptions",
+        value: "@vidbee/logger/Logger.model/LoggerOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/logger/Logger.model/LogLevel",
+        value: "@vidbee/logger/Logger.model/LogLevel",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/logger/Logger.service/ClientSink",
+        value: "@vidbee/logger/Logger.service/ClientSink",
+        identifierMode: "explicit",
+        identifier: "@vidbee/logger/Logger.service/ClientSink",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/logger/Logger.service/NodeSink",
+        value: "@vidbee/logger/Logger.service/NodeSink",
+        identifierMode: "explicit",
+        identifier: "@vidbee/logger/Logger.service/NodeSink",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/schema/LiteralKit/LiteralKit.errors/LiteralKitEmptySubsetError",
+        value: "@vidbee/schema/LiteralKit/LiteralKitEmptySubsetError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/schema/LiteralKit/LiteralKitEmptySubsetError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/schema/LiteralKit/LiteralKit.errors/LiteralKitKeyCollisionError",
+        value: "@vidbee/schema/LiteralKit/LiteralKitKeyCollisionError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/schema/LiteralKit/LiteralKitKeyCollisionError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/schema/LiteralKit/LiteralKit.errors/LiteralKitTaggedUnionLiteralError",
+        value: "@vidbee/schema/LiteralKit/LiteralKitTaggedUnionLiteralError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/schema/LiteralKit/LiteralKitTaggedUnionLiteralError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/schema/LiteralKit/LiteralKit.errors/LiteralKitUnhandledCaseError",
+        value: "@vidbee/schema/LiteralKit/LiteralKitUnhandledCaseError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/schema/LiteralKit/LiteralKitUnhandledCaseError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/schema/LiteralKit/LiteralKit.errors/LiteralValueSchema",
+        value: "@vidbee/schema/LiteralKit/LiteralKit.errors/LiteralValueSchema",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/CheckCancellation.service/CheckCancellation",
+        value: "@vidbee/subscriptions-core/CheckCancellation.service/CheckCancellation",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/CheckCancellation.service/CheckCancellation",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/feed-resolver/YouTubeFeedKey",
+        value: "@vidbee/subscriptions-core/feed-resolver/YouTubeFeedKey",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/FeedProbe",
+        value: "@vidbee/subscriptions-core/Feed.model/FeedProbe",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/InterpretableFeed",
+        value: "@vidbee/subscriptions-core/Feed.model/InterpretableFeed",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/InterpretedFeedItem",
+        value: "@vidbee/subscriptions-core/Feed.model/InterpretedFeedItem",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/InterpretedFeedPatch",
+        value: "@vidbee/subscriptions-core/Feed.model/InterpretedFeedPatch",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/MutationNumber",
+        value: "@vidbee/subscriptions-core/Feed.model/MutationNumber",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/RawFeedItem",
+        value: "@vidbee/subscriptions-core/Feed.model/RawFeedItem",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/RawParsedFeed",
+        value: "@vidbee/subscriptions-core/Feed.model/RawParsedFeed",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/StoredAutoDownloadDecision",
+        value: "@vidbee/subscriptions-core/Feed.model/StoredAutoDownloadDecision",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/StoredAutoDownloadInputs",
+        value: "@vidbee/subscriptions-core/Feed.model/StoredAutoDownloadInputs",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/StoredProfileDownloadInputs",
+        value: "@vidbee/subscriptions-core/Feed.model/StoredProfileDownloadInputs",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/StoredSubscriptionPatch",
+        value: "@vidbee/subscriptions-core/Feed.model/StoredSubscriptionPatch",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/StoredSubscriptionRule",
+        value: "@vidbee/subscriptions-core/Feed.model/StoredSubscriptionRule",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/StoredSubscriptionWithItems",
+        value: "@vidbee/subscriptions-core/Feed.model/StoredSubscriptionWithItems",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Feed.model/SubscriptionMutationResult",
+        value: "@vidbee/subscriptions-core/Feed.model/SubscriptionMutationResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/FeedCancellation.service/FeedCancellation",
+        value: "@vidbee/subscriptions-core/FeedCancellation.service/FeedCancellation",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/FeedCancellation.service/FeedCancellation",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/FeedHttp.service/FeedHttp",
+        value: "@vidbee/subscriptions-core/FeedHttp.service/FeedHttp",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/FeedHttp.service/FeedHttp",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Leader.model/AcquireResult",
+        value: "@vidbee/subscriptions-core/Leader.model/AcquireResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Leader.model/LeaderOptions",
+        value: "@vidbee/subscriptions-core/Leader.model/LeaderOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/ProfileFeed.service/ProfileFeed",
+        value: "@vidbee/subscriptions-core/ProfileFeed.service/ProfileFeed",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/ProfileFeed.service/ProfileFeed",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/ChangesRow",
+        value: "@vidbee/subscriptions-core/Rows.model/ChangesRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/DuplicateFeedRow",
+        value: "@vidbee/subscriptions-core/Rows.model/DuplicateFeedRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/DuplicateFeedRowFromSql",
+        value: "@vidbee/subscriptions-core/Rows.model/DuplicateFeedRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/ItemIdRow",
+        value: "@vidbee/subscriptions-core/Rows.model/ItemIdRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/ItemIdRowFromSql",
+        value: "@vidbee/subscriptions-core/Rows.model/ItemIdRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/QueueLinkRow",
+        value: "@vidbee/subscriptions-core/Rows.model/QueueLinkRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/QueueLinkRowFromSql",
+        value: "@vidbee/subscriptions-core/Rows.model/QueueLinkRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/SqlNumber",
+        value: "@vidbee/subscriptions-core/Rows.model/SqlNumber",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/StringArrayJson",
+        value: "@vidbee/subscriptions-core/Rows.model/StringArrayJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/SubscriptionItemRawRow",
+        value: "@vidbee/subscriptions-core/Rows.model/SubscriptionItemRawRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/SubscriptionItemRawRowFromSql",
+        value: "@vidbee/subscriptions-core/Rows.model/SubscriptionItemRawRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/SubscriptionRawRow",
+        value: "@vidbee/subscriptions-core/Rows.model/SubscriptionRawRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/SubscriptionRawRowFromSql",
+        value: "@vidbee/subscriptions-core/Rows.model/SubscriptionRawRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/SubscriptionsMetaRawRow",
+        value: "@vidbee/subscriptions-core/Rows.model/SubscriptionsMetaRawRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Rows.model/SubscriptionsMetaRawRowFromSql",
+        value: "@vidbee/subscriptions-core/Rows.model/SubscriptionsMetaRawRowFromSql",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/RssParser.service/RssParser",
+        value: "@vidbee/subscriptions-core/RssParser.service/RssParser",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/RssParser.service/RssParser",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/AutoDownloadDecision",
+        value: "@vidbee/subscriptions-core/Subscription.model/AutoDownloadDecision",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/FeedPlatform",
+        value: "@vidbee/subscriptions-core/Subscription.model/FeedPlatform",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/ItemsQueueOutput",
+        value: "@vidbee/subscriptions-core/Subscription.model/ItemsQueueOutput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/LeaderKind",
+        value: "@vidbee/subscriptions-core/Subscription.model/LeaderKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/LeaderState",
+        value: "@vidbee/subscriptions-core/Subscription.model/LeaderState",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/NormalizedFeedItem",
+        value: "@vidbee/subscriptions-core/Subscription.model/NormalizedFeedItem",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/ParsedFeed",
+        value: "@vidbee/subscriptions-core/Subscription.model/ParsedFeed",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/ParsedFeedItem",
+        value: "@vidbee/subscriptions-core/Subscription.model/ParsedFeedItem",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/ProfileCategoryError",
+        value: "@vidbee/subscriptions-core/Subscription.model/ProfileCategoryError",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/ProfileCheckResult",
+        value: "@vidbee/subscriptions-core/Subscription.model/ProfileCheckResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/ProfileDownloadDecision",
+        value: "@vidbee/subscriptions-core/Subscription.model/ProfileDownloadDecision",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/ProfileFeedItem",
+        value: "@vidbee/subscriptions-core/Subscription.model/ProfileFeedItem",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/ProfilePlatform",
+        value: "@vidbee/subscriptions-core/Subscription.model/ProfilePlatform",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/QueueLinkSelector",
+        value: "@vidbee/subscriptions-core/Subscription.model/QueueLinkSelector",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/ResolvedFeed",
+        value: "@vidbee/subscriptions-core/Subscription.model/ResolvedFeed",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionCreateInput",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionCreateInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionDownloadDefaults",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionDownloadDefaults",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionDownloadOptions",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionDownloadOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionDownloadPreferences",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionDownloadPreferences",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionDownloadType",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionDownloadType",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionFeedItem",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionFeedItem",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionItemQueueStatus",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionItemQueueStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionItemsListOutput",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionItemsListOutput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionListOutput",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionListOutput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionPlatform",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionPlatform",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionRule",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionRule",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionSourceKind",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionSourceKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionStatus",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionStatusMeta",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionStatusMeta",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionUpdateInput",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionUpdateInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscription.model/SubscriptionWithItems",
+        value: "@vidbee/subscriptions-core/Subscription.model/SubscriptionWithItems",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionDates.service/SubscriptionDates",
+        value: "@vidbee/subscriptions-core/SubscriptionDates.service/SubscriptionDates",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionDates.service/SubscriptionDates",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionDispatch.service/SubscriptionDispatch",
+        value: "@vidbee/subscriptions-core/SubscriptionDispatch.service/SubscriptionDispatch",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionDispatch.service/SubscriptionDispatch",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionEntropy.service/SubscriptionEntropy",
+        value: "@vidbee/subscriptions-core/SubscriptionEntropy.service/SubscriptionEntropy",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionEntropy.service/SubscriptionEntropy",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionEvents.service/SubscriptionEvents",
+        value: "@vidbee/subscriptions-core/SubscriptionEvents.service/SubscriptionEvents",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionEvents.service/SubscriptionEvents",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionFeed.layer/RawRoot",
+        value: "@vidbee/subscriptions-core/SubscriptionFeed.layer/RawRoot",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionFeed.service/SubscriptionFeed",
+        value: "@vidbee/subscriptions-core/SubscriptionFeed.service/SubscriptionFeed",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionFeed.service/SubscriptionFeed",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionLeader.service/LeaderStateSink",
+        value: "@vidbee/subscriptions-core/SubscriptionLeader.service/LeaderStateSink",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionLeader.service/LeaderStateSink",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionLeader.service/SubscriptionLeader",
+        value: "@vidbee/subscriptions-core/SubscriptionLeader.service/SubscriptionLeader",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionLeader.service/SubscriptionLeader",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionLog.service/SubscriptionLog",
+        value: "@vidbee/subscriptions-core/SubscriptionLog.service/SubscriptionLog",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionLog.service/SubscriptionLog",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionLog.service/SubscriptionLogLevel",
+        value: "@vidbee/subscriptions-core/SubscriptionLog.service/SubscriptionLogLevel",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionMeta.service/SubscriptionMeta",
+        value: "@vidbee/subscriptions-core/SubscriptionMeta.service/SubscriptionMeta",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionMeta.service/SubscriptionMeta",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionPolicy.service/SubscriptionPolicy",
+        value: "@vidbee/subscriptions-core/SubscriptionPolicy.service/SubscriptionPolicy",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionPolicy.service/SubscriptionPolicy",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionPolicy.service/SubscriptionPolicyHistory",
+        value: "@vidbee/subscriptions-core/SubscriptionPolicy.service/SubscriptionPolicyHistory",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionPolicy.service/SubscriptionPolicyHistory",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionQueue.service/SubscriptionQueue",
+        value: "@vidbee/subscriptions-core/SubscriptionQueue.service/SubscriptionQueue",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionQueue.service/SubscriptionQueue",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.errors/DuplicateFeed",
+        value: "@vidbee/subscriptions-core/DuplicateFeed",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/DuplicateFeed",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.errors/FeedCancelled",
+        value: "@vidbee/subscriptions-core/FeedCancelled",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/FeedCancelled",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.errors/FeedHttpStatus",
+        value: "@vidbee/subscriptions-core/FeedHttpStatus",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/FeedHttpStatus",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.errors/FeedParseFailure",
+        value: "@vidbee/subscriptions-core/FeedParseFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/FeedParseFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.errors/FeedRequestTimeout",
+        value: "@vidbee/subscriptions-core/FeedRequestTimeout",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/FeedRequestTimeout",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.errors/FeedTraversalFailure",
+        value: "@vidbee/subscriptions-core/FeedTraversalFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/FeedTraversalFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.errors/HostFailure",
+        value: "@vidbee/subscriptions-core/HostFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/HostFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.errors/InvalidCategories",
+        value: "@vidbee/subscriptions-core/InvalidCategories",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/InvalidCategories",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.errors/ProfileHostRequired",
+        value: "@vidbee/subscriptions-core/ProfileHostRequired",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/ProfileHostRequired",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.errors/SubscriptionNotFound",
+        value: "@vidbee/subscriptions-core/SubscriptionNotFound",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionNotFound",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.model/ChangedEvent",
+        value: "@vidbee/subscriptions-core/Subscriptions.model/ChangedEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.model/ChangedEventKind",
+        value: "@vidbee/subscriptions-core/Subscriptions.model/ChangedEventKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.model/EnqueueTrigger",
+        value: "@vidbee/subscriptions-core/Subscriptions.model/EnqueueTrigger",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.model/StoredEnqueueItemContext",
+        value: "@vidbee/subscriptions-core/Subscriptions.model/StoredEnqueueItemContext",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.service/SubscriptionMethodDispatch",
+        value: "@vidbee/subscriptions-core/Subscriptions.service/SubscriptionMethodDispatch",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/Subscriptions.service/SubscriptionMethodDispatch",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/Subscriptions.service/Subscriptions",
+        value: "@vidbee/subscriptions-core/Subscriptions.service/Subscriptions",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/Subscriptions.service/Subscriptions",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SchedulerOptions",
+        value: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SchedulerOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SchedulerWork",
+        value: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SchedulerWork",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SchedulerWork",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SubscriptionScheduler",
+        value: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SubscriptionScheduler",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SubscriptionScheduler",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SubscriptionSchedulerHost",
+        value: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SubscriptionSchedulerHost",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SubscriptionSchedulerHost",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SubscriptionSchedulerSettings",
+        value: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SubscriptionSchedulerSettings",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionScheduler.service/SubscriptionSchedulerSettings",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionStore.service/SubscriptionStore",
+        value: "@vidbee/subscriptions-core/SubscriptionStore.service/SubscriptionStore",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionStore.service/SubscriptionStore",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/subscriptions-core/SubscriptionTimers.service/SubscriptionTimers",
+        value: "@vidbee/subscriptions-core/SubscriptionTimers.service/SubscriptionTimers",
+        identifierMode: "explicit",
+        identifier: "@vidbee/subscriptions-core/SubscriptionTimers.service/SubscriptionTimers",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/Classifier.model/ClassifierRule",
+        value: "@vidbee/task-queue/Classifier.model/ClassifierRule",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Classifier.model/ClassifierRuleMissing",
+        value: "@vidbee/task-queue/Classifier.model/ClassifierRuleMissing",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/Classifier.model/ClassifyInput",
+        value: "@vidbee/task-queue/Classifier.model/ClassifyInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Classifier.model/TransitionContext",
+        value: "@vidbee/task-queue/Classifier.model/TransitionContext",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Classifier.model/TransitionTrigger",
+        value: "@vidbee/task-queue/Classifier.model/TransitionTrigger",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Events.model/ErrorClassifiedEvent",
+        value: "@vidbee/task-queue/Events.model/ErrorClassifiedEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Events.model/LogEvent",
+        value: "@vidbee/task-queue/Events.model/LogEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Events.model/OrphanKilledEvent",
+        value: "@vidbee/task-queue/Events.model/OrphanKilledEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Events.model/ProgressEvent",
+        value: "@vidbee/task-queue/Events.model/ProgressEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Events.model/SnapshotChangedEvent",
+        value: "@vidbee/task-queue/Events.model/SnapshotChangedEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Events.model/TaskQueueEvent",
+        value: "@vidbee/task-queue/Events.model/TaskQueueEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Events.model/TaskRemovedEvent",
+        value: "@vidbee/task-queue/Events.model/TaskRemovedEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Events.model/TransitionEvent",
+        value: "@vidbee/task-queue/Events.model/TransitionEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Executor.model/ExecutorContext",
+        value: "@vidbee/task-queue/Executor.model/ExecutorContext",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Executor.model/ExecutorFinishEvent",
+        value: "@vidbee/task-queue/Executor.model/ExecutorFinishEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Executor.model/ExecutorProgressEvent",
+        value: "@vidbee/task-queue/Executor.model/ExecutorProgressEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Executor.model/ExecutorSpawnEvent",
+        value: "@vidbee/task-queue/Executor.model/ExecutorSpawnEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Executor.model/ExecutorStdEvent",
+        value: "@vidbee/task-queue/Executor.model/ExecutorStdEvent",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/LegacyTiming.service/LegacyTiming",
+        value: "@vidbee/task-queue/LegacyTiming.service/LegacyTiming",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/LegacyTiming.service/LegacyTiming",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/OutputProbe.service/OutputProbe",
+        value: "@vidbee/task-queue/OutputProbe.service/OutputProbe",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/OutputProbe.service/OutputProbe",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/Persist.model/JournalAppendInput",
+        value: "@vidbee/task-queue/Persist.model/JournalAppendInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Persist.model/PersistTransitionInput",
+        value: "@vidbee/task-queue/Persist.model/PersistTransitionInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Persist.model/RecordCloseInput",
+        value: "@vidbee/task-queue/Persist.model/RecordCloseInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Persist.model/RecordSpawnInput",
+        value: "@vidbee/task-queue/Persist.model/RecordSpawnInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/Count",
+        value: "@vidbee/task-queue/persist/Rows.model/Count",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/Error",
+        value: "@vidbee/task-queue/persist/Rows.model/Error",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/ErrorJson",
+        value: "@vidbee/task-queue/persist/Rows.model/ErrorJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/Exists",
+        value: "@vidbee/task-queue/persist/Rows.model/Exists",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/Id",
+        value: "@vidbee/task-queue/persist/Rows.model/Id",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/Input",
+        value: "@vidbee/task-queue/persist/Rows.model/Input",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/InputJson",
+        value: "@vidbee/task-queue/persist/Rows.model/InputJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/Output",
+        value: "@vidbee/task-queue/persist/Rows.model/Output",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/OutputJson",
+        value: "@vidbee/task-queue/persist/Rows.model/OutputJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/Progress",
+        value: "@vidbee/task-queue/persist/Rows.model/Progress",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/ProgressJson",
+        value: "@vidbee/task-queue/persist/Rows.model/ProgressJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/RawAttempt",
+        value: "@vidbee/task-queue/persist/Rows.model/RawAttempt",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/RawJournal",
+        value: "@vidbee/task-queue/persist/Rows.model/RawJournal",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/RawTask",
+        value: "@vidbee/task-queue/persist/Rows.model/RawTask",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/SqlNumber",
+        value: "@vidbee/task-queue/persist/Rows.model/SqlNumber",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/persist/Rows.model/Summary",
+        value: "@vidbee/task-queue/persist/Rows.model/Summary",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/process/ProcessRegistry.service/ProcessRegistry",
+        value: "@vidbee/task-queue/process/ProcessRegistry.service/ProcessRegistry",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/process/ProcessRegistry.service/ProcessRegistry",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/process/Watchdog.service/Watchdog",
+        value: "@vidbee/task-queue/process/Watchdog.service/Watchdog",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/process/Watchdog.service/Watchdog",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/ProcessControl.model/ClockTickRate",
+        value: "@vidbee/task-queue/ProcessControl.model/ClockTickRate",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/ProcessControl.model/LinuxProcessIdentity",
+        value: "@vidbee/task-queue/ProcessControl.model/LinuxProcessIdentity",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/ProcessControl.model/ProcessOutputText",
+        value: "@vidbee/task-queue/ProcessControl.model/ProcessOutputText",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/ProcessControl.model/ProcessProbeNumber",
+        value: "@vidbee/task-queue/ProcessControl.model/ProcessProbeNumber",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/ProcessControl.service/ProcessControl",
+        value: "@vidbee/task-queue/ProcessControl.service/ProcessControl",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/ProcessControl.service/ProcessControl",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/ProcessControl.service/ProcessRequests",
+        value: "@vidbee/task-queue/ProcessControl.service/ProcessRequests",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/ProcessControl.service/ProcessRequests",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/Projection.model/LegacyDownloadProgress",
+        value: "@vidbee/task-queue/Projection.model/LegacyDownloadProgress",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Projection.model/LegacyDownloadStatus",
+        value: "@vidbee/task-queue/Projection.model/LegacyDownloadStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Projection.model/LegacySubStatus",
+        value: "@vidbee/task-queue/Projection.model/LegacySubStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Projection.model/LegacyTaskProjection",
+        value: "@vidbee/task-queue/Projection.model/LegacyTaskProjection",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Projection.model/MaybeHostFields",
+        value: "@vidbee/task-queue/Projection.model/MaybeHostFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/QueueRandom.service/QueueRandom",
+        value: "@vidbee/task-queue/QueueRandom.service/QueueRandom",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/QueueRandom.service/QueueRandom",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/QueueTimers.service/QueueTimers",
+        value: "@vidbee/task-queue/QueueTimers.service/QueueTimers",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/QueueTimers.service/QueueTimers",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/RegistryInspection.service/RegistryCounts",
+        value: "@vidbee/task-queue/RegistryInspection.service/RegistryCounts",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/RegistryInspection.service/RegistryInspection",
+        value: "@vidbee/task-queue/RegistryInspection.service/RegistryInspection",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/RegistryInspection.service/RegistryInspection",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/scheduler/RetryScheduler.service/RetryScheduler",
+        value: "@vidbee/task-queue/scheduler/RetryScheduler.service/RetryScheduler",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/scheduler/RetryScheduler.service/RetryScheduler",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/scheduler/Scheduler.service/Scheduler",
+        value: "@vidbee/task-queue/scheduler/Scheduler.service/Scheduler",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/scheduler/Scheduler.service/Scheduler",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/SourceAdmission.service/SourceAdmission",
+        value: "@vidbee/task-queue/SourceAdmission.service/SourceAdmission",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/SourceAdmission.service/SourceAdmission",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/AttemptRow",
+        value: "@vidbee/task-queue/Task.model/AttemptRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/ClassifiedError",
+        value: "@vidbee/task-queue/Task.model/ClassifiedError",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/CollectionReason",
+        value: "@vidbee/task-queue/Task.model/CollectionReason",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/CookieSourceType",
+        value: "@vidbee/task-queue/Task.model/CookieSourceType",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/DownloadCookieSource",
+        value: "@vidbee/task-queue/Task.model/DownloadCookieSource",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/ErrorCategory",
+        value: "@vidbee/task-queue/Task.model/ErrorCategory",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/ProcessJournalOp",
+        value: "@vidbee/task-queue/Task.model/ProcessJournalOp",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/ProcessJournalRow",
+        value: "@vidbee/task-queue/Task.model/ProcessJournalRow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/ProcessKind",
+        value: "@vidbee/task-queue/Task.model/ProcessKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/SocialCollectionSummary",
+        value: "@vidbee/task-queue/Task.model/SocialCollectionSummary",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/StdStream",
+        value: "@vidbee/task-queue/Task.model/StdStream",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/SubtitleDownloadStatus",
+        value: "@vidbee/task-queue/Task.model/SubtitleDownloadStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/SubtitleVisibility",
+        value: "@vidbee/task-queue/Task.model/SubtitleVisibility",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/Task",
+        value: "@vidbee/task-queue/Task.model/Task",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskCreationMetadata",
+        value: "@vidbee/task-queue/Task.model/TaskCreationMetadata",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskInput",
+        value: "@vidbee/task-queue/Task.model/TaskInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskKind",
+        value: "@vidbee/task-queue/Task.model/TaskKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskOrigin",
+        value: "@vidbee/task-queue/Task.model/TaskOrigin",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskOutput",
+        value: "@vidbee/task-queue/Task.model/TaskOutput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskPriority",
+        value: "@vidbee/task-queue/Task.model/TaskPriority",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskProgress",
+        value: "@vidbee/task-queue/Task.model/TaskProgress",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskProgressReadonly",
+        value: "@vidbee/task-queue/Task.model/TaskProgressReadonly",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskQueueStats",
+        value: "@vidbee/task-queue/Task.model/TaskQueueStats",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskReadonly",
+        value: "@vidbee/task-queue/Task.model/TaskReadonly",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskSnapshot",
+        value: "@vidbee/task-queue/Task.model/TaskSnapshot",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TaskStatus",
+        value: "@vidbee/task-queue/Task.model/TaskStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TranscriptResultKind",
+        value: "@vidbee/task-queue/Task.model/TranscriptResultKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/Task.model/TranscriptTaskResult",
+        value: "@vidbee/task-queue/Task.model/TranscriptTaskResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskEvents.service/TaskEvents",
+        value: "@vidbee/task-queue/TaskEvents.service/TaskEvents",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/TaskEvents.service/TaskEvents",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskExecutor.service/TaskExecutor",
+        value: "@vidbee/task-queue/TaskExecutor.service/TaskExecutor",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/TaskExecutor.service/TaskExecutor",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskPersistence.layer/JournalAgeMs",
+        value: "@vidbee/task-queue/TaskPersistence.layer/JournalAgeMs",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/TaskPersistence.layer/JournalAgeMs",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskPersistence.layer/Json",
+        value: "@vidbee/task-queue/TaskPersistence.layer/Json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskPersistence.service/TaskPersistence",
+        value: "@vidbee/task-queue/TaskPersistence.service/TaskPersistence",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/TaskPersistence.service/TaskPersistence",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/DependentTasksActive",
+        value: "@vidbee/task-queue/DependentTasksActive",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/DependentTasksActive",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/DuplicateTaskId",
+        value: "@vidbee/task-queue/DuplicateTaskId",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/DuplicateTaskId",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/ExecutorUnavailable",
+        value: "@vidbee/task-queue/ExecutorUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/ExecutorUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/FileInUse",
+        value: "@vidbee/task-queue/FileInUse",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/FileInUse",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/HostFailure",
+        value: "@vidbee/task-queue/HostFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/HostFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/IllegalTransition",
+        value: "@vidbee/task-queue/IllegalTransition",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/IllegalTransition",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/InvalidConcurrency",
+        value: "@vidbee/task-queue/InvalidConcurrency",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/InvalidConcurrency",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/InvalidPathPair",
+        value: "@vidbee/task-queue/InvalidPathPair",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/InvalidPathPair",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/InvalidTitle",
+        value: "@vidbee/task-queue/InvalidTitle",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/InvalidTitle",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/ParentTaskUnavailable",
+        value: "@vidbee/task-queue/ParentTaskUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/ParentTaskUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/StoreMissingTask",
+        value: "@vidbee/task-queue/StoreMissingTask",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/StoreMissingTask",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/TaskNotFound",
+        value: "@vidbee/task-queue/TaskNotFound",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/TaskNotFound",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/TaskNotTerminal",
+        value: "@vidbee/task-queue/TaskNotTerminal",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/TaskNotTerminal",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.errors/TaskRowDecodeError",
+        value: "@vidbee/task-queue/TaskRowDecodeError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/TaskRowDecodeError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.model/AddTaskRequest",
+        value: "@vidbee/task-queue/TaskQueue.model/AddTaskRequest",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.model/ImportCompletedRequest",
+        value: "@vidbee/task-queue/TaskQueue.model/ImportCompletedRequest",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.model/ListOptions",
+        value: "@vidbee/task-queue/TaskQueue.model/ListOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.service/TaskQueue",
+        value: "@vidbee/task-queue/TaskQueue.service/TaskQueue",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/TaskQueue.service/TaskQueue",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskQueue.service/TaskQueueHooks",
+        value: "@vidbee/task-queue/TaskQueue.service/TaskQueueHooks",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/TaskQueue.service/TaskQueueHooks",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/task-queue/TaskStore.service/TaskStore",
+        value: "@vidbee/task-queue/TaskStore.service/TaskStore",
+        identifierMode: "explicit",
+        identifier: "@vidbee/task-queue/TaskStore.service/TaskStore",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Asr.model/AppleSiliconInput",
+        value: "@vidbee/transcription/Asr.model/AppleSiliconInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Asr.model/AsrModelPaths",
+        value: "@vidbee/transcription/Asr.model/AsrModelPaths",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Asr.model/GpuDeviceHint",
+        value: "@vidbee/transcription/Asr.model/GpuDeviceHint",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Asr.model/GpuProfileInput",
+        value: "@vidbee/transcription/Asr.model/GpuProfileInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Asr.model/MachineProfile",
+        value: "@vidbee/transcription/Asr.model/MachineProfile",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Asr.model/RecommendAsrInput",
+        value: "@vidbee/transcription/Asr.model/RecommendAsrInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/AtomicFiles.layer/errorShape",
+        value: "@vidbee/transcription/AtomicFiles.layer/errorShape",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/AtomicFiles.service/AtomicFiles",
+        value: "@vidbee/transcription/AtomicFiles.service/AtomicFiles",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/AtomicFiles.service/AtomicFiles",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Audio.model/AudioExtractInput",
+        value: "@vidbee/transcription/Audio.model/AudioExtractInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Audio.service/Audio",
+        value: "@vidbee/transcription/Audio.service/Audio",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Audio.service/Audio",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Audio.service/AudioAbort",
+        value: "@vidbee/transcription/Audio.service/AudioAbort",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Audio.service/AudioAbort",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Caption.model/CaptionCue",
+        value: "@vidbee/transcription/Caption.model/CaptionCue",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Caption.model/CaptionFormat",
+        value: "@vidbee/transcription/Caption.model/CaptionFormat",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Caption.model/CaptionTrack",
+        value: "@vidbee/transcription/Caption.model/CaptionTrack",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Caption.model/ChineseScript",
+        value: "@vidbee/transcription/Caption.model/ChineseScript",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionExtraction.model/CaptionExtractionInput",
+        value: "@vidbee/transcription/CaptionExtraction.model/CaptionExtractionInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionExtraction.model/CaptionProbeEnvelope",
+        value: "@vidbee/transcription/CaptionExtraction.model/CaptionProbeEnvelope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionExtraction.model/CaptionProbeStream",
+        value: "@vidbee/transcription/CaptionExtraction.model/CaptionProbeStream",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionExtraction.model/ExtractedCaptionTrack",
+        value: "@vidbee/transcription/CaptionExtraction.model/ExtractedCaptionTrack",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionExtraction.service/CaptionExtraction",
+        value: "@vidbee/transcription/CaptionExtraction.service/CaptionExtraction",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/CaptionExtraction.service/CaptionExtraction",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionExtraction.service/CaptionProbeReader",
+        value: "@vidbee/transcription/CaptionExtraction.service/CaptionProbeReader",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/CaptionExtraction.service/CaptionProbeReader",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionFiles.service/CaptionFiles",
+        value: "@vidbee/transcription/CaptionFiles.service/CaptionFiles",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/CaptionFiles.service/CaptionFiles",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionImport.model/CaptionCommitInput",
+        value: "@vidbee/transcription/CaptionImport.model/CaptionCommitInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionImport.model/CaptionImportInput",
+        value: "@vidbee/transcription/CaptionImport.model/CaptionImportInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionImport.model/CaptionSwitchInput",
+        value: "@vidbee/transcription/CaptionImport.model/CaptionSwitchInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionImport.service/CaptionImport",
+        value: "@vidbee/transcription/CaptionImport.service/CaptionImport",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/CaptionImport.service/CaptionImport",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/CaptionProcessOwner.service/CaptionProcessOwner",
+        value: "@vidbee/transcription/CaptionProcessOwner.service/CaptionProcessOwner",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/CaptionProcessOwner.service/CaptionProcessOwner",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/ChunkManifest",
+        value: "@vidbee/transcription/Checkpoint.model/ChunkManifest",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/EnsureManifestInput",
+        value: "@vidbee/transcription/Checkpoint.model/EnsureManifestInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/ManifestChunk",
+        value: "@vidbee/transcription/Checkpoint.model/ManifestChunk",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/ManifestEnvelope",
+        value: "@vidbee/transcription/Checkpoint.model/ManifestEnvelope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/ManifestEnvelopeKey",
+        value: "@vidbee/transcription/Checkpoint.model/ManifestEnvelopeKey",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/ManifestPatch",
+        value: "@vidbee/transcription/Checkpoint.model/ManifestPatch",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/ManifestTurn",
+        value: "@vidbee/transcription/Checkpoint.model/ManifestTurn",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/OpenFields",
+        value: "@vidbee/transcription/Checkpoint.model/OpenFields",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/PersistedChunk",
+        value: "@vidbee/transcription/Checkpoint.model/PersistedChunk",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/PersistedChunkManifest",
+        value: "@vidbee/transcription/Checkpoint.model/PersistedChunkManifest",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/PersistedManifestKey",
+        value: "@vidbee/transcription/Checkpoint.model/PersistedManifestKey",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/PersistedSpeaker",
+        value: "@vidbee/transcription/Checkpoint.model/PersistedSpeaker",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/PersistedStage",
+        value: "@vidbee/transcription/Checkpoint.model/PersistedStage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/PersistedTurn",
+        value: "@vidbee/transcription/Checkpoint.model/PersistedTurn",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/PersistedWord",
+        value: "@vidbee/transcription/Checkpoint.model/PersistedWord",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/ProbeCacheJson",
+        value: "@vidbee/transcription/Checkpoint.model/ProbeCacheJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoint.model/ProbeCacheRoot",
+        value: "@vidbee/transcription/Checkpoint.model/ProbeCacheRoot",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoints.layer/json",
+        value: "@vidbee/transcription/Checkpoints.layer/json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Checkpoints.service/Checkpoints",
+        value: "@vidbee/transcription/Checkpoints.service/Checkpoints",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Checkpoints.service/Checkpoints",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Cloud.model/CloudTranscriptionCatalog",
+        value: "@vidbee/transcription/Cloud.model/CloudTranscriptionCatalog",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Cloud.model/CloudTranscriptionModel",
+        value: "@vidbee/transcription/Cloud.model/CloudTranscriptionModel",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Cloud.model/CloudTranscriptionResult",
+        value: "@vidbee/transcription/Cloud.model/CloudTranscriptionResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CloudFileIO.layer/json",
+        value: "@vidbee/transcription/CloudFileIO.layer/json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CloudRun.model/CloudClipBounds",
+        value: "@vidbee/transcription/CloudRun.model/CloudClipBounds",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CloudRun.model/CloudProgressEnvelope",
+        value: "@vidbee/transcription/CloudRun.model/CloudProgressEnvelope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CloudRun.model/CloudRunInput",
+        value: "@vidbee/transcription/CloudRun.model/CloudRunInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CloudRun.model/CloudSavedClip",
+        value: "@vidbee/transcription/CloudRun.model/CloudSavedClip",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CloudRun.model/CloudSavedResult",
+        value: "@vidbee/transcription/CloudRun.model/CloudSavedResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/CloudTranscription.service/CloudFileIO",
+        value: "@vidbee/transcription/CloudTranscription.service/CloudFileIO",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/CloudTranscription.service/CloudFileIO",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/CloudTranscription.service/CloudTranscription",
+        value: "@vidbee/transcription/CloudTranscription.service/CloudTranscription",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/CloudTranscription.service/CloudTranscription",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Concurrency.model/ConcurrencySettings",
+        value: "@vidbee/transcription/Concurrency.model/ConcurrencySettings",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Concurrency.service/ConcurrencyQueue",
+        value: "@vidbee/transcription/Concurrency.service/ConcurrencyQueue",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Concurrency.service/ConcurrencyQueue",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Concurrency.service/TranscriptionConcurrency",
+        value: "@vidbee/transcription/Concurrency.service/TranscriptionConcurrency",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Concurrency.service/TranscriptionConcurrency",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Coordinator.model/ImportCaptionsRequest",
+        value: "@vidbee/transcription/Coordinator.model/ImportCaptionsRequest",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Coordinator.service/Coordinator",
+        value: "@vidbee/transcription/Coordinator.service/Coordinator",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Coordinator.service/Coordinator",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Coordinator.service/CoordinatorHooks",
+        value: "@vidbee/transcription/Coordinator.service/CoordinatorHooks",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Coordinator.service/CoordinatorHooks",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/DetachedFailures.service/DetachedFailures",
+        value: "@vidbee/transcription/DetachedFailures",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/DetachedFailures",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Enqueue.model/EnqueueTranscriptionInput",
+        value: "@vidbee/transcription/Enqueue.model/EnqueueTranscriptionInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Enqueue.model/EnqueueTranscriptionResult",
+        value: "@vidbee/transcription/Enqueue.model/EnqueueTranscriptionResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Enqueue.service/Enqueue",
+        value: "@vidbee/transcription/Enqueue.service/Enqueue",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Enqueue.service/Enqueue",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Host.model/GpuDeviceHint",
+        value: "@vidbee/transcription/Host.model/GpuDeviceHint",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Host.model/MachineProfile",
+        value: "@vidbee/transcription/Host.model/MachineProfile",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Host.model/RecommendAsrInput",
+        value: "@vidbee/transcription/Host.model/RecommendAsrInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Host.model/SherpaProviderProbeResult",
+        value: "@vidbee/transcription/Host.model/SherpaProviderProbeResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Host.model/SherpaProviderSelection",
+        value: "@vidbee/transcription/Host.model/SherpaProviderSelection",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/AsrFamily",
+        value: "@vidbee/transcription/Literal.model/AsrFamily",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/AsrLanguageGroup",
+        value: "@vidbee/transcription/Literal.model/AsrLanguageGroup",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/AsrTierId",
+        value: "@vidbee/transcription/Literal.model/AsrTierId",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/GpuKind",
+        value: "@vidbee/transcription/Literal.model/GpuKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/MachineClass",
+        value: "@vidbee/transcription/Literal.model/MachineClass",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/ModelGroup",
+        value: "@vidbee/transcription/Literal.model/ModelGroup",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/ModelRole",
+        value: "@vidbee/transcription/Literal.model/ModelRole",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/OsKind",
+        value: "@vidbee/transcription/Literal.model/OsKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/SherpaExecutionProvider",
+        value: "@vidbee/transcription/Literal.model/SherpaExecutionProvider",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/SpeakerCount",
+        value: "@vidbee/transcription/Literal.model/SpeakerCount",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/TranscriptionBackend",
+        value: "@vidbee/transcription/Literal.model/TranscriptionBackend",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/TranscriptionProvider",
+        value: "@vidbee/transcription/Literal.model/TranscriptionProvider",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/TranscriptionStage",
+        value: "@vidbee/transcription/Literal.model/TranscriptionStage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/TranscriptionTrigger",
+        value: "@vidbee/transcription/Literal.model/TranscriptionTrigger",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/TranscriptResultKind",
+        value: "@vidbee/transcription/Literal.model/TranscriptResultKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/TranscriptSourceKind",
+        value: "@vidbee/transcription/Literal.model/TranscriptSourceKind",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/WorkerLogStream",
+        value: "@vidbee/transcription/Literal.model/WorkerLogStream",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Literal.model/WorkerRuntimeLayer",
+        value: "@vidbee/transcription/Literal.model/WorkerRuntimeLayer",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/MachineProfiles.service/MachinePrimitives",
+        value: "@vidbee/transcription/MachineProfiles.service/MachinePrimitives",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/MachineProfiles.service/MachinePrimitives",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/MachineProfiles.service/MachineProfiles",
+        value: "@vidbee/transcription/MachineProfiles.service/MachineProfiles",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/MachineProfiles.service/MachineProfiles",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/MinimalModelFill.model/MinimalModelFillOptions",
+        value: "@vidbee/transcription/MinimalModelFill.model/MinimalModelFillOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/MinimalModelFill.service/MinimalFillHooks",
+        value: "@vidbee/transcription/MinimalModelFill.service/MinimalFillHooks",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/MinimalModelFill.service/MinimalFillHooks",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/MinimalModelFill.service/MinimalFillSchedule",
+        value: "@vidbee/transcription/MinimalModelFill.service/MinimalFillSchedule",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/MinimalModelFill.service/MinimalFillSchedule",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/MinimalModelFill.service/MinimalModelFill",
+        value: "@vidbee/transcription/MinimalModelFill.service/MinimalModelFill",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/MinimalModelFill.service/MinimalModelFill",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Mirror.model/DownloadMirror",
+        value: "@vidbee/transcription/Mirror.model/DownloadMirror",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Mirror.model/MirrorDecisionInput",
+        value: "@vidbee/transcription/Mirror.model/MirrorDecisionInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Mirror.model/ModelDownloadSpec",
+        value: "@vidbee/transcription/Mirror.model/ModelDownloadSpec",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/MirrorPreference.service/MirrorPreference",
+        value: "@vidbee/transcription/MirrorPreference.service/MirrorPreference",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/MirrorPreference.service/MirrorPreference",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Model.model/AsrTierInfo",
+        value: "@vidbee/transcription/Model.model/AsrTierInfo",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Model.model/AsrTierStatus",
+        value: "@vidbee/transcription/Model.model/AsrTierStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Model.model/DirectoryAssessment",
+        value: "@vidbee/transcription/Model.model/DirectoryAssessment",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Model.model/DirectoryMemberRequirement",
+        value: "@vidbee/transcription/Model.model/DirectoryMemberRequirement",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Model.model/MachineProfileStatus",
+        value: "@vidbee/transcription/Model.model/MachineProfileStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Model.model/ModelDownloadProgress",
+        value: "@vidbee/transcription/Model.model/ModelDownloadProgress",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Model.model/ModelFileSpec",
+        value: "@vidbee/transcription/Model.model/ModelFileSpec",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Model.model/ModelPrepStatus",
+        value: "@vidbee/transcription/Model.model/ModelPrepStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Model.model/ModelStatus",
+        value: "@vidbee/transcription/Model.model/ModelStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/ModelFiles.layer/jsonUnknown",
+        value: "@vidbee/transcription/ModelFiles.layer/jsonUnknown",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/ModelFiles.model/EnsureReadyOptions",
+        value: "@vidbee/transcription/ModelFiles.model/EnsureReadyOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/ModelFiles.model/ModelsOptions",
+        value: "@vidbee/transcription/ModelFiles.model/ModelsOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/ModelFiles.service/ModelFileIO",
+        value: "@vidbee/transcription/ModelFiles.service/ModelFileIO",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/ModelFiles.service/ModelFileIO",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/ModelFiles.service/ModelFiles",
+        value: "@vidbee/transcription/ModelFiles.service/ModelFiles",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/ModelFiles.service/ModelFiles",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/ModelHttp.model/ModelHttpMethod",
+        value: "@vidbee/transcription/ModelHttp.model/ModelHttpMethod",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/ModelHttp.model/ModelRequest",
+        value: "@vidbee/transcription/ModelHttp.model/ModelRequest",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/ModelHttp.service/ModelHttp",
+        value: "@vidbee/transcription/ModelHttp.service/ModelHttp",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/ModelHttp.service/ModelHttp",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Models.service/Models",
+        value: "@vidbee/transcription/Models.service/Models",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Models.service/Models",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Models.service/ModelsHooks",
+        value: "@vidbee/transcription/Models.service/ModelsHooks",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Models.service/ModelsHooks",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/OpenCC.driver/ChineseConversion",
+        value: "@vidbee/transcription/OpenCC.driver/ChineseConversion",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/OpenCC.driver/ChineseConversion",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Partials.service/Partials",
+        value: "@vidbee/transcription/Partials.service/Partials",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Partials.service/Partials",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Partials.service/PartialsManifest",
+        value: "@vidbee/transcription/Partials.service/PartialsManifest",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Partials.service/PartialsManifest",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/AsrRecognizerResult",
+        value: "@vidbee/transcription/Pipeline.model/AsrRecognizerResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/AsrWord",
+        value: "@vidbee/transcription/Pipeline.model/AsrWord",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/DiarizeWindow",
+        value: "@vidbee/transcription/Pipeline.model/DiarizeWindow",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/ExtractedAudio",
+        value: "@vidbee/transcription/Pipeline.model/ExtractedAudio",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/PcmWave",
+        value: "@vidbee/transcription/Pipeline.model/PcmWave",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/PersistedPipelineResult",
+        value: "@vidbee/transcription/Pipeline.model/PersistedPipelineResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/PersistedResultSegment",
+        value: "@vidbee/transcription/Pipeline.model/PersistedResultSegment",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/PersistedResultSpeaker",
+        value: "@vidbee/transcription/Pipeline.model/PersistedResultSpeaker",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/PersistedResultWord",
+        value: "@vidbee/transcription/Pipeline.model/PersistedResultWord",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/PipelineProgress",
+        value: "@vidbee/transcription/Pipeline.model/PipelineProgress",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/PipelineResult",
+        value: "@vidbee/transcription/Pipeline.model/PipelineResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/PipelineSegment",
+        value: "@vidbee/transcription/Pipeline.model/PipelineSegment",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/PipelineSpeaker",
+        value: "@vidbee/transcription/Pipeline.model/PipelineSpeaker",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/RefineSpeakerOptions",
+        value: "@vidbee/transcription/Pipeline.model/RefineSpeakerOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/SpeakerEmbed",
+        value: "@vidbee/transcription/Pipeline.model/SpeakerEmbed",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/SpeakerEmbedItem",
+        value: "@vidbee/transcription/Pipeline.model/SpeakerEmbedItem",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/TimedTurn",
+        value: "@vidbee/transcription/Pipeline.model/TimedTurn",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.model/TimeInterval",
+        value: "@vidbee/transcription/Pipeline.model/TimeInterval",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Pipeline.service/Pipeline",
+        value: "@vidbee/transcription/Pipeline.service/Pipeline",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Pipeline.service/Pipeline",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/PipelineInput.model/FakePipelineOptions",
+        value: "@vidbee/transcription/PipelineInput.model/FakePipelineOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/PipelineInput.model/PipelineInput",
+        value: "@vidbee/transcription/PipelineInput.model/PipelineInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/PipelineInput.model/SherpaPipelineOptions",
+        value: "@vidbee/transcription/PipelineInput.model/SherpaPipelineOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/RecognizerConfig.model/RecognizerConfigInput",
+        value: "@vidbee/transcription/RecognizerConfig.model/RecognizerConfigInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/RecognizerConfig.service/RecognizerConfig",
+        value: "@vidbee/transcription/RecognizerConfig.service/RecognizerConfig",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/RecognizerConfig.service/RecognizerConfig",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/RecognizerConfig.service/RecognizerModels",
+        value: "@vidbee/transcription/RecognizerConfig.service/RecognizerModels",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/RecognizerConfig.service/RecognizerModels",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Runtime.model/WorkerRuntime",
+        value: "@vidbee/transcription/Runtime.model/WorkerRuntime",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Seed.model/LabeledToken",
+        value: "@vidbee/transcription/Seed.model/LabeledToken",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Seed.model/PersistedPipelineSeed",
+        value: "@vidbee/transcription/Seed.model/PersistedPipelineSeed",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Seed.model/PersistedSeedSegment",
+        value: "@vidbee/transcription/Seed.model/PersistedSeedSegment",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Seed.model/PersistedSeedSpeaker",
+        value: "@vidbee/transcription/Seed.model/PersistedSeedSpeaker",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Seed.model/PersistedSeedWord",
+        value: "@vidbee/transcription/Seed.model/PersistedSeedWord",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Seed.model/PipelineSeed",
+        value: "@vidbee/transcription/Seed.model/PipelineSeed",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/SeedFiles.layer/envelope",
+        value: "@vidbee/transcription/SeedFiles.layer/envelope",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/SeedFiles.service/SeedFiles",
+        value: "@vidbee/transcription/SeedFiles.service/SeedFiles",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/SeedFiles.service/SeedFiles",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Seeds.service/Seeds",
+        value: "@vidbee/transcription/Seeds.service/Seeds",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Seeds.service/Seeds",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Seeds.service/SeedStore",
+        value: "@vidbee/transcription/Seeds.service/SeedStore",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Seeds.service/SeedStore",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Sherpa.driver/resultJson",
+        value: "@vidbee/transcription/Sherpa.driver/resultJson",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Sherpa.model/NativeAsrResult",
+        value: "@vidbee/transcription/Sherpa.model/NativeAsrResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Sherpa.model/NativeTurn",
+        value: "@vidbee/transcription/Sherpa.model/NativeTurn",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Sherpa.model/NativeTurnsHandle",
+        value: "@vidbee/transcription/Sherpa.model/NativeTurnsHandle",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Sherpa.model/NativeVadConfig",
+        value: "@vidbee/transcription/Sherpa.model/NativeVadConfig",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Sherpa.model/NativeVadFront",
+        value: "@vidbee/transcription/Sherpa.model/NativeVadFront",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Sherpa.service/Sherpa",
+        value: "@vidbee/transcription/Sherpa.service/Sherpa",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Sherpa.service/Sherpa",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Sherpa.service/SherpaLoader",
+        value: "@vidbee/transcription/Sherpa.service/SherpaLoader",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/Sherpa.service/SherpaLoader",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/Store.model/CaptionCue",
+        value: "@vidbee/transcription/Store.model/CaptionCue",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Store.model/InsertedTranscriptSegment",
+        value: "@vidbee/transcription/Store.model/InsertedTranscriptSegment",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Store.model/PartialTranscript",
+        value: "@vidbee/transcription/Store.model/PartialTranscript",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Store.model/RestoredPartials",
+        value: "@vidbee/transcription/Store.model/RestoredPartials",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Store.model/RestorePartialsInput",
+        value: "@vidbee/transcription/Store.model/RestorePartialsInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Store.model/TranscriptCommit",
+        value: "@vidbee/transcription/Store.model/TranscriptCommit",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/StoreQueries.model/ColumnProjection",
+        value: "@vidbee/transcription/StoreQueries.model/ColumnProjection",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/StoreQueries.model/ExistsProjection",
+        value: "@vidbee/transcription/StoreQueries.model/ExistsProjection",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/StoreQueries.model/IdProjection",
+        value: "@vidbee/transcription/StoreQueries.model/IdProjection",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/StoreQueries.model/PlaybackProjection",
+        value: "@vidbee/transcription/StoreQueries.model/PlaybackProjection",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/StoreQueries.model/SegmentProjection",
+        value: "@vidbee/transcription/StoreQueries.model/SegmentProjection",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/StoreQueries.model/SpeakerProjection",
+        value: "@vidbee/transcription/StoreQueries.model/SpeakerProjection",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/InsertTranscriptSegmentInput",
+        value: "@vidbee/transcription/Transcript.model/InsertTranscriptSegmentInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/StoredTranscriptHead",
+        value: "@vidbee/transcription/Transcript.model/StoredTranscriptHead",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/StoredTranscriptRecord",
+        value: "@vidbee/transcription/Transcript.model/StoredTranscriptRecord",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptHead",
+        value: "@vidbee/transcription/Transcript.model/TranscriptHead",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptionTaskOptions",
+        value: "@vidbee/transcription/Transcript.model/TranscriptionTaskOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptPlaybackCue",
+        value: "@vidbee/transcription/Transcript.model/TranscriptPlaybackCue",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptRecord",
+        value: "@vidbee/transcription/Transcript.model/TranscriptRecord",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptSegment",
+        value: "@vidbee/transcription/Transcript.model/TranscriptSegment",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptSegmentPatch",
+        value: "@vidbee/transcription/Transcript.model/TranscriptSegmentPatch",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptSourceMeta",
+        value: "@vidbee/transcription/Transcript.model/TranscriptSourceMeta",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptSourceOption",
+        value: "@vidbee/transcription/Transcript.model/TranscriptSourceOption",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptSpeaker",
+        value: "@vidbee/transcription/Transcript.model/TranscriptSpeaker",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptStageTiming",
+        value: "@vidbee/transcription/Transcript.model/TranscriptStageTiming",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptSummary",
+        value: "@vidbee/transcription/Transcript.model/TranscriptSummary",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcript.model/TranscriptWord",
+        value: "@vidbee/transcription/Transcript.model/TranscriptWord",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/AudioFailure",
+        value: "@vidbee/transcription/AudioFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/AudioFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/BoundaryDecodeError",
+        value: "@vidbee/transcription/BoundaryDecodeError",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/BoundaryDecodeError",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/CheckpointFailure",
+        value: "@vidbee/transcription/CheckpointFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/CheckpointFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/HostFailure",
+        value: "@vidbee/transcription/HostFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/HostFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/ModelBusy",
+        value: "@vidbee/transcription/ModelBusy",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/ModelBusy",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/ModelIntegrityFailure",
+        value: "@vidbee/transcription/ModelIntegrityFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/ModelIntegrityFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/ModelUnavailable",
+        value: "@vidbee/transcription/ModelUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/ModelUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/RuntimeUnavailable",
+        value: "@vidbee/transcription/RuntimeUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/RuntimeUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/SourceUnavailable",
+        value: "@vidbee/transcription/SourceUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/SourceUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/TranscriptUnavailable",
+        value: "@vidbee/transcription/TranscriptUnavailable",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptUnavailable",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/WorkerFailure",
+        value: "@vidbee/transcription/WorkerFailure",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerFailure",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/Transcription.errors/WorkerUnexpectedExit",
+        value: "@vidbee/transcription/WorkerUnexpectedExit",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerUnexpectedExit",
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionExecutor.model/InlineExecutionInput",
+        value: "@vidbee/transcription/TranscriptionExecutor.model/InlineExecutionInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionExecutor.model/InlineExecutionResult",
+        value: "@vidbee/transcription/TranscriptionExecutor.model/InlineExecutionResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionExecutor.model/StageNotification",
+        value: "@vidbee/transcription/TranscriptionExecutor.model/StageNotification",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionExecutor.model/TranscriptionExecutorConfig",
+        value: "@vidbee/transcription/TranscriptionExecutor.model/TranscriptionExecutorConfig",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionExecutor.service/ExecutorCommit",
+        value: "@vidbee/transcription/TranscriptionExecutor.service/ExecutorCommit",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptionExecutor.service/ExecutorCommit",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionExecutor.service/ExecutorHooks",
+        value: "@vidbee/transcription/TranscriptionExecutor.service/ExecutorHooks",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptionExecutor.service/ExecutorHooks",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionFiles.model/TranscriptionFileStat",
+        value: "@vidbee/transcription/TranscriptionFiles.model/TranscriptionFileStat",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionFiles.service/TranscriptionFiles",
+        value: "@vidbee/transcription/TranscriptionFiles.service/TranscriptionFiles",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptionFiles.service/TranscriptionFiles",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionHost.model/Environment",
+        value: "@vidbee/transcription/TranscriptionHost.model/Environment",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionHost.model/HostSnapshot",
+        value: "@vidbee/transcription/TranscriptionHost.model/HostSnapshot",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionHost.model/MachineOptions",
+        value: "@vidbee/transcription/TranscriptionHost.model/MachineOptions",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionHost.service/TranscriptionHost",
+        value: "@vidbee/transcription/TranscriptionHost.service/TranscriptionHost",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptionHost.service/TranscriptionHost",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionHost.service/TranscriptionHostPrimitives",
+        value: "@vidbee/transcription/TranscriptionHost.service/TranscriptionHostPrimitives",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptionHost.service/TranscriptionHostPrimitives",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionIds.service/TranscriptionIds",
+        value: "@vidbee/transcription/TranscriptionIds.service/TranscriptionIds",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptionIds.service/TranscriptionIds",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionProcess.service/TranscriptionProcess",
+        value: "@vidbee/transcription/TranscriptionProcess.service/TranscriptionProcess",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptionProcess.service/TranscriptionProcess",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionQueue.service/TranscriptionQueue",
+        value: "@vidbee/transcription/TranscriptionQueue.service/TranscriptionQueue",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptionQueue.service/TranscriptionQueue",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionRecords.service/TranscriptionRecords",
+        value: "@vidbee/transcription/TranscriptionRecords.service/TranscriptionRecords",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptionRecords.service/TranscriptionRecords",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptionTime.service/TranscriptionTime",
+        value: "@vidbee/transcription/TranscriptionTime.service/TranscriptionTime",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptionTime.service/TranscriptionTime",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptMigration.model/MergeTaskQueueDbInput",
+        value: "@vidbee/transcription/TranscriptMigration.model/MergeTaskQueueDbInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptMigration.model/MergeTaskQueueDbResult",
+        value: "@vidbee/transcription/TranscriptMigration.model/MergeTaskQueueDbResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptMigration.model/MigrationCount",
+        value: "@vidbee/transcription/TranscriptMigration.model/MigrationCount",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptMigration.model/MigrationTable",
+        value: "@vidbee/transcription/TranscriptMigration.model/MigrationTable",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptMigration.service/TranscriptMigration",
+        value: "@vidbee/transcription/TranscriptMigration.service/TranscriptMigration",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptMigration.service/TranscriptMigration",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptMigration.service/TranscriptMigrationSource",
+        value: "@vidbee/transcription/TranscriptMigration.service/TranscriptMigrationSource",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptMigration.service/TranscriptMigrationSource",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/TranscriptStore.service/TranscriptStore",
+        value: "@vidbee/transcription/TranscriptStore.service/TranscriptStore",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/TranscriptStore.service/TranscriptStore",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WaveReader.service/BinaryWaveReader",
+        value: "@vidbee/transcription/WaveReader.service/BinaryWaveReader",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WaveReader.service/BinaryWaveReader",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WaveReader.service/WaveReader",
+        value: "@vidbee/transcription/WaveReader.service/WaveReader",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WaveReader.service/WaveReader",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WaveSamples.model/FloatSamples",
+        value: "@vidbee/transcription/WaveSamples.model/FloatSamples",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerCancelMessage",
+        value: "@vidbee/transcription/Worker.model/WorkerCancelMessage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerErrorMessage",
+        value: "@vidbee/transcription/Worker.model/WorkerErrorMessage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerInbound",
+        value: "@vidbee/transcription/Worker.model/WorkerInbound",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerLogMessage",
+        value: "@vidbee/transcription/Worker.model/WorkerLogMessage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerOutbound",
+        value: "@vidbee/transcription/Worker.model/WorkerOutbound",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerPartialMessage",
+        value: "@vidbee/transcription/Worker.model/WorkerPartialMessage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerProbeMessage",
+        value: "@vidbee/transcription/Worker.model/WorkerProbeMessage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerProbeOkMessage",
+        value: "@vidbee/transcription/Worker.model/WorkerProbeOkMessage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerProgressMessage",
+        value: "@vidbee/transcription/Worker.model/WorkerProgressMessage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerResultMessage",
+        value: "@vidbee/transcription/Worker.model/WorkerResultMessage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerStartMessage",
+        value: "@vidbee/transcription/Worker.model/WorkerStartMessage",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerWireInbound",
+        value: "@vidbee/transcription/Worker.model/WorkerWireInbound",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerWireOutbound",
+        value: "@vidbee/transcription/Worker.model/WorkerWireOutbound",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerWireProbe",
+        value: "@vidbee/transcription/Worker.model/WorkerWireProbe",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerWireProbeOk",
+        value: "@vidbee/transcription/Worker.model/WorkerWireProbeOk",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/Worker.model/WorkerWireResult",
+        value: "@vidbee/transcription/Worker.model/WorkerWireResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerAttempt.model/WorkerAttemptInput",
+        value: "@vidbee/transcription/WorkerAttempt.model/WorkerAttemptInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerAttempt.model/WorkerAttemptResult",
+        value: "@vidbee/transcription/WorkerAttempt.model/WorkerAttemptResult",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerAttempt.model/WorkerExitFailure",
+        value: "@vidbee/transcription/WorkerAttempt.model/WorkerExitFailure",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "class-or-error"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerAttempt.service/WorkerAttempt",
+        value: "@vidbee/transcription/WorkerAttempt.service/WorkerAttempt",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerAttempt.service/WorkerAttempt",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerHandler.service/WorkerHandler",
+        value: "@vidbee/transcription/WorkerHandler.service/WorkerHandler",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerHandler.service/WorkerHandler",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerHandler.service/WorkerOutput",
+        value: "@vidbee/transcription/WorkerHandler.service/WorkerOutput",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerHandler.service/WorkerOutput",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerHandler.service/WorkerSessionFactory",
+        value: "@vidbee/transcription/WorkerHandler.service/WorkerSessionFactory",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerHandler.service/WorkerSessionFactory",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerLoop.service/WorkerLoop",
+        value: "@vidbee/transcription/WorkerLoop.service/WorkerLoop",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerLoop.service/WorkerLoop",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerProtocol.layer/json",
+        value: "@vidbee/transcription/WorkerProtocol.layer/json",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerProtocol.layer/object",
+        value: "@vidbee/transcription/WorkerProtocol.layer/object",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerProtocol.service/WorkerProtocol",
+        value: "@vidbee/transcription/WorkerProtocol.service/WorkerProtocol",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerProtocol.service/WorkerProtocol",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerProtocol.service/WorkerResultJson",
+        value: "@vidbee/transcription/WorkerProtocol.service/WorkerResultJson",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerProtocol.service/WorkerResultJson",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerRuntime.model/ProbeWorkerProviderInput",
+        value: "@vidbee/transcription/WorkerRuntime.model/ProbeWorkerProviderInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerRuntime.model/ProviderSelectionInput",
+        value: "@vidbee/transcription/WorkerRuntime.model/ProviderSelectionInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerRuntime.model/ResolveWorkerRuntimeInput",
+        value: "@vidbee/transcription/WorkerRuntime.model/ResolveWorkerRuntimeInput",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerRuntime.model/RuntimeCommand",
+        value: "@vidbee/transcription/WorkerRuntime.model/RuntimeCommand",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerRuntime.service/ComputeProvider",
+        value: "@vidbee/transcription/WorkerRuntime.service/ComputeProvider",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerRuntime.service/ComputeProvider",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerRuntime.service/RuntimeCommands",
+        value: "@vidbee/transcription/WorkerRuntime.service/RuntimeCommands",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerRuntime.service/RuntimeCommands",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerRuntime.service/RuntimeProbe",
+        value: "@vidbee/transcription/WorkerRuntime.service/RuntimeProbe",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerRuntime.service/RuntimeProbe",
+        kind: "service"
+      },
+      {
+        logical: "@vidbee/transcription/WorkerRuntime.service/WorkerRuntime",
+        value: "@vidbee/transcription/WorkerRuntime.service/WorkerRuntime",
+        identifierMode: "explicit",
+        identifier: "@vidbee/transcription/WorkerRuntime.service/WorkerRuntime",
+        kind: "service"
+      },
+      {
+        logical: "vidbee-extension/Background.entry/BackgroundOwner",
+        value: "vidbee-extension/Background.entry/BackgroundOwner",
+        identifierMode: "explicit",
+        identifier: "vidbee-extension/Background.entry/BackgroundOwner",
+        kind: "service"
+      },
+      {
+        logical: "vidbee-extension/Extension.errors/ExtensionBoundaryFailure",
+        value: "vidbee-extension/Extension.errors/ExtensionBoundaryFailure",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "class-or-error"
+      },
+      {
+        logical: "vidbee-extension/Extension.errors/ExtensionHostFailure",
+        value: "vidbee-extension/Extension.errors/ExtensionHostFailure",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "class-or-error"
+      },
+      {
+        logical: "vidbee-extension/Extension.errors/ExtensionRequestFailure",
+        value: "vidbee-extension/Extension.errors/ExtensionRequestFailure",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "class-or-error"
+      },
+      {
+        logical: "vidbee-extension/Extension.model/CacheMap",
+        value: "vidbee-extension/Extension.model/CacheMap",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "vidbee-extension/Extension.model/CacheRootObservation",
+        value: "vidbee-extension/Extension.model/CacheRootObservation",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "vidbee-extension/Extension.model/CacheStatus",
+        value: "vidbee-extension/Extension.model/CacheStatus",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "vidbee-extension/Extension.model/PruningTimestamp",
+        value: "vidbee-extension/Extension.model/PruningTimestamp",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "vidbee-extension/Extension.model/VideoFormat",
+        value: "vidbee-extension/Extension.model/VideoFormat",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "vidbee-extension/Extension.model/VideoGroup",
+        value: "vidbee-extension/Extension.model/VideoGroup",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "vidbee-extension/Extension.model/VideoInfo",
+        value: "vidbee-extension/Extension.model/VideoInfo",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "vidbee-extension/Extension.model/VideoInfoCacheEntry",
+        value: "vidbee-extension/Extension.model/VideoInfoCacheEntry",
+        identifierMode: "preserve-effective",
+        identifier: null,
+        kind: "schema"
+      },
+      {
+        logical: "vidbee-extension/ExtensionBackground.service/ExtensionBackground",
+        value: "vidbee-extension/ExtensionBackground.service/ExtensionBackground",
+        identifierMode: "explicit",
+        identifier: "vidbee-extension/ExtensionBackground.service/ExtensionBackground",
+        kind: "service"
+      },
+      {
+        logical: "vidbee-extension/ExtensionBrowser.service/ExtensionBrowser",
+        value: "vidbee-extension/ExtensionBrowser.service/ExtensionBrowser",
+        identifierMode: "explicit",
+        identifier: "vidbee-extension/ExtensionBrowser.service/ExtensionBrowser",
+        kind: "service"
+      },
+      {
+        logical: "vidbee-extension/ExtensionCache.service/ExtensionCache",
+        value: "vidbee-extension/ExtensionCache.service/ExtensionCache",
+        identifierMode: "explicit",
+        identifier: "vidbee-extension/ExtensionCache.service/ExtensionCache",
+        kind: "service"
+      },
+      {
+        logical: "vidbee-extension/ExtensionHttp.service/ExtensionHttp",
+        value: "vidbee-extension/ExtensionHttp.service/ExtensionHttp",
+        identifierMode: "explicit",
+        identifier: "vidbee-extension/ExtensionHttp.service/ExtensionHttp",
+        kind: "service"
+      },
+      {
+        logical: "vidbee-extension/ExtensionNavigation.service/ExtensionNavigation",
+        value: "vidbee-extension/ExtensionNavigation.service/ExtensionNavigation",
+        identifierMode: "explicit",
+        identifier: "vidbee-extension/ExtensionNavigation.service/ExtensionNavigation",
+        kind: "service"
+      },
+      {
+        logical: "vidbee-extension/PopupController.layer/PopupCallback",
+        value: "vidbee-extension/PopupController.layer/PopupCallback",
+        identifierMode: "explicit",
+        identifier: "vidbee-extension/PopupController.layer/PopupCallback",
+        kind: "service"
+      },
+      {
+        logical: "vidbee-extension/PopupController.service/PopupController",
+        value: "vidbee-extension/PopupController.service/PopupController",
+        identifierMode: "explicit",
+        identifier: "vidbee-extension/PopupController.service/PopupController",
+        kind: "service"
+      }
+    ];
+  }
+});
+
+// ../../packages/identity/src/internal/roots.generated.ts
+var registeredPackageNames;
+var init_roots_generated = __esm({
+  "../../packages/identity/src/internal/roots.generated.ts"() {
+    "use strict";
+    registeredPackageNames = [
+      "@vidbee/browser-capture",
+      "@vidbee/browser-capture-legacy",
+      "@vidbee/cli",
+      "@vidbee/cli-legacy",
+      "@vidbee/db",
+      "@vidbee/differential-kit",
+      "@vidbee/downloader-core",
+      "@vidbee/downloader-core-legacy",
+      "@vidbee/i18n",
+      "@vidbee/identity",
+      "@vidbee/logger",
+      "@vidbee/schema",
+      "@vidbee/standards",
+      "@vidbee/subscriptions-core",
+      "@vidbee/subscriptions-core-legacy",
+      "@vidbee/task-queue",
+      "@vidbee/task-queue-legacy",
+      "@vidbee/transcription",
+      "@vidbee/transcription-legacy",
+      "@vidbee/ui",
+      "vidbee",
+      "vidbee-extension"
+    ];
+  }
+});
+
+// ../../packages/identity/src/internal/composer.ts
+function preserveImpl(source, rebuilt) {
+  for (const key of Reflect.ownKeys(source)) {
+    if (contains(protocol, key)) continue;
+    const descriptor2 = Reflect.getOwnPropertyDescriptor(source, key);
+    const existing = Reflect.getOwnPropertyDescriptor(rebuilt, key);
+    if (descriptor2 !== void 0 && existing === void 0 && !Reflect.defineProperty(rebuilt, key, descriptor2)) {
+      throw IdentityInvariantError.make({ message: "Cannot preserve schema static descriptor." });
+    }
+    if (descriptor2 !== void 0 && existing !== void 0 && (descriptor2.value !== existing.value || descriptor2.get !== existing.get || descriptor2.set !== existing.set || descriptor2.enumerable !== existing.enumerable || descriptor2.configurable !== existing.configurable || descriptor2.writable !== existing.writable)) {
+      throw IdentityInvariantError.make({ message: "Custom schema static conflicts with rebuilt member." });
+    }
+  }
+  return rebuilt;
+}
+function packageRoot(name) {
+  if (!contains(registeredPackageNames, name))
+    throw IdentityInvariantError.make({ message: "Unknown workspace identity root." });
+  return { name, create: (file3) => composer(name, file3) };
+}
+var frozenByLogical, validChild, requireChild, locationKey, defaultKey, protocol, preserve, composer, IdentityInvariantError;
+var init_composer = __esm({
+  "../../packages/identity/src/internal/composer.ts"() {
+    "use strict";
+    init_Array();
+    init_Function();
+    init_HashMap();
+    init_Predicate();
+    init_Record();
+    init_Schema();
+    init_SchemaAST();
+    init_String();
+    init_compat_generated();
+    init_roots_generated();
+    frozenByLogical = fromIterable4(
+      map5(compatibility, (entry) => [entry.logical, entry])
+    );
+    validChild = (value3) => isString(value3) && value3.length > 0 && !includes("\\")(value3) && every(
+      split(value3, "/"),
+      (part) => part.length > 0 && part !== "." && part !== ".." && !includes("${")(part) && !/[\r\n\0]/.test(part)
+    );
+    requireChild = (value3) => {
+      if (!validChild(value3)) throw IdentityInvariantError.make({ message: "Invalid identity segment." });
+      return value3;
+    };
+    locationKey = dual(3, (packageName, file3, name) => {
+      const parts2 = split(requireChild(file3), "/");
+      const basename = last(parts2);
+      const last2 = basename._tag === "Some" ? basename.value : "";
+      const dirs = dropRight(parts2, 1);
+      const stem = toLowerCase(last2) === "index" ? "" : last2;
+      return join(
+        filter2(
+          [packageName, ...dirs, stem, toLowerCase(stem) === toLowerCase(name) ? "" : requireChild(name)],
+          (part) => part !== ""
+        ),
+        "/"
+      );
+    });
+    defaultKey = dual(
+      3,
+      (packageName, source, declaration) => locationKey(packageName, replace(/\.[^./]+$/, "")(replace(/^src\//, "")(source)), declaration)
+    );
+    protocol = [
+      ...Reflect.ownKeys(String6),
+      "~effect/Schema/Schema",
+      "length",
+      "name",
+      "prototype",
+      "ast",
+      "annotate",
+      "annotateKey",
+      "check",
+      "make",
+      "makeEffect",
+      "makeOption",
+      "pipe",
+      "rebuild"
+    ];
+    preserve = dual(2, preserveImpl);
+    composer = dual(2, (packageName, file3) => {
+      requireChild(file3);
+      const lookup2 = (name) => {
+        const logical = locationKey(packageName, file3, name);
+        const previous = get5(frozenByLogical, logical);
+        return { identity: previous._tag === "Some" ? previous.value.value : logical, previous };
+      };
+      const annote = (name, metadata) => {
+        if (!isObject(metadata)) throw IdentityInvariantError.make({ message: "Malformed identity metadata." });
+        for (const reserved of ["identifier", "schemaId"]) {
+          if (has(metadata, reserved)) throw IdentityInvariantError.make({ message: "Reserved identity metadata." });
+        }
+        if (!isString(metadata.description) || metadata.description.length === 0)
+          throw IdentityInvariantError.make({ message: "Identity descriptions must be nonempty." });
+        const { identity: identity2, previous } = lookup2(name);
+        const identifier3 = previous._tag === "Some" && previous.value.identifierMode === "preserve-effective" ? {} : { identifier: identity2 };
+        return {
+          ...metadata,
+          ...identifier3,
+          schemaId: Symbol.for(identity2),
+          title: metadata.title ?? name,
+          description: metadata.description
+        };
+      };
+      function tag2(parts2, ...values4) {
+        if (!isArray(parts2) || !isArray(parts2.raw))
+          throw IdentityInvariantError.make({ message: "Malformed identity template array." });
+        const value3 = parts2[0];
+        if (values4.length !== 0 || parts2.length !== 1 || parts2.raw.length !== 1 || value3 === void 0 || parts2.raw[0] !== value3) {
+          throw IdentityInvariantError.make({ message: "Identity tags require one uninterpolated segment." });
+        }
+        if (!isString(value3) || includes("/")(value3))
+          throw IdentityInvariantError.make({ message: "Identity templates accept one static name." });
+        return lookup2(requireChild(value3)).identity;
+      }
+      tag2.create = (child) => composer(packageName, `${file3}/${requireChild(child)}`);
+      tag2.annote = annote;
+      tag2.annoteClass = annote;
+      tag2.annoteError = annote;
+      tag2.annoteSchema = (name, metadata) => (self) => {
+        const annotations = annote(name, metadata);
+        const identifier3 = resolveIdentifier2(self.ast);
+        const retained = identifier3 === void 0 ? annotations : { ...annotations, identifier: identifier3 };
+        return preserve(self, self.annotate(retained));
+      };
+      tag2.annoteKey = (name, metadata) => (self) => self.annotateKey(annote(name, { ...metadata, title: metadata.title ?? name }));
+      return tag2;
+    });
+    IdentityInvariantError = class extends TaggedError3()(
+      "IdentityInvariantError",
+      { message: String6 },
+      composer("@vidbee/identity", "internal/composer").annoteError("IdentityInvariantError", {
+        description: "Identity input or static descriptor invariant failed."
+      })
+    ) {
+    };
+  }
+});
+
+// ../../packages/identity/src/packages.ts
+var $BrowserCaptureId, $BrowserCaptureLegacyId, $CliId, $CliLegacyId, $DbId, $DifferentialKitId, $DownloaderCoreId, $DownloaderCoreLegacyId, $I18nId, $IdentityId, $LoggerId, $SchemaId, $StandardsId, $SubscriptionsCoreId, $SubscriptionsCoreLegacyId, $TaskQueueId, $TaskQueueLegacyId, $TranscriptionId, $TranscriptionLegacyId, $UiId, $DesktopId, $ExtensionId;
+var init_packages = __esm({
+  "../../packages/identity/src/packages.ts"() {
+    "use strict";
+    init_composer();
+    $BrowserCaptureId = packageRoot("@vidbee/browser-capture");
+    $BrowserCaptureLegacyId = packageRoot("@vidbee/browser-capture-legacy");
+    $CliId = packageRoot("@vidbee/cli");
+    $CliLegacyId = packageRoot("@vidbee/cli-legacy");
+    $DbId = packageRoot("@vidbee/db");
+    $DifferentialKitId = packageRoot("@vidbee/differential-kit");
+    $DownloaderCoreId = packageRoot("@vidbee/downloader-core");
+    $DownloaderCoreLegacyId = packageRoot("@vidbee/downloader-core-legacy");
+    $I18nId = packageRoot("@vidbee/i18n");
+    $IdentityId = packageRoot("@vidbee/identity");
+    $LoggerId = packageRoot("@vidbee/logger");
+    $SchemaId = packageRoot("@vidbee/schema");
+    $StandardsId = packageRoot("@vidbee/standards");
+    $SubscriptionsCoreId = packageRoot("@vidbee/subscriptions-core");
+    $SubscriptionsCoreLegacyId = packageRoot("@vidbee/subscriptions-core-legacy");
+    $TaskQueueId = packageRoot("@vidbee/task-queue");
+    $TaskQueueLegacyId = packageRoot("@vidbee/task-queue-legacy");
+    $TranscriptionId = packageRoot("@vidbee/transcription");
+    $TranscriptionLegacyId = packageRoot("@vidbee/transcription-legacy");
+    $UiId = packageRoot("@vidbee/ui");
+    $DesktopId = packageRoot("vidbee");
+    $ExtensionId = packageRoot("vidbee-extension");
+  }
+});
+
 // ../../packages/downloader-core/src/DownloadProcess.service.ts
-var DownloadProcess;
+var DownloadProcess, RawProcessPrimitive;
 var init_DownloadProcess_service = __esm({
   "../../packages/downloader-core/src/DownloadProcess.service.ts"() {
     "use strict";
+    init_packages();
     init_Context();
     DownloadProcess = class extends Service()("@vidbee/downloader-core/DownloadProcess.service/DownloadProcess") {
+    };
+    RawProcessPrimitive = class extends Service()(
+      $DownloaderCoreId.create("DownloadProcess.service")`RawProcessPrimitive`
+    ) {
     };
   }
 });
 
 // ../../packages/downloader-core/src/Process.driver.ts
-var layer13;
+var stockStart, layer13, rawLayer;
 var init_Process_driver = __esm({
   "../../packages/downloader-core/src/Process.driver.ts"() {
     "use strict";
@@ -25582,146 +32604,159 @@ var init_Process_driver = __esm({
     init_Stream();
     init_Downloader_errors();
     init_DownloadProcess_service();
+    stockStart = (spawner, requests, scope3) => fn2("DownloadProcess.start")(function* (spec, sink, suppliedOwner) {
+      const owner = suppliedOwner ?? scope3;
+      const attemptScope = yield* fork(owner);
+      const abort = spec.abortSignal;
+      const abortFiber = abort === void 0 ? void 0 : yield* forkIn2(
+        callback2((resume) => {
+          const onAbort = () => resume(sink.abort);
+          abort.addEventListener("abort", onAbort, { once: true });
+          if (abort.aborted) onAbort();
+          return sync3(() => abort.removeEventListener("abort", onAbort));
+        }),
+        owner,
+        { startImmediately: true }
+      );
+      const acquired = yield* result2(
+        spawner.spawn(
+          make39(spec.command, spec.argv, {
+            env: spec.env,
+            extendEnv: spec.extendEnv,
+            cwd: spec.cwd,
+            detached: spec.detached,
+            windowsHide: spec.windowsHide,
+            stdin: { stream: spec.stdin, endOnDone: spec.extendedLifecycle === true },
+            stdout: spec.stdout,
+            stderr: spec.stderr
+          })
+        ).pipe(provideService2(Scope, attemptScope))
+      );
+      if (isFailure2(acquired)) {
+        if (abortFiber !== void 0) yield* interrupt3(abortFiber);
+        yield* close(attemptScope, void_2);
+        const failed = { _tag: "NativeSpawnFailure", error: acquired.failure };
+        return failed;
+      }
+      const handle = acquired.success;
+      const input2 = yield* make25();
+      yield* addFinalizer2(attemptScope, shutdown(input2));
+      if (spec.stdin === "pipe") {
+        yield* forkIn2(fromQueue(input2).pipe(run2(handle.stdin), ignore2), attemptScope, {
+          startImmediately: true
+        });
+      }
+      const reaped = yield* make7();
+      let closeObserved = spec.rawCloseObservation !== "omit" && spec.rawCloseObservation !== "on-demand";
+      let closed = false;
+      const lifecycle = spec.extendedLifecycle === true ? {
+        endInput: end(input2).pipe(asVoid2),
+        awaitReaped: _await(reaped),
+        signallingState: succeed7({ _tag: "Native" }),
+        terminate: fn2("DownloadProcess.terminate")(function* (graceMs) {
+          if (yield* isDone2(reaped)) return;
+          yield* end(input2);
+          yield* requests.pid(handle.pid, "SIGTERM");
+          yield* _await(reaped).pipe(
+            timeoutOrElse2({
+              duration: graceMs,
+              orElse: () => requests.pid(handle.pid, "SIGKILL").pipe(andThen2(_await(reaped)))
+            })
+          );
+        })
+      } : void 0;
+      const run4 = {
+        ...lifecycle === void 0 ? {} : { lifecycle },
+        backend: "Native",
+        pid: handle.pid,
+        activateObservations: void_3,
+        isRunning: handle.isRunning.pipe(
+          mapError3((cause) => HostFailure2.make({ operation: "isRunning", legacyMessage: cause.message, cause }))
+        ),
+        writeStdin: (bytes2) => spec.stdin !== "pipe" ? void_3 : offer(input2, bytes2).pipe(
+          flatMap4(
+            (accepted) => accepted ? void_3 : fail7(HostFailure2.make({ operation: "stdin", legacyMessage: "Process input is closed" }))
+          )
+        ),
+        observeClose: sync3(() => {
+          if (!closed) closeObserved = true;
+        }),
+        signalChild: (signal) => requests.pid(handle.pid, signal),
+        signalPid: (signal) => requests.pid(handle.pid, signal),
+        signalGroup: (signal) => requests.group(handle.pid, signal),
+        signalTree: (signal) => requests.tree(handle.pid, signal)
+      };
+      const observe = fnUntraced2(function* () {
+        const drain3 = (stream2, tag2, end3) => runForEach2(stream2, (chunk) => sink.emit({ _tag: tag2, chunk })).pipe(
+          andThen2(sink.emit({ _tag: end3 }))
+        );
+        let outcome = { _tag: "ExitCode", code: 0 };
+        const exit3 = handle.exitCode.pipe(
+          tap2((code) => {
+            outcome = { _tag: "ExitCode", code };
+            return sink.emit({ _tag: "nativeExit", result: outcome });
+          }),
+          tapError2((error62) => sink.emit({ _tag: "nativeExit", result: { _tag: "Failure", error: error62 } }))
+        );
+        const observed2 = yield* result2(
+          all2(
+            [
+              spec.stdoutConsumption === "unread" || spec.extendedLifecycle === true && spec.stdout !== "pipe" ? void_3 : drain3(handle.stdout, "stdout", "stdoutEnd"),
+              spec.stderrConsumption === "unread" || spec.extendedLifecycle === true && spec.stderr !== "pipe" ? void_3 : drain3(handle.stderr, "stderr", "stderrEnd"),
+              exit3
+            ],
+            { concurrency: "unbounded" }
+          )
+        );
+        if (isFailure2(observed2)) outcome = { _tag: "Failure", error: observed2.failure };
+        const completed = {
+          _tag: "complete",
+          outcome: { _tag: "Native", result: outcome }
+        };
+        closed = true;
+        if (closeObserved) yield* sink.emit(completed);
+      });
+      const observed = abortFiber === void 0 ? observe() : observe().pipe(ensuring2(interrupt3(abortFiber)));
+      const finalize3 = close(attemptScope, void_2).pipe(
+        andThen2(
+          spec.extendedLifecycle === true ? result2(handle.exitCode).pipe(
+            flatMap4(
+              (exit3) => succeed5(reaped, {
+                _tag: "Native",
+                result: isSuccess2(exit3) ? { _tag: "ExitCode", code: exit3.success } : { _tag: "Failure", error: exit3.failure }
+              })
+            ),
+            asVoid2
+          ) : void_3
+        )
+      );
+      yield* forkIn2(observed.pipe(ensuring2(finalize3)), owner, {
+        startImmediately: true
+      });
+      const started = { _tag: "Acquired", run: run4 };
+      return started;
+    });
     layer13 = effect(
       DownloadProcess,
       gen2(function* () {
         const spawner = yield* ChildProcessSpawner;
         const requests = yield* ProcessRequests;
         const scope3 = yield* scope2;
+        return DownloadProcess.of({ start: stockStart(spawner, requests, scope3) });
+      })
+    );
+    rawLayer = effect(
+      DownloadProcess,
+      gen2(function* () {
+        const raw2 = yield* RawProcessPrimitive;
+        const spawner = yield* ChildProcessSpawner;
+        const requests = yield* ProcessRequests;
+        const scope3 = yield* scope2;
+        const stock = stockStart(spawner, requests, scope3);
         return DownloadProcess.of({
-          start: fn2("DownloadProcess.start")(function* (spec, sink, suppliedOwner) {
-            const owner = suppliedOwner ?? scope3;
-            const attemptScope = yield* fork(owner);
-            const abort = spec.abortSignal;
-            const abortFiber = abort === void 0 ? void 0 : yield* forkIn2(
-              callback2((resume) => {
-                const onAbort = () => resume(sink.abort);
-                abort.addEventListener("abort", onAbort, { once: true });
-                if (abort.aborted) onAbort();
-                return sync3(() => abort.removeEventListener("abort", onAbort));
-              }),
-              owner,
-              { startImmediately: true }
-            );
-            const acquired = yield* result2(
-              spawner.spawn(
-                make39(spec.command, spec.argv, {
-                  env: spec.env,
-                  extendEnv: spec.extendEnv,
-                  cwd: spec.cwd,
-                  detached: spec.detached,
-                  windowsHide: spec.windowsHide,
-                  stdin: { stream: spec.stdin, endOnDone: spec.extendedLifecycle === true },
-                  stdout: spec.stdout,
-                  stderr: spec.stderr
-                })
-              ).pipe(provideService2(Scope, attemptScope))
-            );
-            if (isFailure2(acquired)) {
-              if (abortFiber !== void 0) yield* interrupt3(abortFiber);
-              yield* close(attemptScope, void_2);
-              const failed = { _tag: "NativeSpawnFailure", error: acquired.failure };
-              return failed;
-            }
-            const handle = acquired.success;
-            const input2 = yield* make25();
-            yield* addFinalizer2(attemptScope, shutdown(input2));
-            if (spec.stdin === "pipe") {
-              yield* forkIn2(fromQueue(input2).pipe(run2(handle.stdin), ignore2), attemptScope, {
-                startImmediately: true
-              });
-            }
-            const reaped = yield* make7();
-            let closeObserved = spec.rawCloseObservation !== "omit" && spec.rawCloseObservation !== "on-demand";
-            let closed = false;
-            const lifecycle = spec.extendedLifecycle === true ? {
-              endInput: end(input2).pipe(asVoid2),
-              awaitReaped: _await(reaped),
-              signallingState: succeed7({ _tag: "Native" }),
-              terminate: fn2("DownloadProcess.terminate")(function* (graceMs) {
-                if (yield* isDone2(reaped)) return;
-                yield* end(input2);
-                yield* requests.pid(handle.pid, "SIGTERM");
-                yield* _await(reaped).pipe(
-                  timeoutOrElse2({
-                    duration: graceMs,
-                    orElse: () => requests.pid(handle.pid, "SIGKILL").pipe(andThen2(_await(reaped)))
-                  })
-                );
-              })
-            } : void 0;
-            const run4 = {
-              ...lifecycle === void 0 ? {} : { lifecycle },
-              backend: "Native",
-              pid: handle.pid,
-              activateObservations: void_3,
-              isRunning: handle.isRunning.pipe(
-                mapError3(
-                  (cause) => HostFailure2.make({ operation: "isRunning", legacyMessage: cause.message, cause })
-                )
-              ),
-              writeStdin: (bytes2) => spec.stdin !== "pipe" ? void_3 : offer(input2, bytes2).pipe(
-                flatMap4(
-                  (accepted) => accepted ? void_3 : fail7(HostFailure2.make({ operation: "stdin", legacyMessage: "Process input is closed" }))
-                )
-              ),
-              observeClose: sync3(() => {
-                if (!closed) closeObserved = true;
-              }),
-              signalChild: (signal) => requests.pid(handle.pid, signal),
-              signalPid: (signal) => requests.pid(handle.pid, signal),
-              signalGroup: (signal) => requests.group(handle.pid, signal),
-              signalTree: (signal) => requests.tree(handle.pid, signal)
-            };
-            const observe = fnUntraced2(function* () {
-              const drain3 = (stream2, tag2, end3) => runForEach2(stream2, (chunk) => sink.emit({ _tag: tag2, chunk })).pipe(
-                andThen2(sink.emit({ _tag: end3 }))
-              );
-              let outcome = { _tag: "ExitCode", code: 0 };
-              const exit3 = handle.exitCode.pipe(
-                tap2((code) => {
-                  outcome = { _tag: "ExitCode", code };
-                  return sink.emit({ _tag: "nativeExit", result: outcome });
-                }),
-                tapError2((error62) => sink.emit({ _tag: "nativeExit", result: { _tag: "Failure", error: error62 } }))
-              );
-              const observed2 = yield* result2(
-                all2(
-                  [
-                    spec.stdoutConsumption === "unread" || spec.extendedLifecycle === true && spec.stdout !== "pipe" ? void_3 : drain3(handle.stdout, "stdout", "stdoutEnd"),
-                    spec.stderrConsumption === "unread" || spec.extendedLifecycle === true && spec.stderr !== "pipe" ? void_3 : drain3(handle.stderr, "stderr", "stderrEnd"),
-                    exit3
-                  ],
-                  { concurrency: "unbounded" }
-                )
-              );
-              if (isFailure2(observed2)) outcome = { _tag: "Failure", error: observed2.failure };
-              const completed = {
-                _tag: "complete",
-                outcome: { _tag: "Native", result: outcome }
-              };
-              closed = true;
-              if (closeObserved) yield* sink.emit(completed);
-            });
-            const observed = abortFiber === void 0 ? observe() : observe().pipe(ensuring2(interrupt3(abortFiber)));
-            const finalize3 = close(attemptScope, void_2).pipe(
-              andThen2(
-                spec.extendedLifecycle === true ? result2(handle.exitCode).pipe(
-                  flatMap4(
-                    (exit3) => succeed5(reaped, {
-                      _tag: "Native",
-                      result: isSuccess2(exit3) ? { _tag: "ExitCode", code: exit3.success } : { _tag: "Failure", error: exit3.failure }
-                    })
-                  ),
-                  asVoid2
-                ) : void_3
-              )
-            );
-            yield* forkIn2(observed.pipe(ensuring2(finalize3)), owner, {
-              startImmediately: true
-            });
-            const started = { _tag: "Acquired", run: run4 };
-            return started;
+          start: fnUntraced2(function* (spec, sink, suppliedOwner) {
+            if (spec.rawLifecycle === true) return yield* raw2.start(spec, sink, suppliedOwner);
+            return yield* stock(spec, sink, suppliedOwner);
           })
         });
       })
@@ -25965,7 +33000,7 @@ function assertBrowserProfileSession(url2) {
     );
   return succeed2(void 0);
 }
-var YOUTUBE_HOST_SUFFIXES, BILIBILI_AUTO_SUBTITLE_PREFIX, YOUTUBE_SAFE_PLAYER_CLIENTS, VIDBEE_OUTPUT_PATH_PREFIX, WINDOWS_FILENAME_TRIM_LENGTH, DIRECT_MEDIA_SEGMENT_EXTENSION, DEFAULT_RETRIES, DEFAULT_FRAGMENT_RETRIES, DEFAULT_EXTRACTOR_RETRIES, DEFAULT_RETRY_SLEEP, DEFAULT_SOCKET_TIMEOUT, resolveDownloadSubtitleLanguagesDataFirst, resolveDownloadSubtitleLanguages, appendSubtitleDownloadArgs, appendNetworkResilienceArgs, appendMetadataNetworkResilienceArgs, METADATA_NETWORK_ATTEMPTS, METADATA_NETWORK_RETRY_DELAY_MS, isTransientYtDlpNetworkError, networkErrorMessage, retryTransientYtDlpNetworkError, hasYouTubeHost, nonempty, trim4, trimWindowsFilenameSegmentEnd, parseDownloadTimecode, validateDownloadTimeRange, isDirectMediaSegmentUrl, assertDownloadSourceUrl, windowsProfileIsAbsolute, windowsProfileBasename, normalizeBrowserCookiesSettingForYtDlp, hostMatchesDomain, isBilibiliUrl, isTwitchUrl, isTikTokUrl, resolveSubtitleDownloadSkipReasonDataFirst, resolveSubtitleDownloadSkipReason, resolvePathWithHomeDataFirst, resolvePathWithHome, sanitizeFilenameTemplateWithFallbackDataFirst, sanitizeFilenameTemplateWithFallback, sanitizeFilenameTemplate, appendPlatformFilenameSafetyArgsDataFirst, appendPlatformFilenameSafetyArgs, isYouTubeUrl, appendYouTubeSafeExtractorArgsDataFirst, appendYouTubeSafeExtractorArgs, isOnlyFansUrl, isDirectMediaFileUrl, appendOnlyFansIdentityArgs, appendOnlyFansInventoryArgs, formatYtDlpCommand, resolveFfmpegLocationFromPathDataFirst, resolveFfmpegLocationFromPath, BEST_FORMAT_FALLBACK, withBestFallback, resolveVideoFormatSelector, UNSUPPORTED_THUMBNAIL_EMBED_ERROR, THUMBNAIL_EMBED_UNSUPPORTED_LOG, resolveThumbnailDownloadArgsDataFirst, resolveThumbnailDownloadArgs, isUnsupportedThumbnailEmbedOnlyFailure, resolveAudioFormatSelector, buildDownloadArgs, buildVideoInfoArgs, buildCaptionExtractArgs, buildPlaylistInfoArgs, cookieSourcesFromArgsDataFirst, cookieSourcesFromArgs, DataFirst3;
+var YOUTUBE_HOST_SUFFIXES, BILIBILI_AUTO_SUBTITLE_PREFIX, YOUTUBE_SAFE_PLAYER_CLIENTS, VIDBEE_OUTPUT_PATH_PREFIX, WINDOWS_FILENAME_TRIM_LENGTH, DIRECT_MEDIA_SEGMENT_EXTENSION, DEFAULT_RETRIES, DEFAULT_FRAGMENT_RETRIES, DEFAULT_EXTRACTOR_RETRIES, DEFAULT_RETRY_SLEEP, DEFAULT_SOCKET_TIMEOUT, resolveDownloadSubtitleLanguagesDataFirst, resolveDownloadSubtitleLanguages, appendSubtitleDownloadArgs, appendNetworkResilienceArgs, appendMetadataNetworkResilienceArgs, METADATA_NETWORK_ATTEMPTS, METADATA_NETWORK_RETRY_DELAY_MS, isTransientYtDlpNetworkError, networkErrorMessage, retryTransientYtDlpNetworkError, hasYouTubeHost, nonempty, trim4, trimWindowsFilenameSegmentEnd, parseDownloadTimecode, validateDownloadTimeRange, isDirectMediaSegmentUrl, assertDownloadSourceUrl, windowsProfileIsAbsolute, windowsProfileBasename, normalizeBrowserCookiesSettingForYtDlp, hostMatchesDomain, isBilibiliUrl, isTwitchUrl, isTikTokUrl, isVkUrl, identifyVkTemplate, resolveSubtitleDownloadSkipReasonDataFirst, resolveSubtitleDownloadSkipReason, resolvePathWithHomeDataFirst, resolvePathWithHome, sanitizeFilenameTemplateWithFallbackDataFirst, sanitizeFilenameTemplateWithFallback, sanitizeFilenameTemplate, appendPlatformFilenameSafetyArgsDataFirst, appendPlatformFilenameSafetyArgs, isYouTubeUrl, appendYouTubeSafeExtractorArgsDataFirst, appendYouTubeSafeExtractorArgs, isOnlyFansUrl, isDirectMediaFileUrl, appendOnlyFansIdentityArgs, appendOnlyFansInventoryArgs, formatYtDlpCommand, resolveFfmpegLocationFromPathDataFirst, resolveFfmpegLocationFromPath, BEST_FORMAT_FALLBACK, withBestFallback, resolveVideoFormatSelector, UNSUPPORTED_THUMBNAIL_EMBED_ERROR, THUMBNAIL_EMBED_UNSUPPORTED_LOG, resolveThumbnailDownloadArgsDataFirst, resolveThumbnailDownloadArgs, isUnsupportedThumbnailEmbedOnlyFailure, resolveAudioFormatSelector, buildDownloadArgs, buildVideoInfoArgs, buildCaptionExtractArgs, buildPlaylistInfoArgs, cookieSourcesFromArgsDataFirst, cookieSourcesFromArgs, DataFirst3;
 var init_yt_dlp_args = __esm({
   "../../packages/downloader-core/src/yt-dlp-args.ts"() {
     "use strict";
@@ -26017,7 +33052,7 @@ var init_yt_dlp_args = __esm({
           }
         }
       }
-      return map4(order, (key) => getUnsafe4(resolved, key));
+      return map5(order, (key) => getUnsafe4(resolved, key));
     };
     resolveDownloadSubtitleLanguages = dual(3, resolveDownloadSubtitleLanguagesDataFirst);
     appendSubtitleDownloadArgs = (args2, url2, languages, writeAutoSubs, embedSubs) => {
@@ -26157,8 +33192,11 @@ var init_yt_dlp_args = __esm({
       if (!looksLikePath) {
         return `${browser}:${profile2}`;
       }
-      const isWindowsPath = includes("\\")(profile2);
+      const isWindowsPath = includes("\\")(profile2) || /^[A-Za-z]:[\\/]/.test(profile2);
       const isAbsolutePath = isWindowsPath ? windowsProfileIsAbsolute(profile2) : startsWith("/")(profile2);
+      if (isAbsolutePath && contains(["brave", "chrome", "chromium", "edge", "opera", "vivaldi", "whale"], browser)) {
+        return `${browser}:${profile2}`;
+      }
       if (browser === "firefox" && isAbsolutePath && (yield* files.exists(path3.join(profile2, "cookies.sqlite")))) {
         return `${browser}:${profile2}`;
       }
@@ -26190,6 +33228,15 @@ var init_yt_dlp_args = __esm({
         return false;
       }
     };
+    isVkUrl = (url2) => {
+      try {
+        const host = toLowerCase(new URL(url2).hostname);
+        return some3(["vk.com", "vk.ru", "vkvideo.ru"], (domain2) => hostMatchesDomain(host, domain2));
+      } catch {
+        return false;
+      }
+    };
+    identifyVkTemplate = (template2) => startsWith("%(extractor)s_%(id)s")(template2) ? template2 : `%(id)s ${replace(", %(id)s", "")(template2)}`;
     resolveSubtitleDownloadSkipReasonDataFirst = (options, settings, browserForCookies) => {
       if (options.type !== "video" || !(settings.downloadSubtitles ?? true)) {
         return null;
@@ -26225,9 +33272,9 @@ var init_yt_dlp_args = __esm({
       }
       const normalized = replace(/\\/g, "/")(trimmed);
       const safeParts = filter2(
-        map4(
+        map5(
           filter2(
-            map4(split(normalized, "/"), (part) => trim(part)),
+            map5(split(normalized, "/"), (part) => trim(part)),
             (part) => part !== "" && part !== "." && part !== ".."
           ),
           (part) => trimWindowsFilenameSegmentEnd(replace(/[<>:"|?*]/g, "-")(part))
@@ -26292,7 +33339,7 @@ var init_yt_dlp_args = __esm({
       args2.push("--extractor-args", "onlyfans:page_sleep=0");
     };
     formatYtDlpCommand = (args2) => {
-      const quoted = map4(args2, (arg) => {
+      const quoted = map5(args2, (arg) => {
         if (arg === "") {
           return '""';
         }
@@ -26357,7 +33404,7 @@ var init_yt_dlp_args = __esm({
         return false;
       }
       const errorLines = filter2(
-        map4(split(output2, /\r?\n/), (line) => trim(line)),
+        map5(split(output2, /\r?\n/), (line) => trim(line)),
         (line) => /^ERROR:/i.test(line)
       );
       return errorLines.length > 0 && every(errorLines, (line) => UNSUPPORTED_THUMBNAIL_EMBED_ERROR.test(line));
@@ -26433,12 +33480,13 @@ var init_yt_dlp_args = __esm({
       args2.push(embedMetadata ? "--embed-metadata" : "--no-embed-metadata");
       args2.push(embedChapters ? "--embed-chapters" : "--no-embed-chapters");
       const baseDownloadPath = trim4(options.customDownloadPath) || trim4(settings.downloadPath) || fallbackDownloadPath;
-      const defaultFilenameTemplate = DataFirst.resolveFilenameTemplate(
+      const styleTemplate = DataFirst.resolveFilenameTemplate(
         settings.filenameStyle,
         options.type,
         settings.shareWatermark,
         settings.filenameViaVidBee
       );
+      const defaultFilenameTemplate = isVkUrl(options.url) ? identifyVkTemplate(styleTemplate) : styleTemplate;
       const filenameTemplate = sanitizeFilenameTemplateWithFallbackDataFirst(
         options.customFilenameTemplate ?? defaultFilenameTemplate,
         defaultFilenameTemplate
@@ -26733,11 +33781,14 @@ function createTailBuffer(maxBytes) {
     append(text3) {
       buf += text3;
       if (buf.length > maxBytes * 4) {
-        buf = slice(buf.length - maxBytes)(buf);
+        buf = slice(buf.length - maxBytes - 1)(buf);
       }
     },
     read() {
-      return buf.length > maxBytes ? slice(buf.length - maxBytes)(buf) : buf;
+      if (buf.length <= maxBytes) return buf;
+      const cut = slice(buf.length - maxBytes - 1)(buf);
+      const lines = replace(/^[^\r\n]*(?:\r\n|[\r\n])/, "")(cut);
+      return lines === cut || trim(lines) === "" ? slice(1)(cut) : lines;
     }
   };
 }
@@ -26777,7 +33828,7 @@ var init_YtDlpExecutor_helpers = __esm({
       if (rawLanguages === void 0 || rawLanguages === "") {
         return [];
       }
-      return filter2(map4(split(",")(rawLanguages), trim), (language) => language !== "");
+      return filter2(map5(split(",")(rawLanguages), trim), (language) => language !== "");
     };
     resolveSubtitleOutcome = (input2) => {
       const hasInitialStatus = Boolean(input2.initialStatus);
@@ -26831,6 +33882,146 @@ var init_YtDlpExecutorHost_service = __esm({
     "use strict";
     init_Context();
     YtDlpExecutorHost = class extends Service()("@vidbee/downloader-core/YtDlpExecutorHost.service/YtDlpExecutorHost") {
+    };
+  }
+});
+
+// ../../packages/downloader-core/src/GalleryDlExecutorHost.service.ts
+var MAX_GALLERY_REPORT_PATHS, MAX_GALLERY_REPORT_PATH_LENGTH, MAX_GALLERY_METADATA_BYTES, MAX_GALLERY_REPORT_METADATA_BYTES, GalleryDlExecutorHost;
+var init_GalleryDlExecutorHost_service = __esm({
+  "../../packages/downloader-core/src/GalleryDlExecutorHost.service.ts"() {
+    "use strict";
+    init_Context();
+    MAX_GALLERY_REPORT_PATHS = 256;
+    MAX_GALLERY_REPORT_PATH_LENGTH = 4096;
+    MAX_GALLERY_METADATA_BYTES = 64 * 1024;
+    MAX_GALLERY_REPORT_METADATA_BYTES = 1024 * 1024;
+    GalleryDlExecutorHost = class extends Service()("@vidbee/downloader-core/GalleryDlExecutorHost.service/GalleryDlExecutorHost") {
+    };
+  }
+});
+
+// ../../packages/downloader-core/src/YtDlpExecutorPublication.model.ts
+var PublicationRecord;
+var init_YtDlpExecutorPublication_model = __esm({
+  "../../packages/downloader-core/src/YtDlpExecutorPublication.model.ts"() {
+    "use strict";
+    init_Schema();
+    init_GalleryDlExecutorHost_service();
+    PublicationRecord = fromJsonString2(
+      Struct({
+        id: String6.check(isPattern2(/^\d{1,32}$/)),
+        filepath: String6.check(isMaxLength(MAX_GALLERY_REPORT_PATH_LENGTH)),
+        description: String6.pipe(NullOr, optional2),
+        timestamp: Finite.pipe(NullOr, optional2),
+        comment_count: Int.check(isGreaterThanOrEqualTo4(0)).pipe(NullOr, optional2),
+        uploader_id: String6.check(isMaxLength(256)).pipe(NullOr, optional2),
+        tags: String6.pipe(ArraySchema, NullOr, optional2),
+        uploader: String6.pipe(NullOr, optional2)
+      })
+    );
+  }
+});
+
+// ../../packages/downloader-core/src/YtDlpExecutorPublication.ts
+function publicationSource(input2) {
+  if (input2.kind !== "video" && input2.kind !== "subscription-item" || (input2.rawArgs?.length ?? 0) !== 0 || input2.options?.type === "audio" || input2.options?.mediaKind === "photo" || input2.options?.mediaKind === "recording")
+    return void 0;
+  const url2 = URL.parse(input2.url);
+  if (url2 === null || url2.protocol !== "https:" && url2.protocol !== "http:" || url2.username !== "" || url2.password !== "" || url2.port !== "")
+    return void 0;
+  if (/^(?:(?:www|m)\.)?facebook\.com$/.test(url2.hostname)) {
+    const id = /^\/reel\/(\d{1,32})\/?$/.exec(url2.pathname)?.[1];
+    if (id !== void 0) return { site: "facebook", id };
+  }
+  if (/^(?:(?:www|m)\.)?tiktok\.com$/.test(url2.hostname)) {
+    const id = /^\/@[A-Za-z0-9_.]+\/video\/(\d{1,32})\/?$/.exec(url2.pathname)?.[1];
+    if (id !== void 0) return { site: "tiktok", id };
+  }
+  return void 0;
+}
+function publicationPrintTemplate(site) {
+  const fields = "id,filepath,description,timestamp,comment_count,uploader_id,tags";
+  return `after_move:${PRIVATE_MARKER}	%(.{${fields}${site === "tiktok" ? ",uploader" : ""}})j`;
+}
+function publicationTextFilter(receive) {
+  let prefix = "";
+  let privateLine = false;
+  let frame;
+  return (chunk) => {
+    let text3 = prefix + chunk;
+    prefix = "";
+    let visible = "";
+    while (text3 !== "") {
+      if (privateLine) {
+        const newline = getOrElse(indexOf("\n")(text3), () => -1);
+        const end3 = newline < 0 ? text3.length : newline;
+        if (frame !== void 0) {
+          frame = frame.length + end3 <= MAX_FRAME_LENGTH ? frame + slice(0, end3)(text3) : void 0;
+        }
+        if (newline < 0) break;
+        if (frame !== void 0) receive?.(frame);
+        text3 = slice(newline + 1)(text3);
+        privateLine = false;
+        continue;
+      }
+      const marker = getOrElse(indexOf(PRIVATE_MARKER)(text3), () => -1);
+      if (marker >= 0) {
+        visible += slice(0, marker)(text3);
+        text3 = slice(marker + PRIVATE_MARKER.length)(text3);
+        frame = receive === void 0 ? void 0 : "";
+        privateLine = true;
+        continue;
+      }
+      let suffixLength = Math.min(text3.length, PRIVATE_MARKER.length - 1);
+      while (suffixLength > 0 && !startsWith(slice(-suffixLength)(text3))(PRIVATE_MARKER)) suffixLength--;
+      if (suffixLength > 0) prefix = slice(-suffixLength)(text3);
+      visible += slice(0, text3.length - suffixLength)(text3);
+      break;
+    }
+    return visible;
+  };
+}
+function publicationStreamFilter(receive) {
+  const decoder2 = new TextDecoder("utf-8", { ignoreBOM: true });
+  const filter9 = publicationTextFilter(receive);
+  return (chunk) => utf8.encode(filter9(decoder2.decode(chunk, { stream: true })));
+}
+function sanitizePublicationError(message) {
+  return publicationTextFilter()(message);
+}
+var PRIVATE_MARKER, MAX_FRAME_LENGTH, decodePublication, encodeMetadata, utf8, decodePublicationMember;
+var init_YtDlpExecutorPublication = __esm({
+  "../../packages/downloader-core/src/YtDlpExecutorPublication.ts"() {
+    "use strict";
+    init_Option();
+    init_Schema();
+    init_String();
+    init_GalleryDlExecutorHost_service();
+    init_YtDlpExecutorPublication_model();
+    PRIVATE_MARKER = "__VIDBEE_YTDLP_PUBLICATION__";
+    MAX_FRAME_LENGTH = MAX_GALLERY_METADATA_BYTES + MAX_GALLERY_REPORT_PATH_LENGTH * 6 + 256;
+    decodePublication = decodeOption2(PublicationRecord);
+    encodeMetadata = encodeOption2(fromJsonString2(Unknown2));
+    utf8 = new TextEncoder();
+    decodePublicationMember = (source) => (frame) => {
+      if (!startsWith("	")(frame)) return void 0;
+      const record4 = getOrUndefined(decodePublication(slice(1)(frame)));
+      if (record4 === void 0 || record4.id !== source.id || record4.filepath === "") return void 0;
+      const { id, filepath, description, timestamp, comment_count, uploader_id, tags, uploader } = record4;
+      const metadata = encodeMetadata({
+        site: source.site,
+        kind: "video-publication",
+        id,
+        description: description ?? void 0,
+        timestamp: timestamp ?? void 0,
+        comment_count: comment_count ?? void 0,
+        uploader_id: uploader_id ?? void 0,
+        tags: tags ?? void 0,
+        uploader: source.site === "tiktok" && uploader != null && /^[A-Za-z0-9_.]{1,64}$/.test(uploader) ? uploader : void 0
+      });
+      if (isNone2(metadata) || utf8.encode(metadata.value).length > MAX_GALLERY_METADATA_BYTES) return void 0;
+      return { path: filepath, metadata: metadata.value };
     };
   }
 });
@@ -26895,7 +34086,7 @@ function parseEtaMs(value3) {
   if (trimmed.length === 0 || trimmed === "Unknown") {
     return null;
   }
-  const parts2 = map4(split(trimmed, ":"), (p) => Number.parseInt(p, 10));
+  const parts2 = map5(split(trimmed, ":"), (p) => Number.parseInt(p, 10));
   let seconds2 = 0;
   for (const p of parts2) {
     if (!Number.isFinite(p)) return null;
@@ -27045,6 +34236,7 @@ var init_YtDlpExecutor_layer = __esm({
     init_DownloadTiming_service();
     init_YtDlpExecutor_helpers();
     init_YtDlpExecutorHost_service();
+    init_YtDlpExecutorPublication();
     init_YtDlpProcess_service();
     init_yt_dlp_args();
     init_yt_dlp_progress();
@@ -27079,13 +34271,18 @@ var init_YtDlpExecutor_layer = __esm({
             let progressAggregator = new DownloadProgressAggregator();
             let subtitleFallbackAttempted = false;
             const identity2 = { taskId: ctx.taskId, attemptId: ctx.attemptId };
-            const finishOnce = fn2("YtDlpExecutor.finishOnce")(function* (event) {
+            const finishOnce = fn2("YtDlpExecutor.finishOnce")(function* (event, member) {
               if (settled) return;
               settled = true;
               if (killTimer !== void 0) {
                 yield* interrupt3(killTimer);
                 killTimer = void 0;
               }
+              const offer2 = host.offerMembers;
+              if (member !== void 0 && offer2 !== void 0)
+                yield* sync3(() => offer2({ ...identity2, paths: [member.path], metadata: [member] })).pipe(
+                  catchDefect2(() => void_3)
+                );
               yield* sink.emit({ type: "finish", ...event });
             });
             const finishError = fn2("YtDlpExecutor.finishError")(function* (message, binaryMissing) {
@@ -27142,8 +34339,16 @@ ${message}`,
             });
             let launched;
             const pendingCancel = fn2("YtDlpExecutor.pendingCancel")(function* (timeout3) {
+              if (settled) return;
               cancelRequested = true;
-              if (launched !== void 0) yield* launched.cancel(timeout3);
+              if (launched !== void 0) return yield* launched.cancel(timeout3);
+              yield* finishOnce({
+                ...identity2,
+                result: { type: "cancelled" },
+                closedAt: host.now(),
+                stdoutTail: stdoutTail.read(),
+                stderrTail: stderrTail.read()
+              });
             });
             const launch = fn2("YtDlpExecutor.launch")(function* (settings) {
               if (cancelRequested || settled) return noop2;
@@ -27171,6 +34376,14 @@ ${message}`,
                 return noop2;
               }
               insertFfmpegLocation({ args: args2, ffmpegLocation: ffmpeg });
+              const sourceUrl = args2.at(-1);
+              const publication = host.offerMembers !== void 0 && sourceUrl === ctx.input.url ? publicationSource(ctx.input) : void 0;
+              const publicationStarted = publication !== void 0 && host.preparePublication !== void 0 ? host.now() : 0;
+              if (publication !== void 0 && sourceUrl !== void 0) {
+                args2.pop();
+                args2.push("--print", publicationPrintTemplate(publication.site), sourceUrl);
+              }
+              const publicError = (message) => publication === void 0 ? message : sanitizePublicationError(message);
               const controller = yield* host.cancellation;
               const binary = yield* result2(host.binary);
               if (isFailure2(binary)) {
@@ -27206,23 +34419,43 @@ ${message}`,
                 if (processRun !== void 0) yield* processRun.signalChild("SIGTERM").pipe(ignore2);
                 yield* cancelRequest({ timeout: void 0, abortController: false });
               });
-              const finishSuccessful = fn2("YtDlpExecutor.finishSuccessful")(function* (closedAt) {
+              const finishSuccessful = fn2("YtDlpExecutor.finishSuccessful")(function* (closedAt, processOutput, member) {
                 const stdout = stdoutTail.read();
                 const stderr = stderrTail.read();
-                const filePath = filePathSeen ?? extractSavedFilePath(`${stdout}
-${stderr}`) ?? "";
+                const filePath = filePathSeen ?? extractSavedFilePath(processOutput) ?? "";
                 let realSize = 0;
+                let confirmedFile = false;
                 if (filePath !== "" && (yield* files.exists(filePath)))
                   realSize = yield* files.stat(filePath).pipe(
-                    map7((value3) => value3.size),
+                    map8((value3) => {
+                      confirmedFile = value3.isFile;
+                      return value3.size;
+                    }),
                     orElseSucceed2(() => 0)
                   );
+                if (!cancelRequested && !settled && member?.path === filePath && confirmedFile && realSize > 0 && host.preparePublication !== void 0) {
+                  const prepare = host.preparePublication;
+                  const input2 = member;
+                  const result5 = yield* suspend2(
+                    () => prepare(input2, ctx.input.url, publicationStarted, controller.signal)
+                  ).pipe(
+                    catch_2(() => undefined_2),
+                    catchDefect2(() => undefined_2)
+                  );
+                  member = result5 === void 0 ? void 0 : { path: filePath, metadata: result5 };
+                  if (result5 !== void 0) {
+                    realSize = yield* files.stat(filePath).pipe(
+                      map8((value3) => value3.size),
+                      orElseSucceed2(() => realSize)
+                    );
+                  }
+                }
                 const output2 = {
                   filePath,
                   size: realSize,
                   durationMs: mediaDurationMs,
                   sha256: null,
-                  formatId: formatIdSeen ?? extractFormatId(stdout) ?? null
+                  formatId: formatIdSeen ?? extractFormatId(processOutput) ?? null
                 };
                 const subtitleOutcome = resolveSubtitleOutcome({
                   downloadedLanguages: subtitleLanguages,
@@ -27257,28 +34490,44 @@ ${stderr}`) ?? "";
                   });
                   return;
                 }
-                yield* finishOnce({
-                  ...identity2,
-                  result: { type: "success", output: output2 },
-                  closedAt,
-                  stdoutTail: stdout,
-                  stderrTail: stderr
-                });
+                yield* finishOnce(
+                  {
+                    ...identity2,
+                    result: { type: "success", output: output2 },
+                    closedAt,
+                    stdoutTail: stdout,
+                    stderrTail: stderr
+                  },
+                  confirmedFile && realSize > 0 && member?.path === filePath ? member : void 0
+                );
               });
               let currentAttempt = 0;
               const spawn4 = fn2("YtDlpExecutor.spawn")(function* (processArgs, notify) {
                 const attempt4 = ++currentAttempt;
-                let processStderr = "";
+                const processStderr = createTailBuffer(STDERR_TAIL_BYTES2);
+                const processStdout = createTailBuffer(STDOUT_TAIL_BYTES);
+                let member;
+                let multipleMembers = false;
+                const stdoutFilter = publication === void 0 ? void 0 : publicationStreamFilter((frame) => {
+                  if (settled || cancelRequested || multipleMembers) return;
+                  const decoded = decodePublicationMember(publication)(frame);
+                  if (decoded === void 0) return;
+                  multipleMembers = member !== void 0;
+                  member = multipleMembers ? void 0 : decoded;
+                });
+                const stderrFilter = publication === void 0 ? void 0 : publicationStreamFilter();
+                const filterOutput = stdoutFilter === void 0 || stderrFilter === void 0 ? void 0 : (stream2, chunk) => stream2 === "stdout" ? stdoutFilter(chunk) : stderrFilter(chunk);
                 const emit2 = fn2("YtDlpExecutor.wrapperObservation")(function* (event) {
                   if (attempt4 !== currentAttempt) return;
                   if (event._tag === "stdout" || event._tag === "stderr") {
                     const text3 = new TextDecoder("utf-8", { ignoreBOM: true }).decode(event.chunk);
                     if (event._tag === "stdout") {
+                      processStdout.append(text3);
                       stdoutTail.append(text3);
                       yield* capture(text3, "stdout");
                       formatIdSeen = extractFormatId(text3) ?? formatIdSeen;
                     } else {
-                      processStderr = slice(-STDERR_TAIL_BYTES2)(`${processStderr}${text3}`);
+                      processStderr.append(text3);
                       stderrTail.append(text3);
                       yield* capture(text3, "stderr");
                     }
@@ -27292,11 +34541,36 @@ ${stderr}`) ?? "";
                     const progress = progressAggregator.apply(event.payload);
                     if (progress !== null)
                       yield* sink.emit({ type: "progress", ...identity2, progress, enteredProcessing: postprocessSeen });
-                  } else if (event._tag === "error") {
-                    const message = event.error instanceof Error ? event.error.message : String(event.error);
-                    yield* finishError(message, false);
-                  } else if (event._tag === "close") {
+                  } else if (event._tag === "error" || event._tag === "close") {
                     if (settled) return;
+                    const code = event._tag === "error" ? event.exitCode : event.code;
+                    if (code != null && code > 0 && !cancelRequested && !subtitleFallbackAttempted && canRetryWithoutSubtitles && hasSubtitleDownloadArgs(processArgs) && SUBTITLE_DOWNLOAD_ERROR.test(processStderr.read())) {
+                      subtitleFallbackAttempted = true;
+                      stderrTail.append(`${SUBTITLE_FALLBACK_LOG}
+`);
+                      yield* sink.emit({ type: "std", ...identity2, stream: "stderr", line: SUBTITLE_FALLBACK_LOG });
+                      if (cancelRequested || settled) return yield* finishError("Download cancelled", false);
+                      progressAggregator = new DownloadProgressAggregator();
+                      postprocessSeen = false;
+                      processingLines.stdout = "";
+                      processingLines.stderr = "";
+                      filePathSeen = void 0;
+                      formatIdSeen = void 0;
+                      outputPathProbe = "";
+                      subtitleSignalProbe = "";
+                      subtitleUnavailableSeen = false;
+                      subtitleLanguagesSeen = empty7();
+                      subtitleLanguages.length = 0;
+                      mediaDurationMs = null;
+                      subtitleVisibility = void 0;
+                      yield* spawn4(withoutSubtitleDownloadArgs(processArgs), false);
+                      return;
+                    }
+                    if (event._tag === "error") {
+                      const message = event.error instanceof Error ? event.error.message : String(event.error);
+                      yield* finishError(publicError(message), false);
+                      return;
+                    }
                     const closedAt = host.now();
                     const stdout = stdoutTail.read();
                     const stderr = stderrTail.read();
@@ -27310,33 +34584,27 @@ ${stderr}`) ?? "";
                       });
                       return;
                     }
+                    const ownStderr = processStderr.read();
+                    const processOutput = `${processStdout.read()}
+${ownStderr}`;
                     if (event.code === 0) {
-                      yield* finishSuccessful(closedAt);
+                      const finish = finishSuccessful(closedAt, processOutput, member);
+                      if (member !== void 0 && host.preparePublication !== void 0) {
+                        processRun = void 0;
+                        yield* forkIn2(finish, scope3, { startImmediately: true });
+                      } else yield* finish;
                       return;
                     }
-                    const savedPath2 = filePathSeen ?? extractSavedFilePath(`${stdout}
-${stderr}`);
+                    const savedPath2 = filePathSeen ?? extractSavedFilePath(processOutput);
                     const nonempty2 = savedPath2 === void 0 || savedPath2 === "" ? false : yield* files.stat(savedPath2).pipe(
-                      map7((value3) => value3.size > 0),
+                      map8((value3) => value3.size > 0),
                       orElseSucceed2(() => false)
                     );
-                    if (nonempty2 && isUnsupportedThumbnailEmbedOnlyFailure(processStderr || stderr)) {
+                    if (nonempty2 && isUnsupportedThumbnailEmbedOnlyFailure(ownStderr || stderr)) {
                       stderrTail.append(`
 ${THUMBNAIL_EMBED_UNSUPPORTED_LOG}
 `);
-                      yield* finishSuccessful(closedAt);
-                      return;
-                    }
-                    if (!subtitleFallbackAttempted && canRetryWithoutSubtitles && hasSubtitleDownloadArgs(processArgs) && SUBTITLE_DOWNLOAD_ERROR.test(processStderr)) {
-                      subtitleFallbackAttempted = true;
-                      stderrTail.append(`${SUBTITLE_FALLBACK_LOG}
-`);
-                      yield* sink.emit({ type: "std", ...identity2, stream: "stderr", line: SUBTITLE_FALLBACK_LOG });
-                      progressAggregator = new DownloadProgressAggregator();
-                      postprocessSeen = false;
-                      processingLines.stdout = "";
-                      processingLines.stderr = "";
-                      yield* spawn4(withoutSubtitleDownloadArgs(processArgs), false);
+                      yield* finishSuccessful(closedAt, processOutput);
                       return;
                     }
                     yield* finishOnce({
@@ -27345,7 +34613,7 @@ ${THUMBNAIL_EMBED_UNSUPPORTED_LOG}
                         type: "error",
                         error: classifyYtDlpExit({
                           exitCode: event.code,
-                          stderr: processStderr || stderr,
+                          stderr: ownStderr || stderr,
                           now: host.now(),
                           parseDate: host.parseDate
                         }),
@@ -27372,16 +34640,16 @@ ${THUMBNAIL_EMBED_UNSUPPORTED_LOG}
                       stderr: "pipe",
                       abortSignal: controller.signal
                     },
-                    { emit: emit2, abort: nativeAbort() }
+                    { emit: emit2, abort: nativeAbort(), ...filterOutput === void 0 ? {} : { filterOutput } }
                   )
                 );
                 if (isFailure2(started)) {
-                  if (notify) yield* preflightFailure(started.failure.legacyMessage, "unknown", false);
-                  else yield* finishError(started.failure.legacyMessage, false);
+                  if (notify) yield* preflightFailure(publicError(started.failure.legacyMessage), "unknown", false);
+                  else yield* finishError(publicError(started.failure.legacyMessage), false);
                   return;
                 }
                 if (started.success._tag === "NativeSpawnFailure") {
-                  yield* finishError(started.success.error.message, false);
+                  yield* finishError(publicError(started.success.error.message), false);
                   return;
                 }
                 processRun = started.success.run;
@@ -27400,6 +34668,7 @@ ${THUMBNAIL_EMBED_UNSUPPORTED_LOG}
                   else yield* cancel();
                 }
               });
+              if (cancelRequested || settled) return noop2;
               yield* spawn4(args2, true);
               return { cancel, pause: cancel(host.killGraceMs) };
             });
@@ -27508,6 +34777,7 @@ ${stderr}`;
               observations: outcome.code === 0 || outcome.killed ? [{ _tag: "close", code: outcome.code }] : [
                 {
                   _tag: "error",
+                  exitCode: outcome.code,
                   error: wrapperError({ code: outcome.code, processError: state2.processError, stderr: state2.stderr })
                 }
               ]
@@ -27518,6 +34788,7 @@ ${stderr}`;
             observations: result5._tag === "Failure" ? [{ _tag: "error", error: result5.error }] : result5.code === 0 ? [{ _tag: "close", code: 0 }] : [
               {
                 _tag: "error",
+                exitCode: result5.code,
                 error: wrapperError({ code: result5.code, processError: void 0, stderr: state2.stderr })
               }
             ]
@@ -27550,6 +34821,11 @@ var init_YtDlpProcess_layer = __esm({
             return yield* process2.start(spec, {
               abort: sink.abort,
               emit: fn2("YtDlpProcess.emit")(function* (event) {
+                if ((event._tag === "stdout" || event._tag === "stderr") && sink.filterOutput !== void 0) {
+                  const chunk = sink.filterOutput(event._tag, event.chunk);
+                  if (chunk.length === 0) return;
+                  event = { ...event, chunk };
+                }
                 const advanced = advanceWrapper({ state: state2, event });
                 state2 = advanced.state;
                 yield* forEach2(advanced.observations, sink.emit, { concurrency: 1, discard: true });
@@ -27671,7 +34947,7 @@ var init_FetchHttpClient = __esm({
       }
       let uploadController;
       const stopUpload = sync3(() => uploadController?.abort());
-      const send = (body) => map7(tryPromise2({
+      const send = (body) => map8(tryPromise2({
         try: () => fetch2(url2, {
           ...options,
           method: request.method,
@@ -27880,6 +35156,22 @@ var init_Logger = __esm({
   }
 });
 
+// ../../packages/logger/src/LogArguments.ts
+var logArguments;
+var init_LogArguments = __esm({
+  "../../packages/logger/src/LogArguments.ts"() {
+    "use strict";
+    init_Array();
+    init_Cause();
+    init_Function();
+    logArguments = dual(2, (message, cause) => {
+      const messages = isArray(message) ? message : [message];
+      const rendered = pretty(cause);
+      return rendered === "" ? messages : [...messages, { cause: rendered }];
+    });
+  }
+});
+
 // ../../packages/logger/src/Logger.service.ts
 var NodeSink, ClientSink;
 var init_Logger_service = __esm({
@@ -27898,20 +35190,17 @@ var sinkLogger, nodeLoggerLayer, clientLoggerLayer, nodeSinkLayer;
 var init_Logger_layer = __esm({
   "../../packages/logger/src/Logger.layer.ts"() {
     "use strict";
-    init_Array();
-    init_Cause();
     init_Effect();
     init_Layer();
     init_Logger();
+    init_LogArguments();
     init_Logger_service();
     sinkLogger = (sink) => make55((options) => {
       const level = options.logLevel === "Fatal" || options.logLevel === "Error" ? "error" : options.logLevel === "Warn" ? "warn" : options.logLevel === "Debug" || options.logLevel === "Trace" ? "debug" : "info";
-      const messages = isArray(options.message) ? options.message : [options.message];
-      const cause = pretty(options.cause);
-      sink.emit(level, cause === "" ? messages : [...messages, { cause }]);
+      sink.emit(level, logArguments(options.message, options.cause));
     });
-    nodeLoggerLayer = layer27([map7(NodeSink, sinkLogger)]);
-    clientLoggerLayer = layer27([map7(ClientSink, sinkLogger)]);
+    nodeLoggerLayer = layer27([map8(NodeSink, sinkLogger)]);
+    clientLoggerLayer = layer27([map8(ClientSink, sinkLogger)]);
     nodeSinkLayer = (sink) => succeed6(NodeSink, sink);
   }
 });
@@ -28589,10 +35878,10 @@ function isWrapperOf(error62, cause) {
 }
 function isH3InputOf(error62, cause) {
   if (typeof cause !== "object" || cause === null || cause instanceof Error || Array.isArray(cause)) return false;
-  const keys3 = Object.keys(cause);
-  if (keys3.length === 0) return false;
+  const keys4 = Object.keys(cause);
+  if (keys4.length === 0) return false;
   const causeRecord = cause;
-  return keys3.every((key) => {
+  return keys4.every((key) => {
     const target = H3_INPUT_FIELDS[key];
     if (!target) return false;
     const value3 = causeRecord[key];
@@ -29706,7 +36995,7 @@ var init_node = __esm({
 });
 
 // ../../packages/db/src/BetterSqlite.driver.ts
-var sqliteTypeId, failure4, layerFromHandle;
+var sqliteTypeId, unpaused, failure4, layerFromHandle;
 var init_BetterSqlite_driver = __esm({
   "../../packages/db/src/BetterSqlite.driver.ts"() {
     "use strict";
@@ -29716,6 +37005,7 @@ var init_BetterSqlite_driver = __esm({
     init_MutableHashMap();
     init_Option();
     init_Reactivity();
+    init_Scheduler();
     init_Schema();
     init_Semaphore();
     init_Stream();
@@ -29723,6 +37013,7 @@ var init_BetterSqlite_driver = __esm({
     init_SqlError();
     init_Statement();
     sqliteTypeId = "~@effect/sql-sqlite-node/SqliteClient";
+    unpaused = provideService2(PreventSchedulerYield, true);
     failure4 = (cause) => SqlError.make({ reason: classifySqliteError(cause, { operation: "execute" }) });
     layerFromHandle = (handle) => effectContext(
       gen2(function* () {
@@ -29778,7 +37069,7 @@ var init_BetterSqlite_driver = __esm({
           catch: failure4
         });
         const connection = {
-          execute: (sql2, params, transform4) => transform4 !== void 0 ? map7(execute(sql2, params), transform4) : execute(sql2, params),
+          execute: (sql2, params, transform4) => transform4 !== void 0 ? map8(execute(sql2, params), transform4) : execute(sql2, params),
           executeRaw: (sql2, params) => try_3({
             try: () => {
               const statement = prepare(sql2);
@@ -29788,7 +37079,7 @@ var init_BetterSqlite_driver = __esm({
           }),
           executeValues: (sql2, params) => values4(sql2, params, true),
           executeValuesUnprepared: (sql2, params) => values4(sql2, params, false),
-          executeUnprepared: (sql2, params, transform4) => transform4 !== void 0 ? map7(unprepared(sql2, params), transform4) : unprepared(sql2, params),
+          executeUnprepared: (sql2, params, transform4) => transform4 !== void 0 ? map8(unprepared(sql2, params), transform4) : unprepared(sql2, params),
           executeStream: () => die6("executeStream not implemented")
         };
         const semaphore = yield* make26(1);
@@ -29811,7 +37102,7 @@ var init_BetterSqlite_driver = __esm({
           ...acquirers,
           acquirer: andThen2(available, acquirers.acquirer),
           transactionAcquirer: andThen2(available, acquirers.transactionAcquirer),
-          borrower: (f) => andThen2(available, acquirers.borrower(f)),
+          borrower: (f) => unpaused(andThen2(available, acquirers.borrower(f))),
           driver: "better-sqlite3-borrowed",
           spanAttributes: [],
           compiler: makeCompilerSqlite(),
@@ -29840,8 +37131,10 @@ var init_BetterSqlite_driver = __esm({
           }),
           releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`
         });
+        const { withTransaction } = client;
         const nodeClient = Object.assign(client, {
           [sqliteTypeId]: sqliteTypeId,
+          withTransaction: (body) => unpaused(withTransaction(body)),
           config: { filename: handle.name },
           backup: (_destination) => fail7(failure4(new Error("Cannot back up a borrowed database handle"))),
           loadExtension: (_path) => fail7(failure4(new Error("Cannot load extensions on a borrowed database handle")))
@@ -29982,6 +37275,7 @@ var init_runtime = __esm({
   "../../packages/task-queue-legacy/src/bridge/runtime.ts"() {
     "use strict";
     init_Exit();
+    init_errors();
     runLegacyPromise = (runtime, effect2, mapError5) => new Promise((resolve4, reject) => {
       const fiber2 = runtime.runFork(effect2);
       fiber2.addObserver((exit3) => {
@@ -30124,7 +37418,7 @@ var init_kill_process_tree = __esm({
 // ../../packages/task-queue-legacy/src/api/index.ts
 import { randomUUID } from "node:crypto";
 import { existsSync as existsSync2, statSync as statSync2 } from "node:fs";
-var TaskQueueAPI;
+var attachedQueue, TaskQueueAPI;
 var init_api = __esm({
   "../../packages/task-queue-legacy/src/api/index.ts"() {
     "use strict";
@@ -30151,11 +37445,36 @@ var init_api = __esm({
     init_runtime();
     init_pid_start_time();
     init_kill_process_tree();
-    TaskQueueAPI = class {
+    attachedQueue = /* @__PURE__ */ Symbol("AttachedTaskQueue");
+    TaskQueueAPI = class _TaskQueueAPI {
       service;
       sync;
       promise;
+      /**
+       * Attach the old callable surface to an already acquired queue and warmed runners.
+       * No runtime, store, scheduler, persistence or admission owner is constructed.
+       *
+       * **Example** (Attach an existing queue)
+       *
+       * ```ts
+       * import { TaskQueueAPI } from "@vidbee/task-queue-legacy"
+       * const attach = TaskQueueAPI.attach
+       * attach.name // => "attach"
+       * ```
+       *
+       * @category constructors
+       * @since 0.0.0
+       */
+      static attach(service3, runners) {
+        return new _TaskQueueAPI({ [attachedQueue]: service3, runners });
+      }
       constructor(opts) {
+        if (attachedQueue in opts) {
+          this.service = opts[attachedQueue];
+          this.sync = opts.runners.sync;
+          this.promise = opts.runners.promise;
+          return;
+        }
         const host = (original) => HostFailure.make({ original, legacyMessage: String(original) });
         const call = (fn3) => tryPromise2({ try: fn3, catch: host });
         const persist = TaskPersistence.of({
@@ -30169,6 +37488,8 @@ var init_api = __esm({
           closeAttempt: (input2) => call(() => opts.persist.closeAttempt(input2)),
           appendJournal: (input2) => call(() => opts.persist.appendJournal(input2)),
           findOpenSpawns: call(() => opts.persist.findOpenSpawns()),
+          latestJournalSeq: opts.persist.latestJournalSeq === void 0 ? succeed7(0) : try_3({ try: () => opts.persist.latestJournalSeq(), catch: host }),
+          markJournalReconciled: (seq) => opts.persist.markJournalReconciled === void 0 ? void_3 : try_3({ try: () => opts.persist.markJournalReconciled(seq), catch: host }),
           loadAllTasks: call(() => opts.persist.loadAllTasks()),
           loadLatestAttempt: (id) => call(() => opts.persist.loadLatestAttempt(id)),
           maintenance: opts.persist.maintenance === void 0 ? void_3 : call(() => opts.persist.maintenance()),
@@ -30224,7 +37545,7 @@ var init_api = __esm({
           layer28,
           succeed6(PreventSchedulerYield, true)
         );
-        const config2 = { ...opts, sourceAdmission: opts.admission !== void 0 };
+        const config2 = { ...opts, sourceAdmission: opts.admission !== void 0, legacyAcquisitionControls: true };
         const runtime = make54(layer11(config2).pipe(provideMerge(internalLayers(config2).pipe(provideMerge(layers)))));
         this.sync = (effect2) => runLegacySync(runtime, effect2, legacyError);
         execute = this.sync;
@@ -30278,11 +37599,11 @@ var init_api = __esm({
       pause(id, reason = "user") {
         return this.promise(this.service.pause(id, reason));
       }
-      resume(id) {
-        return this.promise(this.service.resume(id));
+      resume(id, options) {
+        return this.promise(this.service.resume(id, options));
       }
-      retryManual(id, options) {
-        return this.promise(this.service.retryManual(id, options));
+      retryManual(id, options, request) {
+        return this.promise(this.service.retryManual(id, options, request));
       }
       setMaxConcurrency(n) {
         return this.promise(this.service.setMaxConcurrency(n));
@@ -30348,13 +37669,14 @@ var init_complete = __esm({
   "../../packages/task-queue/src/complete.ts"() {
     "use strict";
     init_Function();
+    init_reused_profile_file();
     isOutputComplete = dual(3, (kind, output2, check2) => {
-      if (kind === "social-media") {
+      if (kind === "social-media" && !isReusedProfileFile(output2)) {
         return Boolean(
           output2.collectionSummary && output2.collectionSummary.reason !== "incomplete" && output2.collectionSummary.failed === 0 && output2.outputDirectory && check2.filePresent(output2.outputDirectory) && check2.filePresent(output2.collectionSummary.manifestPath)
         );
       }
-      if (kind === "instagram-profile-category" || kind === "pinterest-gallery" || kind === "vsco-gallery" || kind === "facebook-gallery" || kind === "tiktok-photo" || kind === "threads-post" || kind === "threads-profile" || kind === "snapchat-media") {
+      if (kind === "instagram-profile-category" || kind === "pinterest-gallery" || kind === "vsco-gallery" || kind === "facebook-gallery" || kind === "tiktok-photo" || kind === "threads-post" || kind === "threads-profile" || kind === "snapchat-media" || kind === "linkedin-media" || kind === "vk-media") {
         return Boolean(
           output2.outputDirectory && output2.fileCount && output2.fileCount > 0 && output2.size > 0 && (output2.failedCount ?? 0) === 0 && check2.filePresent(output2.outputDirectory)
         );
@@ -30481,6 +37803,12 @@ var init_native = __esm({
       async findOpenSpawns() {
         return this.run(this.service.findOpenSpawns);
       }
+      latestJournalSeq() {
+        return this.run(this.service.latestJournalSeq);
+      }
+      markJournalReconciled(seq) {
+        this.run(this.service.markJournalReconciled(seq));
+      }
       async loadAllTasks() {
         return this.run(this.service.loadAllTasks);
       }
@@ -30568,7 +37896,7 @@ var init_sqlite = __esm({
           }
         });
         const runtime = runtimeForHandle(handle);
-        const service3 = runtime.runSync(scoped2(build(layerSql)).pipe(map7((context3) => get(context3, TaskPersistence))));
+        const service3 = runtime.runSync(scoped2(build(layerSql)).pipe(map8((context3) => get(context3, TaskPersistence))));
         super({ ...service3, maintenance: service3.maintenance.pipe(provideService2(JournalAgeMs, opts.journalAgeMs ?? 30 * 24 * 60 * 60 * 1e3)) }, (effect2) => runtime.runSyncExit(effect2));
         this.db = opts.db;
         this.ownsConnection = opts.ownsConnection ?? true;
@@ -30718,7 +38046,7 @@ function projectTaskToLegacy(task) {
   if (isTruthy(task.output) && task.output != null) {
     const out = task.output;
     if (isTruthy(out.cookieSources) && out.cookieSources != null) {
-      proj.cookieSources = map4(out.cookieSources, (source) => ({ ...source }));
+      proj.cookieSources = map5(out.cookieSources, (source) => ({ ...source }));
     }
     proj.fileSize = out.size;
     const manifestPath = proj.collectionSummary?.manifestPath;
@@ -31035,9 +38363,9 @@ function putProp(target, key, value3) {
   else
     target[key] = value3;
 }
-function mirrorShape(target, source, keys3, wrap) {
+function mirrorShape(target, source, keys4, wrap) {
   const raw2 = sourceShape(source);
-  for (const key of keys3) {
+  for (const key of keys4) {
     const desc = Object.getOwnPropertyDescriptor(raw2, key);
     if (!desc.enumerable)
       continue;
@@ -31078,12 +38406,12 @@ function getElementAtPath(obj, path3) {
   return path3.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
-  const keys3 = Object.keys(promisesObj);
-  const promises2 = keys3.map((key) => promisesObj[key]);
+  const keys4 = Object.keys(promisesObj);
+  const promises2 = keys4.map((key) => promisesObj[key]);
   return Promise.all(promises2).then((results2) => {
     const resolvedObj = {};
-    for (let i = 0; i < keys3.length; i++) {
-      resolvedObj[keys3[i]] = results2[i];
+    for (let i = 0; i < keys4.length; i++) {
+      resolvedObj[keys4[i]] = results2[i];
     }
     return resolvedObj;
   });
@@ -31224,15 +38552,15 @@ function pick(schema2, mask2) {
 }
 function maskedKeys(schema2, mask2) {
   const raw2 = sourceShape(schema2);
-  const keys3 = [];
+  const keys4 = [];
   for (const key of Reflect.ownKeys(mask2)) {
     if (!Object.getOwnPropertyDescriptor(raw2, key)?.enumerable) {
       throw new Error(`Unrecognized key: "${String(key)}"`);
     }
     if (mask2[key])
-      keys3.push(key);
+      keys4.push(key);
   }
-  return keys3;
+  return keys4;
 }
 function omit3(schema2, mask2) {
   const currDef = schema2._zod.def;
@@ -32984,9 +40312,9 @@ function urlHostnameOk(url2, hostname3) {
   hostname3.lastIndex = 0;
   return hostname3.test(url2.hostname);
 }
-function urlProtocolOk(url2, protocol) {
-  protocol.lastIndex = 0;
-  return protocol.test(url2.protocol.endsWith(":") ? url2.protocol.slice(0, -1) : url2.protocol);
+function urlProtocolOk(url2, protocol2) {
+  protocol2.lastIndex = 0;
+  return protocol2.test(url2.protocol.endsWith(":") ? url2.protocol.slice(0, -1) : url2.protocol);
 }
 function isValidIPv6(value3) {
   if (!ipv6Alphabet.test(value3))
@@ -33142,10 +40470,10 @@ function handlePropertyResult(result5, final, key, input2, optin, optout) {
   }
 }
 function normalizeDef(def) {
-  const keys3 = Object.keys(def.shape);
+  const keys4 = Object.keys(def.shape);
   const ownSymbols = Object.getOwnPropertySymbols(def.shape);
   const symbolKeys = ownSymbols.length ? ownSymbols : NO_SYMBOL_KEYS;
-  const allKeys = symbolKeys.length ? [...keys3, ...symbolKeys] : keys3;
+  const allKeys = symbolKeys.length ? [...keys4, ...symbolKeys] : keys4;
   for (const k of allKeys) {
     if (!def.shape?.[k]?._zod?.traits?.has("$ZodType")) {
       throw new Error(`Invalid element at key "${String(k)}": expected a Zod schema`);
@@ -33157,8 +40485,8 @@ function normalizeDef(def) {
     allKeys,
     symbolKeys,
     // string-only: handleCatchall matches it against `for...in`, which never yields a symbol
-    keySet: new Set(keys3),
-    numKeys: keys3.length,
+    keySet: new Set(keys4),
+    numKeys: keys4.length,
     optionalKeys: new Set(okeys)
   };
 }
@@ -33261,33 +40589,33 @@ function handleExclusiveUnionResults(results2, final, inst, ctx) {
 }
 function getDiscriminatedOption(union6, value3) {
   const internals = union6._zod;
-  let map13 = internals.bag.optionsMap;
-  if (!map13) {
-    map13 = discriminatorMap(internals.def);
-    internals.bag.optionsMap = map13;
+  let map14 = internals.bag.optionsMap;
+  if (!map14) {
+    map14 = discriminatorMap(internals.def);
+    internals.bag.optionsMap = map14;
   }
-  const option4 = map13.get(value3);
+  const option4 = map14.get(value3);
   if (option4 === null)
     throw new Error(`Ambiguous discriminator value "${String(value3)}"`);
   return option4;
 }
 function discriminatorMap(def) {
-  const map13 = /* @__PURE__ */ new Map();
+  const map14 = /* @__PURE__ */ new Map();
   for (const option4 of def.options) {
     const values4 = option4._zod.propValues?.[def.discriminator];
     if (!values4 || values4.size === 0)
       throw new Error(`Invalid discriminated union option at index "${def.options.indexOf(option4)}"`);
     for (const value3 of values4) {
-      if (map13.has(value3)) {
+      if (map14.has(value3)) {
         if (value3 !== void 0)
           throw new Error(`Duplicate discriminator value "${String(value3)}"`);
-        map13.set(value3, null);
+        map14.set(value3, null);
       } else {
-        map13.set(value3, option4);
+        map14.set(value3, option4);
       }
     }
   }
-  return map13;
+  return map14;
 }
 function mergeValues(a, b) {
   if (a === b) {
@@ -33342,19 +40670,19 @@ function handleIntersectionResults(result5, left, right) {
   let unrecIssue;
   const keyIssues = /* @__PURE__ */ new Map();
   const collect = (iss, side) => {
-    let keys3;
+    let keys4;
     if (iss.code === "unrecognized_keys" && !iss.path?.length) {
       unrecIssue ?? (unrecIssue = iss);
-      keys3 = iss.keys;
+      keys4 = iss.keys;
     } else if (iss.code === "invalid_key" && iss.origin === "record" && iss.path?.length === 1) {
       const k = String(iss.path[0]);
       if (!keyIssues.has(k))
         keyIssues.set(k, iss);
-      keys3 = [k];
+      keys4 = [k];
     } else {
       return false;
     }
-    for (const k of keys3) {
+    for (const k of keys4) {
       if (!unrecKeys.has(k))
         unrecKeys.set(k, {});
       unrecKeys.get(k)[side] = true;
@@ -44437,13 +51765,13 @@ function generateObjectCheck(doc, ctx, schema2, accessor, buildsValue = true) {
   const def = schema2._zod.def;
   doc.write(`if (typeof ${accessor} !== "object" || ${accessor} === null || Array.isArray(${accessor})) return INVALID;`);
   const shape = def.shape;
-  const keys3 = Object.keys(shape);
+  const keys4 = Object.keys(shape);
   const symbolKeys = Object.getOwnPropertySymbols(shape);
-  const allKeys = symbolKeys.length ? [...keys3, ...symbolKeys] : keys3;
+  const allKeys = symbolKeys.length ? [...keys4, ...symbolKeys] : keys4;
   const keyExpr = (k) => typeof k === "symbol" ? addConstant(ctx, k) : esc(k);
   const propKey = (k) => typeof k === "symbol" ? `[${keyExpr(k)}]` : esc(k);
   const propShape = shape;
-  if (keys3.includes("__proto__")) {
+  if (keys4.includes("__proto__")) {
     throw new ZodCompileUnsupportedError('object shape key "__proto__"');
   }
   const propOutputs = /* @__PURE__ */ new Map();
@@ -44485,7 +51813,7 @@ function generateObjectCheck(doc, ctx, schema2, accessor, buildsValue = true) {
   if (catchall) {
     const catchallType = catchall._zod.def.type;
     if (catchallType === "never") {
-      const condition = keys3.map((k) => `k !== ${esc(k)}`).join(" && ") || "true";
+      const condition = keys4.map((k) => `k !== ${esc(k)}`).join(" && ") || "true";
       doc.write(`for (const k in ${accessor}) {`);
       doc.indented((d) => {
         d.write(`if (${condition}) return INVALID;`);
@@ -44501,7 +51829,7 @@ function generateObjectCheck(doc, ctx, schema2, accessor, buildsValue = true) {
   const hasConditionalKeys = allKeys.some((k) => mayOmitUndefined(propShape[k]) || dropsWhenAbsent(propShape[k]));
   if (!buildsValue) {
     if (unknownKeysMode === "schema") {
-      const knownSet = keys3.length > 0 ? addConstant(ctx, new Set(keys3)) : null;
+      const knownSet = keys4.length > 0 ? addConstant(ctx, new Set(keys4)) : null;
       doc.write(`for (const k in ${accessor}) {`);
       doc.indented((d) => {
         d.write(`if (k === "__proto__") continue;`);
@@ -44533,7 +51861,7 @@ function generateObjectCheck(doc, ctx, schema2, accessor, buildsValue = true) {
     }
   }
   if (unknownKeysMode !== "none") {
-    const knownSet = keys3.length > 0 ? addConstant(ctx, new Set(keys3)) : null;
+    const knownSet = keys4.length > 0 ? addConstant(ctx, new Set(keys4)) : null;
     doc.write(`for (const k in ${accessor}) {`);
     doc.indented((d) => {
       d.write(`if (k === "__proto__") continue;`);
@@ -46621,8 +53949,8 @@ function compactTypeUnion(schema2) {
     if (!option4 || typeof option4 !== "object")
       return;
     compactTypeUnion(option4);
-    const keys3 = Object.keys(option4);
-    if (keys3.length !== 1 || keys3[0] !== "type")
+    const keys4 = Object.keys(option4);
+    if (keys4.length !== 1 || keys4[0] !== "type")
       return;
     const type = option4.type;
     for (const member of Array.isArray(type) ? type : [type]) {
@@ -46793,8 +54121,8 @@ function finalize2(ctx, schema2) {
         compactTypeUnion(entry[1].def ?? entry[1].schema);
       }
     }
-    for (const rewrite of ctx.deferred)
-      rewrite();
+    for (const rewrite2 of ctx.deferred)
+      rewrite2();
     if (ctx.intersections.length) {
       const carriers = /* @__PURE__ */ new Map();
       for (const seen of ctx.seen.values()) {
@@ -48390,7 +55718,7 @@ __export(schemas_exports2, {
   looseObject: () => looseObject,
   looseRecord: () => looseRecord,
   mac: () => mac2,
-  map: () => map12,
+  map: () => map13,
   meta: () => meta2,
   nan: () => nan,
   nanoid: () => nanoid2,
@@ -48710,7 +56038,7 @@ function looseRecord(keyType, valueType, params) {
     ...util_exports.normalizeParams(params)
   });
 }
-function map12(keyType, valueType, params) {
+function map13(keyType, valueType, params) {
   return new ZodMap({
     type: "map",
     keyType,
@@ -49706,11 +57034,11 @@ var init_schemas2 = __esm({
       inst._zod.processJSONSchema = (ctx, json5, params) => enumProcessor(inst, ctx, json5, params);
       inst.enum = def.entries;
       inst.options = [...inst._zod.values];
-      const keys3 = new Set(Object.keys(def.entries));
+      const keys4 = new Set(Object.keys(def.entries));
       inst.extract = (values4, params) => {
         const newEntries = {};
         for (const value3 of values4) {
-          if (keys3.has(value3)) {
+          if (keys4.has(value3)) {
             newEntries[value3] = def.entries[value3];
           } else
             throw new Error(`Key ${value3} not found in enum`);
@@ -49725,7 +57053,7 @@ var init_schemas2 = __esm({
       inst.exclude = (values4, params) => {
         const newEntries = { ...def.entries };
         for (const value3 of values4) {
-          if (keys3.has(value3)) {
+          if (keys4.has(value3)) {
             delete newEntries[value3];
           } else
             throw new Error(`Key ${value3} not found in enum`);
@@ -49915,9 +57243,9 @@ var init_schemas2 = __esm({
 });
 
 // ../../node_modules/zod/v4/classic/compat.js
-function setErrorMap(map13) {
+function setErrorMap(map14) {
   config({
-    customError: map13
+    customError: map14
   });
 }
 function getErrorMap() {
@@ -50020,8 +57348,8 @@ function checkObjectGuards(objectSchema, guards) {
     const value3 = payload.value;
     if (typeof value3 !== "object" || value3 === null || Array.isArray(value3))
       return;
-    const keys3 = Object.getOwnPropertyNames(value3);
-    if (guards.minProperties !== void 0 && keys3.length < guards.minProperties) {
+    const keys4 = Object.getOwnPropertyNames(value3);
+    if (guards.minProperties !== void 0 && keys4.length < guards.minProperties) {
       payload.issues.push({
         origin: "object",
         code: "too_small",
@@ -50033,7 +57361,7 @@ function checkObjectGuards(objectSchema, guards) {
         continue: true
       });
     }
-    if (guards.maxProperties !== void 0 && keys3.length > guards.maxProperties) {
+    if (guards.maxProperties !== void 0 && keys4.length > guards.maxProperties) {
       payload.issues.push({
         origin: "object",
         code: "too_big",
@@ -50046,7 +57374,7 @@ function checkObjectGuards(objectSchema, guards) {
       });
     }
     if (guards.keySchema) {
-      for (const key of keys3) {
+      for (const key of keys4) {
         const result5 = guards.keySchema.safeParse(key);
         if (result5.success)
           continue;
@@ -50087,9 +57415,9 @@ function canonicalKey(value3, seen) {
       }
       return `a${parts3.length}:[${parts3.join(",")}]`;
     }
-    const keys3 = Object.keys(value3).sort();
+    const keys4 = Object.keys(value3).sort();
     const parts2 = [];
-    for (const k of keys3) {
+    for (const k of keys4) {
       const key = canonicalKey(value3[k], seen);
       if (key === null)
         return null;
@@ -50749,10 +58077,10 @@ function visit(schema2, fnOrHandlers) {
     switch (kind) {
       case "object": {
         const oldShape = def.shape;
-        const keys3 = Object.keys(oldShape);
+        const keys4 = Object.keys(oldShape);
         let changed = false;
         const newShape = {};
-        for (const k of keys3) {
+        for (const k of keys4) {
           const mapped = run4(oldShape[k]);
           if (mapped !== oldShape[k])
             changed = true;
@@ -51140,7 +58468,7 @@ __export(external_exports, {
   lt: () => _lt,
   lte: () => _lte,
   mac: () => mac2,
-  map: () => map12,
+  map: () => map13,
   maxLength: () => _maxLength,
   maxSize: () => _maxSize,
   memoizer: () => memoizer,
@@ -51320,6 +58648,8 @@ __export(src_exports, {
   parseRetryAfter: () => parseRetryAfter3,
   projectTaskToLegacy: () => projectTaskToLegacy,
   readPidStartTime: () => readPidStartTime,
+  removeSignIns: () => removeSignIns,
+  retryWasRefused: () => retryWasRefused,
   sanitizeOutput: () => sanitizeOutput,
   setReadPidStartTimeImpl: () => setReadPidStartTimeImpl,
   takeStderrTail: () => takeStderrTail2,
@@ -51420,7 +58750,10 @@ var init_cookie_browser_paths = __esm({
           return [join7(homeDir, "AppData", "Local", "Chromium", "User Data")];
         }
         if (browser === "brave") {
-          return [join7(homeDir, "AppData", "Local", "BraveSoftware", "Brave-Browser", "User Data")];
+          return [
+            join7(homeDir, "AppData", "Local", "BraveSoftware", "Brave-Browser", "User Data"),
+            join7(homeDir, "AppData", "Local", "BraveSoftware", "Brave-Origin", "User Data")
+          ];
         }
         if (browser === "vivaldi") {
           return [join7(homeDir, "AppData", "Local", "Vivaldi", "User Data")];
@@ -51446,7 +58779,10 @@ var init_cookie_browser_paths = __esm({
           return [join7(homeDir, "Library", "Application Support", "Chromium")];
         }
         if (browser === "brave") {
-          return [join7(homeDir, "Library", "Application Support", "BraveSoftware", "Brave-Browser")];
+          return [
+            join7(homeDir, "Library", "Application Support", "BraveSoftware", "Brave-Browser"),
+            join7(homeDir, "Library", "Application Support", "BraveSoftware", "Brave-Origin")
+          ];
         }
         if (browser === "vivaldi") {
           return [join7(homeDir, "Library", "Application Support", "Vivaldi")];
@@ -51481,7 +58817,10 @@ var init_cookie_browser_paths = __esm({
           return [join7(homeDir, ".config", "chromium")];
         }
         if (browser === "brave") {
-          return [join7(homeDir, ".config", "BraveSoftware", "Brave-Browser")];
+          return [
+            join7(homeDir, ".config", "BraveSoftware", "Brave-Browser"),
+            join7(homeDir, ".config", "BraveSoftware", "Brave-Origin")
+          ];
         }
         if (browser === "vivaldi") {
           return [join7(homeDir, ".config", "vivaldi")];
@@ -51709,7 +59048,7 @@ var init_cookie_setup = __esm({
     listSelectableCookieBrowsers = (platform) => filter2(COOKIE_BROWSER_IDS, (id) => isBrowserCookieReadSupportedDataFirst(platform, id));
     isWindowsBlockedCookieBrowser = (browser) => isCookieBrowserId(browser) && has7(CHROMIUM_FAMILY_BROWSERS, browser);
     recommendCookieSetup = (input2) => {
-      const supportedInstalled = map4(
+      const supportedInstalled = map5(
         filter2(
           input2.installedBrowsers,
           (entry) => entry.supported && isBrowserCookieReadSupportedDataFirst(input2.platform, entry.id)
@@ -52216,7 +59555,7 @@ var init_playlist_plan = __esm({
     mapPlaylistInfoDataFirst = (raw2, fallbackId) => {
       const rawEntries = isArray(raw2.entries) ? raw2.entries : [];
       const entries2 = filter2(
-        map4(rawEntries, (item, index3) => {
+        map5(rawEntries, (item, index3) => {
           const entry = getOrElse(decodeUnknownOption2(PlaylistEntryFields)(item), () => ({}));
           const resolvedUrl = resolvePlaylistEntryUrl(entry);
           if (resolvedUrl === void 0 || resolvedUrl === "") {
@@ -52350,7 +59689,7 @@ var init_downloader_core = __esm({
         const pending = [];
         const getTask = (id) => getOrUndefined(get3(tasks, id));
         const listDownloads = sync3(
-          () => map4(
+          () => map5(
             sort(
               filter2(
                 flatMap2(taskOrder, (id) => match(get3(tasks, id), { onNone: () => [], onSome: (task) => [task] })),
@@ -52362,7 +59701,7 @@ var init_downloader_core = __esm({
           )
         );
         const listHistory = sync3(
-          () => map4(
+          () => map5(
             sort(
               flatMap2(historyOrder, (id) => match(get3(history, id), { onNone: () => [], onSome: (task) => [task] })),
               (a, b) => Number2(b.completedAt ?? b.createdAt, a.completedAt ?? a.createdAt)
@@ -52992,6 +60331,7 @@ var init_Process_layer = __esm({
             ...spec.abortSignal === void 0 ? {} : { signal: spec.abortSignal }
           };
           const child = (spawnFn ?? spawn2)(spec.command, [...spec.argv], invocation?.options?.(spec, options) ?? options);
+          invocation?.acquired?.(child);
           const emit2 = (event) => runLegacySync(runtime(), sink.emit(event), mapError5);
           const reaped = makeUnsafe2();
           const close3 = (code, signal) => {
@@ -53008,13 +60348,13 @@ var init_Process_layer = __esm({
             active = true;
             if (spec.stdoutConsumption !== "unread") {
               child.stdout?.on("data", (chunk) => emit2({ _tag: "stdout", chunk: spec.extendedLifecycle && typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk }));
-              child.stdout?.on("end", () => emit2({ _tag: "stdoutEnd" }));
+              if (spec.observeOutputEnd !== false) child.stdout?.on("end", () => emit2({ _tag: "stdoutEnd" }));
             }
             if (spec.stderrConsumption !== "unread") {
               child.stderr?.on("data", (chunk) => emit2({ _tag: "stderr", chunk: spec.extendedLifecycle && typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk }));
-              child.stderr?.on("end", () => emit2({ _tag: "stderrEnd" }));
+              if (spec.observeOutputEnd !== false) child.stderr?.on("end", () => emit2({ _tag: "stderrEnd" }));
             }
-            if (spec.rawErrorObservation !== "omit") {
+            if (spec.rawErrorObservation !== "omit" && spec.rawErrorObservation !== "on-demand") {
               const observe = spec.rawErrorObservation === "once" ? child.once.bind(child) : child.on.bind(child);
               observe("error", (error62) => emit2({ _tag: "rawError", error: error62 }));
             }
@@ -53072,6 +60412,9 @@ var init_Process_layer = __esm({
               }),
               observeClose: sync3(() => {
                 child.once("close", close3);
+              }),
+              observeErrors: sync3(() => {
+                child.once("error", (error62) => emit2({ _tag: "rawError", error: error62 }));
               }),
               signalChild: (signal) => request(() => {
                 child.kill(signal);
@@ -53563,7 +60906,8 @@ var init_format_selector = __esm({
     };
     buildSingleVideoFormatSelectorDataFirst = (formatId, format4) => {
       const hasFormat = Boolean(format4);
-      if (format4 === void 0 || format4 === null || !hasFormat || isMuxedVideoFormat(format4)) {
+      if (format4 === void 0 || format4 === null || !hasFormat || isMuxedVideoFormat(format4) || // Without codec names the file may already hold sound. Adding audio would then skip the chosen quality.
+      !(Boolean(format4.vcodec) || Boolean(format4.acodec))) {
         return `${formatId}/${SINGLE_FORMAT_FALLBACK}`;
       }
       const preferredAudioExt = resolvePreferredAudioExt(format4.ext);
@@ -53581,17 +60925,6 @@ var init_format_selector2 = __esm({
   "../../packages/downloader-core-legacy/src/format-selector.ts"() {
     "use strict";
     init_format_selector();
-  }
-});
-
-// ../../packages/downloader-core/src/GalleryDlExecutorHost.service.ts
-var GalleryDlExecutorHost;
-var init_GalleryDlExecutorHost_service = __esm({
-  "../../packages/downloader-core/src/GalleryDlExecutorHost.service.ts"() {
-    "use strict";
-    init_Context();
-    GalleryDlExecutorHost = class extends Service()("@vidbee/downloader-core/GalleryDlExecutorHost.service/GalleryDlExecutorHost") {
-    };
   }
 });
 
@@ -53724,14 +61057,107 @@ var init_facebook_gallery = __esm({
   }
 });
 
+// ../../packages/downloader-core/src/linkedin.ts
+var LINKEDIN_SLUG, POST_SLUG, ROOT2, isLinkedInHost, linkedInProfileUrl, linkedInPostUrl, linkedInCategoryUrlDataFirst, linkedInCategoryUrl, profileResult, postResult, normalizeLinkedInUrl;
+var init_linkedin = __esm({
+  "../../packages/downloader-core/src/linkedin.ts"() {
+    "use strict";
+    init_Array();
+    init_Function();
+    init_String();
+    LINKEDIN_SLUG = /^[A-Za-z0-9][A-Za-z0-9-]{1,98}[A-Za-z0-9]$/;
+    POST_SLUG = /-activity-(\d{15,22})-[\w-]+$/;
+    ROOT2 = "https://www.linkedin.com";
+    isLinkedInHost = (hostname3) => {
+      const host = toLowerCase(hostname3);
+      return host === "linkedin.com" || /^(?:www|[a-z]{2})\.linkedin\.com$/.test(host);
+    };
+    linkedInProfileUrl = (username) => `${ROOT2}/in/${toLowerCase(username)}/`;
+    linkedInPostUrl = (activityId) => `${ROOT2}/feed/update/urn:li:activity:${activityId}/`;
+    linkedInCategoryUrlDataFirst = (username, category) => category === "posts" ? `${linkedInProfileUrl(username)}recent-activity/all/` : linkedInProfileUrl(username);
+    linkedInCategoryUrl = dual(2, linkedInCategoryUrlDataFirst);
+    profileResult = (kind, username) => {
+      const user = toLowerCase(username);
+      const base = linkedInProfileUrl(user);
+      switch (kind) {
+        case "photo":
+          return { kind, username: user, url: `${base}overlay/photo/`, directorySegments: ["LinkedIn", user] };
+        case "background":
+          return {
+            kind,
+            username: user,
+            url: `${base}overlay/background-image/`,
+            directorySegments: ["LinkedIn", user]
+          };
+        case "posts":
+          return {
+            kind,
+            username: user,
+            url: linkedInCategoryUrlDataFirst(user, "posts"),
+            directorySegments: ["LinkedIn", user]
+          };
+        default:
+          return { kind, username: user, url: base, directorySegments: ["LinkedIn", user] };
+      }
+    };
+    postResult = (id) => ({
+      kind: "post",
+      username: "",
+      id,
+      url: linkedInPostUrl(id),
+      directorySegments: ["LinkedIn"]
+    });
+    normalizeLinkedInUrl = (value3) => {
+      try {
+        const parsed = new URL(trim(value3));
+        if (!["http:", "https:"].includes(parsed.protocol) || !isLinkedInHost(parsed.hostname) || parsed.username !== "" || parsed.password !== "" || parsed.port !== "") {
+          return null;
+        }
+        const parts2 = filter2(split(parsed.pathname, "/"), Boolean);
+        if (parts2[0] === "in") {
+          const username = parts2[1] ?? "";
+          if (!LINKEDIN_SLUG.test(username)) {
+            return null;
+          }
+          const rest2 = parts2.slice(2);
+          if (rest2.length === 0) {
+            return profileResult("profile", username);
+          }
+          if (rest2[0] === "recent-activity" && rest2.length <= 2) {
+            return profileResult("posts", username);
+          }
+          if (rest2.length === 2 && rest2[0] === "overlay" && rest2[1] === "photo") {
+            return profileResult("photo", username);
+          }
+          if (rest2.length === 2 && rest2[0] === "overlay" && rest2[1] === "background-image") {
+            return profileResult("background", username);
+          }
+          return null;
+        }
+        if (parts2.length === 3 && parts2[0] === "feed" && parts2[1] === "update") {
+          const id = /^urn:li:activity:(\d{15,22})$/.exec(parts2[2] ?? "")?.[1];
+          return id === void 0 ? null : postResult(id);
+        }
+        if (parts2.length === 2 && parts2[0] === "posts") {
+          const id = POST_SLUG.exec(parts2[1] ?? "")?.[1];
+          return id === void 0 ? null : postResult(id);
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+  }
+});
+
 // ../../packages/downloader-core/src/pinterest.ts
-var ROOT2, PIN_PATH, PROFILE_PATH, RESERVED2, normalizePinterestUrl, PINTEREST_EXTRACTOR_ARGS;
+var ROOT3, PIN_PATH, PROFILE_PATH, RESERVED2, normalizePinterestUrl, PINTEREST_EXTRACTOR_ARGS;
 var init_pinterest = __esm({
   "../../packages/downloader-core/src/pinterest.ts"() {
     "use strict";
     init_MutableHashSet();
     init_String();
-    ROOT2 = "https://www.pinterest.com";
+    ROOT3 = "https://www.pinterest.com";
     PIN_PATH = /^\/pin\/(?:[A-Za-z0-9_-]+--)?(\d+)\/?$/;
     PROFILE_PATH = /^\/([A-Za-z0-9_]{1,64})(?:\/_created)?\/?$/;
     RESERVED2 = fromIterable8([
@@ -53758,7 +61184,7 @@ var init_pinterest = __esm({
           return {
             kind: "pin",
             id: pin[1] ?? "",
-            url: `${ROOT2}/pin/${pin[1]}/`,
+            url: `${ROOT3}/pin/${pin[1]}/`,
             directorySegments: ["Pinterest", "Pins"]
           };
         }
@@ -53769,7 +61195,7 @@ var init_pinterest = __esm({
         return {
           kind: "profile",
           username,
-          url: `${ROOT2}/${username}/_created/`,
+          url: `${ROOT3}/${username}/_created/`,
           directorySegments: ["Pinterest", username, "Created"]
         };
       } catch {
@@ -53922,7 +61348,7 @@ var init_threads = __esm({
 });
 
 // ../../packages/downloader-core/src/tiktok-photo.ts
-var TIKTOK_HOSTS2, USERNAME, POST_ID2, ROOT3, normalizeTikTokPhotoUrl;
+var TIKTOK_HOSTS2, USERNAME, POST_ID2, ROOT4, normalizeTikTokPhotoUrl;
 var init_tiktok_photo = __esm({
   "../../packages/downloader-core/src/tiktok-photo.ts"() {
     "use strict";
@@ -53932,7 +61358,7 @@ var init_tiktok_photo = __esm({
     TIKTOK_HOSTS2 = fromIterable8(["tiktok.com", "www.tiktok.com", "m.tiktok.com"]);
     USERNAME = /^[\w.-]{1,64}$/;
     POST_ID2 = /^\d{6,32}$/;
-    ROOT3 = "https://www.tiktok.com";
+    ROOT4 = "https://www.tiktok.com";
     normalizeTikTokPhotoUrl = (value3) => {
       try {
         const parsed = new URL(value3);
@@ -53947,7 +61373,7 @@ var init_tiktok_photo = __esm({
         const postId = segments[2] ?? "";
         if (owner === "share") {
           return {
-            url: `${ROOT3}/share/photo/${postId}`,
+            url: `${ROOT4}/share/photo/${postId}`,
             username: "",
             postId,
             directorySegments: ["TikTok", "Photos"]
@@ -53961,7 +61387,7 @@ var init_tiktok_photo = __esm({
           return null;
         }
         return {
-          url: `${ROOT3}/@${username}/photo/${postId}`,
+          url: `${ROOT4}/@${username}/photo/${postId}`,
           username,
           postId,
           directorySegments: ["TikTok", username]
@@ -53969,6 +61395,66 @@ var init_tiktok_photo = __esm({
       } catch {
         return null;
       }
+    };
+  }
+});
+
+// ../../packages/downloader-core/src/vk.ts
+var ROOT5, SYSTEM, ITEM, TAB, numericOwner, vkProfileUrl, vkCategoryUrlDataFirst, vkCategoryUrl, normalizeVkUrl, normalizeVkGalleryUrl;
+var init_vk = __esm({
+  "../../packages/downloader-core/src/vk.ts"() {
+    "use strict";
+    init_Function();
+    init_String();
+    ROOT5 = "https://vk.com";
+    SYSTEM = /^(?:(?:feed|login|join|reg|settings|friends|groups|communities|messenger|search|news|notifications|bookmarks|fave|apps|music|services|support|help|about|dev|ads|share|explore|catalog|restore|mail|id|club|public|event|terms|privacy|blog|jobs)|(?:wall|albums|photos|videos|clips|audios|audio_playlist|docs|board|app|gifts|games|market|podcasts?|stories|write|im|tag|away)(?:\d+(?:_\d+)*)?|(?:album|photo|video|clip|audio|doc|topic|story|playlist|product|article|page|poll)(?:\d+_\d+)?|.*\.(?:php|txt|ico))$/;
+    ITEM = /^(photo|video|clip)((-?[1-9]\d*)_[1-9]\d*)$/;
+    TAB = /^(photos\/|clips\/@?|video\/@|@)([^/]+)(?:\/(all|videos|clips))?$/;
+    numericOwner = (id) => startsWith("-")(id) ? `club${slice(1)(id)}` : `id${id}`;
+    vkProfileUrl = (owner) => `${ROOT5}/${toLowerCase(owner)}`;
+    vkCategoryUrlDataFirst = (owner, category) => `${ROOT5}/${category === "videos" ? "video/@" : `${category}/`}${toLowerCase(owner)}`;
+    vkCategoryUrl = dual(2, vkCategoryUrlDataFirst);
+    normalizeVkUrl = (value3) => {
+      try {
+        const parsed = new URL(trim(value3));
+        if (!/^https?:$/.test(parsed.protocol) || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || !/^(?:(?:www|m)\.)?(?:vk\.(?:com|ru)|vkvideo\.ru)$/.test(parsed.hostname))
+          return null;
+        const path3 = toLowerCase(replace(/\/$/, "")(slice(1)(parsed.pathname)));
+        const overlay = parsed.searchParams.get("z");
+        const item = ITEM.exec(overlay === null ? path3 : split(overlay, "/")[0] ?? "");
+        if (item !== null) {
+          const kind2 = item[1];
+          const id = item[2];
+          if (kind2 !== "photo" && kind2 !== "video" && kind2 !== "clip" || id === void 0 || item[3] === void 0)
+            return null;
+          const owner2 = numericOwner(item[3]);
+          return { kind: kind2, id, owner: owner2, url: `${ROOT5}/${kind2}${id}`, directorySegments: ["VK", owner2] };
+        }
+        if (overlay !== null || parsed.searchParams.has("w")) return null;
+        const tab = TAB.exec(path3);
+        const list = /^(photos|videos|clips)(-?[1-9]\d*)$/.exec(path3);
+        const videoHost = endsWith("vkvideo.ru")(parsed.hostname);
+        if (videoHost && tab === null && list === null) return null;
+        if (tab?.[1] === "@" && !videoHost) return null;
+        const suffix = tab?.[3];
+        if (suffix !== void 0 && tab?.[1] !== "@" && tab?.[1] !== "video/@") return null;
+        const section = list?.[1] ?? (suffix === "clips" ? suffix : tab?.[1]);
+        const kind = section === void 0 ? "profile" : startsWith("photos")(section) ? "photos" : startsWith("clips")(section) ? "clips" : "videos";
+        const filtered = parsed.searchParams.get("section");
+        if (kind === "videos" && filtered !== null && filtered !== "all" && filtered !== "uploaded") return null;
+        const name = list?.[2] !== void 0 ? numericOwner(list[2]) : tab?.[2] ?? path3;
+        if (!/^[a-z0-9_][a-z0-9._]{0,63}$/.test(name) || SYSTEM.test(name) || /^(?:id|club|public|event)0\d*$/.test(name))
+          return null;
+        const owner = replace(/^(?:public|event)(\d+)$/, "club$1")(name);
+        const url2 = kind === "profile" ? vkProfileUrl(owner) : vkCategoryUrlDataFirst(owner, kind);
+        return { kind, owner, url: url2, directorySegments: ["VK", owner] };
+      } catch {
+        return null;
+      }
+    };
+    normalizeVkGalleryUrl = (value3) => {
+      const target = normalizeVkUrl(value3);
+      return target?.kind === "profile" || target?.kind === "photo" || target?.kind === "photos" ? target : null;
     };
   }
 });
@@ -54060,11 +61546,13 @@ var init_GalleryDlExecutor_helpers = __esm({
     init_Function();
     init_String();
     init_facebook_gallery();
+    init_linkedin();
     init_pinterest();
     init_snapchat();
     init_social_media();
     init_threads();
     init_tiktok_photo();
+    init_vk();
     init_vsco();
     SEQUENTIAL_TEMPLATE_REGEX = /^(\d+)\.%\(ext\)s$/;
     resolveDownloadTaskKindDataFirst = (url2, requestedType) => {
@@ -54080,6 +61568,12 @@ var init_GalleryDlExecutor_helpers = __esm({
       }
       if (normalizeSnapchatUrl(url2) !== null) {
         return "snapchat-media";
+      }
+      if (normalizeVkGalleryUrl(url2) !== null) {
+        return "vk-media";
+      }
+      if (normalizeLinkedInUrl(url2) !== null) {
+        return "linkedin-media";
       }
       if (normalizeFacebookGalleryUrl(url2) !== null) {
         return "facebook-gallery";
@@ -54097,13 +61591,19 @@ var init_GalleryDlExecutor_helpers = __esm({
       if (normalizeThreadsUrl(url2) !== null || normalizePinterestUrl(url2) !== null) {
         return "{id}_{num:>02}.{extension}";
       }
+      if (normalizeVkGalleryUrl(url2) !== null) {
+        return "{id}.{extension}";
+      }
+      if (normalizeLinkedInUrl(url2) !== null) {
+        return "{id}.{extension}";
+      }
       if (normalizeTikTokPhotoUrl(url2) !== null) {
         return "{id}_{num:>02}.{extension}";
       }
       return normalizeVscoUrl(url2) !== null || normalizeFacebookGalleryUrl(url2) !== null ? "{id}.{extension}" : "{sidecar_media_id:?/_/}{media_id}.{extension}";
     };
     resolveGalleryDlFilenameTemplateDataFirst = (url2, options) => {
-      if (normalizePinterestUrl(url2) !== null || normalizeVscoUrl(url2) !== null || normalizeFacebookGalleryUrl(url2) !== null || normalizeTikTokPhotoUrl(url2) !== null || normalizeThreadsUrl(url2) !== null || normalizeSnapchatUrl(url2) !== null) {
+      if (normalizePinterestUrl(url2) !== null || normalizeVscoUrl(url2) !== null || normalizeFacebookGalleryUrl(url2) !== null || normalizeTikTokPhotoUrl(url2) !== null || normalizeThreadsUrl(url2) !== null || normalizeSnapchatUrl(url2) !== null || normalizeLinkedInUrl(url2) !== null || normalizeVkGalleryUrl(url2) !== null) {
         return resolveDefaultGalleryDlFilenameTemplate(url2);
       }
       const galleryTemplate = options.galleryDlFilenameTemplate === void 0 || options.galleryDlFilenameTemplate === null ? void 0 : trim(options.galleryDlFilenameTemplate);
@@ -54150,7 +61650,10 @@ var init_ProfilePersistence_model = __esm({
       "vsco",
       "threads",
       "pinterest",
-      "snapchat"
+      "snapchat",
+      "linkedin",
+      "youtube",
+      "vk"
     ]);
     SocialProfileState = LiteralKit(["unscanned", "mapping", "partial", "complete", "auth-required", "error"]);
     SocialMappedItem = Struct({
@@ -54329,7 +61832,55 @@ var init_schemas4 = __esm({
 });
 
 // ../../packages/downloader-core/src/GalleryDlExecutor.layer.ts
-var Json4, noop3, layer31;
+function createPartyFrameFilter(receive, onOverflow) {
+  let state2 = "start";
+  let pending = "";
+  const finishLine = () => {
+    if (state2 === "private" && startsWith(PARTY_FRAME)(pending)) receive?.(slice(PARTY_FRAME.length)(pending));
+    pending = "";
+    state2 = "start";
+  };
+  return {
+    push(text3) {
+      let publicText = "";
+      let offset = 0;
+      while (offset < text3.length) {
+        const remaining = slice(offset)(text3);
+        const newline = indexOf("\n")(remaining);
+        const end3 = isSome2(newline) ? offset + newline.value : text3.length;
+        const next2 = isSome2(newline) ? end3 + 1 : end3;
+        if (state2 === "start") {
+          const sample = pending + slice(offset, Math.min(end3, offset + PARTY_PREFIX.length - pending.length))(text3);
+          if (sample === PARTY_PREFIX) state2 = receive === void 0 ? "discard" : "private";
+          else if (end3 === next2 && startsWith(sample)(PARTY_PREFIX)) {
+            pending = sample;
+            break;
+          } else state2 = "public";
+        }
+        if (state2 === "public") {
+          publicText += pending + slice(offset, next2)(text3);
+          pending = "";
+        } else if (state2 === "private") {
+          if (pending.length + end3 - offset <= MAX_PARTY_FRAME_LENGTH) pending += slice(offset, end3)(text3);
+          else {
+            const prefix = slice(
+              0,
+              PARTY_FRAME.length
+            )(pending + slice(offset, offset + PARTY_FRAME.length)(text3));
+            if (prefix === PARTY_FRAME) onOverflow?.();
+            pending = "";
+            state2 = "discard";
+          }
+        }
+        if (end3 < next2) finishLine();
+        offset = next2;
+      }
+      return publicText;
+    },
+    finishLine
+  };
+}
+var Json4, PARTY_PREFIX, PARTY_FRAME, PartyFrame, decodePartyFrame, encodeMetadata2, utf82, MAX_PARTY_FRAME_LENGTH, noop3, layer31;
 var init_GalleryDlExecutor_layer = __esm({
   "../../packages/downloader-core/src/GalleryDlExecutor.layer.ts"() {
     "use strict";
@@ -54339,8 +61890,11 @@ var init_GalleryDlExecutor_layer = __esm({
     init_Cause();
     init_Effect();
     init_Fiber();
+    init_HashMap();
     init_HashSet();
+    init_Iterable();
     init_Layer();
+    init_MutableHashSet();
     init_Option();
     init_Result();
     init_Schema();
@@ -54353,6 +61907,13 @@ var init_GalleryDlExecutor_layer = __esm({
     init_social_media();
     init_YtDlpExecutor_helpers();
     Json4 = fromJsonString2(Unknown2);
+    PARTY_PREFIX = "__VIDBEE_PARTY__";
+    PARTY_FRAME = `${PARTY_PREFIX}	`;
+    PartyFrame = fromJsonString2(Struct({ path: String6, metadata: Unknown2 }));
+    decodePartyFrame = decodeOption2(PartyFrame);
+    encodeMetadata2 = encodeOption2(Json4);
+    utf82 = new TextEncoder();
+    MAX_PARTY_FRAME_LENGTH = MAX_GALLERY_METADATA_BYTES + MAX_GALLERY_REPORT_PATH_LENGTH * 6 + 256;
     noop3 = { cancel: fn2("GalleryDlExecutor.noopCancel")(() => void_3), pause: void_3 };
     layer31 = effect(
       TaskExecutor,
@@ -54382,11 +61943,74 @@ var init_GalleryDlExecutor_layer = __esm({
             let socialSummary;
             let socialComplete = false;
             const socialAssets = [];
+            const socialAssetPaths = empty14();
             let protocolError = false;
             let processRun;
+            const stdoutDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
+            const wantsMetadata = host.offerMembers !== void 0 && ctx.input.options?.socialInspect !== true && ctx.input.options?.socialMap !== true;
+            let metadataByPath = empty5();
+            let metadataBytes = 0;
+            let metadataDropped = false;
+            const stdoutFilter = createPartyFrameFilter(
+              wantsMetadata ? (frame) => {
+                if (settled || cancelRequested) return;
+                const decoded = decodePartyFrame(frame);
+                if (isNone2(decoded)) return;
+                const { path: path3, metadata } = decoded.value;
+                if (path3 === "" || has4(metadataByPath, path3) || metadata === null || typeof metadata !== "object" || isArray(metadata))
+                  return;
+                const encoded = encodeMetadata2(metadata);
+                if (isNone2(encoded)) return;
+                if (path3.length > MAX_GALLERY_REPORT_PATH_LENGTH || utf82.encode(path3).length > MAX_GALLERY_REPORT_PATH_LENGTH || encoded.value.length > MAX_GALLERY_METADATA_BYTES || size3(metadataByPath) >= MAX_GALLERY_REPORT_PATHS) {
+                  metadataDropped = true;
+                  return;
+                }
+                const bytes2 = utf82.encode(encoded.value).length;
+                if (bytes2 > MAX_GALLERY_METADATA_BYTES || metadataBytes + bytes2 > MAX_GALLERY_REPORT_METADATA_BYTES) {
+                  metadataDropped = true;
+                  return;
+                }
+                metadataByPath = set3(metadataByPath, path3, encoded.value);
+                metadataBytes += bytes2;
+              } : void 0,
+              wantsMetadata ? () => {
+                metadataDropped = true;
+              } : void 0
+            );
+            const stderrFilter = createPartyFrameFilter();
+            const offerMembers = (paths) => sync3(() => {
+              if (host.offerMembers === void 0 || settled || cancelRequested || ctx.input.options?.socialInspect === true || ctx.input.options?.socialMap === true)
+                return;
+              const admitted = [];
+              const metadata = [];
+              let partial2 = metadataDropped;
+              for (const path3 of paths) {
+                if (admitted.length >= MAX_GALLERY_REPORT_PATHS) {
+                  partial2 = true;
+                  break;
+                }
+                if (path3 === "" || path3.length > MAX_GALLERY_REPORT_PATH_LENGTH || includes("\0")(path3) || utf82.encode(path3).length > MAX_GALLERY_REPORT_PATH_LENGTH) {
+                  partial2 = true;
+                  continue;
+                }
+                admitted.push(path3);
+                const encoded = get5(metadataByPath, path3);
+                if (isSome2(encoded)) metadata.push({ path: path3, metadata: encoded.value });
+              }
+              if (admitted.length === 0) return;
+              host.offerMembers({
+                ...identity2,
+                paths: admitted,
+                ...metadata.length === 0 ? {} : { metadata },
+                ...partial2 ? { partial: true } : {}
+              });
+              return admitted;
+            }).pipe(catchDefect2(() => undefined_2));
             const finishOnce = fn2("GalleryDlExecutor.finishOnce")(function* (event) {
               if (settled) return;
               settled = true;
+              metadataByPath = empty5();
+              stdoutFilter.finishLine();
               if (killTimer !== void 0) {
                 yield* interrupt3(killTimer);
                 killTimer = void 0;
@@ -54435,11 +62059,14 @@ var init_GalleryDlExecutor_layer = __esm({
                     return;
                   }
                   const value3 = decoded.value;
-                  if (value3 !== null && typeof value3 === "object" && "type" in value3 && value3.type === "item") return;
+                  if (value3 !== null && typeof value3 === "object" && "type" in value3 && (value3.type === "item" || value3.type === "profile"))
+                    return;
                   if (value3 !== null && typeof value3 === "object" && "type" in value3 && value3.type === "asset") {
                     const asset = readSocialAsset(value3);
-                    if (asset !== null && !some3(socialAssets, (known) => known.path === asset.path))
+                    if (asset !== null && !has7(socialAssetPaths, asset.path)) {
+                      add5(socialAssetPaths, asset.path);
                       socialAssets.push(asset);
+                    }
                     return;
                   }
                   if (value3 === null || typeof value3 !== "object" || !("type" in value3) || !("summary" in value3) || value3.type !== "progress" && value3.type !== "complete") {
@@ -54514,6 +62141,10 @@ var init_GalleryDlExecutor_layer = __esm({
             });
             const finalize3 = fn2("GalleryDlExecutor.finalize")(function* (exitCode) {
               if (settled) return;
+              const lastText = stdoutFilter.push(stdoutDecoder.decode());
+              stdoutTail.append(lastText);
+              stdoutCarry += lastText;
+              stdoutFilter.finishLine();
               if (trim(stdoutCarry) !== "") yield* processStdoutLine(stdoutCarry);
               const closedAt = host.now();
               const stdout = stdoutTail.read();
@@ -54556,12 +62187,14 @@ var init_GalleryDlExecutor_layer = __esm({
                   );
                   return;
                 }
+                const memberPaths = host.offerMembers !== void 0 && socialAssets.length <= summary.downloaded + summary.existing ? yield* offerMembers(map3(socialAssets, (asset) => asset.path)) : void 0;
                 yield* finishOnce({
                   ...identity2,
                   result: {
                     type: "success",
                     output: {
                       filePath: selectPrimarySocialFile(socialAssets) ?? manifest.manifest,
+                      ...memberPaths === void 0 ? {} : { memberPaths },
                       size: summary.totalSize,
                       durationMs: null,
                       sha256: null,
@@ -54623,6 +62256,10 @@ var init_GalleryDlExecutor_layer = __esm({
                   failedCount: command.profileCategory ? failedCount : void 0,
                   totalSize: command.profileCategory ? inspected.totalSize : void 0
                 };
+                if (host.offerMembers !== void 0) {
+                  const memberPaths = yield* offerMembers(paths);
+                  if (memberPaths !== void 0 && memberPaths.length > 1) output2.memberPaths = memberPaths;
+                }
                 yield* finishOnce({
                   ...identity2,
                   result: { type: "success", output: output2 },
@@ -54649,6 +62286,7 @@ var init_GalleryDlExecutor_layer = __esm({
               });
             });
             const processError = fn2("GalleryDlExecutor.processError")(function* (message) {
+              stdoutTail.append(stdoutFilter.push(stdoutDecoder.decode()));
               yield* finishOnce({
                 ...identity2,
                 result: cancelRequested ? { type: "cancelled" } : {
@@ -54684,8 +62322,8 @@ var init_GalleryDlExecutor_layer = __esm({
                 abort: cancel(),
                 emit: fn2("GalleryDlExecutor.processEvent")(function* (event) {
                   if (event._tag === "stdout" || event._tag === "stderr") {
-                    const text3 = new TextDecoder("utf-8", { ignoreBOM: true }).decode(event.chunk);
                     if (event._tag === "stdout") {
+                      const text3 = stdoutFilter.push(stdoutDecoder.decode(event.chunk, { stream: true }));
                       stdoutTail.append(text3);
                       stdoutCarry += text3;
                       if (stdoutCarry.length > 1048576) {
@@ -54696,6 +62334,7 @@ var init_GalleryDlExecutor_layer = __esm({
                       stdoutCarry = lines.pop() ?? "";
                       yield* forEach2(lines, processStdoutLine, { concurrency: 1, discard: true });
                     } else {
+                      const text3 = stderrFilter.push(new TextDecoder("utf-8", { ignoreBOM: true }).decode(event.chunk));
                       stderrTail.append(text3);
                       stderrCarry += text3;
                       if (stderrCarry.length > 1048576) stderrCarry = slice(-1048576)(stderrCarry);
@@ -54828,7 +62467,7 @@ var init_gallery_runtime_args = __esm({
 });
 
 // ../../packages/downloader-core/src/InstagramScan.service.ts
-var asRecord, INSTAGRAM_GALLERY_DL_EXTRACTOR_ARGS, readString, resolveUserRecord, resolveSourceId, parseGalleryJsonMessageDataFirst, parseGalleryJsonMessage, inspectionFailureCodeDataFirst, inspectionFailureCode, toCategorySummaryDataFirst, toCategorySummary, buildInstagramCategoryUrlDataFirst, buildInstagramCategoryUrl, galleryItems, json4, runGalleryJson, DataFirst6;
+var asRecord, INSTAGRAM_GALLERY_DL_EXTRACTOR_ARGS, readString, resolveUserRecord, readProfilePicture, resolveSourceId, parseGalleryJsonMessageDataFirst, parseGalleryJsonMessage, inspectionFailureCodeDataFirst, inspectionFailureCode, toCategorySummaryDataFirst, toCategorySummary, buildInstagramCategoryUrlDataFirst, buildInstagramCategoryUrl, galleryItems, json4, runGalleryJson, DataFirst6;
 var init_InstagramScan_service = __esm({
   "../../packages/downloader-core/src/InstagramScan.service.ts"() {
     "use strict";
@@ -54861,11 +62500,11 @@ var init_InstagramScan_service = __esm({
       "-o",
       "extractor.instagram.audio=false"
     ];
-    readString = (record4, ...keys3) => {
+    readString = (record4, ...keys4) => {
       if (!(record4 !== null)) {
         return void 0;
       }
-      for (const key of keys3) {
+      for (const key of keys4) {
         const value3 = record4[key];
         if (typeof value3 === "string" && trim(value3) !== void 0 && trim(value3) !== null && trim(value3) !== "") {
           return trim(value3);
@@ -54883,6 +62522,7 @@ var init_InstagramScan_service = __esm({
       }
       return asRecord(metadata.user) ?? asRecord(metadata.owner) ?? metadata;
     };
+    readProfilePicture = (user) => readString(user, "profile_pic_url_hd") ?? readString(asRecord(user?.hd_profile_pic_url_info), "url") ?? readString(user, "profile_pic_url");
     resolveSourceId = (metadata) => readString(metadata, "post_id", "post_shortcode", "media_id", "id", "pk");
     parseGalleryJsonMessageDataFirst = (message, result5) => {
       if (!isArray(message) || message.length < 2) {
@@ -55313,9 +62953,35 @@ var init_InstagramEnqueue_model = __esm({
       input: InstagramProfileDownloadInput,
       defaultDownloadDir: String6,
       batch: Struct({ id: String6, title: String6 }).pipe(optional2),
-      priority: TaskPriority.pipe(optional2)
+      priority: TaskPriority.pipe(optional2),
+      /** Nobody asked for these items now, so a failed one gets no new attempts. */
+      automatic: Boolean3.pipe(optional2)
     });
     InstagramTaskIdentityJson = Union2([String6, Finite]).pipe(ArraySchema, fromJsonString2);
+  }
+});
+
+// ../../packages/downloader-core/src/SourceContext.model.ts
+var Locator, SourceContextV1, readSourceContext, sourceContextOptions;
+var init_SourceContext_model = __esm({
+  "../../packages/downloader-core/src/SourceContext.model.ts"() {
+    "use strict";
+    init_Option();
+    init_Schema();
+    Locator = NonEmptyString.check(isMaxLength(1024), isPattern2(/^(?!\w+:\/\/[^/]*@)[^\s?#]+$/u));
+    SourceContextV1 = Struct({
+      version: Literal2(1),
+      site: NonEmptyString.check(isPattern2(/^[a-z0-9-]+$/u), isMaxLength(32)),
+      account: Locator,
+      listing: optional2(Locator),
+      post: optional2(Locator),
+      member: optional2(Locator)
+    });
+    readSourceContext = (value3) => getOrUndefined(decodeUnknownOption2(SourceContextV1)(value3));
+    sourceContextOptions = (value3) => {
+      const sourceContext = readSourceContext(value3);
+      return sourceContext === void 0 ? {} : { sourceContext };
+    };
   }
 });
 
@@ -55341,6 +63007,7 @@ var init_InstagramEnqueue_service = __esm({
     init_Downloader_errors();
     init_DownloadHost_service();
     init_DownloadQueue_service();
+    init_SourceContext_model();
     InstagramInspectionLookup = class extends Service()("@vidbee/downloader-core/InstagramEnqueue.service/InstagramInspectionLookup") {
     };
     labels = { posts: "Posts", reels: "Reels", stories: "Stories", highlights: "Highlights", tagged: "Tagged" };
@@ -55354,7 +63021,8 @@ var init_InstagramEnqueue_service = __esm({
       input: input2,
       defaultDownloadDir,
       batch,
-      priority = PRIORITY_USER
+      priority = PRIORITY_USER,
+      automatic = false
     }) {
       const inspector = yield* InstagramInspectionLookup;
       const queue = yield* DownloadQueue;
@@ -55404,7 +63072,7 @@ var init_InstagramEnqueue_service = __esm({
         ];
         for (const reference of references) {
           const hasItemIds = Boolean(input2.itemIds);
-          if (reference.downloaded === true || hasItemIds && input2.itemIds !== void 0 && !input2.itemIds.includes(reference.id))
+          if (reference.downloaded === true && (input2.newOnly === true || queue.restoreMissing === void 0) || hasItemIds && input2.itemIds !== void 0 && !input2.itemIds.includes(reference.id))
             continue;
           const encoded = yield* encodeEffect(InstagramTaskIdentityJson)([
             input2.inspectionId,
@@ -55419,8 +63087,38 @@ var init_InstagramEnqueue_service = __esm({
           );
           const id = `instagram_item_${sha256(encoded)}`;
           const existing = yield* queue.get(id);
+          if (existing?.status === "completed" && input2.newOnly !== true && queue.restoreMissing !== void 0) {
+            const restored = yield* queue.restoreMissing(existing, {
+              settings: input2.settings,
+              batchId: groupId,
+              batchTitle: batch?.title ?? `@${cached4.inspection.profile.username}`
+            });
+            if (restored !== void 0) {
+              tasks.push({
+                downloadId: restored,
+                category: summary.category,
+                sourceCount: 1,
+                assetCount: reference.assetCount
+              });
+            }
+            continue;
+          }
+          if (reference.downloaded === true && inspector.missingDownload?.(reference.url, summary.category, reference.assetCount) !== true)
+            continue;
           if (existing !== void 0 && existing.status !== "failed" && existing.status !== "cancelled") continue;
-          if (existing !== void 0) yield* queue.retryManual(id, { ...existing.input.options, settings: input2.settings });
+          if (existing !== void 0) {
+            yield* queue.retryManual(
+              id,
+              { ...existing.input.options, settings: input2.settings },
+              {
+                initiator: batch === void 0 ? "profile-readmission" : "subscription",
+                budget: automatic || input2.newOnly === true ? "keep" : "renew"
+              }
+            );
+            const retried = yield* queue.get(id);
+            if (retryWasRefused(existing, retried)) continue;
+          }
+          const member = summary.items !== void 0 && "assetIds" in reference && reference.assetCount === 1 && reference.assetIds?.length === 1 ? reference.assetIds[0] : void 0;
           const result5 = yield* queue.add({
             id,
             input: {
@@ -55429,6 +63127,14 @@ var init_InstagramEnqueue_service = __esm({
               title: `@${cached4.inspection.profile.username} \xB7 ${categoryLabel}`,
               thumbnail: cached4.inspection.profile.avatarUrl,
               options: {
+                ...sourceContextOptions({
+                  version: 1,
+                  site: "instagram",
+                  account: cached4.inspection.profile.profileUrl,
+                  listing: summary.category,
+                  ...reference.id === summary.category ? {} : { post: reference.id },
+                  ...member === void 0 ? {} : { member }
+                }),
                 type: "video",
                 customDownloadPath: outputDirectory,
                 settings: input2.settings,
@@ -55483,7 +63189,7 @@ var init_InstagramEnqueue_service = __esm({
 });
 
 // ../../packages/downloader-core/src/instagram-profile.ts
-var INSTAGRAM_RATE_LIMIT_COOLDOWN_MS, instagramInspectionId, InstagramProfileInspector, categoryUrlsFor, missing2, unavailable, normalize3, orderedMerge, instagramProfileInspectorLayer;
+var INSTAGRAM_RATE_LIMIT_COOLDOWN_MS, instagramInspectionId, summaryOf, completedKey, markItems, InstagramProfileInspector, categoryUrlsFor, missing2, unavailable, normalize3, orderedMerge, instagramProfileInspectorLayer;
 var init_instagram_profile = __esm({
   "../../packages/downloader-core/src/instagram-profile.ts"() {
     "use strict";
@@ -55493,7 +63199,9 @@ var init_instagram_profile = __esm({
     init_Deferred();
     init_Effect();
     init_HashMap();
+    init_HashSet();
     init_Layer();
+    init_MutableHashSet();
     init_Option();
     init_Path();
     init_Schema();
@@ -55506,11 +63214,33 @@ var init_instagram_profile = __esm({
     init_gallery_runtime_args();
     init_InstagramScan_service();
     init_instagram_url();
+    init_Profile_model();
     init_ProfilePersistence_model();
     init_InstagramScan_service();
     init_InstagramEnqueue_service();
     INSTAGRAM_RATE_LIMIT_COOLDOWN_MS = 15 * 60 * 1e3;
     instagramInspectionId = (username) => `instagram_${sha256(toLowerCase(username))}`;
+    summaryOf = (inspection) => ({
+      expiresAt: inspection.expiresAt,
+      inspectionId: inspection.inspectionId,
+      profile: { ...inspection.profile },
+      totalSourceCount: inspection.totalSourceCount,
+      totalAssetCount: inspection.totalAssetCount
+    });
+    completedKey = (url2, category, assetCount) => `${category}
+${assetCount}
+${url2}`;
+    markItems = (inspection, completed) => {
+      let changed = false;
+      for (const category of inspection.categories)
+        for (const item of category.items ?? []) {
+          if (item.downloaded !== true && has7(completed, completedKey(item.url, category.category, item.assetCount))) {
+            item.downloaded = true;
+            changed = true;
+          }
+        }
+      return changed;
+    };
     InstagramProfileInspector = class extends Service()("@vidbee/downloader-core/instagram-profile/InstagramProfileInspector") {
     };
     categoryUrlsFor = (username) => ({
@@ -55538,8 +63268,8 @@ var init_instagram_profile = __esm({
       ) : succeed7(normalized);
     };
     orderedMerge = (previous, fresh, cancelled) => {
-      let items = fromIterable4(map4(previous, (item) => [item.id, item]));
-      const order = map4(previous, (item) => item.id);
+      let items = fromIterable4(map5(previous, (item) => [item.id, item]));
+      const order = map5(previous, (item) => item.id);
       for (const item of fresh) {
         const prior = getOrUndefined(get5(items, item.id));
         if (cancelled && prior !== void 0 && prior.assetCount > item.assetCount) continue;
@@ -55554,7 +63284,7 @@ var init_instagram_profile = __esm({
         if (!has4(items, item.id)) order.push(item.id);
         items = set3(items, item.id, { ...item, downloaded: sameMedia && prior?.downloaded });
       }
-      return map4(order, (id) => getUnsafe4(items, id));
+      return map5(order, (id) => getUnsafe4(items, id));
     };
     instagramProfileInspectorLayer = (options) => effect(
       InstagramProfileInspector,
@@ -55567,7 +63297,17 @@ var init_instagram_profile = __esm({
         const dependencies = yield* context2();
         let cache3 = empty5();
         let cacheOrder = [];
+        let summaries = empty5();
+        let marked = empty14();
         const controllers = [];
+        const remaining = (state2) => filter2(
+          drop(
+            state2.categories,
+            state2.reached === void 0 ? 0 : Math.max(0, state2.categories.indexOf(state2.reached))
+          ),
+          (category) => !has6(state2.skipped, category)
+        );
+        const jobId = (state2, category) => `${state2.id}:${category}`;
         let pending = empty5();
         let tail = void_3;
         let rateLimitedUntil = 0;
@@ -55579,31 +63319,40 @@ var init_instagram_profile = __esm({
           cache3 = remove3(cache3, id);
           cacheOrder = filter2(cacheOrder, (key) => key !== id);
         };
-        const save = fn2("InstagramInspector.save")(function* (entry) {
-          put(entry.inspection.inspectionId, entry);
+        const store = fn2("InstagramInspector.store")(function* (inspection) {
           const hasStorageDir = Boolean(options.storageDir);
           if (!hasStorageDir || options.storageDir === void 0) return;
           yield* files.makeDirectory(options.storageDir, true, 448);
-          const target = path3.join(options.storageDir, `${entry.inspection.inspectionId}.json`);
+          const target = path3.join(options.storageDir, `${inspection.inspectionId}.json`);
           const temporary = `${target}.${host.uuid()}.tmp`;
-          const text3 = yield* encodeEffect(fromJsonString2(Unknown2))(entry.inspection).pipe(
+          const text3 = yield* encodeEffect(fromJsonString2(Unknown2))(inspection).pipe(
             mapError3(
               (cause) => BoundaryDecodeError.make({ operation: "instagram.save", legacyMessage: cause.message, cause })
             )
           );
           yield* files.write(temporary, text3, 384);
           yield* files.rename(temporary, target);
+          summaries = set3(summaries, inspection.inspectionId, summaryOf(inspection));
+        });
+        const save = fn2("InstagramInspector.save")(function* (entry) {
+          put(entry.inspection.inspectionId, entry);
+          yield* store(entry.inspection);
+        });
+        const readSaved = fn2("InstagramInspector.readSaved")(function* (id) {
+          const hasStorageDir = Boolean(options.storageDir);
+          if (!hasStorageDir || options.storageDir === void 0 || !/^instagram_[a-f0-9]{64}$/.test(id))
+            return void 0;
+          return yield* files.read(path3.join(options.storageDir, `${id}.json`)).pipe(
+            flatMap4(
+              (text3) => decodeEffect2(fromJsonString2(InstagramInventory))(text3).pipe(mapError3(() => unavailable()))
+            ),
+            catch_2((failure8) => missing2(failure8) ? undefined_2 : fail7(unavailable()))
+          );
         });
         const get10 = fn2("InstagramInspector.get")(function* (id) {
           let entry = getOrUndefined(get5(cache3, id));
-          const hasStorageDir = Boolean(options.storageDir);
-          if (entry === void 0 && hasStorageDir && options.storageDir !== void 0 && /^instagram_[a-f0-9]{64}$/.test(id)) {
-            const inspection = yield* files.read(path3.join(options.storageDir, `${id}.json`)).pipe(
-              flatMap4(
-                (text3) => decodeEffect2(fromJsonString2(InstagramInventory))(text3).pipe(mapError3(() => unavailable()))
-              ),
-              catch_2((failure8) => missing2(failure8) ? undefined_2 : fail7(unavailable()))
-            );
+          if (entry === void 0) {
+            const inspection = yield* readSaved(id);
             if (inspection !== void 0) {
               entry = { inspection, categoryUrls: categoryUrlsFor(inspection.profile.username) };
               put(id, entry);
@@ -55616,30 +63365,39 @@ var init_instagram_profile = __esm({
           }
           return entry;
         });
-        const withMapping = fn2("InstagramInspector.snapshot")(function* (inspection) {
-          const completed = options.completedDownloads?.() ?? [];
-          let changed = false;
-          for (const category of inspection.categories)
-            for (const item of category.items ?? []) {
-              if (item.downloaded !== true && some3(
-                completed,
-                (task) => task.url === item.url && task.category === category.category && task.assetCount === item.assetCount
-              )) {
-                item.downloaded = true;
-                changed = true;
-              }
-            }
-          if (changed) {
+        const completedKeys = () => fromIterable8(
+          map5(options.completedDownloads?.() ?? [], (task) => completedKey(task.url, task.category, task.assetCount))
+        );
+        const markDownloaded = fn2("InstagramInspector.markDownloaded")(function* (inspection) {
+          if (markItems(inspection, completedKeys())) {
             const entry = get5(cache3, inspection.inspectionId);
             if (isSome2(entry)) yield* save(entry.value);
           }
-          const snapshot = structuredClone(inspection);
-          snapshot.mapping = void 0;
+        });
+        const mappingOf = (profileUrl) => {
+          let mapping;
           for (const state2 of controllers) {
-            if (state2.controller.signal.aborted || state2.url !== inspection.profile.profileUrl) continue;
-            snapshot.mapping = { ...state2.mapping };
+            if (state2.controller.signal.aborted || state2.url !== profileUrl) continue;
+            mapping = { ...state2.mapping };
             if (state2.mapping.state === "running") break;
           }
+          return mapping;
+        };
+        const getMarked = fn2("InstagramInspector.getMarked")(function* (id) {
+          const entry = yield* get10(id);
+          if (entry !== null) yield* markDownloaded(entry.inspection);
+          return entry;
+        });
+        const withMapping = fn2("InstagramInspector.snapshot")(function* (inspection) {
+          yield* markDownloaded(inspection);
+          const snapshot = structuredClone(inspection);
+          if (options.missingDownload !== void 0) {
+            for (const category of snapshot.categories)
+              for (const item of category.items ?? [])
+                if (item.downloaded === true && options.missingDownload(item.url, category.category, item.assetCount))
+                  item.downloaded = false;
+          }
+          snapshot.mapping = mappingOf(inspection.profile.profileUrl);
           return snapshot;
         });
         const list = fn2("InstagramInspector.list")(function* () {
@@ -55653,26 +63411,48 @@ var init_instagram_profile = __esm({
                 if (!contains(ids, id)) ids.push(id);
               }
           }
+          const completed = completedKeys();
+          const unmarked = completed.pipe(
+            fromIterable,
+            filter2((key) => !has7(marked, key)),
+            fromIterable8
+          );
+          const hasUnmarked = size6(unmarked) > 0;
           const profiles = [];
           for (const id of ids) {
-            const entry = yield* get10(id);
-            if (entry === null) continue;
-            const snapshot = yield* withMapping(entry.inspection);
-            const { inspectionId, profile: profile2, totalSourceCount, totalAssetCount } = entry.inspection;
+            const cached4 = has4(cache3, id) ? yield* get10(id) : void 0;
+            if (cached4 === null) continue;
+            if (cached4 !== void 0 && markItems(cached4.inspection, unmarked)) yield* save(cached4);
+            let summary = cached4 === void 0 ? getOrUndefined(get5(summaries, id)) : summaryOf(cached4.inspection);
+            if (summary === void 0 || cached4 === void 0 && hasUnmarked) {
+              const saved = yield* readSaved(id);
+              if (saved === void 0) continue;
+              summary = summaryOf(saved);
+              summaries = set3(summaries, id, summary);
+              if (markItems(saved, unmarked)) {
+                const opened = getOrUndefined(get5(cache3, id));
+                if (opened === void 0) yield* store(saved);
+                else if (markItems(opened.inspection, unmarked)) yield* save(opened);
+              }
+            }
+            const { expiresAt, inspectionId, profile: profile2, totalSourceCount, totalAssetCount } = summary;
+            if (expiresAt <= options.clock()) continue;
             profiles.push({
               inspectionId,
               profile: { ...profile2 },
               totalSourceCount,
               totalAssetCount,
-              mapping: snapshot.mapping
+              mapping: mappingOf(profile2.profileUrl)
             });
           }
+          marked = completed;
           return sort(
             profiles,
             (a, b) => localeCompare(b.profile.username)(a.profile.username)
           );
         });
-        const scan = fn2("InstagramInspector.scan")(function* (url2, settings, requestedCategories, signal, mapping) {
+        const scan = fn2("InstagramInspector.scan")(function* (url2, settings, requestedCategories, signal, job) {
+          const mapping = job?.mapping;
           const normalized = yield* normalize3(url2);
           const id = instagramInspectionId(normalized.username);
           const cached4 = yield* get10(id);
@@ -55682,7 +63462,7 @@ var init_instagram_profile = __esm({
             expiresAt: Number.MAX_SAFE_INTEGER,
             complete: false,
             profile: { username: normalized.username, profileUrl: normalized.profileUrl },
-            categories: map4(INSTAGRAM_PROFILE_CATEGORIES, (category) => ({
+            categories: map5(INSTAGRAM_PROFILE_CATEGORIES, (category) => ({
               category,
               state: "unscanned",
               sourceCount: 0,
@@ -55699,11 +63479,13 @@ var init_instagram_profile = __esm({
           const extraArgs = options.resolveExtraArgs?.(settings) ?? (yield* buildGalleryDlRuntimeArgs(settings).pipe(provide4(dependencies)));
           for (const category of selected) {
             if (signal?.aborted ?? false) break;
-            if (!contains(INSTAGRAM_PROFILE_CATEGORIES, category))
+            if (!is2(InstagramProfileCategory)(category))
               return yield* InvalidDownload.make({
                 operation: "instagram.scan",
                 legacyMessage: "Unsupported Instagram category."
               });
+            if (job !== void 0 && has6(job.skipped, category)) continue;
+            if (job !== void 0) job.reached = category;
             const previous = getOrUndefined(
               findFirst2(inspection.categories, (entry) => entry.category === category)
             );
@@ -55721,6 +63503,9 @@ var init_instagram_profile = __esm({
                 assetCount: previous?.assetCount ?? 0
               };
             else {
+              const categoryController = job === void 0 ? void 0 : host.makeAbortController();
+              const categorySignal = categoryController?.signal ?? signal;
+              const forward = () => categoryController?.abort();
               const attempt4 = fn2("InstagramInspector.category")(function* () {
                 const hasStorageDir = Boolean(options.storageDir);
                 const categoryArgs = [
@@ -55733,8 +63518,8 @@ var init_instagram_profile = __esm({
                   mapping.category = category;
                   mapping.state = "queued";
                 }
-                const release2 = options.admission === void 0 ? void_3 : yield* options.admission.acquire(url2, signal);
-                if (release2 === void 0 || (signal?.aborted ?? false)) {
+                const release2 = options.admission === void 0 ? void_3 : yield* options.admission.acquire(url2, categorySignal);
+                if (release2 === void 0 || (categorySignal?.aborted ?? false)) {
                   if (release2 !== void 0) yield* release2;
                   return void 0;
                 }
@@ -55744,11 +63529,11 @@ var init_instagram_profile = __esm({
                   categoryUrls[category],
                   categoryArgs,
                   true,
-                  signal,
+                  categorySignal,
                   fn2("InstagramInspector.checkpoint")(function* (progress) {
                     const priorItems = previous?.items ?? [];
-                    let discovered = fromIterable4(map4(priorItems, (item) => [item.id, item]));
-                    const order = map4(priorItems, (item) => item.id);
+                    let discovered = fromIterable4(map5(priorItems, (item) => [item.id, item]));
+                    const order = map5(priorItems, (item) => item.id);
                     for (const item of galleryItems(progress)) {
                       const itemId = `${category}:${item.id}`;
                       const prior = getOrUndefined(get5(discovered, itemId));
@@ -55757,7 +63542,7 @@ var init_instagram_profile = __esm({
                         discovered = set3(discovered, itemId, { ...item, id: itemId });
                       }
                     }
-                    const items2 = map4(order, (key) => getUnsafe4(discovered, key));
+                    const items2 = map5(order, (key) => getUnsafe4(discovered, key));
                     const partial2 = {
                       category,
                       incremental,
@@ -55768,7 +63553,7 @@ var init_instagram_profile = __esm({
                       assetCount: reduce(items2, 0, (total, item) => total + item.assetCount),
                       mappedAt: options.clock()
                     };
-                    inspection.categories = map4(
+                    inspection.categories = map5(
                       inspection.categories,
                       (entry) => entry.category === category ? partial2 : entry
                     );
@@ -55794,7 +63579,7 @@ var init_instagram_profile = __esm({
                   cursor: result5.cursor ?? previous?.cursor
                 } : DataFirst6.toCategorySummary(category, result5);
                 next2.incremental = incremental;
-                const items = map4(galleryItems(result5), (item) => ({ ...item, id: `${category}:${item.id}` }));
+                const items = map5(galleryItems(result5), (item) => ({ ...item, id: `${category}:${item.id}` }));
                 next2.items = orderedMerge(previous?.items ?? [], items, result5.cancelled === true);
                 if (next2.state === "unavailable" || next2.state === "auth-required")
                   next2.cursor = result5.cursor ?? previous?.cursor;
@@ -55806,10 +63591,25 @@ var init_instagram_profile = __esm({
                 next2.mappedAt = options.clock();
                 const user = resolveUserRecord(result5.directoryMetadata[0]);
                 inspection.profile.displayName = readString(user, "full_name", "fullname") ?? inspection.profile.displayName;
-                inspection.profile.avatarUrl = readString(user, "profile_pic_url_hd", "profile_pic_url") ?? inspection.profile.avatarUrl;
+                const pictureUrl = readProfilePicture(user);
+                inspection.profile.avatarUrl = pictureUrl ?? inspection.profile.avatarUrl;
+                if (pictureUrl !== void 0) options.profilePicture?.({ profileUrl: normalized.profileUrl, pictureUrl });
                 return next2;
               });
-              const outcome = yield* attempt4().pipe(
+              const outcome = yield* suspend2(() => {
+                if (job !== void 0 && categoryController !== void 0) {
+                  job.current = categoryController;
+                  signal?.addEventListener("abort", forward, { once: true });
+                  if (signal?.aborted ?? false) forward();
+                }
+                return attempt4();
+              }).pipe(
+                ensuring2(
+                  sync3(() => {
+                    signal?.removeEventListener("abort", forward);
+                    if (job !== void 0 && job.current === categoryController) job.current = void 0;
+                  })
+                ),
                 catch_2((failure8) => {
                   const message = failure8.legacyMessage;
                   return succeed7({
@@ -55825,14 +63625,17 @@ var init_instagram_profile = __esm({
                   });
                 })
               );
-              if (outcome === void 0) break;
+              if (outcome === void 0) {
+                if (categoryController?.signal.aborted === true && !(signal?.aborted ?? false)) continue;
+                break;
+              }
               summary = outcome;
               if (summary.errorCode === "rate-limited") {
                 rateLimitedUntil = options.clock() + INSTAGRAM_RATE_LIMIT_COOLDOWN_MS;
                 summary.retryAfter = rateLimitedUntil;
               }
             }
-            inspection.categories = map4(
+            inspection.categories = map5(
               INSTAGRAM_PROFILE_CATEGORIES,
               (key) => key === category ? summary : getOrElse(
                 findFirst2(inspection.categories, (entry) => entry.category === key),
@@ -55877,11 +63680,24 @@ var init_instagram_profile = __esm({
           const existing = get5(pending, key);
           if (isSome2(existing)) return { key, result: _await(existing.value), snapshot: withMapping };
           const controller = host.makeAbortController();
+          const firstCategory = categories?.[0];
           const mapping = {
-            category: categories?.[0] ?? "posts",
+            category: is2(InstagramProfileCategory)(firstCategory) ? firstCategory : "posts",
             state: "queued"
           };
-          controllers.push({ controller, url: normalized.profileUrl, mapping });
+          const job = {
+            id: host.uuid(),
+            controller,
+            url: normalized.profileUrl,
+            owner: normalized.username,
+            categories: filter2(categories ?? INSTAGRAM_PROFILE_CATEGORIES, is2(InstagramProfileCategory)),
+            enqueuedAt: options.clock(),
+            mapping,
+            skipped: empty7(),
+            reached: void 0,
+            current: void 0
+          };
+          controllers.push(job);
           const prepared = yield* exit2(scan(normalized.profileUrl, settings, []));
           const previous = tail;
           const result5 = yield* make7();
@@ -55899,7 +63715,7 @@ var init_instagram_profile = __esm({
             yield* prepared;
             yield* raceFirst2(previous, stopped);
             yield* timing.turn("instagram.inspect.ready");
-            return yield* scan(normalized.profileUrl, settings, categories, controller.signal, mapping);
+            return yield* scan(normalized.profileUrl, settings, categories, controller.signal, job);
           });
           yield* forkIn2(
             gen2(function* () {
@@ -55924,16 +63740,28 @@ var init_instagram_profile = __esm({
           const inspection = yield* scheduled.result;
           return yield* scheduled.snapshot(inspection);
         });
-        const cancel = fn2("InstagramInspector.cancel")(function* (url2) {
+        const cancel = fn2("InstagramInspector.cancel")(function* (url2, category) {
           const normalized = yield* normalize3(url2);
           let cancelled = false;
           for (const state2 of controllers) {
-            if (state2.url === normalized.profileUrl) {
+            if (state2.url === normalized.profileUrl && (category === void 0 || state2.mapping.category === category || contains(state2.categories, category))) {
               state2.controller.abort();
               cancelled = true;
             }
           }
           return cancelled;
+        });
+        const cancelJob = fn2("InstagramInspector.cancelJob")(function* (id) {
+          for (const state2 of controllers) {
+            if (state2.controller.signal.aborted) continue;
+            const category = findFirst2(remaining(state2), (entry) => jobId(state2, entry) === id);
+            if (isNone2(category)) continue;
+            state2.skipped = add4(state2.skipped, category.value);
+            if (remaining(state2).length === 0) state2.controller.abort();
+            else if (state2.reached === category.value) state2.current?.abort();
+            return true;
+          }
+          return false;
         });
         const stop = gen2(function* () {
           for (const state2 of controllers) state2.controller.abort();
@@ -55942,7 +63770,31 @@ var init_instagram_profile = __esm({
             discard: true
           });
         });
-        return InstagramProfileInspector.of({ get: get10, list: list(), request, inspect: inspect2, cancel, stop });
+        const jobs = sync3(
+          () => flatMap2(
+            controllers,
+            (state2) => state2.controller.signal.aborted ? [] : map5(remaining(state2), (category) => ({
+              id: jobId(state2, category),
+              mapper: "instagram",
+              platform: "instagram",
+              owner: state2.owner,
+              profileUrl: state2.url,
+              category,
+              state: category === state2.reached ? state2.mapping.state : "queued",
+              enqueuedAt: state2.enqueuedAt
+            }))
+          )
+        );
+        return InstagramProfileInspector.of({
+          get: getMarked,
+          list: list(),
+          request,
+          inspect: inspect2,
+          cancel,
+          cancelJob,
+          jobs,
+          stop
+        });
       })
     );
   }
@@ -55965,7 +63817,7 @@ function queueAdapter(queue) {
     get: (id) => sync3(() => queue.get(id)),
     list: (options) => sync3(() => queue.list(options)),
     add: (request) => tryPromise2({ try: () => queue.add(request), catch: failure6("queue.add") }),
-    retryManual: (id, options) => tryPromise2({ try: () => queue.retryManual(id, options), catch: failure6("queue.retryManual") }),
+    retryManual: (id, options, request) => tryPromise2({ try: () => queue.retryManual(id, options, request), catch: failure6("queue.retryManual") }),
     setMaxPerGroup: (group, maximum) => tryPromise2({ try: () => queue.setMaxPerGroup(group, maximum), catch: failure6("queue.setMaxPerGroup") })
   });
   adapters.set(queue, adapter);
@@ -55995,11 +63847,20 @@ var init_instagram_enqueue = __esm({
     init_Downloader_errors();
     init_queue_adapter();
     init_arguments_runtime();
-    enqueueInstagramProfileDownload2 = ({ queue, inspector, input: input2, defaultDownloadDir, batch, priority }) => runLegacyPromise(
+    enqueueInstagramProfileDownload2 = ({ queue, inspector, input: input2, defaultDownloadDir, batch, priority, automatic, restoreMissing }) => runLegacyPromise(
       argumentsRuntime,
-      enqueueInstagramProfileDownload({ input: input2, defaultDownloadDir, batch, priority }).pipe(
-        provideService2(DownloadQueue, queueAdapter(queue)),
-        provideService2(InstagramInspectionLookup, { get: (id) => try_3({ try: () => inspector.get(id), catch: (cause) => HostFailure2.make({ operation: "instagram.get", legacyMessage: cause instanceof Error ? cause.message : String(cause), cause }) }) })
+      enqueueInstagramProfileDownload({ input: input2, defaultDownloadDir, batch, priority, automatic }).pipe(
+        provideService2(DownloadQueue, restoreMissing === void 0 ? queueAdapter(queue) : {
+          ...queueAdapter(queue),
+          restoreMissing: (task, options) => tryPromise2({
+            try: () => restoreMissing(task, options),
+            catch: (cause) => HostFailure2.make({ operation: "instagram.restoreMissing", legacyMessage: cause instanceof Error ? cause.message : String(cause), cause })
+          })
+        }),
+        provideService2(InstagramInspectionLookup, {
+          get: (id) => try_3({ try: () => inspector.get(id), catch: (cause) => HostFailure2.make({ operation: "instagram.get", legacyMessage: cause instanceof Error ? cause.message : String(cause), cause }) }),
+          missingDownload: (url2, category, count) => inspector.missingDownload(url2, category, count)
+        })
       ),
       argumentError
     );
@@ -56049,10 +63910,19 @@ var init_instagram_profile2 = __esm({
     init_instagram_enqueue();
     buildGalleryDlRuntimeArgs2 = (settings) => runLegacySync(argumentsRuntime, buildGalleryDlRuntimeArgs(settings), argumentError);
     InstagramProfileInspector2 = class {
+      constructor(options) {
+        this.options = options;
+        this.runtime = runtimeFor(options);
+      }
+      options;
       runtime;
       pending = /* @__PURE__ */ new Map();
-      constructor(options) {
-        this.runtime = runtimeFor(options);
+      missingDownload(url2, category, assetCount) {
+        return this.options.missingDownload?.(url2, category, assetCount) === true;
+      }
+      /** Borrow the existing inspector service without allocating another profile owner. */
+      nativeService() {
+        return runLegacySync(this.runtime, InstagramProfileInspector, argumentError);
       }
       get(id) {
         return runLegacySync(this.runtime, flatMap4(InstagramProfileInspector, (inspector) => inspector.get(id)), argumentError);
@@ -56063,10 +63933,19 @@ var init_instagram_profile2 = __esm({
       stop() {
         return runLegacyPromise(this.runtime, flatMap4(InstagramProfileInspector, (inspector) => inspector.stop), argumentError);
       }
-      cancel(url2) {
-        return runLegacySync(this.runtime, flatMap4(InstagramProfileInspector, (inspector) => inspector.cancel(url2)), argumentError);
+      cancel(url2, category) {
+        return runLegacySync(this.runtime, flatMap4(InstagramProfileInspector, (inspector) => inspector.cancel(url2, category)), argumentError);
+      }
+      cancelJob(id) {
+        return runLegacySync(this.runtime, flatMap4(InstagramProfileInspector, (inspector) => inspector.cancelJob(id)), argumentError);
+      }
+      jobs() {
+        return runLegacySync(this.runtime, flatMap4(InstagramProfileInspector, (inspector) => inspector.jobs), argumentError);
       }
       inspect(url2, settings, categories) {
+        return this.inspectStoredProfile(url2, settings, categories);
+      }
+      inspectStoredProfile(url2, settings, categories) {
         const normalized = normalizeInstagramProfileUrl(url2);
         if (!normalized) return Promise.reject(new Error("Enter a valid Instagram profile URL."));
         if (categories?.length === 0) return runLegacyPromise(this.runtime, flatMap4(InstagramProfileInspector, (inspector) => flatMap4(inspector.request(url2, settings, categories), (request) => request.result)), argumentError);
@@ -56094,6 +63973,22 @@ var init_pinterest2 = __esm({
   "../../packages/downloader-core-legacy/src/pinterest.ts"() {
     "use strict";
     init_pinterest();
+  }
+});
+
+// ../../packages/downloader-core-legacy/src/linkedin.ts
+var init_linkedin2 = __esm({
+  "../../packages/downloader-core-legacy/src/linkedin.ts"() {
+    "use strict";
+    init_linkedin();
+  }
+});
+
+// ../../packages/downloader-core-legacy/src/vk.ts
+var init_vk2 = __esm({
+  "../../packages/downloader-core-legacy/src/vk.ts"() {
+    "use strict";
+    init_vk();
   }
 });
 
@@ -56175,6 +64070,9 @@ var init_gallery_dl_executor = __esm({
     init_facebook_gallery2();
     init_instagram_profile2();
     init_pinterest2();
+    init_linkedin2();
+    init_SourceContext_model();
+    init_vk2();
     init_snapchat2();
     init_social_media2();
     init_threads2();
@@ -56234,6 +64132,12 @@ var init_gallery_dl_executor = __esm({
       if (normalizeSnapchatUrl(url2)) {
         return "snapchat-media";
       }
+      if (normalizeVkGalleryUrl(url2)) {
+        return "vk-media";
+      }
+      if (normalizeLinkedInUrl(url2)) {
+        return "linkedin-media";
+      }
       if (normalizeFacebookGalleryUrl(url2)) {
         return "facebook-gallery";
       }
@@ -56249,13 +64153,19 @@ var init_gallery_dl_executor = __esm({
       if (normalizeThreadsUrl(url2) || normalizePinterestUrl(url2)) {
         return "{id}_{num:>02}.{extension}";
       }
+      if (normalizeVkGalleryUrl(url2)) {
+        return "{id}.{extension}";
+      }
+      if (normalizeLinkedInUrl(url2)) {
+        return "{id}.{extension}";
+      }
       if (normalizeTikTokPhotoUrl(url2)) {
         return "{id}_{num:>02}.{extension}";
       }
       return normalizeVscoUrl(url2) || normalizeFacebookGalleryUrl(url2) ? "{id}.{extension}" : "{sidecar_media_id:?/_/}{media_id}.{extension}";
     };
     resolveGalleryDlFilenameTemplate2 = (url2, options) => {
-      if (normalizePinterestUrl(url2) || normalizeVscoUrl(url2) || normalizeFacebookGalleryUrl(url2) || normalizeTikTokPhotoUrl(url2) || normalizeThreadsUrl(url2) || normalizeSnapchatUrl(url2)) {
+      if (normalizePinterestUrl(url2) || normalizeVscoUrl(url2) || normalizeFacebookGalleryUrl(url2) || normalizeTikTokPhotoUrl(url2) || normalizeThreadsUrl(url2) || normalizeSnapchatUrl(url2) || normalizeLinkedInUrl(url2) || normalizeVkGalleryUrl(url2)) {
         return resolveDefaultGalleryDlFilenameTemplate2(url2);
       }
       const galleryTemplate = options.galleryDlFilenameTemplate?.trim();
@@ -56343,6 +64253,7 @@ var init_gallery_dl_executor = __esm({
           parseDate: Date.parse,
           killGraceMs: this.options.killGraceMs,
           platform: () => process.platform,
+          offerMembers: options.offerMembers,
           command: (ctx) => sync3(() => this.buildCommand(ctx)),
           binary: try_3({ try: this.options.resolveBinaryPath, catch: (cause) => failure8("binary", cause) }),
           spec: (binary, args2) => sync3(() => {
@@ -56376,16 +64287,21 @@ var init_gallery_dl_executor = __esm({
         const tiktokPhoto = normalizeTikTokPhotoUrl(ctx.input.url);
         const threads = normalizeThreadsUrl(ctx.input.url);
         const snapchat = normalizeSnapchatUrl(ctx.input.url);
-        const galleryDirectorySegments = pinterest?.directorySegments ?? threads?.directorySegments ?? snapchat?.directorySegments ?? facebookGallery?.directorySegments ?? tiktokPhoto?.directorySegments ?? vsco?.directorySegments ?? null;
+        const linkedIn = normalizeLinkedInUrl(ctx.input.url);
+        const vk = normalizeVkGalleryUrl(ctx.input.url);
+        const vkContext = vk?.kind === "photo" ? readSourceContext(ctx.input.options?.sourceContext) : void 0;
+        const vkAccount = vkContext?.site === "vk" ? normalizeVkUrl(vkContext.account) : null;
+        const vkSegments = vkAccount?.kind === "profile" ? vkAccount.directorySegments : vk?.directorySegments;
+        const galleryDirectorySegments = pinterest?.directorySegments ?? threads?.directorySegments ?? snapchat?.directorySegments ?? linkedIn?.directorySegments ?? vkSegments ?? facebookGallery?.directorySegments ?? tiktokPhoto?.directorySegments ?? vsco?.directorySegments ?? null;
         const outputDirectory = galleryDirectorySegments ? path2.join(configuredOutputDirectory, ...galleryDirectorySegments) : configuredOutputDirectory;
         const directoryTemplate = taskOptions.galleryDlDirectoryTemplate?.trim() || outputDirectory;
-        const baseDirectory = threads ? configuredOutputDirectory : taskOptions.galleryDlBaseDirectory?.trim();
-        const directorySegments = threads ? ["Threads", threads.username, "{shortcode}"] : taskOptions.galleryDlDirectorySegments?.map((segment) => segment.trim()).filter(Boolean);
+        const baseDirectory = threads || linkedIn || vk ? configuredOutputDirectory : taskOptions.galleryDlBaseDirectory?.trim();
+        const directorySegments = threads ? ["Threads", threads.username, "{shortcode}"] : linkedIn ? ["LinkedIn", "{user}"] : vkSegments ?? taskOptions.galleryDlDirectorySegments?.map((segment) => segment.trim()).filter(Boolean);
         const filenameTemplate = resolveGalleryDlFilenameTemplate2(ctx.input.url, taskOptions);
         const filter9 = taskOptions.galleryDlFilter?.trim();
         const expectedAssetCount = Math.max(taskOptions.expectedAssetCount ?? 0, 0);
         const extraArgs = [
-          ...this.options.resolveExtraArgs?.(taskOptions.settings, ctx.input.url) ?? buildGalleryDlRuntimeArgs2(taskOptions.settings)
+          ...this.options.resolveExtraArgs?.(taskOptions.settings, ctx.input.url, configuredOutputDirectory) ?? buildGalleryDlRuntimeArgs2(taskOptions.settings)
         ];
         const extractorArgs = resolveExtractorArgs({
           pinterest,
@@ -56393,10 +64309,12 @@ var init_gallery_dl_executor = __esm({
           tiktokPhoto,
           vsco,
           threads,
-          snapchat
+          snapchat,
+          linkedIn,
+          vk
         });
         const args2 = buildArgs(
-          pinterest?.url ?? threads?.url ?? snapchat?.url ?? facebookGallery?.url ?? tiktokPhoto?.url ?? vsco?.url ?? ctx.input.url,
+          pinterest?.url ?? threads?.url ?? snapchat?.url ?? linkedIn?.url ?? vk?.url ?? facebookGallery?.url ?? tiktokPhoto?.url ?? vsco?.url ?? ctx.input.url,
           directoryTemplate,
           filenameTemplate,
           [...extractorArgs, ...extraArgs],
@@ -56490,7 +64408,7 @@ var init_gallery_dl_executor = __esm({
           "3"
         ];
       }
-      if (galleries.threads || galleries.snapchat) {
+      if (galleries.threads || galleries.snapchat || galleries.linkedIn || galleries.vk) {
         return ["--sleep-request", "1", "--sleep-429", "60", "--retries", "3"];
       }
       if (galleries.facebookGallery) {
@@ -56516,7 +64434,7 @@ var init_gallery_dl_executor = __esm({
       if (resolveSocialSource(url2)) {
         return true;
       }
-      if (normalizePinterestUrl(url2) || normalizeVscoUrl(url2) || normalizeFacebookGalleryUrl(url2) || normalizeTikTokPhotoUrl(url2) || normalizeThreadsUrl(url2) || normalizeSnapchatUrl(url2)) {
+      if (normalizePinterestUrl(url2) || normalizeVscoUrl(url2) || normalizeFacebookGalleryUrl(url2) || normalizeTikTokPhotoUrl(url2) || normalizeThreadsUrl(url2) || normalizeSnapchatUrl(url2) || normalizeLinkedInUrl(url2) || normalizeVkGalleryUrl(url2)) {
         return true;
       }
       try {
@@ -56625,7 +64543,7 @@ var init_tiktok_short_link = __esm({
       return yield* client.execute(request).pipe(
         provideService2(RequestInit, { redirect: "manual" }),
         timeout2(timeoutMs),
-        map7((response) => {
+        map8((response) => {
           const location2 = response.headers.location;
           return response.status >= REDIRECT_STATUS_MIN && response.status <= REDIRECT_STATUS_MAX && location2 !== void 0 && location2 !== null && location2 !== "" ? toCanonicalPostUrl(location2, url2) ?? value3 : value3;
         }),
@@ -56665,7 +64583,7 @@ var init_tiktok_short_link2 = __esm({
       const client = make34((request) => tryPromise2({
         try: () => (options.fetch ?? globalThis.fetch)(request.url, { method: "HEAD", redirect: "manual", headers: { "User-Agent": "facebookexternalhit/1.1" }, signal: AbortSignal.timeout(options.timeoutMs ?? 1e4) }),
         catch: (cause) => new HttpClientError({ reason: new TransportError({ request, cause }) })
-      }).pipe(map7((response) => fromWeb(request, response))));
+      }).pipe(map8((response) => fromWeb(request, response))));
       return runLegacyPromise(argumentsRuntime, expandTikTokShortLink(value3, options.timeoutMs).pipe(provideService2(HttpClient, client)), argumentError);
     };
   }
@@ -56689,8 +64607,8 @@ var init_yt_dlp_args2 = __esm({
     validateDownloadTimeRange2 = (start, end3) => sync6(fromResult2(validateDownloadTimeRange({ startTime: start, endTime: end3 })));
     assertDownloadSourceUrl2 = (value3) => sync6(fromResult2(assertDownloadSourceUrl(value3)));
     resolveSubtitleDownloadSkipReason2 = (options, settings) => DataFirst3.resolveSubtitleDownloadSkipReason(options, settings, normalizeBrowserCookiesSettingForYtDlp2(settings.browserForCookies));
-    resolvePathWithHome2 = (raw2) => sync6(map7(Path, (path3) => DataFirst3.resolvePathWithHome(raw2, os4.homedir(), path3)));
-    resolveFfmpegLocationFromPath2 = (file3) => sync6(map7(Path, (path3) => DataFirst3.resolveFfmpegLocationFromPath(file3, path3)));
+    resolvePathWithHome2 = (raw2) => sync6(map8(Path, (path3) => DataFirst3.resolvePathWithHome(raw2, os4.homedir(), path3)));
+    resolveFfmpegLocationFromPath2 = (file3) => sync6(map8(Path, (path3) => DataFirst3.resolveFfmpegLocationFromPath(file3, path3)));
     buildDownloadArgs2 = (...args2) => sync6(buildDownloadArgs(...args2));
     buildVideoInfoArgs2 = (...args2) => sync6(buildVideoInfoArgs(...args2));
     buildPlaylistInfoArgs2 = (...args2) => sync6(buildPlaylistInfoArgs(...args2));
@@ -56732,8 +64650,13 @@ var init_YtDlpProcess_layer2 = __esm({
           emitter.on("progress", (payload) => emit2({ _tag: "progress", payload }));
           emitter.on("close", (code) => emit2({ _tag: "close", code }));
           emitter.on("error", (error62) => emit2({ _tag: "error", error: error62 }));
-          emitter.ytDlpProcess?.stdout?.on("data", (chunk) => emit2({ _tag: "stdout", chunk }));
-          emitter.ytDlpProcess?.stderr?.on("data", (chunk) => emit2({ _tag: "stderr", chunk }));
+          const output2 = (stream2, chunk) => {
+            if (sink.filterOutput === void 0) return emit2({ _tag: stream2, chunk });
+            const filtered = sink.filterOutput(stream2, chunk);
+            if (filtered.length > 0) emit2({ _tag: stream2, chunk: filtered });
+          };
+          emitter.ytDlpProcess?.stdout?.on("data", (chunk) => output2("stdout", chunk));
+          emitter.ytDlpProcess?.stderr?.on("data", (chunk) => output2("stderr", chunk));
           const child = emitter.ytDlpProcess;
           const request = (action) => try_3({ try: action, catch: (cause) => new HostFailure2({ operation: "signal", cause, legacyMessage: cause instanceof Error ? cause.message : String(cause) }) });
           return { _tag: "Acquired", run: {
@@ -56815,11 +64738,14 @@ var init_yt_dlp_executor = __esm({
           extraArgs: options.extraArgs,
           buildArgs: options.buildArgs,
           prepareSettings: options.prepareSettings,
+          offerMembers: options.offerMembers,
+          preparePublication: options.preparePublication,
           killGraceMs: options.killGraceMs ?? DEFAULT_KILL_GRACE_MS2,
           clock: options.clock ?? Date.now,
           spawnFn: options.spawnFn
         };
         const sync7 = (operation, evaluate2) => try_3({ try: evaluate2, catch: (cause) => new HostFailure2({ operation, cause, legacyMessage: cause instanceof Error ? cause.message : String(cause) }) });
+        const preparePublication = this.opts.preparePublication;
         const host = succeed6(YtDlpExecutorHost, {
           now: this.opts.clock,
           parseDate: Date.parse,
@@ -56829,6 +64755,11 @@ var init_yt_dlp_executor = __esm({
             const pending = this.opts.prepareSettings(input2);
             return tryPromise2({ try: () => pending, catch: (cause) => new HostFailure2({ operation: "prepareSettings", cause, legacyMessage: cause instanceof Error ? cause.message : String(cause) }) });
           } : void 0,
+          offerMembers: this.opts.buildArgs === void 0 ? this.opts.offerMembers : void 0,
+          preparePublication: preparePublication === void 0 ? void 0 : (member, url2, started, signal) => tryPromise2({
+            try: () => preparePublication(member, url2, started, signal),
+            catch: (cause) => new HostFailure2({ operation: "preparePublication", cause, legacyMessage: "Publication metadata unavailable" })
+          }),
           command: (input2, settings) => sync7("buildArgs", () => ({ args: this.buildArgsFor(input2, settings), settings: this.resolveRuntimeSettings(input2, settings), initialSubtitleStatus: this.resolveInitialSubtitleStatus(input2), canRetryWithoutSubtitles: !(input2.rawArgs?.length || this.opts.buildArgs) })),
           binary: sync7("binary", this.opts.resolveYtDlpPath),
           ffmpeg: sync3(this.opts.resolveFfmpegLocation),
@@ -57589,7 +65520,7 @@ var makeAutomationSession = fn2("makeAutomationSession")(function* (options) {
       return yield* attempt(() => {
         const tasks = wireProperty(body, "tasks");
         return {
-          items: isArray(tasks) ? map4(tasks, wireTask) : [],
+          items: isArray(tasks) ? map5(tasks, wireTask) : [],
           nextCursor: wireProperty(body, "nextCursor") ?? null
         };
       });
@@ -57731,7 +65662,7 @@ var connectNative = fn2("connectNative")(function* (flags) {
   const autostart = yield* CliAutostart;
   if (flags.local || flags.target === "local") {
     return yield* local.open({}).pipe(
-      map7((handle) => ({ kind: "connected", client: handle, shutdown: handle.shutdown })),
+      map8((handle) => ({ kind: "connected", client: handle, shutdown: handle.shutdown })),
       catch_2(
         (err) => succeed7({
           kind: "error",
@@ -57857,10 +65788,10 @@ function makeValue(value3) {
     value: value3
   };
 }
-function makeRecord(keys3, value3) {
+function makeRecord(keys4, value3) {
   return {
     _tag: "Record",
-    keys: keys3,
+    keys: keys4,
     value: value3
   };
 }
@@ -58000,13 +65931,13 @@ function make37(evaluator) {
   return self;
 }
 var evaluateAt = (self, provider, pathPrefix) => self.evaluator(provider, pathPrefix);
-var map11 = /* @__PURE__ */ dual(2, (self, f) => {
-  return make37((provider, pathPrefix) => map7(evaluateAt(self, provider, pathPrefix), map2(f)));
+var map12 = /* @__PURE__ */ dual(2, (self, f) => {
+  return make37((provider, pathPrefix) => map8(evaluateAt(self, provider, pathPrefix), map2(f)));
 });
 var withDefault3 = /* @__PURE__ */ dual(2, (self, defaultValue) => {
   return make37((provider, pathPrefix) => mapEager2(evaluateAt(self, provider, pathPrefix), (resolution) => isFailure2(resolution) ? succeed2(defaultValue) : resolution));
 });
-var option3 = (self) => self.pipe(map11(some2), withDefault3(none2()));
+var option3 = (self) => self.pipe(map12(some2), withDefault3(none2()));
 var isSourceError = (u) => isTagged(u, "SourceError");
 var cursorToString = () => "<configuration>";
 var mapReasons = (f) => (self) => catchCause2(self, (cause) => failCause4(fromReasons(cause.reasons.map(f))));
@@ -58059,9 +65990,9 @@ var toConfigCursorAST = /* @__PURE__ */ memoize((root) => {
             return void 0;
           }
           const node2 = cursor.node;
-          const keys3 = /* @__PURE__ */ new Set();
+          const keys4 = /* @__PURE__ */ new Set();
           for (const property of ast.propertySignatures) {
-            if (typeof property.name === "string") keys3.add(property.name);
+            if (typeof property.name === "string") keys4.add(property.name);
           }
           if (ast.indexSignatures.length > 0) {
             const input2 = {};
@@ -58070,12 +66001,12 @@ var toConfigCursorAST = /* @__PURE__ */ memoize((root) => {
             }
             for (const is4 of ast.indexSignatures) {
               for (const key of getIndexSignatureKeys(input2, is4.parameter)) {
-                if (typeof key === "string") keys3.add(key);
+                if (typeof key === "string") keys4.add(key);
               }
             }
           }
           const out = {};
-          for (const key of keys3) {
+          for (const key of keys4) {
             const child = yield* loadChildCursor(cursor, key);
             if (child.node !== void 0) assignProperty(out, key, child);
           }
@@ -58143,7 +66074,7 @@ var CliHostLive = (inputs) => succeed6(CliHost, {
   environment: fn2("CliHost.environment")(
     (key) => option3(String7(key)).pipe(
       provideService2(ConfigProvider, fromEnv({ preserveEmptyStrings: true })),
-      map7(getOrUndefined),
+      map8(getOrUndefined),
       orDie2
     )
   )
@@ -58212,8 +66143,8 @@ init_String();
 var compareSemver = dual(2, (a, b) => {
   const [aMain = "", aPre = ""] = split("-")(a);
   const [bMain = "", bPre = ""] = split("-")(b);
-  const aParts = map4(split(".")(aMain), (p) => Number.parseInt(p, 10) || 0);
-  const bParts = map4(split(".")(bMain), (p) => Number.parseInt(p, 10) || 0);
+  const aParts = map5(split(".")(aMain), (p) => Number.parseInt(p, 10) || 0);
+  const bParts = map5(split(".")(bMain), (p) => Number.parseInt(p, 10) || 0);
   for (let i = 0; i < Math.max(aParts.length, bParts.length); i++) {
     const av = aParts[i] ?? 0;
     const bv = bParts[i] ?? 0;
@@ -59040,7 +66971,7 @@ var layer2 = effect(
     const columns = (migration, table) => sql2.unsafe(`PRAGMA table_info(${table})`).pipe(
       flatMap4(decodeUnknownEffect2(Columns)),
       mapBoth2({
-        onSuccess: map4((row) => row.name),
+        onSuccess: map5((row) => row.name),
         onFailure: (cause) => DbMigrationError.make({ migration, step: `inspect ${table}`, cause })
       })
     );
@@ -59274,7 +67205,7 @@ var layer6 = effect(
         (ms, effect2) => sleep2(ms).pipe(
           andThen2(effect2),
           forkIn2(scope3),
-          map7((fiber2) => interrupt3(fiber2).pipe(asVoid2))
+          map8((fiber2) => interrupt3(fiber2).pipe(asVoid2))
         )
       )
     });
@@ -59375,6 +67306,7 @@ init_Schema();
 init_Download_model();
 init_format_preferences();
 var YtDlpTaskOptions = Struct({
+  sourceContext: Unknown2.pipe(optional2, mutableKey2),
   type: LiteralKit(["video", "audio"]).pipe(optional2, mutableKey2),
   format: String6.pipe(optional2, mutableKey2),
   audioFormat: String6.pipe(optional2, mutableKey2),
@@ -59450,8 +67382,8 @@ var executorHostLayer = (options) => effect(
       parseDate: (value3) => match(make12(value3), { onNone: () => Number.NaN, onSome: toEpochMillis2 }),
       killGraceMs: 1e4,
       prepareSettings: void 0,
-      binary: cli.environment("YTDLP_PATH").pipe(map7((value3) => options.ytDlpPath ?? value3 ?? "yt-dlp")),
-      ffmpeg: cli.environment("FFMPEG_PATH").pipe(map7((value3) => options.ffmpegLocation ?? value3)),
+      binary: cli.environment("YTDLP_PATH").pipe(map8((value3) => options.ytDlpPath ?? value3 ?? "yt-dlp")),
+      ffmpeg: cli.environment("FFMPEG_PATH").pipe(map8((value3) => options.ffmpegLocation ?? value3)),
       cancellation: sync3(() => {
         const controller = downloadHost.makeAbortController();
         return { signal: controller.signal, abort: sync3(() => controller.abort()) };
@@ -59592,7 +67524,10 @@ var CliLocalLive = effect(
             mapError3(failure2)
           ),
           resume: (value3) => id(value3).pipe(flatMap4(queue.resume), mapError3(failure2)),
-          retry: (value3) => id(value3).pipe(flatMap4(queue.retryManual), mapError3(failure2))
+          retry: (value3) => id(value3).pipe(
+            flatMap4((taskId) => queue.retryManual(taskId, void 0, { initiator: "cli" })),
+            mapError3(failure2)
+          )
         };
         return session;
       })
@@ -59776,7 +67711,7 @@ var runProbe = fn2("runProbe")(function* (options) {
 // src/CliProbe.layer.ts
 var CliProbeProcessLive = effect(
   CliProbeProcess,
-  map7(DownloadProcess, (process2) => CliProbeProcess.of({ start: process2.start }))
+  map8(DownloadProcess, (process2) => CliProbeProcess.of({ start: process2.start }))
 );
 var CliProbeLive = effect(
   CliProbe,
@@ -59814,7 +67749,7 @@ init_String();
 init_HashSet();
 init_Option();
 init_String();
-var REDACTED = "<redacted>";
+var REDACTED2 = "<redacted>";
 var VALUE_FLAGS_FULL = make15(
   "--username",
   "--password",
@@ -59862,12 +67797,12 @@ function redactArgs(args2) {
     const inline = eq === -1 ? null : slice(eq + 1)(tok);
     if (has6(VALUE_FLAGS_FULL, head3)) {
       if (inline !== null) {
-        out.push(`${head3}=${REDACTED}`);
+        out.push(`${head3}=${REDACTED2}`);
         redacted = true;
       } else {
         out.push(head3);
         if (i + 1 < args2.length) {
-          out.push(REDACTED);
+          out.push(REDACTED2);
           redacted = true;
           i += 1;
         }
@@ -59895,7 +67830,7 @@ function redactText(text3) {
   out = replaceMatches(
     out,
     /(authorization|cookie|x-auth-token|bearer)\s*:\s*[^\n\r]+/gi,
-    (match7) => `${match7[1]}: ${REDACTED}`
+    (match7) => `${match7[1]}: ${REDACTED2}`
   );
   out = replaceMatches(out, /\bhttps?:\/\/[^\s'"]+/g, (match7) => scrubUrl(match7[0]).value);
   return out;
@@ -59926,7 +67861,7 @@ function handleHeader(head3, inline, args2, i, out) {
     return { skip, redacted: false };
   }
   const name = toLowerCase(trim(slice(0, colon)(value3)));
-  const rendered = has6(SENSITIVE_HEADER_NAMES, name) ? `${slice(0, colon)(value3)}: ${REDACTED}` : value3;
+  const rendered = has6(SENSITIVE_HEADER_NAMES, name) ? `${slice(0, colon)(value3)}: ${REDACTED2}` : value3;
   const changed = rendered !== value3;
   if (inline !== null) out.push(`${head3}=${rendered}`);
   else {
@@ -59948,7 +67883,7 @@ function scrubUrl(raw2) {
   let changed = false;
   for (const key of Array.from(url2.searchParams.keys())) {
     if (has6(SENSITIVE_QUERY_KEYS, toLowerCase(key))) {
-      url2.searchParams.set(key, REDACTED);
+      url2.searchParams.set(key, REDACTED2);
       changed = true;
     }
   }
@@ -59996,7 +67931,7 @@ function buildForwardedInput(opts) {
 }
 function formatCommand(argv) {
   return join(
-    map4(["yt-dlp", ...argv], (tok) => needsShellQuote(tok) ? quote(tok) : tok),
+    map5(["yt-dlp", ...argv], (tok) => needsShellQuote(tok) ? quote(tok) : tok),
     " "
   );
 }
@@ -60876,7 +68811,7 @@ init_Effect();
 var terminal = fn2("terminal")(function* (argv) {
   const output2 = yield* CliOutput;
   return yield* run3(argv).pipe(
-    map7((result5) => result5.exitCode),
+    map8((result5) => result5.exitCode),
     catchCause2((cause) => {
       const error62 = squash(cause);
       const message = originalMessage(error62);
@@ -61397,7 +69332,7 @@ var make51 = /* @__PURE__ */ gen2(function* () {
         });
       }
       if (stream2) {
-        return map7(runInputStream(stream2, sink, inputFailure), () => {
+        return map8(runInputStream(stream2, sink, inputFailure), () => {
           inputSinks.set(fd, sink);
         });
       }
@@ -61699,7 +69634,7 @@ var make51 = /* @__PURE__ */ gen2(function* () {
           getInputFd,
           getOutputFd
         } = yield* provide(inputScope)(setupAdditionalFds(cmd, childProcess, resolvedAdditionalFds, inputFailure));
-        const isRunning = map7(isDone2(exitSignal), (done4) => !done4);
+        const isRunning = map8(isDone2(exitSignal), (done4) => !done4);
         const exitCode = flatMap4(raceFirst2(_await(exitSignal), _await(inputFailure)), ([code, signal]) => {
           if (isDoneUnsafe(inputFailure)) {
             return _await(inputFailure);
@@ -61992,7 +69927,7 @@ var noFollowFlags = (method, flag) => suspend2(() => {
 var openFactory = (method) => {
   const nodeOpen = effectify(NFS.open, handleErrnoException("FileSystem", method), handleBadArgument(method));
   const nodeClose = effectify(NFS.close, handleErrnoException("FileSystem", method), handleBadArgument(method));
-  return (path3, options) => pipe(acquireRelease2(options?.noFollow === true ? flatMap4(noFollowFlags(method, options.flag ?? "r"), (flags) => nodeOpen(path3, flags, options.mode)) : nodeOpen(path3, options?.flag ?? "r", options?.mode), (fd) => orDie2(nodeClose(fd))), map7((fd) => makeFile(fd, options?.flag?.startsWith("a") ?? false)));
+  return (path3, options) => pipe(acquireRelease2(options?.noFollow === true ? flatMap4(noFollowFlags(method, options.flag ?? "r"), (flags) => nodeOpen(path3, flags, options.mode)) : nodeOpen(path3, options?.flag ?? "r", options?.mode), (fd) => orDie2(nodeClose(fd))), map8((fd) => makeFile(fd, options?.flag?.startsWith("a") ?? false)));
 };
 var open2 = /* @__PURE__ */ openFactory("open");
 var negativePosition = (method) => badArgument({
@@ -62055,7 +69990,7 @@ var makeFile = /* @__PURE__ */ (() => {
           });
         }
         const position = this.position;
-        return map7(nodeRead(this.fd, {
+        return map8(nodeRead(this.fd, {
           buffer: buffer3,
           position
         }), (bytesRead) => {
@@ -62076,7 +70011,7 @@ var makeFile = /* @__PURE__ */ (() => {
           }
           const buffer3 = Buffer.allocUnsafeSlow(size7);
           const position = explicit ?? this.position;
-          return map7(nodeReadAlloc(this.fd, {
+          return map8(nodeReadAlloc(this.fd, {
             buffer: buffer3,
             position
           }), (bytesRead) => {
@@ -62099,7 +70034,7 @@ var makeFile = /* @__PURE__ */ (() => {
       });
     }
     truncate(length) {
-      return map7(nodeTruncate(this.fd, length || void 0), () => {
+      return map8(nodeTruncate(this.fd, length || void 0), () => {
         if (!this.append) {
           const len = BigInt(length ?? 0);
           if (this.position > len) {
@@ -62111,7 +70046,7 @@ var makeFile = /* @__PURE__ */ (() => {
     write(buffer3) {
       return suspend2(() => {
         const position = this.position;
-        return flatMap4(this.append ? succeed7(void 0) : positionToNumber(position, "write"), (nodePosition) => map7(nodeWrite(this.fd, buffer3, nodePosition), (bytesWritten) => {
+        return flatMap4(this.append ? succeed7(void 0) : positionToNumber(position, "write"), (nodePosition) => map8(nodeWrite(this.fd, buffer3, nodePosition), (bytesWritten) => {
           if (!this.append) {
             this.position = position + BigInt(bytesWritten);
           }
@@ -62173,7 +70108,7 @@ var readDirectoryEntries = (path3) => tryPromise2({
     withFileTypes: true
   }),
   catch: (err) => handleErrnoException("FileSystem", "readDirectoryEntries")(err, [path3])
-}).pipe(map7((entries2) => entries2.map((entry) => ({
+}).pipe(map8((entries2) => entries2.map((entry) => ({
   name: entry.name,
   type: fileType(entry)
 }))));
@@ -62287,7 +70222,7 @@ var watchNode = (path3, info, options) => callback3((queue) => acquireRelease2(s
   });
   return watcher;
 }), (watcher) => sync3(() => watcher.close())).pipe(tap2(() => sync3(() => options?.onReady?.()))));
-var watch2 = (backend, path3, options) => all2([stat2(path3), serviceOption2(WatchBackend)]).pipe(map7(([stat4, callerBackend]) => orElse(callerBackend, () => backend).pipe(flatMap((_) => _.register(path3, stat4, options)), getOrElse(() => watchNode(path3, stat4, options)))), unwrap4);
+var watch2 = (backend, path3, options) => all2([stat2(path3), serviceOption2(WatchBackend)]).pipe(map8(([stat4, callerBackend]) => orElse(callerBackend, () => backend).pipe(flatMap((_) => _.register(path3, stat4, options)), getOrElse(() => watchNode(path3, stat4, options)))), unwrap4);
 var writeFile2 = (path3, data, options) => callback2((resume, signal) => {
   try {
     NFS.writeFile(path3, data, {
@@ -62305,7 +70240,7 @@ var writeFile2 = (path3, data, options) => callback2((resume, signal) => {
     resume(fail7(handleBadArgument("writeFile")(err)));
   }
 });
-var makeFileSystem = /* @__PURE__ */ map7(/* @__PURE__ */ serviceOption2(WatchBackend), (backend) => make31({
+var makeFileSystem = /* @__PURE__ */ map8(/* @__PURE__ */ serviceOption2(WatchBackend), (backend) => make31({
   access: access2,
   chmod: chmod2,
   chown: chown2,
@@ -62699,7 +70634,7 @@ async function createLocalClient2(opts = {}) {
       await api.resume(id);
     },
     retry: async (id) => {
-      await api.retryManual(id);
+      await api.retryManual(id, void 0, { initiator: "cli" });
     }
   };
 }
