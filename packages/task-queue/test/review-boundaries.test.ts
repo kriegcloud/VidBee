@@ -107,3 +107,32 @@ it("dual sweep: pure classifier, FSM, completion, hashing-independent capacity a
   expect(canAdmitTranscription(2)(1)).toBe(canAdmitTranscription(1, 2));
   expect(computeBackoffMs(null, () => 0.5)(2)).toBe(computeBackoffMs(2, null, () => 0.5));
 });
+
+it("only a single intact reused social member can stand in for a collection receipt", () => {
+  const filePath = "/fixture/original.jpg";
+  const check = { filePresent: (path: string) => path === filePath };
+  const output = {
+    filePath,
+    memberPaths: [filePath],
+    fileCount: 1,
+    skippedCount: 1,
+    size: 42,
+    durationMs: null,
+    sha256: null,
+  };
+  expect(isOutputComplete("social-media", output, check)).toBe(true);
+  expect(isOutputComplete("social-media", output, { filePresent: () => false })).toBe(false);
+  for (const change of [
+    { size: 0 },
+    { fileCount: 2 },
+    { skippedCount: 0 },
+    { failedCount: 1 },
+    { downloadedCount: 1 },
+    { memberPaths: [] },
+    { memberPaths: ["other"] },
+    { memberPaths: [filePath, "other"] },
+    { outputDirectory: "/fixture" },
+  ]) {
+    expect(isOutputComplete("social-media", { ...output, ...change }, check)).toBe(false);
+  }
+});

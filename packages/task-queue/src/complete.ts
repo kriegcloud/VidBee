@@ -13,11 +13,23 @@ export interface OutputCompleteCheck {
   filePresent: (path: string) => boolean;
 }
 
+// ProfileExecutor leaves existing originals and any other source's manifest untouched.
+// Only its single skipped member can use the ordinary file probe instead of a collection receipt.
+export const isReusedSocialOriginal = (output: TaskOutput): boolean =>
+  output.collectionSummary === undefined &&
+  output.outputDirectory === undefined &&
+  output.fileCount === 1 &&
+  output.skippedCount === 1 &&
+  (output.downloadedCount ?? 0) === 0 &&
+  (output.failedCount ?? 0) === 0 &&
+  output.memberPaths?.length === 1 &&
+  output.memberPaths[0] === output.filePath;
+
 export const isOutputComplete: {
   (kind: TaskKind, output: TaskOutput, check: OutputCompleteCheck): boolean;
   (output: TaskOutput, check: OutputCompleteCheck): (kind: TaskKind) => boolean;
 } = dual(3, (kind: TaskKind, output: TaskOutput, check: OutputCompleteCheck): boolean => {
-  if (kind === "social-media") {
+  if (kind === "social-media" && !isReusedSocialOriginal(output)) {
     return Boolean(
       output.collectionSummary &&
         output.collectionSummary.reason !== "incomplete" &&

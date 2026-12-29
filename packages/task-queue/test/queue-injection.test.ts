@@ -151,9 +151,13 @@ layer(testLayer)((it) => {
       yield* persistence.insertTask(saved("kept", "same"));
       yield* queue.start;
       expect(calls).toContain("reconcile");
+      const beforeLookup = calls.length;
       const duplicate = yield* queue.findDuplicateDownload({ kind: "video", url: "https://example.com/same" });
       expect(duplicate?.id).toBe("kept");
-      expect(A.filter(calls, Str.startsWith("probe:"))).toEqual(["probe:/fixture/gone.mp4", "probe:/fixture/kept.mp4"]);
+      expect(A.filter(A.drop(calls, beforeLookup), Str.startsWith("probe:"))).toEqual([
+        "probe:/fixture/gone.mp4",
+        "probe:/fixture/kept.mp4",
+      ]);
       expect(calls).toContain("retry:injected-retry:5000");
       yield* queue.add({ id: "injected-run", input: { kind: "video", url: "https://example.com/injection" } });
       expect(calls).toContain("enqueue:injected-run");
@@ -185,6 +189,43 @@ layer(testLayer)((it) => {
       expect(finished?.status).toBe("completed");
       yield* queue.stop;
       expect(calls).toContain("retry-stop");
+    })
+  );
+});
+
+layer(testLayer)((it) => {
+  it.effect("reused social originals complete without a collection manifest", () =>
+    Effect.gen(function* () {
+      const queue = yield* TaskQueue;
+      const input = { kind: "social-media", url: "https://example.com/photo" } as const;
+      const filePath = "/fixture/original.jpg";
+      yield* queue.start;
+      yield* queue.add({ id: "reused", input });
+      if (sink === undefined) return yield* Effect.die("missing executor sink");
+      yield* sink.emit({
+        type: "finish",
+        taskId: "reused",
+        attemptId: "injection-attempt",
+        closedAt: 1001,
+        stdoutTail: "",
+        stderrTail: "",
+        result: {
+          type: "success",
+          output: {
+            filePath,
+            memberPaths: [filePath],
+            fileCount: 1,
+            skippedCount: 1,
+            size: 42,
+            durationMs: null,
+            sha256: null,
+          },
+        },
+      });
+      yield* Effect.yieldNow;
+      expect((yield* queue.get("reused"))?.status).toBe("completed");
+      expect(calls).toContain("probe:/fixture/original.jpg");
+      yield* queue.stop;
     })
   );
 });
