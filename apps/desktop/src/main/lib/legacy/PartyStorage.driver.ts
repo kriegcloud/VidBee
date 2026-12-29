@@ -24,6 +24,7 @@ import * as Semaphore from 'effect/Semaphore'
 import { type FailureCode, PartyFailure } from '../../../shared/Parties.model'
 import { makeEvidence } from '../parties/PartyEvidence'
 import { physicalStamp } from '../parties/PartyFilesNode'
+import { type EditReceipts, MetadataEdit } from '../parties/PartyMedia'
 import type { StorageOwner } from '../parties/PartyRecovery'
 import { schemaVersion } from '../parties/PartySchema'
 import { fail, failUnexpected, makeStore, type Store } from '../parties/PartyStore'
@@ -192,6 +193,7 @@ const connect = (
     )
   })
 
+const decodeEdits = S.decodeUnknownEffect(S.Array(MetadataEdit))
 const Digest = S.Struct({ sha: S.String })
 const ForgottenFiles = S.Struct({ taskId: S.String, files: S.Int })
 const PendingGap = S.Struct({
@@ -320,6 +322,34 @@ export const withPartyChangeStore = <A>(
     ({ store }) => use(store),
     (connection) => Effect.sync(() => close(connection))
   )
+
+// The metadata editor owns this file and can write to it at any time. A missing file or table holds no
+// receipts. Any other problem fails, so that no caller mistakes an edited file for a different one.
+const editReceipts = (userData: string): EditReceipts => {
+  const path = join(userData, 'party-originals.sqlite')
+  const read = (condition: string, value: string | number) =>
+    operation((): unknown => {
+      if (!existsSync(path)) {
+        return []
+      }
+      const handle = new Database(path, { readonly: true, fileMustExist: true, timeout: 75 })
+      try {
+        return handle
+          .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='edits'")
+          .get()
+          ? handle
+              .prepare(`SELECT rowid id,path,"before","after" FROM edits WHERE ${condition}`)
+              .all(value)
+          : []
+      } finally {
+        handle.close()
+      }
+    }).pipe(Effect.flatMap(decodeEdits), Effect.catch(storageFailure))
+  return {
+    at: (file) => read('path=?', file),
+    page: (after) => read('rowid>? ORDER BY rowid LIMIT 256', after)
+  }
+}
 
 /** This owner is constructed without opening a database or touching the download connection. */
 export function makePartyStorage(userData: string): StorageOwner {
@@ -747,6 +777,7 @@ export function makePartyStorage(userData: string): StorageOwner {
   return {
     open: lifecycle.withPermit(open),
     close: release,
+    edits: editReceipts(userData),
     initialized,
     backupExists,
     backup: lifecycle.withPermit(backup),

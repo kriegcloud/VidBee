@@ -1,6 +1,10 @@
+import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as MutableHashSet from "effect/MutableHashSet";
+import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as M from "../../../shared/Parties.model.js";
+import { fileVersion } from "./PartyEvidence.js";
 import { fail } from "./PartyStore.js";
 import type { CheckedLocation, Evidence, Location } from "./PartyEvidence.js";
 import type { Library } from "./PartyLibrary.js";
@@ -82,6 +86,143 @@ export const probePartyLocation = Effect.fnUntraced(function* ({
   return { ...found, file: current?.stamp === found.stamp ? current : file };
 });
 
+/**
+ * Decode the receipt of one metadata edit. A receipt can name an edit that was prepared and never applied, so it proves
+ * nothing until the file itself has the later digest.
+ *
+ * **Example** (Recognize a receipt)
+ *
+ * ```ts
+ * import { MetadataEdit } from "./PartyMedia.js"
+ * import * as S from "effect/Schema"
+ * export const known = S.is(MetadataEdit)({ id: 1, path: "/media/one.jpg", before: "a1", after: "b2" })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const MetadataEdit = S.Struct({ id: S.Int, path: S.String, before: S.String, after: S.String });
+
+/**
+ * Read-only access to the receipts that the metadata editor saves beside the library.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface EditReceipts {
+  /** Every receipt for exactly this path. */
+  readonly at: (path: string) => Effect.Effect<ReadonlyArray<typeof MetadataEdit.Type>, M.PartyFailure>;
+  /** The next receipts after this ID. An empty page is the end. */
+  readonly page: (after: number) => Effect.Effect<ReadonlyArray<typeof MetadataEdit.Type>, M.PartyFailure>;
+}
+
+/**
+ * Whether the receipts of one path lead from one digest to another, directly or through several edits.
+ *
+ * **Example** (Follow two edits that happened between two scans)
+ *
+ * ```ts
+ * import { leadsTo } from "./PartyMedia.js"
+ * export const followed = leadsTo({
+ *   edits: [{ before: "a1", after: "b2" }, { before: "b2", after: "c3" }],
+ *   before: "a1",
+ *   after: "c3"
+ * })
+ * ```
+ *
+ * @category predicates
+ * @since 0.0.0
+ */
+export const leadsTo = ({
+  edits,
+  before,
+  after,
+}: {
+  readonly edits: ReadonlyArray<Pick<typeof MetadataEdit.Type, "before" | "after">>;
+  readonly before: string;
+  readonly after: string;
+}): boolean => {
+  const seen = MutableHashSet.make(before);
+  const open = [before];
+  for (const digest of open) {
+    for (const edit of edits) {
+      if (edit.before !== digest) continue;
+      if (edit.after === after) return true;
+      if (MutableHashSet.has(seen, edit.after)) continue;
+      MutableHashSet.add(seen, edit.after);
+      open.push(edit.after);
+    }
+  }
+  return false;
+};
+
+/**
+ * Keep the library record of a file whose metadata was edited. The bytes on the disk decide, never the receipt alone.
+ *
+ * **Example** (Follow all applied edits before a scan)
+ *
+ * ```ts
+ * import { makeEdits } from "./PartyMedia.js"
+ * export const follow = (ports: Parameters<typeof makeEdits>[0]) => makeEdits(ports).follow
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
+export const makeEdits = ({
+  evidence,
+  files,
+  receipts,
+}: {
+  readonly evidence: Evidence;
+  readonly files: PartyFiles;
+  readonly receipts?: EditReceipts | undefined;
+}) => {
+  /**
+   * Whether the record now stands for the edited file. False leaves the file to the usual replacement. A failure means
+   * that nobody could tell, so the caller must leave the record alone and try again later.
+   */
+  const carry = Effect.fnUntraced(function* (file: Location, stamp: string, priority = false) {
+    if (receipts === undefined || file.sha === null || fileVersion(stamp) === fileVersion(file.stamp)) return false;
+    const before = file.sha;
+    const edits = yield* receipts.at(file.path);
+    // Most edits have no receipt. Do not read those files.
+    if (!A.some(edits, (edit) => edit.before === before)) return false;
+    const after = yield* files.verify(file.path, stamp, priority);
+    if ((yield* files.inspect(file.path)) !== stamp) return yield* fail("changed");
+    return leadsTo({ edits, before, after }) && (yield* evidence.carryEdit(file, stamp, after));
+  });
+  /** Follow every applied edit that the library does not know yet. False when some could not be checked. */
+  const follow = Effect.gen(function* () {
+    if (receipts === undefined) return true;
+    let complete = true;
+    let after = 0;
+    while (true) {
+      const page = yield* Effect.result(receipts.page(after));
+      if (Result.isFailure(page)) return false;
+      if (page.success.length === 0) return complete;
+      for (const { id, path, before } of page.success) {
+        after = id;
+        const file = yield* evidence.location(path);
+        if (file?.sha !== before) continue;
+        const stamp = yield* files.inspect(path);
+        if (stamp === null || stamp === file.stamp) continue;
+        const carried = yield* Effect.result(carry(file, stamp));
+        if (Result.isFailure(carried)) complete = false;
+      }
+      yield* Effect.sleep(1);
+    }
+  });
+  return { carry, follow };
+};
+/**
+ * Recognition of verified metadata edits, shared by scans, links and the viewer.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type Edits = ReturnType<typeof makeEdits>;
+
 const Answer = S.Struct({ verdict: M.Tile.fields.verdict, version: S.Int });
 const PortraitRow = S.Struct({ picture: M.Portrait });
 const TaskLink = S.Struct({ taskId: S.String });
@@ -104,6 +245,7 @@ type Identity = typeof AnswerIdentity.Type;
  */
 export const makeMedia = ({
   db,
+  edits,
   evidence,
   library,
   session,
@@ -111,6 +253,7 @@ export const makeMedia = ({
   liveTask,
 }: {
   readonly db: Store;
+  readonly edits: Edits;
   readonly evidence: Evidence;
   readonly library: Library;
   readonly session: Session;
@@ -139,7 +282,7 @@ export const makeMedia = ({
     if (current.state === "unavailable") return yield* fail("unavailable");
     if (current.state !== "present") return false;
     const { file, stamp } = current;
-    if (stamp === file.stamp) return true;
+    if (stamp === file.stamp || (yield* edits.carry(file, stamp))) return true;
     if ((yield* evidence.hasIgnores) === 1) {
       yield* evidence.replace(file, null, undefined, true);
       if ((yield* evidence.linkedFile(file.id)) === 0) return false;
@@ -188,6 +331,21 @@ export const makeMedia = ({
           if (current?.itemId !== input.itemId || current.available !== 1) return yield* fail("changed");
           yield* library.eligible(input);
           return current;
+        }
+        const carried = stamp === null ? Result.succeed(false) : yield* Effect.result(edits.carry(file, stamp, true));
+        if (Result.isFailure(carried)) {
+          unavailable = true;
+          continue;
+        }
+        if (carried.success) {
+          const current = yield* evidence.current(file.id);
+          if (current?.itemId === input.itemId) {
+            yield* library.eligible(input);
+            return current;
+          }
+          // The edited copy has its own item now. Another copy can still answer for this one.
+          changed = true;
+          continue;
         }
         changed = changed || stamp !== null;
         yield* evidence.replace(file, stamp);

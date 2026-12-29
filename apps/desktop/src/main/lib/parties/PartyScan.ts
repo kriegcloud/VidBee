@@ -257,7 +257,7 @@ const matchCompleted = Effect.fnUntraced(function* (
   findings: Findings
 ) {
   const { services, files } = input;
-  const { evidence, db, media } = services;
+  const { edits, evidence, db, media } = services;
   const seen = H.empty<string>();
   let cursor: string | null = null;
   do {
@@ -379,6 +379,15 @@ const matchCompleted = Effect.fnUntraced(function* (
             findings.tasks.push({ accounts: source.uncertain ? [] : [source.profile], taskId: source.taskId });
           continue;
         }
+        // An edit of the metadata alone must be followed before the new version is recorded as a different file.
+        const known = yield* evidence.location(source.path);
+        if (known !== undefined && known.stamp !== stamp) {
+          const carried = yield* Effect.result(edits.carry(known, stamp));
+          if (Result.isFailure(carried)) {
+            findings.transient = true;
+            continue;
+          }
+        }
         if (!guarded) {
           inputs.push({ source, stamp });
           continue;
@@ -495,7 +504,9 @@ const savePictures = Effect.fnUntraced(function* ({ picture, services }: ScanInp
  */
 export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   const { files, services, userData, queue } = input;
-  const { evidence, media } = services;
+  const { edits, evidence, media } = services;
+  // Every later step compares files with their saved versions.
+  const followed = yield* edits.follow;
   if (queue !== undefined) {
     yield* reconcilePending(services, queue);
     // Runs before sources are matched so that a linked file can also record where it came from.
@@ -524,6 +535,7 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   yield* savePictures(input, index);
   const seen = yield* renumberDrives(input);
   const findings = makeFindings();
+  findings.transient = !followed;
   findings.inventory(index.issues);
   if (queue === undefined) findings.interrupted = true;
   else yield* matchCompleted(input, queue, index, findings);
