@@ -3782,7 +3782,7 @@
     "reused": "Jemand anderes hat diesen Benutzernamen verwendet",
     "reusedHelp": "Wählen Sie die Dateien der anderen Person aus. Erst nach Ihrer Bestätigung ändert sich etwas.",
     "remove": "Von diesem Akteur entfernen…",
-    "removeHelp": "Sieh vor der Entscheidung, wie viele Dateien die Galerie verlassen.",
+    "removeHelp": "Prüfen Sie vorab, wie viele Dateien aus der Galerie verschwinden würden.",
     "removeConfirm": "Von diesem Akteur entfernen",
     "removeFiles": "Dateien, die {{name}} verlassen · {{lost}}",
     "removeDisk": "Die Dateien bleiben auf Ihrer Festplatte."
@@ -3988,7 +3988,7 @@
     "savedCount": "Gespeicherte Trainingsbilder: {{count}}",
     "noneSaved": "Es sind noch keine Trainingsbilder gespeichert.",
     "eligible": "Weitere bestätigte Fotos",
-    "noneEligible": "Es gibt keine weiteren Fotos zur Auswahl. Bestätige, dass {{name}} auf einem Foto zu sehen ist, um es hier hinzuzufügen.",
+    "noneEligible": "Es gibt keine weiteren Fotos zur Auswahl. Bestätigen Sie, dass {{name}} auf einem Foto zu sehen ist, um es hier hinzuzufügen.",
     "notEligible": "Dieses Foto kann noch nicht ausgewählt werden. Es braucht einen bestätigten Auftritt und eine verfügbare, geprüfte Datei.",
     "reserved": "Dieses Foto ist für die Auswertung reserviert. Das können Sie unter „{{tool}}“ in den Werkzeugen ändern.",
     "select": "Für das Training auswählen",
