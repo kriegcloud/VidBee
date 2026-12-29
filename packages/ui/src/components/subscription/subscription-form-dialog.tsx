@@ -125,6 +125,7 @@ interface SubscriptionFormDialogProps {
   supportsSubtitleDownloads?: boolean
   onSave: (data: SubscriptionFormData) => Promise<void>
   onClose: () => void
+  resolveProfileFolder?: (url: string) => Promise<string | undefined>
   onResolveFeed: (url: string) => Promise<unknown>
   onSelectDirectory?: () => Promise<string | null | undefined>
   onOpenRssDocs?: () => void | Promise<void>
@@ -147,6 +148,7 @@ export function SubscriptionFormDialog({
   onSave,
   onClose,
   onResolveFeed,
+  resolveProfileFolder,
   onSelectDirectory,
   onOpenRssDocs
 }: SubscriptionFormDialogProps) {
@@ -160,6 +162,33 @@ export function SubscriptionFormDialog({
   const [downloadQuality, setDownloadQuality] = useState('best')
   const [downloadContainer, setDownloadContainer] = useState('auto')
   const [downloadDirectory, setDownloadDirectory] = useState('')
+  // Keep the inherited default in the saved subscription. The queue resolves ownership at dispatch.
+  const [linked, setLinked] = useState<{ url: string; path: string }>()
+  const [profileUrl, setProfileUrl] = useState('')
+  const source = profileUrl === Str.trim(url) ? profileUrl : ''
+  const inherited =
+    !downloadDirectory || downloadDirectory === buildDefaultSubscriptionDirectory(downloadPath)
+  useEffect(() => {
+    setLinked(undefined)
+    if (!open || !source || !resolveProfileFolder || !inherited) {
+      return
+    }
+    let current = true
+    void resolveProfileFolder(source).then(
+      (path) => {
+        if (current && path) {
+          setLinked({ url: source, path })
+        }
+      },
+      () => {
+        // A failed preview leaves the subscription default in place.
+      }
+    )
+    return () => {
+      current = false
+    }
+  }, [open, source, resolveProfileFolder, inherited])
+  const linkedDirectory = inherited && linked?.url === source ? linked.path : undefined
   const [namingTemplate, setNamingTemplate] = useState('')
   const [detectingFeed, setDetectingFeed] = useState(false)
   const [profile, setProfile] = useState<DetectedProfile | null>(null)
@@ -251,6 +280,9 @@ export function SubscriptionFormDialog({
     )
 
     setCheckInterval(checkIntervalDisplay(mode, subscription))
+    setProfileUrl(
+      mode === 'edit' && subscription?.sourceKind === 'profile' ? (subscription.sourceUrl ?? '') : ''
+    )
     if (
       mode === 'edit' &&
       subscription?.sourceKind === 'profile' &&
@@ -348,6 +380,7 @@ export function SubscriptionFormDialog({
       try {
         const detected = detectProfile(await resolveFeedOnce(Str.trim(url)))
         if (!cancelled) {
+          setProfileUrl(detected ? Str.trim(url) : '')
           setProfile(detected)
           setCategories((current) => {
             const offered = detected?.availableCategories ?? []
@@ -358,6 +391,7 @@ export function SubscriptionFormDialog({
         }
       } catch {
         if (!cancelled) {
+          setProfileUrl('')
           setProfile(null)
         }
         // Detection is best-effort; save still validates.
@@ -584,9 +618,16 @@ export function SubscriptionFormDialog({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor={directoryInputId}>{t('subscriptions.fields.customDirectory')}</Label>
+            <Label htmlFor={directoryInputId}>
+              {t(source ? 'partyFolders.title' : 'subscriptions.fields.customDirectory')}
+            </Label>
             <div className="flex gap-2">
-              <Input dir="ltr" id={directoryInputId} readOnly value={downloadDirectory} />
+              <Input
+                dir="ltr"
+                id={directoryInputId}
+                readOnly
+                value={linkedDirectory ?? downloadDirectory}
+              />
               <Button
                 disabled={onSelectDirectory === undefined}
                 onClick={() => void handleSelectDirectory()}

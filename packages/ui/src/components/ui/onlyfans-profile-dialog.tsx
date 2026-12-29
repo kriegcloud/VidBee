@@ -21,6 +21,8 @@ import { ProfileDialogFooter } from './profile-dialog-footer'
 
 interface Props {
   url: string
+  /** Effective folder at dispatch while the user has not chosen a different directory. */
+  suggestedDirectory?: string
   destination: string
   onClose: () => void
   command: (input: OnlyFansCommand) => Promise<OnlyFansProfile>
@@ -271,6 +273,7 @@ const RecoveryRequests = ({
 /** Shared profile controls; desktop IPC and web RPC supply the same contract. */
 export function OnlyFansProfileDialog({
   url,
+  suggestedDirectory,
   destination,
   onClose,
   command,
@@ -320,7 +323,8 @@ export function OnlyFansProfileDialog({
   const files = useOnlyFansRecovery(isFansly ? undefined : recovery, targetUrl)
   // An inherited folder is a preview. Dispatch resolves it again if the party moves.
   const directory = editedDirectory ?? destination
-  const displayedDirectory = editedDirectory ?? files.view?.suggestedDirectory ?? destination
+  const displayedDirectory =
+    editedDirectory ?? files.view?.suggestedDirectory ?? suggestedDirectory ?? destination
   const hasRecovery = Boolean(recovery) && !isFansly
   const refresh = useCallback(async () => {
     const value = await command({ url: targetUrl, action: 'get' })
