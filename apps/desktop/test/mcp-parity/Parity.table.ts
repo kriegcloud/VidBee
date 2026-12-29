@@ -297,10 +297,7 @@ export const parityTable: Record<string, Route> = {
   ),
   'Parties.Appearances': tool('list_party_appearances'),
   'Parties.Mapped': tool('list_party_mapped_posts'),
-  'Parties.Post': tool(
-    'get_party_health mappedId',
-    'the state, the counts and the missing files of one post'
-  ),
+  'Parties.Post': tool('get_party_mapped_post'),
   'Parties.Health': tool('get_party_health'),
   'Parties.ScanHealth': tool('scan_party_health'),
   'Parties.PreviewRecovery': tool('preview_party_recovery'),

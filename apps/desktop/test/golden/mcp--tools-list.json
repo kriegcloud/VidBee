@@ -6036,10 +6036,12 @@
             "ids": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
               },
               "maxItems": 1000,
-              "description": "Exactly these posts, such as the result of an update. An empty list matches none."
+              "description": "Post ids from list_party_mapped_posts. Only these posts are listed, and an empty list matches none."
             }
           },
           "required": ["partyId"],
@@ -6064,6 +6066,58 @@
               ],
               "title": "PostStatus",
               "description": "missing: a finished check found no saved file. unverified: no file was found, but the check is not finished. uncounted: files are saved and the total is unknown."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_party_mapped_post",
+        "description": "Read one mapped post in full, without starting anything: its counts, checked (false means that a count of zero is not final, because a check is unfinished or a file waits for a source decision), waiting files, recorded (a file of the post was seen before) and its files with name and state: present, copied (a copy elsewhere is on disk), missing, unavailable or changed. It lists at most 200 files; total counts all. transfer is the number of known files in the recorded download that a repair repeats as a whole, or null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            },
+            "mappedId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Post id: id from list_party_mapped_posts, or mappedId from get_party_health."
+            },
+            "accountId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "accountId of a linked account from list_party_profiles."
+            }
+          },
+          "required": ["partyId", "mappedId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
             }
           }
         },

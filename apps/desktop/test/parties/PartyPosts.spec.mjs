@@ -201,13 +201,19 @@ it.effect('names the surviving and the lost files of a post and the size of a re
       ],
       total: 2,
       transfer: 2,
-      account: { id: 'x', files: 2, posts: 4 }
+      account: { id: 'x', files: 1, posts: 4 }
     })
+    // The account counts are the totals of the lists that they lead to.
+    const scope = { partyId: 'p', accountId: 'x' }
+    expect((yield* f.app.library.gallery(1, scope, 'library')).total).toBe(1)
+    expect((yield* f.app.library.mapped(1, scope)).total).toBe(4)
     // One known file says nothing about the size of the download. A hidden file stays on record.
     expect(yield* f.detail('alone', { accountId: 'x' })).toMatchObject({
       transfer: null,
       files: [{ name: 'kept.jpg', excluded: true }, { name: 'lost.jpg' }]
     })
+    const gone = yield* Effect.flip(f.detail('gone'))
+    expect(gone.code).toBe('missing')
     expect(yield* f.detail('never')).toMatchObject({
       checked: true,
       recorded: false,
