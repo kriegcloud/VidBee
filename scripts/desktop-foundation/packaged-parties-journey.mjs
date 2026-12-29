@@ -392,15 +392,24 @@ const queue = (owned) => readDb(owned, 'vidbee.db', (db) => ({
   transcripts: db.prepare('SELECT id,download_task_id FROM transcripts ORDER BY id').all()
 }))
 
-function verification(owned, fixture, name) {
-  return readDb(owned, 'parties.db', (db) => {
+async function verifyIndexedFiles(owned, fixture) {
+  // The gallery can already show three items before the index has verified both copies of A.
+  // Read all four paths in a single snapshot, including occurrences without content.
+  const rows = await until('four verified file paths', () => readDb(owned, 'parties.db', db => {
+    const files = db.prepare(`SELECT o.path, o.current, i.id, i.sha FROM occurrence o
+      LEFT JOIN content i ON i.id=o.item_id`).all()
+    return files.length >= 4 && files.every(row => row.sha !== null) && files
+  }))
+  assert.equal(rows.length, 4)
+  const verifiedId = name => {
     const file = mediaPath(fixture.media, name)
-    const row = db.prepare(`SELECT i.id, i.sha, i.kind FROM content i JOIN occurrence o ON o.item_id=i.id
-      WHERE o.path=? AND o.current=1`).get(file)
+    const row = rows.find(entry => entry.path === file && entry.current === 1)
     assert(row, `Missing indexed occurrence for ${name}`)
     assert.equal(row.sha, fixture.originals[file].sha256, `Wrong verified bytes for ${name}`)
     return row.id
-  })
+  }
+  assert.equal(verifiedId(names.a), verifiedId(names.recap))
+  for (const name of [names.b, names.video]) verifiedId(name)
 }
 
 const headingCounts = (u, count) =>
@@ -819,9 +828,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await headingCounts(u, 3)
   await galleryNames(u, members)
   await refresh(u)
-  assert.equal(verification(owned, fixture, names.a), verification(owned, fixture, names.recap))
-  for (const name of [names.b, names.video]) verification(owned, fixture, name)
-  assert.equal(readDb(owned, 'parties.db', (db) => db.prepare("SELECT count(*) n FROM occurrence").get().n), 4)
+  await verifyIndexedFiles(owned, fixture)
   await u.screenshot('library')
   await directory()
   const search = '.party-directory-toolbar .party-search input'
