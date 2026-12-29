@@ -162,6 +162,11 @@ export const makePartyTikTokSignIn = ({ settings, sessions }: SignInHost) => {
       ),
     closeCheck
   )
+  /** A window from an earlier attempt or from Settings is still open. It cannot confirm a new sign-in. */
+  const busy = (): boolean => {
+    const open = sessions.browser(profile)
+    return open !== undefined && running(open)
+  }
   const released = Effect.try({ try: () => sessions.isReleased(profile), catch: unavailable })
   /**
    * Open the sign-in window, wait until the user closed it, then ask TikTok on the same profile.
@@ -175,8 +180,7 @@ export const makePartyTikTokSignIn = ({ settings, sessions }: SignInHost) => {
     if (source() !== 'dedicated') {
       return false
     }
-    const open = sessions.browser(profile)
-    if (open && running(open)) {
+    if (busy()) {
       return yield* PartyFailure.make({ code: 'pending' })
     }
     const login = yield* Effect.tryPromise({
@@ -201,7 +205,7 @@ export const makePartyTikTokSignIn = ({ settings, sessions }: SignInHost) => {
     }
     return source() === 'dedicated' && (yield* released)
   })
-  return { source, confirm }
+  return { source, busy, confirm }
 }
 
 export const partyTikTokSignIn = makePartyTikTokSignIn({

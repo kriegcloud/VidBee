@@ -27,6 +27,7 @@ export function usePartyUpdate(
   const running = useRef(false)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<FailureCode>()
+  const [refused, setRefused] = useState<PartyUpdateCommand['action']>()
   const [hidden, setHidden] = useState<string>()
   const [result, setResult] = useState<PartyUpdate | null>()
   const current = result?.partyId === partyId ? result : null
@@ -58,6 +59,7 @@ export function usePartyUpdate(
       }
     } catch (reason) {
       setFailure(failureCode(reason))
+      setRefused(command.action)
     } finally {
       running.current = false
       setSending(false)
@@ -81,6 +83,8 @@ export function usePartyUpdate(
     dismiss,
     show: () => setHidden(undefined),
     failure: failure ?? query.error,
+    /** The sign-in window of an earlier attempt is still open. */
+    windowOpen: failure === 'pending' && refused === 'signIn',
     retry: () => {
       setFailure(undefined)
       query.retry()
@@ -168,18 +172,20 @@ export function PartyUpdateSummary({
   const { t } = useTranslation()
   const { current: result, failure, hidden, dismiss, send, retry, partyId, busy, sending } = update
   if (failure) {
-    const checks = failure === 'pending'
+    const checks = failure === 'pending' && !update.windowOpen
     return (
       <div className="party-row party-update-notice">
         <CircleAlert aria-hidden="true" size={16} />
         <span role="alert">
-          {checks
-            ? t('partyUpdate.blocked')
-            : failure === 'changed'
-              ? t('partyUpdate.stale')
-              : failure === 'collecting'
-                ? t('partyUpdate.occupied')
-                : t(`parties.error_${failure}`)}
+          {update.windowOpen
+            ? t('socialMedia.profileSessionHint')
+            : checks
+              ? t('partyUpdate.blocked')
+              : failure === 'changed'
+                ? t('partyUpdate.stale')
+                : failure === 'collecting'
+                  ? t('partyUpdate.occupied')
+                  : t(`parties.error_${failure}`)}
         </span>
         {checks && (
           <Button onClick={() => openProfileChecks()} size="sm" variant="outline">
@@ -263,6 +269,9 @@ export function PartyUpdateSummary({
             {!(result.added || result.restored) && t('partyUpdate.noNew')}
           </>
         )}
+        {/* The update goes on when the window closes, which nothing else on the page says. */}
+        {phase === 'signingIn' && <span>{t('socialMedia.profileSessionHint')}</span>}
+        {cancelled && reason === 'changed' && <span>{t('partyUpdate.stale')}</span>}
         {paused && reason && (
           <span>
             {reason === 'checks'
