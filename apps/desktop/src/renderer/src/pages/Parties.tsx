@@ -6,17 +6,20 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Ellipsis,
   FolderInput,
+  LayoutDashboard,
+  LayoutGrid,
   Plus,
   RefreshCw,
   Search,
   Settings2,
   SlidersHorizontal,
-  UsersRound,
   X
 } from 'lucide-react'
 import {
   type FocusEvent,
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -47,6 +50,7 @@ import { PartyCuration } from './parties/PartyCuration'
 import { type DownloadPlan, PartyDownloads } from './parties/PartyDownloads'
 import { PartyFaces } from './parties/PartyFaces'
 import { PartyFolder, unmovedFiles, usePartyFolders } from './parties/PartyFolder'
+import { type GalleryPoint, rememberGallery, restoreGallery } from './parties/PartyGalleryLayout'
 import { PartyHealth } from './parties/PartyHealth'
 import {
   ForgetPartyItem,
@@ -66,6 +70,7 @@ import {
   usePartyQuery,
   usePartyRetained,
   usePartySearch,
+  usePartySearchField,
   usePartyStatus
 } from './parties/PartyQueries'
 import { partyProfileLinks } from './parties/PartyShortcuts.model'
@@ -78,7 +83,8 @@ import {
   PartyError,
   PartyGallery,
   PartyPageFooter,
-  partyProfile
+  partyProfile,
+  partySite
 } from './parties/PartyUI'
 import { PartyViewer } from './parties/PartyViewer'
 import { PartyWebsiteLinks } from './parties/PartyWebsites'
@@ -116,9 +122,11 @@ function focusRevealedControl(event: FocusEvent<HTMLButtonElement>) {
 
 function PartyTools({
   children,
+  compact = false,
   initiallyOpen = false
 }: {
   children: ReactNode
+  compact?: boolean
   initiallyOpen?: boolean
 }) {
   const { t } = useTranslation()
@@ -134,10 +142,11 @@ function PartyTools({
         onBlur={focusRevealedControl}
         onClick={() => setExpanded(!expanded)}
         size="sm"
+        title={compact ? t('parties.tools') : undefined}
         variant="outline"
       >
-        {t('parties.tools')}
-        <ChevronDown aria-hidden="true" />
+        <span className={compact ? 'sr-only' : undefined}>{t('parties.tools')}</span>
+        {compact ? <Ellipsis aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
       </Button>
       <div className="party-row party-tools" id={toolsId} onFocusCapture={() => setExpanded(true)}>
         {children}
@@ -272,6 +281,31 @@ const isPageEscape = (event: KeyboardEvent) => {
   return !(target instanceof HTMLElement && target.isContentEditable)
 }
 
+// Store only an entry key in navigation state. Handles and search terms stay in this window.
+interface DirectoryPoint {
+  search: string
+  partyId: string
+  offset?: number
+  rows: number
+}
+const directoryPoints = MutableHashMap.empty<string, DirectoryPoint>()
+const directoryOrigin = (state: object) =>
+  'partyDirectory' in state && typeof state.partyDirectory === 'string' ? state.partyDirectory : ''
+
+function rememberDirectory(entry: string, point: DirectoryPoint) {
+  if (!entry) {
+    return
+  }
+  MutableHashMap.remove(directoryPoints, entry)
+  MutableHashMap.set(directoryPoints, entry, point)
+  if (MutableHashMap.size(directoryPoints) > 20) {
+    const oldest = Array.from(MutableHashMap.keys(directoryPoints))[0]
+    if (oldest !== undefined) {
+      MutableHashMap.remove(directoryPoints, oldest)
+    }
+  }
+}
+
 function Directory({
   link,
   index,
@@ -283,6 +317,17 @@ function Directory({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const entry = useLocation({ select: ({ state }) => state.__TSR_key ?? state.key ?? '' })
+  const origin = useLocation({ select: ({ state }) => directoryOrigin(state) })
+  const [point] = useState(
+    () =>
+      Option.getOrUndefined(MutableHashMap.get(directoryPoints, entry)) ??
+      Option.getOrUndefined(MutableHashMap.get(directoryPoints, origin))
+  )
+  const restoreRow = useRef(point)
+  const [typed, setTyped] = useState(point?.search ?? '')
+  const { search, onKeyDown } = usePartySearchField(typed)
+  const directory = useRef<HTMLUListElement>(null)
   const [batchId] = useState(
     useLocation({
       select: ({ state }) =>
@@ -301,8 +346,6 @@ function Directory({
       })
     }
   }, [batchId, navigate, link])
-  const [typed, setTyped] = useState('')
-  const search = usePartySearch(typed)
   const searchField = useRef<HTMLInputElement>(null)
   const [creating, setCreating] = useState(false)
   const found = usePartyPages(
@@ -316,6 +359,40 @@ function Directory({
   const rows = usePartyRetained(found, '')
   const waiting = rows.held || typed !== search
   const create = () => setCreating(true)
+  const remember = (partyId: string) => {
+    const list = directory.current
+    const pane = list?.closest('.party-page')?.parentElement
+    const row = Array.from(list?.children ?? []).find(
+      (el) => el.getAttribute('data-party') === partyId
+    )
+    const offset =
+      row && pane ? row.getBoundingClientRect().top - pane.getBoundingClientRect().top : undefined
+    rememberDirectory(entry, { partyId, search, offset, rows: rows.data?.rows.length ?? 0 })
+  }
+  useLayoutEffect(() => {
+    const target = restoreRow.current
+    const list = directory.current
+    if (!(target && list) || waiting || rows.loading || rows.stale || !rows.data) {
+      return
+    }
+    const row = Array.from(list.children).find(
+      (el) => el.getAttribute('data-party') === target.partyId
+    )
+    if (!row && rows.data.next && rows.data.rows.length < target.rows && !rows.error) {
+      rows.more()
+      return
+    }
+    restoreRow.current = undefined
+    const trigger = row?.querySelector<HTMLAnchorElement>('.party-entry')
+    const pane = list.closest('.party-page')?.parentElement
+    if (row && trigger && pane && target.offset !== undefined) {
+      pane.scrollTop +=
+        row.getBoundingClientRect().top - pane.getBoundingClientRect().top - target.offset
+      trigger.focus({ preventScroll: true })
+    } else {
+      ;(trigger ?? searchField.current)?.focus()
+    }
+  }, [waiting, rows.loading, rows.stale, rows.data, rows.error, rows.more])
   return (
     <>
       <header className="party-row party-between party-directory-heading">
@@ -346,7 +423,11 @@ function Directory({
           <Input
             aria-label={t('parties.search')}
             maxLength={256}
-            onChange={(event) => setTyped(event.target.value)}
+            onChange={(event) => {
+              restoreRow.current = undefined
+              setTyped(event.target.value)
+            }}
+            onKeyDown={onKeyDown}
             placeholder={t('parties.search')}
             ref={searchField}
             type="search"
@@ -385,18 +466,26 @@ function Directory({
         aria-busy={(waiting || rows.stale) && !rows.error}
         className={waiting || rows.error ? 'party-directory' : 'party-directory party-kept'}
         inert={waiting || rows.stale}
+        ref={directory}
       >
         {rows.data?.rows.map((party) => (
-          <li key={party.id}>
+          <li data-party={party.id} key={party.id}>
             <Link
               className="party-entry"
+              onClick={() => remember(party.id)}
               params={{ partyId: party.id }}
               search={link ? { link } : {}}
+              state={(previous) => ({ ...previous, partyDirectory: entry, partyFiles: 'library' })}
               to="/parties/$partyId"
             >
               <PartyCover cover={party.cover} name={party.name} portrait={party.portrait} />
               <strong>
                 <bdi>{party.name}</bdi>
+                {party.matchedAccounts?.map(({ site, account }) => (
+                  <small className="party-entry-match" key={JSON.stringify([site, account])}>
+                    {partySite(site)} <bdi>@{account}</bdi>
+                  </small>
+                ))}
               </strong>
               <span className="party-entry-meta">
                 <span>{t(`parties.kind_${party.kind}`)}</span>
@@ -407,7 +496,13 @@ function Directory({
               </span>
               <ChevronRight aria-hidden="true" size={16} />
             </Link>
-            <PartyParts counts={party} link={link} partyId={party.id} />
+            <PartyParts
+              counts={party}
+              directoryEntry={entry}
+              link={link}
+              onFollow={() => remember(party.id)}
+              partyId={party.id}
+            />
           </li>
         ))}
       </ul>
@@ -422,9 +517,16 @@ function Directory({
           close={() => setCreating(false)}
           created={(party) => {
             setCreating(false)
+            // A previous search or a full first page may hide the new party.
+            rememberDirectory(entry, {
+              search: search || (rows.data?.total ?? 48) >= 48 ? party.name : '',
+              partyId: party.id,
+              rows: 48
+            })
             void navigate({
               to: '/parties/$partyId',
               params: { partyId: party.id },
+              state: (previous) => ({ ...previous, partyDirectory: entry }),
               search: link ? { link } : {}
             })
           }}
@@ -514,6 +616,12 @@ function PartyDetail({
   const activeSession = useRef(0)
   const [skipAutoSelect, setSkipAutoSelect] = useState(false)
   const [target, setTarget] = useState<Summary | undefined>(returning?.target)
+  const [masonry, setMasonry] = useState(true)
+  const tilePoint = useRef<GalleryPoint | undefined>(undefined)
+  const libraryPoint = useRef<
+    { point?: GalleryPoint; filters: ViewFilters; rows: number } | undefined
+  >(undefined)
+  const backToLibrary = useRef(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const filtersId = useId()
   const moveScopeId = useId()
@@ -769,6 +877,11 @@ function PartyDetail({
     step.current = undefined
     if (intent === 'gallery') {
       const trigger = tileTrigger.current
+      const point = tilePoint.current
+      tilePoint.current = undefined
+      if (point && galleryTitle.current && restoreGallery(galleryTitle.current, point, true)) {
+        return
+      }
       const control = trigger?.isConnected ? trigger : galleryTitle.current
       control?.focus()
       return
@@ -907,6 +1020,54 @@ function PartyDetail({
     setNotice(undefined)
     setFilters((previous) => ({ ...previous, ...delta }))
   }
+  const changeView = (next: View) => {
+    if (next === view) {
+      return
+    }
+    if (view === 'library') {
+      const root = galleryTitle.current
+      libraryPoint.current = {
+        point: tilePoint.current ?? (root ? rememberGallery(root) : undefined),
+        rows: media.data?.rows.length ?? 0,
+        filters
+      }
+      tilePoint.current = undefined
+    }
+    if (next === 'library' && libraryPoint.current) {
+      const earlier = libraryPoint.current
+      backToLibrary.current = true
+      changeFilters({ ...earlier.filters, kind: earlier.filters.kind, missing: filters.missing })
+      return
+    }
+    changeFilters({ view: next })
+  }
+  useLayoutEffect(() => {
+    const prior = libraryPoint.current
+    if (
+      !(backToLibrary.current && prior) ||
+      view !== 'library' ||
+      !tiles ||
+      !galleryTitle.current ||
+      media.loading ||
+      media.error
+    ) {
+      return
+    }
+    const found = prior.point && tiles.some((item) => item.id === prior.point?.id)
+    if (
+      media.data?.next &&
+      (tiles.length < prior.rows || (prior.point && !found && tiles.length < prior.rows + 48))
+    ) {
+      media.more()
+      return
+    }
+    backToLibrary.current = false
+    libraryPoint.current = undefined
+    if (prior.point && !restoreGallery(galleryTitle.current, prior.point, true)) {
+      galleryTitle.current.focus({ preventScroll: true })
+    }
+  }, [view, tiles, media.data?.next, media.error, media.loading, media.more])
+
   const closeViewer = useCallback(() => {
     selectViewer(undefined, 'gallery')
     setSkipAutoSelect(true)
@@ -986,6 +1147,7 @@ function PartyDetail({
   const openTile = (item: Tile, trigger: HTMLElement) => {
     setMoveResult(undefined)
     tileTrigger.current = trigger
+    tilePoint.current = rememberGallery(trigger, trigger)
     selectViewer(item, 'heading')
     setSkipAutoSelect(false)
     setNotice(undefined)
@@ -1020,6 +1182,8 @@ function PartyDetail({
       setUnavailableOpen(true)
     } else {
       // Only the unfiltered library shows exactly the counted files.
+      libraryPoint.current = undefined
+      backToLibrary.current = false
       changeFilters({ ...defaultFilters, missing: filters.missing, kind: undefined })
       tileTrigger.current = null
       selectViewer(undefined, 'gallery')
@@ -1032,6 +1196,7 @@ function PartyDetail({
         to: '/parties/$partyId',
         params: { partyId },
         search: {},
+        state: (previous) => ({ ...previous, partyDirectory: directoryOrigin(previous) }),
         replace: true,
         resetScroll: false
       })
@@ -1178,7 +1343,11 @@ function PartyDetail({
   return (
     <>
       <div className="party-row party-breadcrumb">
-        <Link search={link ? { link } : {}} to="/parties">
+        <Link
+          search={link ? { link } : {}}
+          state={(previous) => ({ ...previous, partyDirectory: directoryOrigin(previous) })}
+          to="/parties"
+        >
           <ChevronLeft aria-hidden="true" size={16} />
           {t('parties.title')}
         </Link>
@@ -1211,27 +1380,7 @@ function PartyDetail({
               />
               <PartyWebsiteLinks onMore={() => openAccounts()} websites={websites.data} />
             </div>
-            <Button
-              className="party-accounts-trigger"
-              onClick={() => openAccounts()}
-              size="sm"
-              variant="outline"
-            >
-              <UsersRound aria-hidden="true" />
-              {t('parties.accounts')}{' '}
-              {data.waiting > 0 && (
-                <span className="party-count">
-                  {t('parties.toReview', { count: data.waiting })}
-                </span>
-              )}
-              {data.waiting > 0 && uncheckedAccounts > 0 && ' '}
-              {uncheckedAccounts > 0 && (
-                <span className="party-count">
-                  {t('partyAccounts.unfinished', { count: uncheckedAccounts })}
-                </span>
-              )}
-            </Button>
-            <PartyTools>
+            <PartyTools compact>
               {view === 'library' && (
                 <PartySocial
                   moreProfiles={profiles.data?.next ? profiles.more : undefined}
@@ -1271,142 +1420,186 @@ function PartyDetail({
                   <PartyCuration name={data.name} partyId={partyId} revision={index.revision} />
                 </>
               )}
+              {folders.data && view !== 'appearances' && (
+                <PartyFolder folders={folders.data} onChanged={changedFolder} partyId={partyId} />
+              )}
             </PartyTools>
           </header>
           <PartyError code={folders.error} retry={folders.retry} />
           <PartyError code={websites.error} retry={websites.retry} />
-          {folders.data && view !== 'appearances' && (
-            <PartyFolder folders={folders.data} onChanged={changedFolder} partyId={partyId} />
-          )}
-          <nav aria-label={t('parties.views')} className="party-tabs">
-            {views.map((value) => (
-              <button
-                aria-current={view === value ? 'page' : undefined}
-                key={value}
-                onClick={() => {
-                  if (value !== view) {
-                    changeFilters({ view: value })
-                  }
-                }}
-                type="button"
-              >
-                {t(`parties.${value}`)}
-              </button>
-            ))}
-          </nav>
+          <div className="party-controls">
+            <nav aria-label={t('parties.views')} className="party-tabs">
+              {views.map((value) => (
+                <Fragment key={value}>
+                  {value === 'appearances' && (
+                    <button
+                      className="party-accounts-trigger"
+                      onClick={() => openAccounts()}
+                      type="button"
+                    >
+                      {t('parties.accounts')}{' '}
+                      {data.waiting > 0 && (
+                        <span className="party-count">
+                          {t('parties.toReview', { count: data.waiting })}
+                        </span>
+                      )}
+                      {data.waiting > 0 && uncheckedAccounts > 0 && ' '}
+                      {uncheckedAccounts > 0 && (
+                        <span className="party-count">
+                          {t('partyAccounts.unfinished', { count: uncheckedAccounts })}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  <button
+                    aria-current={view === value ? 'page' : undefined}
+                    onClick={() => changeView(value)}
+                    type="button"
+                  >
+                    {t(`parties.${value}`)}
+                    {value !== 'appearances' && (
+                      <span
+                        aria-hidden="true"
+                        className="party-tab-count"
+                        data-count={value === 'library' ? data.items : data.mapped}
+                      />
+                    )}
+                  </button>
+                </Fragment>
+              ))}
+            </nav>
+            {view !== 'mapped' && (
+              <div className="party-row party-toolbar">
+                {view === 'library' && (
+                  <>
+                    <label className="party-search party-library-search">
+                      <Search aria-hidden="true" size={16} />
+                      <Input
+                        aria-label={t('partySocial.librarySearchHelp')}
+                        maxLength={256}
+                        onChange={(event) => changeFilters({ search: event.target.value })}
+                        placeholder={t('partySocial.librarySearch')}
+                        ref={librarySearch}
+                        title={t('partySocial.librarySearchHelp')}
+                        type="search"
+                        value={typed}
+                      />
+                    </label>
+                    <Button
+                      aria-controls={filtersId}
+                      aria-expanded={filtersOpen}
+                      className="party-filter-toggle"
+                      onBlur={focusRevealedControl}
+                      onClick={() => setFiltersOpen(!filtersOpen)}
+                      size="sm"
+                      variant="outline"
+                    >
+                      <SlidersHorizontal aria-hidden="true" />
+                      {t('parties.filters')}
+                      {filterCount > 0 && <span>{filterCount}</span>}
+                    </Button>
+                    <fieldset aria-label={t('partyGallery.layout')} className="party-layout">
+                      {([false, true] as const).map((packed) => {
+                        const label = t(packed ? 'partyGallery.masonry' : 'partyGallery.grid')
+                        const Icon = packed ? LayoutDashboard : LayoutGrid
+                        return (
+                          <button
+                            aria-label={label}
+                            aria-pressed={masonry === packed}
+                            key={label}
+                            onClick={() => setMasonry(packed)}
+                            title={label}
+                            type="button"
+                          >
+                            <Icon aria-hidden="true" size={16} />
+                          </button>
+                        )
+                      })}
+                    </fieldset>
+                  </>
+                )}
+                <div
+                  className="party-row party-filters"
+                  id={filtersId}
+                  onFocusCapture={() => {
+                    if (view === 'library') {
+                      setFiltersOpen(true)
+                    }
+                  }}
+                >
+                  {accountFilter}
+                  <label>
+                    <span className="sr-only">{t('parties.mediaFilter')}</span>
+                    <select
+                      onChange={(event) =>
+                        changeFilters({
+                          kind: mediaKinds.find((value) => value === event.target.value)
+                        })
+                      }
+                      value={mediaKind ?? ''}
+                    >
+                      <option value="">{t('parties.allMedia')}</option>
+                      {mediaKinds
+                        .filter((value) => view === 'library' || value !== 'audio')
+                        .map((value) => (
+                          <option key={value} value={value}>
+                            {t(`parties.kind_${value}`)}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {view === 'library' ? (
+                    <div className="party-row party-library-checks">
+                      {(['confirmed', 'hideAbsent', 'references'] as const).map((key) => (
+                        <label className="party-check" key={key}>
+                          <input
+                            checked={filters[key]}
+                            onChange={(event) => changeFilters({ [key]: event.target.checked })}
+                            type="checkbox"
+                          />
+                          {t(`parties.${key}`)}
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <fieldset aria-label={t('parties.verdictFilter')} className="party-segments">
+                      <button
+                        aria-pressed={verdict === undefined}
+                        onClick={() => changeFilters({ verdict: undefined })}
+                        type="button"
+                      >
+                        {t('parties.allVerdicts')}
+                      </button>
+                      {verdicts.map((value) => (
+                        <button
+                          aria-pressed={verdict === value}
+                          key={value}
+                          onClick={() => changeFilters({ verdict: value })}
+                          type="button"
+                        >
+                          {t(`parties.verdict_${value}`)}{' '}
+                          {counts.data?.[value] !== undefined && (
+                            <span className="party-count">{counts.data[value]}</span>
+                          )}
+                        </button>
+                      ))}
+                    </fieldset>
+                  )}
+                </div>
+                {hasFilters && (
+                  <Button className="party-reset" onClick={clearFilters} size="sm" variant="ghost">
+                    <X aria-hidden="true" />
+                    {t('parties.clearFilters')}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
           <PartyStartFailures partyId={partyId} revision={index.revision} />
           <PartyError
             code={profiles.error ?? lookup.error}
             retry={profiles.error ? profiles.retry : lookup.retry}
           />
-          {view !== 'mapped' && (
-            <div className="party-row party-toolbar">
-              {view === 'library' && (
-                <>
-                  <label className="party-search party-library-search">
-                    <Search aria-hidden="true" size={16} />
-                    <Input
-                      aria-label={t('partySocial.librarySearchHelp')}
-                      maxLength={256}
-                      onChange={(event) => changeFilters({ search: event.target.value })}
-                      placeholder={t('partySocial.librarySearch')}
-                      ref={librarySearch}
-                      title={t('partySocial.librarySearchHelp')}
-                      type="search"
-                      value={typed}
-                    />
-                  </label>
-                  <Button
-                    aria-controls={filtersId}
-                    aria-expanded={filtersOpen}
-                    className="party-filter-toggle"
-                    onBlur={focusRevealedControl}
-                    onClick={() => setFiltersOpen(!filtersOpen)}
-                    size="sm"
-                    variant="outline"
-                  >
-                    <SlidersHorizontal aria-hidden="true" />
-                    {t('parties.filters')}
-                    {filterCount > 0 && <span>{filterCount}</span>}
-                  </Button>
-                </>
-              )}
-              <div
-                className="party-row party-filters"
-                id={filtersId}
-                onFocusCapture={() => {
-                  if (view === 'library') {
-                    setFiltersOpen(true)
-                  }
-                }}
-              >
-                {accountFilter}
-                <label>
-                  <span className="sr-only">{t('parties.mediaFilter')}</span>
-                  <select
-                    onChange={(event) =>
-                      changeFilters({
-                        kind: mediaKinds.find((value) => value === event.target.value)
-                      })
-                    }
-                    value={mediaKind ?? ''}
-                  >
-                    <option value="">{t('parties.allMedia')}</option>
-                    {mediaKinds
-                      .filter((value) => view === 'library' || value !== 'audio')
-                      .map((value) => (
-                        <option key={value} value={value}>
-                          {t(`parties.kind_${value}`)}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                {view === 'library' ? (
-                  <div className="party-row party-library-checks">
-                    {(['confirmed', 'hideAbsent', 'references'] as const).map((key) => (
-                      <label className="party-check" key={key}>
-                        <input
-                          checked={filters[key]}
-                          onChange={(event) => changeFilters({ [key]: event.target.checked })}
-                          type="checkbox"
-                        />
-                        {t(`parties.${key}`)}
-                      </label>
-                    ))}
-                  </div>
-                ) : (
-                  <fieldset aria-label={t('parties.verdictFilter')} className="party-segments">
-                    <button
-                      aria-pressed={verdict === undefined}
-                      onClick={() => changeFilters({ verdict: undefined })}
-                      type="button"
-                    >
-                      {t('parties.allVerdicts')}
-                    </button>
-                    {verdicts.map((value) => (
-                      <button
-                        aria-pressed={verdict === value}
-                        key={value}
-                        onClick={() => changeFilters({ verdict: value })}
-                        type="button"
-                      >
-                        {t(`parties.verdict_${value}`)}{' '}
-                        {counts.data?.[value] !== undefined && (
-                          <span className="party-count">{counts.data[value]}</span>
-                        )}
-                      </button>
-                    ))}
-                  </fieldset>
-                )}
-              </div>
-              {hasFilters && (
-                <Button className="party-reset" onClick={clearFilters} size="sm" variant="ghost">
-                  <X aria-hidden="true" />
-                  {t('parties.clearFilters')}
-                </Button>
-              )}
-            </div>
-          )}
           {notice && (
             <p
               className="party-notice party-removal-feedback"
@@ -1588,6 +1781,7 @@ function PartyDetail({
                 busy={(waiting || media.stale) && !media.error}
                 items={media.data?.rows}
                 kept={!(waiting || media.error)}
+                masonry={view === 'library' && masonry}
                 onOpen={openTile}
                 selection={
                   view === 'library'
@@ -1767,7 +1961,7 @@ export function Parties() {
   const openMaintenance = () => setMaintenance(true)
   const handleStatus = (status: Status) => index.acceptStatus(status)
   return (
-    <div className="party-page" ref={guardFocus}>
+    <div className={partyId ? 'party-page party-detail' : 'party-page'} ref={guardFocus}>
       <ProfileChecks />
       {partyId && <DownloadDialog key={partyId} partyId={partyId} profilesOnly />}
       {partyId ? (

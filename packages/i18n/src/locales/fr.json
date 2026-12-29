@@ -2964,6 +2964,11 @@
     "libraryChanged": "La bibliothèque a changé entre-temps. Réessayez pour charger les images actuelles.",
     "libraryChangedEdit": "La bibliothèque a changé entre-temps. Réessayez pour charger les images actuelles. Vos modifications sont conservées."
   },
+  "partyGallery": {
+    "layout": "Disposition de la galerie",
+    "grid": "Grille uniforme",
+    "masonry": "Mosaïque en colonnes"
+  },
   "parties": {
     "moveAccount": "Déplacer les fichiers du compte…",
     "moveSelected": "Déplacer ({{count}})",

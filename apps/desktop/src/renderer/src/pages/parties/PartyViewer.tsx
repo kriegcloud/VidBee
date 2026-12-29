@@ -516,6 +516,11 @@ export function PartyViewer({
       <h2 className="party-break">
         {fileName(media?.path ?? item.path) || t(`parties.kind_${item.kind}`)}
       </h2>
+      {item.sources[0] && (
+        <p className="party-row party-muted party-viewer-source">
+          <OriginLabel origin={item.sources[0]} />
+        </p>
+      )}
       <p className="party-row party-muted">
         <span>
           {t('parties.impact_sources')} · {item.sourceCount}
@@ -524,6 +529,7 @@ export function PartyViewer({
           {t('parties.availableCopies')} · {item.copies}
         </span>
       </p>
+      <PartyItemSocial itemId={itemId} partyId={partyId} revision={revision} />
       {current?.kind === 'video' && recognition.data && (
         <Button
           disabled={!canEdit}
@@ -871,7 +877,6 @@ export function PartyViewer({
               )}
             </div>
           </section>
-          <PartyItemSocial itemId={itemId} partyId={partyId} revision={revision} />
         </aside>
       )}
     </div>

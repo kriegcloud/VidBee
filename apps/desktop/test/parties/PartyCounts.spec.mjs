@@ -1044,6 +1044,39 @@ it.effect('starts from the receipts of one download, not from every current file
   })
 )
 
+it.effect(
+  'finds a handle with or without @ and names only the matching profiles on each site',
+  () =>
+    Effect.gen(function* () {
+      const { app, party } = yield* fixture()
+      yield* party('Iris Wynn', instagram('silverpine'), x('unrelated'))
+      yield* party('Alder Field', {
+        site: 'tiktok',
+        account: 'silverpine',
+        url: 'https://www.tiktok.com/@silverpine'
+      })
+      yield* party('Cedar Trail')
+      for (const search of ['  @SiLvErPiNe ', 'silverpine', '@silverp']) {
+        const first = yield* app.directory.find(1, { search, limit: 1 })
+        expect(first.total).toBe(2)
+        expect(first.rows[0].matchedAccounts).toEqual([{ site: 'tiktok', account: 'silverpine' }])
+        const second = yield* app.directory.find(1, { search, limit: 1, cursor: first.next })
+        expect(second.rows[0].matchedAccounts).toEqual([
+          { site: 'instagram', account: 'silverpine' }
+        ])
+      }
+      expect((yield* app.directory.find(1, { search: '@' })).total).toBe(0)
+      expect((yield* app.directory.find(1, { search: 'Cedar' })).rows[0]).toMatchObject({
+        accounts: 0,
+        matchedAccounts: [],
+        name: 'Cedar Trail'
+      })
+      expect(
+        (yield* app.directory.find(1, {})).rows.every((row) => !row.matchedAccounts.length)
+      ).toBe(true)
+    })
+)
+
 it.effect('finds a party and its portrait through an account that was joined to it', () =>
   Effect.gen(function* () {
     const { app, db, party } = yield* fixture()
@@ -1058,6 +1091,9 @@ it.effect('finds a party and its portrait through an account that was joined to 
         .find(1, { search })
         .pipe(Effect.map(({ rows }) => rows.map((row) => [row.name, row.portrait])))
     expect(yield* find('older_name')).toEqual([['Quartz', null]])
+    expect(
+      (yield* app.directory.find(1, { search: '@older_name' })).rows[0].matchedAccounts
+    ).toEqual([{ site: 'x', account: 'older_name' }])
     const picture = (name) => `data:image/jpeg;base64,${Buffer.from(name).toString('base64')}`
     yield* app.evidence.savePicture(former, picture('former'))
     expect(yield* find('older_name')).toEqual([['Quartz', picture('former')]])

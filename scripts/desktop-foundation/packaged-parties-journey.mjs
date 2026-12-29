@@ -255,7 +255,7 @@ async function renameJourney(u, file) {
 }
 
 async function link(u, { saved, paste }, { parties: p, partyAccounts: a } = l) {
-  await u.click(p.accounts, { scope: '.party-heading', prefix: true })
+  await u.click(p.accounts, { scope: tabs, prefix: true })
   await u.click(a.addLinks, { scope: dialog, selector: 'nav button' })
   await u.first('textarea', dialog)
   if (saved) await u.click(saved, { scope: dialog, selector: 'input[type="checkbox"]' })
@@ -291,7 +291,7 @@ async function websitesJourney(u, owned, profile) {
     db.prepare('SELECT url, label FROM party_website ORDER BY rowid').all().map((row) => ({ ...row })))
   const links = '.party-heading .party-websites'
   const boxed = () => u.view(`document.querySelector('${dialog} textarea')?.value`)
-  await u.click(p.accounts, { scope: '.party-heading', prefix: true })
+  await u.click(p.accounts, { scope: tabs, prefix: true })
   await u.click(a.addLinks, { scope: dialog, selector: 'nav button' })
   await u.field(`${dialog} textarea`, [
     profile, 'imdb.com/name/nm0000000/?ref_=demo', `${portfolio}?utm_source=demo`,
@@ -408,7 +408,15 @@ const headingCounts = (u, count) =>
 
 async function refresh(u) {
   await u.cdp.send('Page.bringToFront')
-  await u.click(p.refresh, { scope: page })
+  // Refresh can be below thumbnails that are still loading. Exercise the keyboard path.
+  const refreshButton = u.node('.party-index', 'button:enabled', p.refresh)
+  await until('focus on Refresh', () => u.view(`(() => {
+    const button = ${refreshButton}
+    if (!button) return false
+    button.focus()
+    return button === document.activeElement
+  })()`))
+  await u.key('Enter', 13)
   await until('refresh and verification idle', async () => {
     const result = await u.text('.party-index')
     return result.includes(p.updated.split('{{')[0]) && !/awaiting verification/i.test(result) &&
@@ -798,6 +806,13 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await createParty(u, 'Rei', 'person')
   await createParty(u, 'Sol', 'person')
   await createParty(u, 'Northline', 'collective')
+  // A group needs no profile. It stays in the directory even with no files.
+  const directory = () => u.click(p.title, { scope: '.party-breadcrumb' })
+  const openGroup = () => u.click('Northline', { selector: '.party-entry strong', prefix: true })
+  await directory()
+  await openGroup()
+  await nameHeading(u, 'Northline')
+  await u.expectText('.party-heading', fill(p.accountCount_other, { count: 0 }))
   await refresh(u)
   await link(u, { saved: fill(a.selectProfile, { site: 'X', account: 'northline' }) })
   await link(u, { paste: accounts.instagram })
@@ -808,6 +823,24 @@ async function indexJourney(u, run, observer, owned, fixture) {
   for (const name of [names.b, names.video]) verification(owned, fixture, name)
   assert.equal(readDb(owned, 'parties.db', (db) => db.prepare("SELECT count(*) n FROM occurrence").get().n), 4)
   await u.screenshot('library')
+  await directory()
+  const search = '.party-directory-toolbar .party-search input'
+  await u.field(search, '@northline')
+  await until('one party with both matching sites', async () =>
+    await u.count(null, '.party-entry') === 1 && await u.count(null, '.party-entry-match') === 2)
+  await u.expectText('.party-directory', 'Instagram @northline')
+  await u.expectText('.party-directory', 'X @northline')
+  await u.screenshot('matched-handles')
+  await openGroup()
+  await galleryNames(u, members)
+  await directory()
+  await until('same focused result with the original account query', () => u.evaluate(selector =>
+    document.querySelector(selector)?.value === '@northline' &&
+    document.activeElement.matches('.party-entry') &&
+    document.activeElement.querySelectorAll('.party-entry-match').length === 2, search))
+  await u.key('Enter', 13)
+  await galleryNames(u, members)
+  assert.deepEqual(queue(owned), prior, 'Browsing a party started work')
   await open(u, names.b)
   await image(u, names.b)
   await u.expectText(inspector, a.evidence.postManifest)
@@ -969,6 +1002,7 @@ async function negativeJourney(u, observer, owned) {
   await headingCounts(u, 1)
   await refresh(u)
   await galleryNames(u, [names.a])
+  await u.expand('.party-tools-toggle')
   await u.click(l.partyHealth.title, { scope: '.party-tools' })
   await u.expectText(`${dialog} .party-gaps`, l.partyHealth.account)
   assert.equal(await u.count(null, '.party-gaps'), 1, 'Repeated notice for an unfinished account')
@@ -1181,7 +1215,10 @@ async function localizedJourney(u, observer, owned) {
   await u.expectText('.party-heading', fill(copy.accountCount_one, { count: 1 }))
   await u.expectText('.party-heading', fill(copy.inLibrary_other, { count: 3 }))
   await galleryNames(u, members)
-  await tabTo('.party-tabs button:nth-child(2)')
+  // Closing Accounts restores its tab. The adjacent tab is Posts.
+  await until('Accounts has focus after linking', () => u.view("document.activeElement.matches('.party-tabs .party-accounts-trigger')"))
+  await u.key('Tab', 9, 8)
+  await until('Posts has keyboard focus', () => focused('.party-tabs button:nth-child(2)'))
   await u.key('Enter', 13)
   await u.expectText('.party-tabs button[aria-current]', copy.mapped)
   await u.first('.party-post')
@@ -1191,6 +1228,21 @@ async function localizedJourney(u, observer, owned) {
   assert(await focused('.party-tabs button:first-child'))
   await u.key('Enter', 13)
   await galleryNames(u, members)
+  // Both layouts must keep the same files. Wait for intrinsic image dimensions
+  // before comparing geometry so image decoding cannot hide a selection jump.
+  const masonry = '.party-gallery.party-masonry[data-packed]'
+  await u.first(masonry)
+  await u.first('.party-layout button[aria-pressed="true"]:last-child')
+  await u.click(locale.partyGallery.grid, { scope: '.party-layout' })
+  await u.first('.party-gallery:not(.party-masonry)')
+  await galleryNames(u, members)
+  await u.click(locale.partyGallery.masonry, { scope: '.party-layout' })
+  await u.first(masonry)
+  await galleryNames(u, members)
+  await until('decoded gallery pictures', () => u.evaluate(() => {
+    const photos = [...document.querySelectorAll('.party-gallery .party-tile-media > img')]
+    return photos.length === 2 && photos.every(img => img.complete && img.naturalWidth > 0)
+  }))
   // Selection and preview are independent. Geometry is relative to the pane
   // so scrolling a focused control into view cannot mask a layout change.
   const firstTile = () => u.evaluate(() => {
@@ -1222,15 +1274,15 @@ async function localizedJourney(u, observer, owned) {
   await link(u, { paste: accounts.instagram }, locale)
   await u.expectText('.party-heading', fill(copy.accountCount_other, { count: 2 }))
   await localizedSocial(u, observer, locale.partySocial, tabTo, focused, checkLayout)
-  // Widening replaces each disclosure with its controls. Narrowing must preserve
-  // the focused control, including when it is the return target for a dialog.
+  // The library keeps filters behind the same control at both widths. The directory
+  // still reveals tools inline on a wide pane. Both need a stable keyboard target.
   const resize = (width, height = 960) => u.cdp.resize(width, height)
   const filter = '.party-filters select'
   await tabTo('.party-filter-toggle')
   await resize(1600)
-  await until('wide library has no filter disclosure', () =>
-    u.view("document.querySelector('.party-filter-toggle').offsetWidth === 0"))
-  await until('widening moves focus from Filters to the account filter', () => focused(filter))
+  await until('wide library keeps focus on Filters', () => focused('.party-filter-toggle'))
+  await u.expand('.party-filter-toggle')
+  await tabTo(filter)
   await resize(680)
   await u.first('.party-filter-toggle')
   await until('filter stays focused when the library narrows', () => focused(filter))
