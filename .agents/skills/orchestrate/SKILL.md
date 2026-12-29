@@ -125,7 +125,7 @@ event, write down the result and end your turn.
 | Event | What to do |
 | --- | --- |
 | Benjamin brings new work | [Start a unit](#start-a-unit) |
-| A child is done | Read its result once. If it opened a pull request, link and watch it, then [merge](#merge) |
+| A child is done | Read its result once. If it opened a pull request, link and watch it, then [merge](#merge). Before its thread is settled, [record what survives](#surviving-work) |
 | A gate step fails | The owner runs the same step on an untouched `main` on the same machine. If it passes there, the owner repairs the branch. If it fails there but passes on another machine, use that machine. If `main` itself is broken, one unit repairs it first and the others wait |
 | A conflict, or a receipt on an older `main` | The owner merges `main` into the branch and renews the receipt for what that can affect. Generated files are made again, not merged by hand |
 | A review thread | The owner answers it. Step in only when it stays open |
@@ -216,9 +216,9 @@ that the old session has stopped and that its uncommitted work is safe.
 
 ## Sweep
 
-Go once through every open pull request. Without the role, do only steps 1, 2, 4
-and 6. Leave merges and new units to the holder, or list them for Benjamin when
-there is none.
+Go once through every open pull request and all surviving work. Without the role,
+do only steps 1, 2, 4, 6 and 7. Leave merges and new units to the holder, or list
+them for Benjamin when there is none.
 
 1. Print the [table](#the-table-of-pull-requests). Read checks and review threads
    with `pull_request_read` and `include: ["checks", "threads"]`.
@@ -231,7 +231,39 @@ there is none.
    because each merge makes the other receipts old again.
 5. Where the owner is gone, start one unit for the pull request. Start at most
    three in one sweep, the oldest first.
-6. Report one line for each pull request: number, state, owner and what you did.
+6. Audit the [surviving work](#surviving-work). Without the role, send the rows to
+   the holder, or list them for Benjamin when there is none.
+7. Report one line for each pull request: number, state, owner and what you did.
+   Add one line for each surviving item without a recorded outcome, and say which
+   machines or parts of the audit are unknown.
+
+### Surviving work
+
+An open pull request is not the only place for work. At every sweep and every
+hand-off, on each machine where units worked:
+
+1. In a clone of the project there, run `git fetch --prune <remote>` and then
+   `bun run work:audit`. It only reads. What it calls unknown stays unknown until
+   somebody has looked. Read
+   [what its lines mean](../../../docs/branches-and-worktrees.md#surviving-work)
+   first: a commit that is not on the project can still be merged as a squash.
+2. Find the [owner](#find-an-owner) of each item that does not belong to a running
+   unit. Ask it for the pull request and integration commit, the reason for an
+   intentional hold, or the next action. The owner records this before its thread
+   is settled. Do not settle a thread that still owes it.
+3. Write each item into the **Cleanup register** of the handoff file: pull request,
+   owner, path, branch, head and remote. List items without a known owner for
+   Benjamin.
+4. Before T3 releases a worktree, its owner moves the ignored files that are still
+   needed out of it, and you record where they are. Git deletes them without asking.
+5. After the release, check the path and the branch, each by itself, with the
+   [commands](../../../docs/branches-and-worktrees.md#before-a-task-is-settled).
+   Remove the row only when both are gone or kept on purpose.
+
+The audit starts no cleanup, and no schedule runs it. Only the owner removes a
+worktree or a branch, by the
+[rules for them](../../../docs/branches-and-worktrees.md#worktrees), and T3 removes
+its own.
 
 ### The table of pull requests
 
@@ -263,8 +295,9 @@ ask again.
 
 1. Move what would end with your session. Let a native sub-agent or a background
    shell finish, or give its work to a thread of its own.
-2. Bring the handoff file up to date: register, merges you owe, open questions,
-   next actions. List each scheduled task of the role under **Next actions**.
+2. Audit the [surviving work](#surviving-work). Then bring the handoff file up to
+   date: register, merges you owe, cleanup register, open questions, next actions.
+   List each scheduled task of the role under **Next actions**.
 3. Send the successor the path of the file and ask it to
    [take over](#take-over). Without a successor, write `none` as the holder, tell
    Benjamin and go to step 5.
