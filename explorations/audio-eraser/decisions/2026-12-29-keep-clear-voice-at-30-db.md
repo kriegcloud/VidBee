@@ -31,4 +31,4 @@ In the measurements the noise drops by 13 dB in the pauses and the voice stays a
 
 ## Reverse
 
-Change the default strength in the settings schema. A strength that somebody chose stays.
+Change `defaultClearVoiceStrength` in the [schemas](../../../apps/desktop/src/shared/ClearVoice.model.ts). It counts only where the player has not saved its settings yet, because the strength is saved with the volume.
