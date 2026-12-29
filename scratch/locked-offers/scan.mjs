@@ -1,7 +1,7 @@
 import { openBrowser } from './browser.mjs'
 import { readFile, writeFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
-import { csv, report } from './inventory.mjs'
+import { csv, report, observeRow } from './inventory.mjs'
 
 const origin = 'https://onlyfans.com'
 const [chat, account] = process.argv.slice(2).filter(arg => arg !== '--resume')
@@ -43,6 +43,7 @@ async function collect(page, gallery, path) {
     if (u.origin !== origin || u.pathname.replace(/\/$/, '') !== '/api2/v2/chats/' + chat + '/' + route ||
         response.request().method() !== 'GET' || u.searchParams.get('order') === 'asc') return
     queue = queue.then(async () => {
+      if (failure) return
       if (!response.ok()) throw Error('HTTP ' + response.status())
       const data = await response.json()
       if (!Array.isArray(data.list)) throw Error('Unexpected list format')
@@ -52,7 +53,7 @@ async function collect(page, gallery, path) {
       for (const m of data.list) {
         if (!/^\d+$/.test(m.id)) throw Error('Missing ID')
         const id = String(m.id)
-        rows.set(id, {
+        observeRow(rows, {
           id, date: m.createdAt, cents: Math.round(Number(m.price || 0) * 100),
           opened: m.isOpened, view: m.canViewMedia, purchase: m.canPurchase,
           count: m.mediaCount, messageId: m.messageId, type: m.type,

@@ -1,5 +1,5 @@
 import { expect, it } from '@effect/vitest'
-import { compare, rank, summarize, report, csv } from './inventory.mjs'
+import { compare, rank, summarize, report, csv, observeRow, sampleLinks, anchorPosition } from './inventory.mjs'
 
 const a = { id: '1', cents: 1100, photos: 10 }
 const b = { id: '2', cents: 1200, photos: 20 }
@@ -51,4 +51,36 @@ it('distinguishes zero-attachment paid messages from gallery gaps', () => {
 it('exports a spreadsheet row with an exact message URL', () => {
   const output = csv({ rows: [mixed] }, 'https://example.org/chat/7')
   expect(output).toContain('11.00,1,1,11.000000,https://example.org/chat/7/?firstId=1')
+})
+
+it('reports video-only differences', () => {
+  expect(compare(new Map([['1', { ...a, videos: 1 }]]), new Map([['1', { ...a, videos: 2 }]])))
+    .toEqual([{ id: '1', issue: 'different count or price' }])
+})
+
+it('rejects changed observations before overwriting a checkpoint', () => {
+  const rows = new Map([['1', JSON.parse(JSON.stringify(mixed))]])
+  observeRow(rows, mixed)
+  for (const change of [{ cents: 5 }, { opened: true }, { media: [] }, { previews: [] }]) {
+    expect(() => observeRow(rows, { ...mixed, ...change })).toThrow('Offer changed')
+    expect(rows.get('1')).toBe(mixed)
+  }
+})
+
+it('labels each exported row with the chat scan status', () => {
+  for (const ended of [false, true]) {
+    const output = csv({ rows: [mixed], ended }, 'https://example.org/chat/7')
+    expect(output.split('\r\n')[1].split(',')[0]).toBe(ended ? 'complete' : 'partial')
+  }
+})
+
+it('fails verification when nothing was checked', () => {
+  expect(() => sampleLinks([], new Set())).toThrow('No links checked')
+})
+
+it('locates the requested message between identical offers and rejects ambiguous pages', () => {
+  const same = { ...a, id: '3' }
+  expect(anchorPosition('1', [a, same], [a, b])).toEqual({ index: 1, total: 3 })
+  expect(() => anchorPosition('1', [a], [b])).toThrow('Wrong anchor')
+  expect(() => anchorPosition('1', [a, same], [a, same])).toThrow('Ambiguous')
 })

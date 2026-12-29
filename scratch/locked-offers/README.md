@@ -30,3 +30,8 @@ stay in the browser. It waits for an overlapping page before continuing.
 
 Run `bun scratch/locked-offers/verify.mjs 12345 my-account` to spot-check
 whether links open the corresponding locked cards.
+
+The CSV includes a `chat_status` column. A partial run may omit cheaper offers.
+A changed observation stops collection. Restart without `--resume` in that case.
+The verifier requires both pages around the requested ID and matches the card
+at its chronological position. An empty sample or an ambiguous page fails verification.

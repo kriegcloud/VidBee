@@ -7,7 +7,7 @@ export function rank(offers) {
         !Number.isSafeInteger(cents) || cents <= 0 ||
         !Number.isSafeInteger(photos) || photos < 0) throw Error('Invalid offer')
     const previous = unique.get(id)
-    if (previous && (previous.cents !== cents || previous.photos !== photos)) {
+    if (previous && (previous.cents !== cents || previous.photos !== photos || previous.videos !== offer.videos)) {
       throw Error('Offer changed during collection. Rescan before comparing prices.')
     }
     unique.set(id, offer)
@@ -21,7 +21,7 @@ export function compare(chat, gallery) {
   for (const [id, row] of chat) {
     const other = gallery.get(id)
     if (!other) differences.push({ id, issue: 'chat only' })
-    else if (row.photos !== other.photos || row.cents !== other.cents) {
+    else if (row.photos !== other.photos || row.videos !== other.videos || row.cents !== other.cents) {
       differences.push({ id, issue: 'different count or price' })
     }
   }
@@ -113,8 +113,32 @@ export function report(chat, gallery, base) {
 export function csv(chat, base) {
   const { offers } = summarize(chat.rows)
   const rows = rank(offers.values())
-  return ['rank,sent_utc,usd,locked_photos,locked_videos,usd_per_photo,message_url',
+  const status = chat.ended && !chat.failure ? 'complete' : 'partial'
+  return ['chat_status,rank,sent_utc,usd,locked_photos,locked_videos,usd_per_photo,message_url',
     ...rows.map(({id, date, cents, photos, videos}, index) =>
-      [index + 1, new Date(date).toISOString(), (cents / 100).toFixed(2), photos, videos,
+      [status, index + 1, new Date(date).toISOString(), (cents / 100).toFixed(2), photos, videos,
         (cents / photos / 100).toFixed(6), base + '/?firstId=' + id].join(',')), ''].join('\r\n')
+}
+
+export function observeRow(rows, row) {
+  const previous = rows.get(row.id)
+  if (previous) {
+    // Normalize undefined properties lost in a JSON checkpoint.
+    const snapshot = item => JSON.stringify([item.cents, item.count, item.opened, item.view,
+      item.purchase, item.previews, item.media?.map(m => [m.id, m.type, m.view])])
+    if (snapshot(previous) !== snapshot(row)) throw Error('Offer changed. Restart without --resume.')
+  }
+  rows.set(row.id, row)
+}
+
+export function sampleLinks(rows, inGallery) {
+  if (!rows.length) throw Error('No links checked. No ranked photo offers.')
+  return new Set([...rows.slice(0, 3), rows.at(-1), rows.find(row => !inGallery.has(row.id))].filter(Boolean))
+}
+
+export function anchorPosition(id, older, newer) {
+  if (String(older[0]?.id) !== id || String(newer[0]?.id) !== id) throw Error('Wrong anchor')
+  const ids = [...older].reverse().concat(newer.slice(1)).map(row => String(row.id))
+  if (new Set(ids).size !== ids.length) throw Error('Ambiguous message order')
+  return { index: ids.indexOf(id), total: ids.length }
 }
