@@ -115,6 +115,16 @@ while it waits. With
 `newOnly=true`, `download_browser_profile` leaves out items whose file was deleted
 later.
 
+On retry, a browser profile download checks the routed party folder before
+opening the browser. A matching media ID, source page and file checksum can
+confirm an existing original even if the profile save was interrupted. For
+older OnlyFans chat photos without media ID receipts, recovery requires a
+complete map with one saved attachment for the message, a unique receipt,
+matching embedded source metadata and a matching checksum. Ambiguous or
+changed files fall back to the regular download. A successful post response
+with missing media does not trigger a site-wide rate limit. Check the saved
+error in `get_task` and confirm access in the dedicated browser.
+
 Use `inspect_social_media` and `download_social_media` for supported X, Reddit and
 TikTok collections, including media/date/post filters. Other gallery-dl URLs use
 `download_media`, which already selects the Desktop gallery executor. Credentials,

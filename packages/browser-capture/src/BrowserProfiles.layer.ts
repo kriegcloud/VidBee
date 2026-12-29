@@ -1250,11 +1250,12 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           )
         );
         const recoverOrTransfer = Effect.fnUntraced(function* () {
-          if (options.lookup !== undefined && item.downloaded) {
+          if (options.lookup !== undefined && savedAvailable) {
             yield* attempt("download abort", () => signal.throwIfAborted());
             const source = adapter.queueUrl(item, profile);
             // Old receipts only identify a page. Never guess which attachment it meant.
             const single =
+              item.downloaded &&
               profile.state === "complete" &&
               item.category === "photos" &&
               adapter.key === "onlyfans" &&
@@ -1263,7 +1264,14 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               !A.some(profile.items, (other) => other.id !== mediaId && other.postId === item.postId);
             const local = yield* options.lookup(destination, source, mediaId, single);
             yield* attempt("download abort", () => signal.throwIfAborted());
-            if (local !== undefined && local.size > 0) return { filePath: local.path, size: local.size, reused: true };
+            if (local !== undefined && local.size > 0) {
+              // Publication can commit before the profile save during an interrupted transfer.
+              if (!item.downloaded) {
+                item.downloaded = true;
+                yield* save(profile);
+              }
+              return { filePath: local.path, size: local.size, reused: true };
+            }
           }
           return yield* paced;
         });

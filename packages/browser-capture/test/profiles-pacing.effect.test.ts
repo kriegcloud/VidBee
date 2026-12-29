@@ -328,6 +328,26 @@ describe("local profile receipts", () => {
   });
 });
 
+describe("interrupted profile save", () => {
+  const fixture = makeFixture([item("1")], {
+    chat: true,
+    lookup: (_destination, _source, _member, single) =>
+      Effect.sync(() => {
+        expect(single).toBe(false);
+        return { path: "/synthetic/out/original.jpg", size: 14 };
+      }),
+  });
+  layer(fixture.layer)((it) => {
+    it.effect("accepts only an exact receipt before the downloaded flag was saved", () =>
+      Effect.gen(function* () {
+        expect((yield* fixture.download("1")).reused).toBe(true);
+        expect(fixture.visited).toEqual([]);
+        expect(fixture.opened).toEqual([]);
+      })
+    );
+  });
+});
+
 describe("historical chat receipts", () => {
   for (const siblings of [false, true]) {
     const recorded: boolean[] = [];
