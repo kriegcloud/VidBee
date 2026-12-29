@@ -229,6 +229,8 @@ def verify_source(path, page, *, create_sidecar=True):
     related = fields.get("XMP-dc:Relation", [])
     if page in (related if isinstance(related, list) else [related]):
         return "xmp"
+    if extension in EXIF_EXTENSIONS and not fields.get("ExifIFD:UserComment"):
+        return "failed"
     return "xmp" if fields.get("XMP-dc:Source") == page else "failed"
 
 

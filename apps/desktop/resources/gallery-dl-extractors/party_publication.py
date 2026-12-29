@@ -23,6 +23,8 @@ def paths(data):
 
 
 def prepare(data):
+    if getattr(data.get("_extr"), "category", None) == "vidbee-social":
+        return
     fmt = paths(data)
     options = data["_extr"].config("vidbee-publication")
     root = Path(options["root"]).resolve(strict=True)
@@ -36,10 +38,12 @@ def prepare(data):
 
 
 def publish(data):
+    if getattr(data.get("_extr"), "category", None) == "vidbee-social":
+        return
     fmt = paths(data)
     options = data["_extr"].config("vidbee-publication")
     root = Path(options["root"])
-    destination = Path(fmt.realpath)
+    destination = Path(fmt.path)
     stage = Path(fmt.vidbee_stage.name)
     part = Path(fmt.temppath)
     if part.parent != stage or not part.is_relative_to(root.resolve(strict=True)):
@@ -47,7 +51,17 @@ def publish(data):
     target = root.resolve(strict=True) / destination.relative_to(root)
     record = metadata.party.collect(data)
     page = record["page"] if record and metadata.party.stable_page(record) else metadata.page_url(data)
-    if metadata.party.site_of(data) == "threads" and data.get("username") and data.get("shortcode"):
+    site = metadata.party.site_of(data)
+    if site == "linkedin" and data.get("vidbee_item_url"):
+        page = data["vidbee_item_url"]
+    if site == "snapchat" and data.get("user"):
+        if data.get("spotlight_id"):
+            page = f"https://www.snapchat.com/@{data['user']}/spotlight/{data['spotlight_id']}"
+        elif data.get("vidbee_category") == "stories" and data.get("file_id"):
+            page = f"https://www.snapchat.com/@{data['user']}/stories?vidbee_snap={data['file_id']}"
+    if site == "pinterest" and data.get("pin_id"):
+        page = f"https://www.pinterest.com/pin/{data['pin_id']}/"
+    if site == "threads" and data.get("username") and data.get("shortcode"):
         page = f"https://www.threads.com/@{data['username']}/post/{data['shortcode']}"
     try:
         source = originals.source_page(page)
@@ -57,7 +71,8 @@ def publish(data):
                                       options["database"], options["excluded"], fresh_video=metadata.tag_file)
     # Finalization must neither replace the reused file nor reset its timestamp.
     fmt.temppath = fmt.realpath = fmt.path = result["path"]
-    data.pop("_mtime_meta", None)
-    data.pop("_mtime_http", None)
+    if result["reused"]:
+        data.pop("_mtime_meta", None)
+        data.pop("_mtime_http", None)
     fmt.vidbee_stage.cleanup()
     metadata.tag_asset(data, result["path"], existing=True)

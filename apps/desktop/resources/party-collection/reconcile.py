@@ -225,6 +225,12 @@ def apply(database, root, observations, receipts, token):
                         db.execute("BEGIN IMMEDIATE")
                         if not originals.same(path, guard.root, expected):
                             raise ValueError("A matched file changed during repair")
+                        # A crash between committing intent and replacing the file
+                        # leaves the original digest on disk. Retire that unused
+                        # attempt before recording the retry of the same preview.
+                        db.execute("""UPDATE repair_audit SET outcome='abandoned'
+                                      WHERE token=? AND path=? AND before=? AND outcome='preparing'""",
+                                   (token, str(path), expected))
                         intent = None
 
                         def prepare(tagged):

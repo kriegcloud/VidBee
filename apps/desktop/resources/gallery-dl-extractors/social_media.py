@@ -388,6 +388,8 @@ class VidBeeSocialExtractor(Extractor):
         filename = os.path.realpath(filename)
         if os.path.commonpath((filename, self.root_directory)) != self.root_directory:
             raise ValueError("Media path escaped the download directory")
+        if self.publication and not Path(filename).is_relative_to(self.publication.stage.name):
+            raise ValueError("Social quality checks require a private staged file")
         width = height = 0
         if data["vb_kind"] == "image":
             try:

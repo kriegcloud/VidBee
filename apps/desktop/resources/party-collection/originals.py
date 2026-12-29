@@ -51,6 +51,11 @@ def source_page(value):
                     r"x\.com/(?:i/web|[\w]+)/status/[0-9]+|"
                     r"threads\.(?:net|com)/@[\w.-]+/post/[\w-]+/?|"
                     r"facebook\.com/(?:reel/|photo/\?fbid=|watch/\?v=)[0-9]+|"
+                    r"vk\.com/(?:photo|clip|video|wall)-?[0-9]+_[0-9]+/?|"
+                    r"pinterest\.com/pin/[0-9]+/?|"
+                    r"reddit\.com/(?:r/[\w-]+/)?comments/[a-zA-Z0-9]+(?:/[\w-]+)?/?|"
+                    r"linkedin\.com/(?:feed/update/urn:li:activity:[0-9]+|in/[\w-]+/overlay/(?:photo|background-image))/?|"
+                    r"snapchat\.com/@[\w.-]+/(?:stories\?vidbee_snap=[\w-]+|spotlight/[\w-]+)|"
                     r"vsco\.co/[\w.-]+/(?:media|video)/[\w-]+)", value, re.ASCII):
         return value
     return browser_source(value)
@@ -306,6 +311,8 @@ def publish_staged(root, target, part, source, database, excluded=(), *, fresh_v
     try:
         db.execute("BEGIN IMMEDIATE")
         match, expected = locate(db, root, original, before[2], excluded)
+        if match == part:
+            raise ValueError("A private download cannot be its own original")
         if stamp(part) != before:
             raise ValueError("Incoming file changed")
         path = match or target

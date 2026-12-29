@@ -148,6 +148,29 @@ class SocialMediaTest(unittest.TestCase):
             self.assertEqual(collision.read_bytes(), b"unrelated")
             self.assertEqual(sorted(root.iterdir()), [collision, prior])
 
+    def test_social_quality_failure_cannot_touch_original_with_global_gallery_hooks(self):
+        root = Path(self.temp.name)
+        original = root / "original.png"
+        original.write_bytes(PNG)
+        hook = MODULE.with_name("party_publication.py")
+        with tempfile.TemporaryDirectory() as profile:
+            options = dict(root=str(root), excluded=[], database=str(Path(profile) / "receipts.sqlite"))
+            config.set(("extractor", "vidbee-social"), "publication", options)
+            config.set(("extractor",), "vidbee-publication", options)
+            config.set(("extractor",), "postprocessors", [
+                dict(name="python", event="prepare", function=str(hook) + ":prepare"),
+                dict(name="python", event="file", function=str(hook) + ":publish")])
+            Fixture.width = 2
+            status, result = self.run_download()
+            self.assertNotEqual(status, 0)
+            self.assertEqual(original.read_bytes(), PNG)
+            self.assertFalse(Path(options["database"]).exists())
+            Fixture.width = 1
+            status, result = self.run_download()
+            self.assertEqual((status, result["existing"], result["downloaded"]), (0, 1, 1))
+            self.assertTrue(original.exists())
+            self.assertTrue((root / "X/fixture/2_1.png").exists())
+
     def test_party_reuses_existing_bytes_without_overwriting_an_unrelated_name(self):
         root = Path(self.temp.name)
         previous = root / "elsewhere.png"

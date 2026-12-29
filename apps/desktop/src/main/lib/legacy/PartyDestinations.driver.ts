@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, existsSync, readFileSync } from 'node:fs'
+import { constants, existsSync, readFileSync, realpathSync } from 'node:fs'
 import {
   access,
   copyFile,
@@ -1115,11 +1115,21 @@ const canPublish = (program: string) =>
     () => false
   )
 
-const nestedParties = (userData: string, folder: string) =>
-  Object.entries(routes(userData))
-    .filter(([key, path]) => key.startsWith(partyKey('')) && isInside(folder, path))
-    .map(([, path]) => resolve(path))
-    .filter((path) => path !== resolve(folder))
+const canonicalFolder = (path: string) => {
+  try {
+    return realpathSync(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
+const nestedParties = (userData: string, folder: string) => {
+  const root = canonicalFolder(folder)
+  return Object.entries(routes(userData))
+    .filter(([key]) => key.startsWith(partyKey('')))
+    .map(([, path]) => canonicalFolder(path))
+    .filter((path) => path !== root && isInside(root, path))
+}
 
 const publishWithoutPython = async (
   folder: string,
@@ -1260,9 +1270,7 @@ export const publishPartyOriginal = async (
   }
   const { program, worker } = originalWorker()
   const canonical = await realpath(folder)
-  const excluded = nestedParties(userData, folder).map((path) =>
-    join(canonical, relative(folder, path))
-  )
+  const excluded = nestedParties(userData, folder)
   const output = join(canonical, relative(folder, target))
   if (excluded.some((path) => isInside(path, output))) {
     throw new Error('The output belongs to another party folder.')
@@ -1320,9 +1328,7 @@ export const tagMappedOriginals = async (
     }
   }
   const canonical = await realpath(folder)
-  const excluded = nestedParties(userData, folder).map((path) =>
-    join(canonical, relative(folder, path))
-  )
+  const excluded = nestedParties(userData, folder)
   const images = verified('onlyfans', owner).flatMap(({ path, sha, post, member }) => {
     const source = Option.getOrUndefined(MutableHashMap.get(pages, `${post}/${member}`))
     const file = isInside(folder, path) ? join(canonical, relative(folder, path)) : path

@@ -464,7 +464,13 @@ live('links a verified original only after its exact source is mapped without qu
     expect(yield* at(path)).toBeUndefined()
     yield* app.evidence.importInventory(
       [profile],
-      [{ profile, post: 'ABC123', listing: 'posts', url: page, expected: 1 }]
+      ['posts', 'photos'].map((listing) => ({
+        profile,
+        post: 'ABC123',
+        listing,
+        url: page,
+        expected: 1
+      }))
     )
     yield* scan()
     yield* scan()
@@ -474,6 +480,6 @@ live('links a verified original only after its exact source is mapped without qu
     expect((yield* app.library.tile(partyId, saved.itemId)).id).toBe(saved.itemId)
     expect(
       yield* db.number("SELECT count(*) n FROM observation WHERE reason='verified-original'")
-    ).toBe(1)
+    ).toBe(2)
   })
 )

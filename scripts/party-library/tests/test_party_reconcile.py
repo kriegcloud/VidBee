@@ -205,3 +205,24 @@ class ReconcileTest(unittest.TestCase):
                              ("restored",))
         finally:
             db.close()
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_retry_after_committed_intent_before_replacement_can_be_undone(self):
+        subprocess.run(["magick", "-size", "10x10", "xc:red", str(self.path)], check=True)
+        rows = self.observations()
+        before = self.path.read_bytes()
+        self.scan()
+        token = self.preview(rows)["token"]
+        replace = reconcile.os.replace
+
+        def stop(source, destination):
+            if destination == self.path:
+                raise KeyboardInterrupt
+            replace(source, destination)
+
+        with patch.object(reconcile.os, "replace", stop), self.assertRaises(KeyboardInterrupt):
+            self.apply(rows, token)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.apply(rows, token)
+        self.assertEqual(reconcile.restore(self.db, self.root, self.receipts, token), {"restored": 1})
+        self.assertEqual(self.path.read_bytes(), before)

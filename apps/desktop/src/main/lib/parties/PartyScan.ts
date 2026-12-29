@@ -124,8 +124,7 @@ const importOriginals = Effect.fnUntraced(function* ({ files, services }: ScanIn
         parsed.post
       );
       const matched = A.filter(posts, (row) => row.page === receipt.source || parsed.site === "x");
-      if (matched.length !== 1 || matched[0] === undefined) continue;
-      const row = matched[0];
+      if (matched.length === 0 || !A.every(matched, (row) => row.account === matched[0]?.account)) continue;
       const stamp = yield* files.inspect(receipt.path);
       if (stamp === null) continue;
       const known = yield* evidence.location(receipt.path);
@@ -135,8 +134,8 @@ const importOriginals = Effect.fnUntraced(function* ({ files, services }: ScanIn
         if (Result.isFailure(verified) || verified.success !== receipt.tagged) continue;
       }
       if ((yield* files.inspect(receipt.path)) !== stamp) continue;
-      yield* evidence.ingest([
-        {
+      yield* evidence.ingest(
+        A.map(matched, (row) => ({
           stamp,
           digest: receipt.tagged,
           source: {
@@ -149,8 +148,8 @@ const importOriginals = Effect.fnUntraced(function* ({ files, services }: ScanIn
             savedAt: 0,
             uncertain: false,
           },
-        },
-      ]);
+        }))
+      );
     }
     yield* pause;
   }

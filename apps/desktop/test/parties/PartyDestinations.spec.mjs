@@ -2324,3 +2324,35 @@ it('keeps a reused fresh image at its original path through nameImages and a sec
       vi.restoreAllMocks()
     }
   }))
+
+it.skipIf(process.platform === 'win32')(
+  'excludes a nested party when the outer folder is an alias',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'party-alias-'))
+    const outer = join(root, 'outer')
+    const alias = join(root, 'link')
+    const inner = join(outer, 'other-party')
+    const target = join(alias, 'new.mp4')
+    try {
+      mkdirSync(inner, { recursive: true })
+      symlinkSync(outer, alias)
+      writeFileSync(join(inner, 'existing.mp4'), 'same')
+      writeFileSync(`${target}.part`, 'same')
+      writeFileSync(
+        join(root, 'party-destinations.json'),
+        JSON.stringify({ 'party:p': alias, 'party:q': inner })
+      )
+      vi.stubEnv('VIDBEE_COLLECTION_PYTHON', join(root, 'no-python'))
+      expect(
+        await publishPartyOriginal(root, alias, target, 'https://onlyfans.com/123/sample')
+      ).toEqual({
+        path: join(outer, 'new.mp4'),
+        reused: false
+      })
+      expect(readFileSync(join(inner, 'existing.mp4'), 'utf8')).toBe('same')
+    } finally {
+      vi.unstubAllEnvs()
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
