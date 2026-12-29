@@ -194,6 +194,31 @@ class SocialMediaTest(unittest.TestCase):
         self.assertEqual(result['downloaded'], 0)
         self.assertEqual(Handler.requests, 1)
 
+    def test_refresh_recovers_a_hash_named_image_after_a_library_scan(self):
+        _, result = self.run_download(maxPosts=1)
+        first = Path(self.temp.name) / 'X/fixture/1_1.png'
+        renamed = first.with_name(social.digest(first) + '.png')
+        first.rename(renamed)
+        for _ in range(2):
+            status, result = self.run_download(maxPosts=1)
+            self.assertEqual(status, 0)
+            self.assertEqual(result['existing'], 1)
+            self.assertEqual(Handler.requests, 1)
+            self.assertFalse(first.exists())
+        with contextlib.closing(sqlite3.connect(result['manifestPath'])) as db:
+            self.assertEqual(db.execute("SELECT path FROM assets").fetchone()[0], str(renamed))
+
+    def test_hash_named_file_with_different_bytes_is_left_alone(self):
+        self.run_download(maxPosts=1)
+        first = Path(self.temp.name) / 'X/fixture/1_1.png'
+        renamed = first.with_name(social.digest(first) + '.png')
+        first.rename(renamed)
+        renamed.write_bytes(b'x' * len(PNG))
+        status, result = self.run_download(maxPosts=1)
+        self.assertEqual(status, 0)
+        self.assertEqual(result['downloaded'], 1)
+        self.assertEqual(renamed.read_bytes(), b'x' * len(PNG))
+
     def test_smaller_image_is_not_success(self):
         Fixture.width = 2000
         status, result = self.run_download()

@@ -50,6 +50,7 @@ const classifyFailure = (cause: Cause.Cause<CaptureError>, message: string): Cla
     const base = virtualError("http-429", message);
     return { ...base, suggestedRetryAfterMs: retryAfterMs ?? base.suggestedRetryAfterMs };
   };
+  if (S.is(HostFailure)(error) && error.operation === "publish media") return virtualError("unknown", message);
   if (S.is(SiteRateLimited)(error)) return rateLimited(error.retryAfterMs);
   if (S.is(MediaWithheld)(error))
     return error.throttled ? rateLimited(error.retryAfterMs) : virtualError("network-transient", message);

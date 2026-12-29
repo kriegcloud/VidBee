@@ -1,13 +1,25 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, existsSync, readFileSync } from 'node:fs'
-import { access, copyFile, lstat, mkdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import {
+  access,
+  copyFile,
+  lstat,
+  mkdir,
+  readdir,
+  realpath,
+  rename,
+  stat,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { onlyFansAdapter } from '@vidbee/browser-capture/onlyfans-profile'
 import type { OnlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
 import type { Executor } from '@vidbee/task-queue-legacy'
+import DatabaseConstructor from 'better-sqlite3'
 import * as Effect from 'effect/Effect'
 import * as HashSet from 'effect/HashSet'
 import * as MutableHashMap from 'effect/MutableHashMap'
@@ -1037,7 +1049,7 @@ export function makeMediaDestinations(
           const fresh = yield* attempt(
             async () => (await lstat(file.path)).birthtimeMs >= started
           ).pipe(Effect.orElseSucceed(() => false))
-          if (fresh) {
+          if (fresh && !preservedOriginal(root, file.path)) {
             yield* moveOne(db, file, dirname(file.path)).pipe(Effect.uninterruptible, Effect.ignore)
           }
           yield* Effect.sleep(75)
@@ -1047,6 +1059,25 @@ export function makeMediaDestinations(
         }
       }
     })
+  }
+}
+
+// Replacing an image to add metadata may reset its birth time. A pre-existing
+// original must never be renamed as if it were a fresh download.
+const preservedOriginal = (root: string, path: string) => {
+  const index = join(root, 'party-originals.sqlite')
+  if (!existsSync(index)) {
+    return false
+  }
+  try {
+    const db = new DatabaseConstructor(index, { readonly: true })
+    try {
+      return db.prepare('SELECT 1 FROM preserved WHERE path=? LIMIT 1').get(path) !== undefined
+    } finally {
+      db.close()
+    }
+  } catch {
+    return true
   }
 }
 
@@ -1062,7 +1093,77 @@ const originalWorker = () => {
   return { program, worker }
 }
 const runOriginalWorker = promisify(execFile)
-const readPath = S.decodeUnknownSync(S.fromJsonString(S.String))
+const readPublication = S.decodeUnknownSync(
+  S.fromJsonString(S.Struct({ path: S.String, reused: S.Boolean }))
+)
+
+// Some desktop packages lack a collection interpreter. Only a failed spawn
+// can take this path. Never retry after a worker that may already have published.
+const publishWithoutPython = async (folder: string, target: string) => {
+  const part = `${target}.part`
+  const info = await lstat(part, { bigint: true })
+  const stamp = physicalStamp(info)
+  if (!stamp || info.size === 0n || info.nlink !== 1n || (await realpath(part)) !== part) {
+    throw new Error('Expected a private, completed download')
+  }
+  const sha = await fingerprint(part, stamp)
+  const media = /\.(?:jpe?g|webp|png|hei[cf]|tiff?|avif|gif|mp4|mov|m4v)$/i
+  const folders = [folder]
+  while (folders.length) {
+    const current = folders.pop()
+    if (!current) {
+      break
+    }
+    for (const entry of await readdir(current, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || entry.isSymbolicLink()) {
+        continue
+      }
+      const path = join(current, entry.name)
+      if (entry.isDirectory()) {
+        if ((await lstat(path, { bigint: true })).dev === info.dev) {
+          folders.push(path)
+        }
+        continue
+      }
+      if (!(entry.isFile() && media.test(path))) {
+        continue
+      }
+      const candidate = await lstat(path, { bigint: true }).catch(() => undefined)
+      if (!candidate || candidate.size !== info.size || candidate.dev !== info.dev) {
+        continue
+      }
+      const before = physicalStamp(candidate)
+      if (!before || (await realpath(path)) !== path) {
+        continue
+      }
+      if ((await fingerprint(path, before).catch(() => undefined)) !== sha) {
+        continue
+      }
+      if ((await namedStamp(part)) !== stamp || (await namedStamp(path)) !== before) {
+        throw new Error('File changed before reuse')
+      }
+      await unlink(part)
+      return { path, reused: true }
+    }
+  }
+  let path = target
+  try {
+    await copyFile(part, path, constants.COPYFILE_EXCL)
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+      throw error
+    }
+    const ext = extname(target)
+    path = join(dirname(target), `${basename(target, ext)}-${randomUUID()}${ext}`)
+    await copyFile(part, path, constants.COPYFILE_EXCL)
+  }
+  const saved = await namedStamp(path)
+  if (!saved || (await fingerprint(path, saved)) !== sha || (await namedStamp(part)) !== stamp) {
+    throw new Error('File changed before publication')
+  }
+  await unlink(part)
+  return { path, reused: false }
+}
 
 /** Only current, explicitly configured party folders can supply an existing original. */
 export const publishPartyOriginal = async (
@@ -1070,24 +1171,41 @@ export const publishPartyOriginal = async (
   destination: string,
   target: string,
   source: string
-): Promise<string | undefined> => {
-  const folder = Object.entries(routes(userData)).find(
-    ([key, path]) => key.startsWith(partyKey('')) && resolve(path) === resolve(destination)
-  )?.[1]
+): Promise<{ readonly path: string; readonly reused: boolean } | undefined> => {
+  const folder = holding(
+    Object.entries(routes(userData))
+      .filter(([key]) => key.startsWith(partyKey('')))
+      .map(([, path]) => path),
+    destination
+  )
   if (!folder) {
     return undefined
   }
+  if (!isInside(folder, target)) {
+    throw new Error('Unexpected party download path')
+  }
   const { program, worker } = originalWorker()
-  const { stdout, stderr } = await runOriginalWorker(
+  const canonical = await realpath(folder)
+  const result = await runOriginalWorker(
     program,
     ['-I', '-B', worker, folder, target, source, join(userData, 'party-originals.sqlite')],
     { windowsHide: true }
-  )
+  ).catch((error: unknown) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return undefined
+    }
+    throw new Error('Could not safely save the party file. Check the folder and retry.')
+  })
+  if (!result) {
+    console.warn('Python unavailable. Checking file bytes without embedding metadata.')
+    return publishWithoutPython(canonical, join(canonical, relative(folder, target)))
+  }
+  const { stdout, stderr } = result
   if (stderr.trim()) {
     console.warn('Could not embed verified source metadata in the party image.')
   }
-  const file = readPath(stdout)
-  if (!isInside(folder, file)) {
+  const file = readPublication(stdout)
+  if (!isInside(canonical, file.path)) {
     throw new Error('Unexpected party output path')
   }
   return file

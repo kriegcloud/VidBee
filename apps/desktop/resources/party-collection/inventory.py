@@ -19,6 +19,7 @@ import hashlib
 import json
 import math
 import os
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -301,7 +302,7 @@ def open_folder(root, parts):
 
 
 def source_hint(value):
-    """Return a web address without credentials, tokens or fragment, or None."""
+    """Return a web address without credentials or signed parameters, or None."""
     if not isinstance(value, str):
         return None
     value = value.strip()
@@ -315,8 +316,18 @@ def source_hint(value):
     if url.scheme not in ("http", "https") or not url.hostname:
         return None
     host = f"[{url.hostname}]" if ":" in url.hostname else url.hostname
-    query = urlencode([item for item in parse_qsl(url.query) if item[0] in QUERY])
-    return urlunsplit((url.scheme, host + (f":{port}" if port else ""), url.path, query, ""))
+    pairs = parse_qsl(url.query)
+    query = [(key, val) for key, val in pairs if key in QUERY and re.fullmatch(r"[a-zA-Z0-9_-]+", val)]
+    fragment = ""
+    if host == "onlyfans.com":
+        if re.fullmatch(r"/my/chats/chat/[0-9]+/?", url.path):
+            query.extend((k, v) for k, v in pairs if k == "firstId" and re.fullmatch("[0-9]+", v))
+        if re.fullmatch(r"/my/collections/user-lists/purchased/posts/[0-9]+/?", url.path):
+            if re.fullmatch("media=[0-9]+", url.fragment):
+                fragment = url.fragment
+            query.extend((k, v) for k, v in pairs if (k, v) in {
+                ("postType", "photos"), ("postType", "videos"), ("entityType", "posts"), ("entityType", "messages")})
+    return urlunsplit((url.scheme, host + (f":{port}" if port else ""), url.path, urlencode(query), fragment))
 
 
 def number(value, minimum):

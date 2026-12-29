@@ -216,3 +216,17 @@ available. Editing the field supplies a custom location. When a complete
 OnlyFans remap identifies a previously verified image in the party folder by
 creator, post and media ID, VidBeep rechecks the library hash before adding
 missing source tags. A changed or unverified image is left alone.
+
+### Recovery and historical matching
+
+Before adding a source to a pre-existing image, VidBeep saves a verified copy
+in the private desktop data directory under `party-original-backups`. It records
+the old and new hashes before publishing the tagged image. A later download
+checks the actual file bytes again, even when the party folder or file moved.
+The backup contains the original image and should be protected like the
+collection itself. A failed backup leaves the image untouched.
+
+A stable source URL in an older file is a review hint. A verified acquisition
+digest can establish a match. When multiple copies have the same content,
+the desktop prefers an existing verified association. A later scan must keep
+that association even when another copy still has the untagged bytes.

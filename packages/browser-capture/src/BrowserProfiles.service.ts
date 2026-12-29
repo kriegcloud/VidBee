@@ -30,7 +30,7 @@ export interface ProfileOptions {
     destination: string,
     target: string,
     source: string
-  ) => Effect.Effect<string | undefined, HostFailure>;
+  ) => Effect.Effect<{ readonly path: string; readonly reused: boolean } | undefined, HostFailure>;
   readonly storageDir: string;
 }
 export interface TransferSink {

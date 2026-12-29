@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sqlite3
 import stat
@@ -10,10 +11,33 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from urllib.parse import urlsplit
 
 
 IMAGES = {".jpg", ".jpeg", ".webp", ".png", ".heic", ".heif", ".tif", ".tiff", ".avif"}
 MEDIA = IMAGES | {".gif", ".mp4", ".mov", ".m4v"}
+
+
+def browser_source(value):
+    """Reject external hosts and signed or unexpected parameters before storing a URL."""
+    url = urlsplit(value)
+    if (len(value) > 2048 or not value.isprintable() or any(ch.isspace() for ch in value)
+            or url.scheme != "https" or url.netloc not in {"onlyfans.com", "fansly.com", "www.fansly.com"}
+            or not re.fullmatch(r"/[A-Za-z0-9_./-]+", url.path)):
+        raise ValueError("Unexpected source page")
+    if url.query or url.fragment:
+        if url.netloc != "onlyfans.com":
+            raise ValueError("Unexpected source parameters")
+        if re.fullmatch("/my/chats/chat/[0-9]+", url.path):
+            if url.fragment or not re.fullmatch("firstId=[0-9]+", url.query):
+                raise ValueError("Unexpected chat parameters")
+        elif re.fullmatch("/my/collections/user-lists/purchased/posts/[0-9]+", url.path):
+            if (url.query not in {"", "postType=photos", "postType=videos", "entityType=messages", "entityType=posts"}
+                    or not re.fullmatch("media=[0-9]+", url.fragment)):
+                raise ValueError("Unexpected purchase parameters")
+        else:
+            raise ValueError("Unexpected source parameters")
+    return value
 
 
 def stamp(path):
@@ -26,7 +50,10 @@ def stamp(path):
 def digest(path):
     before = stamp(path)
     with path.open("rb") as stream:
-        value = hashlib.file_digest(stream, "sha256").hexdigest()
+        checksum = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            checksum.update(block)
+        value = checksum.hexdigest()
     if stamp(path) != before:
         raise ValueError("File changed while comparing")
     return value
@@ -34,12 +61,12 @@ def digest(path):
 
 def read_tags(tool, path):
     raw = subprocess.check_output(
-        [tool, "-j", "-XMP-dc:Source", "-XMP-dc:Relation", "-EXIF:UserComment", str(path)],
+        [tool, "-config", "", "-j", "-XMP-dc:Source", "-XMP-dc:Relation", "-EXIF:UserComment", str(path)],
         stderr=subprocess.DEVNULL, timeout=30)
     return json.loads(raw)[0]
 
 
-def embed(path, source, expected):
+def embed(path, source, expected, prepare):
     """Prepare and verify a sibling copy before replacing an image. Keep existing fields."""
     if path.suffix.lower() not in IMAGES or path.lstat().st_nlink != 1:
         return
@@ -61,7 +88,7 @@ def embed(path, source, expected):
         shutil.copy2(path, copy)
         if digest(copy) != expected:
             raise ValueError("File changed before tagging")
-        subprocess.run([tool, "-P", "-overwrite_original", *changes, str(copy)],
+        subprocess.run([tool, "-config", "", "-P", "-overwrite_original", *changes, str(copy)],
                        check=True, capture_output=True, timeout=60)
         result = read_tags(tool, copy)
         linked = result.get("Relation", [])
@@ -72,6 +99,9 @@ def embed(path, source, expected):
         if stamp(path) != before:
             raise ValueError("File changed during tagging")
         tagged = digest(copy)
+        prepare(tagged, copy.stat().st_size)
+        if stamp(path) != before:
+            raise ValueError("Original changed before metadata publication")
         os.replace(copy, path)
         return tagged
 
@@ -83,7 +113,10 @@ def candidates(root, size):
             path = Path(folder, name)
             if name.startswith(".") or path.suffix.lower() not in MEDIA:
                 continue
-            info = path.lstat()
+            try:
+                info = path.lstat()
+            except OSError:
+                continue
             if stat.S_ISREG(info.st_mode) and info.st_size == size:
                 yield path
 
@@ -92,15 +125,105 @@ def receipts(database):
     db = sqlite3.connect(database, timeout=120)
     db.execute("CREATE TABLE IF NOT EXISTS originals (root TEXT, origin TEXT, path TEXT, tagged TEXT, PRIMARY KEY(root,origin))")
     db.execute("CREATE TABLE IF NOT EXISTS sources (path TEXT, source TEXT, tagged TEXT, PRIMARY KEY(path,source))")
+    db.execute("""CREATE TABLE IF NOT EXISTS edits (
+        path TEXT, before TEXT, after TEXT, size INTEGER, source TEXT,
+        PRIMARY KEY(path,before,after))""")
+    db.execute("CREATE INDEX IF NOT EXISTS edits_before ON edits(before)")
+    db.execute("CREATE TABLE IF NOT EXISTS preserved (path TEXT, sha TEXT, PRIMARY KEY(path,sha))")
     return db
 
 
-def remember(db, root, path, original, final, source):
+def same(path, root, expected):
+    try:
+        return path.is_relative_to(root) and path.resolve(strict=True) == path and digest(path) == expected
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def locate(db, root, original, size):
+    # Receipts are hints only. Even after a folder move, accept only a verified
+    # digest in the configured root. A prepared edit may never have been applied.
+    rows = db.execute("""
+        WITH RECURSIVE versions(sha) AS (
+            SELECT ? UNION SELECT after FROM edits JOIN versions ON before=sha
+            UNION SELECT tagged FROM originals JOIN versions ON origin=sha
+        )
+        SELECT path,after,size FROM edits WHERE after IN versions
+        UNION ALL SELECT path,tagged,NULL FROM originals WHERE origin IN versions
+    """, (original,)).fetchall()
+    for path, sha, _ in rows:
+        if same(Path(path), root, sha):
+            return Path(path), sha
+    sizes = {size: {original}}
+    for _, sha, length in rows:
+        if length is not None:
+            sizes.setdefault(length, set()).add(sha)
+    for length, hashes in sizes.items():
+        for path in candidates(root, length):
+            try:
+                if path.resolve(strict=True) != path:
+                    continue
+                actual = digest(path)
+                if actual in hashes:
+                    return path, actual
+            except (ValueError, OSError, RuntimeError):
+                continue
+    return None, original
+
+
+def backup(db, path, expected):
+    """Keep one verified, private pre-edit copy per digest, outside the collection."""
+    store = Path(db.execute("PRAGMA database_list").fetchone()[2]).parent / "party-original-backups"
+    store.mkdir(mode=0o700, exist_ok=True)
+    if store.is_symlink():
+        raise ValueError("Unexpected recovery directory")
+    saved = store / expected
+    if not saved.exists():
+        with tempfile.TemporaryDirectory(dir=store) as folder:
+            scratch = Path(folder) / "original"
+            with path.open("rb") as src, scratch.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+                dst.flush()
+                os.fsync(dst.fileno())
+            scratch.chmod(0o600)
+            if digest(scratch) != expected:
+                raise ValueError("Backup does not match the original")
+            os.replace(scratch, saved)
+    elif digest(saved) != expected:
+        raise ValueError("Recovery copy has changed")
+
+
+def annotate(db, root, path, original, expected, source, preserve, check=None):
+    def prepare(tagged, size):
+        # Persist the transition before replacing the image. Recovery only uses
+        # it when the actual bytes match, including after a process interruption.
+        if preserve:
+            backup(db, path, expected)
+        db.execute("INSERT OR IGNORE INTO edits VALUES(?,?,?,?,?)",
+                   (str(path), expected, tagged, size, source))
+        if preserve:
+            db.execute("INSERT OR IGNORE INTO preserved VALUES(?,?)", (str(path), tagged))
+        db.commit()
+        db.execute("BEGIN IMMEDIATE")
+        if check:
+            check(force=True)
+
+    if preserve:
+        db.execute("INSERT OR IGNORE INTO preserved VALUES(?,?)", (str(path), expected))
+    changed = None
+    try:
+        changed = embed(path, source, expected, prepare)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        print("Could not embed verified source metadata", file=sys.stderr)
+    final = changed or expected
+    if digest(path) != final:
+        raise ValueError("File changed during publication")
     db.execute("UPDATE originals SET tagged=? WHERE root=? AND path=? AND tagged=?",
-               (final, str(root), str(path), original))
+               (final, str(root), str(path), expected))
     db.execute("INSERT OR REPLACE INTO originals VALUES(?,?,?,?)", (str(root), original, str(path), final))
-    if source:
-        db.execute("INSERT OR REPLACE INTO sources VALUES(?,?,?)", (str(path), source, final))
+    db.execute("UPDATE sources SET tagged=? WHERE path=? AND tagged=?", (final, str(path), expected))
+    db.execute("INSERT OR REPLACE INTO sources VALUES(?,?,?)", (str(path), source, final))
+    return final
 
 
 def remap(root, images, database):
@@ -108,35 +231,31 @@ def remap(root, images, database):
     changed = False
     root = root.resolve(strict=True)
     db = receipts(database)
+    current = {}
     try:
         for image in images:
             path = Path(image["path"])
-            source, expected = image["source"], image["sha"]
-            if (not path.is_relative_to(root) or path.suffix.lower() not in IMAGES
-                    or path.resolve() != path or not path.is_file()):
+            source, original = browser_source(image["source"]), image["sha"]
+            expected = current.get((path, original), original)
+            if path.suffix.lower() not in IMAGES:
                 continue
             with db:
                 db.execute("BEGIN IMMEDIATE")
-                if db.execute("SELECT 1 FROM sources WHERE path=? AND source=? AND tagged=?",
-                              (str(path), source, expected)).fetchone():
+                if not same(path, root, expected):
                     continue
-                try:
-                    if digest(path) != expected:
-                        continue
-                    final = embed(path, source, expected)
-                    if final is not None and digest(path) != final:
-                        raise ValueError("Tagged image changed")
-                    remember(db, root, path, expected, final or expected, source)
-                    changed = changed or final is not None
-                except (OSError, ValueError, subprocess.SubprocessError):
-                    print("Could not embed verified source metadata", file=sys.stderr)
+                final = annotate(db, root, path, original, expected, source, True)
+                current[path, original] = final
+                changed = changed or final != expected
     finally:
         db.close()
     return changed
 
 
-def publish(root, target, source, database):
+def publish_result(root, target, source, database):
+    source = browser_source(source)
+    relative = target.relative_to(root)
     root = root.resolve(strict=True)
+    target = root / relative
     part = Path(str(target) + ".part")
     if part.resolve(strict=True) != part or not part.is_relative_to(root):
         raise ValueError("Download outside the party folder")
@@ -147,20 +266,7 @@ def publish(root, target, source, database):
     db = receipts(database)
     try:
         db.execute("BEGIN IMMEDIATE")
-        # An embedded source changes the digest. Trust a previous match only while the
-        # actual tagged bytes still agree with the receipt in the application directory.
-        row = db.execute("SELECT path,tagged FROM originals WHERE root=? AND origin=?",
-                         (str(root), original)).fetchone()
-        expected = original
-        match = None
-        if row:
-            saved = Path(row[0])
-            if (saved.is_relative_to(root) and saved.exists() and saved.resolve() == saved
-                    and digest(saved) == row[1]):
-                match = saved
-                expected = row[1]
-        if match is None:
-            match = next((p for p in candidates(root, before[2]) if digest(p) == original), None)
+        match, expected = locate(db, root, original, before[2])
         if stamp(part) != before:
             raise ValueError("Incoming file changed")
         path = match or target
@@ -177,29 +283,25 @@ def publish(root, target, source, database):
                 raise
         if digest(path) != expected:
             raise ValueError("Original changed before publication")
-        try:
-            expected = embed(path, source, expected) or expected
-        except (OSError, ValueError, subprocess.SubprocessError):
-            source = None
-            print("Could not embed verified source metadata", file=sys.stderr)
-        final = digest(path)
-        if final != expected:
-            raise ValueError("File changed during publication")
+        annotate(db, root, path, original, expected, source, match is not None)
         verified = stamp(path)
-        remember(db, root, path, original, final, source)
         db.commit()
         if match is not None:
             if stamp(part) != before or stamp(path) != verified:
                 raise ValueError("Files changed before reuse")
             part.unlink()
-        return path
+        return {"path": str(path), "reused": match is not None}
     finally:
         db.close()
 
 
+def publish(root, target, source, database):
+    return Path(publish_result(root, target, source, database)["path"])
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--remap":
-        print("changed" if remap(Path(sys.argv[2]), json.load(sys.stdin), sys.argv[3]) else "unchanged")
+        print("changed" if remap(Path(sys.argv[2]), json.load(sys.stdin.buffer), sys.argv[3]) else "unchanged")
     else:
         directory, output, page, index = sys.argv[1:]
-        print(json.dumps(str(publish(Path(directory), Path(output), page, index))))
+        print(json.dumps(publish_result(Path(directory), Path(output), page, index)))

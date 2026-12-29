@@ -1213,7 +1213,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               ? undefined
               : yield* options.publish(destination, target, adapter.queueUrl(item, profile));
           if (published === undefined) yield* files.rename(`${target}.part`, target, { sync: true });
-          const filePath = published ?? target;
+          const filePath = published?.path ?? target;
           const stored = Option.getOrUndefined(A.findFirst(profile.items, (entry) => entry.id === mediaId));
           if (stored !== undefined) stored.downloaded = true;
           yield* save(profile);
@@ -1222,7 +1222,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           });
           return {
             filePath,
-            ...(filePath === target ? {} : { reused: true }),
+            ...(published?.reused === true ? { reused: true } : {}),
             size: info.size,
           };
         });

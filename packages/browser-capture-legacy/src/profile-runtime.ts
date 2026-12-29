@@ -30,7 +30,10 @@ export const makeProfileRuntime=(storageDir:string,defaultDirectory:()=>string,a
     ...(publish === undefined ? {} : {
       publish: (destination, target, source) => Effect.tryPromise({
         try: () => publish(destination, target, source),
-        catch: cause => HostFailure.make({ operation: 'publish media', cause, legacyMessage: 'Could not safely save the party file. Check the folder and retry.' })
+        catch: () => {
+          const legacyMessage = 'Could not safely save the party file. Check the folder and retry.'
+          return HostFailure.make({ operation: 'publish media', cause: new Error(legacyMessage), legacyMessage })
+        }
       })
     }),...(missingDownload === undefined ? {} : { missingDownload })}).pipe(Layer.provide(Layer.mergeAll(platform,playwright,timing,ProfileCodecLegacy,profileHostLayer(defaultDirectory),makeMediaTransportLayer(()=>runtime,captureError))),Layer.provideMerge(Layer.succeed(Scheduler.PreventSchedulerYield,true))))
   runtime.runSync(Effect.void)

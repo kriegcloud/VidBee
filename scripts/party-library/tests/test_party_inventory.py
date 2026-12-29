@@ -407,6 +407,16 @@ class InventoryTest(unittest.TestCase):
         files = self.files()
         self.assertEqual((files["a.jpg"]["metadata"], files["b.jpg"]["metadata"]), ("ok", "pending"))
 
+    def test_browser_source_identifiers(self):
+        chat = "https://onlyfans.com/my/chats/chat/123"
+        purchased = "https://onlyfans.com/my/collections/user-lists/purchased/posts/456"
+        self.assertEqual(inventory.source_hint(chat + "?firstId=23&sig=test"), chat + "?firstId=23")
+        self.assertEqual(inventory.source_hint(chat + "?firstId=private"), chat)
+        self.assertEqual(inventory.source_hint(purchased + "?postType=photos&token=test#media=25"),
+                         purchased + "?postType=photos#media=25")
+        self.assertEqual(inventory.source_hint(purchased + "#media=private"), purchased)
+        self.assertEqual(inventory.source_hint("https://example.com/?firstId=23#media=25"), "https://example.com/")
+
     def test_source_hints(self):
         self.assertEqual(inventory.source_hint(" https://a:b@example.com:8443/x?fbid=1&sig=2#y "),
                          "https://example.com:8443/x?fbid=1")

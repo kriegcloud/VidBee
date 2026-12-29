@@ -180,15 +180,30 @@ class Manifest:
         account_directory = os.path.dirname(path)
         account_alias = (allow_account_alias and
                          os.path.commonpath((saved, account_directory)) == account_directory)
-        if not (same_asset_path or account_alias) or os.path.realpath(saved) != saved:
+        # The desktop library can rename a new image to its content hash.
+        # Only follow the exact hash name under this asset's own directory,
+        # and prove the bytes before changing the saved path.
+        suffix = os.path.splitext(saved)[1].lower()
+        if (size <= 0 or (width and saved_width < width) or (height and saved_height < height)):
             return None
-        try:
-            if (os.path.isfile(saved) and os.path.getsize(saved) == size and size > 0 and
-                    (not width or saved_width >= width) and (not height or saved_height >= height) and
-                    digest(saved) == sha256):
-                return saved
-        except OSError:
-            pass
+        choices = []
+        if same_asset_path or account_alias:
+            choices.append(saved)
+        if (os.path.dirname(saved) == account_directory and suffix[1:] in IMAGE_EXTENSIONS
+                and re.fullmatch("[a-f0-9]{64}", sha256 or "")):
+            choices.append(os.path.join(account_directory, sha256 + suffix))
+        for candidate in choices:
+            try:
+                if (os.path.realpath(candidate) != candidate or not os.path.isfile(candidate)
+                        or os.path.getsize(candidate) != size or digest(candidate) != sha256):
+                    continue
+                if candidate != saved:
+                    self.db.execute("UPDATE assets SET path=? WHERE id=? AND path=? AND sha256=?",
+                                    (candidate, key, saved, sha256))
+                    self.db.commit()
+                return candidate
+            except OSError:
+                continue
         return None
 
     def duplicate_content(self, path, width, height):

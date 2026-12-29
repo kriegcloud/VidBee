@@ -22,7 +22,7 @@ export const onlyFansPurchasedResponse=(url:URL,userId:string):boolean=>Pure.onl
 export type { ChatVideoAttachment, BrowserProfileAdapter } from '@vidbee/browser-capture/onlyfans-profile'
 const queueFailure=(cause:unknown)=>DownloadHostFailure.make({operation:'profile queue',cause,legacyMessage:cause instanceof Error?cause.message:String(cause)})
 export interface SavedProfileRecovery {
-  readonly publish?: (destination: string, target: string, source: string) => Promise<string | undefined>
+  readonly publish?: (destination: string, target: string, source: string) => Promise<{ readonly path: string; readonly reused: boolean } | undefined>
   readonly enqueueNew?: (input: OnlyFansDownload) => Promise<{count: number}>
   readonly missing: (url: string, mediaId: string) => boolean
   readonly restore: (task: Readonly<import('@vidbee/task-queue-legacy').Task>) => Promise<string | undefined>
