@@ -15,3 +15,17 @@ The screenshot shows the Audio eraser page of the phone’s settings. It says: �
 > What about an ASMR mode
 
 > Like how could one enhance the sounds of drinking of water, breathing etc.
+
+## 2026-12-28 · The listening test
+
+About the first form, with five versions of each clip:
+
+> I'm trying to go through these but there are to many options per clip for me to distinguish each one. I recommend a procedure like what a optometrist would do for choosing the settings for new glasses.
+
+About the second form, with two versions at a time:
+
+> There is some bug with the playing It sometimes says its playing but there is no sound
+
+## 2026-12-29 · Judgement
+
+> Honestly can we just use your judgement?
