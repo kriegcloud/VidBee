@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import sqlite3
 import subprocess
 import tempfile
@@ -93,6 +94,18 @@ class SocialMediaTest(unittest.TestCase):
         cls.thread.join()
 
     def setUp(self):
+        # A different gallery-dl release may use an API method that the fixture
+        # did not stub. Fail before it can resolve a real provider or proxy.
+        resolve = socket.getaddrinfo
+
+        def local_address(host, *args, **kwargs):
+            if host not in ("localhost", "127.0.0.1", "::1"):
+                raise AssertionError("Social fixtures can only contact their local HTTP server")
+            return resolve(host, *args, **kwargs)
+
+        guard = patch.object(socket, "getaddrinfo", local_address)
+        guard.start()
+        self.addCleanup(guard.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         Fixture.extension = "png"

@@ -38,13 +38,20 @@ other one ends as `skipped`, `failed` with `present`, or `verified` without a se
 - Only tasks with `options.partyUpdate` for their own task ID are staged. Everything else, also a manual recovery that
   copied these options, runs as before.
 - The downloader writes to `<folder>/.vidbee/party-update/<task>`, on the drive of the destination.
+- The gallery, social and browser downloaders leave staged files in that private folder. The gallery hook records the
+  original digest, page and member ID before the update decides what may enter the library.
 - A browser download is one file already. For Instagram the lost files are asked for alone. If that fails, or at any
   other site, the whole post is transferred into the stage and the rest of it is thrown away.
 - A lost file is recognized by its member ID, by its bytes, or as the last file of a post whose other files are all
   known. Names and positions prove nothing.
+- For a new file, apply the [rule for identical originals](../../../explorations/parties-media/decisions/2026-12-29-identical-downloads.md).
+  Look inside the configured party folder and skip nested party folders. Recheck the original and tagged bytes against
+  exclusions. Keep a verified match at its old path, associate the new source and record the final digest as a copy.
+  A companion already present in the same post stays untouched. A copy adds zero to the new and restored counts.
 - A hard link gives the file its name, which fails if the name exists. A drive without hard links gets an exclusive
   copy. The former name comes first if it lies in the present folder.
-- A cancelled run takes back what it added. A killed app finishes from the journal in the stage without a new transfer.
+- Cancelling a staged task removes only files that the journal can still identify as its own. A task interrupted
+  after a complete transfer can recover from its journal without transferring those files again.
 
 ## Limits
 
@@ -54,3 +61,7 @@ other one ends as `skipped`, `failed` with `present`, or `verified` without a se
   and a retry of the batch continues it. The check of a lost file on such a drive answers `offline`.
 - If a companion fails during a transfer of the whole post, the downloader reports an error and nothing is added.
 - An unlisted picture beside a video, such as a thumbnail, is not kept.
+- A source already embedded in a reused original can survive cancellation. The original is backed up before tagging.
+- A simultaneous manual transfer can publish a separate copy between matching and publication. If a downloader
+  supplies only the finished file, comparison uses those bytes. Without the Python helper, reuse cannot add source
+  metadata to the original.
