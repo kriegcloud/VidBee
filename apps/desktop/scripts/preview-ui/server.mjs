@@ -1,0 +1,79 @@
+import { resolve } from 'node:path'
+import { loadConfigFromFile } from 'electron-vite'
+import { createServer, normalizePath } from 'vite'
+import { showPreview } from './launch.mjs'
+
+const desktop = resolve(import.meta.dirname, '../..')
+const publicUrl = process.env.PORTLESS_URL
+const port = publicUrl ? Number(process.env.PORT) : 0
+if (publicUrl && !/^http:\/\/[a-z0-9-]+\.vidbeep\.localhost:\d+$/.test(publicUrl)) {
+  throw new Error('The preview requires a local Portless address. Try PORTLESS=0 for direct Vite.')
+}
+if (publicUrl && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+  throw new Error('Portless did not supply a valid renderer port.')
+}
+
+// Reuse the desktop aliases, React instance, icons, optimizer and CSS pipeline. Only the
+// preview document installs a browser host. The packaged and dev Electron entries stay intact.
+const loaded = await loadConfigFromFile(
+  { mode: 'development', command: 'serve' },
+  resolve(desktop, 'electron.vite.config.ts'),
+  desktop
+)
+const { renderer } = loaded.config
+const preview = {
+  name: 'vidbeep-ui-preview',
+  transformIndexHtml: {
+    order: 'pre',
+    handler() {
+      return [
+        { tag: 'link', attrs: { rel: 'icon', href: '/app-icon.png' }, injectTo: 'head' },
+        {
+          tag: 'script',
+          attrs: {
+            type: 'module',
+            src: '/@fs/' + normalizePath(resolve(import.meta.dirname, 'browser.mjs'))
+          },
+          injectTo: 'head'
+        }
+      ]
+    }
+  }
+}
+const server = await createServer({
+  configFile: false,
+  envDir: false,
+  envPrefix: [],
+  clearScreen: false,
+  root: resolve(desktop, 'src/renderer'),
+  cacheDir: resolve(desktop, '../../.cache/preview-ui/vite'),
+  resolve: renderer.resolve,
+  optimizeDeps: renderer.optimizeDeps,
+  legacy: renderer.legacy,
+  plugins: [...renderer.plugins, preview],
+  server: {
+    host: '127.0.0.1',
+    port,
+    strictPort: true,
+    cors: false,
+    headers: {
+      'X-VidBeep-Preview': publicUrl ?? 'direct',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "media-src 'self' data: blob:",
+        "connect-src 'self' data: blob:",
+        "object-src 'none'",
+        "form-action 'none'",
+        "base-uri 'none'"
+      ].join('; ')
+    }
+  }
+})
+await server.listen()
+const address = publicUrl ?? server.resolvedUrls.local[0]
+showPreview(address, process.argv.includes('--t3'))
+if (publicUrl) console.log('  Vite port for T3 agents: ' + port)

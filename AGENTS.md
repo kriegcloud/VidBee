@@ -49,6 +49,15 @@
     every harness file. See
     [agent settings](docs/mcp-harness-setup.md#agent-settings-in-this-repository).
 
+## Desktop UI feedback
+
+For browser review of desktop UI changes, use **Preview VidBeep UI** in T3 or
+`bun run preview:ui` from this checkout. Reuse the worktree's named Portless
+address. Keep the route, **Sample** scenario and panel size with the feedback
+so another agent can reproduce it. See [UI preview](docs/ui-preview.md).
+The preview runs the desktop renderer on fictional data. Keep the live profile
+and desktop bridge out of it. Verify native behavior separately.
+
 ## Planning and decisions
 
 Keep standalone plans in `docs/plans/`. Use [explorations](explorations/README.md)
