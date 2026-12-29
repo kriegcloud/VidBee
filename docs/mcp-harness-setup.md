@@ -271,6 +271,9 @@ A new skill therefore needs only its folder in `.agents/skills`. Do not add
 skills to another harness folder. `apps/desktop` has the same two folders for its
 own skill.
 
+Call a skill by its name: `/orchestrate` in most agents, `$orchestrate` in Codex
+and `/skill:orchestrate` in Kimi Code.
+
 Trust the folder in each agent first. Until then Codex, Grok, Junie, Kimi Code and
 Muse do not load the repository's MCP servers, Grok, Junie and Muse do not load
 its skills, and Grok does not load `AGENTS.md`.
