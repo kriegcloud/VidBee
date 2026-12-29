@@ -71,6 +71,26 @@
 }
 
 /*
+ * In a video window the skin darkens half of the picture. The controls need no
+ * more than the lower edge, so the veil ends above them.
+ */
+.transcript-player--fill .video-skin {
+  --media-controls-bottom-gradient-height: calc(var(--media-spacing) * 28);
+  --media-controls-gradient:
+    linear-gradient(
+      to top,
+      rgb(0 0 0 / 0.72),
+      rgb(0 0 0 / 0.6) calc(var(--media-spacing) * 11),
+      transparent
+    );
+}
+
+/* A button that can never be used here. */
+.transcript-player--fill .media-cast-button[data-availability="unavailable"] {
+  display: none;
+}
+
+/*
  * The page player never hides its controls. The one that fills a video window
  * does, but not while the keyboard is on one of them.
  */

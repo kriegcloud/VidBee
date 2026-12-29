@@ -10,7 +10,8 @@ own. Playing changes nothing in the library. The decisions behind it are in
   folder. The entry appears after the next installation of a build that has the
   file types. A default player that you have chosen stays. The Windows and macOS
   packages do not add the entry yet.
-- In VidBeep, use “Open video folder”.
+- In VidBeep, use “Open video folder”. The gallery has the same button for the next
+  folder. In a narrow window it shows only its icon.
 - In a terminal, pass files or folders: `vidbee ~/Videos/clip.mp4 ~/Videos`. Put
   `--` before a name that begins with a dash. The workstation installation puts
   this command in `~/.local/bin`. The other packages have none, so start their
@@ -72,6 +73,10 @@ not show, such as FLV, VOB, M2TS or a camera’s MTS. Names that end in `.ts`, o
 | Delete | Move the video to the trash, after a question |
 | Escape | Leave full screen, then go back to the gallery if this window showed it before |
 
+The bar at the top and the controls fade while a video plays and come back when the
+pointer moves. In full screen the bar goes away completely. The player is dark in the
+light theme too.
+
 A video starts again at its end. The repeat button turns that off, and VidBeep
 remembers it, as it does with the volume and the speed.
 
@@ -99,6 +104,9 @@ The player plays what Chromium can decode. HEVC needs support from the graphics
 card, and AVI, WMV and MPEG files usually need another player.
 
 ## For agents
+
+The rules for the look of this window are in
+[system.md](../../.interface-design/system.md).
 
 The MCP tools are described in
 [agent settings](../mcp-harness-setup.md#videos-of-a-folder-on-this-computer).

@@ -48,6 +48,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../components/ui/dropdown-menu'
+import { useFullscreen } from '../../hooks/use-fullscreen'
 import type { VideoActions } from '../../hooks/use-video-actions'
 import type { VideoLibrary } from '../../hooks/use-video-library'
 import { formatClock } from '../../lib/format-clock'
@@ -113,10 +114,21 @@ const PAST_THE_END = 1e7
 const FINDING_LENGTH = 'data-finding-length'
 
 /**
- * The skin shows messages, and in a narrow window some buttons, at the top. That is where the bar is.
+ * In full screen the bar lies on the picture, where the skin shows messages and, on a narrow screen, some buttons.
  * The style of the shared player puts those buttons into the corner, so they need the stronger rule.
  */
 const BELOW_BAR = '[&_.media-indicator]:top-14 [&_.video-controls-secondary]:top-14!'
+
+/** In a window the bar is in the row of the window buttons, above the picture. This leaves them free. */
+const WINDOW_BAR = 'fixed end-[120px] top-1.5 h-8'
+/** macOS has the window buttons at the left edge. */
+const MAC_WINDOW_BAR = 'fixed end-0 top-1 h-8 pl-20'
+/** In full screen the bar needs a dark veil to be read. It reaches further down than the buttons. */
+const SCREEN_BAR =
+  'absolute end-0 top-0 h-13 pb-3 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:-z-10 before:h-22 before:bg-[linear-gradient(rgb(0_0_0/.78),rgb(0_0_0/.6)_40px,transparent)]'
+
+/** The grey of a secondary button is lost on a dark note. */
+const STAGE_BUTTON = 'bg-white/20 text-white hover:bg-white/30'
 
 /** The bar runs the other way in a language that is read from the right, and the arrows have to follow. */
 const FLIPPED = 'rtl:[&_svg]:-scale-x-100'
@@ -565,7 +577,13 @@ const VideoStage = ({
   }
 
   const openDefault = (
-    <Button disabled={!video} onClick={onOpenDefault} size="sm" variant="secondary">
+    <Button
+      className={STAGE_BUTTON}
+      disabled={!video}
+      onClick={onOpenDefault}
+      size="sm"
+      variant="secondary"
+    >
       {t('videos.actions.openDefault')}
     </Button>
   )
@@ -584,7 +602,13 @@ const VideoStage = ({
       >
         <div className="flex flex-wrap justify-center gap-2">
           {problem ? null : openDefault}
-          <Button disabled={!video} onClick={onShowInFolder} size="sm" variant="secondary">
+          <Button
+            className={STAGE_BUTTON}
+            disabled={!video}
+            onClick={onShowInFolder}
+            size="sm"
+            variant="secondary"
+          >
             {t('videos.actions.showInFolder')}
           </Button>
         </div>
@@ -632,11 +656,11 @@ const VideoStage = ({
           className="pointer-events-none absolute inset-x-0 top-1/4 mx-auto size-16 text-white/40"
         />
       ) : null}
-      <div className="pointer-events-none absolute inset-x-0 top-25 z-10 flex flex-col items-center gap-2 px-2">
+      <div className="pointer-events-none absolute inset-x-0 top-14 z-10 flex in-[:fullscreen]:top-25 flex-col items-center gap-2 px-2">
         {continued === null ? null : (
           <PlayerNote closesItself onClose={closeContinued}>
             <span>{t('videos.player.continued', { time: formatClock(continued) })}</span>
-            <Button onClick={startOver} size="sm" variant="secondary">
+            <Button className={STAGE_BUTTON} onClick={startOver} size="sm" variant="secondary">
               {t('videos.player.startOver')}
             </Button>
           </PlayerNote>
@@ -669,7 +693,7 @@ const BarButton = ({
 }: BarButtonProps): ReactNode => (
   <Button
     className={cn(
-      'h-8 shrink-0 gap-1.5 px-2 text-white/80 hover:bg-white/15 hover:text-white focus-visible:ring-white',
+      'no-drag h-8 shrink-0 gap-1.5 px-2 text-white/80 hover:bg-white/15 hover:text-white focus-visible:ring-white',
       className
     )}
     size="sm"
@@ -712,6 +736,7 @@ export const VideoPlayerView = ({
   const [menuLayer, setMenuLayer] = useState<HTMLDivElement | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [controlsVisible, setControlsVisible] = useState(true)
+  const fullscreen = useFullscreen() !== null
   const [settings, setSettings] = useState(readSettings)
   const latest = useRef(settings)
   /** Store only what changed. Another window may have stored another choice since this one was opened. */
@@ -885,13 +910,17 @@ export const VideoPlayerView = ({
     event.preventDefault()
   }
 
+  const windowBar =
+    window.electron.process.platform === 'darwin' ? MAC_WINDOW_BAR : WINDOW_BAR
+
   return (
     <section
       aria-label={name}
       className={cn(
         // The shared focus style rounds what has the focus. The picture reaches into the corners.
-        'relative h-full min-h-0 w-full overflow-hidden rounded-none bg-black outline-none',
-        BELOW_BAR
+        // The picture is dark in every theme, and so are the menus over it.
+        'dark relative h-full min-h-0 w-full overflow-hidden rounded-none bg-black text-foreground outline-none',
+        fullscreen && BELOW_BAR
       )}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
@@ -917,10 +946,15 @@ export const VideoPlayerView = ({
       />
       <div
         className={cn(
-          'absolute inset-x-0 top-0 z-10 flex h-13 items-center gap-1 bg-linear-to-b from-black/85 via-black/60 to-transparent px-2 pb-3 text-white transition-opacity',
+          'start-0 z-10 flex items-center gap-1 px-2 text-white transition-opacity ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none',
+          fullscreen ? SCREEN_BAR : windowBar,
+          controlsVisible ? 'duration-100' : 'duration-300 has-[:focus-visible]:opacity-100',
           // The keyboard still reaches the buttons of a hidden bar, so the one that has the focus shows it.
           !controlsVisible &&
-            'pointer-events-none opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100'
+            fullscreen &&
+            'pointer-events-none opacity-0 has-[:focus-visible]:pointer-events-auto',
+          // The row of a window moves the window, so a pointer in it would not bring a hidden bar back.
+          !(controlsVisible || fullscreen) && 'opacity-50 hover:opacity-100'
         )}
         data-interactive
         data-visible={controlsVisible}
@@ -949,13 +983,13 @@ export const VideoPlayerView = ({
           onClick={() => next && onPlay(next)}
         />
         {/* After the buttons, which would move with the length of every name. */}
-        <span className="min-w-0 truncate px-1 font-semibold text-sm" dir="auto" title={name}>
+        <span className="no-drag min-w-0 truncate px-1 font-semibold text-sm" dir="auto" title={name}>
           {name}
         </span>
         <span className="flex-1" />
         <BarButton
           aria-pressed={settings.repeat}
-          className="aria-pressed:bg-white/15 aria-pressed:text-white"
+          className="not-aria-pressed:text-white/60 not-aria-pressed:hover:bg-white/10 not-aria-pressed:hover:text-white/60 aria-pressed:bg-white/20 aria-pressed:text-white aria-pressed:hover:bg-white/20"
           icon={Repeat}
           label={t('videos.player.repeat')}
           onClick={() => change({ repeat: !settings.repeat })}

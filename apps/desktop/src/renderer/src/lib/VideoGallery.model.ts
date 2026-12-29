@@ -269,6 +269,22 @@ const maxColumns = 12;
 const widestRatio = 16 / 9;
 const tallestRatio = 9 / 16;
 
+/**
+ * A tile limits extreme shapes, so such a video does not fill it.
+ *
+ * **Example** (An upright phone video)
+ *
+ * ```ts
+ * import { leavesBars } from "./VideoGallery.model.js"
+ * leavesBars({ width: 1080, height: 2400 }) // => true
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const leavesBars = (size: { readonly height: number; readonly width: number }): boolean =>
+  !N.between(size.width / size.height, { maximum: widestRatio, minimum: tallestRatio });
+
 /** Extreme shapes are limited, so one strip can not fill the window. A file without a picture gets a wide tile. */
 const ratioOf = (video: GalleryVideo): number =>
   video.facts?._tag === "Known"

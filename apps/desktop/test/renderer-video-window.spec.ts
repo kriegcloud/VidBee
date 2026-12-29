@@ -1002,6 +1002,9 @@ describe("the page of a video window", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("This folder could not be opened");
     expect(client.list).not.toHaveBeenCalled();
     expect(document.title).toBeTruthy();
+    files.selectDirectory.mockResolvedValueOnce("/more");
+    await click("Open video folder");
+    expect(client.open.mock.calls).toEqual([[{ newWindow: false, play: null, source: folderSource("/more") }]]);
     await goTo(videoWindowHash({ play: null, source: folderSource() }));
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(galleryOf(host)).not.toBeNull();
@@ -1034,15 +1037,17 @@ describe("the page of a video window", () => {
     COLD_TRANSFORM_TIMEOUT_MS
   );
 
-  it("has the bar of the window in both views and offers another folder in the gallery", async () => {
+  it("has the bar of the window in both views, before the view that puts its own bar into it", async () => {
     const { host } = await openPage(null);
-    expect(host.querySelector("header")?.className).not.toContain("dark");
-    files.selectDirectory.mockResolvedValueOnce("/more");
-    await click("Open video folder");
-    expect(client.open.mock.calls).toEqual([[{ newWindow: false, play: null, source: folderSource("/more") }]]);
+    const header = () => host.querySelector("header");
+    /** Chromium reads the document in order, so only a later view can take its buttons out of what moves the window. */
+    const isBefore = (view: Element | null) =>
+      view !== null && ((header()?.compareDocumentPosition(view) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(header()?.classList.contains("dark")).toBe(false);
+    expect(isBefore(galleryOf(host))).toBe(true);
     await run(() => galleryNow().onPlay(pathOf("a"), [pathOf("a")]));
-    expect(() => buttonOf("Open video folder")).toThrow();
-    expect(host.querySelector("header")?.className).toContain("dark");
+    expect(header()?.classList.contains("dark")).toBe(true);
+    expect(isBefore(host.querySelector('[aria-label="player"]'))).toBe(true);
   });
 
   it("keeps the bar of the window above the report of an error", async () => {

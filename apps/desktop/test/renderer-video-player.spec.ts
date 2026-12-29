@@ -47,12 +47,18 @@ const announce = (name: "currentTime" | "muted" | "playbackRate" | "volume", eve
   });
 };
 
+/** The computer that the window runs on. */
+const system = { platform: "linux" };
+
 /** The parts of a browser that happy-dom leaves out. */
 const installBrowser = (): void => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   Object.assign(window, {
     api: { getPathForFile: () => null, on: () => nothing, removeListener: nothing, send: nothing },
-    electron: { ipcRenderer: { invoke: async () => undefined, on: () => ({}), removeListener: nothing } },
+    electron: {
+      ipcRenderer: { invoke: async () => undefined, on: () => ({}), removeListener: nothing },
+      process: system,
+    },
   });
   announce("currentTime", "seeked");
   announce("muted", "volumechange");
@@ -318,6 +324,7 @@ beforeEach(() => {
   started = [];
   loads = [];
   fullscreen = null;
+  system.platform = "linux";
   eventsOnTheWay = false;
   localStorage.clear();
 });
@@ -918,6 +925,47 @@ describe("the bar of the player", () => {
     await press("Escape");
     await wait();
     expect(barVisible(host)).toBe("false");
+  });
+
+  it("only fades in a window, where its row moves the window, and goes away in full screen", async () => {
+    vi.useFakeTimers();
+    const { host } = await mount();
+    const classes = () => buttonOf(host, "Folder").closest("[data-visible]")?.classList;
+    const rest = () => act(async () => vi.advanceTimersByTimeAsync(5000));
+    // The window buttons are at the other end of the same row.
+    expect([classes()?.contains("fixed"), classes()?.contains("end-[120px]")]).toEqual([true, true]);
+    await rest();
+    expect(barVisible(host)).toBe("false");
+    expect([classes()?.contains("opacity-50"), classes()?.contains("pointer-events-none")]).toEqual([true, false]);
+
+    await press("f");
+    expect([classes()?.contains("fixed"), classes()?.contains("absolute")]).toEqual([false, true]);
+    await rest();
+    expect(barVisible(host)).toBe("false");
+    expect([classes()?.contains("opacity-0"), classes()?.contains("pointer-events-none")]).toEqual([true, true]);
+  });
+
+  it("leaves the left end of its row to the window buttons of macOS", async () => {
+    system.platform = "darwin";
+    const { host } = await mount();
+    const { classList } = buttonOf(host, "Folder").closest("[data-visible]") ?? host;
+    expect([classList.contains("pl-20"), classList.contains("end-[120px]")]).toEqual([true, false]);
+  });
+
+  it("moves the messages of the picture down only where it lies on the picture", async () => {
+    const { host } = await mount();
+    const movesDown = () => surfaceOf(host).className.includes("[&_.media-indicator]:top-14");
+    expect(movesDown()).toBe(false);
+    await press("f");
+    expect(movesDown()).toBe(true);
+    await press("Escape");
+    expect(movesDown()).toBe(false);
+  });
+
+  it("is dark in every theme, and so are the menus over the picture", async () => {
+    const { host } = await mount();
+    const menu = await openMenu(host);
+    expect(menu.closest(".dark")).toBe(surfaceOf(host));
   });
 
   it("comes back when a video fails while it is hidden", async () => {

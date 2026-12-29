@@ -1,6 +1,5 @@
 import { ErrorBoundary } from '@renderer/components/error/ErrorBoundary'
 import { type ErrorInfo, ErrorPage } from '@renderer/components/error/ErrorPage'
-import { Button } from '@renderer/components/ui/button'
 import { Toaster } from '@renderer/components/ui/sonner'
 import { TitleBar } from '@renderer/components/ui/title-bar'
 import type { LocalVideoSource } from '@shared/LocalVideos.model'
@@ -10,11 +9,11 @@ import { ShapeProvider } from '@vidbee/ui/lib/shape-context'
 import * as HashSet from 'effect/HashSet'
 import * as Option from 'effect/Option'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { FolderOpen } from 'lucide-react'
 import { ThemeProvider, useTheme } from 'next-themes'
 import {
   type ComponentType,
   type PropsWithChildren,
+  type ReactNode,
   type SyntheticEvent,
   useCallback,
   useEffect,
@@ -25,13 +24,15 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { openVideoFolder, useVideoActions } from '../../hooks/use-video-actions'
+import { useFullscreen } from '../../hooks/use-fullscreen'
+import { useVideoActions } from '../../hooks/use-video-actions'
 import { useVideoLibrary } from '../../hooks/use-video-library'
 import { foundationEvents } from '../../lib/foundation'
 import { fileName } from '../../lib/LocalFiles.model'
 import { cn } from '../../lib/utils'
 import { type GalleryVideo, sortVideos } from '../../lib/VideoGallery.model'
 import { loadSettingsAtom, settingsAtom, settingsLoadedAtom } from '../../store/settings'
+import { OpenFolderButton } from './OpenFolderButton'
 import { VideoGallery } from './VideoGallery'
 import { VideoPlayerView } from './VideoPlayerView'
 import { VideoTrashDialog } from './VideoTrashDialog'
@@ -72,8 +73,7 @@ const leaveFocus = (element: HTMLDivElement) => {
 }
 
 /** The buttons of the window. Over a video the bar is as dark as the picture below it. */
-const WindowBar = ({ playing }: { playing: boolean }) => {
-  const { t } = useTranslation()
+const WindowBar = ({ children, playing }: { children?: ReactNode; playing: boolean }) => {
   const { platform } = window.electron.process
   return (
     <div className="shrink-0" ref={leaveFocus}>
@@ -81,22 +81,12 @@ const WindowBar = ({ playing }: { playing: boolean }) => {
         className={cn(
           'border-b-0 px-3',
           // macOS draws its own buttons at the left edge.
-          platform === 'darwin' ? 'h-10 pl-20' : 'min-h-0 pt-2',
+          platform === 'darwin' ? 'h-10 pl-20' : 'h-11 min-h-0 items-center pt-0',
           playing && 'dark bg-black text-foreground'
         )}
         platform={platform}
       >
-        {playing ? null : (
-          <Button
-            className="no-drag"
-            onClick={() => void openVideoFolder(t)}
-            size="sm"
-            variant="ghost"
-          >
-            <FolderOpen aria-hidden="true" />
-            {t('videos.openFolder')}
-          </Button>
-        )}
+        {children}
       </TitleBar>
     </div>
   )
@@ -259,7 +249,9 @@ const DamagedAddress = () => {
   const { t } = useTranslation()
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
-      <WindowBar playing={false} />
+      <WindowBar playing={false}>
+        <OpenFolderButton />
+      </WindowBar>
       <p className="m-auto p-6 text-muted-foreground text-sm" role="alert">
         {t('videos.folderFailed')}
       </p>
@@ -284,15 +276,9 @@ const VideoWindow = () => {
 /** Keeps messages above the controls of the player and the bar of a selection. */
 const messageOffset = { bottom: 72 }
 
-const watchFullscreen = (notify: () => void) => {
-  document.addEventListener('fullscreenchange', notify)
-  return () => document.removeEventListener('fullscreenchange', notify)
-}
-const readFullscreen = () => document.fullscreenElement
-
 /** Full screen shows only its own element, so the messages go into it. */
 const Messages = () => {
-  const fullscreen = useSyncExternalStore(watchFullscreen, readFullscreen)
+  const fullscreen = useFullscreen()
   return createPortal(
     // The mark tells the player that a click on a message is not one on the picture, which would pause.
     <div data-interactive ref={leaveFocus}>
