@@ -1051,6 +1051,8 @@ it.live('reads the state only while the window is on screen', () =>
         const before = reads()
         await vi.advanceTimersByTimeAsync(2100)
         await wait(() => expect(reads()).toBeGreaterThan(before))
+        // The read starts before its reply arms the next poll. Wait for both.
+        await wait(() => expect(vi.getTimerCount()).toBeGreaterThan(0))
         const timers = vi.getTimerCount()
         turn('hidden')
         // React drops the next read a moment later. A minute that passes at once must not come first.
