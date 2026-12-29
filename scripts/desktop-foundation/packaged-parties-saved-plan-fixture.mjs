@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { copyWithComment } from './packaged-parties-curation-fixture.mjs'
@@ -46,7 +47,7 @@ export const plans = {
 
 /** The directories of one launch. A restart uses those of the launch before it. */
 export const savedPlanPaths = (work, variant) => {
-  const root = path.join(work, 'saved-plan', variant.replace(/-restart$/, ''))
+  const root = path.join(work, 'saved-plan-seeds', variant.replace(/-restart$/, ''))
   return {
     root,
     archive: path.join(root, 'archive'),
@@ -56,7 +57,11 @@ export const savedPlanPaths = (work, variant) => {
     requests: path.join(root, 'requests')
   }
 }
-export const savedFile = (folder, owner, post, number) => path.join(folder, 'X', owner, `${post}_${number}.png`)
+export const savedFile = (folder, owner, post, number) => {
+  // The library names each saved image by its content digest.
+  const source = path.resolve(folder, '../../source', `${post}_${number}.png`)
+  return path.join(folder, 'X', owner, createHash('sha256').update(readFileSync(source)).digest('hex') + '.png')
+}
 
 // Stand in for the provider only. It speaks the protocol of social_media.py and writes the same manifest, so
 // the queue, the executor, the library and the file checks are the packaged ones. A finished transfer reports
@@ -99,7 +104,7 @@ db.execute('CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, path TEXT, s
 saved = []
 for number in range(1, plan['files'] + 1):
     name = post + '_' + str(number) + '.png'
-    target = folder / name
+    target = folder / (hashlib.sha256((root / 'source' / name).read_bytes()).hexdigest() + '.png')
     if target.exists():
         summary['existing'] += 1
     else:

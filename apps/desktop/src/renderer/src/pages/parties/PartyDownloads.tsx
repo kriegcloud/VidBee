@@ -115,7 +115,7 @@ export function PartyDownloads(props: Props) {
             {t('partyDownloads.title')}
             {props.name && ` · ${props.name}`}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className={batchId ? 'sr-only' : undefined}>
             {t(batchId ? 'partyDownloads.sharedBatch' : 'partyDownloads.description')}
           </DialogDescription>
         </DialogHeader>

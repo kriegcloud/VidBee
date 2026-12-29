@@ -167,7 +167,7 @@ async function verifyJourney(u, plan) {
   await u.expectText(card(full), `${d.completed} 1/1`)
   await plan.verified(full, 3, 3)
   await until('all files of the complete gallery in the library', () =>
-    parties("SELECT count(*) n FROM occurrence WHERE path LIKE '%/75001_%' AND available=1 AND current=1")[0].n === 3)
+    parties("SELECT count(*) n FROM occurrence WHERE path LIKE '%/sp_full/%' AND available=1 AND current=1")[0].n === 3)
   await plan.whole()
 
   // The saved post does not say how many files it has. Only the downloader knows the total, after the transfer.
@@ -181,7 +181,7 @@ async function verifyJourney(u, plan) {
 
   // The files of the first batch stand for all records that the next checks must leave alone.
   const records = () => parties(`SELECT o.id,o.path,o.stamp,o.available,o.current,h.state FROM occurrence o
-    LEFT JOIN health_probe h ON h.occurrence_id=o.id WHERE o.path LIKE '%/75001_%' OR o.path LIKE '%/75002_%' ORDER BY o.id`)
+    LEFT JOIN health_probe h ON h.occurrence_id=o.id WHERE o.path LIKE '%/sp_full/%' OR o.path LIKE '%/sp_unknown/%' ORDER BY o.id`)
   const scan = () => parties('SELECT * FROM health_scan')
   const unrelated = { records: records(), scan: scan() }
 
@@ -476,7 +476,7 @@ async function reviewRestartJourney(u, plan) {
   await plan.refresh()
   await until('returned files in the library', () => plan.parties(`SELECT count(*) n FROM occurrence o
     LEFT JOIN health_probe h ON h.occurrence_id=o.id
-    WHERE o.path LIKE '%/77005_%' AND o.available=1 AND o.current=1 AND h.state IS NULL`)[0].n === 2, 30_000)
+    WHERE o.path LIKE '%/sp_expand/%' AND o.available=1 AND o.current=1 AND h.state IS NULL`)[0].n === 2, 30_000)
   await plan.open()
   await u.first(card(mixed))
   for (const text of [d.alreadyPresent, d.needsReview, d.repairChanged]) await u.expectText(card(mixed), text)
