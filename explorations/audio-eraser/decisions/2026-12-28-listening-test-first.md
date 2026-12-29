@@ -2,7 +2,7 @@
 type: Decision
 title: Benjamin listens to their own clips before anything is built
 date: 2026-12-28
-state: answered
+state: superseded
 chose: benjamin
 asked: dialog
 options:
@@ -11,6 +11,7 @@ options:
   - "Keep the plan for later"
 recommended: "Listening test"
 answer: "Listening test"
+superseded_by: ["explorations/audio-eraser/decisions/2026-12-29-clear-voice-is-worth-building"]
 ---
 
 ## Question

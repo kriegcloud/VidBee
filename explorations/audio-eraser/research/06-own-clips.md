@@ -32,9 +32,9 @@ A model “removes nearly everything” here when an excerpt with speech gets mo
 | MRX, voice part | 5 |
 
 - The clips are not the same for every model. In one clip with clear speech DPDFNet2 took off up to 60 dB, DPDFNet8 up to 26, DeepFilterNet3 up to 14 and MRX only up to 2.
-- In two clips every model removes nearly everything. CED-tiny may have named a sound effect or a song as speech there. Nobody has listened yet.
+- In two clips every model removes nearly everything. CED-tiny may have named a sound effect or a song as speech there.
 - MRX without its effects part keeps more than its voice part alone, because it puts some voices in with the music or the effects.
-- The first estimate, from made-up mixes, did not show this at all. It is the strongest reason for the listening test and for a limit on the strength.
+- The first estimate, from made-up mixes, did not show this at all. It was the reason for the listening test, and it is now the reason for the [safeguard](07-judged-without-listening.md#the-safeguard).
 
 ## The listening test
 
@@ -45,4 +45,4 @@ A model “removes nearly everything” here when an excerpt with speech gets mo
 | 12 with voices | Original, DPDFNet2 at 12 dB, DPDFNet2 at 30 dB, DeepFilterNet3 at 30 dB, MRX with voice and music kept |
 | 2 with small sounds | Original, DPDFNet2 at 30 dB, sound filters, voice down and the rest up with DPDFNet2, the same with MRX |
 
-Benjamin marks the best version, and any that spoils the sound. The rule from the [brief](../BRIEF.md#map) decides: go on only if a cleaned version wins in most of the noisy clips.
+Benjamin was to mark the best version, and any that spoiled the sound. The rule was to go on only if a cleaned version won in most of the noisy clips. Benjamin [stopped the test](07-judged-without-listening.md) after a few clips, so the rule was never met, and an agent decided instead.
