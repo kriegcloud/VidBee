@@ -291,7 +291,33 @@ def remap(root, images, database):
     return changed
 
 
-def verified_member(root, source, member, database, single, excluded=()):
+def link_member(db, root, source, member, path, tagged):
+    """Save the receipt of a browser download. The IDs of gallery files have a table of their own."""
+    if re.fullmatch("[0-9]+", member):
+        db.execute("INSERT OR REPLACE INTO profile_members VALUES(?,?,?,?,?)",
+                   (str(root), source, member, str(path), tagged))
+
+
+def stage_copy(root, path, stage, expected):
+    """Copy a verified original into the private folder of a party update, which takes files only from there.
+
+    Keep its place below the folder of the update, so that a retry recognizes a file that it placed before.
+    """
+    if (stage.parts[-4:-2] != (".vidbee", "party-update") or not stage.is_relative_to(root)
+            or stage.resolve(strict=True) != stage):
+        raise ValueError("Unexpected private folder")
+    folder = stage.parents[3]
+    copy = stage / (path.relative_to(folder) if path.is_relative_to(folder) else path.name)
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("rb") as source, copy.open("xb") as target:
+        shutil.copyfileobj(source, target)
+    if digest(copy) != expected:
+        copy.unlink()
+        raise ValueError("Original changed before it was copied")
+    return copy
+
+
+def verified_member(root, source, member, database, single, excluded=(), stage=None):
     """Read a committed receipt only. A page alone cannot identify siblings in a gallery."""
     root = root.resolve(strict=True)
     source = browser_source(source)
@@ -334,6 +360,8 @@ def verified_member(root, source, member, database, single, excluded=()):
                 return None
         if stamp(path) != before or path.resolve(strict=True) != path:
             return None
+        if stage:
+            path = stage_copy(root, path, stage, expected)
         return {"path": str(path), "size": before[2]}
     except (OSError, ValueError, RuntimeError, sqlite3.Error, subprocess.SubprocessError):
         return None
@@ -408,9 +436,8 @@ def publish_staged(root, target, part, source, database, excluded=(), *, tag_new
             raise ValueError("Original changed before publication")
         if source:
             tagged = annotate(db, root, path, original, expected, source, match is not None)
-            if member and re.fullmatch("[0-9]+", member):
-                db.execute("INSERT OR REPLACE INTO profile_members VALUES(?,?,?,?,?)",
-                           (str(root), source, member, str(path), tagged))
+            if member:
+                link_member(db, root, source, member, path, tagged)
         verified = stamp(path)
         db.commit()
         if match is not None:
@@ -422,10 +449,10 @@ def publish_staged(root, target, part, source, database, excluded=(), *, tag_new
         db.close()
 
 
-def optional_source(value):
+def optional_source(value, check=source_page):
     """A page that cannot be stored safely is left out, as a gallery download does."""
     try:
-        return source_page(value)
+        return check(value)
     except ValueError:
         return None
 
@@ -508,6 +535,8 @@ def settle_staged(root, files, database, excluded=()):
                 if source and file.get("member"):
                     db.execute("INSERT OR REPLACE INTO gallery_members VALUES(?,?,?,?)",
                                (str(root), source, file["member"], str(path)))
+                if source and file.get("browser") and optional_source(source, browser_source):
+                    link_member(db, root, source, file["browser"], path, sha)
             result = {"sha": sha, "size": path.stat().st_size}
             if file["reused"] and source:
                 result["embedding"] = verified_embedding(path, source)
@@ -532,6 +561,9 @@ if __name__ == "__main__":
     if sys.argv[1] == "--lookup":
         directory, page, member, index, single, *excluded = sys.argv[2:]
         print(json.dumps(verified_member(Path(directory), page, member, index, single == "single", excluded)))
+    elif sys.argv[1] == "--stage-member":
+        directory, page, member, index, stage, *excluded = sys.argv[2:]
+        print(json.dumps(verified_member(Path(directory), page, member, index, False, excluded, Path(stage))))
     elif sys.argv[1] == "--publish-member":
         directory, output, page, member, index, *excluded = sys.argv[2:]
         print(json.dumps(publish_result(Path(directory), Path(output), page, index, excluded, member)))

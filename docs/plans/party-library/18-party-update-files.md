@@ -40,6 +40,11 @@ other one ends as `skipped`, `failed` with `present`, or `verified` without a se
 - The downloader writes to `<folder>/.vidbee/party-update/<task>`, on the drive of the destination.
 - The gallery, social and browser downloaders leave staged files in that private folder. The gallery hook records the
   original digest, page and member ID before the update decides what may enter the library.
+- A browser download first looks for the verified receipt of its exact media ID. The private folder then gets a copy of
+  the saved file, without a request to the site. The copy passes the same checks as a transferred file, so the update
+  keeps the original in place. An older receipt that names only the page does not count here.
+- A browser file that an update adds or reuses gets the same receipt as in an ordinary download. The IDs of gallery
+  files stay in their own table.
 - A browser download is one file already. For Instagram the lost files are asked for alone. If that fails, or at any
   other site, the whole post is transferred into the stage and the rest of it is thrown away.
 - A lost file is recognized by its member ID, by its bytes, or as the last file of a post whose other files are all
@@ -65,6 +70,8 @@ other one ends as `skipped`, `failed` with `present`, or `verified` without a se
   and a retry of the batch continues it. The check of a lost file on such a drive answers `offline`.
 - If a companion fails during a transfer of the whole post, the downloader reports an error and nothing is added.
 - An unlisted picture beside a video, such as a thumbnail, is not kept.
+- The copy of a saved browser file needs free space for a moment. If there is none, or if the check takes longer than 30
+  seconds, the download asks the site.
 - A source already embedded in a reused original can survive cancellation. The original is backed up before tagging.
 - A simultaneous manual transfer can publish a separate copy between matching and publication. If a downloader
   supplies only the finished file, comparison uses those bytes. Without the Python helper, reuse cannot add source

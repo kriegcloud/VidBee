@@ -19,14 +19,19 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it } from '@effect/vitest'
-import { virtualError } from '@vidbee/task-queue-legacy'
+import {
+  OnlyFansBrowserExecutor,
+  OnlyFansProfiles
+} from '@vidbee/browser-capture-legacy/onlyfans-profile'
+import { isOutputComplete, virtualError } from '@vidbee/task-queue-legacy'
 import Database from 'better-sqlite3'
 import { vi } from 'vitest'
 import {
   galleryPartyOptions,
   makeStagedOriginals,
   partyPublication,
-  publishPartyOriginal
+  publishPartyOriginal,
+  verifiedPartyOriginal
 } from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import {
   canStage,
@@ -70,6 +75,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     }
   }
 })
+
+/** No test may open a site. A download without a saved member would start this browser. */
+const browser = vi.hoisted(() => ({ launch: vi.fn() }))
+vi.mock('playwright-core', () => ({ chromium: { launchPersistentContext: browser.launch } }))
 
 let root
 let dest
@@ -555,6 +564,8 @@ it.each(['worker', 'fallback'])('reuses an identical original with the %s', asyn
     expect(db.prepare('SELECT source,member,path FROM gallery_members').all()).toEqual([
       { source: page, member: '1', path: prior }
     ])
+    // The ID of a gallery file is no receipt of a browser download.
+    expect(db.prepare('SELECT * FROM profile_members').all()).toEqual([])
     db.close()
   }
   // A cancelled update never takes a file back that was there before.
@@ -587,6 +598,156 @@ it('places what the party lacks and links its source', async () => {
   ])
   db.close()
   expect(saved()).toEqual(['2.jpg'])
+})
+
+const page = 'https://onlyfans.com/123/sample'
+const photo = 'OnlyFans/sample/photos/123_456.jpg'
+const photoTask = () => ({
+  ...input({ onlyFansProfile: 'https://onlyfans.com/sample', onlyFansMediaId: '456' }),
+  kind: 'social-media',
+  url: page
+})
+/** The real browser executor with a saved map, which looks for the saved member of the party first. */
+const browserDownload = (profile) => (ctx) => {
+  const maps = join(root, 'maps')
+  mkdirSync(maps, { recursive: true })
+  const item = { id: '456', postId: '123', category: 'photos', state: 'available' }
+  writeFileSync(
+    join(maps, 'sample.json'),
+    JSON.stringify({
+      ...{ username: 'sample', profileUrl: 'https://onlyfans.com/sample', state: 'complete' },
+      ...{ updatedAt: 1, pages: 1, items: [{ ...item, downloaded: true }] }
+    })
+  )
+  const profiles = new OnlyFansProfiles(maps, () => dest, undefined, {
+    lookup: (...request) => verifiedPartyOriginal(profile, ...request),
+    missing: () => false,
+    restore: async () => undefined
+  })
+  const executor = new OnlyFansBrowserExecutor(profiles, { run: vi.fn() }, () => dest)
+  const ignored = { onSpawn: vi.fn(), onProgress: vi.fn(), onStd: vi.fn() }
+  return new Promise((resolve) => {
+    const onFinish = ({ result }) =>
+      resolve(
+        result.type === 'success'
+          ? { paths: [result.output.filePath], outputDirectory: undefined, ...result.output }
+          : result.error
+      )
+    executor.run(ctx, { ...ignored, onFinish })
+  })
+}
+/** Save the photo as an ordinary download does, with the receipt of its member. */
+const savePhoto = async (profile) => {
+  const path = join(dest, photo)
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(`${path}.part`, 'photo')
+  await publishPartyOriginal(profile, dest, path, page, '456')
+  return path
+}
+const complete = ({ output: result }) =>
+  isOutputComplete('social-media', result, { filePresent: existsSync })
+
+it('takes the saved member of a browser download without a transfer', async () => {
+  const { originals, profile } = withParty()
+  const prior = await savePhoto(profile)
+  writeFileSync(`${prior}.source.json`, 'their note')
+  const stamp = await namedStamp(prior)
+  const host = makeHost({ originals })
+  const result = await attempt(host, browserDownload(profile), photoTask()).done
+  expect(result).toMatchObject({
+    type: 'success',
+    output: { filePath: prior, memberPaths: [prior], size: 5, fileCount: 1, skippedCount: 1 }
+  })
+  expect(complete(result)).toBe(true)
+  expect(host.record).toHaveBeenLastCalledWith('task', {
+    files: [{ sha: sha('photo'), member: '456', outcome: 'copy' }],
+    unresolved: []
+  })
+  expect(host.offer.mock.calls[0][0].paths).toEqual([prior])
+  // Neither the file nor the note beside it changed, and there is no second copy.
+  expect(await namedStamp(prior)).toBe(stamp)
+  expect(readFileSync(`${prior}.source.json`, 'utf8')).toBe('their note')
+  expect(readdirSync(dirname(prior)).sort()).toEqual(['123_456.jpg', '123_456.jpg.source.json'])
+  expect(saved()).toEqual(['OnlyFans'])
+  expect(await verifiedPartyOriginal(profile, dest, page, '456', false)).toEqual({
+    path: prior,
+    size: 5
+  })
+  expect(browser.launch).not.toHaveBeenCalled()
+})
+
+it('gives a lost file its former name from the saved member', async () => {
+  const { originals, profile } = withParty()
+  const prior = await savePhoto(profile)
+  const former = await lose('album/my own name.jpg')
+  const decide = async () => ({ decisions: [{ outcome: 'restored', former }], missing: [] })
+  const host = makeHost({ originals, decide })
+  const result = await attempt(host, browserDownload(profile), photoTask()).done
+  expect(result).toMatchObject({ type: 'success', output: { filePath: former[0].path } })
+  // The queue accepts a photo without a list only in the shape of a saved one.
+  expect(complete(result)).toBe(true)
+  expect([prior, former[0].path].map((path) => readFileSync(path, 'utf8'))).toEqual([
+    'photo',
+    'photo'
+  ])
+  expect(browser.launch).not.toHaveBeenCalled()
+})
+
+const photoTransfer = (ctx) => {
+  const { paths } = gallery({ [photo]: 'photo' })(ctx)
+  const manifestPath = `${paths[0]}.manifest.json`
+  writeFileSync(manifestPath, JSON.stringify({ files: paths, posts: 1, images: 1, videos: 0 }))
+  const summary = {
+    ...{ posts: 1, images: 1, videos: 0, downloaded: 1, existing: 0, failed: 0 },
+    ...{ totalSize: 5, reason: 'exhausted', startedAt: 1, manifestPath }
+  }
+  return { paths, collectionSummary: summary }
+}
+
+it('saves the receipt of a new browser file for later downloads', async () => {
+  const { originals, profile } = withParty()
+  const result = await attempt(makeHost({ originals }), photoTransfer, photoTask()).done
+  expect(complete(result)).toBe(true)
+  const final = join(dest, photo)
+  const lookup = (member) => verifiedPartyOriginal(profile, dest, page, member, false)
+  expect(await lookup('456')).toEqual({ path: final, size: 5 })
+  expect(await lookup('457')).toBeUndefined()
+  const db = new Database(join(profile, 'party-originals.sqlite'), { readonly: true })
+  expect(db.prepare('SELECT source,member,path,tagged FROM profile_members').all()).toEqual([
+    { source: page, member: '456', path: final, tagged: sha('photo') }
+  ])
+  expect(db.prepare('SELECT * FROM gallery_members').all()).toEqual([])
+  db.close()
+  // The next update needs no transfer.
+  rmSync(join(dest, '.vidbee'), { recursive: true })
+  const again = await attempt(makeHost({ originals }), browserDownload(profile), photoTask()).done
+  expect(again).toMatchObject({ type: 'success', output: { filePath: final, skippedCount: 1 } })
+  expect(browser.launch).not.toHaveBeenCalled()
+})
+
+it('knows the browser file that a killed run placed when it finds it as the saved member', async () => {
+  const { originals, profile } = withParty()
+  let settled = false
+  const first = makeHost({
+    originals,
+    record: async (_id, { files }) => {
+      settled ||= files.length > 0
+    }
+  })
+  const dead = await killed(
+    () => settled,
+    () => attempt(first, photoTransfer, photoTask()).done
+  )
+  expect(dead).toBe(true)
+  // Without its staged file the retry has to acquire the photo again.
+  unlinkSync(join(dest, '.vidbee', 'party-update', 'task', '0', photo))
+  const host = makeHost({ originals })
+  const result = await attempt(host, browserDownload(profile), photoTask()).done
+  expect(result).toMatchObject({ type: 'success', output: { filePath: join(dest, photo) } })
+  expect(complete(result)).toBe(true)
+  expect(outcomes(host)).toEqual(['new'])
+  expect(saved()).toEqual(['OnlyFans'])
+  expect(browser.launch).not.toHaveBeenCalled()
 })
 
 it('asks the library about the received bytes and about the original before it reuses one', async () => {
