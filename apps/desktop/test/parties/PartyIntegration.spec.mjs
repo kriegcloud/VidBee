@@ -3638,22 +3638,29 @@ it.live(
         db.exec(sql)
         db.close()
       }
+      // Batches and file checks have a worker each. Which one looks first is a matter of chance.
       const worker = () => entries.filter(([, message]) => message.startsWith('Party downloads'))
+      const checks = () => entries.filter(([, message]) => message.startsWith('Checks of'))
       alter('ALTER TABLE download_item RENAME TO hidden')
       yield* fromPromise(() => eventually(() => expect(worker()).toHaveLength(1)))
       yield* fromPromise(() => pause(2500))
-      expect(entries).toEqual([
-        [
-          'Warn',
-          'A library statement failed',
-          { code: 'SQLITE_ERROR', message: expect.stringContaining('no such table') }
-        ],
-        ['Warn', 'Party downloads are waiting', { code: 'unavailable' }]
+      expect(worker()).toEqual([['Warn', 'Party downloads are waiting', { code: 'unavailable' }]])
+      expect(checks()).toEqual([
+        ['Warn', 'Checks of downloaded files are waiting', { code: 'unavailable' }]
       ])
+      const failure = { code: 'SQLITE_ERROR', message: expect.stringContaining('no such table') }
+      const failures = entries.filter(([, message]) => message === 'A library statement failed')
+      expect(failures).toEqual([
+        ['Warn', 'A library statement failed', failure],
+        ['Warn', 'A library statement failed', failure]
+      ])
+      expect(entries).toHaveLength(4)
       alter('ALTER TABLE hidden RENAME TO download_item')
       yield* fromPromise(() => eventually(() => expect(worker()).toHaveLength(2)))
       yield* fromPromise(() => pause(1500))
-      expect(entries.slice(2)).toEqual([['Info', 'Party downloads continue']])
+      expect(worker().slice(1)).toEqual([['Info', 'Party downloads continue']])
+      expect(checks().slice(1)).toEqual([['Info', 'Checks of downloaded files continue']])
+      expect(entries).toHaveLength(6)
     }),
   // The worker looks once a second, and this waits for several of its turns.
   30_000
