@@ -3851,6 +3851,12 @@
             },
             "search": {
               "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_1"
+            },
+            "renamedFrom": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_2"
             }
           },
           "additionalProperties": false,
@@ -3867,6 +3873,20 @@
               "maxLength": 256,
               "title": "Search",
               "description": "A bounded label or search string for the party directory."
+            },
+            "vidbee/shared/Parties.model/Id_1": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "Only this account."
+            },
+            "vidbee/shared/Parties.model/Id_2": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "Only accounts that can take over the account with this accountId after a change of username: live ones of the same site and party. Empty when that account cannot be joined."
             }
           }
         },
@@ -3879,6 +3899,56 @@
         },
         "annotations": {
           "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "set_party_account_updates",
+        "description": "Stop or resume the party updates of one live linked account. stopped=true leaves the account out of future updates of its party until stopped=false. The link, files, posts, history and folder stay, and so do downloads that already run. Maps, collections and downloads that you ask for yourself still work. list_party_profiles shows updatesStopped on a stopped account. Unlinking or transferring the account ends the choice. To mark a former handle use preview_party_accounts action=retire.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            },
+            "accountId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "accountId of a linked account from list_party_profiles."
+            },
+            "stopped": {
+              "type": "boolean",
+              "description": "true stops the updates of this account, false resumes them."
+            }
+          },
+          "required": ["partyId", "accountId", "stopped"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": false
