@@ -652,20 +652,24 @@ export function PartyViewer({
         <div className="party-row party-between party-viewer-controls">
           <div className="party-row">
             <Button
+              aria-keyshortcuts="ArrowLeft"
               data-step="previous"
               disabled={busy || !previous}
               onClick={previous}
               size="sm"
+              title={`${t('parties.previous')} (←)`}
               variant="outline"
             >
               <ChevronLeft aria-hidden="true" />
               {t('parties.previous')}
             </Button>
             <Button
+              aria-keyshortcuts="ArrowRight"
               data-step="next"
               disabled={busy || !next}
               onClick={next}
               size="sm"
+              title={`${t('parties.next')} (→)`}
               variant="outline"
             >
               {t('parties.next')}
