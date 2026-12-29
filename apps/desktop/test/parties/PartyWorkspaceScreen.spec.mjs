@@ -3652,6 +3652,58 @@ it.live('reads saved comments for the open picture only and returns to the same 
   })
 )
 
+const returnAfterNewFile = (moveFocus) =>
+  workspace(`viewer-page-change-${moveFocus}`, async ({ client, render }) => {
+    let revision = 1
+    const next = Promise.withResolvers()
+    const newest = { ...photos[0], id: 'newest', path: '/fixture/newest.jpg' }
+    client['Parties.Status'] = async () => ({ revision, pending: 0 })
+    const profiles = client['Parties.Profiles']
+    client['Parties.Profiles'] = async (input) => ({ ...(await profiles(input)), revision })
+    client['Parties.Library'].mockImplementation(async ({ cursor }) => {
+      if (revision === 1) {
+        return page(photos)
+      }
+      if (cursor === 'rest') {
+        return next.promise
+      }
+      return { ...page([newest, ...photos.slice(0, 2)], revision), total: 4, next: 'rest' }
+    })
+    render()
+    const tile = () => find('.party-tile[data-item="ridge"]')
+    await wait(() => expect(tile()).toBeTruthy())
+    tile().click()
+    await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+    revision = 2
+    await wait(() => expect(find('.party-tile[data-item="newest"]')).toBeTruthy())
+    expect(tile()).toBeNull()
+    if (moveFocus) {
+      button(p.closeViewer).click()
+    } else {
+      pressEscape(document.activeElement)
+    }
+    const requests = () => client['Parties.Library'].mock.calls.filter(([query]) => query.cursor)
+    await wait(() => expect(requests()).toHaveLength(1))
+    expect(document.activeElement).toBe(find('.party-gallery-heading h2'))
+    const other = find('.party-tile[data-item="newest"]')
+    if (moveFocus) {
+      other.focus()
+    }
+    next.resolve({ ...page([photos[2]], revision), total: 4 })
+    await wait(() => expect(tile()).toBeTruthy())
+    expect(document.activeElement).toBe(moveFocus ? other : tile())
+    expect(requests()).toHaveLength(1)
+  })
+
+it.live(
+  'finds the original tile when a new file pushes it onto the next page while viewing it',
+  () => returnAfterNewFile(false)
+)
+
+it.live('respects a newer focus choice while returning to a tile on the next page', () =>
+  returnAfterNewFile(true)
+)
+
 it.live('closes the viewer with Escape and returns to its tile', () =>
   workspace('escape', async ({ render }) => {
     render()

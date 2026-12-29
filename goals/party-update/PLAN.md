@@ -8,8 +8,8 @@ The [acceptance criteria](SPEC.md) follow the [implementation sequence](../../do
 
 | Step | Work | Status |
 | --- | --- | --- |
-| 1 | [Open a photo and get back to it](../../docs/plans/party-library/16-party-page-plan.md#step-1) | doing |
-| 2 | [Find or create a party](../../docs/plans/party-library/16-party-page-plan.md#step-2) | doing |
+| 1 | [Open a photo and get back to it](../../docs/plans/party-library/16-party-page-plan.md#step-1) | done |
+| 2 | [Find or create a party](../../docs/plans/party-library/16-party-page-plan.md#step-2) | done |
 | 3 | [Tell a checked zero from an incomplete check](../../docs/plans/party-library/16-party-page-plan.md#step-3) | doing |
 | 4 | [Inspect a post without starting work](../../docs/plans/party-library/16-party-page-plan.md#step-4) | doing |
 | 5 | [Link accounts and find corrections](../../docs/plans/party-library/16-party-page-plan.md#step-5) | doing |
