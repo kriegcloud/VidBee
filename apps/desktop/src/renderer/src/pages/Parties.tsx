@@ -347,11 +347,25 @@ interface DirectoryPoint {
   /** The row to return to. An edited search has none. */
   partyId?: string
   offset?: number
-  rows: number
+  /** A new party has no previous position in the results for its name. */
+  depth?: { loaded: number; total: number }
 }
 const directoryPoints = MutableHashMap.empty<string, DirectoryPoint>()
 const directoryOrigin = (state: object) =>
   'partyDirectory' in state && typeof state.partyDirectory === 'string' ? state.partyDirectory : ''
+
+function shouldReadNextDirectoryPage(target: DirectoryPoint, page: LoadedPages<Summary>) {
+  if (!target.depth) {
+    // The first search for a newly created party can have several pages of similar names.
+    return page.rows.length < page.total
+  }
+  const growth = page.total - target.depth.total
+  // A rename can move the last row across a page boundary without changing the count.
+  // Look one page ahead in that case, then stop if the row has left the results.
+  return growth === 0
+    ? page.rows.length <= target.depth.loaded
+    : page.rows.length < target.depth.loaded + Math.max(0, growth)
+}
 
 function rememberDirectory(entry: string, point: DirectoryPoint) {
   if (!entry) {
@@ -429,7 +443,12 @@ function Directory({
     )
     const offset =
       row && pane ? row.getBoundingClientRect().top - pane.getBoundingClientRect().top : undefined
-    rememberDirectory(entry, { partyId, search, offset, rows: rows.data?.rows.length ?? 0 })
+    rememberDirectory(entry, {
+      partyId,
+      search,
+      offset,
+      depth: rows.data && { loaded: rows.data.rows.length, total: rows.data.total }
+    })
   }
   useLayoutEffect(() => {
     const target = restoreRow.current
@@ -447,7 +466,7 @@ function Directory({
     const row = Array.from(list.children).find(
       (el) => el.getAttribute('data-party') === target.partyId
     )
-    if (!row && rows.data.next && rows.data.rows.length < target.rows) {
+    if (!row && rows.data.next && shouldReadNextDirectoryPage(target, rows.data)) {
       rows.more()
       return
     }
@@ -495,7 +514,7 @@ function Directory({
             onChange={(event) => {
               restoreRow.current = undefined
               // The next visit to this entry shows this search, not the one it came back with.
-              rememberDirectory(entry, { search: event.target.value, rows: 0 })
+              rememberDirectory(entry, { search: event.target.value })
               setTyped(event.target.value)
             }}
             onKeyDown={onKeyDown}
@@ -602,8 +621,7 @@ function Directory({
             // A previous search or a full first page may hide the new party.
             rememberDirectory(entry, {
               search: search || (rows.data?.total ?? 48) >= 48 ? party.name : '',
-              partyId: party.id,
-              rows: 48
+              partyId: party.id
             })
             void navigate({
               to: '/parties/$partyId',

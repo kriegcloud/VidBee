@@ -646,44 +646,132 @@ for (const way of ['back', 'breadcrumb']) {
   )
 }
 
-it.live('creates a group without an account and finds it after leaving a search', () =>
-  screen(
-    'cedar',
-    { name: 'Cedar Trail', accounts: 0, kind: 'collective' },
-    '/parties',
-    async ({ client, party }) => {
-      const field = () => find('.party-directory-toolbar input')
-      client['Parties.Find'].mockImplementation(async ({ search }) =>
-        page(search === party.name ? [party] : [])
+const directoryPage = (matches, cursor, limit) => {
+  const start = Number(cursor ?? '0')
+  const next = start + limit
+  return {
+    ...page(matches.slice(start, next), matches.length),
+    next: next < matches.length ? String(next) : null
+  }
+}
+
+for (const [change, expectedIndex, cursors] of [
+  ['insert', 48, [undefined, '48']],
+  ['rename', 48, [undefined, '48']],
+  ['remove', -1, [undefined]],
+  ['replacement', -1, [undefined, '48']]
+]) {
+  const query = `Edge ${change}`
+  it.live(`restores a directory page boundary after a concurrent ${change}`, () =>
+    screen(`edge-${change}`, { name: `${query} 147` }, '/parties', async ({ client, party }) => {
+      const matches = Array.from({ length: 141 }, (_, index) =>
+        index === 47
+          ? party
+          : { ...party, id: `neighbor-${index}`, name: `${query} ${100 + index}` }
       )
-      client['Parties.Profiles'].mockImplementation(async () => page([]))
-      client['Parties.Create'] = vi.fn(async () => party)
+      const requests = client['Parties.Find'].mockImplementation(
+        async ({ search, cursor, limit }) =>
+          directoryPage(search === query ? matches : [], cursor, limit)
+      )
       await wait(() => expect(field()).toBeTruthy())
-      typeInto(field(), '@silverpine')
-      await wait(() => expect(text('.party-page')).toContain(p.noMatches))
-      button(p.create).click()
-      await wait(() => expect(find('[role="dialog"] input')).toBeTruthy())
-      typeInto(find('[role="dialog"] input'), party.name)
-      const kind = find('[role="dialog"] select')
-      kind.value = party.kind
-      kind.dispatchEvent(new Event('change', { bubbles: true }))
-      await wait(() => expect(find('[type="submit"]').disabled).toBe(false))
-      find('[type="submit"]').click()
+      typeInto(field(), query)
+      await wait(() => expect(rowOf(party.id)?.closest('[inert]')).toBeNull())
+      expect(all('.party-entry')).toHaveLength(48)
+      rowOf(party.id).click()
       await wait(() => expect(text('.party-heading')).toContain(party.name))
-      expect(client['Parties.Create']).toHaveBeenCalledTimes(1)
-      expect(client['Parties.Create']).toHaveBeenCalledWith({
-        name: party.name,
-        kind: party.kind,
-        requestId: expect.any(String)
-      })
-      expect(find('[role="dialog"]')).toBeNull()
+      if (change === 'rename') {
+        matches.unshift({ ...matches.pop(), name: `${query} 099` })
+      }
+      if (change === 'remove' || change === 'replacement') {
+        matches.splice(47, 1)
+      }
+      if (change === 'insert' || change === 'replacement') {
+        matches.unshift({ ...party, id: 'new-first', name: `${query} 099` })
+      }
+      requests.mockClear()
       find('.party-breadcrumb a').click()
-      await wait(() => expect(field()?.value).toBe(party.name))
-      await wait(() => expect(document.activeElement).toBe(find('.party-entry')))
-      expect(text('.party-entry')).toContain(party.name)
-    }
+      await wait(() => expect(field()?.value).toBe(query))
+      await wait(() =>
+        expect(document.activeElement).toBe(expectedIndex < 0 ? field() : rowOf(party.id))
+      )
+      expect(all('.party-entry').indexOf(rowOf(party.id))).toBe(expectedIndex)
+      expect(requests.mock.calls.map(([request]) => request.cursor)).toEqual(cursors)
+    })
   )
-)
+}
+
+for (const [previous, interrupt] of [
+  [0, false],
+  [97, false],
+  [97, true]
+]) {
+  const outcome = interrupt ? 'keeps a newer search' : 'finds the new row'
+  it.live(
+    `creates a group without an account and ${outcome} after ${previous} earlier matches`,
+    () =>
+      screen(
+        `cedar-${previous}-${interrupt}`,
+        { name: interrupt ? 'Cedar Hills' : 'Cedar Trail', accounts: 0, kind: 'collective' },
+        '/parties',
+        async ({ client, party }) => {
+          const matches = Array.from({ length: previous }, (_, index) => ({
+            ...party,
+            id: `archive-${index}`,
+            name: `Archive ${index} ${party.name}`
+          }))
+          matches.push(party)
+          const held = Promise.withResolvers()
+          const requests = client['Parties.Find'].mockImplementation(
+            async ({ search, cursor, limit }) => {
+              if (interrupt && cursor === '48') {
+                await held.promise
+              }
+              return directoryPage(search === party.name ? matches : [], cursor, limit)
+            }
+          )
+          client['Parties.Profiles'].mockImplementation(async () => page([]))
+          client['Parties.Create'] = vi.fn(async () => party)
+          await wait(() => expect(field()).toBeTruthy())
+          typeInto(field(), '@silverpine')
+          await wait(() => expect(text('.party-page')).toContain(p.noMatches))
+          button(p.create).click()
+          await wait(() => expect(find('[role="dialog"] input')).toBeTruthy())
+          typeInto(find('[role="dialog"] input'), party.name)
+          const kind = find('[role="dialog"] select')
+          kind.value = party.kind
+          kind.dispatchEvent(new Event('change', { bubbles: true }))
+          await wait(() => expect(find('[type="submit"]').disabled).toBe(false))
+          find('[type="submit"]').click()
+          await wait(() => expect(text('.party-heading')).toContain(party.name))
+          expect(client['Parties.Create']).toHaveBeenCalledTimes(1)
+          expect(client['Parties.Create']).toHaveBeenCalledWith({
+            name: party.name,
+            kind: party.kind,
+            requestId: expect.any(String)
+          })
+          expect(find('[role="dialog"]')).toBeNull()
+          find('.party-breadcrumb a').click()
+          await wait(() => expect(field()?.value).toBe(party.name))
+          if (interrupt) {
+            await wait(() =>
+              expect(requests).toHaveBeenCalledWith(expect.objectContaining({ cursor: '48' }))
+            )
+            field().focus()
+            typeInto(field(), '@elsewhere')
+            held.resolve()
+            await wait(() => expect(text('.party-page')).toContain(p.noMatches))
+            expect(document.activeElement).toBe(field())
+            expect(field().value).toBe('@elsewhere')
+            expect(requests).not.toHaveBeenCalledWith(expect.objectContaining({ cursor: '96' }))
+            return
+          }
+          await wait(() => expect(document.activeElement).toBe(rowOf(party.id)))
+          expect(rowOf(party.id).textContent).toContain(party.name)
+          expect(all('.party-entry')).toHaveLength(previous + 1)
+        }
+      )
+  )
+}
 
 it.live('keeps file order, keyboard navigation and selection while switching the layout', () =>
   screen('masonry', { items: 3, mapped: 2 }, '/parties/masonry', async ({ client }) => {
