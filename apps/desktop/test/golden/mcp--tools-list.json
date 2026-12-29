@@ -6033,6 +6033,29 @@
             "status": {
               "$ref": "#/$defs/vidbee~1shared~1Parties.model~1PostStatus"
             },
+            "update": {
+              "type": "object",
+              "properties": {
+                "updateId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160,
+                  "description": "Update id from get_party_update for this party."
+                },
+                "result": {
+                  "type": "string",
+                  "enum": [
+                    "added",
+                    "restored",
+                    "missing",
+                    "partial",
+                    "unverified"
+                  ]
+                }
+              },
+              "required": ["updateId", "result"],
+              "additionalProperties": false
+            },
             "ids": {
               "type": "array",
               "items": {
@@ -6066,6 +6089,46 @@
               ],
               "title": "PostStatus",
               "description": "missing: a finished check found no saved file. unverified: no file was found, but the check is not finished. uncounted: files are saved and the total is unknown."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_party_update",
+        "description": "Read the latest update for this party, including verified file totals and outstanding checks. Returns null if there is no update. This starts no work and cannot open sign-in.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
             }
           }
         },

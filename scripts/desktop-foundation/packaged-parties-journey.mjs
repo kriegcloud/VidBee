@@ -371,7 +371,7 @@ async function back(u) {
 async function mappedRows(u, expected) {
   await until('mapped posts and coverage', async () => {
     const rows = await u.view(`[...document.querySelectorAll('.party-post')].map(row => [
-      row.querySelector('strong').textContent, ...[...row.querySelectorAll(':scope > span')].map(n => n.textContent)
+      row.querySelector('.party-post-open').textContent, ...[...row.querySelectorAll(':scope > span')].map(n => n.textContent)
     ]).sort((left,right) => left[0].localeCompare(right[0]))`)
     return JSON.stringify(rows) === JSON.stringify([...expected].sort((left, right) => left[0].localeCompare(right[0])))
   })
@@ -557,7 +557,7 @@ async function launcherModes(u, observer) {
   const toggle = `[role="checkbox"]`
   const clickX = async () => {
     const groupIndex = await u.view(`[...document.querySelectorAll('.party-map-group')].findIndex(group =>
-      [...group.querySelectorAll('.party-post strong')].some(post => post.textContent === ${JSON.stringify(posts.stage)}))`)
+      [...group.querySelectorAll('.party-post-open')].some(post => post.textContent === ${JSON.stringify(posts.stage)}))`)
     assert(groupIndex >= 0, 'Missing X map group')
     await u.click(p.openProfileControls, { scope: '.party-view-content', index: groupIndex })
     await u.expectText(dialog, l.mapAutoDownload.label)
@@ -827,6 +827,21 @@ async function indexJourney(u, run, observer, owned, fixture) {
     [posts.missing, p.coverage_missing, p.planDownload + saved(0, 1)]
   ])
   await u.screenshot('mapped')
+  await u.select('.party-post-status', 'missing')
+  await mappedRows(u, [[posts.missing, p.coverage_missing, p.planDownload + saved(0, 1)]])
+  await u.click(posts.missing, { selector: '.party-post-open' })
+  await u.expectText('.party-post-detail h2', posts.missing)
+  await u.expectText('.party-post-detail', saved(0, 1))
+  await u.expectText('.party-post-detail', l.partyPostDetail.checkedZero)
+  await u.screenshot('missing-post')
+  await u.key('Escape', 27)
+  await until('same post has focus', () => u.evaluate((post) =>
+    document.activeElement.matches('.party-post-open') && document.activeElement.textContent === post,
+    posts.missing))
+  await mappedRows(u, [[posts.missing, p.coverage_missing, p.planDownload + saved(0, 1)]])
+  await u.select('.party-post-status', '')
+  await until('all posts visible again', async () => (await u.count(null, '.party-post-open')) === 4)
+  assert.deepEqual(queue(owned), prior, 'Opening a post changed the queue')
   observer.check(await observer.read())
   await launcherModes(u, observer)
   await tab(u, p.library)
@@ -1182,7 +1197,10 @@ async function localizedJourney(u, observer, owned) {
   await u.expectText('.party-heading', fill(copy.accountCount_one, { count: 1 }))
   await u.expectText('.party-heading', fill(copy.inLibrary_other, { count: 3 }))
   await galleryNames(u, members)
-  await tabTo('.party-tabs button:nth-child(2)')
+  // Closing Accounts restores its tab. The adjacent tab is Posts.
+  await until('Accounts has focus after linking', () => u.view("document.activeElement.matches('.party-tabs .party-accounts-trigger')"))
+  await u.key('Tab', 9, 8)
+  await until('Posts has keyboard focus', () => focused('.party-tabs button:nth-child(2)'))
   await u.key('Enter', 13)
   await u.expectText('.party-tabs button[aria-current]', copy.mapped)
   await u.first('.party-post')
@@ -1192,6 +1210,21 @@ async function localizedJourney(u, observer, owned) {
   assert(await focused('.party-tabs button:first-child'))
   await u.key('Enter', 13)
   await galleryNames(u, members)
+  // Both layouts must keep the same files. Wait for intrinsic image dimensions
+  // before comparing geometry so image decoding cannot hide a selection jump.
+  const masonry = '.party-gallery.party-masonry[data-packed]'
+  await u.first(masonry)
+  await u.first('.party-layout button[aria-pressed="true"]:last-child')
+  await u.click(locale.partyGallery.grid, { scope: '.party-layout' })
+  await u.first('.party-gallery:not(.party-masonry)')
+  await galleryNames(u, members)
+  await u.click(locale.partyGallery.masonry, { scope: '.party-layout' })
+  await u.first(masonry)
+  await galleryNames(u, members)
+  await until('decoded gallery pictures', () => u.evaluate(() => {
+    const photos = [...document.querySelectorAll('.party-gallery .party-tile-media > img')]
+    return photos.length === 2 && photos.every(img => img.complete && img.naturalWidth > 0)
+  }))
   // Selection and preview are independent. Geometry is relative to the pane
   // so scrolling a focused control into view cannot mask a layout change.
   const firstTile = () => u.evaluate(() => {

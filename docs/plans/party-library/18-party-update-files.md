@@ -7,20 +7,14 @@ D23 in the [plan](16-party-page-plan.md)). The code is in
 
 ## How the coordinator calls it
 
-All calls go to the party host in the main process (`withPartyHost`). The `PreviewDownloads` request of windows and
-agents takes a `ManualDownloadScope`, which has no `partyUpdateId`, so an update started that way would run as manual
-downloads. `updateId` is any nonempty ID that the coordinator keeps with its own run.
+The [party host](../../../apps/desktop/src/main/lib/parties/PartyHost.entry.ts) owns this path. The renderer and agents can request manual previews with a `ManualDownloadScope`. That scope cannot start an update or redeem the coordinator’s preview. The coordinator uses its own client and a durable `party_update` record.
 
-1. `scanHealth({ partyId, action: 'start' })`, then wait until its phase is `complete`. A file counts as lost only after
-   this check.
-2. `previewDownloads({ partyIds: [partyId], accountIds, listings, policy: 'all', media: 'all', partyUpdateId: updateId }, client)`.
-   An empty list means all, so never pass an empty `partyIds`. With `eligible: 0` there is nothing to start.
-3. `startDownloads({ token }, client)`. Ordinary batches do the rest, with the same limits, pauses and controls.
-4. Read `partyUpdateFiles(updateId)` until `settled` is true. `downloadBatches` says why a batch is paused, and
-   `controlDownloads` resumes, retries or cancels it.
+1. After mapping, refresh the local index. Run `checkUpdateFiles` in pages for each eligible account. Only evidence of a previously saved file and a confirmed loss on readable storage can trigger recovery. Keep uncertain cases separate.
+2. Preview all supported listings and media for exactly one party and its eligible account IDs. An empty update scope is rejected. A continuation after TikTok sign-in narrows this set to the interrupted account. Skip admission if the preview has no eligible posts.
+3. Save the preview token as the job’s batch before starting it. The job must be in its saving phase and own that token. Recheck library generation and account ownership before accepting work and before publishing files.
+4. Follow the existing Downloads batch through completion, pause or cancellation. Refresh the index after completion and reconcile `partyUpdateFiles` with the job’s recorded batches. Count a verified file once and keep the posts behind each result available to open.
 
-An admission or a finished transfer is never a result. `partyUpdateFiles` reads the stored batches and the library, so
-it gives the same answer after a restart.
+An admission or a completed transfer alone cannot establish a saved file. The reader uses stored batches and library evidence so that it can reconcile results after a restart.
 
 | Field | Meaning |
 | --- | --- |
@@ -33,8 +27,7 @@ it gives the same answer after a restart.
 | `items[].unresolved` | Files of the post that were left out. A verified post can have some |
 
 A file is in `files` only while its exact bytes are an available, visible file of that download in the party. If the
-owner hides or deletes it before the library has read it, its post stays `verifying`. The coordinator needs its own
-time limit for that.
+owner hides or deletes it before the library has read it, its post stays `verifying`. The coordinator checks up to six more times at half-second intervals and requests a fresh index pass during that wait. If verification remains incomplete, it reports a download problem and leaves the unverified file out of the saved count.
 
 `present`, `excluded`, `forgotten`, `dismissed` and `withdrawn` need no action. `unproven`, `waiting`, `changed`,
 `offline`, `conflict` and `notFound` are open. Two receipts can name one lost file. Then one post brings it back and the

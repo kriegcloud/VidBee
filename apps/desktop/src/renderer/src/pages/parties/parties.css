@@ -2869,6 +2869,8 @@ button.party-link-option {
 }
 .party-masonry .party-tile-media img {
   position: static;
+  /* Keep the placeholder height until the browser knows the image's own ratio. */
+  aspect-ratio: auto 16 / 10;
   inline-size: 100%;
   block-size: auto;
   max-block-size: 42rem;
