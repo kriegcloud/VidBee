@@ -12,7 +12,7 @@ export function queueAdapter(queue: TaskQueueAPI): DownloadQueueOperations {
     get: id => Effect.sync(() => queue.get(id)),
     list: options => Effect.sync(() => queue.list(options)),
     add: request => Effect.tryPromise({ try: () => queue.add(request), catch: failure('queue.add') }),
-    retryManual: (id, options) => Effect.tryPromise({ try: () => queue.retryManual(id, options), catch: failure('queue.retryManual') }),
+    retryManual: (id, options, request) => Effect.tryPromise({ try: () => queue.retryManual(id, options, request), catch: failure('queue.retryManual') }),
     setMaxPerGroup: (group, maximum) => Effect.tryPromise({ try: () => queue.setMaxPerGroup(group, maximum), catch: failure('queue.setMaxPerGroup') })
   })
   adapters.set(queue, adapter)

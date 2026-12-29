@@ -1311,11 +1311,64 @@ export const galleryPartyOptions = (userData: string, destination: string) => {
   ]
 }
 
+const readVerifiedMember = S.decodeUnknownSync(
+  S.fromJsonString(S.NullOr(S.Struct({ path: S.String, size: S.Finite })))
+)
+
+/** Look only in the routed party. A missing or unverifiable receipt falls back to the provider. */
+export const verifiedPartyOriginal = async (
+  userData: string,
+  destination: string,
+  source: string,
+  member: string,
+  single: boolean
+) => {
+  const folder = holding(
+    Object.entries(routes(userData))
+      .filter(([key]) => key.startsWith(partyKey('')))
+      .map(([, path]) => path),
+    destination
+  )
+  const database = join(userData, 'party-originals.sqlite')
+  if (!(folder && existsSync(database))) {
+    return undefined
+  }
+  const { program, worker } = originalWorker()
+  const excluded = nestedParties(userData, folder)
+  const { stdout } = await runOriginalWorker(
+    program,
+    [
+      '-I',
+      '-B',
+      worker,
+      '--lookup',
+      folder,
+      source,
+      member,
+      database,
+      single ? 'single' : 'exact',
+      ...excluded
+    ],
+    { windowsHide: true, timeout: 30_000 }
+  )
+  const file = readVerifiedMember(stdout)
+  if (
+    !file ||
+    file.size <= 0 ||
+    !isInside(await realpath(folder), file.path) ||
+    excluded.some((path) => isInside(path, file.path))
+  ) {
+    return undefined
+  }
+  return file
+}
+
 export const publishPartyOriginal = async (
   userData: string,
   destination: string,
   target: string,
-  source: string
+  source: string,
+  member?: string
 ): Promise<{ readonly path: string; readonly reused: boolean } | undefined> => {
   const folder = holding(
     Object.entries(routes(userData))
@@ -1343,7 +1396,20 @@ export const publishPartyOriginal = async (
   const database = join(userData, 'party-originals.sqlite')
   const { stdout, stderr } = await runOriginalWorker(
     program,
-    ['-I', '-B', worker, folder, target, source, database, ...excluded],
+    member
+      ? [
+          '-I',
+          '-B',
+          worker,
+          '--publish-member',
+          folder,
+          target,
+          source,
+          member,
+          database,
+          ...excluded
+        ]
+      : ['-I', '-B', worker, folder, target, source, database, ...excluded],
     { windowsHide: true }
   ).catch(() => {
     throw new Error('Could not safely save the party file. Check the folder and retry.')

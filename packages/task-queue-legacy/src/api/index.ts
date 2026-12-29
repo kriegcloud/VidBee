@@ -28,7 +28,7 @@ import { isPidAlive, readPidStartTime } from '../process/pid-start-time.js'
 import { killProcessTree } from '../process/kill-process-tree.js'
 import type { SourceAdmission } from '../source-admission.js'
 import type { TaskQueueEvent,TaskQueueListener } from '../events/index.js'
-import type { Task,TaskKind,TaskStatus,TaskInput,TaskOutput,TaskPriority,TaskProgress,ClassifiedError } from '../types.js'
+import type { RetryRequest,Task,TaskKind,TaskStatus,TaskInput,TaskOutput,TaskPriority,TaskProgress,ClassifiedError } from '../types.js'
 export interface TaskQueueAPIOptions {
   admission?: SourceAdmission
   persist: PersistAdapter
@@ -195,7 +195,7 @@ export class TaskQueueAPI {
  cancel(id:string,reason="user"):Promise<void> { return this.promise(this.service.cancel(id,reason)) }
  pause(id:string,reason="user"):Promise<void> { return this.promise(this.service.pause(id,reason)) }
  resume(id:string,options?:TaskInput["options"]):Promise<void> { return this.promise(this.service.resume(id,options)) }
- retryManual(id:string,options?:TaskInput["options"]):Promise<void> { return this.promise(this.service.retryManual(id,options)) }
+ retryManual(id:string,options?:TaskInput["options"],request?:RetryRequest):Promise<void> { return this.promise(this.service.retryManual(id,options,request)) }
  setMaxConcurrency(n:number):Promise<void> { return this.promise(this.service.setMaxConcurrency(n)) }
  setMaxConcurrentDownloads(n:number):Promise<void> { return this.promise(this.service.setMaxConcurrentDownloads(n)) }
  setMaxPerGroup(key:string,n:number|null):Promise<void> { return this.promise(this.service.setMaxPerGroup(key,n)) }

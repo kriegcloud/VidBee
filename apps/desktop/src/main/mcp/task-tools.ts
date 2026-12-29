@@ -367,7 +367,7 @@ async function manageTasks(input: z.output<typeof manageTaskSchema>, signal: Abo
     throw new Error('cause only works with action resume and groupId')
   }
   if (id !== undefined) {
-    return await manageAgentTask({ id, action, name })
+    return await manageAgentTask({ id, action, name }, 'mcp')
   }
   if (groupId !== undefined && action === 'resume') {
     return await resumeGroup(groupId, cause)
@@ -382,7 +382,7 @@ async function manageTasks(input: z.output<typeof manageTaskSchema>, signal: Abo
   for (const target of targets.slice(0, MAX_RETRIES)) {
     signal.throwIfAborted()
     try {
-      results.push({ id: target, ...(await manageAgentTask({ id: target, action })) })
+      results.push({ id: target, ...(await manageAgentTask({ id: target, action }, 'mcp')) })
     } catch (error) {
       results.push({
         id: target,

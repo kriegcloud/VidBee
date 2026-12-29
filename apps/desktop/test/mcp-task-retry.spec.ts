@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   queue: { get: vi.fn(), retryManual: vi.fn(), list: vi.fn(), getTaskLog: vi.fn() },
   retryDownload: vi.fn(),
+  startQueue: vi.fn(),
+  sharedSettings: vi.fn(),
   active: vi.fn(),
   history: vi.fn(),
   profiles: vi.fn()
@@ -19,7 +21,10 @@ vi.mock('../src/main/lib/download-facade', () => ({
   downloadGroupKey: vi.fn(),
   prepareDownloadTaskInput: vi.fn()
 }))
-vi.mock('../src/main/lib/task-queue-host', () => ({ getDesktopTaskQueue: () => mocks.queue }))
+vi.mock('../src/main/lib/task-queue-host', () => ({
+  getDesktopTaskQueue: () => mocks.queue,
+  startDesktopTaskQueue: mocks.startQueue
+}))
 vi.mock('../src/main/lib/history-manager', () => ({
   historyManager: { getHistory: mocks.history }
 }))
@@ -30,7 +35,7 @@ vi.mock('../src/main/lib/subscriptions-host', () => ({
 vi.mock('../src/main/settings.compatibility', () => ({ settingsManager: { getAll: () => ({}) } }))
 vi.mock('../src/main/download-engine/args-builder', () => ({
   sanitizeFilenameTemplate: vi.fn(),
-  toSharedSettings: vi.fn(),
+  toSharedSettings: mocks.sharedSettings,
   formatYtDlpCommand: vi.fn()
 }))
 vi.mock('../src/main/lib/asr-model-task', () => ({ enqueueAsrModelDownload: vi.fn() }))
@@ -40,6 +45,7 @@ vi.mock('../src/main/lib/download-metadata', () => ({ hydrateDownloadMetadata: v
 vi.mock('../src/main/lib/agent-capability-host', () => ({ inspectAgentEngine: vi.fn() }))
 vi.mock('../src/main/lib/parties/PartyOperations', () => ({ partyOperations: {} }))
 
+import { manageAgentTask } from '../src/main/lib/agent-management-host'
 import { startFailurePause } from '../src/main/lib/legacy/FailurePause.driver'
 import { publicReason } from '../src/main/mcp/public-text'
 import { createMcpTaskTools } from '../src/main/mcp/task-tools'
@@ -57,34 +63,78 @@ const task = (id: string, kind: string, status: string, options = {}) => ({
   id,
   kind,
   status,
+  enteredStatusAt: 1,
+  attempt: 5,
   input: { url, options },
   progress: { percent: 0 },
   output: null,
   lastError: null
 })
-const has = (...tasks: ReturnType<typeof task>[]) =>
-  mocks.queue.get.mockImplementation((id: string) => tasks.find((entry) => entry.id === id))
+/** The queue holds these tasks and takes a retry of them. */
+const has = (...tasks: ReturnType<typeof task>[]) => {
+  const held = [...tasks]
+  mocks.queue.get.mockImplementation((id: string) => held.find((entry) => entry.id === id))
+  mocks.queue.retryManual.mockImplementation(async (id: string) => {
+    const index = held.findIndex((entry) => entry.id === id)
+    held[index] = { ...held[index], status: 'queued', enteredStatusAt: 2 }
+  })
+}
+
+const present = { browserForCookies: 'none', cookiesPath: '/present', proxy: 'http://p' }
 
 describe('Retry through MCP', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     mocks.retryDownload.mockResolvedValue(true)
+    mocks.sharedSettings.mockReturnValue(present)
     mocks.active.mockReturnValue([])
     mocks.profiles.mockReturnValue([])
     mocks.queue.list.mockReturnValue({ tasks: [], nextCursor: null })
   })
 
-  // The function of the window takes over the present cookies, proxy and TikTok sign-in.
-  it('retries downloads with the function of the window and other tasks in the queue', async () => {
-    has(task('v', 'video', 'failed'), task('t', 'transcription', 'failed'))
+  it('retries downloads with the present sign-in and other tasks as they are, both as MCP', async () => {
+    has(
+      task('v', 'video', 'failed', { format: 'best', settings: { cookiesPath: '/old' } }),
+      task('t', 'transcription', 'failed')
+    )
     expect(await invoke('manage_task', { id: 'v', action: 'retry' })).toMatchObject({
-      task: { id: 'v' }
+      task: { id: 'v', status: 'queued' }
     })
-    expect(mocks.retryDownload).toHaveBeenCalledExactlyOnceWith('v')
-    expect(mocks.queue.retryManual).not.toHaveBeenCalled()
+    expect(mocks.startQueue).toHaveBeenCalledTimes(1)
+    expect(mocks.queue.retryManual).toHaveBeenCalledExactlyOnceWith(
+      'v',
+      { format: 'best', settings: present },
+      { initiator: 'mcp' }
+    )
     await invoke('manage_task', { id: 't', action: 'retry' })
-    expect(mocks.queue.retryManual).toHaveBeenCalledExactlyOnceWith('t')
-    expect(mocks.retryDownload).toHaveBeenCalledTimes(1)
+    expect(mocks.queue.retryManual).toHaveBeenLastCalledWith('t', undefined, { initiator: 'mcp' })
+    expect(mocks.retryDownload).not.toHaveBeenCalled()
+  })
+
+  it('records a retry of the built-in agent as the agent', async () => {
+    has(task('v', 'video', 'failed'))
+    await manageAgentTask({ id: 'v', action: 'retry' }, 'agent')
+    expect(mocks.queue.retryManual.mock.calls[0]?.[2]).toEqual({ initiator: 'agent' })
+  })
+
+  it('reports the attempts of every cycle and what started the cycles', async () => {
+    const recent = [{ startedAt: 5, initiator: 'browser-readmission', attemptsBefore: 5 }]
+    has({
+      ...task('v', 'video', 'failed'),
+      attempt: 2,
+      lifetimeAttempts: 7,
+      retryHistory: { count: 1, recent }
+    } as never)
+    expect(await invoke('get_task', { id: 'v' })).toMatchObject({
+      attempt: 2,
+      lifetimeAttempts: 7,
+      retryCycles: { count: 1, recent }
+    })
+    has(task('new', 'video', 'queued'))
+    expect(await invoke('get_task', { id: 'new' })).toMatchObject({
+      lifetimeAttempts: 5,
+      retryCycles: { count: 0, recent: [] }
+    })
   })
 
   it('updates a finished collection in a new task and still refuses other finished tasks', async () => {
@@ -107,7 +157,7 @@ describe('Retry through MCP', () => {
 
   it('reports a retry that the queue did not take', async () => {
     has(task('v', 'video', 'failed'))
-    mocks.retryDownload.mockResolvedValue(false)
+    mocks.queue.retryManual.mockResolvedValue(undefined)
     await expect(invoke('manage_task', { id: 'v', action: 'retry' })).rejects.toThrow(/get_task/)
   })
 
@@ -138,11 +188,11 @@ describe('Retry through MCP', () => {
       { id: 'elsewhere', url, status: 'error', playlistId: 'other' },
       ...rows
     ])
-    mocks.queue.get.mockImplementation((id: string) => task(id, 'video', 'failed'))
+    has(...rows.map((row) => task(row.id, 'video', 'failed')))
     const result = await invoke('manage_task', { groupId: 'list', action: 'retry' })
     expect(result).toHaveProperty('results.length', 100)
     expect(result).toHaveProperty('remaining', 1)
-    expect(mocks.retryDownload.mock.calls.map(([id]) => id)).toEqual(
+    expect(mocks.queue.retryManual.mock.calls.map(([id]) => id)).toEqual(
       rows.slice(0, 100).map((row) => row.id)
     )
   })
@@ -170,7 +220,7 @@ describe('Retry through MCP', () => {
     ]) {
       await expect(invoke('manage_task', input)).rejects.toThrow()
     }
-    expect(mocks.retryDownload).not.toHaveBeenCalled()
+    expect(mocks.queue.retryManual).not.toHaveBeenCalled()
   })
 })
 
@@ -249,12 +299,16 @@ describe('Resuming a group through MCP', () => {
       results: [{ cause: 'browser-check', resumed: 2 }]
     })
     expect(queue.resume.mock.calls).toEqual([['waits', options]])
-    expect(queue.retryManual.mock.calls).toEqual([['failed', options]])
+    expect(queue.retryManual.mock.calls).toEqual([
+      ['failed', options, { initiator: 'group-resume' }]
+    ])
 
     expect(
       await invoke('manage_task', { groupId: 'one', action: 'resume', cause: 'cookies' })
     ).toEqual({ results: [{ cause: 'cookies', resumed: 1 }] })
-    expect(queue.retryManual).toHaveBeenLastCalledWith('cookies', options)
+    expect(queue.retryManual).toHaveBeenLastCalledWith('cookies', options, {
+      initiator: 'group-resume'
+    })
   })
 
   it('takes every batch under the header of a mapped profile', async () => {

@@ -118,7 +118,7 @@ export function createAgentManagementTools(context: AgentToolContext): AgentTool
         { additionalProperties: false }
       ),
       async (params) => {
-        const managed = await (await host()).manageAgentTask(params)
+        const managed = await (await host()).manageAgentTask(params, 'agent')
         if (params.action === 'retry' || params.action === 'resume') {
           context.trackTasks?.(managed)
         }

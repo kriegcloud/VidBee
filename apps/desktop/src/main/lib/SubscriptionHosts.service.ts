@@ -129,6 +129,8 @@ export class SubscriptionProfilePorts extends Context.Service<
       readonly url: string;
     }) => Effect.Effect<{ readonly ids: ReadonlyArray<string> }, SubscriptionFailure>;
     readonly enqueueInstagram: (input: {
+      /** A scheduled check, not a person, asked for the item. */
+      readonly automatic?: boolean | undefined;
       readonly batch: { readonly id: string; readonly title: string };
       readonly categories: ReadonlyArray<string>;
       readonly destination: string;

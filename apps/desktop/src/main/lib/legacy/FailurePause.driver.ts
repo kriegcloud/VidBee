@@ -39,7 +39,7 @@ export const startFailurePause = ({ announce, options, queue }: FailurePauseHost
     options: (task) => Effect.sync(() => options(task)),
     pause: (id, reason) => command(() => queue.pause(id, reason)),
     resume: (id, next) => command(() => queue.resume(id, next)),
-    retry: (id, next) => command(() => queue.retryManual(id, next))
+    retry: (id, next) => command(() => queue.retryManual(id, next, { initiator: 'group-resume' }))
   })
   const monitor = Effect.runSync(Effect.provide(FailurePause, Layer.provide(layer, host)))
   const unsubscribe = queue.on('transition', (event) => {

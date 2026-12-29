@@ -96,7 +96,9 @@ SELECT 1 AS present FROM tasks WHERE id = ?
 export const SQL_LOAD_ALL_TASKS = `
 SELECT tasks.*, (
   SELECT MIN(started_at) FROM attempts WHERE attempts.task_id = tasks.id
-) AS first_started_at
+) AS first_started_at, (
+  SELECT COUNT(*) FROM attempts WHERE attempts.task_id = tasks.id
+) AS attempt_count
 FROM tasks`;
 
 export const SQL_LOAD_LATEST_ATTEMPT = `

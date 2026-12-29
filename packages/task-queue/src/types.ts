@@ -1,6 +1,6 @@
 import { dual } from "effect/Function";
 import * as HashSet from "effect/HashSet";
-import type { TaskKind, TaskPriority, TaskProgress, TaskStatus } from "./Task.model.js";
+import type { Task, TaskKind, TaskPriority, TaskProgress, TaskStatus } from "./Task.model.js";
 
 export * from "./Task.model.js";
 /** Media download kinds that may receive a transcription child task. */
@@ -50,3 +50,19 @@ export const EMPTY_PROGRESS: TaskProgress = {
   etaMs: null,
   ticks: 0,
 };
+
+/** How many retry cycles a task remembers one by one. `RetryHistory.count` counts all of them. */
+export const RETRY_CYCLES_KEPT = 20;
+
+/**
+ * Whether a retry left the task as it was. The queue refuses an automatic retry without an error when the task has
+ * used its attempts, so a caller that reports what it queued compares the task before and after.
+ */
+export const retryWasRefused: {
+  (before: Readonly<Task>, after: Readonly<Task> | undefined): boolean;
+  (after: Readonly<Task> | undefined): (before: Readonly<Task>) => boolean;
+} = dual(
+  2,
+  (before: Readonly<Task>, after: Readonly<Task> | undefined): boolean =>
+    after !== undefined && after.status === before.status && after.enteredStatusAt === before.enteredStatusAt
+);

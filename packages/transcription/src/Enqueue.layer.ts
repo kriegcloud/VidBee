@@ -78,7 +78,10 @@ export const layer = Layer.effect(
           !force &&
           sameModel
         ) {
-          yield* queue.retryManual(latest.id);
+          yield* queue.retryManual(latest.id, undefined, {
+            initiator: "transcription",
+            budget: input.trigger === "auto" ? "keep" : "renew",
+          });
           return { id: latest.id, created: false, reused: true };
         }
         if (latest !== undefined && latest.status === "completed" && !force && !noSpeech)

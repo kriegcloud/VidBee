@@ -246,7 +246,8 @@ const operations = Effect.map(borrowedQueue, (queue) => {
       list: (query) => owner.list(query).pipe(Effect.mapError(forQueue('list'))),
       add: (request) => owner.add(request).pipe(Effect.mapError(forQueue('add'))),
       cancel: (id, reason) => owner.cancel(id, reason).pipe(Effect.mapError(forQueue('cancel'))),
-      retryManual: (id) => owner.retryManual(id).pipe(Effect.mapError(forQueue('retryManual')))
+      retryManual: (id, options, request) =>
+        owner.retryManual(id, options, request).pipe(Effect.mapError(forQueue('retryManual')))
     }))
   ).pipe(Layer.provide(taskQueueLayer.pipe(Layer.provide(Layer.succeed(TaskQueue, queue)))))
   const services = enqueueLayer.pipe(
@@ -276,7 +277,7 @@ const operations = Effect.map(borrowedQueue, (queue) => {
       execute('TranscriptHost.queue.enqueue', (owner) => owner.enqueue(input)).pipe(Effect.asVoid),
     retry: (id: string) =>
       queue
-        .retryManual(id)
+        .retryManual(id, undefined, { initiator: 'transcription' })
         .pipe(Effect.mapError(mapQueueFailure('TranscriptHost.queue.retry')), Effect.asVoid),
     cancel: (id: string) =>
       queue
@@ -554,7 +555,8 @@ const coordinatorQueue = (queue: Effect.Success<typeof borrowedQueue>) => {
     list: queue.list,
     add: (request) => queue.add(request).pipe(Effect.mapError(failure('add'))),
     cancel: (id, reason) => queue.cancel(id, reason).pipe(Effect.mapError(failure('cancel'))),
-    retryManual: (id) => queue.retryManual(id).pipe(Effect.mapError(failure('retryManual'))),
+    retryManual: (id, options, request) =>
+      queue.retryManual(id, options, request).pipe(Effect.mapError(failure('retryManual'))),
     subscribe: (sink) =>
       queue
         .subscribe((event) =>
