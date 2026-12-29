@@ -37,6 +37,13 @@ GRAPH_CATEGORIES = {"following", "followers", "list-members"}
 # Incremental refresh: stop after this many consecutive already-mapped posts.
 KNOWN_RUN_STOP = 12
 
+# Reddit stops every listing near 1000 posts and leaves removed ones out of the count.
+REDDIT_LISTING_END = 900
+REDDIT_COMMENT = re.compile(r"https://www\.reddit\.com/comments/([a-z0-9]+)/comment/([a-z0-9]+)/?$", re.I)
+# Upstream reports a post whose media is gone with these messages. The listing itself is still intact.
+REDDIT_MISSING_MEDIA = re.compile(r"(?:gallery|embed) \w+: (?:deleted|missing|skipping item|unable to fetch)")
+REDDIT_LINKED_HOSTS = {"imgur", "redgifs", "gfycat"}
+
 
 def _load_source_metadata():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "source_metadata.py")
@@ -63,6 +70,70 @@ def post_page_url(child, data, post_id, author, kind):
     if isinstance(post_url, str) and post_url.startswith("https://"):
         return post_url
     return child.url
+
+
+def reddit_page(data):
+    """The canonical page of a submission or comment. A comment keeps its own identity."""
+    comment = data.get("comment")
+    if comment:
+        parent = str(comment.get("link_id") or "").removeprefix("t3_")
+        return f"https://www.reddit.com/comments/{parent}/comment/{comment.get('id')}"
+    return f"https://www.reddit.com/comments/{data.get('id')}"
+
+
+def reddit_thumbnail(*posts):
+    """A preview of at least 320 pixels wide when Reddit has one, else the largest."""
+    for post in posts:
+        previews = [[*(image.get("resolutions") or []), image.get("source") or {}]
+                    for image in (post.get("preview") or {}).get("images") or []]
+        media = post.get("media_metadata") or {}
+        order = [item.get("media_id") for item in (post.get("gallery_data") or {}).get("items") or []]
+        for key in order or media:
+            asset = media.get(key) or {}
+            previews.append([{"url": size.get("u") or size.get("gif"), "width": size.get("x")}
+                             for size in [*(asset.get("p") or []), asset.get("s") or {}]])
+        for sizes in previews:
+            sizes = [size for size in sizes if size.get("url")]
+            if sizes:
+                return html.unescape(next((size for size in sizes if (size.get("width") or 0) >= 320), sizes[-1])["url"])
+        # Text such as "self" or "nsfw" can stand in for a thumbnail.
+        if str(post.get("thumbnail") or "").startswith("https://"):
+            return html.unescape(post["thumbnail"])
+    return None
+
+
+def linked_page(child):
+    """One stable page per linked asset, however the submission spelled its address."""
+    key = getattr(child, "key", None)
+    if key and child.category in ("redgifs", "gfycat"):
+        return f"https://www.redgifs.com/watch/{key.lower()}"
+    if key and child.category == "imgur":
+        return f"https://imgur.com/{'a/' if child.subcategory == 'album' else ''}{key}"
+    return child.url
+
+
+def reddit_details(data, linked=None, linked_data=None):
+    """Optional facts about a mapped Reddit item; absent when Reddit does not state them."""
+    comment = data.get("comment") or {}
+    parents = data.get("crosspost_parent_list") or []
+    origin = parents[-1] if parents else {}
+    media = origin or data
+    video = ((media.get("secure_media") or media.get("media") or {}).get("reddit_video") or {})
+    duration, creator, external = video.get("duration"), origin.get("author"), None
+    if origin.get("id"):
+        external = f"https://www.reddit.com/comments/{origin['id']}"
+    if linked is not None:
+        external = linked_page(linked)
+        duration = linked_data.get("duration") or duration
+        creator = linked_data.get("userName") or (linked_data.get("account") or {}).get("username") or creator
+    details = {
+        "title": html.unescape(str(comment.get("link_title") or data.get("title") or "")).strip()[:300],
+        "thumbnail": reddit_thumbnail(*([comment] if comment else [data, media])),
+        "duration": duration if isinstance(duration, (int, float)) and duration > 0 else None,
+        "originalAuthor": None if creator == "[deleted]" else creator,
+        "externalUrl": external,
+    }
+    return {key: value for key, value in details.items() if value}
 
 
 def load_known_items(path):
@@ -293,6 +364,9 @@ class ErrorCapture(logging.Handler):
         # Upstream can log a missing post/asset and exit zero. Do not call that
         # an exhausted collection. Rate-limit waits themselves are not errors.
         message = record.getMessage().lower()
+        if self.adapter.mapping and REDDIT_MISSING_MEDIA.match(message):
+            self.adapter.coverage["unavailable"] += 1
+            return
         if record.levelno >= logging.ERROR or any(word in message for word in (
                 "missing", "unavailable", "failed", "could not", "unable to", "skipping item", "deleted", "error while")):
             self.adapter.extraction_error = True
@@ -308,6 +382,11 @@ class VidBeeSocialExtractor(Extractor):
 
     def _init(self):
         self.inspect_mode = self.config("inspect", False)
+        self.mapping = bool(self.inspect_mode and self.config("map-items", False))
+        self.coverage = {"scanned": 0, "unavailable": 0}
+        self.known_stop = False
+        self.origins = {}
+        self.failed_hosts = set()
         self.source_url = self.groups[0]
         self.options = self.config("options", {})
         self.source = self.config("source", {})
@@ -341,12 +420,14 @@ class VidBeeSocialExtractor(Extractor):
 
     def _configure_sites(self):
         thread = self.options.get("scope") == "thread" or self.options.get("expandThreads", False)
+        # A saved listing mixes submissions and comments. Only a map reads both without opening threads.
+        reddit_comments = {"comments", "comment", "saved"} if self.mapping else {"comments", "comment"}
         settings = {
             "twitter": {"size": ["orig"], "previews": False, "conversations": thread,
                         "showreplies": True, "showmore": True, "replies": True,
                         "retweets": self.source.get("kind") != "profile" and self.source.get("category") != "tweets", "quoted": self.options.get("linkedMedia", True),
                         "text-tweets": True, "videos": True, "ratelimit": "abort:1"},
-            "reddit": {"api": "rest", "comments": 500 if thread or self.source.get("category") == "comments" else 0,
+            "reddit": {"api": "rest", "comments": 500 if thread or self.source.get("category") in reddit_comments else 0,
                        "morecomments": True, "previews": False, "embeds": True,
                        "videos": "dash", "pinned": True, "recursion": 1 if self.options.get("linkedMedia", True) else 0, "selftext": self.options.get("linkedMedia", True)},
             "tiktok": {"photos": True, "videos": True, "covers": False,
@@ -383,6 +464,85 @@ class VidBeeSocialExtractor(Extractor):
         if url and str(person.get(name)).lower() == str(self.source.get("owner")).lower():
             self.picture_reported = True
             print(PREFIX + json.dumps({"type": "profile", "picture": url}), flush=True)
+
+    def _track_reddit(self, child):
+        """Count what a mapped listing returns, and open one comment by its own page."""
+        submissions = child.submissions
+        comment = REDDIT_COMMENT.match(self.source_url)
+
+        def single_comment():
+            post_id, comment_id = comment.groups()
+            post, replies = child.api._call(f"/comments/{post_id}/.json",
+                                            {"comment": comment_id, "context": "0", "depth": "1"})
+            found = [reply for reply in child.api._flatten(replies) if reply.get("id") == comment_id]
+            if not found:
+                raise exception.NotFoundError("comment")
+            found[0].setdefault("link_title", post["data"]["children"][0]["data"].get("title"))
+            yield None, found
+
+        def listing():
+            self._expand_listing(getattr(child, "api", None))
+            for submission, comments in submissions():
+                self.coverage["scanned"] += 1
+                self._reddit_picture(child.kwdict.get("user"), submission or (comments or ({},))[0])
+                yield submission, comments
+
+        child.submissions = single_comment if comment else listing
+
+    def _expand_listing(self, api):
+        """Ask for full pages with community details. Saved posts must not open their threads."""
+        if api is None:
+            return
+        call = api._call
+
+        def expanded(endpoint, params):
+            listing = endpoint.startswith(("/r/", "/user/")) and endpoint.endswith("/.json")
+            if listing:
+                params.setdefault("limit", "100")
+                params.setdefault("sr_detail", "1")
+            data = call(endpoint, params)
+            if listing:
+                for entry in data["data"]["children"]:
+                    if entry["kind"] == "t3":
+                        entry["data"]["num_comments"] = 0
+            return data
+        api._call = expanded
+
+    def _reddit_picture(self, user, post):
+        """Report the user's or community's own picture once; Reddit's default avatars are not pictures."""
+        if self.picture_reported:
+            return
+        person = user or post.get("sr_detail") or {}
+        name = person.get("name") if user else person.get("display_name")
+        keys = ("snoovatar_img", "icon_img") if user else ("community_icon", "icon_img")
+        url = next((person[key] for key in keys if person.get(key)), None)
+        if (url and "://www.redditstatic.com/" not in url
+                and str(name).lower() == str(self.source.get("owner")).lower()):
+            self.picture_reported = True
+            print(PREFIX + json.dumps({"type": "profile", "picture": html.unescape(url)}), flush=True)
+
+    def _report_coverage(self):
+        end = ("interrupted" if self.summary["reason"] == "incomplete" else "incremental" if self.known_stop
+               else "site-limit" if self.coverage["scanned"] >= REDDIT_LISTING_END else "exhausted")
+        print(PREFIX + json.dumps({"type": "coverage", "coverage": {**self.coverage, "end": end}}), flush=True)
+
+    def _walk_submission_link(self, host, target, submission):
+        """Read a submission's linked media. One removed asset must not end the whole map."""
+        if host in self.failed_hosts:
+            return
+        failed = self.extraction_error
+        try:
+            yield from self._walk(target, 1, {"submission": submission})
+        except (exception.ExtractionError, AttributeError, KeyError, TypeError, ValueError) as error:
+            # Host APIs wrap the HTTP failure in their own error.
+            status = getattr(error, "status", 0) or getattr(error.__context__, "status", 0)
+            if isinstance(error, exception.NotFoundError) or status in (404, 410, 451):
+                self.coverage["unavailable"] += 1
+                self.extraction_error = failed
+                return
+            self.extraction_error = True
+            self.failed_hosts.add(host)
+            self.log.warning("Linked %s media could not be read (HTTP %s): %s", host, status or "unknown", error)
 
     def record(self, data, filename):
         filename = os.path.realpath(filename)
@@ -499,6 +659,10 @@ class VidBeeSocialExtractor(Extractor):
         self._guard_requests(child)
         child.log.addHandler(self.handler)
         current = {}
+        if (depth == 0 and child.category == "reddit" and hasattr(child, "submissions")
+                and (self.mapping or REDDIT_COMMENT.match(self.source_url))):
+            self._track_reddit(child)
+        submission = (context or {}).get("submission")
         try:
             child.initialize()
             if self.session is None or depth == 0:
@@ -508,6 +672,10 @@ class VidBeeSocialExtractor(Extractor):
             for message, target, original in child.items():
                 data = dict(original)
                 if message == Message.Directory:
+                    if depth == 0 and self.known_run >= KNOWN_RUN_STOP:
+                        # Stop between posts, so the last known gallery keeps all its assets.
+                        self.known_stop = self.limit_reached = True
+                        return
                     current = data
                     self.picture(child, data)
                     expanded = (child.category == "twitter" and self.options.get("expandThreads")
@@ -539,11 +707,14 @@ class VidBeeSocialExtractor(Extractor):
                     native = child.category in SOCIAL and extractor.find(target)
                     internal = native and native.category == child.category and (
                         child.subcategory in {"user", "redirect", "vmpost", "hashtag", "quotes"} or is_graph)
-                    if (depth == 0 and child.category == "reddit" and self.inspect_mode
-                            and self.config("map-items", False) and native
-                            and native.category in {"imgur", "redgifs", "gfycat"}):
+                    if submission:
+                        # An Imgur gallery only names its album or image.
+                        yield from self._walk(target, depth, context)
+                    elif (depth == 0 and child.category == "reddit" and self.mapping and native
+                            and (native.category in REDDIT_LINKED_HOSTS
+                                 or (native.category, native.subcategory) == ("reddit", "image"))):
                         # Keep the submission as the downloadable page, even for external embeds.
-                        yield from self._walk(target, depth + 1, {"submission": {**current, **data}})
+                        yield from self._walk_submission_link(native.category, target, {**current, **data})
                     elif internal:
                         yield from self._walk(target, depth if not is_graph else depth + 1,
                                               {"graph": is_graph or (context or {}).get("graph", False)})
@@ -557,7 +728,7 @@ class VidBeeSocialExtractor(Extractor):
                 if message != Message.Url:
                     continue
                 data = {**current, **data}
-                if child.category == "reddit" and not self.options.get("linkedMedia", True) and data.get("crosspost_parent_list"):
+                if child.category == "reddit" and not self.mapping and not self.options.get("linkedMedia", True) and data.get("crosspost_parent_list"):
                     continue
                 post_id, author = self._post(child, data)
                 if child.category == "twitter" and child.subcategory == "tweet":
@@ -631,14 +802,20 @@ class VidBeeSocialExtractor(Extractor):
                 if kind in ("image", "video"):
                     self.summary["images" if kind == "image" else "videos"] += 1
                 if self.inspect_mode:
-                    submission = (context or {}).get("submission")
-                    if self.config("map-items", False) and (submission or child.category in ("twitter", "tiktok", "reddit")):
+                    if self.mapping and (submission or child.category in ("twitter", "tiktok", "reddit")):
+                        linked_data = data
                         if submission:
                             data = submission
                             post_id, author = self._post(child, data)
                         item = {"id": post_id, "url": metadata["vb_page_url"], "kind": kind, "author": author}
                         if submission or child.category == "reddit":
-                            item["url"] = f"https://www.reddit.com/comments/{post_id}"
+                            item["url"] = reddit_page(data)
+                            item.update(reddit_details(data, child if submission and child.category != "reddit" else None,
+                                                       linked_data))
+                            # A crosspost, its original and a repeated link are one item. The first one wins.
+                            origin = item.get("externalUrl", item["url"])
+                            if self.origins.setdefault(origin, post_id) != post_id:
+                                continue
                         date = data.get("date")
                         if isinstance(date, datetime.datetime):
                             item["date"] = int(date.replace(tzinfo=datetime.timezone.utc).timestamp() * 1000)
@@ -646,9 +823,6 @@ class VidBeeSocialExtractor(Extractor):
                         if self.known_items and post_id not in self.known_counted:
                             self.known_counted.add(post_id)
                             self.known_run = self.known_run + 1 if post_id in self.known_items else 0
-                            if self.known_run >= KNOWN_RUN_STOP:
-                                self.limit_reached = True
-                                return
                     self.event("progress")
                     continue
                 if verified_path := self.manifest.verified(
@@ -678,6 +852,8 @@ class VidBeeSocialExtractor(Extractor):
                 raise exception.AbortExtraction("Collection is incomplete; retry the failed media or refresh authentication")
             self.summary["reason"] = "limit" if (self.limit_reached or self.options.get("since") or self.options.get("until")) else "exhausted"
         finally:
+            if self.mapping and self.source.get("platform") == "reddit":
+                self._report_coverage()
             self.summary["finishedAt"] = int(time.time() * 1000)
             self.event("complete")
             self.manifest.db.close()

@@ -33,7 +33,74 @@ export interface MappedProfileSource {
   owner: string;
   platform: MappedProfilePlatform;
   profileUrl: string;
+  /** Listings that are mapped only on request. Work that covers a whole profile uses `categories`. */
+  views?: MappedProfileView[];
 }
+
+export interface MappedProfileView {
+  key: string;
+  /** False when a known post says nothing about the posts after it, so a refresh reads the whole listing. */
+  newestFirst: boolean;
+  requiresAuth: boolean;
+  url: string;
+}
+
+const REDDIT_WINDOWS = ["hour", "day", "week", "month", "year", "all"];
+
+const redditSource = (value: string): MappedProfileSource | null => {
+  const url = new URL(value);
+  const community = /^\/r\/([a-z0-9_]+)(?:\/(new|hot|top))?\/?$/i.exec(url.pathname);
+  const match = community ?? /^\/user\/([a-z0-9_-]+)(?:\/(submitted|comments|saved))?\/?$/i.exec(url.pathname);
+  const name = match?.[1];
+  if (name === undefined) return null;
+  // The saved map is keyed by platform and owner. A user and a subreddit can share a name.
+  const owner = `${community === null ? "user" : "r"}/${name}`;
+  const profileUrl = `https://www.reddit.com/${owner}`;
+  const main = community === null ? "submitted" : "posts";
+  const prefix = community === null ? "submitted-" : "";
+  const sorted = (sort: string, window?: string): MappedProfileView => ({
+    key: `${prefix}${sort}${window === undefined ? "" : `-${window}`}`,
+    url:
+      community === null
+        ? `${profileUrl}/submitted?sort=${sort}${window === undefined ? "" : `&t=${window}`}`
+        : `${profileUrl}/${sort}${window === undefined ? "" : `?t=${window}`}`,
+    requiresAuth: false,
+    newestFirst: false,
+  });
+  const views = [sorted("hot"), ...A.map(REDDIT_WINDOWS, (window) => sorted("top", window))];
+  if (community === null)
+    views.push(
+      { key: "comments", url: `${profileUrl}/comments`, requiresAuth: false, newestFirst: true },
+      { key: "saved", url: `${profileUrl}/saved`, requiresAuth: true, newestFirst: true }
+    );
+  const listing = match?.[2] ?? "";
+  const sort = community === null ? url.searchParams.get("sort") : listing;
+  const requested = url.searchParams.get("t") ?? "";
+  // Reddit's own default windows.
+  const window = REDDIT_WINDOWS.includes(requested) ? requested : community === null ? "all" : "day";
+  const category =
+    listing === "comments" || listing === "saved"
+      ? listing
+      : sort === "hot"
+        ? `${prefix}hot`
+        : sort === "top"
+          ? `${prefix}top-${window}`
+          : main;
+  return {
+    platform: "reddit",
+    owner,
+    profileUrl,
+    category,
+    categories: [
+      { key: main, url: `${profileUrl}/${community === null ? "submitted" : "new"}`, requiresAuth: false },
+      ...A.map(
+        A.filter(views, (view) => view.key === category),
+        ({ key, url: viewUrl, requiresAuth }) => ({ key, url: viewUrl, requiresAuth })
+      ),
+    ],
+    views,
+  };
+};
 
 /** Site name shown wherever a mapped profile is named to the user. */
 export const MAPPED_PROFILE_SITE_LABELS: Record<MappedProfilePlatform, string> = {
@@ -74,7 +141,8 @@ export const redGifsWatchUrl = (id: string): string | null =>
 
 const isMappedProfilePostUrlDataFirst = (platform: MappedProfilePlatform, value: string): boolean => {
   if (platform === "pimpbunny") return /^https:\/\/pimpbunny\.com\/videos?\/[a-z0-9_-]+\/?$/i.test(value);
-  if (platform === "reddit") return /^https:\/\/www\.reddit\.com\/comments\/[a-z0-9]+$/i.test(value);
+  if (platform === "reddit")
+    return /^https:\/\/www\.reddit\.com\/comments\/[a-z0-9]+(?:\/comment\/[a-z0-9]+)?$/i.test(value);
   if (platform === "snapchat") {
     const snap = normalizeSnapchatUrl(value);
     return (snap?.kind === "story-snap" || snap?.kind === "spotlight") && snap.url === value;
@@ -313,23 +381,7 @@ export const resolveMappedProfileSource = (value: string): MappedProfileSource |
     };
   }
   const social = resolveSocialSource(value);
-  if (social?.platform === "reddit") {
-    // The saved map is keyed by platform and owner. A user and a subreddit can share a name.
-    const path = new URL(social.url).pathname;
-    const community = /^\/r\/[a-z0-9_]+(?:\/new)?\/?$/i.test(path);
-    if (!community && !/^\/user\/[a-z0-9_-]+(?:\/submitted)?\/?$/i.test(path)) return null;
-    const owner = `${community ? "r" : "user"}/${social.owner}`;
-    const profileUrl = `https://www.reddit.com/${owner}`;
-    const category = community ? "posts" : "submitted";
-    const url = `${profileUrl}/${community ? "new" : "submitted"}`;
-    return {
-      platform: "reddit",
-      owner,
-      profileUrl,
-      category,
-      categories: [{ key: category, url, requiresAuth: false }],
-    };
-  }
+  if (social?.platform === "reddit") return redditSource(social.url);
   if (
     social?.categories.length !== undefined &&
     social?.categories.length !== 0 &&

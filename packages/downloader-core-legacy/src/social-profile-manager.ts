@@ -11,6 +11,7 @@ import { mapSnapchatProfile } from './snapchat-profile-map'
 import {
   mapSocialMediaProfile,
   type ProfileMapOptions,
+  type SocialCoverage,
   type SocialMappedItem,
   type SocialMappedProfile,
   SocialMappedProfileSchema,
@@ -57,7 +58,7 @@ function runtimeFor(options: SocialProfileManagerOptions) {
     signal: AbortSignal,
     onItem: (item: SocialMappedItem) => void,
     mapOptions: ProfileMapOptions
-  ): Promise<{ complete: boolean; error?: string; authRequired?: boolean }> => {
+  ): Promise<{ complete: boolean; error?: string; authRequired?: boolean; coverage?: SocialCoverage | undefined }> => {
     if (platform === 'pimpbunny') {
       if (!options.mapPimpBunny) throw new Error('PimpBunny mapping requires the desktop browser.')
       const release = await runtime.admission?.acquire(url, signal)

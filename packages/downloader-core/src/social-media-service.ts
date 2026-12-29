@@ -17,6 +17,9 @@ import { DownloadFiles } from "./DownloadFiles.service.js";
 import { DownloadHost } from "./DownloadHost.service.js";
 import { DownloadQueue } from "./DownloadQueue.service.js";
 import { DownloadTiming } from "./DownloadTiming.service.js";
+import { resolveMappedProfileSource } from "./mapped-profile-source.js";
+import { SocialCoverageSchema } from "./ProfilePersistence.model.js";
+import { ProfileUrl } from "./ProfileUrl.model.js";
 import { sourceContextOptions } from "./SourceContext.model.js";
 import { resolveSocialSource, SocialMediaOptionsSchema, socialCollectionUrl } from "./social-media.js";
 import { expandTikTokShortLink } from "./tiktok-short-link.js";
@@ -25,11 +28,17 @@ import type { HostFailure } from "./Downloader.errors.js";
 import type { SocialMediaOptions } from "./social-media.js";
 
 export {
+  SocialCoverageSchema,
   SocialMappedItemSchema,
   SocialMappedProfileSchema,
   SocialProfileCategorySchema,
 } from "./ProfilePersistence.model.js";
-export type { SocialMappedItem, SocialMappedProfile, SocialProfileCategory } from "./ProfilePersistence.model.js";
+export type {
+  SocialCoverage,
+  SocialMappedItem,
+  SocialMappedProfile,
+  SocialProfileCategory,
+} from "./ProfilePersistence.model.js";
 export interface ProfileMapOptions {
   knownIds?: readonly string[] | undefined;
   /** Receives the signed profile picture URL at most once per map. */
@@ -294,12 +303,66 @@ const socialItemEvent = S.fromJsonString(
       author: S.String,
       kind: LiteralKit(["image", "video"]),
       date: S.optional(S.Unknown),
+      title: S.optional(S.String),
+      thumbnail: S.optional(S.Unknown),
+      duration: S.optional(S.Unknown),
+      originalAuthor: S.optional(S.String),
+      externalUrl: S.optional(S.Unknown),
     }),
   })
 );
+const socialCoverageEvent = S.fromJsonString(S.Struct({ type: S.Literal("coverage"), coverage: SocialCoverageSchema }));
+/** Only a well-formed HTTPS address is kept; a bad optional field must not drop the post. */
+const httpsUrl = (value: unknown, host: RegExp = /./): string | undefined => {
+  if (!S.is(ProfileUrl)(value)) return undefined;
+  const url = new URL(value);
+  return url.protocol === "https:" && url.username === "" && url.password === "" && host.test(url.hostname)
+    ? value
+    : undefined;
+};
+const redditImageHost = /(?:^|\.)(?:redd\.it|redditmedia\.com)$/;
+const redditDetails = (entry: {
+  readonly title?: string | undefined;
+  readonly thumbnail?: unknown;
+  readonly duration?: unknown;
+  readonly originalAuthor?: string | undefined;
+  readonly externalUrl?: unknown;
+}): Partial<import("./ProfilePersistence.model.js").SocialMappedItem> => {
+  const { title, duration, originalAuthor } = entry;
+  const thumbnail = httpsUrl(entry.thumbnail, redditImageHost);
+  const externalUrl = httpsUrl(entry.externalUrl);
+  return {
+    ...(title === undefined || title === "" ? {} : { title }),
+    ...(thumbnail === undefined ? {} : { thumbnail }),
+    ...(typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? { duration } : {}),
+    ...(originalAuthor === undefined || originalAuthor === "" ? {} : { originalAuthor }),
+    ...(externalUrl === undefined ? {} : { externalUrl }),
+  };
+};
 const socialProfileEvent = S.fromJsonString(S.Struct({ type: S.Literal("profile"), picture: S.String }));
 const socialPrefix = "__VIDBEE_SOCIAL__\t";
 const rateLimitDiagnostic = /\b429\b|Too Many Requests|rate.?limit/i;
+const linkedMediaDiagnostic = /Linked \w+ media could not be read/;
+const redditFailure = (diagnostic: string): string | undefined => {
+  // A linked host's refusal says nothing about the Reddit sign-in.
+  const lines = Str.split("\n")(diagnostic);
+  const own = A.join(
+    A.filter(lines, (line) => !linkedMediaDiagnostic.test(line)),
+    "\n"
+  );
+  if (
+    /AuthRequired|Authori[sz]ationError|AuthenticationError|Insufficient privileges|login required|401 Unauthorized|403 Forbidden|network security|network policy/i.test(
+      own
+    )
+  )
+    return "AuthRequired: Reddit refused access. Check your Reddit sign-in in Settings and that the account may view this page, then retry mapping.";
+  if (rateLimitDiagnostic.test(diagnostic)) return undefined;
+  if (/NotFoundError|could not be found|Suspended User/i.test(own))
+    return "Reddit could not find this page. The account or community may be suspended, banned or renamed. Saved items were retained.";
+  if (linkedMediaDiagnostic.test(diagnostic))
+    return "Media linked from another site could not be read, so the map is incomplete. Saved items were retained; retry later.";
+  return undefined;
+};
 const tikTokLoginMessage = (mode: import("./social-media.js").TikTokSignIn | undefined) => {
   if (mode === "settings")
     return "AuthRequired: Check the TikTok sign-in for the browser or cookie file selected in Settings, then retry mapping.";
@@ -316,9 +379,15 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
   options: ProfileMapOptions = {}
 ) {
   const source = yield* inspectSocialMedia(url);
-  const reddit =
-    source.platform === "reddit" &&
-    /^\/(?:r\/[a-z0-9_]+\/new|user\/[a-z0-9_-]+\/submitted)\/?$/i.test(new URL(source.url).pathname);
+  const redditProfile = source.platform === "reddit" ? resolveMappedProfileSource(source.url) : null;
+  const reddit = redditProfile !== null;
+  const listingUrl =
+    redditProfile === null
+      ? source.url
+      : Option.match(
+          A.findFirst(redditProfile.categories, (entry) => entry.key === redditProfile.category),
+          { onNone: () => source.url, onSome: (entry) => entry.url }
+        );
   if (!reddit && !(A.contains(["x", "tiktok"], source.platform) && A.contains(["profile", "feed"], source.kind)))
     return yield* InvalidDownload.make({
       operation: "social.map",
@@ -332,6 +401,7 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
   const directory = yield* files.makeTempDirectory(path.join(host.tempDirectory(), "vidbee-social-map-"));
   let release: Effect.Effect<void> | undefined;
   let discoveredItems = 0;
+  let coverage: import("./ProfilePersistence.model.js").SocialCoverage | undefined;
   return yield* Effect.gen(function* () {
     release = yield* admission.acquire(url, signal);
     if (signal.aborted) return { complete: false };
@@ -344,7 +414,7 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
         attemptNumber: 1,
         input: {
           kind: "social-media",
-          url: source.url,
+          url: listingUrl,
           options: {
             settings,
             customDownloadPath: directory,
@@ -367,13 +437,15 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
           if (Option.isNone(parsed)) {
             const profile = S.decodeOption(socialProfileEvent)(payload);
             if (Option.isSome(profile)) options.profilePicture?.(profile.value.picture);
+            const covered = S.decodeOption(socialCoverageEvent)(payload);
+            if (Option.isSome(covered)) coverage = covered.value.coverage;
             return;
           }
           const entry = parsed.value.item;
           if (!(reddit ? /^[a-z0-9]+$/i : /^\d+$/).test(entry.id)) return;
           const post = resolveSocialSource(entry.url);
           if (post?.kind !== "post" || post.platform !== source.platform) return;
-          if (reddit && post.url !== `https://www.reddit.com/comments/${entry.id}`) return;
+          if (reddit && !new RegExp(`/comments/(?:[a-z0-9]+/comment/)?${entry.id}$`, "i").test(post.url)) return;
           discoveredItems += 1;
           const item: import("./ProfilePersistence.model.js").SocialMappedItem = {
             id: entry.id,
@@ -381,6 +453,7 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
             author: entry.author,
             images: entry.kind === "image" ? 1 : 0,
             videos: entry.kind === "video" ? 1 : 0,
+            ...(reddit ? redditDetails(entry) : {}),
           };
           if (typeof entry.date === "number" && Number.isFinite(entry.date) && entry.date > 0)
             item.publishedAt = Math.trunc(entry.date);
@@ -397,25 +470,36 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
       { startImmediately: true }
     );
     const result = yield* Deferred.await(finished).pipe(Effect.ensuring(Fiber.interrupt(cancellation)));
-    if (signal.aborted || result.result.type === "cancelled") return { complete: false };
-    if (result.result.type === "success")
-      return source.platform === "x" && discoveredItems === 0
-        ? {
-            complete: false,
-            error: "X returned no downloadable posts. Check the dedicated browser session and retry mapping.",
-          }
-        : { complete: true };
+    const reached = coverage === undefined ? {} : { coverage };
+    if (signal.aborted || result.result.type === "cancelled") return { complete: false, ...reached };
+    if (result.result.type === "success") {
+      if (source.platform === "x" && discoveredItems === 0)
+        return {
+          complete: false,
+          error: "X returned no downloadable posts. Check the dedicated browser session and retry mapping.",
+        };
+      // Posts without media are a result, and a short top window can be empty. An empty listing is neither.
+      const shortWindow = /(?:^|-)top-(?!all$)/.test(redditProfile?.category ?? "");
+      if (reddit && discoveredItems === 0 && (coverage?.scanned ?? 0) === 0 && !shortWindow)
+        return {
+          complete: false,
+          error: "Reddit returned no posts. Check the address and your Reddit sign-in, then retry mapping.",
+          ...reached,
+        };
+      return { complete: true, ...reached };
+    }
     const diagnostic = `${result.result.error.rawMessage}\n${result.stderrTail}`;
+    const redditError = reddit ? redditFailure(diagnostic) : undefined;
+    if (redditError !== undefined) return { complete: false, error: redditError, ...reached };
     return {
       complete: false,
+      ...reached,
       error: /AuthRequired|Could not authenticate you|login required|authenticated cookies|Extracted 0 cookies/i.test(
         diagnostic
       )
         ? source.platform === "x"
           ? "AuthRequired: X rejected the dedicated browser cookies. Reopen the browser, sign in again if prompted, close it, then retry mapping."
-          : reddit
-            ? "AuthRequired: Check your Reddit sign-in in Settings and retry mapping."
-            : tikTokLoginMessage(settings?.tiktokSignIn)
+          : tikTokLoginMessage(settings?.tiktokSignIn)
         : rateLimitDiagnostic.test(diagnostic)
           ? "RateLimited: the site is limiting requests from this network. Saved items were retained; retry later."
           : "Profile mapping stopped before traversal completed. Saved items were retained.",

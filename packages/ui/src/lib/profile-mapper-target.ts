@@ -81,6 +81,16 @@ export const resolveProfileMapperTarget = (sourceUrl?: string): ProfileMapperTar
     return { profileUrl: creator, siteLabel: label(creator) }
   }
   const social = resolveSocialSource(sourceUrl)
+  if (social?.platform === 'reddit') {
+    // A post names the community or user page it was posted to; a bare `/comments/<id>` names neither.
+    // `r/u_<name>` is the community behind a user's own page.
+    const [, kind, name] = /^\/(r|u|user)\/([^/]+)/.exec(new URL(sourceUrl.trim()).pathname) ?? []
+    const user = kind === 'r' ? /^u_(.+)$/i.exec(name ?? '')?.[1] : name
+    const page = resolveMappedProfileSource(
+      `https://www.reddit.com/${user ? `user/${user}` : `r/${name ?? ''}`}`
+    )
+    return page ? { profileUrl: page.profileUrl, siteLabel: label(page.profileUrl) } : null
+  }
   if (social?.owner) {
     const candidate = socialProfileUrl(social.platform, social.owner)
     // Instagram has its own inspector, so it needs no mapped-profile entry.

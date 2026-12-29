@@ -2,7 +2,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { BoundaryDecodeError, HostFailure } from "./Downloader.errors.js";
 import type { MappedProfilePlatform } from "./mapped-profile-source.js";
-import type { SocialMappedItem } from "./ProfilePersistence.model.js";
+import type { SocialCoverage, SocialMappedItem } from "./ProfilePersistence.model.js";
 import type { DownloadRuntimeSettings } from "./types.js";
 
 export interface SocialTraversalRequest {
@@ -18,6 +18,7 @@ export interface SocialTraversalRequest {
 export interface SocialTraversalResult {
   readonly authRequired?: boolean | undefined;
   readonly complete: boolean;
+  readonly coverage?: SocialCoverage | undefined;
   readonly error?: string | undefined;
 }
 /** All traversals stream stable post references rather than signed asset URLs. */
