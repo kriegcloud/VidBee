@@ -130,7 +130,10 @@ export const dedicatedSessionLayer = (host: DedicatedSessionHost) =>
     const open = Effect.fn("DedicatedSession.open")(function* (url: string) {
       const platform = siteOf(url);
       if (platform === undefined) {
-        return yield* carry("open", new Error("A dedicated browser session is available for X and TikTok profiles."));
+        return yield* carry(
+          "open",
+          new Error("Dedicated browser sessions support X, TikTok, Reddit and PimpBunny profiles.")
+        );
       }
       const executable = host.executable();
       if (executable === null) {

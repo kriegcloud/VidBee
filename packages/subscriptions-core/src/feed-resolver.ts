@@ -88,7 +88,11 @@ export const resolveProfileSource = (rawUrl: string): ResolvedFeed | null => {
       : profile("tiktok", social.owner, `https://www.tiktok.com/@${social.owner}`);
   }
   const mapped = resolveMappedProfileSource(normalized);
-  if (mapped?.platform === "reddit" || mapped?.platform === "pimpbunny") {
+  // Ranked and private Reddit views are manual maps, not newest-first subscriptions.
+  if (
+    (mapped?.platform === "reddit" && (mapped.category === "posts" || mapped.category === "submitted")) ||
+    mapped?.platform === "pimpbunny"
+  ) {
     return profile(mapped.platform, mapped.owner, mapped.profileUrl);
   }
   return null;

@@ -5402,7 +5402,7 @@ test('activated default foundation and Downloads protocol shares the installed q
               [
                 'Downloads.OpenSocialProfileLogin',
                 { url: 'https://example.com/unsupported' },
-                'A dedicated browser session is available for X and TikTok profiles.'
+                'Dedicated browser sessions support X, TikTok, Reddit and PimpBunny profiles.'
               ],
               ['Downloads.GetSocialProfile', { url }, 'protocol boundary social.get'],
               ['Downloads.StopSocialProfile', { url }, 'protocol boundary social.stop'],
