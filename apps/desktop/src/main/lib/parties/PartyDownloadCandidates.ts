@@ -19,6 +19,7 @@ const Row = S.Struct({
   listing: S.String,
   post: S.String,
   url: S.String,
+  link: S.Struct({ site: S.String, post: S.String, url: S.String }).pipe(S.fromJsonString, S.NullOr),
   media: LiteralKit(["image", "video", "mixed", "unknown"]),
   receipt: S.NullOr(S.String),
   saved: S.NullOr(S.Int),
@@ -63,10 +64,13 @@ const queryRows = (app: PartyServices, selection: ReturnType<typeof healthSelect
     FROM lost GROUP BY account_id,mapped_id,task_id
   )
   SELECT CASE WHEN r.task_id IS NOT NULL THEN json_array('receipt',r.task_id)
+      -- Every post that names one publication as its source shares the download of that publication.
+      WHEN k.post IS NOT NULL THEN json_array('post',k.site,k.post)
       -- Browser maps can divide the same post into disjoint photo and video queues.
       WHEN a.site IN ('onlyfans','fansly') THEN json_array('post',a.site,d.post,m.media)
       ELSE json_array('post',a.site,d.post) END key,
     d.party_id partyId,d.account_id accountId,d.mapped_id mappedId,a.site,a.url profile,d.listing,d.post,m.url,
+    CASE WHEN k.post IS NOT NULL THEN json_object('site',k.site,'post',k.post,'url',k.url) END link,
     coalesce(nullif(m.media,'unknown'),r.media,'unknown') media,r.task_id receipt,r.saved,r.stamps,
     d.state='partial' partial,d.saved present,nullif(d.expected,0) expected,
     CASE WHEN r.task_id IS NOT NULL THEN r.missing WHEN d.expected>0 THEN d.expected-d.saved
@@ -78,11 +82,20 @@ const queryRows = (app: PartyServices, selection: ReturnType<typeof healthSelect
       WHEN d.state='unknown' THEN 'unknown' ELSE 'unavailable' END kind
   FROM posts d JOIN mapped_post m ON m.id=d.mapped_id JOIN account a ON a.id=d.observed_id AND a.standing='live'
   JOIN account selected ON selected.id=d.account_id AND selected.standing='live'
+  LEFT JOIN mapped_link k ON k.mapped_id=d.mapped_id
   LEFT JOIN receipts r ON r.account_id=d.account_id AND r.mapped_id=d.mapped_id AND d.state IN ('missing','partial')
   ORDER BY d.party_id,d.account_id,d.listing,d.mapped_id,r.task_id`,
       ...selection.args
     )
-    .pipe(Effect.map((rows) => A.map(rows, ({ stamps, ...row }) => ({ ...row, bytes: estimate(stamps) }))));
+    .pipe(
+      Effect.map((rows) =>
+        A.map(rows, ({ stamps, link, ...row }) => ({
+          ...row,
+          ...(link === null ? {} : { link }),
+          bytes: estimate(stamps),
+        }))
+      )
+    );
 
 /**
  * Return every scoped post and distinct recovery receipt before policy filtering.
@@ -195,6 +208,7 @@ const isSameSource = (next: Candidate, row: Candidate) =>
   next.media === row.media &&
   next.profile === row.profile &&
   next.url === row.url &&
+  next.link?.url === row.link?.url &&
   next.post === row.post &&
   next.site === row.site;
 const isOutstanding = ({ kind }: Candidate) => kind !== "unavailable" && kind !== "excluded" && kind !== "unknown";

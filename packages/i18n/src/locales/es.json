@@ -3227,7 +3227,8 @@
     "error_kept": "No se ha restaurado nada. La carpeta party-recovery de la carpeta de datos de VidBeep aún contiene una copia anterior de la biblioteca. Cierra VidBeep, mueve damaged.db o previous.db a otra carpeta y restaura de nuevo la copia de seguridad.",
     "error_unsaved": "No se ha restaurado nada. Un archivo junto a la biblioteca puede contener cambios que faltan en la copia de seguridad. Cierra VidBeep, mueve parties.db y todos los archivos que empiezan por parties.db- de la carpeta de datos de VidBeep a otra carpeta y restaura de nuevo la copia de seguridad.",
     "error_space": "Queda muy poco espacio libre en la unidad que contiene la carpeta de datos de VidBeep. Libera espacio y vuelve a intentarlo.",
-    "error_unwritten": "No se ha podido escribir la copia de seguridad de la biblioteca. Comprueba que la unidad con la carpeta de datos de VidBeep esté conectada, tenga espacio libre y permita escribir a VidBeep, y vuelve a intentarlo."
+    "error_unwritten": "No se ha podido escribir la copia de seguridad de la biblioteca. Comprueba que la unidad con la carpeta de datos de VidBeep esté conectada, tenga espacio libre y permita escribir a VidBeep, y vuelve a intentarlo.",
+    "originalSource": "Fuente original: {{source}}"
   },
   "partyMedia": {
     "link": "Vincular contenido a una entidad…",
@@ -3432,7 +3433,11 @@
     "apply": "Añadir recuperación a la cola",
     "result": "En cola {{admitted}} · Omitidas {{skipped}} · Fallidas {{failed}}",
     "changes": "VidBeep vuelve a comprobar las descargas de la lista y solo añade a la cola las que siguen cumpliendo los requisitos.",
-    "stays": "Las descargas en cola y en curso continúan. Se omiten las que no están disponibles."
+    "stays": "Las descargas en cola y en curso continúan. Se omiten las que no están disponibles.",
+    "files": "Archivos",
+    "fileCounts": "{{saved}} guardados · {{missing}} faltan · {{listed}} en la lista",
+    "uncounted": "Publicaciones sin un número de archivos conocido: {{posts}}",
+    "sourceChanged": "Publicaciones cuya fuente ya no incluye todos los archivos: {{posts}}"
   },
   "partyOriginals": {
     "title": "Archivos originales",
@@ -3707,7 +3712,8 @@
       "output": "Registro de descarga",
       "member": "Archivo indicado por el gestor de descargas",
       "postManifest": "Archivo asociado a esta publicación",
-      "browserManifest": "Registro de captura del navegador"
+      "browserManifest": "Registro de captura del navegador",
+      "linkedMedia": "Enlazado desde esta publicación"
     },
     "sourceStatus": "Estado de la fuente",
     "uncertain": "Pendiente de revisión",

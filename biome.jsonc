@@ -108,6 +108,7 @@
       "apps/desktop/src/shared/PartyFolders.model.ts",
       "apps/desktop/src/shared/PartyAddresses.model.ts",
       "apps/desktop/src/shared/PartyCuration.model.ts",
+      "apps/desktop/src/shared/PartyLinkedMedia.model.ts",
       "apps/desktop/src/shared/PartySources.model.ts",
       "apps/desktop/test/parties/PartySources.test.ts",
       "apps/desktop/src/main/lib/parties/PartyChangeWorker.model.ts",

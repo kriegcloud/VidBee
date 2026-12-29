@@ -47,6 +47,7 @@ const counts = {
   unknown: 3,
   changed: 0
 }
+const media = { listed: 40, saved: 31, missing: 9, uncounted: 3, sourceChanged: 2 }
 const row = {
   ...profile,
   mappedId: 'M',
@@ -82,7 +83,8 @@ const scenario = (props, test) =>
       calls.health.mockImplementation(async (input) => ({
         scan,
         counts,
-        sources: [{ ...profile, counts }],
+        media,
+        sources: [{ ...profile, counts, media }],
         rows: [row],
         total: input.state ? 5 : 30
       }))
@@ -124,6 +126,14 @@ it.live('narrows global health to a source, post and missing file before explici
   scenario({}, async () => {
     expect(calls.health).toHaveBeenCalledWith({ limit: 25, offset: 0 })
     expect(get('filter-partial').textContent).toContain('5')
+    // Once for the whole selection and once for its only account.
+    const files = [...document.querySelectorAll('[data-testid="health-files"]')]
+    expect(files).toHaveLength(2)
+    for (const { textContent } of files) {
+      expect(textContent).toContain('partyHealth.fileCounts')
+      expect(textContent).toContain('partyHealth.uncounted')
+      expect(textContent).toContain('partyHealth.sourceChanged')
+    }
     get('sources').click()
     await click('source')
     await vi.waitFor(() =>
@@ -170,7 +180,8 @@ it.live('shows the saved count without implying a complete total when coverage i
     calls.health.mockResolvedValueOnce({
       scan: { phase: 'idle', checked: 0, total: 0, updatedAt: 0, scope: {} },
       counts,
-      sources: [{ ...profile, counts }],
+      media,
+      sources: [{ ...profile, counts, media }],
       rows: [{ ...row, state: 'unknown', expected: null, missing: 0, members: [] }],
       total: 1
     })
@@ -189,7 +200,8 @@ it.live('never shows more saved files than the total beside them', () =>
     calls.health.mockResolvedValueOnce({
       scan: { phase: 'idle', checked: 0, total: 0, updatedAt: 0, scope: {} },
       counts,
-      sources: [{ ...profile, counts }],
+      media,
+      sources: [{ ...profile, counts, media }],
       rows: [{ ...row, state: 'present', expected: 0, saved: 1, missing: 0, members: [] }],
       total: 1
     })

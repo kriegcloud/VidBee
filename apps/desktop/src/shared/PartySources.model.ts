@@ -42,6 +42,38 @@ export const SourceProfile = S.Struct({ site: Key, account: Key, url: Key }).pip
  */
 export type SourceProfile = typeof SourceProfile.Type;
 
+/**
+ * The source that a post names for its media, such as the RedGIFs page behind a Reddit link. `site` and `post` identify
+ * a supported publication. Every field that the post does not name is null.
+ *
+ * **Example** (Name the clip behind a link)
+ *
+ * ```ts
+ * import type { SourceLink } from "./PartySources.model.js"
+ * export const clip: SourceLink = {
+ *   site: "redgifs", post: "quietdemo", url: "https://www.redgifs.com/watch/quietdemo", author: "river"
+ * }
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const SourceLink = S.Struct({
+  site: S.NullOr(Key),
+  post: S.NullOr(Key),
+  url: S.NullOr(Key),
+  author: S.NullOr(Key),
+}).pipe(
+  $I.annoteSchema("SourceLink", { description: "The external source and author that a post names for its media." })
+);
+/**
+ * Decoded external source of a post. See {@link SourceLink} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SourceLink = typeof SourceLink.Type;
+
 // Listings are scoped by site and account. Post keys are scoped by site,
 // with a route discriminator where the site's identifier namespaces differ.
 /**
@@ -82,6 +114,7 @@ export const SourcePost = S.Struct({
   // Present only when the listing names every current member. A count alone
   // cannot tell a replaced member from the one that replaced it.
   members: Key.pipe(S.Array, S.optionalKey),
+  link: S.optionalKey(SourceLink),
 }).pipe(
   $I.annoteSchema("SourcePost", {
     description:

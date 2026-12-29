@@ -3159,7 +3159,8 @@
     "error_kept": "Es wurde nichts wiederhergestellt. Im Ordner party-recovery im Datenordner von VidBeep liegt noch eine frühere Kopie der Bibliothek. Beenden Sie VidBeep, verschieben Sie damaged.db oder previous.db von dort in einen anderen Ordner und stellen Sie die Sicherung dann erneut wieder her.",
     "error_unsaved": "Es wurde nichts wiederhergestellt. Eine Datei neben der Bibliothek enthält vielleicht Änderungen, die in der Sicherung fehlen. Beenden Sie VidBeep, verschieben Sie parties.db und alle Dateien, die mit parties.db- beginnen, aus dem Datenordner von VidBeep in einen anderen Ordner und stellen Sie die Sicherung dann erneut wieder her.",
     "error_space": "Auf dem Laufwerk mit dem Datenordner von VidBeep ist zu wenig Platz frei. Geben Sie Speicherplatz frei und versuchen Sie es dann erneut.",
-    "error_unwritten": "Die Sicherung der Bibliothek konnte nicht geschrieben werden. Prüfen Sie, ob das Laufwerk mit dem Datenordner von VidBeep verbunden ist, genug freien Platz hat und VidBeep dort schreiben darf, und versuchen Sie es dann erneut."
+    "error_unwritten": "Die Sicherung der Bibliothek konnte nicht geschrieben werden. Prüfen Sie, ob das Laufwerk mit dem Datenordner von VidBeep verbunden ist, genug freien Platz hat und VidBeep dort schreiben darf, und versuchen Sie es dann erneut.",
+    "originalSource": "Originalquelle: {{source}}"
   },
   "partyMedia": {
     "link": "Medien mit Akteur verknüpfen…",
@@ -3358,7 +3359,11 @@
     "apply": "Wiederherstellung einreihen",
     "result": "Eingereiht {{admitted}} · Übersprungen {{skipped}} · Fehlgeschlagen {{failed}}",
     "changes": "VidBeep prüft die aufgeführten Downloads erneut und reiht nur die ein, die weiterhin infrage kommen.",
-    "stays": "Eingereihte und aktive Downloads laufen weiter. Nicht verfügbare Downloads werden übersprungen."
+    "stays": "Eingereihte und aktive Downloads laufen weiter. Nicht verfügbare Downloads werden übersprungen.",
+    "files": "Dateien",
+    "fileCounts": "{{saved}} gespeichert · {{missing}} fehlen · {{listed}} aufgeführt",
+    "uncounted": "Beiträge ohne bekannte Dateianzahl: {{posts}}",
+    "sourceChanged": "Beiträge, deren Quelle nicht mehr alle Dateien aufführt: {{posts}}"
   },
   "partyOriginals": {
     "title": "Originaldateien",
@@ -3629,7 +3634,8 @@
       "output": "Downloadeintrag",
       "member": "Vom Downloadprogramm gemeldete Datei",
       "postManifest": "Für diesen Beitrag aufgeführte Datei",
-      "browserManifest": "Browser-Aufnahmeprotokoll"
+      "browserManifest": "Browser-Aufnahmeprotokoll",
+      "linkedMedia": "In diesem Beitrag verlinkt"
     },
     "sourceStatus": "Quellenstatus",
     "uncertain": "Prüfung erforderlich",

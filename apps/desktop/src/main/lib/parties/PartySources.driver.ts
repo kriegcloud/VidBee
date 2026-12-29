@@ -16,6 +16,7 @@ import * as R from "effect/Record";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import { LinkedInventoryJson, linkedSource } from "../../../shared/PartyLinkedMedia.model.js";
 import { BrowserManifestJson, ManifestRow, SourceContext } from "../../../shared/PartySources.model.js";
 import {
   browserRoute,
@@ -50,6 +51,7 @@ const maxManifestMembers = 1024;
 const inventoryDirectories = ["instagram-profiles", "social-profiles", "onlyfans-profiles", "fansly-profiles"];
 const keepIndex = "1 minute";
 const browserJson = S.fromJsonString(OnlyFansProfileSchema);
+const decodeLinks = S.decodeOption(LinkedInventoryJson);
 const decodeContext = S.decodeUnknownResult(SourceContext);
 const decodeSocialOptions = S.decodeUnknownResult(SocialMediaOptionsSchema);
 const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
@@ -119,6 +121,8 @@ const createIndex = () => ({
   observations: M.empty<string, IndexedPost>(),
   byPost: M.empty<string, string[]>(),
   byNativePost: M.empty<string, string[]>(),
+  // Posts of another site that name this publication as the source of their media.
+  byLink: M.empty<string, string[]>(),
   byInstagramMember: M.empty<string, string[]>(),
   byBrowserMember: M.empty<string, BrowserMember[]>(),
   issues: [] as SourceIssue[],
@@ -146,10 +150,12 @@ const rememberPost = (index: PartySourceIndex, entry: IndexedPost, native?: stri
   const { observation, members } = entry;
   const key = observationKey(observation);
   const previous = at(index.observations, key);
-  const kept =
+  const chosen =
     previous === undefined || (previous.observation.expected ?? 0) < (observation.expected ?? 0)
       ? observation
       : previous.observation;
+  const link = chosen.link ?? observation.link ?? previous?.observation.link;
+  const kept = link === undefined ? chosen : { ...chosen, link };
   // Two saved inventories of one listing name the members of both.
   const named = A.dedupe([...(previous?.observation.members ?? []), ...(observation.members ?? [])]);
   const merged =
@@ -161,6 +167,10 @@ const rememberPost = (index: PartySourceIndex, entry: IndexedPost, native?: stri
         };
   M.set(index.observations, key, merged);
   if (previous === undefined) add(index.byPost, postKey(observation.profile.site, observation.post), key);
+  if (typeof link?.site === "string" && typeof link.post === "string") {
+    const target = postKey(link.site, link.post);
+    if (!(at(index.byLink, target) ?? []).includes(key)) add(index.byLink, target, key);
+  }
   if (native !== undefined && native !== "" && !Str.includes("\0")(native)) {
     const alias = `${profileKey(observation.profile)}\0${observation.listing}\0${native}`;
     if (!(at(index.byNativePost, alias) ?? []).includes(key)) add(index.byNativePost, alias, key);
@@ -259,8 +269,12 @@ const readSocial = Effect.fnUntraced(function* (index: PartySourceIndex, text: s
       state === "complete" ? Result.fail(null) : Result.succeed(listing)
     )
   );
+  // The shared map model does not name these fields yet and leaves them out.
+  const links = profile.site === "reddit" ? O.getOrUndefined(decodeLinks(text)) : undefined;
   for (const [listing, category] of R.toEntries(inventory.categories)) {
-    for (const item of category.items) {
+    for (const [position, item] of category.items.entries()) {
+      const named = links?.categories[listing]?.items[position];
+      const link = named === undefined ? undefined : linkedSource(named);
       const source = parsePartyPost(item.url);
       if (source?.site !== profile.site || listing === "" || Str.includes("\0")(listing)) {
         index.issues.push({ kind: "inventory", reference });
@@ -283,6 +297,7 @@ const readSocial = Effect.fnUntraced(function* (index: PartySourceIndex, text: s
             media: item.images > 0 ? (item.videos > 0 ? "mixed" : "image") : item.videos > 0 ? "video" : "unknown",
             ...(author === undefined ? {} : { author }),
             ...(item.publishedAt === undefined ? {} : { publishedAt: item.publishedAt }),
+            ...(link === undefined ? {} : { link }),
           },
           members: [],
         },
@@ -919,6 +934,9 @@ interface Match {
   readonly uncertain: boolean;
 }
 
+// Evidence.projectLinks and the folder rules recognize this prefix.
+const linkedReason = "linked-media";
+
 const fallback = (
   task: Task,
   profile: SourceProfile,
@@ -1283,6 +1301,10 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
         matches.push(fallback(task, profile, "unresolved", parsed.post, parsed.url, "author-url", true));
       }
     }
+    // The same media also stands for each post that names this publication as its source.
+    if (parsed !== null && !isBrowser)
+      for (const { observation } of observed(index, index.byLink, postKey(parsed.site, parsed.post)))
+        matches.push({ observation, members: [], reason: linkedReason, uncertain: false });
     const eligible = A.filter(matches, ({ observation }) => include(observation.profile));
     const summary = output.collectionSummary;
     const socialOptions = site === "x" ? decodeSocialOptions(task.input.options?.socialMedia) : null;
@@ -1404,13 +1426,15 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
           located,
           (file) => file.path === path.path && file.post === observation.post && file.member !== undefined
         );
-        const id =
+        const known =
           publication?.member ??
           O.getOrUndefined(stored)?.member ??
           path.member ??
           match.nativeMember ??
           (igId !== undefined && match.members.includes(igId) ? igId : undefined) ??
           (paths.length === 1 && path.post === undefined ? context?.member : undefined);
+        // Member keys belong to the publication that was downloaded.
+        const id = match.reason === linkedReason ? undefined : known;
         const file = {
           profile: observation.profile,
           listing: observation.listing,
@@ -1435,7 +1459,9 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
         M.set(profiles, profileKey(observation.profile), observation.profile);
         M.set(posts, observationKey(observation), observation);
         tally.hold(post, match);
-        if (!isBrowser && !match.uncertain) tally.expect(post, observation.expected ?? 0);
+        // A linking post counts the files of its own page, which says nothing about this download.
+        if (!isBrowser && !match.uncertain && match.reason !== linkedReason)
+          tally.expect(post, observation.expected ?? 0);
       }
     }
     if (!multiPost && key !== undefined) tally.expect(key, isBrowser ? 1 : taskExpected);

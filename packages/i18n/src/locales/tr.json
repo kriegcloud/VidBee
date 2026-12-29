@@ -3159,7 +3159,8 @@
     "error_kept": "Hiçbir şey geri yüklenmedi. VidBeep veri klasöründeki party-recovery klasöründe kütüphanenin önceki bir kopyası duruyor. VidBeep’i kapatın, oradaki damaged.db veya previous.db dosyasını başka bir klasöre taşıyın, ardından yedeği yeniden geri yükleyin.",
     "error_unsaved": "Hiçbir şey geri yüklenmedi. Kütüphanenin yanındaki bir dosyada yedekte bulunmayan değişiklikler olabilir. VidBeep’i kapatın, parties.db dosyasını ve adı parties.db- ile başlayan tüm dosyaları VidBeep veri klasöründen başka bir klasöre taşıyın, ardından yedeği yeniden geri yükleyin.",
     "error_space": "VidBeep veri klasörünün bulunduğu sürücüde çok az boş alan var. Biraz yer açın ve tekrar deneyin.",
-    "error_unwritten": "Kütüphane yedeği yazılamadı. VidBeep veri klasörünün bulunduğu sürücünün bağlı olduğunu, boş alanı bulunduğunu ve VidBeep’in buraya yazabildiğini denetleyin, ardından tekrar deneyin."
+    "error_unwritten": "Kütüphane yedeği yazılamadı. VidBeep veri klasörünün bulunduğu sürücünün bağlı olduğunu, boş alanı bulunduğunu ve VidBeep’in buraya yazabildiğini denetleyin, ardından tekrar deneyin.",
+    "originalSource": "Özgün kaynak: {{source}}"
   },
   "partyMedia": {
     "link": "Medyayı kayda bağla…",
@@ -3358,7 +3359,11 @@
     "apply": "Kurtarma görevlerini kuyruğa ekle",
     "result": "Kuyruğa eklenen · {{admitted}}   Atlanan · {{skipped}}   Başarısız · {{failed}}",
     "changes": "VidBeep listedeki indirmeleri yeniden kontrol eder ve yalnızca hâlâ uygun olanları kuyruğa ekler.",
-    "stays": "Kuyruktaki ve devam eden indirmeler sürer. Erişilemeyenler atlanır."
+    "stays": "Kuyruktaki ve devam eden indirmeler sürer. Erişilemeyenler atlanır.",
+    "files": "Dosyalar",
+    "fileCounts": "{{saved}} kayıtlı · {{missing}} eksik · {{listed}} listelenmiş",
+    "uncounted": "Dosya sayısı bilinmeyen gönderiler: {{posts}}",
+    "sourceChanged": "Kaynağı artık tüm dosyaları listelemeyen gönderiler: {{posts}}"
   },
   "partyOriginals": {
     "title": "Özgün dosyalar",
@@ -3629,7 +3634,8 @@
       "output": "İndirme kaydı",
       "member": "İndirme aracının bildirdiği dosya",
       "postManifest": "Bu gönderi için listelenen dosya",
-      "browserManifest": "Tarayıcı yakalama kaydı"
+      "browserManifest": "Tarayıcı yakalama kaydı",
+      "linkedMedia": "Bu gönderiden bağlantı verildi"
     },
     "sourceStatus": "Kaynak durumu",
     "uncertain": "İnceleme gerekiyor",

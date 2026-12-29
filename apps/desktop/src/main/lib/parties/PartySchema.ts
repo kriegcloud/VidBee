@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 24;
+export const schemaVersion = 25;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -1222,6 +1222,29 @@ export const twentyThirdSchema: ReadonlyArray<string> = [
 export const twentyFourthSchema: ReadonlyArray<string> = [...downloadPlanSchema, "PRAGMA user_version=24"];
 
 /**
+ * Keep the external source that a mapped post names for its media. One post names at most one source, and several posts
+ * can name the same one.
+ *
+ * **Example** (Check the linked media migration version)
+ *
+ * ```ts
+ * import { twentyFifthSchema } from "./PartySchema.js"
+ * export const advancesVersion = twentyFifthSchema.at(-1) === "PRAGMA user_version=25"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twentyFifthSchema: ReadonlyArray<string> = [
+  `CREATE TABLE mapped_link (
+    mapped_id TEXT PRIMARY KEY REFERENCES mapped_post ON DELETE CASCADE,
+    site TEXT, post TEXT, url TEXT, author TEXT,
+    CHECK((site IS NULL)=(post IS NULL) AND (post IS NULL OR url IS NOT NULL))
+  ) STRICT`,
+  "PRAGMA user_version=25",
+];
+
+/**
  * List the statements needed to upgrade an existing library or seed a fresh one.
  * Face preview builds used versions 15–17 for a different sequence of tables.
  *
@@ -1266,4 +1289,5 @@ export const migrationStatements = ({
   ...(current < 22 ? twentySecondSchema : []),
   ...(current < 23 ? twentyThirdSchema : []),
   ...(current < 24 ? twentyFourthSchema : []),
+  ...(current < 25 ? twentyFifthSchema : []),
 ];

@@ -3,6 +3,7 @@ import { downloadSchema } from '../../src/main/lib/parties/PartyDownloadSchema.j
 
 /** Bring back the batch tables of v23, without what saved download plans added. Some fixtures have dropped them already. */
 export const beforePlans = Effect.fnUntraced(function* (db) {
+  yield* db.exec('DROP TABLE IF EXISTS mapped_link')
   yield* db.exec('DROP TABLE download_part')
   const batches = "SELECT count(*) n FROM sqlite_master WHERE type='table' AND name='download_item'"
   if ((yield* db.number(batches)) === 0) {
@@ -18,6 +19,7 @@ export const beforePlans = Effect.fnUntraced(function* (db) {
 // The downgrade fixtures start with a fresh database. Remove the current additions
 // so the old schema goes through the same migration as a real pre-review library.
 export const beforeDiscovery = Effect.fnUntraced(function* (db) {
+  yield* db.exec('DROP TABLE IF EXISTS mapped_link')
   for (const trigger of [
     'withdraw_claim',
     'social_post_initial',

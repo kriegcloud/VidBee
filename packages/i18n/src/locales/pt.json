@@ -3227,7 +3227,8 @@
     "error_kept": "Nada foi restaurado. A pasta party-recovery na pasta de dados do VidBeep ainda contém uma cópia anterior da biblioteca. Feche o VidBeep, mova damaged.db ou previous.db para outra pasta e restaure o backup novamente.",
     "error_unsaved": "Nada foi restaurado. Um arquivo ao lado da biblioteca pode conter alterações que não estão no backup. Feche o VidBeep, mova parties.db e todos os arquivos que começam com parties.db- da pasta de dados do VidBeep para outra pasta e restaure o backup novamente.",
     "error_space": "Há pouco espaço livre na unidade que contém a pasta de dados do VidBeep. Libere espaço e tente novamente.",
-    "error_unwritten": "Não foi possível gravar o backup da biblioteca. Verifique se a unidade com a pasta de dados do VidBeep está conectada, tem espaço livre e permite que o VidBeep grave nela e tente novamente."
+    "error_unwritten": "Não foi possível gravar o backup da biblioteca. Verifique se a unidade com a pasta de dados do VidBeep está conectada, tem espaço livre e permite que o VidBeep grave nela e tente novamente.",
+    "originalSource": "Fonte original: {{source}}"
   },
   "partyMedia": {
     "link": "Vincular mídia a uma entidade…",
@@ -3432,7 +3433,11 @@
     "apply": "Adicionar recuperação à fila",
     "result": "Na fila {{admitted}} · Ignorados {{skipped}} · Com falha {{failed}}",
     "changes": "O VidBeep verifica novamente os downloads da lista e só coloca na fila os que ainda atendem aos critérios.",
-    "stays": "Os downloads na fila e em andamento continuam. Os indisponíveis são ignorados."
+    "stays": "Os downloads na fila e em andamento continuam. Os indisponíveis são ignorados.",
+    "files": "Arquivos",
+    "fileCounts": "{{saved}} salvos · {{missing}} ausentes · {{listed}} listados",
+    "uncounted": "Publicações sem número de arquivos conhecido: {{posts}}",
+    "sourceChanged": "Publicações cuja fonte não lista mais todos os arquivos: {{posts}}"
   },
   "partyOriginals": {
     "title": "Arquivos originais",
@@ -3707,7 +3712,8 @@
       "output": "Registro de download",
       "member": "Arquivo informado pelo gerenciador de downloads",
       "postManifest": "Arquivo listado para esta publicação",
-      "browserManifest": "Registro de captura do navegador"
+      "browserManifest": "Registro de captura do navegador",
+      "linkedMedia": "Vinculado a partir desta publicação"
     },
     "sourceStatus": "Estado da fonte",
     "uncertain": "Precisa de revisão",

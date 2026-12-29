@@ -258,7 +258,7 @@ export function makePartyFolders(host: {
   /**
    * The saved files that follow the party's folder. A file can belong to several parties. The account that it
    * was downloaded from decides, so that two parties never move one file back and forth. An account that is only
-   * tagged in the post comes after it. A file linked by hand follows only without such an account.
+   * tagged in the post, or that only links to the file, comes after it. A file linked by hand follows only without such an account.
    */
   const partyFiles = (db: Store, partyId: string, among = current) =>
     db.rows(
@@ -267,7 +267,7 @@ export function makePartyFolders(host: {
         ' FROM ',
         `,o.item_id item,(SELECT b.account_id FROM observation b JOIN claim k ON k.account_id=b.account_id
           WHERE b.occurrence_id=o.id AND b.state IN ('supported','attached')
-          ORDER BY CASE WHEN b.task_id GLOB 'publisher:*' THEN 4 WHEN b.task_id GLOB 'tag:*' THEN 3
+          ORDER BY CASE WHEN b.task_id GLOB 'publisher:*' OR b.reason GLOB 'linked-media*' THEN 4 WHEN b.task_id GLOB 'tag:*' THEN 3
             WHEN b.reason GLOB 'source-context*' THEN 0 WHEN b.reason GLOB 'subscription*' THEN 1 ELSE 2 END,b.id
           LIMIT 1) owner FROM `
       )} WHERE ${among} AND (

@@ -3227,7 +3227,8 @@
     "error_kept": "Rien n’a été restauré. Le dossier party-recovery du dossier de données de VidBeep contient encore une copie antérieure de la bibliothèque. Quittez VidBeep, déplacez damaged.db ou previous.db vers un autre dossier, puis restaurez de nouveau la sauvegarde.",
     "error_unsaved": "Rien n’a été restauré. Un fichier placé à côté de la bibliothèque contient peut-être des modifications absentes de la sauvegarde. Quittez VidBeep, déplacez parties.db et tous les fichiers dont le nom commence par parties.db- du dossier de données de VidBeep vers un autre dossier, puis restaurez de nouveau la sauvegarde.",
     "error_space": "Il reste trop peu d’espace libre sur le disque qui contient le dossier de données de VidBeep. Libérez de l’espace, puis réessayez.",
-    "error_unwritten": "La sauvegarde de la bibliothèque n’a pas pu être écrite. Vérifiez que le disque qui contient le dossier de données de VidBeep est connecté, qu’il a de l’espace libre et que VidBeep peut y écrire, puis réessayez."
+    "error_unwritten": "La sauvegarde de la bibliothèque n’a pas pu être écrite. Vérifiez que le disque qui contient le dossier de données de VidBeep est connecté, qu’il a de l’espace libre et que VidBeep peut y écrire, puis réessayez.",
+    "originalSource": "Source d’origine : {{source}}"
   },
   "partyMedia": {
     "link": "Associer le média à une entité…",
@@ -3432,7 +3433,11 @@
     "apply": "Mettre la récupération en file d’attente",
     "result": "En file d’attente {{admitted}} · Ignorés {{skipped}} · Échecs {{failed}}",
     "changes": "VidBeep revérifie les téléchargements de la liste et ne met en file d’attente que ceux qui restent admissibles.",
-    "stays": "Les téléchargements en file d’attente ou en cours se poursuivent. Les téléchargements indisponibles sont ignorés."
+    "stays": "Les téléchargements en file d’attente ou en cours se poursuivent. Les téléchargements indisponibles sont ignorés.",
+    "files": "Fichiers",
+    "fileCounts": "{{saved}} enregistrés · {{missing}} manquants · {{listed}} répertoriés",
+    "uncounted": "Publications sans nombre de fichiers connu : {{posts}}",
+    "sourceChanged": "Publications dont la source ne répertorie plus tous les fichiers : {{posts}}"
   },
   "partyOriginals": {
     "title": "Fichiers originaux",
@@ -3707,7 +3712,8 @@
       "output": "Historique de téléchargement",
       "member": "Fichier signalé par l’outil de téléchargement",
       "postManifest": "Fichier répertorié pour cette publication",
-      "browserManifest": "Journal de capture du navigateur"
+      "browserManifest": "Journal de capture du navigateur",
+      "linkedMedia": "Lié depuis cette publication"
     },
     "sourceStatus": "État des sources",
     "uncertain": "À vérifier",

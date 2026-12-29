@@ -115,7 +115,11 @@ const PartyDetail = S.Struct({
   excluded: S.BooleanFromBit,
 });
 const CopyRow = S.Struct({ id: S.String, path: S.String, available: S.BooleanFromBit });
-const PostRow = S.Struct({ ...M.Post.fields, repair: S.NullOr(M.Post.fields.repair.schema) });
+const PostRow = S.Struct({
+  ...M.Post.fields,
+  link: S.Struct({ url: S.NullOr(S.String), author: S.NullOr(S.String) }).pipe(S.fromJsonString, S.NullOr),
+  repair: S.NullOr(M.Post.fields.repair.schema),
+});
 const mappedFiles = `SELECT 1 FROM observation b JOIN occurrence o ON o.id=b.occurrence_id AND o.current=1
   JOIN claim c ON c.account_id=b.account_id AND c.party_id=p.party_id
   LEFT JOIN health_probe h ON h.occurrence_id=o.id
@@ -126,6 +130,7 @@ const keptCopy = "EXISTS(SELECT 1 FROM occurrence v WHERE v.item_id=o.item_id AN
 // cannot read and a post that a copy elsewhere completes, so those two give their reason instead. A former account is
 // no longer collected, so its posts have no repair.
 const mappedPosts = `SELECT m.id,a.standing,a.site,a.handle account,m.listing,m.post,m.url,a.url profileUrl,m.author,m.expected,
+  (SELECT json_object('url',url,'author',author) FROM mapped_link WHERE mapped_id=m.id) link,
   p.saved,CASE WHEN p.coverage='missing' AND ?=1 THEN 'unknown' ELSE p.coverage END coverage,
   CASE WHEN a.standing='historical' OR p.coverage NOT IN ('partial','unavailable') THEN NULL
     WHEN EXISTS(${mappedFiles} AND h.state IS NOT NULL) THEN 'unreadable'
@@ -296,7 +301,11 @@ export const makeLibrary = ({
               )
               .pipe(
                 Effect.map((rows) =>
-                  A.map(rows, ({ repair, ...post }) => (repair === null ? post : { ...post, repair }))
+                  A.map(rows, ({ repair, link, ...post }) => ({
+                    ...post,
+                    ...(link === null ? {} : { link }),
+                    ...(repair === null ? {} : { repair }),
+                  }))
                 )
               ),
           ascending
