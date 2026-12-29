@@ -8,9 +8,9 @@
   "scripts": {
     "check": "biome check --config-path ../../biome.legacy.jsonc . && bun run check:i18n && bun run typecheck",
     "check:i18n": "node scripts/check-locales.js",
-    "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
-    "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
-    "typecheck:legacy-test": "tsc --noEmit -p tsconfig.legacy.test.json --composite false",
+    "typecheck:node": "tsc --noEmit --checkers 1 -p tsconfig.node.json --composite false",
+    "typecheck:web": "tsc --noEmit --checkers 1 -p tsconfig.web.json --composite false",
+    "typecheck:legacy-test": "tsc --noEmit --checkers 1 -p tsconfig.legacy.test.json --composite false",
     "typecheck": "bun run typecheck:node && bun run typecheck:web && bun run typecheck:legacy-test",
     "prepare:native-deps": "node scripts/ensure-native-deps.mjs",
     "start": "bun run prepare:native-deps && electron-vite preview",
