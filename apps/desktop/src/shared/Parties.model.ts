@@ -1784,6 +1784,33 @@ export const DownloadMedia = LiteralKit(["all", "image", "video"]).pipe(
 export type DownloadMedia = typeof DownloadMedia.Type;
 
 /**
+ * Held downloads of one batch. Without taskIds it names all of them.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadReview } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadReview = S.is(DownloadReview)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadReview = S.Struct({
+  batchId: Id,
+  taskIds: Id.pipe(S.Array, S.optionalKey),
+}).pipe(
+  $I.annoteSchema("DownloadReview", {
+    description: "Held downloads of one batch. Without taskIds it names all of them.",
+  })
+);
+/**
+ * Held downloads of one batch. Without taskIds it names all of them.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadReview = typeof DownloadReview.Type;
+
+/**
  * Intersect owner, account and listing selections. Empty lists allow all values.
  *
  * **Example** (Check a download value)
@@ -1801,6 +1828,12 @@ export const DownloadScope = S.Struct({
   listings: S.Array(Search),
   policy: DownloadPolicy,
   media: DownloadMedia,
+  review: S.optionalKey(
+    DownloadReview.annotate({
+      description:
+        "Preview only the held downloads (state review) of this batch. The other choices do not narrow or widen it. Pass the scope of that batch along with it.",
+    })
+  ),
 }).pipe(
   $I.annoteSchema("DownloadScope", {
     description: "Intersect owner, account and listing selections. Empty lists allow all values.",
@@ -1814,7 +1847,144 @@ export const DownloadScope = S.Struct({
 export type DownloadScope = typeof DownloadScope.Type;
 
 /**
- * Task counts and destination capacity for a short-lived selection.
+ * One repair that fetches a whole gallery again. It starts only when approved.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadGallery } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadGallery = S.is(DownloadGallery)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadGallery = S.Struct({
+  /** Pass it in `galleries` of StartDownloads. */
+  id: Id,
+  partyIds: S.Array(Id),
+  site: S.String,
+  post: S.String,
+  url: S.String,
+  // Files of the post that are here and that are gone. Null when the evidence cannot tell.
+  present: S.NullOr(Count),
+  missing: S.NullOr(Count),
+  // At most this many files may download again. Null when the total is unknown.
+  files: S.NullOr(Count),
+  bytes: S.NullOr(Count),
+  path: S.String,
+  // Set when the parties of this gallery use different folders.
+  conflictId: S.optionalKey(Id),
+}).pipe(
+  $I.annoteSchema("DownloadGallery", {
+    description: "One repair that fetches a whole gallery again. It starts only when approved.",
+  })
+);
+/**
+ * One repair that fetches a whole gallery again. It starts only when approved.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadGallery = typeof DownloadGallery.Type;
+
+/**
+ * Exact totals of all whole-gallery repairs in a preview, also of those that the list leaves out.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadRepairs } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadRepairs = S.is(DownloadRepairs)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadRepairs = S.Struct({
+  downloads: Count,
+  posts: Count,
+  // Sum of the known values, and the galleries without one.
+  missing: Count,
+  unknownMissing: Count,
+  files: Count,
+  unknownFiles: Count,
+  knownBytes: Count,
+  unknownSizes: Count,
+}).pipe(
+  $I.annoteSchema("DownloadRepairs", {
+    description: "Exact totals of all whole-gallery repairs in a preview, also of those that the list leaves out.",
+  })
+);
+/**
+ * Exact totals of all whole-gallery repairs in a preview, also of those that the list leaves out.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadRepairs = typeof DownloadRepairs.Type;
+
+/**
+ * Downloads that several parties share while their folders differ. One choice covers the group.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadConflict } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadConflict = S.is(DownloadConflict)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadConflict = S.Struct({
+  id: Id,
+  folders: S.Array(S.Struct({ path: S.String, free: S.NullOr(Count), partyIds: S.Array(Id) })),
+  // Downloads that start without further approval, and whole-gallery repairs. A group without the
+  // former needs a choice only when one of its galleries is approved.
+  downloads: Count,
+  galleries: Count,
+}).pipe(
+  $I.annoteSchema("DownloadConflict", {
+    description: "Downloads that several parties share while their folders differ. One choice covers the group.",
+  })
+);
+/**
+ * Downloads that several parties share while their folders differ. One choice covers the group.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadConflict = typeof DownloadConflict.Type;
+
+/**
+ * What one party contributes to a preview. Shared downloads count for each party, so never add these up.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadPreviewParty } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadPreviewParty = S.is(DownloadPreviewParty)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadPreviewParty = S.Struct({
+  ...party,
+  name: S.String,
+  posts: Count,
+  downloads: Count,
+  shared: Count,
+  galleries: Count,
+}).pipe(
+  $I.annoteSchema("DownloadPreviewParty", {
+    description:
+      "What one party contributes to a preview. Shared downloads count for each party, so never add these up.",
+  })
+);
+/**
+ * What one party contributes to a preview. Shared downloads count for each party, so never add these up.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadPreviewParty = typeof DownloadPreviewParty.Type;
+
+/**
+ * Posts, downloads and files of a short-lived selection, with the choices that its start needs.
  *
  * **Example** (Check a download value)
  * ```ts
@@ -1827,59 +1997,289 @@ export type DownloadScope = typeof DownloadScope.Type;
  */
 export const DownloadPreview = S.Struct({
   token: Id,
+  /** Distinct posts behind the eligible downloads. */
+  posts: Count,
+  /** Downloads that start without approving a gallery, each counted once. */
   eligible: Count,
+  /** Files expected from those downloads. The total is known only while unknown is 0. */
+  files: S.Struct({ known: Count, unknown: Count }),
   excluded: Count,
   unavailable: Count,
   // Posts whose saved files were not checked. Present only when there are some.
   unknownFiles: S.optionalKey(Count),
+  /** shared plus queued. */
   duplicates: Count,
+  /** Repeated sources of a download that this preview counts once. */
+  shared: Count,
+  /** Left out, because Downloads or another batch has them already. */
+  queued: Count,
   knownBytes: Count,
   unknownSizes: Count,
-  destinations: S.Array(S.Struct({ path: S.String, free: S.NullOr(Count) })),
+  /** Every possible folder with its eligible downloads. Folders of an open conflict have those left out. */
+  destinations: S.Array(S.Struct({ path: S.String, free: S.NullOr(Count), downloads: Count })),
+  conflicts: S.Array(DownloadConflict),
+  repairs: DownloadRepairs,
+  /** The first 500 repairs. All of them are unchecked until approved. */
+  galleries: S.Array(DownloadGallery),
+  parties: S.Array(DownloadPreviewParty),
 }).pipe(
   $I.annoteSchema("DownloadPreview", {
-    description: "Task counts and destination capacity for a short-lived selection.",
+    description: "Posts, downloads and files of a short-lived selection, with the choices that its start needs.",
   })
 );
 /**
- * Task counts and destination capacity for a short-lived selection.
+ * Posts, downloads and files of a short-lived selection, with the choices that its start needs.
  * @category models
  * @since 0.0.0
  */
 export type DownloadPreview = typeof DownloadPreview.Type;
 
 /**
- * One unfinished or failed post of a batch with the queue task that downloads it. `inQueue` is false when the task was
- * never added or was removed, so nothing can be read about it.
+ * Why a download was held or skipped. wider: it would fetch more files than approved, or some of them again. source: the saved post changed or is gone. account: the account left the party or is no longer live. files: the evidence about its files changed or is unclear. destination: its folder changed. duplicate: Downloads or another batch has it. cancelled: its batch was cancelled. stopped: it was cancelled in Downloads. replaced: a later preview took it over.
  *
- * **Example** (Collect the tasks that need a look)
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadReason } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadReason = S.is(DownloadReason)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadReason = LiteralKit([
+  // Holds. A fresh preview has to approve them.
+  "wider",
+  "source",
+  "account",
+  "files",
+  "destination",
+  // Skips.
+  "duplicate",
+  "cancelled",
+  "stopped",
+  "replaced",
+]).pipe(
+  $I.annoteSchema("DownloadReason", {
+    description:
+      "Why a download was held or skipped. wider: it would fetch more files than approved, or some of them again. source: the saved post changed or is gone. account: the account left the party or is no longer live. files: the evidence about its files changed or is unclear. destination: its folder changed. duplicate: Downloads or another batch has it. cancelled: its batch was cancelled. stopped: it was cancelled in Downloads. replaced: a later preview took it over.",
+  })
+);
+/**
+ * Why a download was held or skipped. wider: it would fetch more files than approved, or some of them again. source: the saved post changed or is gone. account: the account left the party or is no longer live. files: the evidence about its files changed or is unclear. destination: its folder changed. duplicate: Downloads or another batch has it. cancelled: its batch was cancelled. stopped: it was cancelled in Downloads. replaced: a later preview took it over.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadReason = typeof DownloadReason.Type;
+
+/**
+ * Local check after a transfer. waiting: not checked yet. complete: all expected files are here. incomplete: files are confirmed missing or fewer than expected. unavailable: the drive cannot be read. unknown: the evidence cannot tell, or an older version did not check.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadFileState } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadFileState = S.is(DownloadFileState)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadFileState = LiteralKit(["waiting", "complete", "incomplete", "unavailable", "unknown"]).pipe(
+  $I.annoteSchema("DownloadFileState", {
+    description:
+      "Local check after a transfer. waiting: not checked yet. complete: all expected files are here. incomplete: files are confirmed missing or fewer than expected. unavailable: the drive cannot be read. unknown: the evidence cannot tell, or an older version did not check.",
+  })
+);
+/**
+ * Local check after a transfer. waiting: not checked yet. complete: all expected files are here. incomplete: files are confirmed missing or fewer than expected. unavailable: the drive cannot be read. unknown: the evidence cannot tell, or an older version did not check.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadFileState = typeof DownloadFileState.Type;
+
+/**
+ * Files of one finished download that are on disk. expected is null when the total is not known.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadFileCheck } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadFileCheck = S.is(DownloadFileCheck)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadFileCheck = S.Struct({
+  state: DownloadFileState,
+  present: Count,
+  missing: Count,
+  expected: S.NullOr(Count),
+}).pipe(
+  $I.annoteSchema("DownloadFileCheck", {
+    description: "Files of one finished download that are on disk. expected is null when the total is not known.",
+  })
+);
+/**
+ * Files of one finished download that are on disk. expected is null when the total is not known.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadFileCheck = typeof DownloadFileCheck.Type;
+
+/**
+ * Local checks of finished downloads. The states count downloads. present, missing and expected count files.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadFileProgress } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadFileProgress = S.is(DownloadFileProgress)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadFileProgress = S.Struct({
+  waiting: Count,
+  complete: Count,
+  incomplete: Count,
+  unavailable: Count,
+  unknown: Count,
+  present: Count,
+  missing: Count,
+  // Null until every finished download was checked and has a known total.
+  expected: S.NullOr(Count),
+}).pipe(
+  $I.annoteSchema("DownloadFileProgress", {
+    description:
+      "Local checks of finished downloads. The states count downloads. present, missing and expected count files.",
+  })
+);
+/**
+ * Local checks of finished downloads. The states count downloads. present, missing and expected count files.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadFileProgress = typeof DownloadFileProgress.Type;
+
+/**
+ * State of one download in a batch. review waits for a fresh approval. present needed no transfer.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadItemState } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadItemState = S.is(DownloadItemState)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadItemState = LiteralKit([
+  "pending",
+  "active",
+  "completed",
+  "failed",
+  "review",
+  "present",
+  "skipped",
+]).pipe(
+  $I.annoteSchema("DownloadItemState", {
+    description: "State of one download in a batch. review waits for a fresh approval. present needed no transfer.",
+  })
+);
+/**
+ * State of one download in a batch. review waits for a fresh approval. present needed no transfer.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadItemState = typeof DownloadItemState.Type;
+
+/**
+ * One download of a batch with its queue task. `inQueue` is false when the task was never added or was removed, so
+ * nothing can be read about it.
+ *
+ * **Example** (Collect the downloads that need a new approval)
  * ```ts
  * import type { DownloadBatchItem } from "./Parties.model.js"
- * export const failed = (item: DownloadBatchItem) => item.state === "failed"
+ * export const held = (item: DownloadBatchItem) => item.state === "review"
  * ```
  * @category schemas
  * @since 0.0.0
  */
 export const DownloadBatchItem = S.Struct({
   taskId: Id,
-  state: LiteralKit(["active", "failed"]),
+  state: DownloadItemState,
+  // Null for the other states and for skips of an older version.
+  reason: S.NullOr(DownloadReason),
   ...party,
+  /** Everyone who shares this download. Only the first owner is known for batches of an older version. */
+  partyIds: S.Array(Id),
   accountId: Id,
   mappedId: Id,
   site: S.String,
+  post: S.String,
   url: S.String,
+  path: S.String,
+  // Only for completed downloads.
+  files: S.optionalKey(DownloadFileCheck),
   inQueue: S.Boolean,
 }).pipe(
   $I.annoteSchema("DownloadBatchItem", {
-    description: "One active or failed post of a batch, its queue task and whether the queue holds that task.",
+    description: "One download of a batch, its result and whether the queue holds its task.",
   })
 );
 /**
- * One unfinished or failed post of a batch. See {@link DownloadBatchItem} for the codec.
+ * One download of a batch. See {@link DownloadBatchItem} for the codec.
  * @category models
  * @since 0.0.0
  */
 export type DownloadBatchItem = typeof DownloadBatchItem.Type;
+
+const downloadCounts = {
+  // Every download is in exactly one of the seven states, so they add up to total.
+  total: Count,
+  pending: Count,
+  active: Count,
+  completed: Count,
+  failed: Count,
+  review: Count,
+  present: Count,
+  skipped: Count,
+};
+
+/**
+ * Progress of one party in a batch, including the downloads that it shares. Never add parties up.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadPartyProgress } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadPartyProgress = S.is(DownloadPartyProgress)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadPartyProgress = S.Struct({
+  ...party,
+  // Null when the party no longer exists.
+  name: S.NullOr(S.String),
+  // Null for batches of an older version, which did not record it.
+  posts: S.NullOr(Count),
+  ...downloadCounts,
+  /** Downloads that other parties of the batch share. */
+  shared: Count,
+  /** The chosen folders, also those of another party for shared downloads. */
+  folders: S.Array(S.Struct({ path: S.String, downloads: Count, shared: Count })),
+  files: DownloadFileProgress,
+}).pipe(
+  $I.annoteSchema("DownloadPartyProgress", {
+    description: "Progress of one party in a batch, including the downloads that it shares. Never add parties up.",
+  })
+);
+/**
+ * Progress of one party in a batch, including the downloads that it shares. Never add parties up.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadPartyProgress = typeof DownloadPartyProgress.Type;
 
 /**
  * Durable acquisition progress for a confirmed scope. `items` accompanies a single requested batch, and `changed`
@@ -1900,14 +2300,21 @@ export const DownloadBatch = S.Struct({
   createdAt: Count,
   phase: batchPhase,
   reason: S.NullOr(S.String),
-  total: Count,
-  pending: Count,
-  active: Count,
-  completed: Count,
-  failed: Count,
-  skipped: Count,
+  posts: S.NullOr(Count),
+  ...downloadCounts,
+  files: DownloadFileProgress,
+  /** False for a batch of an older version that may hold parties nobody recorded. */
+  partiesKnown: S.Boolean,
+  /** Everyone affected. A request with partyId gets only that party here; affected counts them all. */
+  parties: S.Array(DownloadPartyProgress),
+  affected: Count,
+  /** Several parties are affected, or an older version did not record who is. */
+  shared: S.Boolean,
   changed: S.optionalKey(S.Boolean),
+  /** Failed, held, active, incomplete and other downloads in this order. With partyId only those of that party. */
   items: DownloadBatchItem.pipe(S.Array, S.optionalKey),
+  /** Pass it as itemsOffset for the next items. Null after the last one. */
+  nextItemsOffset: S.NullOr(Count).pipe(S.optionalKey),
 }).pipe($I.annoteSchema("DownloadBatch", { description: "Durable acquisition progress for a confirmed scope." }));
 /**
  * Durable acquisition progress for a confirmed scope.
@@ -2136,14 +2543,41 @@ export const requests = {
   PreviewRecovery: HealthScope,
   ApplyRecovery: ActionToken,
   PreviewDownloads: DownloadScope,
-  StartDownloads: ActionToken,
+  StartDownloads: S.Struct({
+    token: Id,
+    galleries: S.optionalKey(
+      S.Union([S.Literal("all"), S.Array(Id).check(S.isMaxLength(500))]).annotate({
+        description:
+          "Whole-gallery repairs to start as well: ids from galleries of the preview, or all. Left out, none of them starts.",
+      })
+    ),
+    folders: S.optionalKey(
+      S.Array(S.Struct({ conflictId: Id, path: S.String.check(S.isMaxLength(4096)) }))
+        .check(S.isMaxLength(500))
+        .annotate({
+          description: "One folder for each entry in conflicts of the preview: its id and one of its paths.",
+        })
+    ),
+  }),
   DownloadBatches: S.Struct({
     ...optionalParty,
     id: S.optionalKey(Id),
     phase: S.optionalKey(batchPhase),
     limit: paging.limit,
+    itemsOffset: S.optionalKey(
+      Count.annotate({ description: "With id: nextItemsOffset of the page of items before. Default 0." })
+    ),
+    itemState: S.optionalKey(DownloadItemState.annotate({ description: "With id: only items with this state." })),
   }),
-  ControlDownloads: S.Struct({ id: Id, action: LiteralKit(["pause", "resume", "cancel", "retry"]) }),
+  ControlDownloads: S.Struct({
+    id: Id,
+    action: LiteralKit(["pause", "resume", "cancel", "retry"]),
+    partyId: S.optionalKey(
+      Id.annotate({
+        description: "Act for this party alone. The call is refused when the batch also affects other parties.",
+      })
+    ),
+  }),
   RecoverPost: S.Struct({ ...party, mappedId: Id, accountId: S.optionalKey(Id) }),
   MoveMedia: S.Struct({
     ...party,
