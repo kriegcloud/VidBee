@@ -7,8 +7,22 @@ import { syncPreview } from './sync.mjs'
 
 it('fast-forwards a clean preview only, preserving untracked work and divergent commits', () => {
   const dir = mkdtempSync(join(tmpdir(), 'preview-sync-'))
-  const git = (...args) => capture('git', ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid',
-    '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], dir)
+  const git = (...args) =>
+    capture(
+      'git',
+      [
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=test@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
+        '-c',
+        'core.hooksPath=/dev/null',
+        ...args
+      ],
+      dir
+    )
   try {
     git('init', '-q', '-b', 'main')
     git('commit', '--allow-empty', '-m', 'initial')

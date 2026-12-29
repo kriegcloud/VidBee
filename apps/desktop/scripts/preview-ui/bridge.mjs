@@ -113,10 +113,16 @@ export async function pages(read, tag) {
     const { items, nextOffset } = await read(tag, { offset })
     for (const item of items) {
       const key = tag === 'entries' ? JSON.stringify([item.subscriptionId, item.id]) : item.id
-      if (!rows.has(key)) rows.set(key, item)
+      if (!rows.has(key)) {
+        rows.set(key, item)
+      }
     }
-    if (nextOffset === null) return [...rows.values()]
-    if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset) throw new Error('Invalid page')
+    if (nextOffset === null) {
+      return [...rows.values()]
+    }
+    if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset) {
+      throw new Error('Invalid page')
+    }
     offset = nextOffset
   }
 }
@@ -132,25 +138,33 @@ export function createHost(scenario, notify, origin, live) {
   const load = (tag) => {
     if (!cache.has(tag)) {
       const pending = pages(live, tag).catch((error) => {
-        if (cache.get(tag) === pending) cache.delete(tag)
+        if (cache.get(tag) === pending) {
+          cache.delete(tag)
+        }
         throw error
       })
       cache.set(tag, pending)
     }
     return cache.get(tag)
   }
-  const getHistory = () => live ? load('history') : history
-  const getActive = () => live ? load('active') : active
+  const getHistory = () => (live ? load('history') : history)
+  const getActive = () => (live ? load('active') : active)
   async function getSubscriptions() {
-    if (!live) return subscriptions
+    if (!live) {
+      return subscriptions
+    }
     const [feeds, entries] = await Promise.all([load('subscriptions'), load('entries')])
     const rows = new Map(feeds.map((feed) => [feed.id, { ...feed, items: [] }]))
-    for (const { subscriptionId, ...item } of entries) rows.get(subscriptionId)?.items.push(item)
+    for (const { subscriptionId, ...item } of entries) {
+      rows.get(subscriptionId)?.items.push(item)
+    }
     return [...rows.values()]
   }
   async function refresh(tags, initial) {
-    const updated = await Promise.all(tags.map((tag) => initial ? load(tag) : pages(live, tag)))
-    for (const [i, tag] of tags.entries()) cache.set(tag, Promise.resolve(updated[i]))
+    const updated = await Promise.all(tags.map((tag) => (initial ? load(tag) : pages(live, tag))))
+    for (const [i, tag] of tags.entries()) {
+      cache.set(tag, Promise.resolve(updated[i]))
+    }
     return updated[0]
   }
   const previewMedia = (path) =>
@@ -205,7 +219,9 @@ export function createHost(scenario, notify, origin, live) {
       case 'Thumbnail.GetThumbnailPath':
         return live && previewMedia(payload.url) ? payload.url : null
       case 'Thumbnail.GetLocalPoster':
-        if (live && previewMedia(payload.request?.filePath)) return payload.request.filePath + '?poster'
+        if (live && previewMedia(payload.request?.filePath)) {
+          return `${payload.request.filePath}?poster`
+        }
         return (
           downloads.find((file) => file.filePath === payload.request?.filePath)?.thumbnail ?? null
         )
@@ -234,7 +250,9 @@ export function createHost(scenario, notify, origin, live) {
           truncated: false
         })
         return live
-          ? getHistory().then((rows) => list(rows.filter((row) => /\.(mp4|webm|mov|m4v|mkv)$/i.test(row.filePath))))
+          ? getHistory().then((rows) =>
+              list(rows.filter((row) => /\.(mp4|webm|mov|m4v|mkv)$/i.test(row.filePath)))
+            )
           : list(videos)
       }
       case 'LocalVideos.Probe':
@@ -254,7 +272,9 @@ export function createHost(scenario, notify, origin, live) {
             audioCodec: 'opus'
           }))
       case 'LocalVideos.Poster':
-        if (live && previewMedia(payload.path)) return payload.path + '?poster'
+        if (live && previewMedia(payload.path)) {
+          return `${payload.path}?poster`
+        }
         return videos.find((file) => file.filePath === payload.path)?.thumbnail ?? null
       case 'Player.SyncIconMenu':
       case 'Player.Detach':

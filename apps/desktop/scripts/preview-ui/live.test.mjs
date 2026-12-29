@@ -102,7 +102,12 @@ it('rejects writes and unrelated origins before calling Desktop and serves only 
 
 it('projects only read-only queue, feed and activity fields and ignores arbitrary arguments', async () => {
   const calls = []
-  const privateRow = { ...item, sourceUrl: item.url, feedUrl: item.url, downloadDirectory: '/private' }
+  const privateRow = {
+    ...item,
+    sourceUrl: item.url,
+    feedUrl: item.url,
+    downloadDirectory: '/private'
+  }
   const library = liveLibrary('http://ui.localhost', async (name, args) => {
     calls.push(name)
     assert.notProperty(args, 'command')
@@ -111,11 +116,24 @@ it('projects only read-only queue, feed and activity fields and ignores arbitrar
     }
     return { items: [privateRow], subscriptions: [privateRow], nextOffset: null }
   })
-  for (const tag of ['active', 'subscriptions', 'entries', 'changes', 'conversations', 'transcripts']) {
+  for (const tag of [
+    'active',
+    'subscriptions',
+    'entries',
+    'changes',
+    'conversations',
+    'transcripts'
+  ]) {
     const result = await library.read(tag, { offset: 0, command: 'remove' })
     assert.notInclude(JSON.stringify(result), 'private')
     assert.notInclude(JSON.stringify(result), clip)
   }
-  assert.deepEqual(calls, ['list_active_downloads', 'list_subscriptions', 'list_subscription_items',
-    'get_desktop_events', 'list_agent_threads', 'list_transcripts'])
+  assert.deepEqual(calls, [
+    'list_active_downloads',
+    'list_subscriptions',
+    'list_subscription_items',
+    'get_desktop_events',
+    'list_agent_threads',
+    'list_transcripts'
+  ])
 })

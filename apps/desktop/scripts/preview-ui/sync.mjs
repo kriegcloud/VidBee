@@ -4,10 +4,16 @@ import { attempt, capture, projectRemote } from '../../../../scripts/repository.
 // Only an explicit sync can move the preview branch. Ordinary previews stay offline-capable.
 export function syncPreview(root, remote = projectRemote(root)) {
   const git = (...args) => capture('git', args, root)
-  if (!remote) throw new Error('No VidBee project remote found.')
+  if (!remote) {
+    throw new Error('No VidBee project remote found.')
+  }
   const branch = git('branch', '--show-current')
-  if (!branch || branch === 'main') throw new Error('Sync requires a preview worktree branch.')
-  if (git('status', '--porcelain')) throw new Error('Keep local edits. Sync requires a clean checkout.')
+  if (!branch || branch === 'main') {
+    throw new Error('Sync requires a preview worktree branch.')
+  }
+  if (git('status', '--porcelain')) {
+    throw new Error('Keep local edits. Sync requires a clean checkout.')
+  }
   git('fetch', '--quiet', remote, 'main')
   const target = git('rev-parse', 'FETCH_HEAD')
   if (attempt('git', ['merge-base', '--is-ancestor', 'HEAD', target], root) === undefined) {

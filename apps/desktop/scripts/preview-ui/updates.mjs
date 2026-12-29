@@ -9,11 +9,16 @@ export function liveUpdates(read, refresh, apply) {
     try {
       const changes = await read('changes', { after: cursor })
       const full = force || recovering || changes.gap
-      const history = full || changes.kinds.some((kind) => kind === 'taskChanged' || kind === 'taskRemoved')
+      const history =
+        full || changes.kinds.some((kind) => kind === 'taskChanged' || kind === 'taskRemoved')
       const subscriptions = full || changes.kinds.includes('subscriptionsChanged')
       const tags = ['active']
-      if (history) tags.push('history')
-      if (subscriptions) tags.push('subscriptions', 'entries')
+      if (history) {
+        tags.push('history')
+      }
+      if (subscriptions) {
+        tags.push('subscriptions', 'entries')
+      }
       const queue = JSON.stringify(await refresh(tags, initial))
       if (history || subscriptions || previousQueue !== queue) {
         await apply({ history, subscriptions, active: previousQueue !== queue || full })
@@ -52,7 +57,9 @@ export function controls(menu, toggle, read, refresh) {
   const mask = (hide) => {
     privacy.checked = hide
     document.documentElement.toggleAttribute('data-private-preview', hide)
-    if (hide) activity.open = false
+    if (hide) {
+      activity.open = false
+    }
     activity.hidden = hide
     sessionStorage.setItem('vidbeep-mask', hide ? 'on' : 'off')
   }
@@ -67,14 +74,20 @@ export function controls(menu, toggle, read, refresh) {
     activity.append(rows)
     rows.textContent = 'Loading…'
     try {
-      const groups = await Promise.all(['conversations', 'transcripts'].map((tag) => read(tag, { offset: 0 })))
-      if (id !== request) return
+      const groups = await Promise.all(
+        ['conversations', 'transcripts'].map((tag) => read(tag, { offset: 0 }))
+      )
+      if (id !== request) {
+        return
+      }
       rows.replaceChildren()
       for (const [index, group] of groups.entries()) {
         const label = document.createElement('strong')
         label.textContent = index === 0 ? 'Chats' : 'Transcripts'
         rows.append(label)
-        if (!group.items.length) rows.append('None')
+        if (!group.items.length) {
+          rows.append('None')
+        }
         for (const item of group.items.slice(0, 10)) {
           const line = document.createElement('p')
           line.textContent = [item.title || 'Untitled', item.status].filter(Boolean).join(' · ')
@@ -86,8 +99,11 @@ export function controls(menu, toggle, read, refresh) {
     }
   }
   activity.ontoggle = () => {
-    if (activity.open) void summaries()
-    else activity.querySelector('div')?.remove()
+    if (activity.open) {
+      void summaries()
+    } else {
+      activity.querySelector('div')?.remove()
+    }
   }
   // Capture the cursor before the renderer starts its initial page reads.
   const first = read('changes', {}).catch(() => null)
@@ -96,7 +112,9 @@ export function controls(menu, toggle, read, refresh) {
     if (bootstrap) {
       bootstrap = false
       const start = await first
-      if (!start) throw new Error('Desktop unavailable')
+      if (!start) {
+        throw new Error('Desktop unavailable')
+      }
       return start
     }
     return read(tag, args)
@@ -107,28 +125,40 @@ export function controls(menu, toggle, read, refresh) {
   let update
   async function tick(force = false) {
     clearTimeout(timer)
-    if (!update || document.hidden || button.disabled) return
+    if (!update || document.hidden || button.disabled) {
+      return
+    }
     button.disabled = true
     let delay = 5000
     try {
       const changes = await update(force)
-      if (activity.open && (force || failures || changes.gap || changes.kinds.some(
-        (kind) => kind === 'agentChanged' || kind === 'transcriptChanged'
-      ))) void summaries()
+      if (
+        activity.open &&
+        (force ||
+          failures ||
+          changes.gap ||
+          changes.kinds.some((kind) => kind === 'agentChanged' || kind === 'transcriptChanged'))
+      ) {
+        void summaries()
+      }
       failures = 0
       last = new Date().toLocaleTimeString()
       toggle.dataset.connection = 'online'
-      status.textContent = 'Connected · Checked ' + last
-      if (changes.more) delay = 250
+      status.textContent = `Connected · Checked ${last}`
+      if (changes.more) {
+        delay = 250
+      }
     } catch {
-      delay = Math.min(30000, 2000 * 2 ** failures++)
+      delay = Math.min(30_000, 2000 * 2 ** failures++)
       toggle.dataset.connection = 'offline'
-      status.textContent = 'Offline · Retrying in ' + delay / 1000 + 's' + (last ? ' · Last sync ' + last : '')
+      status.textContent = `Offline · Retrying in ${delay / 1000}s${last ? ` · Last sync ${last}` : ''}`
     } finally {
-      toggle.title = 'Read-only Live library · ' + status.textContent
-      toggle.setAttribute('aria-label', toggle.title + '. Preview options')
+      toggle.title = `Read-only Live library · ${status.textContent}`
+      toggle.setAttribute('aria-label', `${toggle.title}. Preview options`)
       button.disabled = false
-      if (!document.hidden) timer = setTimeout(tick, delay)
+      if (!document.hidden) {
+        timer = setTimeout(tick, delay)
+      }
     }
   }
   button.onclick = () => void tick(true)

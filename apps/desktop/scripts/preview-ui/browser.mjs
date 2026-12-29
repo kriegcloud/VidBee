@@ -39,7 +39,7 @@ if (scenario === 'player' && !isVideoWindowHash(location.hash)) {
 async function readLive(tag, args) {
   const response = await fetch('/__vidbeep_live/read', {
     method: 'POST',
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(15_000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ tag, args })
   })
@@ -51,7 +51,12 @@ async function readLive(tag, args) {
 if (live) {
   document.documentElement.dataset.livePreview = 'true'
 }
-const { refresh, ...host } = createHost(scenario, notify, location.origin, live ? readLive : undefined)
+const { refresh, ...host } = createHost(
+  scenario,
+  notify,
+  location.origin,
+  live ? readLive : undefined
+)
 Object.assign(window, host)
 
 // Clear voice asks with a message, because a port cannot go through the preload. No model runs
@@ -108,7 +113,9 @@ menu.innerHTML = live
   : `<p><strong>Sample data only</strong>
   This preview is separate from your desktop library. Clips are silent. Reload to reset sample changes.</p>`
 
-if (live) controls(menu, toggle, readLive, refresh)
+if (live) {
+  controls(menu, toggle, readLive, refresh)
+}
 
 for (const [key, label] of Object.entries(options)) {
   const link = document.createElement('a')

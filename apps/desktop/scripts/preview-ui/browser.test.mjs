@@ -25,7 +25,12 @@ it('keeps Live privacy enabled on reload and hides activity before a capture', a
   const create = () => {
     const menu = document.createElement('nav')
     document.body.append(menu)
-    controls(menu, document.createElement('button'), async () => ({ kinds: [] }), async () => [])
+    controls(
+      menu,
+      document.createElement('button'),
+      async () => ({ kinds: [] }),
+      async () => []
+    )
     return menu
   }
   const menu = create()
