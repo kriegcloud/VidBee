@@ -958,7 +958,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         : write(change)
     );
   };
-  const recovery = (action: Request<"Recovery">["action"]) =>
+  const recoverStore = (action: Request<"Recovery">["action"]) =>
     maintain(
       action,
       Effect.gen(function* () {
@@ -988,6 +988,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         return yield* status(app);
       })
     );
+  const recovery = (action: Request<"Recovery">["action"]) =>
+    action === "backup" ? recoverStore(action) : updates.replaceLibrary(recoverStore(action));
   const forget = (client: number, token: string) =>
     maintain(
       "forget",

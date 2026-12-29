@@ -234,7 +234,7 @@ const commandFixture = Effect.fnUntraced(function* () {
         if (input.action === 'retry') {
           state.queue = {
             ...state.queue,
-            phase: 'finished',
+            phase: state.waitForRetry ? 'mapping' : 'finished',
             checkpointId: 'step-2',
             errors: state.queue.errors.filter((row) => !input.stepIds.includes(row.stepId)),
             errorCount: 1
@@ -327,7 +327,18 @@ const commandFixture = Effect.fnUntraced(function* () {
     })
   const signIn = ({ updateId, noticeId }) =>
     command('signIn', { updateId, noticeId, accountId: 'b' })
-  return { app, db, actions, state, command, start, status, until, signIn }
+  return {
+    app,
+    db,
+    actions,
+    state,
+    command,
+    start,
+    status,
+    until,
+    signIn,
+    replaceLibrary: update.replaceLibrary
+  }
 })
 
 it.live(
@@ -444,4 +455,57 @@ it.live(
         'unavailable'
       )
     }).pipe(Effect.scoped)
+)
+
+it.live(
+  'cancelling the selected TikTok retry leaves the unselected X failure recoverable in Checks',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* commandFixture()
+      yield* f.start
+      const result = yield* f.until('finished')
+      f.state.waitForRetry = true
+      yield* f.signIn(result)
+      yield* f.until('checking')
+      yield* f.command('cancel', { updateId: result.updateId })
+      expect((yield* f.status).phase).toBe('cancelled')
+      expect(
+        f.actions.filter(([kind]) => kind === 'control').map(([, command]) => command.action)
+      ).toEqual(['retry', 'pause'])
+      expect(f.state.queue.phase).toBe('paused')
+      expect(f.state.queue.errors.map((error) => error.stepId)).toEqual(['x-step'])
+      expect(f.actions.filter(([kind]) => kind === 'preview')).toHaveLength(1)
+    }).pipe(Effect.scoped)
+)
+
+it.live(
+  'hides a sign-in affordance after the checkpoint changes without dropping the update result',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* commandFixture()
+      yield* f.start
+      const result = yield* f.until('finished')
+      expect(result.noticeId).toBeTruthy()
+      f.state.queue.checkpointId = 'elsewhere'
+      const later = yield* f.status
+      expect(later).toMatchObject({ noticeId: null, added: 2, restored: 1 })
+      expect(later.issues.some((issue) => issue.canSignIn)).toBe(false)
+      expect((yield* Effect.flip(f.signIn(result))).code).toBe('changed')
+      expect(f.actions.filter(([kind]) => kind === 'login')).toHaveLength(0)
+    }).pipe(Effect.scoped)
+)
+
+it.live('stops the active coordinator before the host replaces the library', () =>
+  Effect.gen(function* () {
+    const f = yield* commandFixture()
+    f.state.pause = true
+    yield* f.start
+    while (!f.state.queue) {
+      yield* Effect.sleep(5)
+    }
+    const phase = yield* f.replaceLibrary(Effect.sync(() => f.state.queue.phase))
+    expect(phase).toBe('paused')
+    expect((yield* f.status).phase).toBe('paused')
+    expect(f.actions.map(([kind]) => kind)).toEqual(['map', 'control'])
+  }).pipe(Effect.scoped)
 )

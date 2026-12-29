@@ -401,7 +401,13 @@ export const updateWork = (port: UpdatePort) => {
         (queue.phase !== "finished" || action === "cancel") &&
         !queue.stopping
       ) {
-        yield* maps.control({ action, runId: queue.runId });
+        // A selected retry shares its checkpoint with the other failed
+        // accounts. Cancelling the whole map would throw their steps away.
+        if (job.only === null) {
+          yield* maps.control({ action, runId: queue.runId });
+        } else if (queue.phase !== "finished" && queue.phase !== "paused") {
+          yield* maps.control({ action: "pause", runId: queue.runId });
+        }
       }
     }
     if (job.stage === "saving" && job.batch !== null) {
@@ -412,7 +418,8 @@ export const updateWork = (port: UpdatePort) => {
     }
     if (job.stage === "collecting") {
       for (const reader of job.readers) {
-        if (A.contains(job.completedReaders, reader.requestId)) continue;
+        if ((job.only !== null && reader.accountId !== job.only) || A.contains(job.completedReaders, reader.requestId))
+          continue;
         const entries = yield* readGroup(reader);
         for (const row of entries) {
           if (active(row))

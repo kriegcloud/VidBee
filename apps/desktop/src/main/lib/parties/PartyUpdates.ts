@@ -33,7 +33,7 @@ export const makePartyUpdates = (port: UpdatePort) => {
   const commands = Semaphore.makeUnsafe(1);
   const { read, maps, signIn } = port;
   const { advance, links, save, stopChildren, paused } = updateWork(port);
-  let worker: { readonly id: string; readonly fiber: Fiber.Fiber<void> } | undefined;
+  let worker: { readonly id: string; readonly partyId: string; readonly fiber: Fiber.Fiber<void> } | undefined;
   let stopped = false;
   const lookup = (partyId: string) => read((app) => latestUpdate(app.db, partyId));
   const existing = Effect.fnUntraced(function* (partyId: string, updateId: string) {
@@ -70,6 +70,26 @@ export const makePartyUpdates = (port: UpdatePort) => {
     )
       return;
     return { link, runId: queue.runId, checkpointId: queue.checkpointId, stepIds: selected.steps };
+  });
+  // A window can outlive a manual retry, settings change or account edit.
+  // Keep the historical outcome readable and hide a stale sign-in action.
+  const status = Effect.fnUntraced(function* (partyId: string) {
+    const job = yield* lookup(partyId);
+    if (job === undefined) return null;
+    const { result } = job;
+    if (result.noticeId === null) return result;
+    const available: string[] = [];
+    for (const { accountId } of job.signIns) {
+      const current = yield* eligible(job, accountId).pipe(Effect.orElseSucceed(() => undefined));
+      if (current !== undefined) available.push(accountId);
+    }
+    return {
+      ...result,
+      noticeId: available.length === 0 ? null : result.noticeId,
+      issues: A.map(result.issues, (entry) =>
+        entry.canSignIn === true && !A.contains(available, entry.accountId) ? { ...entry, canSignIn: false } : entry
+      ),
+    };
   });
   const returnToNotice = Effect.fnUntraced(function* (job: UpdateJob) {
     const retryable = job.only === null ? undefined : yield* eligible(job, job.only);
@@ -161,7 +181,7 @@ export const makePartyUpdates = (port: UpdatePort) => {
       )
     );
     const fiber = port.launch(work);
-    worker = { id: job.result.updateId, fiber };
+    worker = { id: job.result.updateId, partyId: job.result.partyId, fiber };
     fiber.addObserver(() => {
       if (worker?.fiber === fiber) worker = undefined;
     });
@@ -191,7 +211,7 @@ export const makePartyUpdates = (port: UpdatePort) => {
   ): Effect.fn.Return<PartyUpdate | null, PartyFailure> {
     const { partyId, action } = input;
     if (stopped) return yield* fail("cancelled");
-    if (action === "status") return (yield* lookup(partyId))?.result ?? null;
+    if (action === "status") return yield* status(partyId);
     if (action === "pause" || action === "cancel") {
       const current = yield* existing(partyId, input.updateId);
       return yield* halt(current, action);
@@ -234,6 +254,19 @@ export const makePartyUpdates = (port: UpdatePort) => {
   return {
     command: (input: PartyUpdateCommand) =>
       input.action === "status" ? change(input) : commands.withPermit(Effect.uninterruptible(change(input))),
+    // Acquire the command permit before taking the library's exclusive gate.
+    // An interrupted worker can then finish a pending checkpoint without a deadlock.
+    replaceLibrary: <A>(body: Effect.Effect<A, PartyFailure>) =>
+      commands.withPermit(
+        Effect.gen(function* () {
+          const running = worker;
+          if (running !== undefined) {
+            const job = yield* existing(running.partyId, running.id);
+            if (!ended(job.result)) yield* halt(job, "pause");
+          }
+          return yield* body;
+        }).pipe(Effect.uninterruptible)
+      ),
     stop: commands.withPermit(
       Effect.gen(function* () {
         stopped = true;
