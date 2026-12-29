@@ -51,6 +51,9 @@ describe("the mixer of Clear voice", () => {
       assert.closeTo(levelOf({ from: 2.2, heard: left, sound, to: 3.8 }), -30, 0.1);
       assert.isBelow(biggestStep(left), biggestStep(sound) * 1.2);
       assert.isFalse(mix.lost());
+      const { all, most } = mix.late();
+      assert.strictEqual(all, most);
+      assert.closeTo(most, seconds(1), 2 * SPEECH_DENOISE_PIECE);
     })
   );
 
@@ -92,11 +95,14 @@ describe("the mixer of Clear voice", () => {
       for (const part of [1, 0.9]) {
         const { left, right } = yield* playThrough({
           cleaner: cleaner(1),
+          // Nor when cleaned sound comes too late.
+          late: (block) => (block > quanta(0.3) && block < quanta(0.35) ? never : 1),
           left: sound,
           right: sound.map((sample) => -sample * part),
         });
-        // Also after a second, when nothing is sent any more.
-        for (const from of [0.1, 2]) assert.closeTo(levelOf({ from, heard: left, sound, to: from + 0.8 }), -12, 1.5);
+        // After a second nothing is sent any more, and the last answers never come.
+        for (let from = 0.1; from < 2.8; from += 0.05)
+          assert.closeTo(levelOf({ from, heard: left, sound, to: from + 0.05 }), -12, 1.5);
         assert.isTrue(left.every((sample, index) => sample * (right[index] ?? 0) <= 0));
       }
     })
@@ -119,6 +125,42 @@ describe("the mixer of Clear voice", () => {
         ),
         [seconds(1)]
       );
+    })
+  );
+
+  it.effect("plays on without a gap or a click after a jump", () =>
+    Effect.gen(function* () {
+      const sound = tone(seconds(3));
+      const { left, mix } = yield* playThrough({
+        before: (block, { jump }) => {
+          if (block % quanta(0.5) === 0) jump();
+        },
+        cleaner: cleaner(10 ** (-6 / 20)),
+        left: sound,
+      });
+      for (let from = 0.1; from < 2.8; from += 0.01)
+        assert.closeTo(levelOf({ from, heard: left, sound, to: from + 0.01 }), -6, 0.3);
+      assert.isBelow(biggestStep(left), biggestStep(sound));
+      assert.strictEqual(mix.late().all, 0);
+    })
+  );
+
+  it.effect("does not play an old voice in a silence, because its cleaned sound came very late", () =>
+    Effect.gen(function* () {
+      const sound = new Float32Array(seconds(5));
+      sound.set(tone(seconds(2)));
+      for (const stall of [1.4, 1.5, 1.6, 2]) {
+        // The process stops for a while and then makes up for it, one piece in 2 ms.
+        const { left } = yield* playThrough({
+          cleaner: cleaner(1),
+          late: (block) =>
+            block < quanta(1.7) || block > quanta(1.7 + stall)
+              ? 1
+              : quanta(1.7 + stall) - block + Math.ceil((block - quanta(1.7)) / 5),
+          left: sound,
+        });
+        assert.isTrue(left.slice(seconds(2.2)).every((sample) => sample === 0));
+      }
     })
   );
 
@@ -151,6 +193,22 @@ describe("the mixer of Clear voice", () => {
       const { left, mix } = yield* play(3.3);
       assert.isTrue(mix.lost());
       assert.closeTo(levelOf({ from: 0, heard: left, sound: tone(seconds(3.3)), to: 3 }), 0, 0.001);
+    })
+  );
+
+  it.effect("gives up when cleaned sound is late half of the time, but not for one piece in ten", () =>
+    Effect.gen(function* () {
+      const play = (missing: number) =>
+        playThrough({
+          cleaner: cleaner(0),
+          late: (block) => (block % 40 < missing ? never : 1),
+          left: tone(seconds(40)),
+        });
+      const often = (yield* play(20)).mix;
+      const sometimes = (yield* play(3)).mix;
+      assert.isTrue(often.lost());
+      assert.isAbove(sometimes.late().all, seconds(3));
+      assert.isFalse(sometimes.lost());
     })
   );
 

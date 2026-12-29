@@ -1,5 +1,5 @@
 import type { KeyboardEvent, ReactNode } from 'react'
-import { useId } from 'react'
+import { useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ClearVoiceStrength } from '../../../../shared/ClearVoice.model'
 import { Button } from '../../components/ui/button'
@@ -42,6 +42,8 @@ export const ClearVoiceControl = ({
       ? Math.round((progress.received / progress.total) * 100)
       : null
   const isPlaying = progress?._tag === 'On'
+  // A video without sound takes this control away, and then nothing says that the button was let go.
+  useEffect(() => () => compare(false), [compare])
   return (
     <Popover
       // Like the menu beside it: a click on the picture closes the panel and does not pause the video.

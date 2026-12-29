@@ -1,3 +1,4 @@
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { SherpaLive, SherpaNativeLoader } from "@vidbee/transcription/Sherpa.driver";
 import { Sherpa } from "@vidbee/transcription/Sherpa.service";
@@ -9,6 +10,7 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { serveClearVoice } from "../src/main/lib/ClearVoice.program.js";
@@ -200,22 +202,77 @@ describe("one window with Clear voice", () => {
   );
 });
 
+// The model is too big for the repository. `scripts/clear-voice/prove.mjs` fetches it, makes a voice, and runs these
+// tests with both.
 describe("the real model", () => {
-  // It is too big for the repository. `scripts/clear-voice/prove.mjs` fetches it and runs this test with it.
+  const cleanerOf = Effect.fnUntraced(function* (model: string) {
+    const sherpa = Layer.provide(SherpaLive, Layer.merge(SherpaNativeLoader, TranscriptionTimeLive));
+    const built = yield* Layer.build(Layer.provide(layer(model), sherpa));
+    return Context.get(built, ClearVoiceCleaner);
+  });
+  const modelFile = Config.option(Config.NonEmptyString("VIDBEE_CLEAR_VOICE_MODEL"));
+  /** A voice alone, as samples of 32 bits for one side. */
+  const speechFile = Config.option(Config.NonEmptyString("VIDBEE_CLEAR_VOICE_SPEECH"));
+
   it.live("lowers noise by about 12 dB when nobody speaks for long", (test) =>
     Effect.gen(function* () {
-      const model = yield* Config.option(Config.NonEmptyString("VIDBEE_CLEAR_VOICE_MODEL"));
+      const model = yield* modelFile;
       if (Option.isNone(model)) return test.skip("VIDBEE_CLEAR_VOICE_MODEL names no model");
-      const sherpa = Layer.provide(SherpaLive, Layer.merge(SherpaNativeLoader, TranscriptionTimeLive));
-      const cleaner = yield* Effect.map(
-        Layer.build(Layer.provide(layer(model.value), sherpa)),
-        Context.get(ClearVoiceCleaner)
-      );
+      const cleaner = yield* cleanerOf(model.value);
       const sound = noise(seconds(8));
       const { left } = yield* playThrough({ cleaner, left: sound });
       const lowered = levelOf({ from: 3, heard: left, sound, to: 7 });
       assert.isBelow(lowered, -10);
       assert.isAbove(lowered, -15);
     })
+  );
+
+  it.live(
+    "never takes a voice away for longer than 2.5 s, also when the noise is much louder",
+    (test) =>
+      Effect.gen(function* () {
+        const model = yield* modelFile;
+        const speech = yield* speechFile;
+        if (Option.isNone(model) || Option.isNone(speech)) return test.skip("no model or no voice");
+        const files = yield* Layer.build(NodeFileSystem.layer);
+        const bytes = yield* Context.get(files, FileSystem.FileSystem).readFile(speech.value);
+        const spoken = new Float32Array(bytes.slice().buffer);
+        const length = Math.floor(spoken.length / SPEECH_DENOISE_PIECE) * SPEECH_DENOISE_PIECE;
+        const strengthOf = (samples: Float32Array) =>
+          Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+        const behind = noise(length * 2 + seconds(8));
+        for (const below of [12, 18]) {
+          // The voice is clear at first, then it is this many decibels below the noise, and then nobody speaks.
+          const weak = (10 ** (-below / 20) * strengthOf(behind)) / strengthOf(spoken);
+          const voice = new Float32Array(behind.length);
+          voice.set(spoken.subarray(0, length));
+          voice.set(
+            spoken.subarray(0, length).map((x) => x * weak),
+            length
+          );
+          const sound = voice.map((x, index) => x + (behind[index] ?? 0) * (index < length ? 0.1 : 1));
+          const cleaner = yield* cleanerOf(model.value);
+          const { left } = yield* playThrough({ cleaner, left: sound });
+          /** Seconds in a row, up to now and at most, in which the voice was more than 15 dB too quiet. */
+          let gone = 0;
+          let longest = 0;
+          for (let from = 0; from + seconds(0.5) <= length * 2; from += seconds(0.1)) {
+            // The part of the voice in what is heard. The noise has nothing in common with it.
+            let common = 0;
+            let own = 0;
+            for (let index = from; index < from + seconds(0.5); index++) {
+              const x = voice[index] ?? 0;
+              common += x * (left[index + DELAY] ?? 0);
+              own += x * x;
+            }
+            gone = common / own < 10 ** (-15 / 20) ? gone + 0.1 : 0;
+            longest = Math.max(longest, gone);
+          }
+          assert.isAtMost(longest, 2.5, `the voice is ${below} dB below the noise`);
+          const end = (length * 2) / seconds(1);
+          assert.isBelow(levelOf({ from: end + 3, heard: left, sound, to: end + 7 }), -10);
+        }
+      }),
+    60_000
   );
 });

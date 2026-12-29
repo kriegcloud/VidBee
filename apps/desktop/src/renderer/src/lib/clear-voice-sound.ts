@@ -15,6 +15,11 @@ export type ClearVoiceOrder =
   | { readonly _tag: 'Sound'; readonly port: MessagePort }
   | { readonly _tag: 'Strength'; readonly decibels: number }
 
+/** What the sound thread tells its window. `Ended` has the milliseconds for which cleaned sound came too late. */
+export type ClearVoiceNews =
+  | { readonly _tag: 'Ended'; readonly late: number; readonly most: number }
+  | { readonly _tag: 'Lost' }
+
 /** How far Clear voice is. The original plays until it is `On`. */
 export type ClearVoiceProgress =
   | { readonly _tag: 'Fetching'; readonly received: number; readonly total: number | null }
@@ -171,7 +176,13 @@ export const startClearVoice = (
     sound = { audio, direct, node, wet }
     wet.gain.value = 0
     fade(audio.currentTime + FILLING, 1)
-    node.port.onmessage = () => fail('stopped')
+    node.port.onmessage = ({ data: news }: MessageEvent<ClearVoiceNews>) => {
+      if (news._tag === 'Lost') {
+        fail('stopped')
+      } else {
+        console.info(`Clear voice was late for ${news.late} ms, at most ${news.most} ms at once.`)
+      }
+    }
     order({ _tag: 'Sound', port }, [port])
     take()
     onProgress({ _tag: 'On' })

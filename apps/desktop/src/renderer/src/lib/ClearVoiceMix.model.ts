@@ -19,8 +19,10 @@ const CAUTIOUS = 12;
 const MIDDLE = 10 ** (-15 / 10);
 /** On a busy computer a cleaned piece can come too late. The original is back at its full level after this long. */
 const RETURN = RATE / 2;
-/** Without cleaned sound for this long, the cleaning does not work any more. */
+/** After this much sound without a cleaned one the cleaning does not work any more. */
 const LOST = 3 * RATE;
+/** Sound that was cleaned in time makes up for a fifth of its length without. */
+const MAKES_UP = 1 / 5;
 
 /** The part of the original sound that stays for a strength in decibels. */
 const share = (decibels: number): number => 10 ** (-decibels / 20);
@@ -33,7 +35,7 @@ const share = (decibels: number): number => 10 ** (-decibels / 20);
  * `process` takes the next samples of both channels, fills the two outputs, and returns a piece to send when one is
  * full. `take` gets the cleaned pieces, in any order and at any time. Where one is missing, the original plays, so there
  * is never a gap. It begins as loud as the cleaned sound was, so a short hole in a pause does not let the noise through,
- * and is at its full level after half a second. `lost` says that none came for three seconds.
+ * and is at its full level after half a second. `lost` says that none came for three seconds, or too often too late.
  *
  * @category models
  * @since 0.0.0
@@ -43,6 +45,8 @@ export interface ClearVoiceMix {
   readonly compare: (held: boolean) => void;
   /** Somebody went to another place in the video. */
   readonly jump: () => void;
+  /** Samples that were played without cleaned sound, all of them and the most in a row. */
+  readonly late: () => { readonly all: number; readonly most: number };
   readonly lost: () => boolean;
   readonly process: (
     left: Float32Array | undefined,
@@ -91,6 +95,9 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
   let original = 1;
   let clean = 0;
   let missing = 0;
+  let holes = 0;
+  let all = 0;
+  let most = 0;
   /** How much of the sound was left after the cleaning, a moment ago. */
   let kept = 1;
 
@@ -108,12 +115,12 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
     const more = Math.max(least, share(CAUTIOUS));
     return least + (more - least) * Math.max(doubts[piece % PIECES] ?? 0, unheard[piece % PIECES] ?? 0);
   };
-  /** Compare a cleaned piece with the original, which is still in the ring. */
+  /** Compare a cleaned piece with both sides of the original, which is still in the ring. */
   const compareLevels = (piece: number): void => {
     let before = 0;
     let after = 0;
     for (let at = (piece % PIECES) * PIECE; at < ((piece % PIECES) + 1) * PIECE; at++) {
-      before += (((lefts[at] ?? 0) + (rights[at] ?? 0)) / 2) ** 2;
+      before += ((lefts[at] ?? 0) ** 2 + (rights[at] ?? 0) ** 2) / 2;
       after += (cleaned[at] ?? 0) ** 2;
     }
     if (before > 0) kept += (Math.min(1, Math.max(partOf(piece), Math.sqrt(after / before))) - kept) / 4;
@@ -147,7 +154,8 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
     jump: () => {
       jumped = true;
     },
-    lost: () => missing > LOST,
+    late: () => ({ all, most }),
+    lost: () => holes > LOST,
     process: (left, right, outLeft, outRight) => {
       let full: ClearVoiceInput | null = null;
       for (let index = 0; index < outLeft.length; index++) {
@@ -170,9 +178,12 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
           continue;
         }
         const piece = Math.floor(place / PIECE);
-        missing = isKnown(piece) ? 0 : missing + 1;
         // The change has to be over before the cleaned sound ends.
         const isThere = isKnown(piece) && isKnown(Math.floor((place + FADE) / PIECE));
+        missing = isThere ? 0 : missing + 1;
+        holes = isThere ? Math.max(0, holes - MAKES_UP) : holes + 1;
+        all += isThere ? 0 : 1;
+        most = Math.max(most, missing);
         const alone = kept + (1 - kept) * Math.min(1, missing / RETURN) ** 2;
         const goal = held ? 1 : isThere ? partOf(piece) : alone;
         original = step(original, goal);
@@ -188,6 +199,8 @@ export const makeClearVoiceMix = (strength: number): ClearVoiceMix => {
       least = share(decibels);
     },
     take: ({ at, doubt, samples }) => {
+      // Its place in the ring belongs to a newer piece by now.
+      if (at <= written - SIZE) return;
       keep(at / PIECE, doubt, samples);
       compareLevels(at / PIECE);
     },

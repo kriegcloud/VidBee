@@ -27,16 +27,21 @@ const FRAME = RATE / 100
 /** The sound of the cleaning comes 95 ms later than the video, which is 9.5 frames. */
 const LATE = 9
 const HOLD = "Hold to hear the original"
+/** The numbers that the probe sends for each frame. */
+const NUMBERS = 4
 
 const run = mkdtempSync(join(tmpdir(), "clear-voice-"))
 const models = join(run, "models")
 const clip = join(run, "clip.mp4")
+/** The voice of the clip alone, for the tests with the real model. */
+const speech = join(run, "speech.f32")
 
 /** 45 seconds: a voice, a pause, the voice again and a long pause, over steady wind-like noise. */
 const makeClip = () => {
   const voice = join(run, "voice.wav")
   const text = "The weather is lovely today. We walked along the river, and then we had lunch near the old bridge."
   execFileSync("espeak-ng", ["-v", "en-us", "-s", "150", "-w", voice, text])
+  execFileSync("ffmpeg", ["-v", "error", "-i", voice, "-ar", String(RATE), "-ac", "1", "-f", "f32le", speech])
   execFileSync("ffmpeg", [
     ...["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=45", "-i", voice],
     ...["-f", "lavfi", "-i", "anoisesrc=color=pink:sample_rate=48000:duration=45:amplitude=0.06:seed=1"],
@@ -51,9 +56,9 @@ const makeClip = () => {
 /** Runs in the page before the app. It listens to the sound of the video and to the sound for the speakers. */
 const listen = (frame) => {
   const code = `registerProcessor("probe", class extends AudioWorkletProcessor {
-    constructor() { super(); this.kept = 0; this.reset(); this.frames = []
+    constructor() { super(); this.runs = [0, 0]; this.reset(); this.frames = []
       this.port.onmessage = ({ data }) => { this.raw = [new Float32Array(data), new Float32Array(data)]; this.at = 0 } }
-    reset() { this.count = 0; this.in = 0; this.out = 0; this.zeros = 0 }
+    reset() { this.count = 0; this.in = 0; this.out = 0; this.holes = [0, 0] }
     process([a, b]) {
       const length = 128
       for (let i = 0; i < length; i++) {
@@ -64,11 +69,13 @@ const listen = (frame) => {
           if (this.at === this.raw[0].length) { this.port.postMessage({ raw: this.raw }); this.raw = null }
         }
         this.in += x * x; this.out += y * y
-        this.kept = y === 0 ? this.kept + 1 : 0
-        this.zeros = Math.max(this.zeros, this.kept)
-        if (++this.count === ${frame}) { this.frames.push(this.in / ${frame}, this.out / ${frame}, this.zeros); this.reset() }
+        for (const [side, value] of [x, y].entries()) {
+          this.runs[side] = value === 0 ? this.runs[side] + 1 : 0
+          this.holes[side] = Math.max(this.holes[side], this.runs[side])
+        }
+        if (++this.count === ${frame}) { this.frames.push(this.in / ${frame}, this.out / ${frame}, ...this.holes); this.reset() }
       }
-      if (this.frames.length >= 15) { this.port.postMessage({ frames: this.frames }); this.frames = [] }
+      if (this.frames.length >= 20) { this.port.postMessage({ frames: this.frames }); this.frames = [] }
       return true
     }
   })`
@@ -121,14 +128,21 @@ const mean = (numbers) => numbers.reduce((sum, number) => sum + number, 0) / num
 /** Frames of the video and what was heard of them, for a sound that comes `late` frames later. */
 const pairs = (flat, late) => {
   const frames = []
-  for (let at = 0; at + 2 < flat.length; at += 3) frames.push({ in: flat[at], out: flat[at + 1], zeros: flat[at + 2] })
-  return frames.map(({ out, zeros }, index) => ({
-    /** The quietest moment of the video just before. A jump makes a hole in the video itself. */
-    floor: Math.min(...frames.slice(Math.max(0, index - 30), index + 1).map((frame) => frame.in)),
-    heard: out,
-    sound: late === 0 ? frames[index].in : index <= late ? 0 : (frames[index - late].in + frames[index - late - 1].in) / 2,
-    zeros
-  }))
+  for (let at = 0; at + NUMBERS <= flat.length; at += NUMBERS)
+    frames.push({ in: flat[at], out: flat[at + 1], own: flat[at + 2], zeros: flat[at + 3] })
+  return frames.map(({ out, zeros }, index) => {
+    const before = (from, to) => frames.slice(Math.max(0, index - from), Math.max(0, index - to + 1))
+    /** The longest hole that the video had there itself. Every jump makes one of 10 to 45 ms. */
+    const own = Math.max(0, ...before(late + 2, late - 1).map((frame) => frame.own))
+    return {
+      /** The quietest moment of the video since then. A level next to a hole says nothing. */
+      floor: Math.min(...before(late + 3, 0).map((frame) => frame.in)),
+      gap: index <= late || zeros <= own ? 0 : zeros,
+      heard: out,
+      own,
+      sound: late === 0 ? frames[index].in : index <= late ? 0 : (frames[index - late].in + frames[index - late - 1].in) / 2
+    }
+  })
 }
 
 const SOUND = 1e-6
@@ -138,39 +152,37 @@ const VOICE = 1e-3
 const measure = (frames) => {
   const whole = frames.filter(({ floor }) => floor > SOUND)
   // Half a second without a voice before and after, so its end does not count as noise.
-  const isNoise = whole.map(({ sound }, index) =>
-    whole.slice(Math.max(0, index - 50), index + 50).every((frame) => frame.sound < VOICE) && sound > SOUND
+  const noise = whole.filter(
+    ({ sound }, index) =>
+      whole.slice(Math.max(0, index - 50), index + 50).every((frame) => frame.sound < VOICE) && sound > SOUND
   )
-  const noise = whole.filter((_, index) => isNoise[index])
   const voice = whole.filter(({ sound }) => sound > VOICE * 3)
-  /** How many frames in a row the original came through, because no cleaned sound was there. */
-  const late = []
-  whole.forEach(({ heard, sound }, index) => {
-    if (!isNoise[index] || heard <= sound / 4) return
-    const last = late.at(-1)
-    if (last && last.at + last.frames === index) last.frames += 1
-    else late.push({ at: index, frames: 1 })
-  })
   const change = (part) => decibels(mean(part.map(({ heard }) => heard)) / mean(part.map(({ sound }) => sound)))
+  const longest = (name) => Math.max(...frames.map((frame) => frame[name])) / (RATE / 1000)
   return {
-    seconds: whole.length / 100,
-    longestGapMs: Math.max(...whole.map(({ zeros }) => zeros)) / (RATE / 1000),
+    gapMs: longest("gap"),
     noiseDb: change(noise),
-    late,
-    originalInNoise: late.reduce((sum, { frames }) => sum + frames, 0) / noise.length,
+    ownGapMs: longest("own"),
+    seconds: whole.length / 100,
     voiceDb: change(voice)
   }
 }
 
-/** The shift in milliseconds with which the output is most like the video. */
+/** The shift in milliseconds with which the output is most like the video, and how much alike they are, up to 1. */
 const delayOf = ([sound, heard]) => {
   let best = { at: 0, likeness: 0 }
-  for (let shift = 0; shift < RATE * 0.15; shift += 1) {
-    let likeness = 0
-    for (let at = RATE; at < RATE * 2; at += 2) likeness += sound[at] * heard[at + shift]
+  for (let shift = 0; shift < RATE; shift += 1) {
+    let [both, first, second] = [0, 0, 0]
+    for (let at = RATE; at < RATE * 2; at += 4) {
+      const [x, y] = [sound[at], heard[at + shift]]
+      both += x * y
+      first += x * x
+      second += y * y
+    }
+    const likeness = both / Math.sqrt(first * second)
     if (likeness > best.likeness) best = { at: shift, likeness }
   }
-  return best.at / (RATE / 1000)
+  return { likeness: best.likeness, ms: best.at / (RATE / 1000) }
 }
 
 const failures = []
@@ -203,6 +215,22 @@ const prove = async (app, page) => {
     return Date.now() - start
   }
   const frames = () => probe(() => window.clearVoiceProbe.frames.splice(0))
+  const goTo = (second) =>
+    probe((to) => {
+      document.querySelector("video").currentTime = to
+    }, second)
+  /** How much of the noise is left in the long pause, in decibels. The next second shows it. */
+  const pauseLevel = async () => {
+    await wait(400)
+    await frames()
+    await wait(1000)
+    return measure(pairs(await frames(), LATE)).noiseDb
+  }
+  const about = (value, goal) => Math.abs(value - goal) < 1
+  const strongest = async (key) => {
+    await panel.locator('[role="slider"], input[type="range"]').focus()
+    await page.keyboard.press(key)
+  }
 
   await wait(2000)
   check("the video plays", await isPlaying())
@@ -264,7 +292,7 @@ const prove = async (app, page) => {
   await until(() => probe(() => window.clearVoiceProbe.raw !== null))
   const raw = await probe(() => window.clearVoiceProbe.raw.map((part) => Array.from(part)))
   const delay = delayOf(raw)
-  check("the sound comes less than 100 ms later", delay > 0 && delay < 100, `${delay.toFixed(1)} ms`)
+  check("the sound comes 95 ms later", delay.likeness > 0.8 && Math.abs(delay.ms - 95) < 1, `${delay.ms.toFixed(1)} ms`)
 
   await frames()
   const usage = []
@@ -288,25 +316,59 @@ const prove = async (app, page) => {
   })
   const played = measure(pairs(all, LATE))
   check("it plays on to the end", (await isPlaying()) && (await isReady()), `${played.seconds.toFixed(0)} s measured`)
-  check("no gap", played.longestGapMs < 1, `longest ${played.longestGapMs.toFixed(2)} ms`)
+  check("no gap", played.gapMs === 0, `longest ${played.gapMs.toFixed(2)} ms, and ${played.ownGapMs.toFixed(1)} ms in the video itself`)
   check("the noise is lowered", played.noiseDb < -10, `${played.noiseDb.toFixed(1)} dB`)
   check("the voice stays", Math.abs(played.voiceDb) < 3, `${played.voiceDb.toFixed(1)} dB`)
-  check("cleaned sound comes in time", played.originalInNoise < 0.01, `original in ${(played.originalInNoise * 100).toFixed(2)}% of the noise`)
-  if (played.late.length > 0)
-    console.log(`       it came through ${played.late.length} times, at second (for ms): ${played.late.slice(0, 40).map(({ at, frames }) => `${at / 100} (${frames * 10})`).join(", ")}`)
   const cpu = mean(usage.map((metric) => metric.cpu.percentCPUUsage))
   const memory = Math.max(...usage.map((metric) => metric.memory.workingSetSize)) / 1024
   console.log(`       the process used ${cpu.toFixed(1)}% of the processors that Electron counts and ${memory.toFixed(0)} MB`)
 
+  // The sound thread counts for itself, because a short hole is covered up and hard to hear.
+  const news = page.waitForEvent("console", { predicate: (message) => message.text().includes("Clear voice was late") })
+  await flip()
+  const [late, most] = (await news).text().match(/\d+/g).map(Number)
+  const part = late / (Number(options.minutes) * 600)
+  check("cleaned sound comes in time", part < 1, `late for ${late} ms, ${part.toFixed(2)}% of the time, at most ${most} ms at once`)
+
   // The long pause has only noise, so the original is easy to tell from the cleaned sound.
-  await probe(() => {
-    document.querySelector("video").currentTime = 30
-  })
+  await flip()
+  await until(isReady)
+  await goTo(20)
+  await wait(3600)
+  const lowered = await pauseLevel()
+  await page.getByRole("button", { name: HOLD }).hover()
+  await page.mouse.down()
+  const held = await pauseLevel()
+  await page.mouse.up()
+  const again = await pauseLevel()
+  check(
+    "holding the button plays the original",
+    lowered < -10 && Math.abs(held) < 0.1 && again < -10,
+    [lowered, held, again].map((level) => `${level.toFixed(1)} dB`).join(", ")
+  )
+  await strongest("Home")
+  const weak = await pauseLevel()
+  check("the slider changes the strength", about(weak, -6), `${weak.toFixed(1)} dB at 6 dB`)
+  await page.reload()
+  await page.locator("video").waitFor({ state: "attached" })
+  await wait(1000)
+  check("a new page starts without it, and the process ends", (await until(async () => (await processes()).length === 0)) !== null)
+  await page.mouse.move(300, 200)
+  await page.locator('button[title="Clear voice"]').click()
+  await flip()
+  await until(isReady)
+  await goTo(20)
+  await wait(3600)
+  const remembered = await pauseLevel()
+  check("and remembers the strength", about(remembered, -6), `${remembered.toFixed(1)} dB`)
+  await strongest("End")
+
+  await goTo(30)
   await wait(4000)
   await frames()
   const [{ pid }] = await processes()
   await wait(1000)
-  const before = (await probe(() => window.clearVoiceProbe.frames.length)) / 3
+  const before = (await probe(() => window.clearVoiceProbe.frames.length)) / NUMBERS
   process.kill(pid, "SIGKILL")
   await wait(2500)
   const heard = pairs(await frames(), 0)
@@ -314,12 +376,23 @@ const prove = async (app, page) => {
     (_, index) => index >= before && heard.slice(index, index + 50).every((frame) => frame.heard > frame.floor / 4)
   )
   check("a killed process brings the original back within a second", back >= 0 && back - before < 100, `${((back - before) * 10).toFixed(0)} ms`)
-  check("without a gap", Math.max(...heard.map(({ zeros }) => zeros)) < RATE / 1000)
+  check("without a gap", measure(heard).gapMs === 0)
   check("and the video plays on", await isPlaying())
   check("and the panel says so", (await status.innerText()).includes("Clear voice stopped."))
 
   await flip()
   check("it starts again", (await until(isReady)) !== null)
+  await goTo(20)
+  await wait(3000)
+  const [stuck] = await processes()
+  process.kill(stuck.pid, "SIGSTOP")
+  const noticed = await until(async () => (await status.innerText()).includes("Clear voice stopped."))
+  const silent = await pauseLevel()
+  check("a process that hangs is noticed after three seconds", noticed > 2500 && noticed < 4000, `${noticed} ms`)
+  check("and the original plays", Math.abs(silent) < 0.1 && (await isPlaying()), `${silent.toFixed(1)} dB`)
+  process.kill(stuck.pid, "SIGCONT")
+  await flip()
+  await until(isReady)
   await wait(1000)
   await flip()
   const model = join(models, files[0])
@@ -327,17 +400,21 @@ const prove = async (app, page) => {
   await wait(500)
   await frames()
   await wait(1000)
-  const direct = pairs(await frames(), 0)
+  const direct = pairs(await frames(), 0).filter(({ sound }) => sound > SOUND)
   const difference = Math.max(...direct.map(({ heard: out, sound }) => Math.abs(decibels(out) - decibels(sound))))
-  check("and the video goes straight to the speakers", difference < 0.01, `${difference.toFixed(3)} dB apart`)
+  check(
+    "and the video goes straight to the speakers",
+    direct.length > 80 && difference < 0.01,
+    `${difference.toFixed(3)} dB apart in ${direct.length * 10} ms`
+  )
 
   writeFileSync(model, "damaged")
   await flip()
   check("a damaged model is fetched again", (await until(isReady, 60_000)) !== null)
-  // The test with the real model is skipped where nobody has the file.
+  // The tests with the real model are skipped where nobody has the files.
   const test = ["--bun", "vitest", "run", "apps/desktop/test/clear-voice.spec.ts", "-t", "the real model"]
-  const told = spawnSync("bunx", test, { cwd: root, encoding: "utf8", env: { ...process.env, VIDBEE_CLEAR_VOICE_MODEL: model } })
-  check("the test with the real model passes", told.status === 0 && told.stdout.includes("1 passed"))
+  const told = spawnSync("bunx", test, { cwd: root, encoding: "utf8", env: { ...process.env, VIDBEE_CLEAR_VOICE_MODEL: model, VIDBEE_CLEAR_VOICE_SPEECH: speech } })
+  check("the tests with the real model pass", told.status === 0 && told.stdout.includes("2 passed"))
 }
 
 makeClip()

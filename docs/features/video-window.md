@@ -121,8 +121,8 @@ from the noise, the original is mixed in again, 12 dB quieter. A person who was 
 from the other end of a hall is easier to understand without Clear voice.
 
 The first use fetches a model of 10 MB. After that it needs no network. The sound of
-your videos never leaves the computer. If the model cannot be fetched or the cleaning
-stops, the original plays on and a note says why.
+your videos never leaves the computer. If the model cannot be fetched, or the
+computer is too slow for it, the original plays on and a note says why.
 
 ## For agents
 

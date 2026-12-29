@@ -1,6 +1,7 @@
+import { SPEECH_DENOISE_SAMPLE_RATE } from '@vidbee/transcription/SpeechDenoise.model'
 import type { ClearVoiceOutput } from '../../../shared/ClearVoice.model'
 import { makeClearVoiceMix } from './ClearVoiceMix.model'
-import type { ClearVoiceOrder } from './clear-voice-sound'
+import type { ClearVoiceNews, ClearVoiceOrder } from './clear-voice-sound'
 
 // The types of a sound thread are not in the library of TypeScript.
 declare class AudioWorkletProcessor {
@@ -10,6 +11,8 @@ declare const registerProcessor: (
   name: string,
   processor: new (options: { processorOptions: { strength: number } }) => AudioWorkletProcessor
 ) => void
+
+const milliseconds = (samples: number): number => Math.round((samples / SPEECH_DENOISE_SAMPLE_RATE) * 1000)
 
 /** The part of Clear voice in the sound thread of the window. It must never wait for anything. */
 class ClearVoiceProcessor extends AudioWorkletProcessor {
@@ -23,15 +26,22 @@ class ClearVoiceProcessor extends AudioWorkletProcessor {
     this.port.onmessage = ({ data }: MessageEvent<ClearVoiceOrder>) => this.obey(data)
   }
 
+  private tell(news: ClearVoiceNews): void {
+    this.port.postMessage(news)
+  }
+
   private obey(order: ClearVoiceOrder): void {
     switch (order._tag) {
       case 'Compare':
         this.mix.compare(order.held)
         break
-      case 'End':
+      case 'End': {
         this.sound?.close()
         this.ended = true
+        const { all, most } = this.mix.late()
+        this.tell({ _tag: 'Ended', late: milliseconds(all), most: milliseconds(most) })
         break
+      }
       case 'Jump':
         this.mix.jump()
         break
@@ -55,7 +65,7 @@ class ClearVoiceProcessor extends AudioWorkletProcessor {
       // Electron loses a message that hands its memory over on the way to another process.
       this.sound?.postMessage(piece)
       if (this.mix.lost()) {
-        this.port.postMessage('lost')
+        this.tell({ _tag: 'Lost' })
       }
     }
     return true

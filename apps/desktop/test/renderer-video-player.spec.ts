@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@effect/vitest";
+import { DirectionProvider } from "@vidbee/ui/components/ui/direction";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { onTestFinished, vi } from "vitest";
@@ -176,7 +177,11 @@ const mount = async (change: Partial<VideoPlayerViewProps> = {}) => {
   };
   const update = async (next: Partial<VideoPlayerViewProps> = {}): Promise<void> => {
     props = { ...props, ...next };
-    await act(async () => root.render(createElement(View, props)));
+    // Like the page of the video window, which tells every part of it the reading direction.
+    const { default: i18n } = await import("i18next");
+    await act(async () =>
+      root.render(createElement(DirectionProvider, { children: createElement(View, props), direction: i18n.dir() }))
+    );
   };
   close = async () => {
     close = async () => undefined;
@@ -1308,6 +1313,27 @@ describe("Clear voice", () => {
     await focusReturns(host);
   });
 
+  it("opens its panel in full screen, and its slider follows the arrows of a language read from the right", async () => {
+    const { default: i18n } = await import("i18next");
+    onTestFinished(async () => {
+      await i18n.changeLanguage("en");
+    });
+    await i18n.changeLanguage("ar");
+    const { host } = await mount();
+    await press("f");
+    await click(host, i18n.t("videos.clearVoice.title"));
+    const panel = panelOf(host);
+    expect(fullscreen?.contains(panel)).toBe(true);
+    const slider = panel?.querySelector<HTMLElement>('[role="slider"], input[type="range"]');
+    await act(async () => slider?.focus());
+    await press("ArrowRight");
+    expect(JSON.parse(localStorage.getItem(STORED) ?? "").clearVoice).toBe(29);
+    await press("Escape");
+    expect(panelOf(host)).toBeNull();
+    expect(fullscreen).not.toBeNull();
+    await focusReturns(host);
+  });
+
   it("says why it ended while the video plays on, and starts again on request", async () => {
     const { answer, asked } = installSound();
     const { host } = await mount();
@@ -1339,14 +1365,22 @@ describe("Clear voice", () => {
     expect(entriesOf(await openMenu(host)).narrow).not.toContain("Clear voice");
   });
 
-  it("closes its panel for good when the video turns out to have no sound", async () => {
+  it("closes its panel for good when the video turns out to have no sound, and lets go of its button", async () => {
+    const { answer, orders } = installSound();
     const { host, update } = await mount();
     await click(host, "Clear voice");
-    expect(panelOf(host)).not.toBeNull();
+    await act(async () => switchOf(host).click());
+    answer({ _tag: "Connected" }, [new MessageChannel().port2]);
+    await eventually(() => expect(buttonOf(host, HOLD).disabled).toBe(false));
+    await act(async () => buttonOf(host, HOLD).focus());
+    await press(" ");
+    expect(orders.at(-1)).toEqual({ _tag: "Compare", held: true });
     await update({ library: libraryOf([clip("a"), clip("b", { facts: known("b", null) }), clip("c")]) });
     expect(panelOf(host)).toBeNull();
+    // The next video would play without Clear voice, although its button says that it is on.
+    expect(orders.at(-1)).toEqual({ _tag: "Compare", held: false });
     await update({ path: pathOf("c") });
-    expect(buttonOf(host, "Clear voice")).toBeDefined();
+    expect(buttonOf(host, "Clear voice is on")).toBeDefined();
     expect(panelOf(host)).toBeNull();
   });
 });
