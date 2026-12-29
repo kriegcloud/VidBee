@@ -13,7 +13,9 @@
     "lifetimeAttempts": 2,
     "retryCycles": {
       "count": 1,
-      "recent": [{ "startedAt": "<timestamp>", "initiator": "mcp", "attemptsBefore": 1 }]
+      "recent": [
+        { "startedAt": "<timestamp>", "initiator": "mcp", "attemptsBefore": 1 }
+      ]
     },
     "automaticRetry": false,
     "children": [],
