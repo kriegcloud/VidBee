@@ -75,7 +75,7 @@ not show, such as FLV, VOB, M2TS or a camera’s MTS. Names that end in `.ts`, o
 
 The bar at the top and the controls fade while a video plays and come back when the
 pointer moves. In full screen the bar goes away completely. The player is dark in the
-light theme too. In a very narrow window the buttons for clear voice, repeating,
+light theme too. In a very narrow window the buttons for the sound, repeating,
 transcribing and adding to VidBeep are in the “…” menu.
 
 A video starts again at its end. The repeat button turns that off, and VidBeep
@@ -104,16 +104,21 @@ cannot be played, the picture plays and a note offers the default player too.
 The player plays what Chromium can decode. HEVC needs support from the graphics
 card, and AVI, WMV and MPEG files usually need another player.
 
-### Clear voice
+### Clear voice and Close-up
 
-“Clear voice” lowers wind, traffic and other noise behind a voice while the video
-plays. The file stays as it is. It is off until you switch it on, and then it stays on
-for the next videos of the same window. A new window starts without it.
+The button with the sound wave has two ways to change the sound while a video plays.
+The file stays as it is. Both are off until you switch one on, and then it stays on
+for the next videos of the same window. A new window starts without them. They want
+opposite things, so switching one on switches the other one off.
 
-- **Strength** says how much quieter the noise gets. 30 dB is the most and the first
-  choice. VidBeep remembers it.
-- **Hold to hear the original** plays the video as it was recorded for as long as you
-  hold it, with the pointer or with Space or Enter.
+**Hold to hear the original** plays the video as it was recorded for as long as you
+hold it, with the pointer or with Space or Enter.
+
+#### Clear voice
+
+“Clear voice” lowers wind, traffic and other noise behind a voice. **Strength** says
+how much quieter the noise gets. 30 dB is the most and the first choice. VidBeep
+remembers it.
 
 Everything that is not a voice gets quieter, music and laughter too. When next to
 nothing is left of the sound, for example because a voice is too far away to be told
@@ -124,6 +129,18 @@ understand without Clear voice.
 The first use fetches a model of 10 MB. After that it needs no network. The sound of
 your videos never leaves the computer. If the model cannot be fetched, or the
 computer is too slow for it, the original plays on and a note says why.
+
+#### Close-up
+
+“Close-up” brings out breaths, sips, whispers and other small sounds, by up to 15 dB.
+What is loud stays as loud as it is, and so does the steady sound of the room, so a
+quiet room does not start to hiss. The left and the right side keep their places. It
+also takes away the lowest rumble and makes high tones a little brighter.
+
+It works best on a video from a quiet place. Steady rain or traffic covers the small
+sounds, and then it changes little. It also changes less when somebody cut the pauses
+of a recording to complete silence. After a cut to a louder place the noise of that
+place can be louder for about three seconds. It needs no model and no network.
 
 ## For agents
 

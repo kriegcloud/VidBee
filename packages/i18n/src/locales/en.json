@@ -3990,8 +3990,15 @@
       "problem": {
         "download": "Clear voice could not be downloaded. Check your connection and free disk space, then switch it on again.",
         "start": "Clear voice could not start. You hear the original sound.",
-        "stopped": "Clear voice stopped. You hear the original sound."
+        "stopped": "Clear voice stopped. You hear the original sound.",
+        "closeUp": "Close-up could not start. You hear the original sound."
       }
+    },
+    "closeUp": {
+      "both": "Clear voice and Close-up",
+      "title": "Close-up",
+      "isOn": "Close-up is on",
+      "hint": "Brings out breaths, sips and other small sounds. Loud ones stay as they are."
     }
   }
 }

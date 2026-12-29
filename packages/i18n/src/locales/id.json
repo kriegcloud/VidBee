@@ -3990,8 +3990,15 @@
       "problem": {
         "download": "Suara jernih tidak dapat diunduh. Periksa koneksi dan ruang disk yang tersisa, lalu aktifkan lagi.",
         "start": "Suara jernih tidak dapat dimulai. Anda mendengar suara asli.",
-        "stopped": "Suara jernih berhenti. Anda mendengar suara asli."
+        "stopped": "Suara jernih berhenti. Anda mendengar suara asli.",
+        "closeUp": "Jarak dekat tidak dapat dimulai. Anda mendengar suara asli."
       }
+    },
+    "closeUp": {
+      "both": "Suara jernih dan Jarak dekat",
+      "title": "Jarak dekat",
+      "isOn": "Jarak dekat aktif",
+      "hint": "Menonjolkan suara napas, tegukan, dan suara kecil lainnya. Suara keras tetap sama."
     }
   }
 }

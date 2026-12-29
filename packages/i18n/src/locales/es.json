@@ -4083,8 +4083,15 @@
       "problem": {
         "download": "No se ha podido descargar Voz clara. Comprueba tu conexión y el espacio libre en el disco, y vuelve a activarla.",
         "start": "No se ha podido iniciar Voz clara. Estás oyendo el sonido original.",
-        "stopped": "Voz clara se ha detenido. Estás oyendo el sonido original."
+        "stopped": "Voz clara se ha detenido. Estás oyendo el sonido original.",
+        "closeUp": "No se ha podido iniciar Primer plano. Estás oyendo el sonido original."
       }
+    },
+    "closeUp": {
+      "both": "Voz clara y Primer plano",
+      "title": "Primer plano",
+      "isOn": "Primer plano está activado",
+      "hint": "Realza respiraciones, sorbos y otros sonidos pequeños. Los fuertes no cambian."
     }
   }
 }
