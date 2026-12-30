@@ -1504,10 +1504,18 @@ const shiftLinkedFolderSite = shiftSite([
   [formSite, 15, 81, 1],
   [formSite, 82, 99_999, 2],
 ]);
-const shiftLatestSite = (site: CensusAnchor) =>
+// Live preview extracts the active download read. The stable zoom callback shifts image actions.
+const shiftPreviewSite = shiftSite([
+  [layoutSite, 98, 98, -7],
+  [layoutSite, 169, 169, 4],
+  [layoutSite, 412, 412, 4],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 119, 99_999, 3],
+]);
+const shiftBeforePreview = (site: CensusAnchor) =>
   shiftLinkedFolderSite(
     shiftClearVoiceSite(shiftProfileCheckSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site)))))
   );
+const shiftLatestSite = (site: CensusAnchor) => shiftPreviewSite(shiftBeforePreview(site));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
