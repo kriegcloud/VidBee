@@ -1,5 +1,6 @@
 import { expect, it } from '@effect/vitest'
 import { classifyPartyAddress, websiteHost } from '../../src/shared/PartyAddresses.model.ts'
+import { parsePartyPost } from '../../src/shared/PartySourceUrls.model.ts'
 
 const account = (site, url) => ({ kind: 'account', profile: { site, account: 'atlas', url } })
 const problem = (reason) => ({ kind: 'problem', reason })
@@ -220,4 +221,12 @@ it('keeps Reddit users, communities and PimpBunny creators distinct', () => {
   expect(classifyPartyAddress('pimpbunny.com/onlyfans-creators/atlas/')).toEqual(
     account('pimpbunny', 'https://pimpbunny.com/onlyfans-creators/atlas/')
   )
+})
+
+it('keeps Reddit comments distinct from their thread and submissions with the same ID', () => {
+  const url = 'https://www.reddit.com/comments/abc123/comment/def456'
+  expect(parsePartyPost(url)).toEqual({ site: 'reddit', post: 'comment:def456', url })
+  expect(parsePartyPost('https://www.reddit.com/comments/def456')?.post).toBe('def456')
+  expect(parsePartyPost('https://www.reddit.com/comments/abc123')?.post).toBe('abc123')
+  expect(parsePartyPost('https://www.reddit.com/user/atlas/comments/')).toBeNull()
 })
