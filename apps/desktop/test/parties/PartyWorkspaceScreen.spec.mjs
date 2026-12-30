@@ -5314,8 +5314,8 @@ it.live('names a guest in Library without offering the choices of the party', ()
   })
 )
 
-/** A library whose linked accounts fill several pages of two rows. */
-const manyAccounts = async (client, names) => {
+/** A library whose linked accounts fill several pages of two rows, or of as many as were asked for. */
+const manyAccounts = async (client, names, size = () => 2) => {
   const owner = await client['Parties.Get']()
   const library = { revision: 1, owner, stopped: [] }
   library.rows = names.map((account) => ({
@@ -5332,7 +5332,8 @@ const manyAccounts = async (client, names) => {
   client['Parties.Status'] = async () => ({ revision: library.revision, pending: 0 })
   client['Parties.Library'].mockImplementation(async () => page(photos, library.revision))
   client['Parties.Websites'].mockImplementation(async () => page([], library.revision))
-  client['Parties.Profiles'] = vi.fn(async ({ partyId, accountId, renamedFrom, cursor }) => {
+  client['Parties.Profiles'] = vi.fn(async (query) => {
+    const { partyId, accountId, renamedFrom, cursor } = query
     const rows = partyId
       ? library.rows
           .filter((row) => !accountId || row.accountId === accountId)
@@ -5342,10 +5343,11 @@ const manyAccounts = async (client, names) => {
           )
       : []
     const start = Number(cursor ?? 0)
+    const end = start + size(query)
     return {
-      ...page(rows.slice(start, start + 2), library.revision),
+      ...page(rows.slice(start, end), library.revision),
       total: rows.length,
-      next: start + 2 < rows.length ? String(start + 2) : null
+      next: end < rows.length ? String(end) : null
     }
   })
   return library
@@ -5382,6 +5384,56 @@ it.live('goes to a newly linked account that stands past the first page', () =>
     expect(mapPartyAccount).not.toHaveBeenCalled()
     expect(mapAllPartyAccounts).not.toHaveBeenCalled()
     expect(client['Parties.ApplyAccounts']).toHaveBeenCalledTimes(1)
+  })
+)
+
+it.live('keeps the new account in place and in focus when its list is read again', () =>
+  workspace('landing-refresh', async ({ client, render }) => {
+    const names = Array.from({ length: 59 }, (_, index) => `member${index + 1}`)
+    const library = await manyAccounts(client, names, ({ limit }) => limit)
+    const [first] = library.rows
+    const added = {
+      ...first,
+      account: 'zoe',
+      accountId: 'zoe',
+      url: 'https://www.instagram.com/zoe/'
+    }
+    client['Parties.PreviewAccounts'] = async () =>
+      accountDraft([{ ...added, accountId: null, owner: null, state: 'unclaimed' }], {
+        changes: 1,
+        revision: library.revision,
+        token: 'preview'
+      })
+    client['Parties.ApplyAccounts'] = async () => {
+      library.rows = [...library.rows, added]
+      library.revision += 1
+      return { revision: library.revision }
+    }
+    render()
+    await previewAddresses(added.url)
+    await saveAddresses()
+    await wait(() => focused('zoe'))
+    const accountRows = () => document.querySelectorAll('[role="dialog"] .party-account-row')
+    expect(accountRows()).toHaveLength(60)
+    // The list of the dialog. The page behind it asks for 48 rows, and Link for 20.
+    const limits = () =>
+      client['Parties.Profiles'].mock.calls
+        .map(([query]) => query)
+        .filter(({ partyId, limit }) => partyId && limit !== 48)
+        .map(({ limit }) => limit)
+    // Two revisions, because the first one alone could still answer from the read that found it.
+    for (const posts of [7, 8]) {
+      client['Parties.Profiles'].mockClear()
+      library.rows = library.rows.map((row) => (row.account === 'zoe' ? { ...row, posts } : row))
+      library.revision += 1
+      await vi.waitFor(
+        () => expect(accountRow('zoe')?.textContent).toContain(`${p.mapped} · ${posts}`),
+        { interval: 10, timeout: 4000 }
+      )
+      expect(accountRows()).toHaveLength(60)
+      focused('zoe')
+      expect(limits()).toEqual([100])
+    }
   })
 )
 
