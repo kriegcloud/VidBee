@@ -61,6 +61,23 @@ as a folder of its own. Another note counts the videos of kinds that VidBeep doe
 not show, such as FLV, VOB, M2TS or a camera’s MTS. Names that end in `.ts`, or in
 `.mts` in small letters, are not counted, because most of them are source code.
 
+## Transcript files
+
+Choose **Transcribe** in the gallery or player to save a timestamped text
+copy beside each video. For example, opening a parent folder and transcribing
+`clips/interview.mp4` creates `clips/interview.txt`. VidBeep keeps the editable
+transcript in its library. Click the completion notification to reveal the copy.
+
+For a video with a transcript, choose **Save .txt beside video** in the tile
+menu or the player’s “…” menu. This saves the current text, including corrections,
+without running transcription again. Opening a transcript creates no file.
+
+An identical copy is reused. If the text differs, VidBeep keeps the old file
+and tries `interview (2).txt`, then `interview (3).txt`, and so on. Use **Show
+in folder** to find the saved copy. If the folder is read-only or its filesystem
+cannot create hard links, the transcript remains available in VidBeep. Use
+**Export** to choose a different folder or format.
+
 ## The player
 
 | Key | Effect |

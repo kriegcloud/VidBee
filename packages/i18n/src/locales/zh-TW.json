@@ -4041,6 +4041,9 @@
     "actions": {
       "play": "播放",
       "playNewWindow": "在新視窗中播放",
+      "saveTranscript": "在影片旁儲存 .txt",
+      "textSaved": "逐字稿檔案已備妥",
+      "textFailed": "無法儲存文字檔。逐字稿仍保留在 VidBeep 中。",
       "openTranscript": "開啟文稿",
       "showInFolder": "在資料夾中顯示",
       "openDefault": "用預設播放器開啟",

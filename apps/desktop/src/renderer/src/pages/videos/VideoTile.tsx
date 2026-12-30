@@ -305,6 +305,12 @@ export const VideoMenuItems = ({
           {t('transcript.transcribe')}
         </ContextMenuItem>
       )}
+      {video.library?.transcript ? (
+        <ContextMenuItem onSelect={() => actions.saveTranscript(video)}>
+          <FileText />
+          {t('videos.actions.saveTranscript')}
+        </ContextMenuItem>
+      ) : null}
       {video.library ? null : (
         <ContextMenuItem onSelect={() => actions.addToLibrary(video)}>
           <Plus />

@@ -170,6 +170,10 @@ export const parityTable: Record<string, Route> = {
   'LocalVideos.Open': windowOnly('navigation'),
   'LocalVideos.AddToLibrary': tool('import_media transcribe=false'),
   'LocalVideos.Transcribe': tool('import_media paths'),
+  'LocalVideos.SaveTranscript': tool(
+    'export_transcript saveToFile directory',
+    'the gallery chooses the video directory and reuses identical copies'
+  ),
   'LocalVideos.ShowTranscript': windowOnly('navigation', 'get_transcript reads it'),
 
   // Player

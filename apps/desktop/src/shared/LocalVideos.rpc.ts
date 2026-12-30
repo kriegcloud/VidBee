@@ -7,6 +7,7 @@ import {
   LocalVideoFacts,
   LocalVideoList,
   LocalVideoPath,
+  LocalVideoRevision,
   LocalVideoSource,
   LocalVideosProbe,
   LocalVideosTrash,
@@ -54,6 +55,11 @@ export const LocalVideosRpcs = RpcGroup.make(
   }),
   Rpc.make("LocalVideos.Transcribe", {
     payload: S.Struct({ paths: S.Array(LocalVideoPath).check(S.isMinLength(1), S.isMaxLength(maxNamedVideos)) }),
+    error: DesktopOperationError,
+  }),
+  Rpc.make("LocalVideos.SaveTranscript", {
+    payload: S.Struct({ downloadId: S.NonEmptyString, video: LocalVideoRevision }),
+    success: LocalVideoPath,
     error: DesktopOperationError,
   }),
   Rpc.make("LocalVideos.ShowTranscript", {

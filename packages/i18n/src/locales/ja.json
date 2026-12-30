@@ -4041,6 +4041,9 @@
     "actions": {
       "play": "再生",
       "playNewWindow": "新しいウィンドウで再生",
+      "saveTranscript": "動画と同じフォルダーに .txt を保存",
+      "textSaved": "文字起こしファイルの準備ができました",
+      "textFailed": "テキストファイルを保存できませんでした。文字起こしは VidBeep に残っています。",
       "openTranscript": "文字起こしを開く",
       "showInFolder": "フォルダーで表示",
       "openDefault": "既定のプレーヤーで開く",
