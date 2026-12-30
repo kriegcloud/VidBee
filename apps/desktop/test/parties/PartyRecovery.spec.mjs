@@ -153,7 +153,10 @@ it.effect('T3 a restore keeps how many files of a download were forgotten since 
     yield* db.write(
       Effect.gen(function* () {
         yield* db.exec('INSERT INTO ignored VALUES(?)', digest)
-        yield* db.exec("INSERT INTO forgotten_file(task_id,sha,files) VALUES('saved',?,2)", digest)
+        yield* db.exec(
+          "INSERT INTO forgotten_file(task_id,sha,files,copies) VALUES('saved',?,2,3)",
+          digest
+        )
         yield* db.advance()
       })
     )
@@ -162,6 +165,12 @@ it.effect('T3 a restore keeps how many files of a download were forgotten since 
     yield* checked(restored, false)
     const count = "SELECT files n FROM forgotten_file WHERE task_id='saved' AND sha=?"
     expect(yield* restored.number(count, digest)).toBe(2)
+    expect(
+      yield* restored.number(
+        "SELECT copies n FROM forgotten_file WHERE task_id='saved' AND sha=?",
+        digest
+      )
+    ).toBe(3)
   })
 )
 

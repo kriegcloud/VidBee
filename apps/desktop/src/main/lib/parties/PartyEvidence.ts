@@ -1216,13 +1216,23 @@ export const makeEvidenceWith = ({
     );
   /** Remove an item that the entry `sha` of the ignore list covers. Its downloads keep only the number of its files. */
   const forgetContent = Effect.fnUntraced(function* (id: string, sha: string) {
+    // Each download needs its path count for coverage. The post needs a separate count across downloads.
+    // A repeated download may name the same member, or two different members may share one local file.
     yield* db.exec(
-      `INSERT INTO forgotten_file(task_id,sha,files)
-      SELECT s.task_id,?,count(DISTINCT o.path) FROM observation s JOIN occurrence o ON o.id=s.occurrence_id
-      WHERE o.item_id=? AND o.current=1 AND s.task_id<>'' GROUP BY s.task_id
-      ON CONFLICT(task_id,sha) DO UPDATE SET files=max(files,excluded.files)`,
-      sha,
-      id
+      `WITH held AS (
+        SELECT s.task_id,s.observed_id,s.listing,s.post,o.path,
+          CASE WHEN s.member<>'' THEN 'm:'||s.member ELSE 'o:'||o.id END slot
+        FROM observation s JOIN occurrence o ON o.id=s.occurrence_id
+        WHERE o.item_id=? AND o.current=1 AND s.task_id<>''
+      ), totals AS (
+        SELECT observed_id,listing,post,count(DISTINCT slot) copies FROM held GROUP BY observed_id,listing,post
+      )
+      INSERT INTO forgotten_file(task_id,sha,files,copies)
+      SELECT task_id,?,count(DISTINCT path),max(t.copies) FROM held JOIN totals t USING(observed_id,listing,post)
+      GROUP BY task_id ON CONFLICT(task_id,sha) DO UPDATE SET
+        files=max(files,excluded.files),copies=max(coalesce(copies,0),excluded.copies)`,
+      id,
+      sha
     );
     // A different live task may already have saved new bytes at this path.
     yield* db.exec(

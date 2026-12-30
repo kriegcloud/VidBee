@@ -14,6 +14,10 @@ The [party host](../../../apps/desktop/src/main/lib/parties/PartyHost.entry.ts) 
 3. Save the preview token as the job’s batch before starting it. The job must be in its saving phase and own that token. Recheck library generation and account ownership before accepting work and before publishing files.
 4. Follow the existing Downloads batch through completion, pause or cancellation. Refresh the index after completion and reconcile `partyUpdateFiles` with the job’s recorded batches. Count a verified file once and keep the posts behind each result available to open.
 
+**Resume** and **Retry** in Downloads apply to the approved batch, even while the update is paused or waiting for
+sign-in on another account. They cannot add posts to that batch. Cancellation, a replaced library or a changed
+account link still prevents a queued post from starting.
+
 An admission or a completed transfer alone cannot establish a saved file. The reader uses stored batches and library evidence so that it can reconcile results after a restart.
 
 | Field | Meaning |
@@ -53,14 +57,18 @@ other one ends as `skipped`, `failed` with `present`, or `verified` without a se
   the bytes take precedence and the file counts only once.
 - An unfamiliar file could be a changed version of one the owner deliberately forgot. Before accepting it, the
   update must account for the forgotten files from this download. Two copies of one photo cannot account for two
-  different photos. A file forgotten in another download cannot fill the gap either.
+  different photos. A file forgotten in another download cannot fill the gap either. When the owner forgets a photo,
+  keep the number of distinct copies across downloads of the post, without keeping their paths or member IDs.
+  Older records have only the counts for each download, so keep those separate when in doubt. For a post with
+  forgotten files, require the lost file's own member ID or matching bytes. The site may have replaced it.
 - For a new file, apply the [rule for identical originals](../../../explorations/parties-media/decisions/2026-12-29-identical-downloads.md).
   Look inside the configured party folder and skip nested party folders. Recheck the original and tagged bytes against
   exclusions. Keep a verified match at its old path, associate the new source and record the final digest as a copy.
   A companion already present in the same post stays untouched. A copy adds zero to the new and restored counts.
 - A hard link gives the file its name, which fails if the name exists. A drive without hard links gets an exclusive
   copy. A missing file has first claim on its former name in the current folder. If a new file wants that name
-  too, the result reports a conflict for the new file. A match at another recorded path avoids an extra copy.
+  too, the result reports a conflict for the new file. If someone else puts the same file back at a recorded path
+  during the transfer, the update uses it there and records a copy. Only a file this task put back counts as restored.
 - A one-use marker identifies the new copy until the journal records its file identity. After that, recovery
   checks both the identity and the bytes against the staged original. An empty replacement stays in place.
 - Cancelling an update removes only files the current attempt made and still owns. It keeps a completed file

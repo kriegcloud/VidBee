@@ -1232,24 +1232,31 @@ class StagedRun {
     }
   }
 
-  /** Ask the library about every file, also about the bytes that it had before its source was embedded. */
+  /**
+   * Ask the library about every file, also about the bytes that it had before its source was embedded. Each question
+   * names the other version too, because either one can show that the owner forgot the file.
+   */
   async #decide(files: readonly Staged[]) {
-    const ask = (sha: (file: Staged) => string) =>
+    const ask = (version: 'tagged' | 'received') =>
       this.#ask(() =>
         this.#host.decide(
           this.#ref,
-          files.map((file) => ({
-            sha: sha(file),
-            ...(file.member === undefined ? {} : { member: file.member }),
-            ...(file.post === undefined ? {} : { post: file.post })
+          files.map(({ sha, origin, member, post }) => ({
+            ...(origin === undefined
+              ? { sha }
+              : version === 'tagged'
+                ? { sha, version: origin.sha }
+                : { sha: origin.sha, version: sha }),
+            ...(member === undefined ? {} : { member }),
+            ...(post === undefined ? {} : { post })
           }))
         )
       )
-    const tagged = await ask(({ sha }) => sha)
+    const tagged = await ask('tagged')
     if (files.every(({ origin }) => origin === undefined)) {
       return tagged
     }
-    const received = await ask(({ sha, origin }) => origin?.sha ?? sha)
+    const received = await ask('received')
     return {
       decisions: tagged.decisions.map((entry, index) => combine(entry, received.decisions[index])),
       missing: received.missing.length < tagged.missing.length ? received.missing : tagged.missing
@@ -1301,13 +1308,7 @@ class StagedRun {
     )
     if (fresh) {
       const known = await this.#decide(
-        files.map(({ path, member, post, size }, index) => ({
-          path,
-          size,
-          sha: content[index],
-          ...(member === undefined ? {} : { member }),
-          ...(post === undefined ? {} : { post })
-        }))
+        files.map((file, index) => ({ ...file, sha: content[index] }))
       )
       for (const [index, original] of found.entries()) {
         const decision = known.decisions[index]
@@ -1443,7 +1444,7 @@ class StagedRun {
           to,
           root,
           reused,
-          outcome: reused && outcome === 'new' ? 'copy' : outcome,
+          outcome: reused ? 'copy' : outcome,
           sha: (original ?? file).sha,
           size: (original ?? file).size,
           ...(file.metadata === undefined ? {} : { metadata: file.metadata })

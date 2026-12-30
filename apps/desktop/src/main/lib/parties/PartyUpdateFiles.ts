@@ -2,6 +2,7 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as H from "effect/HashSet";
+import * as Order from "effect/Order";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { healthSelection } from "./PartyHealth.js";
@@ -87,7 +88,13 @@ export type UpdateRecord = typeof UpdateRecord.Type;
  * @category models
  * @since 0.0.0
  */
-export type StagedFile = { readonly sha: string; readonly member?: string; readonly post?: string };
+export type StagedFile = {
+  readonly sha: string;
+  /** The digest of the same file before or after its source was embedded. It only tells whether the owner forgot it. */
+  readonly version?: string;
+  readonly member?: string;
+  readonly post?: string;
+};
 type Former = { readonly path: string; readonly stamp: string };
 /**
  * The answer for one staged file. `former` lists the places of the lost file that it replaces.
@@ -150,19 +157,20 @@ const readPost = Effect.fnUntraced(function* ({ db, evidence: inventory }: Party
     ref.mappedId
   );
   const members = yield* db.rows(Member, "SELECT member,listed FROM mapped_member WHERE mapped_id=?", ref.mappedId);
+  // Each download holds the same post-wide count. Older receipts only know their own paths, so keep them separate.
   const omissions = yield* db.rows(
     Forgotten,
-    `SELECT f.sha,f.files FROM forgotten_file f WHERE f.task_id IN (
+    `SELECT f.sha,coalesce(max(f.copies),0)+sum(CASE WHEN f.copies IS NULL THEN f.files ELSE 0 END) files
+    FROM forgotten_file f WHERE f.task_id IN (
       SELECT s.task_id FROM mapped_post m JOIN observation s
         ON s.observed_id=m.observed_id AND s.listing=m.listing AND s.post=m.post
       WHERE m.id=? AND s.task_id<>''
-      UNION SELECT task FROM download_item WHERE candidate->>'$.mappedId'=?)`,
+      UNION SELECT task FROM download_item WHERE candidate->>'$.mappedId'=?) GROUP BY f.sha ORDER BY f.sha`,
     ref.mappedId,
     ref.mappedId
   );
-  const forgotten = A.reduce(omissions, 0, (count, row) => count + row.files);
-  const forgottenKeys = H.fromIterable(A.map(omissions, ({ sha }) => sha));
-  return { ...post, evidence, refused, members, forgotten, forgottenKeys };
+  const forgotten = A.flatMap(omissions, ({ sha, files }) => A.replicate(sha, files));
+  return { ...post, evidence, refused, members, forgotten };
 });
 type PostFacts = Effect.Success<ReturnType<typeof readPost>>;
 const slotsOf = (rows: ReadonlyArray<Evidence>) => A.dedupe(A.map(rows, ({ slot }) => slot));
@@ -208,7 +216,7 @@ export const planPartyUpdate = Effect.fnUntraced(function* (app: PartyServices, 
   }
   const open = expected === null ? undefined : expected - held.length;
   if (held.length > 0 && open !== undefined && open <= 0) return refuse("present");
-  if (forgotten > 0 && (open === undefined || open <= forgotten)) return refuse("forgotten");
+  if (forgotten.length > 0 && (open === undefined || open <= forgotten.length)) return refuse("forgotten");
   const listed = A.filter(members, ({ listed: current }) => current === 1);
   const missing = A.filter(listed, ({ member }) => !A.contains(held, `0:${member}`));
   const plan: UpdatePlan = {
@@ -248,7 +256,6 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
   const lost = lostSlots(facts);
   const decisions: Array<FileDecision | undefined> = A.map(files, () => undefined);
   const filled: string[] = [];
-  let returned = H.empty<string>();
   const seen: string[] = [];
   const restore = (back: ReadonlyArray<string>): FileDecision => {
     if (A.some(back, (slot) => A.contains(filled, slot))) return { reason: "repeated" };
@@ -268,6 +275,30 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
   const belongs = (file: StagedFile) => file.post === undefined || file.post === post;
   const candidates = A.filter(files, belongs);
   const arrived: string[] = [];
+  let companions = 0;
+  const staged = yield* Effect.forEach(
+    files,
+    Effect.fnUntraced(function* (file, index) {
+      if (!belongs(file)) return { file, index, own: undefined, names: [] };
+      const own = yield* app.evidence.forgottenAs(file.sha);
+      const other = file.version === undefined ? undefined : yield* app.evidence.forgottenAs(file.version);
+      return { file, index, own, names: A.dedupe(A.filter([own, other], (name) => name !== undefined)) };
+    }),
+    { concurrency: 1 }
+  );
+  // One file answers for one forgotten file, whichever of its two versions the owner forgot. A repeat or an ignore from
+  // a different download answers for none. A file that can answer for only one goes first.
+  const owed = [...forgotten];
+  const returned: string[] = [];
+  for (const { file, names } of A.sortWith(staged, ({ names: known }) => known.length, Order.Number)) {
+    const entry = A.findFirstIndex(owed, (sha) => A.contains(names, sha));
+    if (entry._tag === "None") continue;
+    // A repeated member cannot stand for two copies. Without an ID only one copy of that digest is certain.
+    const key = file.member === undefined ? `sha:${owed[entry.value]}` : `member:${file.member}`;
+    if (A.contains(returned, key)) continue;
+    owed.splice(entry.value, 1);
+    returned.push(key);
+  }
   // The same bytes are the stronger proof, so they take their place before a key can.
   const bySha = (sha: string) => A.filter(evidence, (row) => row.sha === sha);
   const claimed = H.fromIterable(
@@ -278,7 +309,7 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
       )
     )
   );
-  for (const [index, file] of files.entries()) {
+  for (const { file, index, own, names } of staged) {
     if (!belongs(file)) {
       decisions[index] = { reason: "unrelated" };
       continue;
@@ -288,12 +319,7 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
       FileDecision | undefined,
       Effect.Error<ReturnType<typeof readPost>>
     > {
-      const omission = yield* app.evidence.forgottenAs(sha);
-      if (omission !== undefined) {
-        // A repeat or an ignore from a different download cannot vouch for another forgotten file.
-        if (H.has(facts.forgottenKeys, omission)) returned = H.add(returned, omission);
-        return { reason: "forgotten" };
-      }
+      if (own !== undefined) return { reason: "forgotten" };
       if (A.contains(seen, sha)) return { reason: "repeated" };
       seen.push(sha);
       const hidden = yield* app.db.number(
@@ -306,6 +332,7 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
       const matched = exact.length > 0 ? exact : keyed;
       // A hidden companion can still identify itself. Use the same match for elimination as for restoration.
       arrived.push(...slotsOf(matched));
+      if (matched.length > 0) companions += 1;
       if (hidden === 1) return { reason: "excluded" };
       // A post can list one picture under several members. Its bytes bring all of them back at once.
       const gone = A.filter(matched, ({ covered }) => covered === 1);
@@ -328,7 +355,8 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
       );
       if (decision._tag === "Some") return { reason: decision.value.state === "dismissed" ? "dismissed" : "waiting" };
       if (member !== undefined && H.has(withdrawn, member)) return { reason: "withdrawn" };
-      return undefined;
+      // Nothing else is known about these bytes, but the other version of this very file was forgotten.
+      return names.length > 0 ? { reason: "forgotten" } : undefined;
     });
     decisions[index] = yield* judge();
   }
@@ -339,27 +367,27 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
   );
   const [slot] = open;
   const [only] = left;
-  const ignored = H.size(returned);
-  // Every other file of the complete post is accounted for, so the last one is the lost one. The count alone does not
-  // tell that: with a file of another post in it, the last one can be a hidden file that came with other bytes.
+  // Elimination needs every other member of the original post. Forgetting a file erased its membership,
+  // so a replacement at the site could fit the count just as well as the lost photo.
   const eliminated =
     slot !== undefined &&
     only !== undefined &&
     open.length === 1 &&
     left.length === 1 &&
-    forgotten <= ignored &&
+    forgotten.length === 0 &&
     (memberOf(slot) === undefined || only.file.member === undefined) &&
     A.every(slots, (entry) => entry === slot || A.contains(arrived, entry)) &&
     A.every(candidates, ({ sha }) => A.filter(candidates, (other) => other.sha === sha).length === 1) &&
-    candidates.length === slots.length + ignored &&
+    candidates.length === slots.length &&
+    candidates.length === companions + 1 &&
     (expected === null || expected === candidates.length);
   if (eliminated) decisions[only.index] = restore([slot]);
   else {
     // An unkeyed file on record, or a forgotten one that did not come back unchanged, can be any of these.
-    const certain = !unkeyed && forgotten <= ignored;
+    const certain = !unkeyed && owed.length === 0;
     for (const { file, index } of left) {
       if (slots.length > 0 && (!certain || file.member === undefined)) decisions[index] = { reason: "unproven" };
-      else if (forgotten > ignored) decisions[index] = { reason: "unproven" };
+      else if (owed.length > 0) decisions[index] = { reason: "unproven" };
       else {
         const known = yield* app.db.number(
           `SELECT EXISTS(SELECT 1 FROM content c JOIN occurrence o ON o.item_id=c.id
