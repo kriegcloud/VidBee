@@ -196,6 +196,38 @@ it.effect(
 )
 
 it.effect(
+  'takes no unknown file for the lost one because a picture with two members leaves room for a stray',
+  Effect.fnUntraced(function* () {
+    const { db, file, decide } = yield* fixture(3)
+    yield* file('a', '1', true)
+    yield* db.exec(
+      `INSERT INTO occurrence(id,item_id,path,stamp,saved,available)
+      VALUES('twin','a','/media/twin.jpg','1:1:99:1:1:1',5,1)`
+    )
+    yield* db.exec(
+      `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      VALUES('twin','twin','a','a','posts','1','2','old','test','supported')`
+    )
+    yield* file('b', '', false)
+    yield* db.exec('INSERT INTO ignored VALUES(?)', sha('d'))
+    yield* db.exec("INSERT INTO forgotten_file VALUES('elsewhere',?,1)", sha('d'))
+    yield* file('e', '7', true, 'old', 'dismissed')
+    yield* db.advance()
+    const either = { sha: sha('9') }
+    for (const [stray, reason] of [
+      [{ sha: sha('d') }, 'forgotten'],
+      [{ sha: sha('e'), member: '7' }, 'dismissed']
+    ]) {
+      expect((yield* decide([{ sha: sha('a'), member: '1' }, stray, either])).answers).toEqual([
+        'present',
+        reason,
+        'unproven'
+      ])
+    }
+  })
+)
+
+it.effect(
   'respects hidden, forgotten, dismissed, withdrawn, changed and offline files',
   Effect.fnUntraced(function* () {
     const { app, db, file, decide } = yield* fixture(9)
@@ -263,6 +295,165 @@ it.effect(
       'new',
       'forgotten',
       'forgotten'
+    ])
+  })
+)
+
+/** Forget one photo as the owner does, after every download of the post has saved it. */
+const forget = Effect.fnUntraced(function* ({ app, db }, letter) {
+  yield* db.exec('INSERT INTO ignored VALUES(?)', sha(letter))
+  yield* app.evidence.forgetContent(letter, sha(letter))
+  yield* db.advance()
+})
+
+it.effect(
+  'counts a forgotten photo once when several downloads of the post saved it',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture(3)
+    yield* file('a', '1', true)
+    yield* file('b', '2', true)
+    yield* db.exec(
+      `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      SELECT 'again-'||id,occurrence_id,observed_id,account_id,listing,post,member,'again',reason,state
+      FROM observation`
+    )
+    yield* forget({ app, db }, 'b')
+    expect(yield* db.number('SELECT sum(files) n FROM forgotten_file')).toBe(2)
+    const [kept, gone, fresh] = ['a', 'b', '9'].map((letter, index) => ({
+      sha: sha(letter),
+      member: `${index + 1}`
+    }))
+    const partial = { ...ref, receipt: null }
+    expect(yield* planPartyUpdate(app, partial)).toEqual({ wanted: [] })
+    for (const target of [ref, partial]) {
+      expect((yield* decide([kept, gone, fresh], target)).answers).toEqual([
+        'present',
+        'forgotten',
+        'new'
+      ])
+      expect((yield* decide([kept, fresh], target)).answers).toEqual(['present', 'unproven'])
+    }
+  })
+)
+
+it.effect(
+  'accounts for each copy of a forgotten photo and never for another photo',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture(4)
+    yield* file('a', '1', true)
+    yield* file('b', '2', true)
+    yield* db.exec(
+      `INSERT INTO occurrence(id,item_id,path,stamp,saved,available)
+      VALUES('copy','b','/media/copy.jpg','1:1:99:1:1:1',5,1)`
+    )
+    yield* db.exec(
+      `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      VALUES('copy','copy','a','a','posts','1','3','old','test','supported')`
+    )
+    yield* forget({ app, db }, 'b')
+    expect(yield* db.number('SELECT files n FROM forgotten_file')).toBe(2)
+    const kept = { sha: sha('a'), member: '1' }
+    const [first, second] = ['2', '3'].map((member) => ({ sha: sha('b'), member }))
+    const fresh = { sha: sha('9'), member: '4' }
+    const answer = Effect.fnUntraced(function* (...files) {
+      return (yield* decide([fresh, kept, ...files])).answers[0]
+    })
+    expect(yield* answer(first, second)).toBe('new')
+    // The new file can be the other copy with changed bytes.
+    expect(yield* answer(first)).toBe('unproven')
+    expect(yield* answer(first, { ...second, post: 'other' })).toBe('unproven')
+    // Both copies together leave one file of the post open, so only that one is worth a transfer.
+    const partial = { ...ref, receipt: null }
+    expect(yield* planPartyUpdate(app, partial)).toEqual({ wanted: [] })
+    yield* db.exec('UPDATE mapped_post SET expected=3')
+    expect(yield* planPartyUpdate(app, partial)).toEqual({ reason: 'forgotten' })
+    yield* db.exec('UPDATE mapped_post SET expected=5')
+
+    yield* file('c', '5', true)
+    yield* forget({ app, db }, 'c')
+    const another = { sha: sha('c'), member: '5' }
+    expect(yield* answer(first, second)).toBe('unproven')
+    expect(yield* answer(first, second, { ...second, member: '6' })).toBe('unproven')
+    expect(yield* answer(first, another, { ...another, member: '6' })).toBe('unproven')
+    expect(yield* answer(first, second, another)).toBe('new')
+  })
+)
+
+it.effect(
+  'lets one file answer for one forgotten file, whichever of its versions the owner forgot',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture(9)
+    yield* file('a', '1', true)
+    yield* file('b', '2', true)
+    yield* file('c', '3', true)
+    yield* forget({ app, db }, 'b')
+    yield* forget({ app, db }, 'c')
+    yield* db.exec('INSERT INTO ignored VALUES(?)', sha('d'))
+    yield* db.exec("INSERT INTO forgotten_file VALUES('elsewhere',?,1)", sha('d'))
+    const [b, c, d] = ['b', 'c', 'd'].map((letter) => ({ sha: sha(letter) }))
+    const tagged = { sha: sha('8'), version: sha('b') }
+    const either = { sha: sha('b'), version: sha('c') }
+    for (const [answer, files] of [
+      ['new', [tagged, c]],
+      ['unproven', [{ ...tagged, post: 'other' }, c]],
+      ['unproven', [tagged, { sha: sha('7'), version: sha('b') }]],
+      // This one file matches both, but there can have been two.
+      ['unproven', [either]],
+      ['unproven', [either, d]],
+      ['unproven', [either, { sha: sha('7'), version: sha('d') }]],
+      ['new', [either, b]],
+      ['new', [b, either]],
+      ['new', [either, c]]
+    ]) {
+      const fresh = { sha: sha('9'), member: '9' }
+      const { answers } = yield* decide([{ sha: sha('a') }, fresh, ...files])
+      expect(answers.slice(0, 2)).toEqual(['present', answer])
+    }
+  })
+)
+
+it.effect(
+  'still knows a companion by its bytes when its other version was forgotten',
+  Effect.fnUntraced(function* () {
+    const { db, file, decide } = yield* fixture(3)
+    yield* file('a', '', true)
+    yield* file('b', '', true)
+    yield* file('c', '', false)
+    yield* db.exec("INSERT INTO exclusion VALUES('p','b')")
+    yield* db.exec('INSERT INTO ignored VALUES(?)', sha('f'))
+    yield* db.exec("INSERT INTO forgotten_file VALUES('elsewhere',?,1)", sha('f'))
+    yield* db.advance()
+    const [a, b, last] = ['a', 'b', '9'].map((letter) => ({ sha: sha(letter) }))
+    const version = sha('f')
+    for (const files of [
+      [a, b, last],
+      [{ ...a, version }, b, last],
+      [a, { ...b, version }, last]
+    ]) {
+      expect((yield* decide(files)).answers).toEqual(['present', 'excluded', 'restored'])
+    }
+    expect((yield* decide([a, b, { ...last, version }])).answers[2]).toBe('forgotten')
+
+    // Now this post has a forgotten file as well. A companion cannot stand for that one too.
+    yield* db.exec("INSERT INTO forgotten_file VALUES('old',?,1)", sha('f'))
+    expect((yield* decide([{ ...a, version }, b, last])).answers[2]).toBe('unproven')
+    yield* db.exec('UPDATE mapped_post SET expected=4')
+    for (const gone of [{ sha: sha('f') }, { sha: sha('8'), version }]) {
+      expect((yield* decide([a, b, gone, last])).answers).toEqual([
+        'present',
+        'excluded',
+        'forgotten',
+        'restored'
+      ])
+    }
+    // Nor does a file from a different download make up for it.
+    yield* db.exec('INSERT INTO ignored VALUES(?)', sha('d'))
+    yield* db.exec("INSERT INTO forgotten_file VALUES('elsewhere',?,1)", sha('d'))
+    expect((yield* decide([{ ...a, version }, b, { sha: sha('d') }, last])).answers).toEqual([
+      'present',
+      'excluded',
+      'forgotten',
+      'unproven'
     ])
   })
 )
