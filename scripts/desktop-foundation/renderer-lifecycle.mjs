@@ -37,7 +37,7 @@ export async function lifecycleObservations(transform = source => source) {
       onDeparture: () => Promise.resolve(),
       acquireVisibleBinding: () => ({ready:Promise.resolve(),release:noop})
     }
-    const layout=sourceLoader({react:h.react,
+    const layout=sourceLoader({react:h.react,$transform:transform,
       'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:()=>null},
       '@tanstack/react-router':{useRouteContext:()=>({platform:'linux'}),useNavigate:()=>args=>{navigation.push(args);return new Promise(()=>{})},useRouterState:()=>pathname},
       jotai:{useAtom:()=>[{theme:'system'}],useSetAtom:()=>noop,useAtomValue:()=>[],useStore:()=>store},'next-themes':{useTheme:()=>({setTheme:noop})},
@@ -53,13 +53,27 @@ export async function lifecycleObservations(transform = source => source) {
       const selected=tree?.props?.children?.props?.children
       if (typeof selected?.type === 'function') selected.type(selected.props)
     })
+    // Only run the two effects under observation. Other layout effects can be
+    // inserted anywhere, and esbuild may qualify the imported channel constant.
+    const startEffect = (name, registration) => {
+      const matches = h.effects.filter(effect => registration.test(Function.prototype.toString.call(effect)))
+      assert.equal(matches.length, 1, 'Lifecycle adapter expected one ' + name + ' effect')
+      const cleanup = matches[0]()
+      assert.equal(typeof cleanup, 'function', name + ' effect must return a cleanup')
+      return cleanup
+    }
     const mount=async()=>{
       render()
-      const releaseSelection=h.effects[0]()
+      const releaseSelection = startEffect('document selection', /\bselectVisibleDocument\s*\(/)
       await turns()
       render()
-      const releaseNavigation=h.effects[1]()
-      return ()=>{releaseNavigation();releaseSelection()}
+      const releaseNavigation = startEffect('Show Home', /\bfoundationEvents\.on\(\s*(?:[\w$]+\.)?APP_ICON_SHOW_HOME_CHANNEL\s*,/)
+      assert.equal(b.ipcRenderer.listenerCount('app:show-home'), 1, 'Show Home listener after mount')
+      return () => {
+        releaseNavigation()
+        assert.equal(b.ipcRenderer.listenerCount('app:show-home'), 0, 'Show Home listener after cleanup')
+        releaseSelection()
+      }
     }
     return {render,mount}
   }

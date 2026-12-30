@@ -1504,18 +1504,26 @@ const shiftLinkedFolderSite = shiftSite([
   [formSite, 15, 81, 1],
   [formSite, 82, 99_999, 2],
 ]);
-// Live preview extracts the active download read. The stable zoom callback shifts image actions.
-const shiftPreviewSite = shiftSite([
+// Live preview extracted the active downloads refresh, added a readiness effect
+// and named the image scale callback. Each existing call retains its procedure.
+const imageDetailSite = `${rendererRoot}pages/ImageDetail.tsx`;
+const shiftLivePreviewSite = shiftSite([
   [layoutSite, 98, 98, -7],
   [layoutSite, 169, 169, 4],
-  [layoutSite, 412, 412, 4],
-  [`${rendererRoot}pages/ImageDetail.tsx`, 119, 99_999, 3],
+  [layoutSite, 412, 412, 26],
+  [imageDetailSite, 179, 179, 3],
+  [imageDetailSite, 306, 306, 3],
+  [imageDetailSite, 442, 442, 3],
+  [imageDetailSite, 450, 450, 3],
 ]);
-const shiftBeforePreview = (site: CensusAnchor) =>
-  shiftLinkedFolderSite(
-    shiftClearVoiceSite(shiftProfileCheckSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site)))))
+const shiftLatestSite = (site: CensusAnchor) =>
+  shiftLivePreviewSite(
+    shiftLinkedFolderSite(
+      shiftClearVoiceSite(
+        shiftProfileCheckSite(shiftVideoFollowUpSite(shiftVideoWindowSite(shiftPerformanceSite(site))))
+      )
+    )
   );
-const shiftLatestSite = (site: CensusAnchor) => shiftPreviewSite(shiftBeforePreview(site));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1549,7 +1557,6 @@ const mappingQueueRows = [
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 94, 165),
 ];
-const imageDetailSite = `${rendererRoot}pages/ImageDetail.tsx`;
 const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
 // Mapping one Instagram category now also inspects through the queue callback.
 const mapFollowSite = `${rendererRoot}lib/map-auto-download.ts`;

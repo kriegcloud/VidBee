@@ -297,6 +297,28 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
   useAgentTaskEvents()
   useAppIconPlaybackMenu()
   useHistorySync()
+  const previewStore = useStore()
+  useEffect(() => {
+    if (!(import.meta.env.DEV && document.documentElement.dataset.livePreview)) {
+      return
+    }
+    const detail = async (changes: {
+      history: boolean
+      active: boolean
+      subscriptions: boolean
+    }) => {
+      if (changes.history) {
+        previewStore.set(replaceHistoryRecordsAtom, await visibleLegacyPorts().loadHistory())
+      }
+      if (changes.active) {
+        await resyncActiveDownloads(previewStore)
+      }
+      if (changes.subscriptions) {
+        await binding.loadSubscriptions()
+      }
+    }
+    window.dispatchEvent(new CustomEvent('vidbeep:preview-ready', { detail }))
+  }, [binding, previewStore])
   useStartNoticeUpdates()
   const { applyImportResult } = useImportLocalMedia()
 
@@ -454,29 +476,6 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
       ipcEvents.removeListener('media:imported', subscription)
     }
   }, [applyImportResult])
-
-  const previewStore = useStore()
-  useEffect(() => {
-    if (!(import.meta.env?.DEV && document.documentElement.dataset.livePreview)) {
-      return
-    }
-    const detail = async (changes: {
-      history: boolean
-      active: boolean
-      subscriptions: boolean
-    }) => {
-      if (changes.history) {
-        previewStore.set(replaceHistoryRecordsAtom, await visibleLegacyPorts().loadHistory())
-      }
-      if (changes.active) {
-        await resyncActiveDownloads(previewStore)
-      }
-      if (changes.subscriptions) {
-        await binding.loadSubscriptions()
-      }
-    }
-    window.dispatchEvent(new CustomEvent('vidbeep:preview-ready', { detail }))
-  }, [binding, previewStore])
 
   useEffect(() => {
     void binding.loadSubscriptions().catch((error: unknown) => {
