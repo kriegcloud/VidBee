@@ -95,8 +95,15 @@ it('frozen five-capability exact declaration census: 184 procedures, 169 unary a
     baseline.declarations
   )
   const actual = declarations()
-  // Phase 9.2 preserves arbitrary stored quality/container strings on Create.
-  // Keep the original corpus immutable and pin the complete revised payload.
+  // Keep the original corpus immutable and pin each complete revised payload.
+  const revisedPayloads = {
+    // Phase 9.2 preserves arbitrary stored quality and container strings on Create.
+    'Subscriptions.Create': 'e55a3cefb906b54cd0b1baee9ef986137e56f1261156f3c0976f62a690cd49e5',
+    // Profile subscriptions (#155) add Reddit and PimpBunny to the optional platform on Update.
+    'Subscriptions.Update': '96a31516b52f1e0f8f765a429c2dcac8c9959bbb005ce3fc4b55a257a3fa4117',
+    // The 2026-12-16 and 2026-12-24 PLAN.md amendments add linkedin-media and vk-media to history.
+    'History.AddHistoryItem': 'e97f93ffdd112ca6eaefe4e3e5eec314f166558145224a5870741d8ef4de07f8'
+  }
   // Owner-approved additions (PLAN.md amendments 2026-12-05): the profile-mapping job queue.
   const unary = {
     capability: 'downloads',
@@ -127,21 +134,10 @@ it('frozen five-capability exact declaration census: 184 procedures, 169 unary a
   assert.deepEqual(
     actual,
     [
-      ...frozen.declarations.map((entry) =>
-        entry.tag === 'Subscriptions.Create'
-          ? {
-              ...entry,
-              payload: 'e55a3cefb906b54cd0b1baee9ef986137e56f1261156f3c0976f62a690cd49e5'
-            }
-          : // PLAN.md amendments 2026-12-16 and 2026-12-24: the
-            // `linkedin-media` and `vk-media` task kinds widen the saved history item.
-            entry.tag === 'History.AddHistoryItem'
-            ? {
-                ...entry,
-                payload: 'e97f93ffdd112ca6eaefe4e3e5eec314f166558145224a5870741d8ef4de07f8'
-              }
-            : entry
-      ),
+      ...frozen.declarations.map((entry) => {
+        const payload = revisedPayloads[entry.tag]
+        return payload === undefined ? entry : { ...entry, payload }
+      }),
       ...mappingQueue
     ].sort((a, b) => a.tag.localeCompare(b.tag))
   )

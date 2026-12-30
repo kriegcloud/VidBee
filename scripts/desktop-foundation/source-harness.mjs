@@ -206,7 +206,17 @@ export function sourceLoader(overrides = {}) {
     const source = overrides.$transform ? overrides.$transform(original, path.relative(root, filename)) : original
     const code = compiled[filename]?.source === source ? compiled[filename].code : transformSync(source, {
       loader: filename.endsWith('.tsx') ? 'tsx' : filename.endsWith('.ts') ? 'ts' : 'js',
-      format: 'cjs', target: 'node22', jsx: 'automatic', define: { 'import.meta.dirname': JSON.stringify(path.dirname(filename)), 'import.meta.url': JSON.stringify(pathToFileURL(filename).href), 'import.meta.glob': '__glob' }, tsconfigRaw: { compilerOptions: { experimentalDecorators: true } }
+      format: 'cjs', target: 'node22', jsx: 'automatic',
+      define: {
+        'import.meta.dirname': JSON.stringify(path.dirname(filename)),
+        'import.meta.url': JSON.stringify(pathToFileURL(filename).href),
+        'import.meta.glob': '__glob',
+        // The renderer mounts outside Vite here. Use the packaged value for the Live preview guard.
+        ...(filename.startsWith(path.join(root, 'apps/desktop/src/renderer') + path.sep)
+          ? { 'import.meta.env.DEV': 'false' }
+          : {})
+      },
+      tsconfigRaw: { compilerOptions: { experimentalDecorators: true } }
     }).code
     compiled[filename] = { source, code }
     const evaluate = vm.runInContext(`(function(module, exports, require, __dirname) {\n${code}\n})`, realm,
