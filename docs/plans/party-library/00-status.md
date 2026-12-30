@@ -12,6 +12,13 @@ The December 21 interface redesign has its own [page and component inventory](12
 [design panel and action plan](13-interface-plan.md) and
 [interface verification record](14-interface-verification.md).
 
+The December 29 [party page plan](16-party-page-plan.md) maps the
+[24 interface decisions](17-party-page-evidence.md) to the
+[gallery and update goal](../../../goals/party-update/SPEC.md). Read
+[which accounts an update includes](18-account-updates.md) for the ownership
+and listing changes, and [how files are recovered](18-party-update-files.md)
+for the safeguards around saved media.
+
 The plan preserves the 20 interview decisions below and adds
 [P1 on reporting saved carousel files](07-action-plan.md#p1--report-individual-gallery-files-after-success),
 [P2 on recovery after forgetting](07-action-plan.md#p2--protect-later-forgets-during-recovery)
