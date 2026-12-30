@@ -157,6 +157,17 @@ it('links directory search, accounts and thumbnails to the sample library', asyn
   assert.isEmpty(notices)
 })
 
+it('counts only active accounts when updating a sample party', async () => {
+  const { read } = await connect()
+  const partyId = 'northloop'
+  const { accountId } = (await read('Parties.Profiles', { partyId })).rows[0]
+  const start = (requestId) => read('Parties.UpdateParty', { partyId, action: 'start', requestId })
+  await read('Parties.SetAccountUpdates', { partyId, accountId, stopped: true })
+  expect(await start('stopped')).toMatchObject({ reason: 'empty', total: 0, checked: 0 })
+  await read('Parties.SetAccountUpdates', { partyId, accountId, stopped: false })
+  expect(await start('resumed')).toMatchObject({ reason: null, total: 1, checked: 1 })
+})
+
 it('opens only sample clips with consistent file details and no recognition work', async () => {
   const { read, request, notices } = await connect()
   const partyId = 'northloop'
