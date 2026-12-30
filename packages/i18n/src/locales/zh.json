@@ -4156,6 +4156,9 @@
     "actions": {
       "play": "播放",
       "playNewWindow": "在新窗口中播放",
+      "saveTranscript": "在视频旁保存 .txt",
+      "textSaved": "转写文件已就绪",
+      "textFailed": "无法保存文本文件。转写内容仍保留在 VidBeep 中。",
       "openTranscript": "打开文稿",
       "showInFolder": "在文件夹中显示",
       "openDefault": "用默认播放器打开",

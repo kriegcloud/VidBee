@@ -148,6 +148,7 @@ const recordActions = () => {
     addToLibrary: note("add"),
     copyPath: note("copy"),
     openDefault: note("default player"),
+    saveTranscript: note("save"),
     openTranscript: note("transcript"),
     playInNewWindow: note("new window"),
     showInFolder: note("folder"),
@@ -1056,6 +1057,7 @@ describe("the bar of the player", () => {
     const later = await openMenu(host);
     expect(entriesOf(later).narrow).toEqual(["Clear voice and Close-up", "Repeat", "Open transcript", "In VidBeep"]);
     expect(hidden()).toEqual(entriesOf(later).narrow);
+    expect(entriesOf(later).always).toContain("Save .txt beside video");
     // It only tells the state, like the mark in the bar.
     await pick(later, "In VidBeep");
     expect(calls).toEqual([]);

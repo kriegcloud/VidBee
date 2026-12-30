@@ -1148,6 +1148,12 @@ export const VideoPlayerView = ({
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
               </DropdownMenuPrimitive.Group>
+              {video?.library?.transcript ? (
+                <DropdownMenuItem onSelect={() => actions.saveTranscript(video)}>
+                  <FileText />
+                  {t('videos.actions.saveTranscript')}
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem onSelect={() => playElsewhere(actions.playInNewWindow)}>
                 <AppWindow />
                 {t('videos.actions.playNewWindow')}

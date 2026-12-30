@@ -4532,6 +4532,9 @@
     "actions": {
       "play": "تشغيل",
       "playNewWindow": "تشغيل في نافذة جديدة",
+      "saveTranscript": "حفظ ملف ‎.txt بجوار الفيديو",
+      "textSaved": "ملف التفريغ النصي جاهز",
+      "textFailed": "تعذر حفظ الملف النصي. لا يزال التفريغ محفوظًا في VidBeep.",
       "openTranscript": "فتح النص",
       "showInFolder": "إظهار في المجلد",
       "openDefault": "فتح بالمشغّل الافتراضي",

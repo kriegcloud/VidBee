@@ -23,6 +23,7 @@ export interface VideoActions {
   /** Open the file with the default player of the system. */
   readonly openDefault: (video: GalleryVideo) => void
   /** Show the transcript in the main window. */
+  readonly saveTranscript: (video: GalleryVideo) => void
   readonly openTranscript: (video: GalleryVideo) => void
   /** Play a video in a window of its own. */
   readonly playInNewWindow: (video: GalleryVideo) => void
@@ -144,6 +145,9 @@ export const useVideoActions = ({
       logger.warn('A video action failed:', error)
       toast.error(t(key))
     }
+    const revealCopy = (path: string) => {
+      ipcServices.fs.openFileLocation(path).catch(report('notifications.openFolderFailed'))
+    }
     const runFileAction =
       (run: (path: string) => Promise<boolean>, key: string) =>
       ({ path }: GalleryVideo) => {
@@ -169,6 +173,26 @@ export const useVideoActions = ({
           )
       },
       openDefault: runFileAction(ipcServices.fs.openFile, 'notifications.openFileFailed'),
+      saveTranscript: (video) => {
+        if (!video.library?.transcript) {
+          return
+        }
+        localVideosClient
+          .saveTranscript({
+            downloadId: video.library.downloadId,
+            video: videoRevision(video)
+          })
+          .then((path) => {
+            toast.success(t('videos.actions.textSaved'), {
+              description: path,
+              action: {
+                label: t('videos.actions.showInFolder'),
+                onClick: () => revealCopy(path)
+              }
+            })
+          })
+          .catch(() => toast.error(t('videos.actions.textFailed'), { description: video.path }))
+      },
       openTranscript: ({ library: entry }) => {
         if (entry) {
           localVideosClient.showTranscript(entry.downloadId).catch(report('error.title'))

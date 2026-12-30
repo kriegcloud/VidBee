@@ -4156,6 +4156,9 @@
     "actions": {
       "play": "재생",
       "playNewWindow": "새 창에서 재생",
+      "saveTranscript": "동영상과 같은 폴더에 .txt 저장",
+      "textSaved": "대본 파일 준비 완료",
+      "textFailed": "텍스트 파일을 저장하지 못했습니다. 대본은 VidBeep에 남아 있습니다.",
       "openTranscript": "대본 열기",
       "showInFolder": "폴더에서 보기",
       "openDefault": "기본 플레이어로 열기",

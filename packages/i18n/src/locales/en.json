@@ -4156,6 +4156,9 @@
     "actions": {
       "play": "Play",
       "playNewWindow": "Play in a new window",
+      "saveTranscript": "Save .txt beside video",
+      "textSaved": "Transcript file ready",
+      "textFailed": "Could not save the text file. The transcript is still in VidBeep.",
       "openTranscript": "Open transcript",
       "showInFolder": "Show in folder",
       "openDefault": "Open with the default player",

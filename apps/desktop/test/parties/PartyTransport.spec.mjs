@@ -295,6 +295,7 @@ const localVideoCalls = {
       { _tag: 'Unreadable', path: '/videos/broken.mp4' }
     ]
   ],
+  saveTranscript: [{ downloadId: 'known', video: revision }, '/videos/a #1.txt'],
   showTranscript: ['known', undefined],
   transcribe: [['/videos/a.mp4', '/videos/b.mp4'], undefined],
   trash: [

@@ -4156,6 +4156,9 @@
     "actions": {
       "play": "Wiedergeben",
       "playNewWindow": "In neuem Fenster wiedergeben",
+      "saveTranscript": ".txt neben dem Video speichern",
+      "textSaved": "Transkriptdatei bereit",
+      "textFailed": "Textdatei konnte nicht gespeichert werden. Das Transkript bleibt in VidBeep.",
       "openTranscript": "Transkript öffnen",
       "showInFolder": "Im Ordner anzeigen",
       "openDefault": "Mit Standardplayer öffnen",
