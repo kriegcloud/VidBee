@@ -441,6 +441,7 @@ const sourceReasons: Record<string, string> = {
   'source-context': 'sourceContext',
   subscription: 'subscription',
   'listing-discovery': 'listing',
+  'linked-media': 'linkedMedia',
   'ambiguous-native-id': 'ambiguous',
   'author-url': 'author',
   'browser-media-id': 'browserId',

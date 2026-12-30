@@ -78,7 +78,7 @@ for (const version of [23, 24]) {
       yield* db.exec(`PRAGMA user_version=${version}`)
       storage.close()
       const migrated = yield* storage.open
-      expect(yield* migrated.number('SELECT user_version n FROM pragma_user_version')).toBe(26)
+      expect(yield* migrated.number('SELECT user_version n FROM pragma_user_version')).toBe(27)
       expect(
         yield* migrated.number(
           "SELECT count(*) n FROM download_item WHERE task='prior' AND path='media' AND state='completed'"

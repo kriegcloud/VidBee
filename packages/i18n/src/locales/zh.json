@@ -3213,7 +3213,8 @@
     "error_kept": "没有还原任何内容。VidBeep 数据文件夹中的 party-recovery 文件夹里仍有一份较早的资料库副本。请退出 VidBeep，将其中的 damaged.db 或 previous.db 移到其他文件夹，然后再次还原备份。",
     "error_unsaved": "没有还原任何内容。资料库旁边的某个文件可能包含备份中没有的更改。请退出 VidBeep，将 VidBeep 数据文件夹中的 parties.db 以及所有以 parties.db- 开头的文件移到其他文件夹，然后再次还原备份。",
     "error_space": "VidBeep 数据文件夹所在的驱动器可用空间不足。请释放一些空间，然后重试。",
-    "error_unwritten": "无法写入资料库备份。请检查 VidBeep 数据文件夹所在的驱动器是否已连接、是否有可用空间，以及 VidBeep 是否可以写入，然后重试。"
+    "error_unwritten": "无法写入资料库备份。请检查 VidBeep 数据文件夹所在的驱动器是否已连接、是否有可用空间，以及 VidBeep 是否可以写入，然后重试。",
+    "originalSource": "原始来源：{{source}}"
   },
   "partyMedia": {
     "link": "将媒体关联到对象…",
@@ -3367,7 +3368,8 @@
       "output": "下载记录",
       "member": "下载器报告的文件",
       "postManifest": "此帖子列出的文件",
-      "browserManifest": "浏览器捕获记录"
+      "browserManifest": "浏览器捕获记录",
+      "linkedMedia": "由此帖子链接"
     },
     "sourceStatus": "来源状态",
     "uncertain": "待审核",
@@ -3619,7 +3621,11 @@
     "apply": "将恢复任务加入队列",
     "result": "已排队 {{admitted}} · 已跳过 {{skipped}} · 失败 {{failed}}",
     "changes": "VidBeep 会重新检查列表中的下载任务，只将仍符合条件的任务加入队列。",
-    "stays": "已排队或正在进行的下载会继续。不可用的下载会跳过。"
+    "stays": "已排队或正在进行的下载会继续。不可用的下载会跳过。",
+    "files": "文件",
+    "fileCounts": "已保存 {{saved}} · 缺失 {{missing}} · 已列出 {{listed}}",
+    "uncounted": "文件数未知的帖子：{{posts}}",
+    "sourceChanged": "来源不再列出全部文件的帖子：{{posts}}"
   },
   "partyPostDetail": {
     "title": "帖子详情",

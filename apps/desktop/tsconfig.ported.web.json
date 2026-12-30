@@ -274,6 +274,7 @@
     "src/shared/PartyFaces.model.ts",
     "src/shared/PartyFolders.model.ts",
     "src/shared/PartyAddresses.model.ts",
+    "src/shared/PartyLinkedMedia.model.ts",
     "src/shared/PartySources.model.ts"
   ],
   "include": [],

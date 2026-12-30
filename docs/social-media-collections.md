@@ -36,6 +36,14 @@ from 900 or more posts read. An incremental refresh stops at saved posts only
 in newest-first listings. An empty listing is reported as incomplete, except for a
 top listing of a limited period.
 
+In Parties, a mapped Reddit post can show its original author and linked site.
+Only you can link an account to a Party. When several posts point to the same
+RedGIFs clip, a Party download plan can fetch it once. A saved copy from a
+mapped RedGIFs account can cover each linked post. Imgur links remain references.
+Library Health counts files for each post they cover, so these totals can exceed
+the number of distinct files on disk. Posts with unknown totals and posts whose
+source stopped listing a file are reported separately.
+
 For PimpBunny, paste `https://pimpbunny.com/onlyfans-creators/example/` to open
 **Videos**. The mapper uses its own Chrome or Chromium profile. Use **Open browser** to
 complete any verification, then close that window before mapping. A video card

@@ -825,9 +825,11 @@ it.live('points posts with an unknown file state to Check files for the chosen p
       unknown: 9,
       changed: 0
     }
+    const media = { listed: 0, saved: 0, missing: 0, uncounted: 9, sourceChanged: 0 }
     calls.health.mockResolvedValue({
-      sources: sources.slice(1, 2).map((source) => ({ ...source, counts })),
+      sources: sources.slice(1, 2).map((source) => ({ ...source, counts, media })),
       counts,
+      media,
       scan: { phase: 'idle', checked: 0, total: 9, updatedAt: 0, scope: {} },
       rows: [],
       total: 0

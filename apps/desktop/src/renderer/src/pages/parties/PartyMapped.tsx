@@ -93,6 +93,10 @@ function PostRepair({
   )
 }
 
+/** The site and the author that a post names for its media. */
+const linkText = ({ url, author }: NonNullable<Post['link']>) =>
+  [url && new URL(url).hostname.replace(/^www\./, ''), author].filter(Boolean).join(' · ')
+
 export function PartyMapped({
   accountFilter,
   partyId,
@@ -404,6 +408,11 @@ export function PartyMapped({
                       {post.author && (
                         <small>
                           <bdi>{post.author}</bdi>
+                        </small>
+                      )}
+                      {post.link && (
+                        <small title={post.link.url ?? undefined}>
+                          {t('parties.originalSource', { source: linkText(post.link) })}
                         </small>
                       )}
                     </div>

@@ -3213,7 +3213,8 @@
     "error_kept": "沒有還原任何內容。VidBeep 資料夾中的 party-recovery 資料夾裡仍有一份較早的媒體庫副本。請結束 VidBeep，將其中的 damaged.db 或 previous.db 移到其他資料夾，然後再次還原備份。",
     "error_unsaved": "沒有還原任何內容。媒體庫旁邊的某個檔案可能包含備份中沒有的變更。請結束 VidBeep，將 VidBeep 資料夾中的 parties.db 以及所有以 parties.db- 開頭的檔案移到其他資料夾，然後再次還原備份。",
     "error_space": "VidBeep 資料夾所在的磁碟機可用空間不足。請釋出一些空間，然後重試。",
-    "error_unwritten": "無法寫入媒體庫備份。請檢查 VidBeep 資料夾所在的磁碟機是否已連線、是否有可用空間，以及 VidBeep 是否可以寫入，然後重試。"
+    "error_unwritten": "無法寫入媒體庫備份。請檢查 VidBeep 資料夾所在的磁碟機是否已連線、是否有可用空間，以及 VidBeep 是否可以寫入，然後重試。",
+    "originalSource": "原始來源：{{source}}"
   },
   "partyMedia": {
     "link": "將媒體連結到對象…",
@@ -3367,7 +3368,8 @@
       "output": "下載記錄",
       "member": "下載工具回報的檔案",
       "postManifest": "此貼文列出的檔案",
-      "browserManifest": "瀏覽器擷取記錄"
+      "browserManifest": "瀏覽器擷取記錄",
+      "linkedMedia": "由此貼文連結"
     },
     "sourceStatus": "來源狀態",
     "uncertain": "待審查",
@@ -3619,7 +3621,11 @@
     "apply": "將復原工作加入佇列",
     "result": "已排入佇列 {{admitted}} · 已略過 {{skipped}} · 失敗 {{failed}}",
     "changes": "VidBeep 會重新檢查清單中的下載項目，只將仍符合條件的項目加入佇列。",
-    "stays": "已排入佇列或正在進行的下載會繼續。無法下載的項目會略過。"
+    "stays": "已排入佇列或正在進行的下載會繼續。無法下載的項目會略過。",
+    "files": "檔案",
+    "fileCounts": "已儲存 {{saved}} · 缺少 {{missing}} · 已列出 {{listed}}",
+    "uncounted": "檔案數不明的貼文：{{posts}}",
+    "sourceChanged": "來源不再列出全部檔案的貼文：{{posts}}"
   },
   "partyPostDetail": {
     "title": "貼文詳細資料",

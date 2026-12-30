@@ -18,6 +18,7 @@ export const beforePlans = Effect.fnUntraced(function* (db) {
 
 /** Before version 26. */
 export const beforePostCounts = Effect.fnUntraced(function* (db) {
+  yield* db.exec('DROP TABLE IF EXISTS mapped_link')
   yield* db.exec('DROP VIEW IF EXISTS post_page')
   yield* db.exec('DROP VIEW IF EXISTS post_account')
   yield* db.exec('DROP TRIGGER IF EXISTS listing_change')

@@ -22,6 +22,7 @@ import * as O from 'effect/Option'
 import * as S from 'effect/Schema'
 import { app } from 'electron'
 import { PartyFailure } from '../../../shared/Parties.model'
+import { linkedSource } from '../../../shared/PartyLinkedMedia.model'
 import {
   browserRoute,
   parsePartyPost,
@@ -68,6 +69,8 @@ interface Source {
   readonly file: string
   readonly version: string
   readonly downloaded: boolean
+  /** The original publication that the build fetches instead of the post that links to it. */
+  readonly original?: string | undefined
   readonly build: (id: string, directory: string, settings: Settings) => Request
 }
 type Index = M.MutableHashMap<string, readonly Source[]>
@@ -184,6 +187,8 @@ async function inventory(root: string, family: string): Promise<Index> {
         }
         for (const [listing, category] of Object.entries(map.categories)) {
           for (const item of category.items) {
+            const link = map.platform === 'reddit' ? linkedSource(item) : undefined
+            const original = (link?.post && link.url) || undefined
             const post = parsePartyPost(item.url)
             if (post?.site !== map.platform || !isMappedProfilePostUrl(map.platform, item.url)) {
               continue
@@ -194,6 +199,7 @@ async function inventory(root: string, family: string): Promise<Index> {
                 file,
                 version: stamp,
                 downloaded: !!item.downloaded,
+                original,
                 build(id, directory, settings) {
                   const sourceContext = {
                     version: 1,
@@ -204,9 +210,8 @@ async function inventory(root: string, family: string): Promise<Index> {
                   }
                   const batch = { batchId: id, batchTitle: `@${map.owner}`, batchOrder: 0 }
                   if (
-                    map.platform === 'reddit' ||
-                    map.platform === 'x' ||
-                    map.platform === 'tiktok'
+                    !original &&
+                    (map.platform === 'reddit' || map.platform === 'x' || map.platform === 'tiktok')
                   ) {
                     return {
                       groupKey: `social:${map.platform}`,
@@ -227,14 +232,16 @@ async function inventory(root: string, family: string): Promise<Index> {
                       }
                     }
                   }
+                  const url = original ?? item.url
                   const input = buildDownloadTaskInput(
                     id,
                     {
                       ...batch,
-                      url: item.url,
+                      url,
                       title: item.title,
                       type: 'video',
-                      singleVideo: !shouldUseGalleryDl(item.url) && item.videos > 0,
+                      // A link post can count only its preview picture.
+                      singleVideo: !shouldUseGalleryDl(url) && (item.videos > 0 || !!original),
                       customDownloadPath: directory
                     },
                     {
@@ -397,7 +404,13 @@ const updateOf = ({ options }: TaskInput) =>
     ? options.partyUpdate.updateId
     : undefined
 function duplicate(queue: TaskQueueAPI, input: TaskInput, row: Candidate, id: string) {
-  for (const other of lookup(queued(queue), identity(input)) ?? []) {
+  const known = queued(queue)
+  // An earlier download can have used the address of the post instead of the original that it links to.
+  const others = [
+    ...(lookup(known, identity(input)) ?? []),
+    ...((row.link && lookup(known, JSON.stringify([row.site, row.post]))) ?? [])
+  ]
+  for (const other of others) {
     if (id === other) {
       continue
     }
@@ -602,6 +615,10 @@ export function makePartyDownloads(root: string): DownloadSource {
             break
           }
         }
+      }
+      // The library has not read this version of the map yet, so its preview showed another source.
+      if (matches.some((source) => source.original !== row.link?.url)) {
+        return refuse('source')
       }
       const held = H.empty<string>()
       if (browser && (row.partial || row.member !== undefined)) {
