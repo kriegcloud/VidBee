@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import { makeDownloadBatches } from '../../src/main/lib/parties/PartyDownloadBatches.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
 import {
   interruptUpdates,
@@ -281,6 +282,85 @@ it.effect('never expands an empty set to the full library and snapshots exact po
       )
     ).toBe(1)
   })
+)
+
+it.effect('Downloads can resume and retry an approved batch independently of the update', () =>
+  Effect.gen(function* () {
+    const { app, db, link } = yield* fixture()
+    yield* link('a', 'x', 'moth_studio')
+    yield* link('b', 'tiktok', 'moth.clips')
+    yield* db.exec(`INSERT INTO mapped_post(id,observed_id,listing,post,url,expected)
+      VALUES('one','a','posts','1','https://x.com/moth_studio/status/1',1)`)
+    yield* db.exec('UPDATE library SET partial=0,last_refresh=500')
+    yield* db.advance()
+    const { job } = yield* planUpdate(app, 'moth', 'click')
+    const calls = []
+    const batches = makeDownloadBatches({
+      prepare: () =>
+        Effect.succeed({
+          state: 'eligible',
+          files: 1,
+          target: { path: '/test', volume: 'fixture', free: 1000 }
+        }),
+      status: () => 'unavailable',
+      admit: (_, row, _target, task, retry) =>
+        Effect.sync(() => {
+          calls.push({ account: row.accountId, task, retry })
+          return 'failed'
+        })
+    })
+    const preview = yield* batches.preview(
+      app,
+      {
+        partyIds: ['moth'],
+        accountIds: ['a'],
+        listings: [],
+        policy: 'all',
+        media: 'all',
+        partyUpdateId: job.result.updateId
+      },
+      1
+    )
+    const id = preview.token
+    const saving = yield* saveUpdate(db, {
+      ...job,
+      batch: id,
+      batches: [id],
+      stage: 'saving',
+      result: { ...job.result, phase: 'saving' }
+    })
+    expect(yield* batches.start(app, preview, 1)).toMatchObject({ pending: 1 })
+    yield* batches.interrupt(app)
+    yield* interruptUpdates(db)
+    yield* batches.step(app)
+    expect(calls).toEqual([])
+    yield* batches.control(app, { id, action: 'resume' })
+    yield* batches.step(app)
+    expect(calls).toEqual([{ account: 'a', task: expect.any(String), retry: false }])
+    const retry = Effect.gen(function* () {
+      yield* batches.control(app, { id, action: 'retry' })
+      yield* batches.step(app)
+    })
+    // A later sign-in can limit the next preview, but cannot change this one.
+    for (const phase of ['collecting', 'signingIn']) {
+      yield* saveUpdate(db, {
+        ...saving,
+        batch: null,
+        stage: phase === 'collecting' ? 'collecting' : 'finished',
+        only: phase === 'signingIn' ? 'b' : null,
+        result: { ...saving.result, phase }
+      })
+      yield* retry
+      expect(yield* batches.list(app, { id })).toMatchObject([{ failed: 1, review: 0 }])
+    }
+    yield* interruptUpdates(db)
+    yield* retry
+    expect(calls.slice(1)).toEqual(new Array(3).fill({ ...calls[0], retry: true }))
+    yield* saveUpdate(db, { ...saving, result: { ...saving.result, phase: 'cancelled' } })
+    yield* retry
+    expect(calls).toHaveLength(4)
+    expect(yield* batches.list(app, { id })).toMatchObject([{ review: 1 }])
+  }).pipe(Effect.scoped)
 )
 
 it.effect(

@@ -44,8 +44,9 @@ const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.
   (SELECT count(*) FROM occurrence WHERE item_id=i.id AND available=1) copies,
   (SELECT json_object('id',m.id,'saved',p.saved,'expected',m.expected)
     FROM occurrence o CROSS JOIN observation s ON s.occurrence_id=o.id
+    CROSS JOIN claim c ON c.account_id=s.account_id AND c.party_id=g.party_id
     CROSS JOIN mapped_post m ON m.observed_id=s.observed_id AND m.listing=s.listing AND m.post=s.post
-    CROSS JOIN post_page p ON p.party_id=g.party_id AND p.account_id=s.account_id AND p.mapped_id=m.id
+    CROSS JOIN post_page p ON p.party_id=g.party_id AND p.account_id='' AND p.mapped_id=m.id
     WHERE o.item_id=i.id AND o.current=1 AND o.available=1 AND s.state IN ('supported','attached')
       AND p.coverage='partial' AND m.expected>p.saved AND p.saved>0
     ORDER BY m.id LIMIT 1) partialPost,

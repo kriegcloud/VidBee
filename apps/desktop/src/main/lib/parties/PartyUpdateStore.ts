@@ -263,8 +263,10 @@ export const updateLinks = Effect.fnUntraced(function* (app: PartyServices, job:
 
 /**
  * Check the exact owner again before a queued download starts or publishes.
- * A cancelled coordinator stops admissions. Downloads already handed to the
- * global queue can finish only if the same account is still linked.
+ * Only the update can confirm its current preview. Downloads can resume the
+ * approved batch while the update is paused or working on another account.
+ * Cancellation stops admissions. A transfer already handed to the global
+ * queue can finish only if the same account is still linked.
  *
  * **Example** (Check an admitted download)
  * ```ts
@@ -290,8 +292,7 @@ export const updateAccountCurrent = Effect.fnUntraced(function* (
      AND a.site=link.value->>'$.site' AND a.url=link.value->>'$.url' AND a.handle=link.value->>'$.name'
      AND (?=0 OR (EXISTS(SELECT 1 FROM (${updateLinkQuery}) included
           WHERE included.partyId=u.party_id AND included.accountId=a.id AND included.link=link.value->>'$.link')
-       AND u.body->>'$.result.phase' IN ('saving','finished')
-       AND (u.body->>'$.only' IS NULL OR u.body->>'$.only'=a.id)))) n`,
+       AND u.body->>'$.result.phase'<>'cancelled'))) n`,
     scope.updateId,
     scope.partyId,
     scope.accountId,
@@ -336,11 +337,17 @@ export const recordCoverage = Effect.fnUntraced(function* (
           updateId,
           ids
         );
+        // A split can leave each account with part of a complete post. Only
+        // suppress that shortfall, never a confirmed loss or failed file check.
         yield* db.exec(
           `${selection.sql}
         INSERT OR IGNORE INTO party_update_post(update_id,account_id,mapped_id,result)
         SELECT ?,account_id,mapped_id,CASE WHEN state='partial' THEN 'partial' WHEN state IN ('missing','never') THEN 'missing'
-          ELSE 'unverified' END FROM posts WHERE state<>'present'`,
+          ELSE 'unverified' END FROM posts WHERE state<>'present'
+          AND NOT (state='partial' AND missing=0 AND EXISTS(
+            SELECT 1 FROM mapped_page whole JOIN mapped_page part USING(party_id,mapped_id)
+            WHERE whole.party_id=posts.party_id AND whole.mapped_id=posts.mapped_id AND whole.account_id=''
+              AND part.account_id=posts.account_id AND whole.coverage='saved' AND whole.saved>part.saved))`,
           ...selection.args,
           updateId
         );
@@ -384,8 +391,14 @@ export const updateReceipts = Effect.fnUntraced(function* (
     item.batchId === job.batch && item.partyId === partyId;
   const items = A.filter(delivery.items, relevant);
   const settled = A.every(items, ({ state }) => state !== "verifying" && state !== "active" && state !== "pending");
+  // After a pause or sign-in there may be no current batch. Check earlier
+  // outcomes too, without crediting any of their files a second time.
+  const inspected =
+    job.batch === null
+      ? A.filter(delivery.items, (item) => item.partyId === partyId && A.contains(job.batches, item.batchId))
+      : items;
   const incomplete = A.some(
-    items,
+    inspected,
     (item) =>
       (item.state === "failed" &&
         !A.some(["excluded", "forgotten", "present", "withdrawn", "dismissed"], (reason) => reason === item.reason)) ||

@@ -405,6 +405,7 @@ const workspace = Effect.fnUntraced(function* (...accounts) {
     confirm: () => Effect.succeed(true),
     beforeSave: Effect.void,
     failedDownloads: 0,
+    failureReason: 'session',
     windowOpen: false
   }
   const visits = []
@@ -476,6 +477,7 @@ const workspace = Effect.fnUntraced(function* (...accounts) {
           id: token,
           phase: 'complete',
           failed: site.failedDownloads,
+          failureReason: site.failureReason,
           review: 0,
           pending: 0,
           active: 0,
@@ -485,13 +487,19 @@ const workspace = Effect.fnUntraced(function* (...accounts) {
       }),
     batch: (id) => Effect.sync(() => batches[id]),
     control: () => Effect.die(new Error('No download batch was left open')),
-    receipts: (_app, job) =>
-      Effect.succeed({
-        settled: true,
-        incomplete: false,
-        added: job.batches.length,
-        restored: 0
-      }),
+    receipts: (app, job) =>
+      updateReceipts(app, job, {
+        files: [],
+        items: Object.values(batches)
+          .filter((batch) => batch.failed > 0 && job.batches.includes(batch.id))
+          .map(({ id, failureReason }) => ({
+            partyId,
+            batchId: id,
+            state: 'failed',
+            reason: failureReason,
+            unresolved: failureReason === 'session' ? [] : [{ reason: failureReason }]
+          }))
+      }).pipe(Effect.map((receipt) => ({ ...receipt, added: job.batches.length }))),
     collect: (job, reader, link) =>
       app.collections.enqueue({ ...reader, partyId }, 'gallery-dl', 'bundled', {
         id: job.result.updateId,
@@ -684,23 +692,51 @@ it.live('saves the files of the other accounts when one stops during the preview
   }).pipe(Effect.scoped)
 )
 
-it.live('still names failed downloads after a pause while it reads comments', () =>
+it.live('only reports failed downloads that still need action', () =>
   Effect.gen(function* () {
-    const f = yield* workspace(notes)
+    const f = yield* workspace(x)
     f.site.failedDownloads = 1
-    const { updateId } = yield* f.start()
-    const queued = (status) =>
-      f.db.number('SELECT count(*) n FROM social_run WHERE status=?', status)
-    yield* f.waitFor((count) => count === 3, queued('queued'))
-    yield* f.command('pause', { updateId })
-    expect(yield* queued('cancelled')).toBe(3)
-    yield* f.command('resume', { updateId })
-    yield* f.waitFor((count) => count === 3, queued('queued'))
-    yield* f.db.exec("UPDATE social_run SET status='observed',count=1 WHERE status='queued'")
-    expect(yield* f.settled).toMatchObject({ phase: 'finished', reason: 'downloads', issues: [] })
-    expect(f.previews).toHaveLength(1)
+    for (const reason of [
+      'excluded',
+      'present',
+      'forgotten',
+      'dismissed',
+      'withdrawn',
+      'conflict'
+    ]) {
+      f.site.failureReason = reason
+      yield* f.start(reason)
+      expect(yield* f.settled, reason).toMatchObject({
+        phase: 'finished',
+        reason: reason === 'conflict' ? 'downloads' : null
+      })
+    }
   }).pipe(Effect.scoped)
 )
+
+for (const [failureReason, reason] of [
+  ['session', 'downloads'],
+  ['excluded', null]
+]) {
+  it.live(`rechecks the ${failureReason} outcome after a pause while reading comments`, () =>
+    Effect.gen(function* () {
+      const f = yield* workspace(notes)
+      f.site.failedDownloads = 1
+      f.site.failureReason = failureReason
+      const { updateId } = yield* f.start()
+      const queued = (status) =>
+        f.db.number('SELECT count(*) n FROM social_run WHERE status=?', status)
+      yield* f.waitFor((count) => count === 3, queued('queued'))
+      yield* f.command('pause', { updateId })
+      expect(yield* queued('cancelled')).toBe(3)
+      yield* f.command('resume', { updateId })
+      yield* f.waitFor((count) => count === 3, queued('queued'))
+      yield* f.db.exec("UPDATE social_run SET status='observed',count=1 WHERE status='queued'")
+      expect(yield* f.settled).toMatchObject({ phase: 'finished', reason, issues: [] })
+      expect(f.previews).toHaveLength(1)
+    }).pipe(Effect.scoped)
+  )
+}
 
 it.live(
   'returns to an open sign-in from another page and explains a window that is still open',
