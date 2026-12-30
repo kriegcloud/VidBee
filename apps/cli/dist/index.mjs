@@ -1626,6 +1626,9 @@ var init_result = __esm({
 function make2(compare) {
   return (self, that) => self === that ? 0 : compare(self, that);
 }
+function flip(O) {
+  return make2((self, that) => O(that, self));
+}
 var String2, Number2, mapInput, isLessThan, isGreaterThan, isLessThanOrEqualTo, isGreaterThanOrEqualTo;
 var init_Order = __esm({
   "../../node_modules/effect/dist/Order.js"() {
@@ -2475,7 +2478,7 @@ function isCanonicalArrayIndex(key) {
 function isOutOfBounds(i, as3) {
   return !Number.isFinite(i) || i < 0 || i >= as3.length;
 }
-var Array2, fromIterable, append, isArray, isArrayEmpty, isReadonlyArrayEmpty, isArrayNonEmpty2, isReadonlyArrayNonEmpty, get2, getUnsafe2, headNonEmpty, last, lastNonEmpty, clampCount, takeRight, drop, dropRight, findFirstIndex, findFirst2, reverse, sort, zip, zipWith, containsWith, contains, hashBucketsAdd, empty2, of, map5, flatMap2, filterMap, filter2, reduce, every, some3, makeEquivalence3, dedupe, join;
+var Array2, fromIterable, append, isArray, isArrayEmpty, isReadonlyArrayEmpty, isArrayNonEmpty2, isReadonlyArrayNonEmpty, get2, getUnsafe2, headNonEmpty, last, lastNonEmpty, clampCount, take, takeRight, drop, dropRight, findFirstIndex, findFirst2, reverse, sort, sortWith, zip, zipWith, containsWith, contains, hashBucketsAdd, empty2, of, map5, flatMap2, filterMap, filter2, reduce, every, some3, makeEquivalence3, dedupe, join;
 var init_Array = __esm({
   "../../node_modules/effect/dist/Array.js"() {
     init_Equal();
@@ -2511,6 +2514,10 @@ var init_Array = __esm({
     last = (self) => isReadonlyArrayNonEmpty(self) ? some2(lastNonEmpty(self)) : none2();
     lastNonEmpty = (self) => self[self.length - 1];
     clampCount = (n, length) => Math.min(normalize(n), length);
+    take = /* @__PURE__ */ dual(2, (self, n) => {
+      const input2 = fromIterable(self);
+      return input2.slice(0, clampCount(n, input2.length));
+    });
     takeRight = /* @__PURE__ */ dual(2, (self, n) => {
       const input2 = fromIterable(self);
       const i = clampCount(n, input2.length);
@@ -2541,6 +2548,7 @@ var init_Array = __esm({
       out.sort(O);
       return out;
     });
+    sortWith = /* @__PURE__ */ dual(3, (self, f, order) => Array2.from(self).map((a) => [a, f(a)]).sort(([, a], [, b]) => order(a, b)).map(([_]) => _));
     zip = /* @__PURE__ */ dual(2, (self, that) => zipWith(self, that, make5));
     zipWith = /* @__PURE__ */ dual(3, (self, that, f) => {
       const as3 = fromIterable(self);
@@ -9490,11 +9498,11 @@ function flipEncoding(ast, encoding) {
   const links = encoding;
   const len = links.length;
   const last2 = links[len - 1];
-  const ls = [new Link(flip2(replaceEncoding(ast, void 0)), links[0].transformation.flip())];
+  const ls = [new Link(flip3(replaceEncoding(ast, void 0)), links[0].transformation.flip())];
   for (let i = 1; i < len; i++) {
-    ls.unshift(new Link(flip2(links[i - 1].to), links[i].transformation.flip()));
+    ls.unshift(new Link(flip3(links[i - 1].to), links[i].transformation.flip()));
   }
-  const to = flip2(last2.to);
+  const to = flip3(last2.to);
   if (to.encoding) {
     return replaceEncoding(to, [...to.encoding, ...ls]);
   } else {
@@ -9629,7 +9637,7 @@ function isJson(u) {
 function isStringTree(u) {
   return isTree(u, isStringTreeLeaf);
 }
-var isDeclaration, isNever2, isLiteral, isUniqueSymbol, isArrays, isObjects, isUnion, isSuspend, Link, defaultParseOptions, Context, TypeId15, ASTNodeImpl, Declaration, Null, null_, Undefined, undefinedToNull, undefined_3, Unknown, unknown, Literal, String5, string2, Number5, number2, Boolean2, boolean, BigInt4, bigInt, Arrays, parseArrayOptions, parseArray, parseArrayConcurrent, wrapPropertyKeyIssue, FINITE_PATTERN, PropertySignature, IndexSignature, Objects, parsePropertiesOptions, parseProperties, parsePropertiesConcurrent, toCandidate, candidateIndexCache, emptyCandidates, getRuntimeType, objectPrototypeKeys, requiresOwnProperty, hasPropertySignature, Union, parseUnion, nonFiniteLiterals, Filter2, FilterGroup, finite, numberToJson, bodyOwners, optionalKey, optionalKeyLastLink, optional, mutableKey, mutableKeyLastLink, toType, toEncoded, flip2, parameterFromPropertyKey, parameterFromString, isStringFiniteRegExp, isStringNumberRegExp, finiteString, finiteToString, numberToString, BIGINT_PATTERN, isStringBigIntRegExp, bigIntString, bigIntToString, REGEXP_PATTERN, isStringSymbolRegExp, resolveIdentifier2, Json, StringTree, unknownToStringTree;
+var isDeclaration, isNever2, isLiteral, isUniqueSymbol, isArrays, isObjects, isUnion, isSuspend, Link, defaultParseOptions, Context, TypeId15, ASTNodeImpl, Declaration, Null, null_, Undefined, undefinedToNull, undefined_3, Unknown, unknown, Literal, String5, string2, Number5, number2, Boolean2, boolean, BigInt4, bigInt, Arrays, parseArrayOptions, parseArray, parseArrayConcurrent, wrapPropertyKeyIssue, FINITE_PATTERN, PropertySignature, IndexSignature, Objects, parsePropertiesOptions, parseProperties, parsePropertiesConcurrent, toCandidate, candidateIndexCache, emptyCandidates, getRuntimeType, objectPrototypeKeys, requiresOwnProperty, hasPropertySignature, Union, parseUnion, nonFiniteLiterals, Filter2, FilterGroup, finite, numberToJson, bodyOwners, optionalKey, optionalKeyLastLink, optional, mutableKey, mutableKeyLastLink, toType, toEncoded, flip3, parameterFromPropertyKey, parameterFromString, isStringFiniteRegExp, isStringNumberRegExp, finiteString, finiteToString, numberToString, BIGINT_PATTERN, isStringBigIntRegExp, bigIntString, bigIntToString, REGEXP_PATTERN, isStringSymbolRegExp, resolveIdentifier2, Json, StringTree, unknownToStringTree;
 var init_SchemaAST = __esm({
   "../../node_modules/effect/dist/SchemaAST.js"() {
     init_Array();
@@ -10551,18 +10559,18 @@ var init_SchemaAST = __esm({
       return type;
     });
     toEncoded = /* @__PURE__ */ memoizeIdempotent((ast) => {
-      return toType(flip2(ast));
+      return toType(flip3(ast));
     });
-    flip2 = /* @__PURE__ */ memoize((ast) => {
+    flip3 = /* @__PURE__ */ memoize((ast) => {
       if (ast.encoding) {
         return flipEncoding(ast, ast.encoding);
       }
       const owner = getContextOwner(ast);
       if (owner !== ast) {
-        const flipped = flip2(owner);
+        const flipped = flip3(owner);
         return flipped === owner ? ast : replaceContext(flipped, ast.context);
       }
-      return "flip" in ast ? ast.flip(flip2) : "recur" in ast ? ast.recur(flip2) : ast;
+      return "flip" in ast ? ast.flip(flip3) : "recur" in ast ? ast.recur(flip3) : ast;
     });
     parameterFromPropertyKey = /* @__PURE__ */ applyToSelfOrLastLinkEncodingIdempotent((ast) => {
       switch (ast._tag) {
@@ -10983,7 +10991,7 @@ function decodeUnknownResult(schema2, options) {
   return asResult(decodeUnknownEffect(schema2, options));
 }
 function encodeUnknownEffect(schema2, options) {
-  const parser = run(flip2(schema2.ast));
+  const parser = run(flip3(schema2.ast));
   return options === void 0 ? parser : (input2, overrideOptions) => parser(input2, mergeParseOptions(options, overrideOptions));
 }
 function encodeUnknownOption(schema2, options) {
@@ -12622,7 +12630,7 @@ var init_Latch = __esm({
 });
 
 // ../../node_modules/effect/dist/MutableList.js
-var Empty, make23, compactHead, emptyBucket, append2, prepend, clear2, takeN, takeNVoid, takeAll, take, filter6, remove7;
+var Empty, make23, compactHead, emptyBucket, append2, prepend, clear2, takeN, takeNVoid, takeAll, take2, filter6, remove7;
 var init_MutableList = __esm({
   "../../node_modules/effect/dist/MutableList.js"() {
     init_count();
@@ -12729,7 +12737,7 @@ var init_MutableList = __esm({
       return;
     };
     takeAll = (self) => takeN(self, self.length);
-    take = (self) => {
+    take2 = (self) => {
       if (!self.head) return Empty;
       const message = self.head.array[self.head.offset];
       if (self.head.mutable) self.head.array[self.head.offset] = void 0;
@@ -13638,7 +13646,7 @@ var init_PubSub = __esm({
     strategyCompletePollersUnsafe = (strategy, pubsub, subscribers, subscription, pollers) => {
       let keepPolling = true;
       while (keepPolling && !subscription.isEmpty()) {
-        const poller = take(pollers);
+        const poller = take2(pollers);
         if (poller === Empty) {
           removeSubscribers(subscribers, subscription, pollers);
           if (pollers.length === 0) {
@@ -13790,7 +13798,7 @@ var init_PubSub = __esm({
 });
 
 // ../../node_modules/effect/dist/Queue.js
-var TypeId20, EnqueueTypeId, DequeueTypeId, variance, QueueProto, make25, bounded, sliding2, offer, offerUnsafe, failCause5, failCauseUnsafe, end, endUnsafe, shutdown, shutdownUnsafe, takeAll3, takeBetween, take2, poll, takeUnsafe, sizeUnsafe, exitFalse, exitTrue, exitFailDone, exitInterrupt2, releaseTakers, scheduleReleaseTaker, takeBetweenUnsafe, suspendTake, canTake, awaitTake, offerOrWait, waitToOffer, resumeUnoffered, takeOfferUnsafe, releaseCapacity, finalize;
+var TypeId20, EnqueueTypeId, DequeueTypeId, variance, QueueProto, make25, bounded, sliding2, offer, offerUnsafe, failCause5, failCauseUnsafe, end, endUnsafe, shutdown, shutdownUnsafe, takeAll3, takeBetween, take3, poll, takeUnsafe, sizeUnsafe, exitFalse, exitTrue, exitFailDone, exitInterrupt2, releaseTakers, scheduleReleaseTaker, takeBetweenUnsafe, suspendTake, canTake, awaitTake, offerOrWait, waitToOffer, resumeUnoffered, takeOfferUnsafe, releaseCapacity, finalize;
 var init_Queue = __esm({
   "../../node_modules/effect/dist/Queue.js"() {
     init_Function();
@@ -13857,7 +13865,7 @@ var init_Queue = __esm({
           return true;
         } else if (self.strategy === "sliding") {
           if (self.capacity > 0) {
-            take(self.messages);
+            take2(self.messages);
             append2(self.messages, message);
           }
           return true;
@@ -13908,7 +13916,7 @@ var init_Queue = __esm({
       max3 = normalize(max3);
       return suspendTake(() => takeBetweenUnsafe(self, min3, max3) ?? andThen(awaitTake(self, () => canTake(self, min3)), takeBetween(self, min3, max3)));
     });
-    take2 = (self) => suspendTake(() => takeUnsafe(self) ?? andThen(awaitTake(self, () => canTake(self, 1)), take2(self)));
+    take3 = (self) => suspendTake(() => takeUnsafe(self) ?? andThen(awaitTake(self, () => canTake(self, 1)), take3(self)));
     poll = (self) => suspendTake(() => {
       const result5 = takeUnsafe(self);
       if (result5 === void 0) {
@@ -13924,7 +13932,7 @@ var init_Queue = __esm({
         return self.state.exit;
       }
       if (self.messages.length > 0) {
-        const message = take(self.messages);
+        const message = take2(self.messages);
         releaseCapacity(self);
         return exitSucceed(message);
       } else if (self.capacity <= 0 && self.state.offers.size > 0) {
@@ -14330,7 +14338,7 @@ var init_Channel = __esm({
       }))), forkIn2(forkedScope));
       yield* runSide("left", left, forkUnsafe2(forkedScope));
       yield* runSide("right", right, forkUnsafe2(forkedScope));
-      return take2(queue);
+      return take3(queue);
     })));
     mergeEffect = /* @__PURE__ */ dual(2, (self, effect2) => merge3(self, fromEffectDrain(effect2), {
       haltStrategy: "left"
@@ -20796,7 +20804,7 @@ var init_SourceAdmission_layer = __esm({
       const pruneListeners = () => {
         if (listeners.depth === 0) listeners.entries = filter2(listeners.entries, (entry) => entry.active);
       };
-      const take4 = (url2) => {
+      const take5 = (url2) => {
         const key = keyOf(url2);
         if (key === void 0) return some2(void_3);
         if (has7(held, key)) return none2();
@@ -20823,9 +20831,9 @@ var init_SourceAdmission_layer = __esm({
         );
       };
       return {
-        tryAcquire: (url2) => sync3(() => take4(url2)),
+        tryAcquire: (url2) => sync3(() => take5(url2)),
         acquire: (url2) => suspend2(() => {
-          const release2 = take4(url2);
+          const release2 = take5(url2);
           if (isSome2(release2)) return succeed7(release2.value);
           const key = keyOf(url2);
           if (key === void 0) return succeed7(void_3);
@@ -20833,7 +20841,7 @@ var init_SourceAdmission_layer = __esm({
             const queue = getOrUndefined(get3(waiting, key)) ?? [];
             const waiter = {
               grant: () => {
-                const next2 = take4(url2);
+                const next2 = take5(url2);
                 if (isSome2(next2)) resume(succeed7(next2.value));
               }
             };
@@ -20969,7 +20977,7 @@ var init_TaskExecutor_service = __esm({
 });
 
 // ../../packages/task-queue/src/Task.model.ts
-var TaskKind, TaskStatus, TaskPriority, ErrorCategory, TaskOrigin, CookieSourceType, CollectionReason, StdStream, SubtitleVisibility, TaskCreationMetadata, TaskInput, TranscriptResultKind, TranscriptTaskResult, SubtitleDownloadStatus, SocialCollectionSummary, DownloadCookieSource, TaskOutput, TaskProgress, ClassifiedError, RetryInitiator, RetryBudget, RetryRequest, RetryCycle, RetryHistory, Task, AttemptRow, ProcessJournalOp, ProcessJournalRow, ProcessKind, TaskReadonly, TaskProgressReadonly, TaskSnapshot, TaskQueueStats;
+var TaskKind, TaskStatus, TaskPriority, ErrorCategory, TaskOrigin, CookieSourceType, CollectionReason, StdStream, SubtitleVisibility, TaskCreationMetadata, TaskInput, TranscriptResultKind, TranscriptTaskResult, SubtitleDownloadStatus, SocialCollectionSummary, DownloadCookieSource, TaskOutput, TaskProgress, ClassifiedError, RetryInitiator, RetryBudget, RetryRequest, RetryCycle, RetryHistory, Task, AttemptRow, AttemptSummary, ProcessJournalOp, ProcessJournalRow, ProcessKind, TaskReadonly, TaskProgressReadonly, TaskSnapshot, TaskQueueStats;
 var init_Task_model = __esm({
   "../../packages/task-queue/src/Task.model.ts"() {
     "use strict";
@@ -21181,6 +21189,14 @@ var init_Task_model = __esm({
       stderrTail: Union2([String6, Null2]).pipe(mutableKey2),
       rawArgsHash: mutableKey2(String6)
     });
+    AttemptSummary = Struct({
+      id: String6,
+      attemptNumber: Finite,
+      startedAt: Finite,
+      endedAt: NullOr(Finite),
+      exitCode: NullOr(Finite),
+      errorCategory: NullOr(ErrorCategory)
+    });
     ProcessJournalOp = LiteralKit(["spawn", "close", "killed", "panic"]);
     ProcessJournalRow = Struct({
       seq: mutableKey2(Finite),
@@ -21242,7 +21258,7 @@ var init_Task_model = __esm({
 });
 
 // ../../packages/task-queue/src/persist/Rows.model.ts
-var rest, Input, StoredInput, Summary, Progress, Output, Error5, InputJson, ProgressJson, OutputJson, ErrorJson, SqlNumber, RawTask, RawAttempt, RawJournal, Count, Id, Exists;
+var rest, Input, StoredInput, Summary, Progress, Output, Error5, InputJson, ProgressJson, OutputJson, ErrorJson, SqlNumber, RawTask, RawAttempt, RawAttemptSummary, RawJournal, Count, Id, Exists;
 var init_Rows_model = __esm({
   "../../packages/task-queue/src/persist/Rows.model.ts"() {
     "use strict";
@@ -21325,6 +21341,14 @@ var init_Rows_model = __esm({
       stderr_tail: NullOr(String6),
       raw_args_hash: String6
     });
+    RawAttemptSummary = Struct({
+      id: String6,
+      attempt_number: SqlNumber,
+      started_at: SqlNumber,
+      ended_at: NullOr(SqlNumber),
+      exit_code: NullOr(SqlNumber),
+      error_category: NullOr(ErrorCategory)
+    });
     RawJournal = Struct({
       seq: SqlNumber,
       ts: SqlNumber,
@@ -21343,7 +21367,7 @@ var init_Rows_model = __esm({
 });
 
 // ../../packages/task-queue/src/persist/Sql.ts
-var SQL_INSERT_TASK, SQL_UPSERT_TASK, SQL_UPSERT_PROGRESS, SQL_INSERT_ATTEMPT, SQL_CLOSE_ATTEMPT, SQL_APPEND_JOURNAL, SQL_RECONCILED_SEQ, SQL_LATEST_JOURNAL_SEQ, SQL_MARK_JOURNAL_RECONCILED, SQL_FIND_OPEN_SPAWNS, SQL_HAS_TASK, SQL_LOAD_ALL_TASKS, SQL_LOAD_LATEST_ATTEMPT, SQL_AGE_JOURNAL, SQL_JOURNAL_MARK;
+var SQL_INSERT_TASK, SQL_UPSERT_TASK, SQL_UPSERT_PROGRESS, SQL_INSERT_ATTEMPT, SQL_CLOSE_ATTEMPT, SQL_APPEND_JOURNAL, SQL_RECONCILED_SEQ, SQL_LATEST_JOURNAL_SEQ, SQL_MARK_JOURNAL_RECONCILED, SQL_FIND_OPEN_SPAWNS, SQL_HAS_TASK, SQL_LOAD_ALL_TASKS, SQL_LOAD_LATEST_ATTEMPT, SQL_LOAD_RECENT_ATTEMPTS, SQL_AGE_JOURNAL, SQL_JOURNAL_MARK;
 var init_Sql = __esm({
   "../../packages/task-queue/src/persist/Sql.ts"() {
     "use strict";
@@ -21442,6 +21466,12 @@ SELECT * FROM attempts
 WHERE task_id = ?
 ORDER BY attempt_number DESC
 LIMIT 1
+`;
+    SQL_LOAD_RECENT_ATTEMPTS = `
+SELECT id, attempt_number, started_at, ended_at, exit_code, error_category FROM attempts
+WHERE task_id = ?
+ORDER BY attempt_number DESC
+LIMIT ?
 `;
     SQL_AGE_JOURNAL = `
 DELETE FROM process_journal WHERE ts < ?
@@ -21551,9 +21581,11 @@ var init_TaskPersistence_layer = __esm({
     init_Clock();
     init_Context();
     init_Effect();
+    init_Function();
     init_Layer();
     init_MutableHashMap();
     init_Option();
+    init_Order();
     init_Predicate();
     init_Schema();
     init_SchemaIssue();
@@ -21835,6 +21867,22 @@ var init_TaskPersistence_layer = __esm({
               rawArgsHash: r.raw_args_hash
             };
           }),
+          loadRecentAttempts: fnUntraced2(function* (id, limit) {
+            const rows = yield* sql2.unsafe(SQL_LOAD_RECENT_ATTEMPTS, [id, limit]);
+            const result5 = [];
+            for (const raw2 of rows) {
+              const r = yield* decode2(RawAttemptSummary, raw2, id, "attempt");
+              result5.push({
+                id: r.id,
+                attemptNumber: r.attempt_number,
+                startedAt: r.started_at,
+                endedAt: r.ended_at,
+                exitCode: r.exit_code,
+                errorCategory: r.error_category
+              });
+            }
+            return result5;
+          }),
           maintenance: gen2(function* () {
             const now2 = yield* currentTimeMillis2;
             const journalAgeMs = yield* JournalAgeMs;
@@ -21945,6 +21993,23 @@ var init_TaskPersistence_layer = __esm({
               if (a.taskId === id && (best === null || a.attemptNumber > best.attemptNumber)) best = a;
             return best;
           })
+        ),
+        loadRecentAttempts: fn2("TaskPersistence")(
+          (id, limit) => sync3(
+            () => pipe(
+              attemptsOf(id),
+              sortWith((attempt4) => attempt4.attemptNumber, flip(Number2)),
+              take(limit),
+              map5(({ attemptNumber, endedAt, errorCategory, exitCode, id: attemptId, startedAt }) => ({
+                id: attemptId,
+                attemptNumber,
+                startedAt,
+                endedAt,
+                exitCode,
+                errorCategory
+              }))
+            )
+          )
         ),
         maintenance: void_3,
         close: void_3
@@ -24489,6 +24554,7 @@ var init_TaskQueue_layer = __esm({
               yield* bus.emit({ type: "snapshot-changed", taskId: task.id, task: current, at: yield* timers.now });
           }
         }),
+        getRecentAttempts: persist.loadRecentAttempts,
         getTaskLog: fnUntraced2(function* (id) {
           const attempt4 = yield* persist.loadLatestAttempt(id);
           if (attempt4 === null) return null;
@@ -38295,6 +38361,7 @@ var init_api = __esm({
           markJournalReconciled: (seq) => opts.persist.markJournalReconciled === void 0 ? void_3 : try_3({ try: () => opts.persist.markJournalReconciled(seq), catch: host }),
           loadAllTasks: call(() => opts.persist.loadAllTasks()),
           loadLatestAttempt: (id) => call(() => opts.persist.loadLatestAttempt(id)),
+          loadRecentAttempts: (id, limit) => opts.persist.loadRecentAttempts === void 0 ? succeed7([]) : call(() => opts.persist.loadRecentAttempts(id, limit)),
           maintenance: opts.persist.maintenance === void 0 ? void_3 : call(() => opts.persist.maintenance()),
           close: opts.persist.close === void 0 ? void_3 : call(() => Promise.resolve(opts.persist.close()))
         });
@@ -38395,6 +38462,9 @@ var init_api = __esm({
       }
       getTaskLog(id) {
         return this.promise(this.service.getTaskLog(id));
+      }
+      getRecentAttempts(id, limit) {
+        return this.promise(this.service.getRecentAttempts(id, limit));
       }
       cancel(id, reason = "user") {
         return this.promise(this.service.cancel(id, reason));
@@ -38617,6 +38687,9 @@ var init_native = __esm({
       }
       async loadLatestAttempt(id) {
         return this.run(this.service.loadLatestAttempt(id));
+      }
+      async loadRecentAttempts(id, limit) {
+        return this.run(this.service.loadRecentAttempts(id, limit));
       }
       async maintenance() {
         this.run(this.service.maintenance);
@@ -70748,7 +70821,7 @@ var make53 = /* @__PURE__ */ fnUntraced2(function* (shouldQuit = defaultShouldQu
     return queue;
   });
   const readLine = suspend2(() => poll(lines).pipe(flatMap4(match({
-    onNone: () => scoped2(andThen2(get8(rlRef), take2(lines))),
+    onNone: () => scoped2(andThen2(get8(rlRef), take3(lines))),
     onSome: succeed7
   })), mapError3(() => new QuitError({}))));
   const display2 = (prompt) => uninterruptible2(callback2((resume) => {
