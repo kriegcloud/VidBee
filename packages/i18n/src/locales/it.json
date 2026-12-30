@@ -4256,6 +4256,9 @@
     "actions": {
       "play": "Riproduci",
       "playNewWindow": "Riproduci in una nuova finestra",
+      "saveTranscript": "Salva .txt accanto al video",
+      "textSaved": "File di trascrizione pronto",
+      "textFailed": "Impossibile salvare il file di testo. La trascrizione rimane in VidBeep.",
       "openTranscript": "Apri la trascrizione",
       "showInFolder": "Mostra nella cartella",
       "openDefault": "Apri con il lettore predefinito",

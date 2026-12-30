@@ -2,9 +2,9 @@
 type: Exploration
 title: Playing videos and browsing folders in VidBeep
 description: How should VidBeep open a video like any desktop player and show a folder as a gallery?
-status: active
-stage: shape
-next: Benjamin uses the window with their own videos and names what is missing.
+status: graduated
+stage: graduated
+next: Verify and integrate goals/local-video-transcript-copies.
 ---
 
 # Playing videos and browsing folders in VidBeep
@@ -19,6 +19,10 @@ and the installed launcher registered no video types.
 
 ## Settled
 
+- [Transcribe automatically saves a copy beside the local video](decisions/2026-12-29-local-transcript-copy.md).
+- [Save only a plain text transcript beside the video](decisions/2026-12-29-local-transcript-format.md).
+- [Reuse identical text and number different copies](decisions/2026-12-29-local-transcript-collisions.md).
+- [Save the current transcript from the gallery or player](decisions/2026-12-29-save-existing-transcript.md).
 - [Opening a video only plays it, and the player can add it to VidBeep](decisions/2026-12-25-open-with-action.md).
 - [Opened videos and folders get their own window](decisions/2026-12-25-player-window.md).
 - [An opened folder shows the videos of its subfolders too](decisions/2026-12-25-folder-scope.md).
@@ -45,6 +49,10 @@ that was listed.
 Left for later: renaming a file from the gallery, dropping files into a video
 window, and a gallery of pictures.
 
+## Local transcript copies
+
+Benjamin [confirmed](decisions/2026-12-29-confirm-transcript-brief.md) the [brief](BRIEF.md). The [goal](../../goals/local-video-transcript-copies/SPEC.md) is prepared. No design questions block its first slice.
+
 ## Research
 
 - [Opening files and folders from the operating system](research/01-os-integration.md).
@@ -54,6 +62,7 @@ window, and a gallery of pictures.
 - [Omoide gallery behaviour and what it learned](research/05-omoide-behaviour.md).
 - [How a player and a folder gallery fit the rest of VidBeep](research/06-library-fit.md).
 - [What decodes, how fast a hovered video appears and how long a folder takes to read](research/07-playback-measurements.md).
+- [Where a local video transcript goes](research/08-transcript-location.md).
 
 ## Trail
 
@@ -64,3 +73,10 @@ window, and a gallery of pictures.
 - 2026-12-28 — Repeat, quitting, continuing and the sound of the main window were merged as [#118](https://github.com/kriegcloud/VidBee/pull/118) and installed on the workstation.
 - 2026-12-28 — Benjamin saw the design review and approved all ten changes.
 - 2026-12-28 — The new look, with its behaviour in narrow windows, was merged as [#120](https://github.com/kriegcloud/VidBee/pull/120).
+- 2026-12-29 — Traced a completed local transcription from the gallery to the database and checked the export destination.
+- 2026-12-29 — Benjamin chose automatic saving beside the video with existing files protected and failures reported.
+- 2026-12-29 — Benjamin chose a single .txt file like the transcript preview.
+- 2026-12-29 — Benjamin chose to reuse identical text and number different copies without overwriting files.
+- 2026-12-29 — Benjamin chose “Save .txt beside video” in the gallery and player. The brief is ready for review.
+- 2026-12-29 — Benjamin confirmed the brief and requested goal preparation only. All implementation steps remain pending.
+- 2026-12-29 — Benjamin requested implementation. The goal is underway.

@@ -4162,6 +4162,9 @@
     "actions": {
       "play": "Oynat",
       "playNewWindow": "Yeni pencerede oynat",
+      "saveTranscript": ".txt dosyasını videonun yanına kaydet",
+      "textSaved": "Döküm dosyası hazır",
+      "textFailed": "Metin dosyası kaydedilemedi. Döküm hâlâ VidBeep’te.",
       "openTranscript": "Transkripti aç",
       "showInFolder": "Klasörde göster",
       "openDefault": "Varsayılan oynatıcıyla aç",
