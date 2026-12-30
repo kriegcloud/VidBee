@@ -2,7 +2,7 @@
 type: Goal
 title: Save plain text transcripts beside local videos
 description: Automatically save new results and let people save existing transcripts from the gallery and player.
-status: active
+status: done
 from: explorations/desktop-video-player
 ---
 
@@ -32,13 +32,16 @@ redirect output. Test with synthetic videos and isolated storage only.
 
 ## Acceptance
 
-- [ ] In the gallery tile menu and player menu, Save .txt beside video saves an existing or corrected transcript in one click. Verify no save dialog, model run or new queue job. Opening the folder, video or transcript creates no file.
-- [ ] In the gallery, transcribe a selection in different nested folders. Close the gallery while work runs. Each successful result appears beside its own source, including child/clip.v2.mp4 → child/clip.v2.txt. Verify a completed job reused by explicit Transcribe also produces the copy.
-- [ ] Compare the text with the default Transcript preview for a multi-speaker fixture. Preserve start timestamps and segment breaks without speaker labels. Verify manual Export still offers its other formats.
-- [ ] In temporary-directory tests run by `bun run test`, verify identical base and numbered copies retain their contents and modification times, even across gaps. Different text takes the first free name from clip.txt, clip (2).txt, clip (3).txt onward. Concurrent saves and symlinks never clobber data or leave partial files.
-- [ ] On the desktop, verify the saved or reused path and Show in folder. Simulate a missing or replaced source and a read-only folder. Report the destination and failure, preserve the completed database result, and allow a manual retry without writing elsewhere.
-- [ ] In queue tests run by `bun run test`, cover failed, cancelled, empty and unrelated jobs producing no copy. A single failed save leaves successful siblings intact.
-- [ ] Record results for `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check`. Distinguish renderer proof from native filesystem proof.
+See the [verification record](history/2026-12-29-verification.md) for the renderer,
+Electron, filesystem and repository checks.
+
+- [x] In the gallery tile menu and player menu, Save .txt beside video saves an existing or corrected transcript in one click. Verify no save dialog, model run or new queue job. Opening the folder, video or transcript creates no file.
+- [x] In the gallery, transcribe a selection in different nested folders. Close the gallery while work runs. Each successful result appears beside its own source, including child/clip.v2.mp4 → child/clip.v2.txt. Verify a completed job reused by explicit Transcribe also produces the copy.
+- [x] Compare the text with the default Transcript preview for a multi-speaker fixture. Preserve start timestamps and segment breaks without speaker labels. Verify manual Export still offers its other formats.
+- [x] In temporary-directory tests run by `bun run test`, verify identical base and numbered copies retain their contents and modification times, even across gaps. Different text takes the first free name from clip.txt, clip (2).txt, clip (3).txt onward. Concurrent saves and symlinks never clobber data or leave partial files.
+- [x] On the desktop, verify the saved or reused path and Show in folder. Simulate a missing or replaced source and a read-only folder. Report the destination and failure, preserve the completed database result, and allow a manual retry without writing elsewhere.
+- [x] In queue tests run by `bun run test`, cover failed, cancelled, empty and unrelated jobs producing no copy. A single failed save leaves successful siblings intact.
+- [x] Record results for `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check`. Distinguish renderer proof from native filesystem proof.
 
 ## Decisions
 
