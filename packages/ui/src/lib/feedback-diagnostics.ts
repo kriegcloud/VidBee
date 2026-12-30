@@ -151,6 +151,8 @@ export function redactDownloadFailure(text: string): string {
   return redactFeedbackText(text)
     .replace(/\b(?:https?|ftps?|socks(?:4a?|5h?)?):\/\/[^\s<>"'`]+/gi, '[URL]')
     .replace(/(?:\/home\/|\/Users\/|[A-Z]:\\Users\\)[^\r\n]*/gi, '[local path]')
+    // Paths may contain spaces. Drop the rest of that line, keeping later log entries.
+    .replace(/(^|[\s=:"'(\[])(?:file:\/\/|\/(?=\S)|[A-Z]:[\\/]|\\\\)[^\r\n]*/gim, '$1[local path]')
 }
 
 export interface FailureTask extends FeedbackTask {

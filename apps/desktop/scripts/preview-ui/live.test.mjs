@@ -174,6 +174,23 @@ it('retains a browser failure without disclosing private links, commands or cred
   assert.include(report, 'No downloader output recorded')
 })
 
+it('removes local paths on mounted drives and temporary files from shared diagnostics', () => {
+  const snapshot = failureSnapshot(
+    { ...item, status: 'error', error: 'open "/run/media/user/private drive/clip.mp4"' },
+    [
+      'target=/tmp/private.jpg',
+      'file:///mnt/private.mp4',
+      'D:\\Videos\\private file.mp4',
+      '\\\\server\\share\\private.mp4',
+      'last line'
+    ].join('\n'),
+    'available'
+  )
+  assert.notInclude(JSON.stringify(snapshot), 'private')
+  assert.notInclude(groupedFailureReport([snapshot]), 'private')
+  assert.include(snapshot.report, 'last line')
+})
+
 it('keeps the redacted tail of long logs and the task classification', () => {
   const report = downloadFailureReport(
     { ...item, status: 'error', errorCategory: 'auth-required', attempt: 3 },
