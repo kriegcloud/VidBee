@@ -317,6 +317,11 @@ export const parsePartyPost = (value: string): PostUrl | null => {
     if (post !== undefined) return { site: "pimpbunny", post, url: `https://pimpbunny.com${url.pathname}` };
   }
   const social = resolveSocialSource(href);
+  // Reddit assigns IDs separately to submissions and comments. Keep their library keys distinct.
+  if (social?.platform === "reddit" && social.kind === "post" && social.category === "comment") {
+    const comment = Str.split(social.url, "/")[6];
+    if (comment !== undefined) return { site: "reddit", post: `comment:${comment}`, url: social.url };
+  }
   if (social?.platform === "reddit" && social.kind === "post" && social.category === "post") {
     const post = Str.split(social.url, "/")[4];
     if (post !== undefined) return { site: "reddit", post, url: social.url };

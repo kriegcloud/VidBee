@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@effect/vitest'
+import { resolveMappedProfileSource } from '@vidbee/downloader-core/mapped-profile-source'
 import { downloadSocialMediaWithQueue } from '@vidbee/downloader-core-legacy/social-media-service'
 import * as Effect from 'effect/Effect'
 import {
@@ -10,47 +11,30 @@ const destination = '/tmp/vidbee-saved-queue'
 const settings = { downloadPath: '/tmp/vidbee-default' }
 const batchId = 'social_profile_uuid-1'
 
-const mapped = (id, url, videos = 1) => ({ id, url, author: 'quartz_demo', images: 0, videos })
-
-const redditProfile = {
-  platform: 'reddit',
-  owner: 'quartz_demo',
-  profileUrl: 'https://www.reddit.com/user/quartz_demo',
-  updatedAt: 1,
-  categories: {
-    submitted: {
-      state: 'complete',
-      items: [
-        mapped('abc123', 'https://www.reddit.com/comments/abc123'),
-        mapped('skip99', 'https://www.reddit.com/comments/skip99'),
-        mapped('abc124', 'https://www.reddit.com/comments/abc124')
-      ]
-    },
-    comments: {
-      state: 'complete',
-      items: [
-        mapped('def456', 'https://www.reddit.com/comments/abc123/comment/def456'),
-        mapped('def457', 'https://www.reddit.com/comments/abc123/comment/def457')
-      ]
+function savedProfile(url, listing, posts) {
+  const { platform, owner, profileUrl } = resolveMappedProfileSource(url)
+  return {
+    platform,
+    owner,
+    profileUrl,
+    updatedAt: 1,
+    categories: {
+      [listing]: {
+        state: 'complete',
+        items: posts.map(([id, link]) => ({ id, url: link, author: owner, images: 0, videos: 1 }))
+      }
     }
   }
 }
 
-const bunnyProfile = {
-  platform: 'pimpbunny',
-  owner: 'quartz-demo',
-  profileUrl: 'https://pimpbunny.com/onlyfans-models/quartz-demo',
-  updatedAt: 1,
-  categories: {
-    videos: {
-      state: 'complete',
-      items: [
-        mapped('first-video', 'https://pimpbunny.com/videos/first-video'),
-        mapped('second-video', 'https://pimpbunny.com/videos/second-video')
-      ]
-    }
-  }
-}
+const bunnyProfile = savedProfile(
+  'https://pimpbunny.com/onlyfans-creators/quartz-demo/',
+  'videos',
+  [
+    ['first-video', 'https://pimpbunny.com/videos/first-video/'],
+    ['second-video', 'https://pimpbunny.com/videos/second-video/']
+  ]
+)
 
 /** One recording of the ordinary host queue and the social queue, joined by the real admission service. */
 const recorder = (profile) => {
@@ -73,7 +57,12 @@ const recorder = (profile) => {
       calls.ordinary.push(request)
       return Promise.resolve({ id: request.id })
     },
-    buildInput: (id, options) => ({ kind: 'video', url: options.url, title: options.title, options }),
+    buildInput: (_id, options) => ({
+      kind: 'video',
+      url: options.url,
+      title: options.title,
+      options
+    }),
     runtimeSettings: () => settings,
     priority: 10
   }
@@ -84,7 +73,7 @@ const recorder = (profile) => {
         calls.social.push(request)
         return { id: `social-task-${calls.social.length}` }
       }),
-    get: () => Effect.succeed(undefined),
+    get: () => Effect.undefined,
     list: () => Effect.succeed({ tasks: [], nextCursor: null }),
     retryManual: () => Effect.void,
     setMaxPerGroup: (group, maximum) =>
@@ -104,16 +93,25 @@ const modes = [
   { mode: 'native', download: downloadSavedProfileTasks },
   { mode: 'raw', download: downloadSavedProfileTasksRaw }
 ]
+const submissions = [
+  ['abc123', 'https://www.reddit.com/comments/abc123'],
+  ['abc124', 'https://www.reddit.com/comments/abc124']
+]
 const listings = [
   {
-    listing: 'submitted',
+    url: 'https://www.reddit.com/r/quartz_demo/',
+    listing: 'posts',
     batchCategory: 'post',
-    posts: [
-      ['abc123', 'https://www.reddit.com/comments/abc123'],
-      ['abc124', 'https://www.reddit.com/comments/abc124']
-    ]
+    posts: submissions
   },
   {
+    url: 'https://www.reddit.com/user/quartz_demo/submitted/',
+    listing: 'submitted',
+    batchCategory: 'post',
+    posts: submissions
+  },
+  {
+    url: 'https://www.reddit.com/user/quartz_demo/comments/',
     listing: 'comments',
     batchCategory: 'comment',
     posts: [
@@ -126,8 +124,13 @@ const listings = [
 describe.each(modes)('saved profile downloads, $mode adoption', ({ download }) => {
   it.effect.each(listings)(
     'queues saved Reddit $listing as social-media tasks one at a time',
-    ({ listing, batchCategory, posts }) =>
+    ({ url, listing, batchCategory, posts }) =>
       Effect.gen(function* () {
+        const redditProfile = savedProfile(url, listing, [
+          posts[0],
+          ['skip99', 'https://www.reddit.com/comments/skip99'],
+          posts[1]
+        ])
         const { acquireSocial, calls, host } = recorder(redditProfile)
         const result = yield* download(
           {
@@ -161,7 +164,7 @@ describe.each(modes)('saved profile downloads, $mode adoption', ({ download }) =
                 downloadPath: destination,
                 batchId,
                 batchKind: 'social-media',
-                batchTitle: '@quartz_demo',
+                batchTitle: `@${redditProfile.owner}`,
                 batchCategory,
                 batchOrder: index
               }
