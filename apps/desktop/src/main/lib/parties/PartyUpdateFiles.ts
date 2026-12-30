@@ -274,6 +274,7 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
   const belongs = (file: StagedFile) => file.post === undefined || file.post === post;
   const candidates = A.filter(files, belongs);
   const arrived: string[] = [];
+  let companions = 0;
   const staged = yield* Effect.forEach(
     files,
     Effect.fnUntraced(function* (file, index) {
@@ -327,6 +328,7 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
       const matched = exact.length > 0 ? exact : keyed;
       // A hidden companion can still identify itself. Use the same match for elimination as for restoration.
       arrived.push(...slotsOf(matched));
+      if (matched.length > 0) companions += 1;
       if (hidden === 1) return { reason: "excluded" };
       // A post can list one picture under several members. Its bytes bring all of them back at once.
       const gone = A.filter(matched, ({ covered }) => covered === 1);
@@ -367,7 +369,8 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
     return decision !== undefined && "reason" in decision && decision.reason === "forgotten";
   }).length;
   // Every other file of the complete post is accounted for, so the last one is the lost one. The count alone does not
-  // tell that: with a file of another post in it, the last one can be a hidden file that came with other bytes.
+  // tell that: with a file of another post in it, the last one can be a hidden file that came with other bytes. One
+  // picture can also stand for two members, and that must not leave room for a file that is neither.
   const eliminated =
     slot !== undefined &&
     only !== undefined &&
@@ -378,6 +381,7 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
     A.every(slots, (entry) => entry === slot || A.contains(arrived, entry)) &&
     A.every(candidates, ({ sha }) => A.filter(candidates, (other) => other.sha === sha).length === 1) &&
     candidates.length === slots.length + ignored &&
+    candidates.length === companions + ignored + 1 &&
     (expected === null || expected === candidates.length);
   if (eliminated) decisions[only.index] = restore([slot]);
   else {

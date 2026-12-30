@@ -196,6 +196,38 @@ it.effect(
 )
 
 it.effect(
+  'takes no unknown file for the lost one because a picture with two members leaves room for a stray',
+  Effect.fnUntraced(function* () {
+    const { db, file, decide } = yield* fixture(3)
+    yield* file('a', '1', true)
+    yield* db.exec(
+      `INSERT INTO occurrence(id,item_id,path,stamp,saved,available)
+      VALUES('twin','a','/media/twin.jpg','1:1:99:1:1:1',5,1)`
+    )
+    yield* db.exec(
+      `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      VALUES('twin','twin','a','a','posts','1','2','old','test','supported')`
+    )
+    yield* file('b', '', false)
+    yield* db.exec('INSERT INTO ignored VALUES(?)', sha('d'))
+    yield* db.exec("INSERT INTO forgotten_file VALUES('elsewhere',?,1)", sha('d'))
+    yield* file('e', '7', true, 'old', 'dismissed')
+    yield* db.advance()
+    const either = { sha: sha('9') }
+    for (const [stray, reason] of [
+      [{ sha: sha('d') }, 'forgotten'],
+      [{ sha: sha('e'), member: '7' }, 'dismissed']
+    ]) {
+      expect((yield* decide([{ sha: sha('a'), member: '1' }, stray, either])).answers).toEqual([
+        'present',
+        reason,
+        'unproven'
+      ])
+    }
+  })
+)
+
+it.effect(
   'respects hidden, forgotten, dismissed, withdrawn, changed and offline files',
   Effect.fnUntraced(function* () {
     const { app, db, file, decide } = yield* fixture(9)
