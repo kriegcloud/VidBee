@@ -1516,7 +1516,7 @@ const shiftLivePreviewSite = shiftSite([
   [imageDetailSite, 442, 442, 3],
   [imageDetailSite, 450, 450, 3],
 ]);
-const shiftLatestSite = (site: CensusAnchor) =>
+const shiftThroughPreview = (site: CensusAnchor) =>
   shiftLivePreviewSite(
     shiftLinkedFolderSite(
       shiftClearVoiceSite(
@@ -1524,6 +1524,14 @@ const shiftLatestSite = (site: CensusAnchor) =>
       )
     )
   );
+// Local transcript imports move the two deeplink sends by five lines and
+// later sends by fourteen. The download procedures themselves are unchanged.
+const shiftTranscriptCopySite = shiftSite([
+  [mainSite, 591, 591, 5],
+  [mainSite, 608, 608, 5],
+  [mainSite, 730, 1391, 14],
+]);
+const shiftLatestSite = (site: CensusAnchor) => shiftTranscriptCopySite(shiftThroughPreview(site));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1600,9 +1608,11 @@ const mappingQueueRendererSites = [
   // 2026-12-25 (fix/parties-quality): a party file that cannot be played offers its folder.
   { procedure: "Files.OpenFileLocation", site: anchor(partyViewerSite, 512, "invoke") },
   // 2026-12-26 (feat/video-window): the video window asks for a folder and opens its files.
-  { procedure: "Files.SelectDirectory", site: anchor(videoActionsSite, 43, "invoke") },
-  { procedure: "Files.OpenFile", site: anchor(videoActionsSite, 171, "invoke") },
-  { procedure: "Files.OpenFileLocation", site: anchor(videoActionsSite, 183, "invoke") },
+  { procedure: "Files.SelectDirectory", site: anchor(videoActionsSite, 44, "invoke") },
+  { procedure: "Files.OpenFile", site: anchor(videoActionsSite, 175, "invoke") },
+  { procedure: "Files.OpenFileLocation", site: anchor(videoActionsSite, 207, "invoke") },
+  // The transcript toast reveals the actual saved or reused path.
+  { procedure: "Files.OpenFileLocation", site: anchor(videoActionsSite, 149, "invoke") },
   // 2026-12-25 (party-external-website-links): a saved website of a party opens in the browser.
   {
     procedure: "Files.OpenExternal",
