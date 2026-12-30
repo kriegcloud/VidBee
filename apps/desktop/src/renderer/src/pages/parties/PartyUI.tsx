@@ -81,6 +81,62 @@ export const openOverlays = (page: Document) =>
       )
   )
 
+/**
+ * Going back can wait for a read. Whoever clicks, types, scrolls or moves the focus in the meantime
+ * has gone on, so the return gives way for good. After a failed read only Retry can continue it.
+ */
+function createReturnGuard() {
+  const actions = ['click', 'keydown', 'pointerdown', 'wheel'] as const
+  let acts = 0
+  let from: { acts: number; focus: Element | null } | undefined
+  let failed = false
+  const act = (event: Event) => {
+    // A modifier does nothing by itself, for example Alt of the shortcut that goes back.
+    if (!(event instanceof KeyboardEvent && /^(Alt|Control|Meta|Shift)$/.test(event.key))) {
+      acts += 1
+    }
+  }
+  /** Wait from here on. A control that has the focus now may keep it. */
+  const begin = () => {
+    from = { acts, focus: document.activeElement }
+    failed = false
+  }
+  return {
+    begin,
+    mayContinue: (error?: FailureCode) => {
+      const active = document.activeElement
+      const idle =
+        from?.acts === acts &&
+        (!active || active === document.body || active === from.focus) &&
+        openOverlays(document).length === 0
+      failed = error !== undefined && (failed || idle)
+      return idle || failed
+    },
+    retry: () => {
+      if (failed) {
+        begin()
+      }
+    },
+    watch: () => {
+      begin()
+      for (const action of actions) {
+        document.addEventListener(action, act, { capture: true, passive: true })
+      }
+      return () => {
+        for (const action of actions) {
+          document.removeEventListener(action, act, { capture: true })
+        }
+      }
+    }
+  }
+}
+
+export function useReturnGuard() {
+  const [guard] = useState(createReturnGuard)
+  useLayoutEffect(() => guard.watch(), [guard])
+  return guard
+}
+
 /** How long a disabled control in the same group may take to become usable before the heading gets the focus. */
 const replacementWait = 1000
 

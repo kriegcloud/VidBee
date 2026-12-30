@@ -200,11 +200,19 @@ function AccountDialog({
   const undoText = useId()
   const addressField = useRef<HTMLTextAreaElement>(null)
   const scope = JSON.stringify([partyId, generation])
+  // A list that read long pages keeps them. With short ones, its next refresh would drop the row it went to.
+  const pageSize = useRef({ scope, limit: 25 })
   const linked = usePartyPages(scope, revision, async (cursor) => {
     const client = await partyClient()
+    if (pageSize.current.scope !== scope) {
+      pageSize.current = { scope, limit: 25 }
+    }
+    if (seeking.current) {
+      pageSize.current.limit = 100
+    }
     return client['Parties.Profiles']({
       partyId,
-      limit: seeking.current ? 100 : 25,
+      limit: pageSize.current.limit,
       ...(cursor ? { cursor } : {})
     })
   })
