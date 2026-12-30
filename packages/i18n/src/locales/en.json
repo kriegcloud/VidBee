@@ -3213,7 +3213,8 @@
     "error_kept": "Nothing was restored. The party-recovery folder in VidBeep’s data folder still holds an earlier copy of the library. Quit VidBeep, move damaged.db or previous.db from there to another folder, then restore the backup again.",
     "error_unsaved": "Nothing was restored. A file next to the library may hold changes that the backup does not have. Quit VidBeep, move parties.db and every file that starts with parties.db- from VidBeep’s data folder to another folder, then restore the backup again.",
     "error_space": "There is too little free space on the drive with VidBeep’s data folder. Free some space, then try again.",
-    "error_unwritten": "The library backup could not be written. Check that the drive with VidBeep’s data folder is connected, has free space and lets VidBeep write to it, then try again."
+    "error_unwritten": "The library backup could not be written. Check that the drive with VidBeep’s data folder is connected, has free space and lets VidBeep write to it, then try again.",
+    "originalSource": "Original source: {{source}}"
   },
   "partyMedia": {
     "link": "Link media to party…",
@@ -3412,7 +3413,11 @@
     "apply": "Queue recovery",
     "result": "Queued {{admitted}} · Skipped {{skipped}} · Failed {{failed}}",
     "changes": "VidBeep checks the listed downloads again and queues only those still eligible.",
-    "stays": "Queued and active downloads continue. Unavailable downloads are skipped."
+    "stays": "Queued and active downloads continue. Unavailable downloads are skipped.",
+    "files": "Files",
+    "fileCounts": "{{saved}} saved · {{missing}} missing · {{listed}} listed",
+    "uncounted": "Posts without a known file count: {{posts}}",
+    "sourceChanged": "Posts whose source no longer lists every file: {{posts}}"
   },
   "partyPostDetail": {
     "title": "Post details",
@@ -3715,7 +3720,8 @@
       "output": "Download record",
       "member": "File reported by the downloader",
       "postManifest": "File listed for this post",
-      "browserManifest": "Browser capture record"
+      "browserManifest": "Browser capture record",
+      "linkedMedia": "Linked from this post"
     },
     "sourceStatus": "Source status",
     "uncertain": "Needs review",

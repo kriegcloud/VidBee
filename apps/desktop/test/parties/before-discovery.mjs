@@ -18,6 +18,7 @@ export const beforePlans = Effect.fnUntraced(function* (db) {
 
 /** Before version 26. */
 export const beforePostCounts = Effect.fnUntraced(function* (db) {
+  yield* db.exec('DROP TABLE IF EXISTS mapped_link')
   const copies = "SELECT count(*) n FROM pragma_table_info('forgotten_file') WHERE name='copies'"
   if ((yield* db.number(copies)) > 0) {
     yield* db.exec('ALTER TABLE forgotten_file DROP COLUMN copies')

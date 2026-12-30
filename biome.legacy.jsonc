@@ -195,6 +195,7 @@
       "!**/src/shared/PartyFolders.model.ts",
       "!**/src/shared/PartyAddresses.model.ts",
       "!**/src/shared/PartyCuration.model.ts",
+      "!**/src/shared/PartyLinkedMedia.model.ts",
       "!**/src/shared/PartySources.model.ts",
       "!**/test/parties/PartySources.test.ts",
       "!**/src/main/lib/parties/PartyChangeWorker.model.ts",

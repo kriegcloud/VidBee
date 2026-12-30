@@ -128,7 +128,11 @@ const PartyDetail = S.Struct({
   excluded: S.BooleanFromBit,
 });
 const CopyRow = S.Struct({ id: S.String, path: S.String, available: S.BooleanFromBit });
-const PostRow = S.Struct({ ...M.Post.fields, repair: S.NullOr(M.Post.fields.repair.schema) });
+const PostRow = S.Struct({
+  ...M.Post.fields,
+  link: S.Struct({ url: S.NullOr(S.String), author: S.NullOr(S.String) }).pipe(S.fromJsonString, S.NullOr),
+  repair: S.NullOr(M.Post.fields.repair.schema),
+});
 const PostAccount = S.Struct({ id: S.String, files: S.Int, posts: S.Int });
 const mappedFiles = `SELECT 1 FROM observation b JOIN occurrence o ON o.id=b.occurrence_id AND o.current=1
   JOIN claim c ON c.account_id=b.account_id AND c.party_id=p.party_id
@@ -154,7 +158,11 @@ const FileRow = S.Struct({
   excluded: S.BooleanFromBit,
   total: S.Int,
 });
-const withRepair = ({ repair, ...post }: typeof PostRow.Type): M.Post => (repair === null ? post : { ...post, repair });
+const withRepair = ({ repair, link, ...post }: typeof PostRow.Type): M.Post => ({
+  ...post,
+  ...(link === null ? {} : { link }),
+  ...(repair === null ? {} : { repair }),
+});
 /** The files that one post lists. A post seldom has more, and the answer says how many there are. */
 const postFiles = 200;
 const keptCopy = "EXISTS(SELECT 1 FROM occurrence v WHERE v.item_id=o.item_id AND v.available=1)";
@@ -165,6 +173,7 @@ const mappedPosts = (
   doubt: Doubt,
   table: "post_page" | "mapped_page" = "mapped_page"
 ) => `SELECT m.id,a.standing,a.site,a.handle account,m.listing,m.post,m.url,a.url profileUrl,m.author,m.expected,
+  (SELECT json_object('url',url,'author',author) FROM mapped_link WHERE mapped_id=m.id) link,
   p.saved,${effectiveCoverage(doubt)} coverage,
   CASE WHEN a.standing='historical' OR p.coverage NOT IN ('partial','unavailable') THEN NULL
     WHEN EXISTS(${mappedFiles} AND h.state IS NOT NULL) THEN 'unreadable'

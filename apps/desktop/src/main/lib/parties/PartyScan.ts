@@ -607,6 +607,7 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   else yield* matchCompleted(input, queue, index, findings);
   if (followed && (yield* importOriginals(input)) === false) findings.transient = true;
   yield* refreshLocations(input, findings, seen);
+  yield* evidence.projectLinks;
   yield* resolveTasks(input, findings);
   const open = H.fromIterable(
     A.filterMap(index.issues, ({ account }) =>
