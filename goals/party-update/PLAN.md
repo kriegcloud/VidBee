@@ -22,13 +22,13 @@ The [acceptance criteria](SPEC.md) follow the [implementation sequence](../../do
 | 12 | [Confirm who appears and save references](../../docs/plans/party-library/16-party-page-plan.md#step-12) | done |
 | 13 | [Find the saved training selection](../../docs/plans/party-library/16-party-page-plan.md#step-13) | done |
 | 14 | [Review one suggested face in context](../../docs/plans/party-library/16-party-page-plan.md#step-14) | done |
-| 15 | Verify the integrated desktop on isolated fixtures, run source and packaged gates, resolve review findings and merge. | doing |
-| 16 | Verify the installed application against merged main and record evidence. | todo |
+| 15 | Verify the integrated desktop on isolated fixtures, run source and packaged gates, resolve review findings and merge. | done [Verification](history/2026-12-29-verification.md#source-checks) |
+| 16 | Verify the installed application against merged main and record evidence. | done [Verification](history/2026-12-29-verification.md#workstation) |
 
-## Current work
+## Closing note
 
-The gallery, directory, account controls, post details, update coordinator, file recovery, sign-in and people tools are integrated on the implementation branch. The [gallery measurements](history/2026-12-29-gallery.md) use the same 34 offline Moth illustrations at each size. Source checks, package verification and independent review belong to step 15.
+[The gallery and directory](https://github.com/kriegcloud/VidBee/pull/150) landed first. [Post details, people, accounts and Update party](https://github.com/kriegcloud/VidBee/pull/163) followed together. The [verification record](history/2026-12-29-verification.md) distinguishes the source tests, fictional providers, packaged runs and local installation.
 
-The [isolated desktop test](../../scripts/desktop-foundation/packaged-parties-saved-plan.mjs) clicks **Update party** with two fictional X accounts. It checks eight listings for each account, saves three files, moves one out of the library and updates again. The second update restores one file. The companion keeps the same contents, inode, size and modification time. A third update makes no new transfer. The test uses a synthetic provider in an isolated Linux package.
+The small gallery showed where the controls took space. A much larger library exposed a different problem. A picture can cross a page boundary while it is open, and adding a file can rearrange a whole column. Returning by the picture's identity and its position in the window kept the reader's place. A newer choice of focus or scroll position wins over one that is still loading.
 
-[The Moth recovery test](../../apps/desktop/test/parties/PartyUpdateJourney.spec.mjs) runs the update and batch coordinators against a fresh SQLite library. Simulated mapping, file transfers and sign-in took 34 saved files to 37, kept 37 after cancellation, then restored one TikTok file to reach 38. Repeating the update added zero. The final result kept 119 unverified posts distinct from the two checked zeros.
+The update tests also separated the records a site sends from the rows a person expects to see. Eight listings can describe one post. The application keeps the evidence for each listing and groups them for display only when the evidence agrees.
