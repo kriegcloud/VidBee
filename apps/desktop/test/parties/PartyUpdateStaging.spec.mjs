@@ -25,6 +25,7 @@ import {
 } from '@vidbee/browser-capture-legacy/onlyfans-profile'
 import { isOutputComplete, virtualError } from '@vidbee/task-queue-legacy'
 import Database from 'better-sqlite3'
+import * as Effect from 'effect/Effect'
 import { vi } from 'vitest'
 import {
   galleryPartyOptions,
@@ -33,6 +34,7 @@ import {
   publishPartyOriginal,
   verifiedPartyOriginal
 } from '../../src/main/lib/legacy/PartyDestinations.driver.js'
+import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import {
   canStage,
   collectStagedMembers,
@@ -40,6 +42,8 @@ import {
   stagePartyUpdates
 } from '../../src/main/lib/legacy/PartyUpdateStaging.driver.js'
 import { namedStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
+import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import { decidePartyUpdate } from '../../src/main/lib/parties/PartyUpdateFiles.js'
 import { PartyFailure } from '../../src/shared/Parties.model.js'
 
 /** Every change on the drive passes `step` first, so a test can act between two of them. */
@@ -819,6 +823,100 @@ it('asks the library about the received bytes and about the original before it r
     await run(makeHost({ originals: search, decide: hides(sha('raw')) }), 'other')
   ).toMatchObject(refused)
   expect(saved()).toEqual(['hidden.jpg'])
+})
+
+/** Run with the real decisions about a post whose first photo is kept and whose second one was forgotten. */
+const withDecisions = (kept, forgotten, run) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const storage = makePartyStorage(root)
+      yield* Effect.addFinalizer(() => Effect.sync(storage.close))
+      const db = yield* storage.open
+      const link = `{"accountId":"a","accountVersion":1,"link":"1.0","site":"instagram","url":"url","name":"rei"}`
+      for (const statement of [
+        "INSERT INTO party VALUES('p','Rei','person','first')",
+        "INSERT INTO account(id,site,handle,url) VALUES('a','instagram','rei','url')",
+        "INSERT INTO claim VALUES('a','p')",
+        "INSERT INTO mapped_post(id,observed_id,listing,post,url) VALUES('m','a','posts','1','url')",
+        `INSERT INTO party_update(id,party_id,request_id,started,body)
+        VALUES('u','p','test',1,'{"generation":0,"links":[${link}]}')`,
+        `INSERT INTO content(id,kind,sha) VALUES('kept','image','${kept}')`,
+        `INSERT INTO occurrence(id,item_id,path,stamp,saved)
+        VALUES('kept','kept','${join(dest, 'kept.jpg')}','1:1:1:1:1:1',5)`,
+        `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+        VALUES('kept','kept','a','a','posts','1','1','old','test','supported')`,
+        `INSERT INTO ignored VALUES('${forgotten}')`,
+        `INSERT INTO forgotten_file VALUES('old','${forgotten}',1)`
+      ]) {
+        yield* db.exec(statement)
+      }
+      yield* db.advance()
+      const app = makePartyServices({ db, storage, files: {}, liveTask: () => false })
+      const decide = (target, files) => Effect.runPromise(decidePartyUpdate(app, target, files))
+      yield* Effect.promise(() => run(decide))
+    }).pipe(Effect.scoped)
+  )
+/** Three photos with an embedded source. The third one is new at the site. */
+const taggedPost = (ctx) => {
+  const result = gallery(
+    Object.fromEntries(
+      ['kept', 'forgotten', 'fresh'].map((name, index) => [
+        `2026-01-02_${index + 1}.jpg`,
+        `${name} tagged`
+      ])
+    )
+  )(ctx)
+  for (const path of result.paths) {
+    note(path, readFileSync(path, 'utf8').replace('tagged', 'raw'))
+  }
+  return result
+}
+
+it.each([
+  ['tagged', 'tagged'],
+  ['tagged', 'raw'],
+  ['raw', 'tagged'],
+  ['raw', 'raw']
+])(
+  'adds a new photo when the library knows the %s companion and the %s forgotten photo',
+  async (kept, forgotten) => {
+    const { originals } = withParty()
+    const task = { ...input(), kind: 'instagram-profile-category' }
+    await withDecisions(sha(`kept ${kept}`), sha(`forgotten ${forgotten}`), async (decide) => {
+      const host = makeHost({ originals, decide })
+      expect(await attempt(host, taggedPost, task).done).toMatchObject({ type: 'success' })
+      expect(host.record).toHaveBeenLastCalledWith('task', {
+        files: [{ sha: sha('fresh tagged'), member: '3', outcome: 'new' }],
+        unresolved: [{ reason: 'forgotten', member: '2' }]
+      })
+      expect(saved()).toEqual(['2026-01-02_3.jpg'])
+
+      // The party has the new photo already, but with the source of another post in it.
+      rmSync(join(dest, '.vidbee'), { recursive: true })
+      const prior = join(dest, 'prior.jpg')
+      renameSync(join(dest, '2026-01-02_3.jpg'), prior)
+      writeFileSync(prior, 'fresh elsewhere')
+      const found = { path: prior, sha: sha('fresh elsewhere') }
+      const search = () => ({ ...originals(), find: async () => [found] })
+      const again = makeHost({ originals: search, decide })
+      expect(await attempt(again, taggedPost, task).done).toMatchObject({
+        type: 'success',
+        output: { filePath: prior }
+      })
+      expect(saved()).toEqual(['prior.jpg'])
+    })
+  }
+)
+
+it('leaves a new photo out while the forgotten one came back with other bytes', async () => {
+  const task = { ...input(), kind: 'instagram-profile-category' }
+  await withDecisions(sha('kept tagged'), sha('forgotten before'), async (decide) => {
+    const host = makeHost({ decide })
+    expect(await attempt(host, taggedPost, task).done).toMatchObject({
+      error: { rawMessage: expect.stringContaining('party-update:unproven') }
+    })
+    expect(saved()).toEqual([])
+  })
 })
 
 it('publishes nothing of a transfer that failed or that belongs to another party', async () => {
