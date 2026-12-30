@@ -582,6 +582,10 @@ async function updateJourney(u, plan, { locale, fill }) {
   assert.equal((await snapshot(second)).sha, missing.sha)
   assert.deepEqual((await requests()).sort(), ['78001', '78001', '78002'])
   assert.equal(batches().length, 2)
+  assert(await u.evaluate(() => {
+    const button = document.querySelector('.party-update-time')
+    return Boolean(button?.textContent && button.getAttribute('aria-label')?.includes(button.textContent))
+  }), 'The update history control must include its visible label')
   // Follow a result from inside a different post. Back must return to that post.
   await u.click(null, { selector: '.party-tabs button:nth-child(2)' })
   await u.click('78002', { selector: '.party-post-open' })
