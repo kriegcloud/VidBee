@@ -176,7 +176,12 @@ const assertOneByteScripts = (): Plugin => ({
 })
 
 export default defineConfig(({ mode }) => {
-  const define: Record<string, string> = {}
+  const define: Record<string, string> = {
+    'import.meta.env.VITE_BUILD_COMMIT': JSON.stringify(buildCommit()),
+    'import.meta.env.VITE_CAPTURE_VERSION': JSON.stringify(
+      require('../../packages/browser-capture/package.json').version
+    )
+  }
   const portlessUrl = mode === 'development' ? process.env.PORTLESS_URL : undefined
   if (portlessUrl) {
     define['import.meta.env.VITE_VIDBEE_HOME_URL'] = JSON.stringify(

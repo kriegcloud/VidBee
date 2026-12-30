@@ -151,6 +151,7 @@ it.layer(NodeServices.layer)((it) => {
                     return {
                       get: (id) => Effect.sync(() => queue.get(id)),
                       list: () => Effect.die('Unexpected list'),
+                      getRecentAttempts: () => Effect.die('Unexpected attempts'),
                       getTaskLog: () => Effect.die('Unexpected log'),
                       removeFromHistory: () => Effect.die('Unexpected removal')
                     }

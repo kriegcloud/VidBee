@@ -469,3 +469,63 @@ it("an open question about a file does not return with the next visit to the lis
     noDialog(document);
   });
 }, 180_000);
+
+it("troubleshooting waits for the same saved attempt that the dialog copies", async () => {
+  const detail = Promise.withResolvers<unknown>();
+  const trace = await mountRow(
+    item("deferred", { status: "error", error: "page.goto: Target page, context or browser has been closed" }),
+    { results: { "history.getHistoryById": () => detail.promise } },
+    async (document, sandbox) => {
+      await settle(() => withText(document, "button", "download.troubleshoot").click());
+      assert.equal(events(sandbox.trace, "send-message").length, 0);
+      await settle(() => withText(document, "button", "download.viewLogs").click());
+      assert.match(pageText(document), /diagnostics.loading/);
+      await settle(() =>
+        detail.resolve({
+          id: "deferred",
+          status: "error",
+          attempt: 3,
+          previousAttempts: "attempt 2 failed",
+          ytDlpLog: "[capture] navigation interrupted\nCookie: private",
+        })
+      );
+      assert.match(pageText(document), /diagnostics.timeline/);
+      assert.match(pageText(document), /diagnostics.previous/);
+      await settle(() => withText(document, "button", "download.diagnostics.copy").click());
+    }
+  );
+  assert.deepEqual(calls(trace, "history.getHistoryById"), [["deferred"]]);
+  const sent = events(trace, "send-message")[0];
+  const copied = events(trace, "clipboard")[0];
+  assert.ok(Array.isArray(sent) && Array.isArray(copied));
+  assert.ok(sent[0].text.endsWith(copied[0]));
+  assert.match(copied[0], /attempt 2 failed/);
+  assert.match(copied[0], /navigation interrupted/);
+  assert.doesNotMatch(copied[0], /private/);
+}, 180_000);
+
+it("diagnoses a selection together and retries only the chosen cause", async () => {
+  const entry = `${directory}/DownloadSelectionContextMenuItems.tsx`;
+  const records = ["a", "b", "c"].map((id) =>
+    item(id, { status: "error", error: id === "c" ? "HTTP 429" : "browser closed" })
+  );
+  const { trace } = await mountBundledStrict(
+    await bundleDownloadTsx(entry, "port"),
+    "DownloadSelectionContextMenuItems",
+    { records, onAddToPlaylist: () => undefined, onDelete: () => undefined },
+    createParitySandbox({ settings }),
+    async (document) => {
+      await settle(() => menuItem(document, "download.diagnostics.copy").click());
+      await settle(() => menuItem(document, "download.diagnostics.selected").click());
+      await settle(() => menuItem(document, "browser-closed (2)").click());
+    },
+    entry
+  );
+  assert.deepEqual(calls(trace, "download.retryDownload"), [["a"], ["b"]]);
+  const copy = events(trace, "clipboard")[0];
+  const sent = events(trace, "send-message")[0];
+  assert.ok(Array.isArray(copy) && Array.isArray(sent));
+  assert.match(copy[0], /Groups: 2/);
+  assert.match(copy[0], /rate-limited \(1\)/);
+  assert.ok(sent[0].text.endsWith(copy[0]));
+}, 180_000);

@@ -81,6 +81,14 @@ export const RawAttempt = S.Struct({
   stderr_tail: S.NullOr(S.String),
   raw_args_hash: S.String,
 });
+export const RawAttemptSummary = S.Struct({
+  id: S.String,
+  attempt_number: SqlNumber,
+  started_at: SqlNumber,
+  ended_at: S.NullOr(SqlNumber),
+  exit_code: S.NullOr(SqlNumber),
+  error_category: S.NullOr(T.ErrorCategory),
+});
 export const RawJournal = S.Struct({
   seq: SqlNumber,
   ts: SqlNumber,

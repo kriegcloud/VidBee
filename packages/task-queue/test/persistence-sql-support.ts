@@ -124,6 +124,32 @@ export const persistenceSqlSuite = <E>(sqlLayer: Layer.Layer<SqlClient, E>) => {
           stderrTail: null,
           rawArgsHash: "h",
         });
+        for (const n of [2, 3]) {
+          yield* p.insertAttempt({
+            taskId: "parent",
+            attemptId: `a${n}`,
+            pid: 7,
+            pidStartedAt: 1,
+            startedAt: 10 + n,
+            rawArgsHash: "h",
+          });
+        }
+        yield* p.closeAttempt({
+          taskId: "parent",
+          attemptId: "a2",
+          endedAt: 20,
+          exitCode: 1,
+          errorCategory: "network-transient",
+          stdoutTail: null,
+          stderrTail: "/private/raw log",
+        });
+        const recentAttempts = yield* p.loadRecentAttempts("parent", 2);
+        expect(recentAttempts).toEqual([
+          { id: "a3", attemptNumber: 3, startedAt: 13, endedAt: null, exitCode: null, errorCategory: null },
+          { id: "a2", attemptNumber: 2, startedAt: 12, endedAt: 20, exitCode: 1, errorCategory: "network-transient" },
+        ]);
+        const absentAttempts = yield* p.loadRecentAttempts("absent", 2);
+        expect(absentAttempts).toEqual([]);
         const spawn = {
           ts: 1,
           op: "spawn" as const,

@@ -37,7 +37,7 @@ import { makeOperations } from "../src/main/runtime/ApplicationOperations.layer.
 import { DownloadHistoryItem, DownloadHistoryItemInput } from "../src/shared/Downloads.model.js";
 import { HistoryRpcs } from "../src/shared/History.rpc.js";
 import { runtime } from "./TransportRuntime.entry.js";
-import type { Task } from "@vidbee/task-queue/Task.model";
+import type { AttemptSummary, Task } from "@vidbee/task-queue/Task.model";
 import type { ProjectionHost } from "../src/main/lib/DownloadProjection.program.js";
 import type { DeliveryError } from "../src/renderer/src/transport/DocumentDelivery.errors.js";
 import type { Token } from "../src/renderer/src/transport/DocumentDelivery.model.js";
@@ -87,6 +87,7 @@ const setup = Effect.fn("HistoryRpcTest.setup")(function* (
   const operations = yield* makeOperations(admission.operationAccount);
   let rows = [task("first"), task("second")];
   let logText = "persisted";
+  let recentAttempts: Effect.Effect<ReadonlyArray<AttemptSummary>, MainFailure> = Effect.succeed([]);
   let failId = "";
   let hold: Effect.Effect<void> = Effect.void;
   let entered: Effect.Effect<void> = Effect.void;
@@ -103,6 +104,10 @@ const setup = Effect.fn("HistoryRpcTest.setup")(function* (
             trace.push(["get", id]);
             return O.getOrUndefined(A.findFirst(rows, (row) => row.id === id));
           }),
+        getRecentAttempts: (id: string, limit: number) => {
+          trace.push(["attempts", id, limit]);
+          return recentAttempts;
+        },
         getTaskLog: (id: string) =>
           Effect.sync(() => {
             trace.push(["log", id]);
@@ -171,6 +176,10 @@ const setup = Effect.fn("HistoryRpcTest.setup")(function* (
     setLog: (value: string) => {
       logText = value;
     },
+    setAttempts: (value: typeof recentAttempts) => {
+      recentAttempts = value;
+    },
+    carried,
     fail: (id: string) => {
       failId = id;
     },
@@ -820,3 +829,99 @@ it.layer(NodeServices.layer)((it) => {
     })
   );
 });
+
+it.effect("only the detail of a failed download carries bounded attempt data next to its latest log", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const test = yield* setup();
+      const attempts = A.makeBy(
+        6,
+        (index): AttemptSummary => ({
+          id: `attempt-${6 - index}`,
+          attemptNumber: 6 - index,
+          startedAt: 1000 * (6 - index),
+          endedAt: index === 5 ? null : 1000 * (6 - index) + 500,
+          exitCode: null,
+          errorCategory: index === 5 ? null : index === 4 ? "cancelled-by-user" : "network-transient",
+        })
+      );
+      const base = task("broken");
+      const failed: Task = {
+        ...base,
+        status: "failed",
+        statusReason: "network-transient",
+        attempt: 3,
+        maxAttempts: 5,
+        input: { ...base.input, options: { onlyFansMediaId: "media-7" } },
+        lastError: {
+          category: "network-transient",
+          exitCode: 1,
+          rawMessage: "raw",
+          uiMessageKey: "key",
+          uiActionHints: [],
+          retryable: true,
+          suggestedRetryAfterMs: null,
+        },
+      };
+      test.setRows([failed, task("first")]);
+      test.setLog("latest stderr tail");
+      test.setAttempts(Effect.succeed(attempts));
+
+      const reply = yield* test.handlers["History.GetHistoryById"]({ id: "broken" });
+      const schema = HistoryRpcs.requests.get("History.GetHistoryById");
+      if (schema === undefined) return yield* Effect.die("frozen history procedure missing");
+      const codec = RpcSerialization.json.codecFor(schema.successSchema);
+      const wire = yield* S.encodeUnknownEffect(codec)(reply);
+      const decoded = yield* S.decodeUnknownEffect(codec)(wire);
+      expect(decoded).toStrictEqual(reply);
+      expect(test.trace).toContainEqual(["attempts", "broken", 6]);
+      expect(reply.exit).toMatchObject({
+        _tag: "Success",
+        value: {
+          attempt: 3,
+          maxAttempts: 5,
+          attemptId: "attempt-6",
+          errorCategory: "network-transient",
+          statusReason: "network-transient",
+          mediaId: "media-7",
+          ytDlpLog: "latest stderr tail",
+          previousAttempts: A.join(
+            [
+              "#5 attempt-5 failed category=network-transient started=1970-01-01T00:00:05.000Z ended=1970-01-01T00:00:05.500Z",
+              "#4 attempt-4 failed category=network-transient started=1970-01-01T00:00:04.000Z ended=1970-01-01T00:00:04.500Z",
+              "#3 attempt-3 failed category=network-transient started=1970-01-01T00:00:03.000Z ended=1970-01-01T00:00:03.500Z",
+              "#2 attempt-2 stopped category=cancelled-by-user started=1970-01-01T00:00:02.000Z ended=1970-01-01T00:00:02.500Z",
+              "#1 attempt-1 unfinished started=1970-01-01T00:00:01.000Z",
+            ],
+            "\n"
+          ),
+        },
+      });
+
+      const added = [
+        "attempt",
+        "maxAttempts",
+        "attemptId",
+        "errorCategory",
+        "statusReason",
+        "mediaId",
+        "previousAttempts",
+      ];
+      const historyRows = yield* test.history.getHistory;
+      const listed = A.findFirst(historyRows, (row) => row.id === "broken");
+      const completed = yield* test.history.getHistoryById("first");
+      for (const key of added) {
+        expect(O.getOrThrow(listed)).not.toHaveProperty(key);
+        expect(completed).not.toHaveProperty(key);
+      }
+
+      test.setAttempts(Effect.fail(test.carried));
+      const partial = yield* test.history.getHistoryById("broken");
+      expect(partial).toMatchObject({ ytDlpLog: "latest stderr tail", attempt: 3, mediaId: "media-7" });
+      expect(partial).not.toHaveProperty("attemptId");
+      expect(partial).not.toHaveProperty("previousAttempts");
+      expect(warnedErrors(test.trace)).toEqual([{ id: "broken", error: test.original }]);
+      yield* test.operations.drain;
+    })
+  )
+);

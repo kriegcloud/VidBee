@@ -3,6 +3,7 @@ export * from "./BrowserProfiles.service.js";
 export * from "./Capture.errors.js";
 export * from "./Capture.model.js";
 export * from "./Capture.service.js";
+export * from "./CaptureDiagnostics.model.js";
 export * from "./CaptureExecutor.service.js";
 export * from "./CaptureFiles.layer.js";
 export * from "./CaptureFiles.service.js";

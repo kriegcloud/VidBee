@@ -226,6 +226,7 @@ const pass=(tag)=>(props)=>{
  if(tag==="Dialog") return React.createElement(DialogOpen.Provider,{value:props.open!==false},React.createElement("div",{"data-ui-stub":tag},children));
  if(tag==="DialogContent" && !dialogOpen)return null;
  const attrs={"data-ui-stub":tag,...rest};
+ if(tag==="ContextMenuItem" && rest.onSelect) return React.createElement("div",{...attrs,onClick:rest.disabled?undefined:rest.onSelect},children);
  if(tag==="Input"||tag==="Textarea") return React.createElement(tag==="Input"?"input":"textarea",{...attrs,value,onChange,onInput:onChange});
  if(tag==="Checkbox"||tag==="Switch") return React.createElement("button",{...attrs,type:"button",role:"checkbox","aria-checked":checked,onClick:(e)=>{onCheckedChange?.(!checked);onToggle?.();onClick?.(e);}},children);
  if(tag==="SelectItem"||tag==="TabItem"||tag==="TabsTrigger"||tag==="RadioGroupItem"||tag==="DropdownMenuRadioItem")

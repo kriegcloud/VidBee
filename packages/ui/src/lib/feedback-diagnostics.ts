@@ -146,6 +146,301 @@ function formatTimestamp(value?: number): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
 }
 
+/** Keep private source paths, signed links and local filenames out of agent messages. */
+export function redactDownloadFailure(text: string): string {
+  return redactFeedbackText(text)
+    .replace(/\b(?:https?|ftps?|socks(?:4a?|5h?)?):\/\/[^\s<>"'`]+/gi, '[URL]')
+    .replace(/(?:\/home\/|\/Users\/|[A-Z]:\\Users\\)[^\r\n]*/gi, '[local path]')
+    // Paths may contain spaces. Drop the rest of that line, keeping later log entries.
+    .replace(/(^|[\s=:"'(\[])(?:file:\/\/|\/(?=\S)|[A-Z]:[\\/]|\\\\)[^\r\n]*/gim, '$1[local path]')
+}
+
+export interface FailureTask extends FeedbackTask {
+  url: string
+  error?: string | null
+  captureCode?: string
+  attemptId?: string
+  previousAttempts?: string
+  mediaId?: string
+  parentId?: string | null
+  batchId?: string
+  sourceMediaKind?: string
+}
+
+export function mediaIdentifier(task: FailureTask) {
+  return task.mediaId ?? /^(?:onlyfans|fansly)_.+_(\d+)_/.exec(task.id)?.[1]
+}
+
+/** Older tasks used auth-required as a catch-all. Preserve that value separately. */
+export function failureCode(task: FailureTask) {
+  if (task.captureCode) {
+    return task.captureCode
+  }
+  const message = task.error ?? ''
+  if (
+    /target page, context or browser has been closed|browser (?:has been |was )?(?:closed|disconnected)/i.test(
+      message
+    )
+  ) {
+    return 'browser-closed'
+  }
+  if (/page (?:has been |was )?closed/i.test(message)) {
+    return 'page-closed'
+  }
+  if (/page\.goto:.*timeout|navigation timeout/i.test(message)) {
+    return 'navigation-timeout'
+  }
+  if (
+    /not (?:in the |on the )?(?:saved )?map|not mapped|map this available media|map it using the dedicated browser/i.test(
+      message
+    )
+  ) {
+    return 'mapping-missing'
+  }
+  if (
+    /stale map|mapping.stale|saved profile identity does not match|remap the profile/i.test(message)
+  ) {
+    return 'mapping-stale'
+  }
+  if (/HTTP 429|asked to slow down/i.test(message)) {
+    return 'rate-limited'
+  }
+  if (/HTTP 403/i.test(message)) {
+    return 'access-denied'
+  }
+  if (/downloaded file is incomplete/i.test(message)) {
+    return 'transfer-incomplete'
+  }
+  if (/publish media|publication failed/i.test(message)) {
+    return 'publication-failed'
+  }
+  if (/media is locked|post without (?:its|this) media/i.test(message)) {
+    return 'media-unavailable'
+  }
+  return task.errorCategory ?? 'unknown'
+}
+
+export function failureHint(task: FailureTask) {
+  switch (failureCode(task)) {
+    case 'browser-closed':
+    case 'page-closed':
+      return 'download.diagnostics.closed'
+    case 'navigation-timeout':
+      return 'download.diagnostics.timeout'
+    case 'media-not-mapped':
+    case 'profile-not-linked':
+    case 'profile-identity-mismatch':
+    case 'mapping-missing':
+    case 'mapping-stale':
+      return 'download.diagnostics.remap'
+    default:
+      return undefined
+  }
+}
+
+export function stableSource(url: string) {
+  if (!URL.canParse(url)) {
+    return undefined
+  }
+  const source = new URL(url)
+  if (
+    !/^https?:$/.test(source.protocol) ||
+    source.username ||
+    source.password ||
+    (source.pathname === '/' && !source.search) ||
+    /(?:^|\.)(?:cdn\d*|cloudfront|ofcdn|b-cdn)\./i.test(source.hostname) ||
+    /\.(?:mp4|webm|m3u8|mpd|jpe?g|png|webp)$/i.test(source.pathname) ||
+    [...source.searchParams.keys()].some((key) => SENSITIVE_QUERY_KEY.test(key)) ||
+    redactFeedbackText(source.href) !== source.href
+  ) {
+    return undefined
+  }
+  return url
+}
+
+export type LogState = 'available' | 'missing' | 'unavailable' | 'read-failed'
+
+const clean = (value: string | undefined | null) =>
+  value
+    ? redactDownloadFailure(value)
+        .replace(/[\r\n]+/g, ' ')
+        .slice(0, 300)
+    : undefined
+
+/** Only allowlisted fields leave the local detail view. */
+export function failureSnapshot(
+  task: FailureTask,
+  log: string,
+  state: LogState,
+  app?: FeedbackAppInfo
+) {
+  const site =
+    /^https?:/i.test(task.url) && URL.canParse(task.url) ? new URL(task.url).hostname : undefined
+  const error = redactDownloadFailure(task.error?.trim() || 'No error message recorded')
+  const output = redactDownloadFailure(log.trim())
+  const timeline = output
+    .split('\n')
+    .filter((line) => line.startsWith('[capture]'))
+    .slice(-34)
+    .map((line) => line.slice(0, 240))
+  const result = timeline.findLast((line) => line.startsWith('[capture] op=result '))
+  const captureCode = result?.match(/\bcode=([a-z-]{1,64})\b/)?.[1]
+  const mapping = timeline.find((line) => line.startsWith('[capture] op=mapping '))
+  const details = {
+    captureCode,
+    postId: mapping?.match(/\bpost=(\d+)\b/)?.[1],
+    taskId: clean(task.id),
+    site,
+    stage: error.startsWith('page.goto:') ? 'browser navigation' : undefined,
+    detectedFailure: captureCode ?? clean(failureCode(task)),
+    kind: clean(task.taskKind),
+    type: clean(task.sourceMediaKind ?? task.type),
+    origin: clean(task.origin),
+    status: clean(task.status),
+    category: clean(task.errorCategory),
+    reason: clean(task.statusReason),
+    attempt: task.attempt,
+    maxAttempts: task.maxAttempts,
+    attemptId: clean(task.attemptId),
+    parentId: clean(task.parentId),
+    batchId: clean(task.batchId),
+    mediaId: clean(task.mediaId ?? mapping?.match(/\bmedia=(\d+)\b/)?.[1] ?? mediaIdentifier(task)),
+    created: formatTimestamp(task.createdAt),
+    started: formatTimestamp(task.startedAt),
+    finished: formatTimestamp(task.completedAt),
+    appVersion: clean(app?.appVersion),
+    os: clean(app?.osVersion),
+    commit: clean(app?.diagnostics?.commit?.toString()),
+    captureVersion: clean(app?.diagnostics?.captureVersion?.toString()),
+    chromium: clean(app?.diagnostics?.chromiumVersion?.toString())
+  }
+  const previousAttempts = redactDownloadFailure(task.previousAttempts ?? '').slice(-1600)
+  const data = {
+    reportVersion: 2,
+    details,
+    error: error.length > 2000 ? `${error.slice(0, 2000)}…` : error,
+    logState: state,
+    timeline,
+    previousAttempts,
+    output: output.slice(-8000),
+    truncated: output.length > 8000
+  }
+  const report = [
+    'VidBeep download failure v2',
+    data.error,
+    '',
+    ...Object.entries(details)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => `${key}: ${String(value)}`),
+    data.truncated && timeline.length > 0 && `Capture timeline\n${timeline.join('\n')}`,
+    previousAttempts && `Previous attempts\n${previousAttempts}`,
+    `Log state: ${state}`,
+    data.truncated ? 'Downloader output (last 8000 characters)' : 'Downloader output',
+    data.output || (state === 'missing' ? 'No downloader output recorded' : 'Output unavailable')
+  ]
+    .filter(Boolean)
+    .join('\n')
+  return { data, report, fullOutput: output }
+}
+
+interface SavedFailure {
+  item?: Partial<FailureTask> & { ytDlpLog?: string }
+  failed: boolean
+}
+
+/** Keep a late history response from replacing the evidence of a different attempt. */
+export function snapshotFromRead(
+  task: FailureTask & { ytDlpLog?: string },
+  saved: SavedFailure,
+  preview: boolean,
+  app?: FeedbackAppInfo
+) {
+  const { item } = saved
+  const stale =
+    item &&
+    ((item.id !== undefined && item.id !== task.id) ||
+      (item.status !== undefined && item.status !== 'error') ||
+      (item.completedAt !== undefined &&
+        task.completedAt !== undefined &&
+        item.completedAt !== task.completedAt) ||
+      (item.attemptId !== undefined &&
+        task.attemptId !== undefined &&
+        item.attemptId !== task.attemptId) ||
+      (item.attempt !== undefined && task.attempt !== undefined && item.attempt !== task.attempt))
+  const current = stale ? undefined : item
+  const log = current?.ytDlpLog?.trim() ? current.ytDlpLog : (task.ytDlpLog ?? '')
+  const state =
+    saved.failed || stale
+      ? 'read-failed'
+      : log.trim()
+        ? 'available'
+        : preview || !item
+          ? 'unavailable'
+          : 'missing'
+  return failureSnapshot(
+    { ...task, ...current, error: current?.error || task.error },
+    log,
+    state,
+    app
+  )
+}
+
+export function downloadFailureReport(task: FailureTask, log: string) {
+  return failureSnapshot(task, log, log.trim() ? 'available' : 'missing').report
+}
+
+export function groupFailures<T extends FailureTask>(tasks: readonly T[]) {
+  return Object.values(
+    Object.groupBy(
+      tasks.filter((task) => task.status === 'error'),
+      (task) => {
+        const site = URL.canParse(task.url) ? new URL(task.url).hostname : ''
+        const code = failureCode(task)
+        const signature = code === 'unknown' ? clean(task.error)?.replace(/\d{5,}/g, '#') : ''
+        return JSON.stringify([site, task.taskKind, code, signature])
+      }
+    )
+  ).filter((group): group is T[] => Boolean(group?.length))
+}
+
+export function groupedFailureReport(snapshots: ReturnType<typeof failureSnapshot>[]) {
+  const groups = groupFailures(
+    snapshots.map((snapshot) => ({
+      ...snapshot.data.details,
+      id: snapshot.data.details.taskId ?? '',
+      url: snapshot.data.details.site ? `https://${snapshot.data.details.site}` : '',
+      taskKind: snapshot.data.details.kind,
+      errorCategory: snapshot.data.details.category,
+      error: snapshot.data.error,
+      snapshot
+    }))
+  )
+  const lines = [
+    'VidBeep grouped failures v2',
+    `Tasks: ${snapshots.length}`,
+    `Groups: ${groups.length}`
+  ]
+  for (const group of groups) {
+    const first = group[0]
+    if (!first) {
+      continue
+    }
+    lines.push(
+      '',
+      `${first.snapshot.data.details.site} / ${failureCode(first)} (${group.length})`,
+      first.error.slice(0, 500)
+    )
+    for (const item of group) {
+      lines.push(`${item.id} | attempt ${item.attempt ?? '?'} | ${item.snapshot.data.logState}`)
+    }
+    lines.push(first.snapshot.data.output.slice(-800))
+  }
+  const text = lines.join('\n')
+  return text.length > 14_000
+    ? `${text.slice(0, 13_900)}\n[Report truncated. Select fewer tasks for complete details.]`
+    : text
+}
+
 /** Build a complete report from an explicit allowlist of task and runtime fields. */
 export function buildFeedbackReport(options: FeedbackDiagnostics, now = new Date()): string {
   const { appInfo, task } = options

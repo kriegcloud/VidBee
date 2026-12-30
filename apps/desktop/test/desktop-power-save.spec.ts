@@ -94,6 +94,7 @@ const harness = (pages: ReadonlyArray<Page>) => {
     cancel: () => die("cancel"),
     findDuplicateDownload: () => die("findDuplicateDownload"),
     get: () => die("get"),
+    getRecentAttempts: () => die("getRecentAttempts"),
     getTaskLog: () => die("getTaskLog"),
     hasTask: () => die("hasTask"),
     importCompleted: () => die("importCompleted"),

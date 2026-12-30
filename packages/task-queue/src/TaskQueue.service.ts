@@ -30,6 +30,8 @@ export interface TaskQueueShape {
     parentId?: string | null
   ) => Effect.Effect<Readonly<T.Task> | undefined>;
   readonly get: (id: string) => Effect.Effect<Readonly<T.Task> | undefined>;
+  /** The latest recorded attempts, newest first, without their output. */
+  readonly getRecentAttempts: (id: string, limit: number) => Effect.Effect<T.AttemptSummary[], QueueError>;
   readonly getTaskLog: (id: string) => Effect.Effect<string | null, QueueError>;
   readonly hasTask: (id: string) => Effect.Effect<boolean, QueueError>;
   readonly importCompleted: (

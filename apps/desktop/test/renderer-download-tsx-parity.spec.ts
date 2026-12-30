@@ -535,6 +535,15 @@ const pinnedAdditions: ReadonlyArray<{
         .replaceAll("pe-1 ps-2.5", "ps-2.5 pe-1")
         .replaceAll('style="margin-left:', 'style="margin-inline-start:'),
   },
+  {
+    since: "2026-12-29",
+    reason: "support links moved from failed rows into the diagnostics sheet",
+    apply: (markup) =>
+      markup.replace(
+        /(download\.viewLogs<\/button>)<div class="flex flex-wrap items-center gap-1\.5">(?=<button [^>]+><a href="https:\/\/github\.com)[\s\S]*?<div data-ui-stub="Dialog"><\/div><\/div>/g,
+        "$1"
+      ),
+  },
 ];
 
 /** 2026-12-25: a link without video or audio says so. The base list of a fixture without formats was empty. */
@@ -560,13 +569,14 @@ const withPinnedAdditions = (markup: string): string =>
  * Its state depends on the records, which the base markup does not show, so the exact action is left out here.
  * renderer-download-group-selection.spec.ts checks where it appears and when it is enabled.
  */
-const partyLinkActions = [
+const rowMenuActions = [
+  /<div data-ui-stub="ContextMenuItem">download\.(?:viewLogs|diagnostics\.(?:taskId|copy))<\/div>/g,
   /<div data-ui-stub="ContextMenuItem"(?: disabled="")?><span data-lucide="UsersRound" aria-hidden="true" class="size-4"><\/span>partyMedia\.link<\/div>/g,
   /<div data-ui-stub="Tooltip"><div data-ui-stub="TooltipTrigger"><button data-ui-stub="Button" aria-label="partyMedia\.link" [^>]*><span data-lucide="UsersRound"><\/span><\/button><\/div><div data-ui-stub="TooltipContent" side="top">partyMedia\.link<\/div><\/div>/g,
 ];
-const withoutPartyLink = (value: unknown): unknown => {
-  if (typeof value === "string") return partyLinkActions.reduce((markup, action) => markup.replace(action, ""), value);
-  if (Array.isArray(value)) return value.map(withoutPartyLink);
+const withoutRowMenuAdditions = (value: unknown): unknown => {
+  if (typeof value === "string") return rowMenuActions.reduce((markup, action) => markup.replace(action, ""), value);
+  if (Array.isArray(value)) return value.map(withoutRowMenuAdditions);
   return value;
 };
 
@@ -577,11 +587,23 @@ const pinTraceMarkup = (value: unknown): unknown => {
   return value;
 };
 
+// StrictMode replays the mount effect. The failed row now shares its pending detail read.
+const sharePendingRead = (trace: unknown[]) => {
+  const read = JSON.stringify(["ipc-call", "history", "getHistoryById", ["h2"]]);
+  return trace.filter(
+    (event, index) =>
+      !Array.isArray(event) ||
+      event[0] !== "ipc-call" ||
+      JSON.stringify(event) !== read ||
+      JSON.stringify(trace[index - 1]) !== read
+  );
+};
+
 const assertPair = (legacy: MountResult, port: MountResult, label: string) => {
   assert.ok(typeof legacy.markup === "string", `${label}: legacy markup`);
   assert.ok(typeof port.markup === "string", `${label}: port markup`);
   assert.ok(!legacy.markup.includes("Something went wrong!") && !port.markup.includes("Something went wrong!"));
-  const actual = String(withoutPartyLink(normalizeMarkup(port.markup)));
+  const actual = String(withoutRowMenuAdditions(normalizeMarkup(port.markup)));
   const expected = withPinnedAdditions(normalizeMarkup(legacy.markup));
   if (actual !== expected) {
     let index = 0;
@@ -597,8 +619,8 @@ const assertPair = (legacy: MountResult, port: MountResult, label: string) => {
     );
   }
   assert.deepEqual(
-    structuredClone(withoutPartyLink(normalizeTrace(port.trace))),
-    structuredClone(pinTraceMarkup(normalizeTrace(legacy.trace))),
+    structuredClone(withoutRowMenuAdditions(normalizeTrace(port.trace))),
+    structuredClone(pinTraceMarkup(normalizeTrace(sharePendingRead(legacy.trace)))),
     `${label}: traces`
   );
 };
@@ -1484,4 +1506,33 @@ it("interaction: Response custom link and image overrides retain props and order
       pair.legacy.trace.some((entry) => Array.isArray(entry) && entry[0] === kind),
       `${kind} executed`
     );
+}, 180_000);
+
+it("a failed browser download copies and sends the same report without yt-dlp output", async () => {
+  const entry = "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx";
+  const code = await bundleDownloadTsx(entry, "port");
+  const download = {
+    ...defaultRecords[2],
+    taskKind: "social-media",
+    error: "page.goto: Target page, context or browser has been closed\nCookie: private",
+  };
+  const { trace } = await mountBundledStrict(
+    code,
+    "DownloadItem",
+    { download },
+    createParitySandbox(interactionSeed),
+    async (document, events) => {
+      await step(document, events, "view", () => target(document, "button", "download.viewLogs").click());
+      await step(document, events, "copy", () => target(document, "button", "download.diagnostics.copy").click());
+      await step(document, events, "send", () => target(document, "button", "download.troubleshoot").click());
+    },
+    entry
+  );
+  const copy = trace.find((event) => Array.isArray(event) && event[0] === "clipboard");
+  const send = trace.find((event) => Array.isArray(event) && event[0] === "send-message");
+  assert.ok(Array.isArray(copy) && Array.isArray(send));
+  assert.match(copy[1], /page.goto: Target page/);
+  assert.match(copy[1], /taskId: h2/);
+  assert.doesNotMatch(copy[1], /private/);
+  assert.ok(send[1].text.endsWith(copy[1]));
 }, 180_000);

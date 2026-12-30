@@ -1,26 +1,20 @@
-import { virtualError } from "@vidbee/task-queue/classifier";
 import { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
 import { TaskExecutor } from "@vidbee/task-queue/TaskExecutor.service";
 import { HostFailure as QueueHostFailure } from "@vidbee/task-queue/TaskQueue.errors";
+import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as S from "effect/Schema";
-import {
-  HostFailure,
-  MediaUnavailable,
-  MediaWithheld,
-  notMappedMessage,
-  ProfileUnavailable,
-  SiteRateLimited,
-} from "./Capture.errors.js";
+import { HostFailure, ProfileUnavailable, SiteRateLimited } from "./Capture.errors.js";
+import { classifiedFailure, reportOf, timelineLine } from "./CaptureDiagnostics.js";
 import { CaptureFiles } from "./CaptureFiles.service.js";
 import { CaptureHost } from "./CaptureHost.service.js";
 import { CaptureTimers } from "./CaptureTimers.service.js";
 import { ProfileExecutorDependencies } from "./ProfileExecutor.service.js";
-import type { ClassifiedError, SocialCollectionSummary, TaskOutput } from "@vidbee/task-queue/Task.model";
+import type { SocialCollectionSummary, TaskOutput } from "@vidbee/task-queue/Task.model";
 import type { CaptureError } from "./Capture.errors.js";
 
 const Json = S.fromJsonString(S.Unknown);
@@ -40,23 +34,6 @@ const originalFailure = (cause: Cause.Cause<CaptureError>): unknown => {
   if (S.is(HostFailure)(error) && "cause" in error) return error.cause;
   return new Error(error.legacyMessage);
 };
-/**
- * Task error category for a failed browser-profile download. Only a confirmed HTTP 429 is a
- * rate limit. Withheld media has no known cause: it stays retryable, but is neither a rate limit
- * nor a connection failure. Media missing from the map is not an authentication problem.
- */
-const classifyFailure = (cause: Cause.Cause<CaptureError>, message: string): ClassifiedError => {
-  const error = Cause.findErrorOption(cause).pipe(Option.getOrUndefined);
-  if (S.is(HostFailure)(error) && error.operation === "publish media") return virtualError("unknown", message);
-  if (S.is(SiteRateLimited)(error)) {
-    const base = virtualError("http-429", message);
-    return { ...base, suggestedRetryAfterMs: error.retryAfterMs ?? base.suggestedRetryAfterMs };
-  }
-  if (S.is(MediaWithheld)(error)) return virtualError("unknown", message);
-  if (S.is(MediaUnavailable)(error) && error.legacyMessage === notMappedMessage)
-    return virtualError("not-found", message);
-  return virtualError("auth-required", message);
-};
 const makeProfileExecutor = Effect.fn("makeProfileExecutor")(function* () {
   const dependencies = yield* ProfileExecutorDependencies;
   const host = yield* CaptureHost;
@@ -75,6 +52,7 @@ const makeProfileExecutor = Effect.fn("makeProfileExecutor")(function* () {
         if (typeof options?.onlyFansProfile !== "string" || typeof options.onlyFansMediaId !== "string")
           return yield* ProfileUnavailable.make({
             operation: "profile executor",
+            code: "profile-not-linked",
             legacyMessage: `Open this ${dependencies.name()} profile in VidBeep and map it using the dedicated browser session.`,
           });
         const destination =
@@ -180,15 +158,38 @@ const makeProfileExecutor = Effect.fn("makeProfileExecutor")(function* () {
               const error = originalFailure(cause);
               const message = error instanceof Error ? error.message : `${dependencies.name()} download failed.`;
               const closedAt = yield* timers.now;
+              if (controller.signal.aborted)
+                return yield* sink.emit({
+                  type: "finish",
+                  ...identity,
+                  closedAt,
+                  stdoutTail: "",
+                  stderrTail: "",
+                  result: { type: "cancelled" },
+                });
+              const report = reportOf(cause);
+              const typed = Cause.findErrorOption(cause).pipe(Option.getOrUndefined);
+              const classified = classifiedFailure(
+                report.code,
+                message,
+                S.is(SiteRateLimited)(typed) ? typed.retryAfterMs : undefined
+              );
+              const timeline = [
+                timelineLine("attempt", { id: ctx.attemptId, number: ctx.attemptNumber, site: dependencies.name() }),
+                ...report.lines,
+                timelineLine("result", {
+                  code: report.code,
+                  category: classified.category,
+                  retryable: classified.retryable,
+                }),
+              ];
               yield* sink.emit({
                 type: "finish",
                 ...identity,
                 closedAt,
                 stdoutTail: "",
-                stderrTail: "",
-                result: controller.signal.aborted
-                  ? { type: "cancelled" }
-                  : { type: "error", error: classifyFailure(cause, message), exitCode: null },
+                stderrTail: A.join(timeline, "\n"),
+                result: { type: "error", error: classified, exitCode: null },
               });
             })
           )

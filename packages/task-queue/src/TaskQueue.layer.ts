@@ -965,6 +965,7 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
           yield* bus.emit({ type: "snapshot-changed", taskId: task.id, task: current, at: yield* timers.now });
       }
     }),
+    getRecentAttempts: persist.loadRecentAttempts,
     getTaskLog: Effect.fnUntraced(function* (id) {
       const attempt = yield* persist.loadLatestAttempt(id);
       if (attempt === null) return null;

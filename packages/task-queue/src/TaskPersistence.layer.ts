@@ -2,9 +2,11 @@ import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as M from "effect/MutableHashMap";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
 import * as Issue from "effect/SchemaIssue";
@@ -15,7 +17,7 @@ import { RetryHistory } from "./Task.model.js";
 import { TaskPersistence } from "./TaskPersistence.service.js";
 import { HostFailure, TaskRowDecodeError } from "./TaskQueue.errors.js";
 import type { PersistTransitionInput } from "./Persist.model.js";
-import type { AttemptRow, ProcessJournalRow, Task, TaskProgress } from "./Task.model.js";
+import type { AttemptRow, AttemptSummary, ProcessJournalRow, Task, TaskProgress } from "./Task.model.js";
 
 export const JournalAgeMs = Context.Reference<number>("@vidbee/task-queue/TaskPersistence.layer/JournalAgeMs", {
   defaultValue: () => 30 * 24 * 60 * 60 * 1000,
@@ -315,6 +317,22 @@ export const layerSql = Layer.effect(TaskPersistence)(
           rawArgsHash: r.raw_args_hash,
         };
       }),
+      loadRecentAttempts: Effect.fnUntraced(function* (id, limit) {
+        const rows = yield* sql.unsafe(SQL.SQL_LOAD_RECENT_ATTEMPTS, [id, limit]);
+        const result: AttemptSummary[] = [];
+        for (const raw of rows) {
+          const r = yield* decode(R.RawAttemptSummary, raw, id, "attempt");
+          result.push({
+            id: r.id,
+            attemptNumber: r.attempt_number,
+            startedAt: r.started_at,
+            endedAt: r.ended_at,
+            exitCode: r.exit_code,
+            errorCategory: r.error_category,
+          });
+        }
+        return result;
+      }),
       maintenance: Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
         const journalAgeMs = yield* JournalAgeMs;
@@ -432,6 +450,23 @@ export const makeMemory = () => {
           if (a.taskId === id && (best === null || a.attemptNumber > best.attemptNumber)) best = a;
         return best;
       })
+    ),
+    loadRecentAttempts: Effect.fn("TaskPersistence")((id, limit) =>
+      Effect.sync(() =>
+        pipe(
+          attemptsOf(id),
+          A.sortWith((attempt) => attempt.attemptNumber, Order.flip(Order.Number)),
+          A.take(limit),
+          A.map(({ attemptNumber, endedAt, errorCategory, exitCode, id: attemptId, startedAt }) => ({
+            id: attemptId,
+            attemptNumber,
+            startedAt,
+            endedAt,
+            exitCode,
+            errorCategory,
+          }))
+        )
+      )
     ),
     maintenance: Effect.void,
     close: Effect.void,

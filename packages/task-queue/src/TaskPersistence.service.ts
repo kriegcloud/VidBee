@@ -7,7 +7,7 @@ import type {
   RecordCloseInput,
   RecordSpawnInput,
 } from "./Persist.model.js";
-import type { AttemptRow, ProcessJournalRow, Task, TaskProgress } from "./Task.model.js";
+import type { AttemptRow, AttemptSummary, ProcessJournalRow, Task, TaskProgress } from "./Task.model.js";
 import type { HostFailure, TaskRowDecodeError } from "./TaskQueue.errors.js";
 export type PersistenceError = SqlError | HostFailure | TaskRowDecodeError;
 export class TaskPersistence extends Context.Service<
@@ -29,6 +29,8 @@ export class TaskPersistence extends Context.Service<
     readonly markJournalReconciled: (seq: number) => Effect.Effect<void, PersistenceError>;
     readonly loadAllTasks: Effect.Effect<Task[], PersistenceError>;
     readonly loadLatestAttempt: (taskId: string) => Effect.Effect<AttemptRow | null, PersistenceError>;
+    /** The latest attempts of a task, newest first, without their output. */
+    readonly loadRecentAttempts: (taskId: string, limit: number) => Effect.Effect<AttemptSummary[], PersistenceError>;
     readonly maintenance: Effect.Effect<void, PersistenceError>;
     readonly close: Effect.Effect<void, PersistenceError>;
   }

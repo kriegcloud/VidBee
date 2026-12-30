@@ -98,7 +98,7 @@ afterEach(async () => {
 
 
 const waitFinished = async (callbacks: ReturnType<typeof events>, count = 1) => vi.waitFor(() => expect(callbacks.onFinish).toHaveBeenCalledTimes(count), { timeout: 5000 })
-const finished = (result: unknown) => ({ taskId: 'profile-task', attemptId: 'profile-attempt', closedAt: 1234, stdoutTail: '', stderrTail: '', result })
+const finished = (result: unknown, code?: string) => ({ taskId: 'profile-task', attemptId: 'profile-attempt', closedAt: 1234, stdoutTail: '', stderrTail: code ? expect.stringContaining(`[capture] op=result code=${code}`) : '', result })
 
 it('delegates synchronously with context/events identity and returns the fallback control', () => {
   const fixture = setup(); const callbacks = events(); const sentinel = { cancel: vi.fn(), pause: vi.fn() }; const fallback = { run: vi.fn((_context: unknown, _events: unknown) => sentinel) }
@@ -114,7 +114,7 @@ it.each([undefined, { onlyFansProfile: url }])('pins missing options error %#', 
   const callbacks = events(); const context = { ...executionContext(), input: { kind: 'video' as const, url, options } }
   new OnlyFansBrowserExecutor(fixture.profiles, { run: vi.fn() }, () => fixture.directory).run(context, callbacks)
   expect(callbacks.onFinish).not.toHaveBeenCalled(); await waitFinished(callbacks)
-  expect(callbacks.onFinish.mock.calls).toEqual([[finished({ type: 'error', error: virtualError('auth-required', 'Open this OnlyFans profile in VidBeep and map it using the dedicated browser session.'), exitCode: null })]])
+  expect(callbacks.onFinish.mock.calls).toEqual([[finished({ type: 'error', error: virtualError('auth-required', 'Open this OnlyFans profile in VidBeep and map it using the dedicated browser session.'), exitCode: null }, 'profile-not-linked')]])
 })
 
 it('pins custom destination, manifest bytes/mode and complete social-media output', async () => {
@@ -137,7 +137,7 @@ it('attempts a second error finish after the success callback throws', async () 
   await waitFinished(callbacks, 2)
   expect(callbacks.onFinish.mock.calls).toEqual([
     [finished({ type: 'success', output: { filePath: fixture.target, size: 3, durationMs: null, sha256: null } })],
-    [finished({ type: 'error', error: virtualError('auth-required', 'finish callback failed'), exitCode: null })]
+    [finished({ type: 'error', error: { ...virtualError('unknown', 'finish callback failed'), retryable: false }, exitCode: null }, 'internal-defect')]
   ])
 }, 15000)
 

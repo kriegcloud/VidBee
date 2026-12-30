@@ -141,12 +141,20 @@ export function DownloadRecordContextMenuItems({
       ) : null}
       <ContextMenuItem disabled={!canCopyLink} onClick={onCopyLink}>
         <span aria-hidden className="h-4 w-4 shrink-0" />
-        {t('history.copyUrl')}
+        {t(mapperTarget ? 'download.diagnostics.source' : 'history.copyUrl')}
       </ContextMenuItem>
       {onOpenInBrowser ? (
         <ContextMenuItem disabled={!canCopyLink} onClick={onOpenInBrowser}>
           <ExternalLink className="h-4 w-4" />
-          {t('history.openSourceInBrowser')}
+          {t(
+            mapperTarget &&
+              sourceUrl &&
+              /^https?:\/\/(?:www\.)?(?:onlyfans|fansly)\.com\/\d+\/[^/?#]+\/?(?:[?#]|$)/i.test(
+                sourceUrl
+              )
+              ? 'download.diagnostics.post'
+              : 'history.openSourceInBrowser'
+          )}
         </ContextMenuItem>
       ) : null}
       {extraItems}

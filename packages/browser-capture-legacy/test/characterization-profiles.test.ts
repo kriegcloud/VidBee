@@ -171,9 +171,9 @@ describe('profile transfer characterization through public entries', () => {
     }]))
     if (total === -Infinity) expect(Object.is(callbacks.onProgress.mock.calls[1]?.[0].progress.percent, -0)).toBe(true)
     const finish = callbacks.onFinish.mock.calls[0]?.[0]
-    expect(finish).toEqual({ taskId: 'profile-task', attemptId: 'profile-attempt', closedAt: 1234, stdoutTail: '', stderrTail: '', result: succeeds ? { type: 'success', output: { filePath: fixture.target, size: 3, durationMs: null, sha256: null } } : { type: 'error', error: virtualError('auth-required', 'The downloaded file is incomplete.'), exitCode: null } })
+    expect(finish).toEqual({ taskId: 'profile-task', attemptId: 'profile-attempt', closedAt: 1234, stdoutTail: '', stderrTail: succeeds ? '' : expect.stringContaining('[capture] op=result code=media-incomplete'), result: succeeds ? { type: 'success', output: { filePath: fixture.target, size: 3, durationMs: null, sha256: null } } : { type: 'error', error: virtualError('network-transient', 'The downloaded file is incomplete.'), exitCode: null } })
     if (succeeds) expect(finish.result).toEqual({ type: 'success', output: { filePath: fixture.target, size: 3, durationMs: null, sha256: null } })
-    else expect(finish.result).toEqual({ type: 'error', exitCode: null, error: virtualError('auth-required', 'The downloaded file is incomplete.') })
+    else expect(finish.result).toEqual({ type: 'error', exitCode: null, error: virtualError('network-transient', 'The downloaded file is incomplete.') })
     expect(fixture.profiles.get(url).items[0].downloaded).toBe(succeeds)
     expect(existsSync(`${fixture.target}.part`)).toBe(!succeeds)
     await control.cancel()

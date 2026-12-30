@@ -1515,6 +1515,11 @@ const shiftLivePreviewSite = shiftSite([
   [imageDetailSite, 306, 306, 3],
   [imageDetailSite, 442, 442, 3],
   [imageDetailSite, 450, 450, 3],
+  // Failure diagnostics and Live link guards move the existing IPC calls.
+  [downloadItemSite, 289, 532, 15],
+  [downloadItemSite, 592, 622, 17],
+  [downloadItemSite, 882, 882, -769],
+  [`${rendererRoot}components/download/DownloadSelectionContextMenuItems.tsx`, 85, 91, 29],
 ]);
 const shiftThroughPreview = (site: CensusAnchor) =>
   shiftLivePreviewSite(
@@ -1595,6 +1600,10 @@ const mappingQueueRendererSites = [
     site: anchor(`${rendererRoot}components/download/PostDownloadGroup.tsx`, 116, "invoke"),
   }, // 2026-12-24 (feat/download-group-selection): bulk removal reads and deletes exact file lists.
   { procedure: "History.GetHistoryById", site: anchor(mappingHistorySite, 562, "invoke") },
+  {
+    procedure: "History.GetHistoryById",
+    site: anchor(`${rendererRoot}components/download/DownloadSelectionContextMenuItems.tsx`, 68, "invoke"),
+  },
   { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 518, "invoke") },
   { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 567, "invoke") },
   // 2026-12-25 (download-failure-notices): the notice opens the site for its browser check.

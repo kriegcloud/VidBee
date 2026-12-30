@@ -6,6 +6,7 @@ import * as Pacing from "@vidbee/task-queue/SourcePacing.layer";
 import { defaultPacingPolicy } from "@vidbee/task-queue/SourcePacing.model";
 import { EMPTY_PROGRESS } from "@vidbee/task-queue/types";
 import * as A from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -13,9 +14,12 @@ import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as S from "effect/Schema";
+import * as Str from "effect/String";
 import * as TestClock from "effect/testing/TestClock";
 import { browserProfilesLayer } from "../src/BrowserProfiles.layer.js";
 import { BrowserProfiles, ProfileHost } from "../src/BrowserProfiles.service.js";
+import { HostFailure } from "../src/Capture.errors.js";
+import { reportOf } from "../src/CaptureDiagnostics.js";
 import { CaptureFiles } from "../src/CaptureFiles.service.js";
 import { CaptureHost } from "../src/CaptureHost.service.js";
 import { CaptureTimers } from "../src/CaptureTimers.service.js";
@@ -29,6 +33,7 @@ import type { DownloadQueueOperations } from "@vidbee/downloader-core/DownloadQu
 import type { OnlyFansItem } from "@vidbee/downloader-core/onlyfans-profile";
 import type { Task } from "@vidbee/task-queue/types";
 import type { ProfileOptions } from "../src/BrowserProfiles.service.js";
+import type { CaptureError } from "../src/Capture.errors.js";
 import type { MediaResponse } from "../src/MediaTransport.service.js";
 import type { BrowserPage, BrowserSession, LocatorRef, ResponseRef } from "../src/Playwright.service.js";
 
@@ -92,6 +97,16 @@ const task = (id: string, status: Task["status"]): Task => ({
   updatedAt: 1,
 });
 
+const newController = () => new AbortController();
+const closedFailure = HostFailure.make({
+  operation: "page.goto",
+  legacyMessage: "closed",
+  cause: new Error(
+    "page.goto: Target page, context or browser has been closed\nCall log:\n  - https://private.example/"
+  ),
+});
+const reportFor = (failure: CaptureError) => failure.pipe(Cause.fail, reportOf);
+
 const makeFixture = (
   items: ReadonlyArray<OnlyFansItem>,
   options: {
@@ -100,6 +115,7 @@ const makeFixture = (
     readonly fansly?: boolean;
     readonly shared?: boolean;
     readonly lockedAt?: Record<string, number>;
+    readonly signedOut?: boolean;
   } = {}
 ) => {
   const adapter = options.fansly === true ? fanslyAdapter : onlyFansAdapter;
@@ -130,6 +146,14 @@ const makeFixture = (
   const opened: string[] = [];
   const visited: string[] = [];
   let current = profileUrl;
+  // What the browser and the file server do instead of answering, one entry per call.
+  const navigations: Array<Effect.Effect<void, CaptureError>> = [];
+  const mediaFailures: HostFailure[] = [];
+  const duringWaits: Array<Effect.Effect<void>> = [];
+  const closeListeners: Array<() => void> = [];
+  let launches = 0;
+  let pagesOpened = 0;
+  let livePage: { closed: boolean; readonly ref: BrowserPage } | undefined;
   const locator: LocatorRef = {
     all: Effect.succeed([]),
     boundingBox: unused,
@@ -145,12 +169,13 @@ const makeFixture = (
     click: Effect.fn("fixture.pageClick")(() => unused),
     clickMedia: unused,
     getByText: () => locator,
-    goto: Effect.fn("fixture.goto")((url: string) =>
-      Effect.sync(() => {
-        current = url;
-        visited.push(url);
-      })
-    ),
+    goto: Effect.fn("fixture.goto")(function* (url: string) {
+      current = url;
+      visited.push(url);
+      const instead = navigations.shift();
+      if (instead !== undefined)
+        yield* instead.pipe(Effect.mapError((error) => (error._tag === "HostFailure" ? error : closedFailure)));
+    }),
     hideChrome: unused,
     isClosed: () => false,
     locator: () => locator,
@@ -171,18 +196,47 @@ const makeFixture = (
       const reply = replies.shift();
       if (reply === undefined) return yield* Effect.die("no scripted post response");
       for (const other of reply.others ?? []) yield* Effect.ignore(predicate(other));
-      if (reply.post === null) return yield* Effect.die("post response deadline");
+      if (reply.post === null)
+        return yield* HostFailure.make({
+          operation: "page.waitForResponse",
+          legacyMessage: "Timeout 8000ms exceeded.",
+        });
       yield* Effect.ignore(predicate(reply.post));
       return reply.post;
     }),
     waitForVideo: unused,
   };
+  const openPage = () => {
+    const opened = { closed: false, ref: { ...page, isClosed: () => opened.closed } };
+    livePage = opened;
+    pagesOpened += 1;
+    return opened.ref;
+  };
+  const closePage = Effect.sync(() => {
+    if (livePage !== undefined) livePage.closed = true;
+  });
+  const closeSession = closePage.pipe(
+    Effect.andThen(Effect.sync(() => A.forEach(closeListeners.splice(0), (listener) => listener())))
+  );
   const session: BrowserSession = {
-    pages: () => [page],
-    newPage: Effect.succeed(page),
-    cookies: Effect.fn("fixture.cookies")(() => Effect.succeed([])),
-    onClosed: Effect.fn("fixture.onClosed")(() => Effect.void),
-    close: Effect.void,
+    pages: () => (livePage === undefined || livePage.closed ? [] : [livePage.ref]),
+    newPage: Effect.sync(openPage),
+    cookies: Effect.fn("fixture.cookies")(() =>
+      Effect.succeed(
+        options.signedOut === true
+          ? []
+          : [
+              { name: "sess", value: "private" },
+              { name: "auth_id", value: "private" },
+            ]
+      )
+    ),
+    onClosed: Effect.fn("fixture.onClosed")((listener: () => void) =>
+      Effect.sync(() => {
+        closeListeners.push(listener);
+      })
+    ),
+    close: closeSession,
   };
   const media = (status: number, retryAfter: string | undefined): MediaResponse => ({
     ok: status >= 200 && status < 300,
@@ -248,20 +302,31 @@ const makeFixture = (
       defaultDirectory: Effect.succeed("/synthetic/downloads"),
       // Waiting is simulated: the clock moves by exactly the requested time.
       delay: Effect.fn("fixture.delay")((ms: number) =>
-        Effect.sync(() => delays.push(ms)).pipe(Effect.andThen(TestClock.adjust(ms)))
+        Effect.sync(() => delays.push(ms)).pipe(
+          Effect.andThen(TestClock.adjust(ms)),
+          Effect.andThen(Effect.suspend(() => duringWaits.shift() ?? Effect.void))
+        )
       ),
     }),
     Layer.succeed(Playwright, {
       launch: Effect.fn("fixture.launch")(() => unused),
-      launchProfile: Effect.fn("fixture.launchProfile")(() => Effect.succeed(session)),
+      launchProfile: Effect.fn("fixture.launchProfile")(() =>
+        Effect.sync(() => {
+          launches += 1;
+          openPage();
+          return session;
+        })
+      ),
     }),
     Layer.succeed(DownloadProcess, { start: Effect.fn("fixture.start")(() => unused) }),
     Layer.succeed(MediaTransport, {
       open: Effect.fn("fixture.open")((url: string) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           opened.push(url);
+          const failure = mediaFailures.shift();
+          if (failure !== undefined) return closeSession.pipe(Effect.andThen(Effect.fail(failure)));
           const next = mediaStatuses.shift();
-          return media(next?.status ?? 200, next?.retryAfter);
+          return Effect.succeed(media(next?.status ?? 200, next?.retryAfter));
         })
       ),
     }),
@@ -276,9 +341,9 @@ const makeFixture = (
     ...(options.lookup === undefined ? {} : { lookup: options.lookup }),
   }).pipe(Layer.provide(dependencies));
   const announced: number[] = [];
-  const download = (mediaId: string) =>
+  const download = (mediaId: string, signal: AbortSignal = newController().signal) =>
     Effect.flatMap(BrowserProfiles, (profiles) =>
-      profiles.download(profileUrl, mediaId, "/synthetic/out", new AbortController().signal, {
+      profiles.download(profileUrl, mediaId, "/synthetic/out", signal, {
         emit: () => Effect.void,
         waiting: (ms) =>
           Effect.sync(() => {
@@ -293,7 +358,25 @@ const makeFixture = (
     Effect.flatMap(S.decodeUnknownEffect(Saved)),
     Effect.map((saved) => A.map(saved.items, (entry) => [entry.id, entry.state, entry.downloaded] as const))
   );
-  return { layer, replies, mediaStatuses, delays, announced, opened, visited, download, states, savedStates };
+  return {
+    layer,
+    replies,
+    mediaStatuses,
+    mediaFailures,
+    navigations,
+    duringWaits,
+    closePage,
+    closeSession,
+    launches: () => launches,
+    pagesOpened: () => pagesOpened,
+    delays,
+    announced,
+    opened,
+    visited,
+    download,
+    states,
+    savedStates,
+  };
 };
 
 describe("local profile receipts", () => {
@@ -692,6 +775,221 @@ describe("browser profile download pacing", () => {
           const [gap = 0] = fixture.delays;
           expect(gap).toBeGreaterThanOrEqual(defaultPacingPolicy.floorGapMs);
           expect(gap).toBeLessThanOrEqual(2400 * (1 + defaultPacingPolicy.jitterRatio));
+        })
+      );
+    });
+  }
+});
+
+describe("browser profile session recovery", () => {
+  const gap = defaultPacingPolicy.baseGapMs;
+  const both = { post: post(["1", "2"]) };
+  for (const [label, ending, launches, pages] of [
+    ["session", "closeSession", 2, 2],
+    ["page", "closePage", 1, 2],
+  ] as const) {
+    const fixture = makeFixture([item("1"), item("2")]);
+    layer(fixture.layer)((it) => {
+      it.effect(`reopens a ${label} that closes during navigation once, after the ordinary gap`, () =>
+        Effect.gen(function* () {
+          fixture.replies.push(both, both);
+          fixture.navigations.push(fixture[ending].pipe(Effect.andThen(Effect.fail(closedFailure))));
+          const result = yield* fixture.download("1");
+          expect(result.size).toBe(3);
+          expect(fixture.launches()).toBe(launches);
+          expect(fixture.pagesOpened()).toBe(pages);
+          expect(fixture.visited).toHaveLength(2);
+          expect(fixture.delays).toEqual([gap]);
+          expect(fixture.opened).toEqual([signed("1")]);
+        })
+      );
+    });
+  }
+
+  {
+    const fixture = makeFixture([item("1")]);
+    layer(fixture.layer)((it) => {
+      it.effect("replaces a crashed page that its context still lists as open", () =>
+        Effect.gen(function* () {
+          fixture.replies.push(both, both);
+          const crash = HostFailure.make({
+            operation: "page.goto",
+            legacyMessage: "crash",
+            cause: new Error("page.goto: Page crashed"),
+          });
+          fixture.navigations.push(Effect.fail(crash));
+          yield* fixture.download("1");
+          expect(fixture.launches()).toBe(1);
+          expect(fixture.pagesOpened()).toBe(2);
+        })
+      );
+    });
+  }
+
+  {
+    const fixture = makeFixture([item("1")]);
+    layer(fixture.layer)((it) => {
+      it.effect("a page that closes while its response is awaited is not taken for a silent site", () =>
+        Effect.gen(function* () {
+          fixture.replies.push({ post: null }, both);
+          fixture.navigations.push(fixture.closeSession);
+          yield* fixture.download("1");
+          expect(fixture.launches()).toBe(2);
+          expect(fixture.opened).toEqual([signed("1")]);
+        })
+      );
+    });
+  }
+
+  {
+    const fixture = makeFixture([item("1"), item("2")]);
+    layer(fixture.layer)((it) => {
+      it.effect("takes its page after the pacing wait, so an idle close costs no visit", () =>
+        Effect.gen(function* () {
+          fixture.replies.push(both, both);
+          yield* fixture.download("1");
+          fixture.duringWaits.push(fixture.closeSession);
+          yield* fixture.download("2");
+          expect(fixture.launches()).toBe(2);
+          expect(fixture.visited).toHaveLength(2);
+          expect(fixture.delays).toHaveLength(1);
+        })
+      );
+    });
+  }
+
+  {
+    const fixture = makeFixture([item("1")]);
+    layer(fixture.layer)((it) => {
+      it.effect("a second closure ends the attempt and leaves a private-data-free timeline", () =>
+        Effect.gen(function* () {
+          fixture.replies.push(both, both);
+          const lost = fixture.closeSession.pipe(Effect.andThen(Effect.fail(closedFailure)));
+          fixture.navigations.push(lost, lost);
+          const failure = yield* Effect.flip(fixture.download("1"));
+          expect(fixture.launches()).toBe(2);
+          expect(fixture.opened).toEqual([]);
+          const report = reportFor(failure);
+          expect(report.code).toBe("browser-closed");
+          expect(report.lines[0]).toBe(
+            "[capture] op=mapping t=0 media=1 post=100 category=photos saved=available downloaded=false map=complete route=profile items=1 pages=1 ageMs=0"
+          );
+          const closures = A.filter(report.lines, (line) => /op=browser\.closure/.test(line));
+          expect(closures).toEqual([
+            "[capture] op=browser.closure t=0 visit=1 page=true session=true reported=true requested=false recovery=started",
+            `[capture] op=browser.closure t=${gap} visit=2 page=true session=true reported=true requested=false recovery=repeated`,
+          ]);
+          expect(A.every(report.lines, (line) => /^\[capture\] op=/.test(line))).toBe(true);
+          expect(A.join(report.lines, "\n")).not.toMatch(/https?:|private|example|Signature/);
+        })
+      );
+    });
+  }
+
+  {
+    const fixture = makeFixture([item("1")]);
+    layer(fixture.layer)((it) => {
+      it.effect("does not reopen a session that was stopped", () =>
+        Effect.gen(function* () {
+          const profiles = yield* BrowserProfiles;
+          fixture.replies.push(both);
+          fixture.navigations.push(profiles.stop.pipe(Effect.andThen(Effect.fail(closedFailure))));
+          const failure = yield* Effect.flip(fixture.download("1"));
+          expect(reportFor(failure).code).toBe("browser-stopped");
+          expect(fixture.launches()).toBe(1);
+          expect(fixture.delays).toEqual([]);
+        })
+      );
+    });
+  }
+
+  {
+    const fixture = makeFixture([item("1"), item("2")]);
+    layer(fixture.layer)((it) => {
+      it.effect("does not open a session when a stop arrives during the pacing wait", () =>
+        Effect.gen(function* () {
+          const profiles = yield* BrowserProfiles;
+          fixture.replies.push(both);
+          yield* fixture.download("1");
+          fixture.duringWaits.push(Effect.orDie(profiles.stop));
+          const failure = yield* Effect.flip(fixture.download("2"));
+          expect(reportFor(failure).code).toBe("browser-stopped");
+          expect(fixture.launches()).toBe(1);
+          expect(fixture.visited).toHaveLength(1);
+        })
+      );
+    });
+  }
+
+  {
+    const fixture = makeFixture([item("1")]);
+    layer(fixture.layer)((it) => {
+      it.effect("does not reopen a session after the download is aborted", () =>
+        Effect.gen(function* () {
+          const controller = newController();
+          fixture.replies.push(both);
+          fixture.navigations.push(
+            Effect.sync(() => controller.abort()).pipe(
+              Effect.andThen(fixture.closeSession),
+              Effect.andThen(Effect.fail(closedFailure))
+            )
+          );
+          yield* Effect.flip(fixture.download("1", controller.signal));
+          expect(fixture.launches()).toBe(1);
+          expect(fixture.delays).toEqual([]);
+        })
+      );
+    });
+  }
+
+  {
+    const fixture = makeFixture([item("1")]);
+    layer(fixture.layer)((it) => {
+      it.effect("does not repeat a visit once the media file was requested", () =>
+        Effect.gen(function* () {
+          fixture.replies.push(both);
+          fixture.mediaFailures.push(HostFailure.make({ operation: "media request", legacyMessage: "fetch failed" }));
+          const failure = yield* Effect.flip(fixture.download("1"));
+          expect(reportFor(failure).code).toBe("media-network");
+          expect(fixture.launches()).toBe(1);
+          expect(fixture.visited).toHaveLength(1);
+        })
+      );
+    });
+  }
+});
+
+describe("browser profile failure evidence", () => {
+  for (const [status, code] of [
+    [403, "post-denied"],
+    [404, "post-missing"],
+    [503, "post-server-error"],
+  ] as const) {
+    const fixture = makeFixture([item("1")]);
+    layer(fixture.layer)((it) => {
+      it.effect(`names an HTTP ${status} post response ${code}`, () =>
+        Effect.gen(function* () {
+          const refused = { post: response(postUrl, {}, status) };
+          fixture.replies.push(refused, refused);
+          const failure = yield* Effect.flip(fixture.download("1"));
+          const report = reportFor(failure);
+          expect(report.code).toBe(code);
+          expect(A.some(report.lines, (line) => Str.includes(`status=${status}`)(line))).toBe(true);
+        })
+      );
+    });
+  }
+  for (const [signedOut, code] of [
+    [true, "signed-out"],
+    [false, "post-no-response"],
+  ] as const) {
+    const fixture = makeFixture([item("1")], { signedOut });
+    layer(fixture.layer)((it) => {
+      it.effect(`names a silent post ${code} from the session cookies`, () =>
+        Effect.gen(function* () {
+          fixture.replies.push({ post: null });
+          const failure = yield* Effect.flip(fixture.download("1"));
+          expect(reportFor(failure).code).toBe(code);
         })
       );
     });

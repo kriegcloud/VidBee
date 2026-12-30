@@ -36,6 +36,15 @@ import {
   ProfileUnavailable,
   SiteRateLimited,
 } from "./Capture.errors.js";
+import {
+  attachReport,
+  describeFailure,
+  isBrowserOperation,
+  isClosureFailure,
+  makeTimeline,
+  mediaStatusCode,
+  postStatusCode,
+} from "./CaptureDiagnostics.js";
 import { CaptureFiles } from "./CaptureFiles.service.js";
 import { CaptureHost } from "./CaptureHost.service.js";
 import { CaptureTimers } from "./CaptureTimers.service.js";
@@ -48,9 +57,17 @@ import type { DownloadQueueOperations } from "@vidbee/downloader-core/DownloadQu
 import type * as OnlyFans from "@vidbee/downloader-core/onlyfans-profile";
 import type { ProfileOptions, TransferSink } from "./BrowserProfiles.service.js";
 import type { CaptureError } from "./Capture.errors.js";
+import type { CaptureTimeline, TimelineFields } from "./CaptureDiagnostics.js";
+import type { CaptureFailureCode } from "./CaptureDiagnostics.model.js";
 import type { MediaResponse } from "./MediaTransport.service.js";
 import type { BrowserPage, BrowserSession, LocatorRef, ResponseRef } from "./Playwright.service.js";
 
+/** Diagnostics of one download attempt. */
+interface DownloadRun {
+  /** Set when the browser went away, whatever error that surfaced as. */
+  closed: CaptureFailureCode | undefined;
+  readonly timeline: CaptureTimeline;
+}
 const Json = S.fromJsonString(S.Unknown);
 /** Pacing waits at least this long are announced to the task (log line and watchdog allowance). */
 const announcedWaitMs = 10_000;
@@ -119,17 +136,30 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         done: Deferred.Deferred<void, CaptureError>;
       } | null = null;
       let downloading = false;
+      /** Counts deliberate closes, so that a running download never reopens what somebody closed. */
+      let closeRequests = 0;
+      /** Counts sessions that ended, whoever ended them. */
+      let sessionsClosed = 0;
+      /** A page that crashed can stay listed in its context; it is never used again. */
+      let retired: BrowserPage | null = null;
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          closeRequests += 1;
+        })
+      );
       const mediaKey = (username: string, id: string) => `${username}/${id}`;
       const saved = (key: string) => Option.getOrUndefined(MutableHashMap.get(profiles, key));
-      const unavailable = (message: string) =>
+      const unavailable = (message: string, code?: CaptureFailureCode) =>
         ProfileUnavailable.make({
           operation: "profile",
           legacyMessage: message,
+          code,
         });
-      const mediaError = (message: string) =>
+      const mediaError = (message: string, code?: CaptureFailureCode) =>
         MediaUnavailable.make({
           operation: "media",
           legacyMessage: message,
+          code,
         });
       const busy = (message: string) =>
         ProfileBusy.make({
@@ -303,13 +333,17 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           return context;
         }
         if (yield* loginAlive())
-          return yield* unavailable("Close the dedicated login window after signing in, then map the profile.");
+          return yield* unavailable(
+            "Close the dedicated login window after signing in, then map the profile.",
+            "login-window-open"
+          );
         if (opening === null) {
           const work = Effect.fn("BrowserProfiles.openBrowser")(function* () {
             const executablePath = yield* host.browser("chrome");
             if (executablePath === null || !P.isTruthy(executablePath))
               return yield* unavailable(
-                `Install Chrome or Chromium on the VidBeep host to open its ${adapter.name} session.`
+                `Install Chrome or Chromium on the VidBeep host to open its ${adapter.name} session.`,
+                "browser-missing"
               );
             const directory = path.join(storageDir, "browser-session");
             const opened = yield* playwright.launchProfile({
@@ -323,6 +357,9 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             });
             context = opened;
             yield* opened.onClosed(() => {
+              sessionsClosed += 1;
+              // A late event of an earlier session must not drop the one that replaced it.
+              if (context !== opened) return;
               context = null;
               page = null;
             });
@@ -366,7 +403,20 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
       });
       const browserPage = Effect.fn("BrowserProfiles.browserPage")(function* () {
         const opened = yield* browser().pipe(Effect.onExit(() => timing.turn("profile.browserPage.browser.await")));
-        if (page === null || page.isClosed()) page = opened.pages()[0] ?? (yield* opened.newPage);
+        if (page !== null && page !== retired && !page.isClosed()) return page;
+        const open = A.findFirst(opened.pages(), (candidate) => candidate !== retired && !candidate.isClosed());
+        page = Option.isSome(open)
+          ? open.value
+          : yield* opened.newPage.pipe(
+              Effect.tapError((error) =>
+                Effect.sync(() => {
+                  // A session that cannot open a page any more is gone, even without its close event.
+                  if (!(isClosureFailure(error) && context === opened)) return;
+                  context = null;
+                  page = null;
+                })
+              )
+            );
         return page;
       });
       const awaitBrowserPage = Effect.fn("BrowserProfiles.awaitBrowserPage")(() =>
@@ -693,6 +743,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         if (active !== null || downloading)
           return yield* busy(`Another ${adapter.name} operation is running. Stop it or wait for it to finish.`);
         if (input.action === "open" && adapter.key === "fansly") {
+          closeRequests += 1;
           if (context !== null) yield* context.close;
           const executable = yield* host.browser("chrome");
           if (executable === null || !P.isTruthy(executable))
@@ -970,13 +1021,35 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         });
         return yield* Fiber.join(wait);
       });
-      const download = Effect.fn("BrowserProfiles.download")(function* (
+      const downloadAttempt = Effect.fnUntraced(function* (
         profileUrl: string,
         mediaId: string,
         destination: string,
         signal: AbortSignal,
-        sink: TransferSink
+        sink: TransferSink,
+        run: DownloadRun
       ) {
+        const { timeline } = run;
+        const note = (operation: string, fields?: TimelineFields) =>
+          Effect.map(Clock.currentTimeMillis, (at) => timeline.record(at, operation, fields));
+        /** Records how an operation ended and how long it took. */
+        const step = <A, E, R>(
+          operation: string,
+          work: Effect.Effect<A, E, R>,
+          fields?: (value: A) => TimelineFields
+        ) =>
+          Effect.flatMap(Clock.currentTimeMillis, (startedAt) =>
+            work.pipe(
+              Effect.onExit((exit) =>
+                Effect.map(Clock.currentTimeMillis, (at) => {
+                  const ended = Exit.isSuccess(exit)
+                    ? { outcome: "ok", ...fields?.(exit.value) }
+                    : { outcome: "failed", ...describeFailure(exit.cause.pipe(Cause.squash)) };
+                  timeline.record(at, operation, { ms: at - startedAt, ...ended });
+                })
+              )
+            )
+          );
         if (active !== null || downloading)
           return yield* busy(`Finish or stop ${adapter.name} mapping before downloading.`);
         const snapshot = yield* get(profileUrl);
@@ -985,6 +1058,19 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         // A saved lock may reflect a throttled response, so the site’s current answer decides.
         // The exception is a lock a healthy full map recorded within the last 24 hours.
         const item = Option.getOrUndefined(A.findFirst(profile.items, (entry) => entry.id === mediaId));
+        const mappedAt = yield* timers.now;
+        yield* note("mapping", {
+          media: /^\d+$/.test(mediaId) ? mediaId : "invalid",
+          post: item?.postId,
+          category: item?.category,
+          saved: item?.state ?? "missing",
+          downloaded: item?.downloaded,
+          map: profile.state,
+          route: profile.chatRoute ?? profile.purchasedRoute ?? (P.isTruthy(profile.chatId) ? "messages" : "profile"),
+          items: profile.items.length,
+          pages: profile.pages,
+          ageMs: Math.max(0, mappedAt - profile.updatedAt),
+        });
         if (item === undefined)
           return yield* MediaUnavailable.make({ operation: "media", legacyMessage: notMappedMessage });
         if (item.state !== "available" && !item.downloaded) {
@@ -1005,13 +1091,62 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         });
         const readHeader = (response: ResponseRef) =>
           attempt("retry after", () => response.header?.("retry-after") ?? null).pipe(Effect.orElseSucceed(() => null));
+        const requestedCloses = closeRequests;
+        const stopped = () => closeRequests !== requestedCloses;
+        const refuseStopped = Effect.suspend(() =>
+          stopped()
+            ? Effect.fail(
+                unavailable("The dedicated browser was closed on request. Retry the download.", "browser-stopped")
+              )
+            : Effect.void
+        );
+        /** The page of the current visit, and what was open when the visit began. */
+        const visit: { closures: number; index: number; mediaRequested: boolean; page: BrowserPage | null } = {
+          closures: sessionsClosed,
+          index: 0,
+          mediaRequested: false,
+          page: null,
+        };
+        const pageClosed = () => visit.page?.isClosed();
+        const pageGone = () => pageClosed() === true || sessionsClosed !== visit.closures;
+        /** A waiter that ends with its page looks like a site that did not answer, so tell them apart. */
+        const requireOpen = Effect.suspend(() =>
+          pageGone()
+            ? Effect.fail(
+                unavailable("The dedicated browser page closed before the post finished loading.", "browser-closed")
+              )
+            : Effect.void
+        );
+        const acquirePage = Effect.fnUntraced(function* () {
+          yield* attempt("download abort", () => signal.throwIfAborted());
+          yield* refuseStopped;
+          visit.closures = sessionsClosed;
+          visit.page = yield* awaitBrowserPage();
+          // Somebody can stop the session while it opens. It must not stay behind.
+          if (stopped() && context !== null) yield* context.close.pipe(Effect.ignore);
+          yield* refuseStopped;
+          yield* attempt("download abort", () => signal.throwIfAborted());
+          yield* requireOpen;
+          return visit.page;
+        });
+        /** The site signed this session out, as far as its cookies or an HTTP 401 can tell. */
+        const signedOut = Effect.fnUntraced(function* (refused: boolean) {
+          if (refused) return true;
+          if (!adapter.requiresCookies || context === null) return false;
+          const cookies = yield* context.cookies(adapter.origin).pipe(Effect.option);
+          return (
+            Option.isSome(cookies) &&
+            !A.every(["sess", "auth_id"], (name) => A.some(cookies.value, (cookie) => cookie.name === name))
+          );
+        });
         downloading = true;
         /** One refresh of the post and one media request; a rate limit anywhere ends it as `Throttled`. */
         const fetchOnce = Effect.fnUntraced(function* (current: BrowserPage) {
           let response: ResponseRef | null = null;
           let payload: unknown = null;
-          const seen: { throttled: boolean; retryAfterMs: number | undefined } = {
+          const seen: { throttled: boolean; refused: boolean; retryAfterMs: number | undefined } = {
             throttled: false,
+            refused: false,
             retryAfterMs: undefined,
           };
           /** Several responses can be rate limited in one refresh; the longest wait asked for is kept. */
@@ -1024,12 +1159,14 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           const observe = Effect.fnUntraced(function* (candidate: ResponseRef, url: URL) {
             if (
               candidate.ok() ||
-              candidate.status() !== 429 ||
               apiResponse === undefined ||
               !(yield* attempt("api response", () => apiResponse(url)))
             )
               return;
-            yield* throttledBy(candidate);
+            const status = candidate.status();
+            yield* note("api.response", { status });
+            if (status === 401) seen.refused = true;
+            if (status === 429) yield* throttledBy(candidate);
           });
           const resolveBundle = Effect.fnUntraced(function* (post: unknown) {
             const missing = missingBundleMember({ payload: post, item });
@@ -1056,7 +1193,10 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               scope,
               { startImmediately: true }
             );
-            yield* current.goto(`${profile.profileUrl}/media`, { waitUntil: "domcontentloaded", timeout: 45000 });
+            yield* step(
+              "bundle.navigate",
+              current.goto(`${profile.profileUrl}/media`, { waitUntil: "domcontentloaded", timeout: 45000 })
+            );
             // Older bundles can be several pages down. Stop scrolling as soon as the waiter settles.
             const scroll = Effect.fnUntraced(function* () {
               while (true) {
@@ -1066,6 +1206,8 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               }
             });
             const page = yield* Effect.raceFirst(Fiber.join(feed), scroll());
+            yield* note("bundle.response", { status: page?.status() ?? "none" });
+            if (page === null) yield* requireOpen;
             if (seen.throttled || page?.ok() !== true) return post;
             const body = yield* page.json;
             return restoreBundleMember({ post, feed: body, item }) ?? post;
@@ -1094,14 +1236,21 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               }
             );
             const refreshUrl = yield* attempt("refresh URL", () => adapter.refreshUrl(item, profile));
-            yield* current.goto(refreshUrl, {
-              waitUntil: "domcontentloaded",
-              timeout: 45000,
-            });
-            response = yield* Fiber.join(waiter);
+            yield* step(
+              "post.navigate",
+              current.goto(refreshUrl, {
+                waitUntil: "domcontentloaded",
+                timeout: 45000,
+              })
+            );
+            response = yield* step("post.response", Fiber.join(waiter), (value) => ({
+              try: attemptIndex + 1,
+              status: value?.status() ?? "none",
+            }));
+            if (response === null) yield* requireOpen;
             if (response !== null && !response.ok() && response.status() === 429) yield* throttledBy(response);
             if (seen.throttled) break;
-            payload = response?.ok() === true ? yield* response.json : null;
+            payload = response?.ok() === true ? yield* step("post.body", response.json) : null;
             if (adapter.key === "fansly" && savedAvailable && response?.ok() === true) {
               payload = yield* resolveBundle(payload);
               if (seen.throttled) break;
@@ -1114,8 +1263,13 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             );
             // Covers are only opened for media the map already lists as available.
             if (!found && coverable && adapter.key !== "fansly") {
-              const opened = yield* openCovered(current, item, profile, signal, observe);
+              const opened = yield* step(
+                "cover.open",
+                openCovered(current, item, profile, signal, observe),
+                (value) => ({ status: value?.status() ?? "none" })
+              );
               if (seen.throttled) break;
+              if (opened === null) yield* requireOpen;
               if (opened !== null) {
                 response = opened;
                 payload = yield* opened.json;
@@ -1130,12 +1284,22 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               retryAfterMs: seen.retryAfterMs,
             } as const;
           if (response === null)
-            return yield* mediaError("The post did not return media in the dedicated browser. Reopen it and retry.");
+            return yield* mediaError(
+              "The post did not return media in the dedicated browser. Reopen it and retry.",
+              (yield* signedOut(seen.refused)) ? "signed-out" : "post-no-response"
+            );
           if (!response.ok())
             return yield* mediaError(
-              `The post request failed (HTTP ${response.status()}). Check access in the dedicated browser.`
+              `The post request failed (HTTP ${response.status()}). Check access in the dedicated browser.`,
+              postStatusCode(response.status())
             );
           const entries = yield* attempt("refreshed items", () => adapter.items(payload));
+          const answered = Option.getOrUndefined(A.findFirst(entries, (entry) => entry.item.id === mediaId));
+          yield* note("post.media", {
+            listed: entries.length,
+            state: answered?.item.state ?? "missing",
+            source: P.isTruthy(answered?.mediaUrl),
+          });
           if (
             adapter.key === "fansly" &&
             A.some(
@@ -1144,7 +1308,10 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             )
           ) {
             yield* collect(profile, payload, "refresh");
-            return yield* mediaError("Fansly did not provide an accessible photo. Check access and remap the profile.");
+            return yield* mediaError(
+              "Fansly did not provide an accessible photo. Check access and remap the profile.",
+              answered?.item.state === "locked" ? "media-locked" : "media-inaccessible"
+            );
           }
           const withheld = A.every(entries, ({ mediaUrl }) => !P.isTruthy(mediaUrl));
           const listedBefore =
@@ -1163,7 +1330,11 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
                 legacyMessage: `${adapter.name} returned the post without its media and gave no reason. Check in the dedicated browser that you are signed in and can open the post, then retry.`,
               });
             }
-            if (!savedAvailable) return yield* mediaError("This media is locked or has no downloadable original.");
+            if (!savedAvailable)
+              return yield* mediaError(
+                "This media is locked or has no downloadable original.",
+                answered?.item.state === "locked" ? "media-locked" : "media-inaccessible"
+              );
             return yield* MediaWithheld.make({
               operation: "media",
               legacyMessage: `${adapter.name} returned the post without this media. Retry later or remap the profile.`,
@@ -1173,14 +1344,20 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           const pathname = yield* attempt("media URL", () => new URL(url).pathname);
           const extension = Str.toLowerCase(path.extname(pathname));
           if (!/^\.(?:jpe?g|png|webp|gif|mp4|mov|m4v)$/.test(extension))
-            return yield* mediaError("Unsupported original media format.");
+            return yield* mediaError("Unsupported original media format.", "media-format-unsupported");
           const folder = path.join(destination, adapter.name, profile.username, item.category);
           yield* files.mkdir(folder, {
             recursive: true,
             sync: true,
           });
           const target = path.join(folder, `${item.postId}_${item.id}${extension}`);
-          const mediaResponse = yield* transport.open(url, `${adapter.origin}/`, signal);
+          // From here on a closed page changes nothing: the file does not come through the browser.
+          visit.mediaRequested = true;
+          const mediaResponse = yield* step(
+            "media.request",
+            transport.open(url, `${adapter.origin}/`, signal),
+            ({ status, hasBody }) => ({ status, body: hasBody })
+          );
           if (mediaResponse.status === 429) {
             yield* mediaResponse.release;
             return {
@@ -1198,14 +1375,20 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             return yield* MediaTransferFailure.make({
               operation: "media request",
               legacyMessage: `${adapter.name} media download failed (HTTP ${mediaResponse.status}). Remap and retry.`,
+              code: mediaResponse.ok ? "media-incomplete" : mediaStatusCode(mediaResponse.status),
             });
           if (!/^(?:image\/|video\/|application\/octet-stream)/i.test(mediaResponse.contentType ?? ""))
-            return yield* mediaError("The server returned a page instead of a media file.");
-          const copied = yield* mediaResponse.copy(`${target}.part`, signal, sink);
+            return yield* mediaError("The server returned a page instead of a media file.", "media-not-a-file");
+          const copied = yield* step(
+            "media.copy",
+            mediaResponse.copy(`${target}.part`, signal, sink),
+            ({ bytes, total }) => ({ bytes, total })
+          );
           if (!P.isTruthy(copied.bytes) || (P.isTruthy(copied.total) && copied.bytes !== copied.total))
             return yield* MediaTransferFailure.make({
               operation: "media length",
               legacyMessage: "The downloaded file is incomplete.",
+              code: "media-incomplete",
             });
           const published =
             options.publish === undefined
@@ -1227,19 +1410,53 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         });
         const transfer = Effect.fn("BrowserProfiles.transfer")(function* () {
           yield* attempt("download abort", () => signal.throwIfAborted());
-          const current = yield* awaitBrowserPage();
+          let throttles = 0;
+          let recovered = false;
           // A rate limit pauses the site; the same attempt waits it out a bounded number of times.
-          for (let throttles = 0; throttles <= pacing.policy.throttleRetries; throttles += 1) {
+          while (throttles <= pacing.policy.throttleRetries) {
             const wait = yield* pacing.remaining(pacingKey);
             if (wait >= announcedWaitMs && sink.waiting !== undefined)
               yield* sink.waiting(
                 wait,
                 `${adapter.name} is pacing requests after a rate limit; waiting ${Math.ceil(wait / 1000)} s.`
               );
-            if (wait > 0) yield* profileHost.delay(wait, signal);
-            const outcome = yield* fetchOnce(current);
+            if (wait > 0) yield* step("pacing.wait", profileHost.delay(wait, signal));
+            visit.index += 1;
+            visit.mediaRequested = false;
+            visit.page = null;
+            const reused = context !== null;
+            // The page is taken after the wait, because it can close while nobody uses it.
+            const result = yield* step("browser.page", acquirePage(), () => ({
+              visit: visit.index,
+              session: reused ? "reused" : "opened",
+            })).pipe(Effect.flatMap(fetchOnce), Effect.result);
+            if (result._tag === "Failure") {
+              const error = result.failure;
+              const inBrowser = isBrowserOperation(error) || isClosureFailure(error);
+              if (visit.mediaRequested || !inBrowser || !(isClosureFailure(error) || pageGone())) return yield* error;
+              run.closed = stopped() ? "browser-stopped" : "browser-closed";
+              const refusal = signal.aborted ? "aborted" : stopped() ? "stopped" : recovered ? "repeated" : undefined;
+              yield* note("browser.closure", {
+                visit: visit.index,
+                page: pageClosed(),
+                session: sessionsClosed !== visit.closures,
+                reported: isClosureFailure(error),
+                requested: stopped(),
+                recovery: refusal ?? "started",
+              });
+              retired = visit.page ?? retired;
+              if (refusal !== undefined) return yield* error;
+              recovered = true;
+              run.closed = undefined;
+              // The lost visit may have reached the site, so the next one keeps the ordinary gap.
+              yield* pacing.record(pacingKey, { _tag: "Neutral" });
+              continue;
+            }
+            const outcome = result.success;
             if (outcome._tag === "Ready")
               return yield* finalize(consume(outcome.mediaResponse, outcome.target), outcome.mediaResponse.release);
+            throttles += 1;
+            yield* note("throttled", { count: throttles, retryAfterMs: outcome.retryAfterMs });
             yield* pacing.record(pacingKey, { _tag: "Throttled", retryAfterMs: outcome.retryAfterMs });
           }
           return yield* SiteRateLimited.make({
@@ -1286,7 +1503,24 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           })
         );
       });
+      const download = Effect.fn("BrowserProfiles.download")(function* (
+        profileUrl: string,
+        mediaId: string,
+        destination: string,
+        signal: AbortSignal,
+        sink: TransferSink
+      ) {
+        const startedAt = yield* Clock.currentTimeMillis;
+        const timeline = makeTimeline(startedAt);
+        const run: DownloadRun = { timeline, closed: undefined };
+        return yield* downloadAttempt(profileUrl, mediaId, destination, signal, sink, run).pipe(
+          Effect.tapCause((cause) =>
+            Effect.sync(() => attachReport({ cause, lines: timeline.lines(), code: run.closed }))
+          )
+        );
+      });
       const stop = Effect.fn("BrowserProfiles.stop")(function* () {
+        closeRequests += 1;
         const running = active;
         if (running !== null) running.controller.abort();
         if (running !== null) yield* Deferred.await(running.done);

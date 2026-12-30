@@ -258,6 +258,17 @@ export const AttemptRow = S.Struct({
 });
 export type AttemptRow = typeof AttemptRow.Type;
 
+/** One recorded attempt without its output tails or argument hash. */
+export const AttemptSummary = S.Struct({
+  id: S.String,
+  attemptNumber: S.Finite,
+  startedAt: S.Finite,
+  endedAt: S.NullOr(S.Finite),
+  exitCode: S.NullOr(S.Finite),
+  errorCategory: S.NullOr(ErrorCategory),
+});
+export type AttemptSummary = typeof AttemptSummary.Type;
+
 export const ProcessJournalOp = LiteralKit(["spawn", "close", "killed", "panic"]);
 export type ProcessJournalOp = typeof ProcessJournalOp.Type;
 
