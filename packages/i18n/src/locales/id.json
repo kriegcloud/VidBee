@@ -3213,7 +3213,8 @@
     "error_kept": "Tidak ada yang dipulihkan. Folder party-recovery di folder data VidBeep masih menyimpan salinan pustaka sebelumnya. Tutup VidBeep, pindahkan damaged.db atau previous.db dari sana ke folder lain, lalu pulihkan cadangan lagi.",
     "error_unsaved": "Tidak ada yang dipulihkan. Berkas di samping pustaka mungkin berisi perubahan yang tidak ada di cadangan. Tutup VidBeep, pindahkan parties.db dan semua berkas yang namanya diawali parties.db- dari folder data VidBeep ke folder lain, lalu pulihkan cadangan lagi.",
     "error_space": "Ruang kosong di drive tempat folder data VidBeep terlalu sedikit. Kosongkan sebagian ruang, lalu coba lagi.",
-    "error_unwritten": "Cadangan pustaka tidak dapat ditulis. Pastikan drive tempat folder data VidBeep terhubung, memiliki ruang kosong, dan dapat ditulisi VidBeep, lalu coba lagi."
+    "error_unwritten": "Cadangan pustaka tidak dapat ditulis. Pastikan drive tempat folder data VidBeep terhubung, memiliki ruang kosong, dan dapat ditulisi VidBeep, lalu coba lagi.",
+    "originalSource": "Sumber asli: {{source}}"
   },
   "partyMedia": {
     "link": "Tautkan media ke entitas…",
@@ -3412,7 +3413,11 @@
     "apply": "Masukkan pemulihan ke antrean",
     "result": "Masuk antrean {{admitted}} · Dilewati {{skipped}} · Gagal {{failed}}",
     "changes": "VidBeep akan memeriksa kembali unduhan dalam daftar dan hanya memasukkan yang masih memenuhi syarat ke antrean.",
-    "stays": "Unduhan yang sudah mengantre atau sedang berjalan akan dilanjutkan. Unduhan yang tidak tersedia akan dilewati."
+    "stays": "Unduhan yang sudah mengantre atau sedang berjalan akan dilanjutkan. Unduhan yang tidak tersedia akan dilewati.",
+    "files": "File",
+    "fileCounts": "{{saved}} tersimpan · {{missing}} hilang · {{listed}} terdaftar",
+    "uncounted": "Postingan tanpa jumlah file yang diketahui: {{posts}}",
+    "sourceChanged": "Postingan yang sumbernya tidak lagi mencantumkan semua file: {{posts}}"
   },
   "partyPostDetail": {
     "title": "Detail postingan",
@@ -3715,7 +3720,8 @@
       "output": "Catatan unduhan",
       "member": "Berkas yang dilaporkan pengunduh",
       "postManifest": "Berkas yang tercantum untuk postingan ini",
-      "browserManifest": "Catatan tangkapan peramban"
+      "browserManifest": "Catatan tangkapan peramban",
+      "linkedMedia": "Ditautkan dari postingan ini"
     },
     "sourceStatus": "Status sumber",
     "uncertain": "Perlu ditinjau",

@@ -73,7 +73,12 @@ const record = (post, rest = {}) => ({
   account: { id: 'tt', files: 0, posts: 4 },
   ...rest
 })
-const trail = row('trail', { saved: 1, coverage: 'partial', repair: 'repeat' })
+const trail = row('trail', {
+  saved: 1,
+  coverage: 'partial',
+  repair: 'repeat',
+  link: { url: 'https://www.redgifs.com/watch/trail', author: 'river' }
+})
 const posts = [
   row('zero'),
   trail,
@@ -253,6 +258,9 @@ it.live('reads a post with its lost file and returns to the same row and depth',
     await wait(() => expect(document.activeElement).toBe(rowButton('trail')))
     expect(find('.party-post-detail')).toBeNull()
     expect(document.querySelectorAll('.party-post')).toHaveLength(4)
+    const source = rowButton('trail').closest('.party-post').querySelector('small[title]')
+    expect(source.title).toBe(trail.link.url)
+    expect(source.textContent).toBe('Original source: redgifs.com · river')
     expect(client['Parties.Mapped']).toHaveBeenCalledTimes(loads)
   })
 )

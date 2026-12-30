@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm'
 import { afterAll, beforeEach, expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
-import { vi } from 'vitest'
+import { afterEach, vi } from 'vitest'
 
 // The real session manager and adapter run. Only Chrome, the settings and the user folder are synthetic.
 const native = vi.hoisted(() => ({
@@ -101,7 +101,15 @@ const begin = Effect.gen(function* () {
 })
 
 const roots = []
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 beforeEach(() => {
+  // Keep the default launch independent of the desktop running the suite.
+  vi.stubEnv('XDG_CURRENT_DESKTOP', 'GNOME')
+  vi.stubEnv('XDG_SESSION_DESKTOP', '')
+  vi.stubEnv('DESKTOP_SESSION', '')
+  vi.stubEnv('KDE_FULL_SESSION', '')
   for (const child of native.children) {
     child.exitCode ??= 0
   }
@@ -386,4 +394,17 @@ it('keeps a creator map and manual sign-in from using the same profile together'
   expect(work).not.toHaveBeenCalled()
   expect(native.launchCreator).toHaveBeenCalledOnce()
   native.children[0].exit()
+})
+
+it('selects KWallet for the dedicated Reddit browser on Linux KDE', async () => {
+  vi.stubEnv('XDG_CURRENT_DESKTOP', 'KDE')
+  await socialSessionManager.open('https://www.reddit.com/r/atlas')
+  const login = native.children.at(-1)
+  expect(login.args).toEqual([
+    `--user-data-dir=${join(native.root, 'social-sessions', 'reddit', 'browser-session')}`,
+    '--no-first-run',
+    ...(process.platform === 'linux' ? ['--password-store=kwallet'] : []),
+    'https://www.reddit.com/'
+  ])
+  login.exit()
 })

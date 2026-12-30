@@ -167,7 +167,14 @@ const counts = `json_object('present',count(*) FILTER(WHERE state='present'),
   'missing',count(*) FILTER(WHERE state='missing'),'partial',count(*) FILTER(WHERE state='partial'),
   'never',count(*) FILTER(WHERE state='never'),'unavailable',count(*) FILTER(WHERE state='unavailable'),
   'unknown',count(*) FILTER(WHERE state='unknown'),'changed',count(*) FILTER(WHERE state='changed'))`;
+// A file that stands for posts of several accounts counts for each of those posts.
+const media = `json_object('listed',coalesce(sum(expected),0),'saved',coalesce(sum(saved),0),
+  'missing',coalesce(sum(CASE WHEN expected>0 THEN max(expected-saved,missing) ELSE missing END),0),
+  'uncounted',count(*) FILTER(WHERE expected IS NULL),
+  'sourceChanged',count(*) FILTER(WHERE EXISTS(
+    SELECT 1 FROM mapped_member WHERE mapped_id=posts.mapped_id AND listed=0)))`;
 const Report = S.Struct({
+  media: S.fromJsonString(M.HealthMedia),
   counts: S.fromJsonString(M.HealthCounts),
   sources: S.fromJsonString(M.HealthReport.fields.sources),
   rows: S.fromJsonString(M.HealthReport.fields.rows),
@@ -211,10 +218,11 @@ export const readHealth = Effect.fnUntraced(function* (
   const report = yield* app.db.one(
     Report,
     `${query.sql}, summary AS (
-    SELECT party_id,account_id,listing,${counts} counts FROM posts GROUP BY party_id,account_id,listing
+    SELECT party_id,account_id,listing,${counts} counts,${media} media FROM posts GROUP BY party_id,account_id,listing
   ), sources AS (
     SELECT p.id partyId,p.name party,a.id accountId,a.handle account,a.site,a.standing,coalesce(s.listing,'') listing,
-      coalesce(s.counts,(SELECT ${counts} FROM posts WHERE 0)) counts
+      coalesce(s.counts,(SELECT ${counts} FROM posts WHERE 0)) counts,
+      coalesce(s.media,(SELECT ${media} FROM posts WHERE 0)) media
     FROM claim c JOIN party p ON p.id=c.party_id JOIN account a ON a.id=c.account_id
     LEFT JOIN summary s USING(party_id,account_id)
     WHERE (? IS NULL OR c.party_id=?) AND (? IS NULL OR c.account_id=?) AND (s.listing IS NOT NULL OR ?)
@@ -230,9 +238,9 @@ export const readHealth = Effect.fnUntraced(function* (
     FROM page r JOIN party p ON p.id=r.party_id JOIN account a ON a.id=r.account_id
     ORDER BY r.party_id,r.account_id,r.listing,r.mapped_id
   )
-  SELECT ${counts} counts,count(*) FILTER(WHERE ? IS NULL OR state=?) total,
+  SELECT ${counts} counts,${media} media,count(*) FILTER(WHERE ? IS NULL OR state=?) total,
     (SELECT json_group_array(json_object('partyId',partyId,'party',party,'accountId',accountId,'account',account,
-      'standing',standing,'site',site,'listing',listing,'counts',json(counts))) FROM sources) sources,
+      'standing',standing,'site',site,'listing',listing,'counts',json(counts),'media',json(media))) FROM sources) sources,
     (SELECT json_group_array(json_object('partyId',party_id,'party',party,'accountId',account_id,'account',account,
       'standing',standing,'site',site,'listing',listing,'mappedId',mapped_id,'post',post,'state',state,'expected',expected,
       'saved',saved,'missing',missing,'members',json(members))) FROM details) rows

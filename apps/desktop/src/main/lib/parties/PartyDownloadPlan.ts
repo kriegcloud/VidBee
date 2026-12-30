@@ -48,6 +48,7 @@ export const SavedCandidate = S.fromJsonString(
     listing: S.String,
     post: S.String,
     url: S.String,
+    link: S.optionalKey(S.Struct({ site: S.String, post: S.String, url: S.String })),
     partial: S.Boolean,
     media: LiteralKit(["image", "video", "mixed", "unknown"]),
     bytes: S.NullOr(S.Int),
@@ -129,9 +130,12 @@ const heldSelection = Effect.fnUntraced(function* (app: PartyServices, review: M
   return { selected, present, lost };
 });
 
-/** Put all sources of one download together. The first one that was found is downloaded. */
+/** Put all sources of one download together. The original comes before posts that link to it, else the first counts. */
 const combine = (group: A.NonEmptyReadonlyArray<Source>, conflictOf: (paths: ReadonlyArray<string>) => string) => {
-  const [{ row, target }] = group;
+  const { row, target } = Option.getOrElse(
+    A.findFirst(group, (source) => source.row.link === undefined),
+    () => group[0]
+  );
   const paths = A.sort(A.dedupe(A.map(group, (source) => source.target.path)), Order.String);
   const known = A.flatMap(group, (source) => (source.files === null ? [] : [source.files]));
   const files = known.length < group.length ? null : A.reduce(known, 0, (most, next) => N.max(most, next));

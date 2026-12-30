@@ -5,6 +5,7 @@ import type {
   AccountGap,
   FailureCode,
   HealthCounts,
+  HealthMedia,
   HealthPreview,
   HealthResult,
   HealthScope,
@@ -49,6 +50,21 @@ export interface HealthSelection {
   scope: HealthScope
   label: string
 }
+function FileTotals({ media }: { media: HealthMedia }) {
+  const { t } = useTranslation()
+  return (
+    <p className="party-muted" data-testid="health-files">
+      {t('partyHealth.files')}: {t('partyHealth.fileCounts', { ...media })}
+      {(['uncounted', 'sourceChanged'] as const).map(
+        (key) =>
+          media[key] > 0 && (
+            <span key={key}> · {t(`partyHealth.${key}`, { posts: media[key] })}</span>
+          )
+      )}
+    </p>
+  )
+}
+
 interface HealthProps {
   partyId?: string
   name?: string
@@ -312,6 +328,7 @@ function HealthPanel({
               </button>
             ))}
           </div>
+          <FileTotals media={report.media} />
           {!scope.mappedId && report.sources.length > 0 && (
             <details>
               <summary data-testid="health-sources">
@@ -319,7 +336,7 @@ function HealthPanel({
               </summary>
               <ul className="party-health-sources">
                 {report.sources.map((source) => {
-                  const { partyId, accountId, listing, party, counts } = source
+                  const { partyId, accountId, listing, party, counts, media } = source
                   const profile = `${party} · ${partyProfile(t, source)}`
                   const category = partyListing(t, listing)
                   return (
@@ -343,6 +360,7 @@ function HealthPanel({
                               )
                           )}
                         </p>
+                        <FileTotals media={media} />
                       </div>
                       <div className="party-row">
                         {!scope.partyId && (

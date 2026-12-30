@@ -868,6 +868,8 @@ export const Post = S.Struct({
   profileUrl: S.String,
   post: S.String,
   author: S.NullOr(S.String),
+  // The page and author that the post itself names as the source of its media.
+  link: S.optionalKey(S.Struct({ url: S.NullOr(S.String), author: S.NullOr(S.String) })),
   expected: S.NullOr(Count),
   saved: Count,
   coverage: LiteralKit(["saved", "partial", "missing", "unknown", "unavailable"]),
@@ -1715,6 +1717,33 @@ export const HealthCounts = S.Struct({
 export type HealthCounts = typeof HealthCounts.Type;
 
 /**
+ * Files behind the mapped posts. `listed` sums the known totals and `missing` the listed files that are not here.
+ * `uncounted` posts have no known total. `sourceChanged` posts no longer list a file that they listed before.
+ *
+ * **Example** (Check a file total)
+ * ```ts
+ * import { HealthMedia } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isHealthMedia = S.is(HealthMedia)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const HealthMedia = S.Struct({
+  listed: Count,
+  saved: Count,
+  missing: Count,
+  uncounted: Count,
+  sourceChanged: Count,
+}).pipe($I.annoteSchema("HealthMedia", { description: "File totals and changed sources of mapped posts." }));
+/**
+ * Decoded file totals of mapped posts. See {@link HealthMedia} for the codec and example.
+ * @category models
+ * @since 0.0.0
+ */
+export type HealthMedia = typeof HealthMedia.Type;
+
+/**
  * Progress and scope of the latest filesystem check.
  *
  * **Example** (Check a response field)
@@ -1783,7 +1812,8 @@ export type HealthRow = typeof HealthRow.Type;
  */
 export const HealthReport = S.Struct({
   counts: HealthCounts,
-  sources: S.Array(S.Struct({ ...source, counts: HealthCounts })),
+  media: HealthMedia,
+  sources: S.Array(S.Struct({ ...source, counts: HealthCounts, media: HealthMedia })),
   rows: S.Array(HealthRow),
   total: Count,
   scan: HealthScan,

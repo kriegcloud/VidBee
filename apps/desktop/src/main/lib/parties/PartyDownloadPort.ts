@@ -30,6 +30,8 @@ export type Candidate = {
   readonly listing: string;
   readonly post: string;
   readonly url: string;
+  /** The publication that this post names as the source of its media. The download fetches it from there. */
+  readonly link?: { readonly site: string; readonly post: string; readonly url: string };
   readonly media: "image" | "video" | "mixed" | "unknown";
   readonly bytes: number | null;
   readonly receipt: string | null;

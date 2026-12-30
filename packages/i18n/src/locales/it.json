@@ -3281,7 +3281,8 @@
     "error_kept": "Non è stato ripristinato nulla. La cartella party-recovery nella cartella dati di VidBeep contiene ancora una copia precedente della libreria. Chiudi VidBeep, sposta damaged.db o previous.db in un’altra cartella, poi ripristina di nuovo il backup.",
     "error_unsaved": "Non è stato ripristinato nulla. Un file accanto alla libreria potrebbe contenere modifiche che mancano nel backup. Chiudi VidBeep, sposta parties.db e tutti i file che iniziano con parties.db- dalla cartella dati di VidBeep in un’altra cartella, poi ripristina di nuovo il backup.",
     "error_space": "Sull’unità che contiene la cartella dati di VidBeep c’è troppo poco spazio libero. Libera spazio, poi riprova.",
-    "error_unwritten": "Non è stato possibile scrivere il backup della libreria. Controlla che l’unità con la cartella dati di VidBeep sia collegata, abbia spazio libero e che VidBeep possa scriverci, poi riprova."
+    "error_unwritten": "Non è stato possibile scrivere il backup della libreria. Controlla che l’unità con la cartella dati di VidBeep sia collegata, abbia spazio libero e che VidBeep possa scriverci, poi riprova.",
+    "originalSource": "Fonte originale: {{source}}"
   },
   "partyMedia": {
     "link": "Collega contenuto a un soggetto…",
@@ -3486,7 +3487,11 @@
     "apply": "Metti in coda il recupero",
     "result": "In coda {{admitted}} · Saltati {{skipped}} · Non riusciti {{failed}}",
     "changes": "VidBeep ricontrolla i download in elenco e mette in coda solo quelli ancora idonei.",
-    "stays": "I download in coda e in corso proseguono. Quelli non disponibili vengono saltati."
+    "stays": "I download in coda e in corso proseguono. Quelli non disponibili vengono saltati.",
+    "files": "File",
+    "fileCounts": "{{saved}} salvati · {{missing}} mancanti · {{listed}} elencati",
+    "uncounted": "Post senza un numero di file noto: {{posts}}",
+    "sourceChanged": "Post la cui fonte non elenca più tutti i file: {{posts}}"
   },
   "partyPostDetail": {
     "title": "Dettagli del post",
@@ -3794,7 +3799,8 @@
       "output": "Cronologia dei download",
       "member": "File segnalato dal programma di download",
       "postManifest": "File elencato per questo post",
-      "browserManifest": "Registro di acquisizione del browser"
+      "browserManifest": "Registro di acquisizione del browser",
+      "linkedMedia": "Collegato da questo post"
     },
     "sourceStatus": "Stato della fonte",
     "uncertain": "Da verificare",

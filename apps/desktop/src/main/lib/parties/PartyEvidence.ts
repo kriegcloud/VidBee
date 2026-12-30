@@ -2,6 +2,7 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import * as A from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as H from "effect/HashSet";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as MutableHashSet from "effect/MutableHashSet";
@@ -9,7 +10,7 @@ import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { GapCause, Profile } from "../../../shared/Parties.model.js";
-import { SourceProfile } from "../../../shared/PartySources.model.js";
+import { SourceLink, SourceProfile } from "../../../shared/PartySources.model.js";
 import { readPost } from "./PartyCollection.model.js";
 import { makeSocial } from "./PartySocial.js";
 import { fail, key, TextId } from "./PartyStore.js";
@@ -328,6 +329,7 @@ const MappedPost = S.Struct({
   author: S.NullOr(S.String),
   published: S.NullOr(S.Finite),
   media: S.NullOr(S.String),
+  link: SourceLink.pipe(S.fromJsonString, S.NullOr),
 });
 const ListedMember = S.Struct({ id: S.String, member: S.String });
 const encodeStaged = S.encodeOption(S.fromJsonString(S.Unknown));
@@ -489,6 +491,35 @@ export const makeEvidenceWith = ({
       accountId,
       source.post
     );
+  const rememberLink = Effect.fnUntraced(function* (accountId: string, post: SourcePost, link: SourceLink) {
+    const { site, post: key, url, author } = link;
+    // Files that were found through another link no longer stand for this post, unless the owner decided about them.
+    yield* db.exec(
+      `DELETE FROM observation WHERE observed_id=? AND listing=? AND post=? AND reason GLOB 'linked-media*' AND version=1
+      AND EXISTS(SELECT 1 FROM mapped_post m JOIN mapped_link k ON k.mapped_id=m.id
+        WHERE m.observed_id=observation.observed_id AND m.listing=observation.listing AND m.post=observation.post
+          AND (k.site IS NOT ? OR k.post IS NOT ?))`,
+      accountId,
+      post.listing,
+      post.post,
+      site,
+      key
+    );
+    yield* db.exec(
+      `INSERT INTO mapped_link(mapped_id,site,post,url,author)
+      SELECT id,?,?,?,? FROM mapped_post WHERE observed_id=? AND listing=? AND post=?
+      ON CONFLICT(mapped_id) DO UPDATE SET site=excluded.site,post=excluded.post,url=excluded.url,author=excluded.author
+      WHERE site IS NOT excluded.site OR post IS NOT excluded.post OR url IS NOT excluded.url
+        OR author IS NOT excluded.author`,
+      site,
+      key,
+      url,
+      author,
+      accountId,
+      post.listing,
+      post.post
+    );
+  });
   const remember = Effect.fnUntraced(function* (post: SourcePost) {
     const found = yield* observed(post.profile);
     if (found === undefined) return;
@@ -514,6 +545,7 @@ export const makeEvidenceWith = ({
       post.publishedAt ?? null,
       post.media ?? null
     );
+    if (post.link !== undefined) yield* rememberLink(account.id, post, post.link);
     // A listing that names its members replaces the current set. Keys it no
     // longer names stay as withdrawn rows so their files stop counting.
     const members = A.filter(post.members ?? [], (member) => member !== "");
@@ -566,7 +598,9 @@ export const makeEvidenceWith = ({
     if (account === undefined) return posts;
     const saved = yield* db.rows(
       MappedPost,
-      "SELECT id,listing,post,url,expected,author,published,media FROM mapped_post WHERE observed_id=?",
+      `SELECT m.id,m.listing,m.post,m.url,m.expected,m.author,m.published,m.media,CASE WHEN k.mapped_id IS NOT NULL
+        THEN json_object('site',k.site,'post',k.post,'url',k.url,'author',k.author) END link
+      FROM mapped_post m LEFT JOIN mapped_link k ON k.mapped_id=m.id WHERE m.observed_id=?`,
       account.id
     );
     const rows = MutableHashMap.fromIterable(A.map(saved, (row) => [`${row.listing}\0${row.post}`, row] as const));
@@ -594,6 +628,7 @@ export const makeEvidenceWith = ({
         kept(post.media, row.media) &&
         kept(post.author, row.author) &&
         kept(post.publishedAt, row.published) &&
+        (post.link === undefined || Equal.equals(post.link, row.link)) &&
         (MutableHashSet.size(named) === 0 ||
           (MutableHashSet.size(named) === MutableHashSet.size(current) &&
             A.every(A.fromIterable(named), (member) => MutableHashSet.has(current, member))));
@@ -925,6 +960,40 @@ export const makeEvidenceWith = ({
         if ((yield* changed) !== before) yield* db.advance();
       })
     );
+  const linkedFiles = `SELECT s.occurrence_id,m.observed_id,c.account_id,m.listing,m.post,s.task_id,
+      -- A record without a queued download cannot be repeated, so prefer one that names it.
+      min(s.task_id GLOB '*:*')
+    FROM mapped_link k CROSS JOIN mapped_post m ON m.id=k.mapped_id
+    CROSS JOIN account a ON a.id=m.observed_id AND a.standing='live'
+    CROSS JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+    CROSS JOIN mapped_post n ON n.post=k.post
+    CROSS JOIN account origin ON origin.id=n.observed_id AND origin.site=k.site
+    CROSS JOIN observation s ON s.observed_id=n.observed_id AND s.listing=n.listing AND s.post=n.post
+    CROSS JOIN occurrence o ON o.id=s.occurrence_id AND o.current=1
+    LEFT JOIN mapped_member l ON l.mapped_id=n.id AND l.member=s.member
+    WHERE k.post IS NOT NULL AND s.state IN ('supported','attached') AND l.listed IS NOT 0
+      AND NOT EXISTS(SELECT 1 FROM observation x WHERE x.occurrence_id=o.id AND x.observed_id=m.observed_id
+        AND x.listing=m.listing AND x.post=m.post)
+    GROUP BY s.occurrence_id,m.id`;
+  /**
+   * Let the files of a publication also stand for the posts that name it as their source, such as a Reddit post that
+   * links to RedGIFs. This follows only a link of a claimed account to a saved post. It never claims the author of the
+   * linked publication. The copied record names the same download, so one repair restores the file for every post.
+   */
+  const projectLinks = Effect.gen(function* () {
+    // Most scans find nothing new, and those must not write.
+    if ((yield* db.number(`SELECT EXISTS(${linkedFiles}) n`)) === 0) return;
+    yield* db.write(
+      Effect.gen(function* () {
+        yield* db.exec(
+          `INSERT OR IGNORE INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+          SELECT lower(hex(randomblob(16))),occurrence_id,observed_id,account_id,listing,post,'',task_id,
+            'linked-media:library','supported' FROM (${linkedFiles})`
+        );
+        if ((yield* db.number("SELECT changes() n")) > 0) yield* db.advance();
+      })
+    );
+  });
   // Raised with each saved or cleared mark. These marks do not advance the revision of the library.
   let probeChanges = 0;
   const probeState = Effect.fnUntraced(function* (file: Location, state: "unavailable" | "changed" | null) {
@@ -1329,7 +1398,7 @@ export const makeEvidenceWith = ({
     db.rows(
       Located,
       `SELECT DISTINCT o.path,o.stamp,b.post,b.member FROM observation b JOIN occurrence o ON o.id=b.occurrence_id
-      WHERE b.task_id=? AND o.current=1 ORDER BY b.member,o.path LIMIT 1024`,
+      WHERE b.task_id=? AND o.current=1 AND b.reason NOT GLOB 'linked-media*' ORDER BY b.member,o.path LIMIT 1024`,
       taskId
     );
   const missingTasks = (input: { readonly partyId: string; readonly mappedId: string; readonly accountId?: string }) =>
@@ -1575,6 +1644,7 @@ export const makeEvidenceWith = ({
     record,
     social,
     ingest,
+    projectLinks,
     location,
     newOccurrence,
     holding,
