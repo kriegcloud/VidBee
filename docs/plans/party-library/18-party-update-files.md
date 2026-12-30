@@ -57,7 +57,10 @@ other one ends as `skipped`, `failed` with `present`, or `verified` without a se
   the bytes take precedence and the file counts only once.
 - An unfamiliar file could be a changed version of one the owner deliberately forgot. Before accepting it, the
   update must account for the forgotten files from this download. Two copies of one photo cannot account for two
-  different photos. A file forgotten in another download cannot fill the gap either.
+  different photos. A file forgotten in another download cannot fill the gap either. When the owner forgets a photo,
+  keep the number of distinct copies across downloads of the post, without keeping their paths or member IDs.
+  Older records have only the counts for each download, so keep those separate when in doubt. For a post with
+  forgotten files, require the lost file's own member ID or matching bytes. The site may have replaced it.
 - For a new file, apply the [rule for identical originals](../../../explorations/parties-media/decisions/2026-12-29-identical-downloads.md).
   Look inside the configured party folder and skip nested party folders. Recheck the original and tagged bytes against
   exclusions. Keep a verified match at its old path, associate the new source and record the final digest as a copy.

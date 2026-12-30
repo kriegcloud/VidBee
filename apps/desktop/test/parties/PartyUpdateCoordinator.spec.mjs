@@ -127,9 +127,20 @@ it.effect('upgrades the v25 post counts without rewriting a prior update or its 
     yield* db.advance()
     yield* db.exec("INSERT INTO party_update_post VALUES(?,'a','repeat','restored')", updateId)
     yield* beforePostCounts(db)
+    const forgotten = 'f'.repeat(64)
+    yield* db.exec('INSERT INTO ignored VALUES(?)', forgotten)
+    yield* db.exec(
+      "INSERT INTO forgotten_file(task_id,sha,files) VALUES('old-task',?,2)",
+      forgotten
+    )
     yield* db.exec('PRAGMA user_version=25')
     storage.close()
     const opened = yield* storage.open
+    expect(
+      yield* opened.number(
+        "SELECT files n FROM forgotten_file WHERE task_id='old-task' AND copies IS NULL"
+      )
+    ).toBe(2)
     const fresh = makePartyServices({ db: opened, storage, files: {}, liveTask: () => false })
     const scope = { partyId: 'moth', update: { updateId, result: 'restored' } }
     expect((yield* fresh.directory.get('moth')).mapped).toBe(1)

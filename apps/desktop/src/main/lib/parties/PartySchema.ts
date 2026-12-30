@@ -1302,6 +1302,8 @@ export const twentyFifthSchema: ReadonlyArray<string> = [
 // Only repeated listings occupy space. Exact-ID reads and file operations still
 // use mapped_page. The two views apply the same rule before counts and paging.
 const twentySixthSchema = [
+  // Older receipts know only the per-download path count. Never keep a forgotten member's ID or path.
+  "ALTER TABLE forgotten_file ADD COLUMN copies INTEGER CHECK(copies>0)",
   `CREATE TABLE repeated_listing(
     mapped_id TEXT PRIMARY KEY REFERENCES mapped_post ON DELETE CASCADE,
     shown_id TEXT NOT NULL REFERENCES mapped_post ON DELETE CASCADE

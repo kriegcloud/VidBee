@@ -157,10 +157,11 @@ const readPost = Effect.fnUntraced(function* ({ db, evidence: inventory }: Party
     ref.mappedId
   );
   const members = yield* db.rows(Member, "SELECT member,listed FROM mapped_member WHERE mapped_id=?", ref.mappedId);
-  // Several downloads of the post can name one forgotten photo. Each of them counts its copies, so the most is right.
+  // Each download holds the same post-wide count. Older receipts only know their own paths, so keep them separate.
   const omissions = yield* db.rows(
     Forgotten,
-    `SELECT f.sha,max(f.files) files FROM forgotten_file f WHERE f.task_id IN (
+    `SELECT f.sha,coalesce(max(f.copies),0)+sum(CASE WHEN f.copies IS NULL THEN f.files ELSE 0 END) files
+    FROM forgotten_file f WHERE f.task_id IN (
       SELECT s.task_id FROM mapped_post m JOIN observation s
         ON s.observed_id=m.observed_id AND s.listing=m.listing AND s.post=m.post
       WHERE m.id=? AND s.task_id<>''
@@ -288,12 +289,15 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
   // One file answers for one forgotten file, whichever of its two versions the owner forgot. A repeat or an ignore from
   // a different download answers for none. A file that can answer for only one goes first.
   const owed = [...forgotten];
-  const returned: number[] = [];
-  for (const { index, names } of A.sortWith(staged, ({ names: known }) => known.length, Order.Number)) {
+  const returned: string[] = [];
+  for (const { file, names } of A.sortWith(staged, ({ names: known }) => known.length, Order.Number)) {
     const entry = A.findFirstIndex(owed, (sha) => A.contains(names, sha));
     if (entry._tag === "None") continue;
+    // A repeated member cannot stand for two copies. Without an ID only one copy of that digest is certain.
+    const key = file.member === undefined ? `sha:${owed[entry.value]}` : `member:${file.member}`;
+    if (A.contains(returned, key)) continue;
     owed.splice(entry.value, 1);
-    returned.push(index);
+    returned.push(key);
   }
   // The same bytes are the stronger proof, so they take their place before a key can.
   const bySha = (sha: string) => A.filter(evidence, (row) => row.sha === sha);
@@ -363,25 +367,19 @@ export const decidePartyUpdate = Effect.fnUntraced(function* (
   );
   const [slot] = open;
   const [only] = left;
-  // A forgotten version can belong to a file that the post still has. That is one file, so it cannot count as two here.
-  const ignored = A.filter(returned, (index) => {
-    const decision = decisions[index];
-    return decision !== undefined && "reason" in decision && decision.reason === "forgotten";
-  }).length;
-  // Every other file of the complete post is accounted for, so the last one is the lost one. The count alone does not
-  // tell that: with a file of another post in it, the last one can be a hidden file that came with other bytes. One
-  // picture can also stand for two members, and that must not leave room for a file that is neither.
+  // Elimination needs every other member of the original post. Forgetting a file erased its membership,
+  // so a replacement at the site could fit the count just as well as the lost photo.
   const eliminated =
     slot !== undefined &&
     only !== undefined &&
     open.length === 1 &&
     left.length === 1 &&
-    ignored === forgotten.length &&
+    forgotten.length === 0 &&
     (memberOf(slot) === undefined || only.file.member === undefined) &&
     A.every(slots, (entry) => entry === slot || A.contains(arrived, entry)) &&
     A.every(candidates, ({ sha }) => A.filter(candidates, (other) => other.sha === sha).length === 1) &&
-    candidates.length === slots.length + ignored &&
-    candidates.length === companions + ignored + 1 &&
+    candidates.length === slots.length &&
+    candidates.length === companions + 1 &&
     (expected === null || expected === candidates.length);
   if (eliminated) decisions[only.index] = restore([slot]);
   else {

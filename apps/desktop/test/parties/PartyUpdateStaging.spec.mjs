@@ -846,7 +846,7 @@ const withDecisions = (kept, forgotten, run) =>
         `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
         VALUES('kept','kept','a','a','posts','1','1','old','test','supported')`,
         `INSERT INTO ignored VALUES('${forgotten}')`,
-        `INSERT INTO forgotten_file VALUES('old','${forgotten}',1)`
+        `INSERT INTO forgotten_file(task_id,sha,files) VALUES('old','${forgotten}',1)`
       ]) {
         yield* db.exec(statement)
       }
