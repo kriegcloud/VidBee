@@ -1202,7 +1202,10 @@ for (const [platform, postUrl, route] of [
       '/saved'
     )
     const calls = f.trace.filter(([event]) => event === 'add' || event === 'social-add')
-    assert.deepEqual(calls.map(([event]) => event), [route])
+    assert.deepEqual(
+      calls.map(([event]) => event),
+      [route]
+    )
     assert.equal(result.count, 1)
     const [, request, batch] = calls[0]
     const options = route === 'add' ? request.input.options : request

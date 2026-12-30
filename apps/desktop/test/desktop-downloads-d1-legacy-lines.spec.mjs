@@ -33,7 +33,11 @@ for (const name of [
     let baseline = execFileSync('git', ['show', `91d2ccd8:${file}`], { encoding: 'utf8' })
     const current = readFileSync(file, 'utf8')
     if (name === 'download-facade') {
-      assert.equal(baseline.split(originalRoute).length, 2, 'expected one original saved-post route')
+      assert.equal(
+        baseline.split(originalRoute).length,
+        2,
+        'expected one original saved-post route'
+      )
       assert.equal(current.split(redditRoute).length, 2, 'expected one Reddit saved-post route')
       baseline = baseline.replace(originalRoute, redditRoute)
     }
