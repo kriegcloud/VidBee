@@ -7,8 +7,8 @@ import type { SourceLink } from "./PartySources.model.js";
 
 const $I = $DesktopId.create("shared/PartyLinkedMedia.model");
 const LinkedItem = S.Struct({
-  externalUrl: S.String.pipe(S.NullOr, S.optional),
-  originalAuthor: S.String.pipe(S.NullOr, S.optional),
+  externalUrl: S.String.pipe(S.NullOr, S.UndefinedOr, S.optionalKey),
+  originalAuthor: S.String.pipe(S.NullOr, S.UndefinedOr, S.optionalKey),
 }).pipe($I.annoteSchema("LinkedItem", { description: "The source that a mapped social post names for its media." }));
 
 const parseUrl = O.liftThrowable((href: string) => new URL(href));
