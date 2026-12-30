@@ -313,6 +313,146 @@ const forget = Effect.fnUntraced(function* ({ app, db }, letter) {
   yield* db.advance()
 })
 
+const downloadAgain = Effect.fnUntraced(function* (app, taskId, members, uncertain = false) {
+  yield* app.evidence.ingest(
+    members.map(([letter, member], i) => ({
+      source: {
+        profile: { site: 'x', account: 'rei', url: 'https://x.com/rei' },
+        listing: 'posts',
+        post: '1',
+        member,
+        path: `/media/${taskId}-${i}.jpg`,
+        reason: 'test',
+        taskId,
+        savedAt: 42,
+        uncertain
+      },
+      stamp: `1:1:${i + 102}:1:1:1`,
+      digest: sha(letter)
+    }))
+  )
+})
+
+it.effect(
+  'does not count a forgotten file twice if an ordinary download sees it again',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture(2)
+    yield* file('a', '1', true)
+    yield* file('b', '2', true)
+    yield* forget({ app, db }, 'b')
+    for (const taskId of ['again', 'again', 'third']) {
+      yield* downloadAgain(app, taskId, [
+        ['a', '1'],
+        ['b', '2']
+      ])
+    }
+    yield* db.exec('UPDATE mapped_post SET expected=3')
+    yield* db.advance()
+    const partial = { ...ref, receipt: null }
+    const kept = { sha: sha('a'), member: '1' }
+    const forgotten = { sha: sha('b'), member: '2' }
+    const fresh = { sha: sha('c'), member: '3' }
+    expect(yield* db.number('SELECT sum(files) n FROM forgotten_file')).toBe(3)
+    expect(yield* db.number('SELECT count(*) n FROM observation')).toBe(3)
+    expect(yield* planPartyUpdate(app, partial)).toEqual({ wanted: [] })
+    expect((yield* decide([kept, forgotten, fresh], partial)).answers).toEqual([
+      'present',
+      'forgotten',
+      'new'
+    ])
+    expect((yield* decide([kept, fresh], partial)).answers[1]).toBe('unproven')
+  })
+)
+
+it.effect(
+  'uses the download receipt when no other photo identifies the old task, but not for an uncertain source',
+  Effect.fnUntraced(function* () {
+    const { app, db, file } = yield* fixture(3)
+    yield* file('b', '2', true)
+    yield* forget({ app, db }, 'b')
+    expect(yield* db.number('SELECT count(*) n FROM observation')).toBe(0)
+    yield* db.exec(
+      `INSERT INTO download_batch(id,scope,created,phase) VALUES('batch','{}',1,'complete')`
+    )
+    yield* db.exec(
+      `INSERT INTO download_item(batch,identity,party,round,candidate,target,task,state)
+      VALUES('batch','i','p',1,'{"mappedId":"m"}','{}','old','completed')`
+    )
+    yield* downloadAgain(app, 'again', [
+      ['b', '2'],
+      ['a', '1']
+    ])
+    expect(
+      yield* db.number("SELECT coalesce(copies,0) n FROM forgotten_file WHERE task_id='again'")
+    ).toBe(1)
+    expect(yield* planPartyUpdate(app, { ...ref, receipt: null })).toEqual({ wanted: [] })
+    yield* downloadAgain(app, 'uncertain', [['b', '2']], true)
+    expect(
+      yield* db.number("SELECT copies IS NULL n FROM forgotten_file WHERE task_id='uncertain'")
+    ).toBe(1)
+  })
+)
+
+it.effect(
+  'retains two forgotten members with identical bytes after a manual download replaces the old receipts',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture(4)
+    yield* file('a', '1', true)
+    yield* file('b', '2', true)
+    yield* db.exec(
+      `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      SELECT 'other',occurrence_id,observed_id,account_id,listing,post,'3',task_id,reason,state
+      FROM observation WHERE id='b'`
+    )
+    yield* forget({ app, db }, 'b')
+    yield* downloadAgain(app, 'again', [
+      ['a', '1'],
+      ['b', '2'],
+      ['b', '3']
+    ])
+    yield* app.evidence.removeTask('old')
+    expect(yield* db.number('SELECT coalesce(copies,0) n FROM forgotten_file')).toBe(2)
+    const first = { sha: sha('b'), member: '2' }
+    const second = { sha: sha('b'), member: '3' }
+    const changed = { sha: sha('c'), member: '3' }
+    const fresh = { sha: sha('d'), member: '4' }
+    expect((yield* decide([first, first, changed])).answers[2]).toBe('unproven')
+    expect((yield* decide([first, second, fresh])).answers[2]).toBe('new')
+  })
+)
+
+it.effect(
+  'keeps a replay separate when the earlier count is unknown or belongs to another post',
+  Effect.fnUntraced(function* () {
+    const { app, db, file, decide } = yield* fixture(3)
+    yield* file('a', '1', true)
+    yield* file('b', '2', true)
+    yield* forget({ app, db }, 'b')
+    yield* db.exec('UPDATE forgotten_file SET copies=NULL')
+    yield* db.exec(
+      `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      SELECT 'other',occurrence_id,observed_id,account_id,listing,'another',member,'elsewhere',reason,state
+      FROM observation WHERE id='a'`
+    )
+    yield* db.exec(
+      "INSERT INTO forgotten_file(task_id,sha,files,copies) VALUES('elsewhere',?,1,1)",
+      sha('b')
+    )
+    yield* downloadAgain(app, 'again', [
+      ['a', '1'],
+      ['b', '2']
+    ])
+    expect(yield* db.number('SELECT count(*) n FROM forgotten_file WHERE copies IS NULL')).toBe(2)
+    expect(yield* planPartyUpdate(app, { ...ref, receipt: null })).toEqual({ reason: 'forgotten' })
+    expect(
+      (yield* decide([
+        { sha: sha('b'), member: '2' },
+        { sha: sha('c'), member: '3' }
+      ])).answers[1]
+    ).toBe('unproven')
+  })
+)
+
 it.effect(
   'counts a forgotten photo once when several downloads of the post saved it',
   Effect.fnUntraced(function* () {
