@@ -801,7 +801,27 @@ export const makeEvidenceWith = ({
     const forgotten = digest === undefined ? undefined : yield* forgottenAs(digest);
     if (forgotten !== undefined) {
       yield* db.exec("DELETE FROM pending_member WHERE path=? AND stamp=?", source.path, stamp);
-      yield* db.exec("INSERT OR IGNORE INTO forgotten_file(task_id,sha,files) VALUES(?,?,1)", source.taskId, forgotten);
+      // A later download is not another decision to forget the photo. Carry the count from that post,
+      // including distinct members that shared the same bytes. Without that evidence leave it unknown.
+      yield* db.exec(
+        `INSERT OR IGNORE INTO forgotten_file(task_id,sha,files,copies)
+        SELECT ?,?,1,max(f.copies) FROM forgotten_file f WHERE f.sha=? AND ?=1 AND f.task_id<>'' AND (
+          EXISTS(SELECT 1 FROM observation s WHERE s.task_id=f.task_id
+            AND s.observed_id=? AND s.listing=? AND s.post=?)
+          OR EXISTS(SELECT 1 FROM download_item d JOIN mapped_post m ON m.id=d.candidate->>'$.mappedId'
+            WHERE d.task=f.task_id AND m.observed_id=? AND m.listing=? AND m.post=?)
+        )`,
+        source.taskId,
+        forgotten,
+        forgotten,
+        source.uncertain || ambiguous ? 0 : 1,
+        account.id,
+        source.listing,
+        source.post,
+        account.id,
+        source.listing,
+        source.post
+      );
       return;
     }
     if (digest === undefined && (yield* hasIgnores) === 1) {

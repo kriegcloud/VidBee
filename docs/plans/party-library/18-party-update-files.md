@@ -59,7 +59,9 @@ other one ends as `skipped`, `failed` with `present`, or `verified` without a se
   update must account for the forgotten files from this download. Two copies of one photo cannot account for two
   different photos. A file forgotten in another download cannot fill the gap either. When the owner forgets a photo,
   keep the number of distinct copies across downloads of the post, without keeping their paths or member IDs.
-  Older records have only the counts for each download, so keep those separate when in doubt. For a post with
+  If a later download encounters the same ignored bytes, carry forward the count for that account, listing and
+  post. Seeing the photo again does not mean the owner forgot another copy. Keep the counts separate if the
+  attribution is uncertain or an older receipt lacks the post-wide count. For a post with
   forgotten files, require the lost file's own member ID or matching bytes. The site may have replaced it.
 - For a new file, apply the [rule for identical originals](../../../explorations/parties-media/decisions/2026-12-29-identical-downloads.md).
   Look inside the configured party folder and skip nested party folders. Recheck the original and tagged bytes against
